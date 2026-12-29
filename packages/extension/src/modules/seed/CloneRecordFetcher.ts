@@ -6,8 +6,7 @@
 import type { Connection, DescribeSObjectResult } from 'jsforce';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
-import { fieldsACloneReads, type CloneField } from './cloneFields.js';
-import { personAccountFlagOf } from './clonePersonAccounts.js';
+import { fieldsACloneReads, fieldsReadForTheClone, type CloneField } from './cloneFields.js';
 import { parseRecordTypeCounts } from '../../core/metadata/recordTypeAvailability.js';
 
 /**
@@ -89,7 +88,8 @@ export class CloneRecordFetcher {
    * (`readColumnsApart`): named in one statement, they were refused (414, or
    * 431 on a scratch org). An account or a contact is read with the flag that
    * tells a person account's, which no record is created with: the clone
-   * writes each kind of account with its own fields.
+   * writes each kind of account with its own fields. A row whose currency is
+   * its parent's is read with it, for its amounts to follow the parent's.
    *
    * @param conn - jsforce Connection to the source org.
    * @param objectApiName - The Salesforce object API name.
@@ -102,25 +102,44 @@ export class CloneRecordFetcher {
     whereClause?: string,
   ): Promise<Record<string, unknown>[]> {
     const fields = [
-      ...(await this.getQueryFields(conn, objectApiName)),
-      ...personAccountFlagOf(objectApiName, await this.describe(conn, objectApiName)),
+      ...new Set([
+        ...(await this.getQueryFields(conn, objectApiName)),
+        ...fieldsReadForTheClone(objectApiName, await this.describe(conn, objectApiName)),
+      ]),
     ];
-    const soql = this.buildSoql(fields, objectApiName, whereClause);
-    const allRecords = this.cleanRecords(
-      await readColumnsApart(soql, async (statement) => {
-        const rows: Record<string, unknown>[] = [];
-        let result = await conn.query<Record<string, unknown>>(statement);
-        rows.push(...result.records);
-        while (!result.done && result.nextRecordsUrl) {
-          result = await conn.queryMore<Record<string, unknown>>(result.nextRecordsUrl);
-          rows.push(...result.records);
-        }
-        return rows;
-      }),
-    );
-
+    const allRecords = await this.fetchColumns(conn, objectApiName, fields, whereClause);
     this.log(`[CloneRecordFetcher] Fetched ${allRecords.length} records from ${objectApiName}`);
     return allRecords;
+  }
+
+  /**
+   * Every matching record of an object, with the columns named alone.
+   *
+   * @param sends - Conditions that keep only the rows a copy sends, as for
+   *   {@link countRecords}.
+   */
+  async fetchColumns(
+    conn: Connection,
+    objectApiName: string,
+    columns: string[],
+    whereClause?: string,
+    sends: readonly string[] = [],
+  ): Promise<Record<string, unknown>[]> {
+    return this.cleanRecords(
+      await readColumnsApart(
+        this.buildSoql(columns, objectApiName, whereClause, sends),
+        async (statement) => {
+          const rows: Record<string, unknown>[] = [];
+          let result = await conn.query<Record<string, unknown>>(statement);
+          rows.push(...result.records);
+          while (!result.done && result.nextRecordsUrl) {
+            result = await conn.queryMore<Record<string, unknown>>(result.nextRecordsUrl);
+            rows.push(...result.records);
+          }
+          return rows;
+        },
+      ),
+    );
   }
 
   /**
@@ -159,6 +178,31 @@ export class CloneRecordFetcher {
       `${this.whereOf(whereClause, sends)} GROUP BY RecordTypeId`;
     const result = await conn.query<Record<string, unknown>>(soql);
     return parseRecordTypeCounts(result.records);
+  }
+
+  /**
+   * Count matching records per currency, as {@link countRecords} counts
+   * them; with their record type when some of the types are held back, whose
+   * records the caller leaves out.
+   */
+  async countByCurrency(
+    conn: Connection,
+    objectApiName: string,
+    whereClause?: string,
+    sends: readonly string[] = [],
+    heldBack?: (recordTypeId: string) => boolean,
+  ): Promise<Map<string, number>> {
+    const by = heldBack ? 'CurrencyIsoCode, RecordTypeId' : 'CurrencyIsoCode';
+    const soql =
+      `SELECT ${by}, COUNT(Id) n FROM ${assertSoqlIdentifier(objectApiName)}` +
+      `${this.whereOf(whereClause, sends)} GROUP BY ${by}`;
+    const counts = new Map<string, number>();
+    for (const row of (await conn.query<Record<string, unknown>>(soql)).records) {
+      const { CurrencyIsoCode: code, RecordTypeId: type, n } = row;
+      if (typeof code !== 'string' || (typeof type === 'string' && heldBack?.(type))) continue;
+      counts.set(code, (counts.get(code) ?? 0) + Number(n));
+    }
+    return counts;
   }
 
   /**

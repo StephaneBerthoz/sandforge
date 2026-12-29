@@ -219,11 +219,12 @@ Yes. In an org with person accounts, an account is written as its kind: a person
 
 ### Does SandForge handle multi-currency orgs?
 
-Yes, between two orgs with several currencies. Forge, Sync and Autopilot read both orgs' currencies before writing: a record in a currency the target does not hold active, which the target would refuse, goes in a currency it holds -- the default its record type gives the field, or the target's corporate currency -- each of its amounts converted at the source's rates, an opportunity's at the dated rates of its close date where advanced currency management is on. Line items follow their parent's currency, and a price goes in the currency of the records its lines belong to. The run says which records it converted, from which currency into which.
+Yes, between two orgs with several currencies. Forge, Sync, Autopilot and Seed's copy from another org read both orgs' currencies before writing: a record in a currency the target does not hold active, which the target would refuse, goes in a currency it holds -- the default its record type gives the field, or the target's corporate currency -- each of its amounts converted at the source's rates, an opportunity's at the dated rates of its close date where advanced currency management is on. Line items follow their parent's currency, and a price goes in the currency of the records its lines belong to. The run says which records it converted, from which currency into which.
 
 - **Forge**: [Simulate a run](forge-reference.md#simulate-a-run), where a currency the target lacks is a gap
 - **Sync**: [What a run writes](modules/sync.md#what-a-run-writes)
 - **Autopilot**: the plan lists the currencies the target does not hold active -- see the [Autopilot guide](modules/autopilot.md)
+- **Seed**: the preview of [Copy records from another org](modules/seed.md#copy-records-from-another-org) counts the records that go in another currency
 
 ### What does SandForge keep on my machine?
 

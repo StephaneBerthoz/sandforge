@@ -276,6 +276,11 @@ const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }
   },
   {
     page: join('docs', 'upgrading.md'),
+    phrase: 'invalid currency code',
+    by: 'Salesforce',
+  },
+  {
+    page: join('docs', 'upgrading.md'),
     phrase: 'The requested resource does not exist',
     by: 'Salesforce',
   },

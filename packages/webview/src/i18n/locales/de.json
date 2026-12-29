@@ -1300,6 +1300,7 @@
         "heldBackWhole": "Bis dahin wird kein {{object}}-Datensatz geschrieben, gleich welchen Datensatztyps.",
         "heldBackAgain": "Rufen Sie die Vorschau erneut auf, sobald Sie die Ziel-Org geändert haben: Sie zählt dann die Datensätze, die geschrieben werden.",
         "recordTypesUnread": "Die {{object}}-Datensätze konnten nicht nach Datensatztyp gezählt werden ({{reason}}): Manche Typen nimmt die Ziel-Org nicht an, und der Lauf hält die Datensätze damit zurück. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
+        "currenciesUnread": "Die {{object}}-Datensätze konnten nicht nach Währung gezählt werden ({{reason}}): Einige Währungen der Quell-Org sind in der Ziel-Org nicht aktiv, und der Lauf schreibt die Datensätze damit in einer anderen, mit umgerechneten Beträgen. Rufen Sie die Vorschau erneut auf, um sie zu zählen.",
         "execute": "Klonen ausführen",
         "notCreateable": "Der Benutzer, mit dem SandForge schreibt, darf diese Objekte in der Ziel-Org nicht erstellen, daher lehnt sie jeden ihrer Datensätze ab. Wählen Sie sie im vorherigen Schritt ab oder gewähren Sie diesem Benutzer in der Ziel-Org Erstellen für sie, und rufen Sie die Vorschau erneut auf:"
       },
@@ -8575,6 +8576,8 @@
     "currencies": {
       "title": "In einer anderen Währung geschrieben",
       "hint": "Die Ziel-Org hat diese Währungen nicht aktiv, oder eine Entscheidung hat sie einer anderen zugeordnet: Die Zeilen wurden in einer anderen Währung geschrieben und ihre Beträge in diese umgerechnet.",
+      "plannedTitle": "In einer anderen Währung zu schreiben",
+      "plannedHint": "Diese Währungen sind in der Ziel-Org nicht aktiv: Der Lauf schreibt diese Zeilen in einer anderen Währung und rechnet ihre Beträge in diese um.",
       "rows_one": "{{count}} Zeile in {{from}}",
       "rows_other": "{{count}} Zeilen in {{from}}",
       "corporate": "in {{to}} geschrieben, der Unternehmenswährung der Ziel-Org",

@@ -20,6 +20,7 @@ import { seedLeavesEmptyOf, seedRoomOf, seedWritesOf } from './seedFit.js';
 import { seedInsert, type SeedInsertConnection } from './seedInsert';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { RetryableOperation } from '../../core/engine/RetryableOperation.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { noteStorageWritten } from '../forge/storageWritten.js';
 import type { BulkJobHandle } from '../../core/engine/BulkApiExecutor.js';
@@ -796,6 +797,27 @@ describe('cloneRequestsEstimate', () => {
     const contacts = [{ objectApiName: 'Contact', rows: 150 }];
     const inserted = cloneRequestsEstimate(contacts, path);
     expect(cloneRequestsEstimate(contacts, { ...path, personAccounts: true })).toBe(inserted + 1);
+  });
+
+  it('counts the reads of the currencies and of the standard price book, and the standard prices sent apart', () => {
+    const accounts = [{ objectApiName: 'Account', rows: 150 }];
+    const inserted = cloneRequestsEstimate(accounts, path);
+    expect(cloneRequestsEstimate(accounts, { ...path, currencies: true })).toBe(
+      inserted + CURRENCY_REQUESTS_MOST,
+    );
+    expect(cloneRequestsEstimate(accounts, { ...path, pricebooks: true })).toBe(inserted + 1);
+
+    const known = { ...path, ...rules({ PricebookEntry: false, Account: false }) };
+    const prices = (rows: number) => [{ objectApiName: 'PricebookEntry', rows }];
+    // Fifty standard prices and a hundred others: two calls, where the
+    // accounts take one.
+    expect(cloneRequestsEstimate(prices(150), known)).toBe(
+      cloneRequestsEstimate(accounts, known) + 1,
+    );
+    // Past the threshold, two jobs.
+    expect(cloneRequestsEstimate(prices(600), known)).toBe(
+      2 * importRequestsEstimate(prices(600), known) + importRunReads(1),
+    );
   });
 
   it('counts the status given back to the orders and contracts written as drafts', () => {

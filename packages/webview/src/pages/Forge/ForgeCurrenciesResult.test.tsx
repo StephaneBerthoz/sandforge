@@ -56,6 +56,17 @@ describe('ForgeCurrenciesResult', () => {
     ]);
   });
 
+  it('says it of rows yet to be written when a preview draws it', () => {
+    render(<ForgeCurrenciesResult entries={ENTRIES} planned />);
+
+    expect(
+      screen.getByRole('heading', { name: 'To be written in another currency' }),
+    ).toBeDefined();
+    expect(screen.getByTestId('forge-results-currencies').textContent).toContain(
+      'the run writes these rows in another currency, and converts their amounts into it',
+    );
+  });
+
   it('says the rows that took the currency of the record they belong to, and the date field whose dated rates converted the amounts', () => {
     render(
       <ForgeCurrenciesResult

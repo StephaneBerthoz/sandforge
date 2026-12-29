@@ -825,6 +825,51 @@ describe('CloneResultsPanel', () => {
     expect(section.textContent).toContain('270');
   });
 
+  it('says the records it wrote in another currency, and how their prices went', () => {
+    render(
+      <CloneResultsPanel
+        result={{
+          ...mockSuccessResult,
+          objectResults: mockSuccessResult.objectResults.map((object, at) =>
+            at > 0
+              ? object
+              : {
+                  ...object,
+                  currenciesReplaced: [
+                    {
+                      objectApiName: object.objectApiName,
+                      from: 'GBP',
+                      to: 'USD',
+                      chosenBy: 'corporate',
+                      rows: 3,
+                      fields: ['AnnualRevenue'],
+                    },
+                  ],
+                  pricesSettled: [
+                    { from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 1 },
+                  ],
+                },
+          ),
+        }}
+        onDone={vi.fn()}
+      />,
+    );
+
+    const said = screen.getByTestId('forge-results-currencies').textContent;
+    expect(said).toContain('Written in another currency');
+    expect(said).toContain('3 rows in GBP, written in USD');
+    expect(screen.getByTestId('results-price-currencies-row').textContent).toContain(
+      '1 price in GBP, replaced by',
+    );
+  });
+
+  it('says nothing of a currency when every record kept its own', () => {
+    render(<CloneResultsPanel result={mockSuccessResult} onDone={vi.fn()} />);
+
+    expect(screen.queryByTestId('forge-results-currencies')).toBeNull();
+    expect(screen.queryByTestId('results-price-currencies')).toBeNull();
+  });
+
   it('warns when the clone wrote them as the source holds them', () => {
     render(
       <CloneResultsPanel

@@ -9,6 +9,8 @@ import { DataTable } from '../../../components/ui/DataTable';
 import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
+import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
+import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
 import { formatNumber } from '../../../utils/formatters';
 import { ArrowDown } from 'lucide-react';
@@ -46,8 +48,8 @@ export interface ClonePreviewPanelProps {
  * 2. Record counts per object with totals
  * 3. Sample records per object in expandable accordions
  *
- * and, above Execute, the records held back for a record type the target
- * does not take, the objects the target does not let its user create and the
+ * and, above Execute, the records written in another currency, those held back
+ * for a record type the target does not take, the objects the target does not let its user create and the
  * lookups it requires that the source does not have, whose records it will
  * refuse, and whether the clone keeps the email addresses and phone numbers
  * as the source holds them.
@@ -81,6 +83,15 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   const typesUnread = previewResult.objects.flatMap((object) =>
     object.recordTypesUnread !== undefined
       ? [{ object: object.objectApiName, reason: object.recordTypesUnread }]
+      : [],
+  );
+  const currenciesReplaced = previewResult.objects.flatMap(
+    (object) => object.currenciesReplaced ?? [],
+  );
+  const pricesSettled = previewResult.objects.flatMap((object) => object.pricesSettled ?? []);
+  const currenciesUnread = previewResult.objects.flatMap((object) =>
+    object.currenciesUnread !== undefined
+      ? [{ object: object.objectApiName, reason: object.currenciesUnread }]
       : [],
   );
 
@@ -260,6 +271,23 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
           />
         </CardBody>
       </Card>
+
+      {/* A currency the target does not hold active: the records go in another
+          one, their amounts converted, as the results say of the run. */}
+      {currenciesReplaced.length > 0 && (
+        <ForgeCurrenciesResult entries={currenciesReplaced} planned />
+      )}
+      {pricesSettled.length > 0 && <PriceCurrenciesResult entries={pricesSettled} />}
+      {currenciesUnread.length > 0 && (
+        <ul
+          className="flex flex-col gap-0.5 rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+          data-testid="clone-preview-currencies-unread"
+        >
+          {currenciesUnread.map((unread) => (
+            <li key={unread.object}>{t('seed.clone.preview.currenciesUnread', unread)}</li>
+          ))}
+        </ul>
+      )}
 
       {/* Records of a type the target has none of, or that is closed to the
           user there: counted among those to clone, they failed one by one

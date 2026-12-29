@@ -98,6 +98,73 @@ describe('CloneRecordFetcher', () => {
     );
   });
 
+  it('countByCurrency counts per currency the rows the clone sends, those of a type held back left out', async () => {
+    const answer = (records: Array<Record<string, unknown>>) => ({
+      records,
+      totalSize: records.length,
+      done: true,
+    });
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(answer([{ CurrencyIsoCode: 'GBP', n: 7 }]))
+      .mockResolvedValueOnce(
+        answer([
+          { CurrencyIsoCode: 'GBP', RecordTypeId: '012S00000000001AAA', n: 4 },
+          { CurrencyIsoCode: 'GBP', RecordTypeId: '012S00000000002AAA', n: 2 },
+          { CurrencyIsoCode: 'GBP', RecordTypeId: null, n: 1 },
+        ]),
+      );
+    const conn = { query } as unknown as Connection;
+
+    expect(
+      await fetcher.countByCurrency(conn, 'Case', "Status = 'New'", ['IsClosed = false']),
+    ).toEqual(new Map([['GBP', 7]]));
+    expect(query).toHaveBeenLastCalledWith(
+      "SELECT CurrencyIsoCode, COUNT(Id) n FROM Case WHERE (Status = 'New') AND IsClosed = false " +
+        'GROUP BY CurrencyIsoCode',
+    );
+    expect(
+      await fetcher.countByCurrency(conn, 'Case', undefined, [], (id) => id.endsWith('1AAA')),
+    ).toEqual(new Map([['GBP', 3]]));
+    expect(query).toHaveBeenLastCalledWith(
+      'SELECT CurrencyIsoCode, RecordTypeId, COUNT(Id) n FROM Case ' +
+        'GROUP BY CurrencyIsoCode, RecordTypeId',
+    );
+  });
+
+  it('reads with a row the currency nobody gives it, for its amounts to follow its parent’s', async () => {
+    vi.mocked(conn.describe).mockResolvedValue({
+      fields: [
+        { name: 'UnitPrice', createable: true, type: 'currency' },
+        { name: 'CurrencyIsoCode', createable: false, type: 'picklist' },
+      ],
+    } as unknown as Awaited<ReturnType<typeof conn.describe>>);
+    vi.mocked(conn.query).mockResolvedValue({
+      done: true,
+      totalSize: 0,
+      records: [],
+    } as unknown as Awaited<ReturnType<typeof conn.query>>);
+
+    await fetcher.fetchRecords(conn, 'OpportunityLineItem');
+
+    expect(conn.query).toHaveBeenCalledWith(
+      'SELECT Id, UnitPrice, CurrencyIsoCode FROM OpportunityLineItem',
+    );
+  });
+
+  it('fetchColumns reads the columns named alone, of every row the copy sends', async () => {
+    vi.mocked(conn.query).mockResolvedValue({
+      done: true,
+      totalSize: 1,
+      records: [{ Id: '01u', attributes: { type: 'PricebookEntry' } }],
+    } as unknown as Awaited<ReturnType<typeof conn.query>>);
+
+    const rows = await fetcher.fetchColumns(conn, 'PricebookEntry', ['Id'], 'IsActive = true');
+
+    expect(rows).toEqual([{ Id: '01u' }]);
+    expect(conn.query).toHaveBeenCalledWith('SELECT Id FROM PricebookEntry WHERE IsActive = true');
+  });
+
   it('countRecords appends WHERE clause', async () => {
     const mockQuery = vi.mocked(conn.query);
     mockQuery.mockResolvedValueOnce({

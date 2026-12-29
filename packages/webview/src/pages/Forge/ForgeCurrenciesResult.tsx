@@ -15,6 +15,8 @@ const CHOSEN_KEYS: Record<CurrencyChosenBy, string> = {
 export interface ForgeCurrenciesResultProps {
   /** The rows the run wrote in another currency than it read them in. */
   entries: readonly CurrencyReplaced[];
+  /** Said by a preview, of rows the run has yet to write. */
+  planned?: boolean;
 }
 
 /**
@@ -29,7 +31,10 @@ export interface ForgeCurrenciesResultProps {
  * dated rates — or whose dated rates could not be confirmed, the static ones
  * converting them instead.
  */
-export const ForgeCurrenciesResult: React.FC<ForgeCurrenciesResultProps> = ({ entries }) => {
+export const ForgeCurrenciesResult: React.FC<ForgeCurrenciesResultProps> = ({
+  entries,
+  planned = false,
+}) => {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -39,9 +44,11 @@ export const ForgeCurrenciesResult: React.FC<ForgeCurrenciesResultProps> = ({ en
       className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
     >
       <h3 id={headingId} className="font-medium text-text-primary">
-        {t('runResults.currencies.title')}
+        {t(planned ? 'runResults.currencies.plannedTitle' : 'runResults.currencies.title')}
       </h3>
-      <p className="mt-0.5">{t('runResults.currencies.hint')}</p>
+      <p className="mt-0.5">
+        {t(planned ? 'runResults.currencies.plannedHint' : 'runResults.currencies.hint')}
+      </p>
       <ul className="mt-1 space-y-0.5">
         {entries.map((entry) => {
           const values = { from: entry.from, to: entry.to, fields: entry.fields.join(', ') };

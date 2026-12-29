@@ -48,6 +48,14 @@ import {
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { CloneRecordFetcher } from '../../modules/seed/CloneRecordFetcher.js';
 import {
+  CloneCurrencies,
+  currencyReadsOf,
+  holdsACurrency,
+} from '../../modules/seed/cloneCurrencies.js';
+import { currenciesPreviewed } from '../../modules/seed/cloneCurrencyPreview.js';
+import { ClonePrices, linkPricesLeftOut, meetsAPricebook } from '../../modules/seed/clonePrices.js';
+import {
+  fieldsReadForTheClone,
   holdsAValueSet,
   objectsToOffer,
   type CloneListedObject,
@@ -68,7 +76,6 @@ import {
 import {
   holdsPersonAccounts,
   leaveOutForAccountKind,
-  personAccountFlagOf,
   personContactsOfTheClone,
 } from '../../modules/seed/clonePersonAccounts.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
@@ -78,7 +85,12 @@ import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
-import { exclusiveFieldsToDrop, isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
+import {
+  PRICEBOOK_OBJECT,
+  exclusiveFieldsToDrop,
+  isRequiredLookup,
+  isUncopyableObject,
+} from '@sandforge/shared';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -366,6 +378,10 @@ interface HeldPreview extends PreviewedOrgs {
   secondPass: ReadonlySet<string>;
   /** Whether both orgs hold person accounts: the run looks up the contacts written with them. */
   personAccounts: boolean;
+  /** Whether both orgs give an object of the clone a currency: the run reads both orgs' currencies. */
+  currencies: boolean;
+  /** Whether an object of the clone is, or names, a price book: the run reads the standard ones. */
+  pricebooks: boolean;
 }
 
 /**
@@ -763,6 +779,8 @@ export class SeedCloneHandler implements DomainHandler {
       });
       /** The source's, which the rows are read by: the fetcher's own, asked once. */
       const sourceDescribes = new Map<string, DescribeSObjectResultLike>();
+      /** Per object, the conditions that keep only what the clone sends. */
+      const sendsOf = new Map<string, string[]>();
       /** Each object counted and sampled; its dependencies come with the order, below. */
       const counted: Array<Omit<ClonePreviewResult['objects'][number], 'relationships'>> = [];
 
@@ -822,6 +840,7 @@ export class SeedCloneHandler implements DomainHandler {
           ),
           copied,
         );
+        sendsOf.set(objectConfig.objectApiName, sends);
         // The records the run holds back for their record type: counted among
         // those to clone, they were announced here and failed by the run.
         const sourceTypes = recordTypesRead(sourceDescribes.get(objectConfig.objectApiName));
@@ -890,8 +909,21 @@ export class SeedCloneHandler implements DomainHandler {
       // from the describe apart from the order, the list named an email's
       // task, which the platform fills and the order leaves out, and a
       // polymorphic lookup at one of the objects it can name.
+      // Those in a currency the target does not hold active go in another,
+      // as a Sync writes them: said before Execute, their amounts with them.
+      const inAnotherCurrency = await currenciesPreviewed({
+        orgs: { source: currencyReadsOf(conn), target: currencyReadsOf(targetConn) },
+        objects: insertOrder.flatMap((name) => counted.filter((o) => o.objectApiName === name)),
+        describes: { source: sourceDescribes, target: describeMap },
+        countByCurrency: (name, heldBack) =>
+          fetcher.countByCurrency(conn, name, copied.get(name), sendsOf.get(name), heldBack),
+        columnsOf: (name, columns) =>
+          fetcher.fetchColumns(conn, name, columns, copied.get(name), sendsOf.get(name)),
+        log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
+      });
       const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => ({
         ...object,
+        ...inAnotherCurrency.get(object.objectApiName),
         relationships: linker.lookupsOf(object.objectApiName, edges),
       }));
       // What the clone writes empty and fills in once the record it names is
@@ -950,7 +982,15 @@ export class SeedCloneHandler implements DomainHandler {
           ]),
         ),
         new Set(linker.lookupsFilledAfter(insertOrder, edges).map((edge) => edge.to)),
-        [describeMap, sourceDescribes].every((org) => holdsPersonAccounts(org.get(CONTACT))),
+        {
+          personAccounts: [describeMap, sourceDescribes].every((org) =>
+            holdsPersonAccounts(org.get(CONTACT)),
+          ),
+          currencies: objectNames.some((name) =>
+            [describeMap, sourceDescribes].every((org) => holdsACurrency(org.get(name))),
+          ),
+          pricebooks: objectNames.some((name) => meetsAPricebook(name, describeMap.get(name))),
+        },
       );
     } catch (err: unknown) {
       // An object the target does not show is named, with the org, under its
@@ -980,7 +1020,7 @@ export class SeedCloneHandler implements DomainHandler {
   /**
    * Keep the orgs an answered preview was made for, the records it counted,
    * those it says are held back among them, the objects its order leaves to
-   * the second pass and whether both orgs hold person accounts, forgetting
+   * the second pass and what the run reads of the target for them, forgetting
    * the oldest past {@link PREVIEWS_KEPT}.
    */
   private rememberPreview(
@@ -988,14 +1028,14 @@ export class SeedCloneHandler implements DomainHandler {
     orgs: PreviewedOrgs,
     recordCounts: ReadonlyMap<string, number>,
     secondPass: ReadonlySet<string>,
-    personAccounts: boolean,
+    reads: Pick<HeldPreview, 'personAccounts' | 'currencies' | 'pricebooks'>,
   ): void {
     this.previewedOrgs.set(previewId, {
       sourceOrgId: orgs.sourceOrgId,
       targetOrgId: orgs.targetOrgId,
       recordCounts,
       secondPass,
-      personAccounts,
+      ...reads,
     });
     for (const oldest of this.previewedOrgs.keys()) {
       if (this.previewedOrgs.size <= PREVIEWS_KEPT) break;
@@ -1386,9 +1426,7 @@ export class SeedCloneHandler implements DomainHandler {
             threshold: robustnessConfigOf(this.deps).bulk.threshold,
             perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
             duplicateRules,
-            ...(previewed
-              ? { secondPass: previewed.secondPass, personAccounts: previewed.personAccounts }
-              : {}),
+            ...previewed,
             automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
           }),
           ...(duplicates > 0 ? { duplicates } : {}),
@@ -1699,6 +1737,16 @@ export class SeedCloneHandler implements DomainHandler {
        */
       const readTarget: SoqlQuery = (soql) => queryAll(targetConn, soql);
       const drafts = new CloneDraftStatuses(readTarget);
+      /** The currency each record goes in, and its amounts, when the target lacks the one read. */
+      const currencies = new CloneCurrencies(
+        currencyReadsOf(sourceConn),
+        currencyReadsOf(targetConn),
+      );
+      const prices = new ClonePrices(
+        currencyReadsOf(sourceConn).query,
+        currencyReadsOf(targetConn).query,
+        () => currencies.both(),
+      );
 
       /** Per id a row names in a lookup at a user or a queue, whether the target holds it: asked once a run. */
       const targetHolds = new Map<string, boolean>();
@@ -1803,6 +1851,12 @@ export class SeedCloneHandler implements DomainHandler {
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
         await withoutMaskedFields(objectApiName, writeRecords);
         await withoutUsersTheTargetLacks(objectApiName, writeRecords);
+        await currencies.convert(
+          objectApiName,
+          describeMap.get(objectApiName),
+          writeRecords,
+          sourceRecords,
+        );
         // Every row's email addresses and phone numbers are made unreachable
         // as it goes, whatever else held it back or linked it before: the
         // fields are the target's, whose automation reads them. The clone's
@@ -2188,7 +2242,10 @@ export class SeedCloneHandler implements DomainHandler {
         const fieldsNotInTarget = fieldsTheTargetLacks(
           sourceRecords,
           describeMap.get(objectApiName),
-          personAccountFlagOf(objectApiName, sourceDescribes.get(objectApiName) ?? { fields: [] }),
+          fieldsReadForTheClone(
+            objectApiName,
+            sourceDescribes.get(objectApiName) ?? { fields: [] },
+          ),
         );
         if (fieldsNotInTarget.length > 0) {
           this.deps.log(
@@ -2196,6 +2253,7 @@ export class SeedCloneHandler implements DomainHandler {
               `target does not have left out — ${fieldsNotInTarget.join(', ')}`,
           );
         }
+        await prices.matchStandardBook(objectApiName, writeRecords, sourceRecords);
         /**
          * Per record, the lookups it goes in without, filled by the second
          * pass. Taken of every record read, an email held back for its task
@@ -2292,7 +2350,9 @@ export class SeedCloneHandler implements DomainHandler {
               ? await rolesWrittenWithTheirOpportunity(sourceRecords, writeRecords)
               : objectApiName === CONTACT
                 ? personContacts.linked
-                : await relationsTheTargetHolds(objectApiName, sourceRecords, writeRecords);
+                : objectApiName === PRICEBOOK_OBJECT
+                  ? await prices.standardBookAmong(sourceRecords)
+                  : await relationsTheTargetHolds(objectApiName, sourceRecords, writeRecords);
         /** Each row linked to, with the id of the record linked in its place. */
         const linkedRows: Array<readonly [Record<string, unknown>, string]> = [];
         /** The rows linked to, as they would have gone: what a role linked is given. */
@@ -2316,7 +2376,30 @@ export class SeedCloneHandler implements DomainHandler {
           break;
         }
         const statuses = await drafts.startAsDrafts(objectApiName, writeRecords);
-        const { outcomes, stopped } = await write(objectApiName, writeRecords, sourceRecords);
+        // The standard prices go in calls of their own, before the others:
+        // a product takes a price of its own only once it has a standard one.
+        const priced = await prices.settle(objectApiName, writeRecords, sourceRecords);
+        if (priced) {
+          const [rows, records, lookups] = [writeRecords, sourceRecords, owed];
+          writeRecords = priced.order.map((i) => rows[i]);
+          sourceRecords = priced.order.map((i) => records[i]);
+          owed = priced.order.map((i) => lookups[i]);
+        }
+        const first = priced?.standardFirst || writeRecords.length;
+        let { outcomes, stopped } = await write(
+          objectApiName,
+          writeRecords.slice(0, first),
+          sourceRecords.slice(0, first),
+        );
+        if (first < writeRecords.length && !stopped) {
+          const others = await write(
+            objectApiName,
+            writeRecords.slice(first),
+            sourceRecords.slice(first),
+          );
+          outcomes = outcomes.concat(others.outcomes);
+          stopped = others.stopped;
+        }
         outcomes.forEach((outcome, i) => {
           const status = statuses[i];
           if (status && outcome.success && outcome.id)
@@ -2339,6 +2422,13 @@ export class SeedCloneHandler implements DomainHandler {
           });
         }
         if (objectApiName === OPPORTUNITY_CONTACT_ROLE && linkedRows.length > 0) {
+          await currencies.convert(
+            objectApiName,
+            describeMap.get(objectApiName),
+            linkedWrites,
+            linkedRows.map(([row]) => row),
+            false,
+          );
           await giveTheRolesTheirFields(linkedRows, linkedWrites);
         }
         // The relation the platform wrote for an event's who is no invitee,
@@ -2388,6 +2478,7 @@ export class SeedCloneHandler implements DomainHandler {
           objectResult.idMappings.push({ sourceId, targetId });
         }
         count(outcomes, sourceRecords, objectResult, owed);
+        if (priced) linkPricesLeftOut(objectResult, priced, globalIdMap);
         for (const [sourceId, message] of notSent) {
           objectResult.failedCount++;
           objectResult.errors.push({ sourceId, message });
@@ -2472,6 +2563,9 @@ export class SeedCloneHandler implements DomainHandler {
             records,
           }));
         }
+        // And in another currency, the target not holding theirs active.
+        const replaced = currencies.replacedOf(objectResult.objectApiName);
+        if (replaced.length > 0) objectResult.currenciesReplaced = replaced;
         // And without the encrypted fields read masked.
         const masked = encryptedLeftOut.get(objectResult.objectApiName);
         if (masked) {

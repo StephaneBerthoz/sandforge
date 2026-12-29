@@ -4,6 +4,7 @@
  * relationship-ordered insertion and ID remapping.
  */
 
+import type { CurrencyReplaced, PriceCurrencySettled } from './common.types.js';
 import type { ForgeContactPointsReport } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { SeedLimitCost } from './seed.types.js';
@@ -90,6 +91,19 @@ export interface CloneObjectResult {
    * record. Absent when there are none.
    */
   lookupsNotCarried?: Array<{ field: string; records: number }>;
+  /**
+   * The records written in another currency than they were read in, the
+   * target not holding theirs active: in its corporate currency, or in that of
+   * the record they belong to, their amounts converted. Absent when none was.
+   */
+  currenciesReplaced?: CurrencyReplaced[];
+  /**
+   * The prices read in a currency the target does not hold active, and how
+   * each went: replaced by the source's own price of the same product and
+   * price book in the currency written, and linked to its copy, or converted
+   * into it. Absent when there were none.
+   */
+  pricesSettled?: PriceCurrencySettled[];
   /**
    * Classic encrypted fields the user the source is read as reads masked,
    * lacking View Encrypted Data: left out of every record written rather than
@@ -246,6 +260,17 @@ export interface ClonePreviewResult {
     heldBack?: { records: number; wholeObject?: true; why: string[] };
     /** Why the source could not count the records per record type, when it had to and could not. */
     recordTypesUnread?: string;
+    /**
+     * The records the clone will write in another currency than they are read
+     * in, the target not holding theirs active: `fields`, the currency fields
+     * the clone writes of the object, whichever of its records hold an amount
+     * there. Absent when there are none.
+     */
+    currenciesReplaced?: CurrencyReplaced[];
+    /** How the prices read in such a currency will go, as `CloneObjectResult.pricesSettled`. */
+    pricesSettled?: PriceCurrencySettled[];
+    /** Why the source could not count the records per currency, when it had to and could not. */
+    currenciesUnread?: string;
     /** Sample records from the source org, of those `recordCount` and `heldBack` count */
     sampleRecords: Record<string, unknown>[];
     /**

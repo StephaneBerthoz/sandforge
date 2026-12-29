@@ -10,6 +10,9 @@
  * alone, and went in empty.
  */
 
+import { currencyReadFor } from './cloneCurrencies.js';
+import { personAccountFlagOf } from './clonePersonAccounts.js';
+
 /** A field as an org's describe gives it, with what the copy asks of it. */
 export interface CloneField {
   readonly name: string;
@@ -79,6 +82,18 @@ export function fieldsACloneReads(
     if (there ? there.createable === true : holdsAValueSet(field)) names.add(field.name);
   }
   return [...names];
+}
+
+/**
+ * The fields the clone reads of an object to know how to write its rows, and
+ * writes in none: the flag that tells a person account's, and the currency of
+ * a row that takes its parent's.
+ */
+export function fieldsReadForTheClone(
+  objectApiName: string,
+  source: Parameters<typeof currencyReadFor>[0],
+): string[] {
+  return [...personAccountFlagOf(objectApiName, source), ...currencyReadFor(source)];
 }
 
 /**

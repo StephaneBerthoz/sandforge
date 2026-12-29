@@ -1300,6 +1300,7 @@
         "heldBackWhole": "Aucun enregistrement {{object}} n'est écrit d'ici là, quel que soit son type d'enregistrement.",
         "heldBackAgain": "Une fois l'org cible modifiée, refaites l'aperçu : il compte alors les enregistrements qui passent.",
         "recordTypesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par type d'enregistrement ({{reason}}) : certains types ne passent pas dans l'org cible, et l'exécution retiendra ceux qui les portent. Refaites l'aperçu pour les compter.",
+        "currenciesUnread": "Les enregistrements {{object}} n'ont pas pu être comptés par devise ({{reason}}) : l'org cible n'a pas certaines devises de l'org source actives, et l'exécution écrit les enregistrements concernés dans une autre, leurs montants convertis. Refaites l'aperçu pour les compter.",
         "execute": "Exécuter le clonage",
         "notCreateable": "L'utilisateur avec lequel SandForge écrit ne peut pas créer ces objets dans l'org cible, qui refusera donc chacun de leurs enregistrements. Décochez-les à l'étape précédente, ou accordez à cet utilisateur Créer sur ces objets dans l'org cible, puis relancez l'aperçu :"
       },
@@ -8575,6 +8576,8 @@
     "currencies": {
       "title": "Écrites dans une autre devise",
       "hint": "L'org cible n'a pas ces devises actives, ou une décision les a remplacées par une autre : les lignes sont entrées dans une autre devise, et leurs montants y ont été convertis.",
+      "plannedTitle": "À écrire dans une autre devise",
+      "plannedHint": "L'org cible n'a pas ces devises actives : l'exécution écrit ces lignes dans une autre devise, et y convertit leurs montants.",
       "rows_one": "{{count}} ligne en {{from}}",
       "rows_other": "{{count}} lignes en {{from}}",
       "corporate": "écrites en {{to}}, la devise de société de l'org cible",

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { fieldsACloneReads, holdsAValueSet, objectsToOffer } from './cloneFields.js';
+import {
+  fieldsACloneReads,
+  fieldsReadForTheClone,
+  holdsAValueSet,
+  objectsToOffer,
+} from './cloneFields.js';
 
 /** A task as an org describes it to a user, who may create tasks there or only read them. */
 function task(createable: boolean) {
@@ -66,6 +71,25 @@ describe('holdsAValueSet', () => {
       .map((field) => field.name);
 
     expect(held).toEqual(['Note__c']);
+  });
+});
+
+describe('fieldsReadForTheClone', () => {
+  const described = (...names: string[]) => ({ fields: names.map((name) => ({ name })) });
+
+  it('reads the flag of a person account, and the currency a row takes of its parent', () => {
+    expect(fieldsReadForTheClone('Account', described('Name', 'IsPersonAccount'))).toEqual([
+      'IsPersonAccount',
+    ]);
+    expect(
+      fieldsReadForTheClone('OpportunityLineItem', {
+        fields: [{ name: 'Id' }, { name: 'CurrencyIsoCode', createable: false }],
+      }),
+    ).toEqual(['CurrencyIsoCode']);
+  });
+
+  it('reads nothing more of an object neither concerns', () => {
+    expect(fieldsReadForTheClone('Case', described('Subject', 'CurrencyIsoCode'))).toEqual([]);
   });
 });
 

@@ -1300,6 +1300,7 @@
         "heldBackWhole": "Até lá, nenhum registro de {{object}} é gravado, seja qual for o seu tipo de registro.",
         "heldBackAgain": "Depois de alterar a org de destino, refaça a pré-visualização: ela então conta os registros que serão gravados.",
         "recordTypesUnread": "Os registros de {{object}} não puderam ser contados por tipo de registro ({{reason}}): a org de destino não aceita alguns tipos, e a execução reterá os registros que os carregam. Refaça a pré-visualização para contá-los.",
+        "currenciesUnread": "Os registros de {{object}} não puderam ser contados por moeda ({{reason}}): a org de destino não tem ativas algumas moedas da org de origem, e a execução grava os registros nelas em outra, com os valores convertidos. Refaça a pré-visualização para contá-los.",
         "execute": "Executar clonagem",
         "notCreateable": "O usuário com que o SandForge grava não pode criar estes objetos na org de destino, que recusará todos os registros deles. Desmarque-os na etapa anterior, ou conceda a esse usuário Criar neles na org de destino, e peça a prévia de novo:"
       },
@@ -8575,6 +8576,8 @@
     "currencies": {
       "title": "Gravadas em outra moeda",
       "hint": "A org de destino não tem essas moedas ativas, ou uma decisão as associou a outra: as linhas entraram em outra moeda, e seus valores foram convertidos para ela.",
+      "plannedTitle": "A gravar em outra moeda",
+      "plannedHint": "A org de destino não tem essas moedas ativas: a execução grava essas linhas em outra moeda e converte seus valores para ela.",
       "rows_one": "{{count}} linha em {{from}}",
       "rows_other": "{{count}} linhas em {{from}}",
       "corporate": "gravadas em {{to}}, a moeda corporativa da org de destino",

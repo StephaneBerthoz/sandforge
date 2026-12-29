@@ -123,6 +123,64 @@ describe('ClonePreviewPanel', () => {
     expect(said).toContain('Once you have changed the target org, preview again');
   });
 
+  it('says the records that go in another currency, their prices, and an object it could not count', () => {
+    // The target refused every one of them, after a preview that counted them.
+    const plain = { recordCount: 2, sampleRecords: [], relationships: [] };
+    render(
+      <ClonePreviewPanel
+        previewResult={{
+          insertOrder: ['Account', 'PricebookEntry', 'Contact'],
+          objects: [
+            {
+              ...plain,
+              objectApiName: 'Account',
+              currenciesReplaced: [
+                {
+                  objectApiName: 'Account',
+                  from: 'GBP',
+                  to: 'USD',
+                  chosenBy: 'corporate',
+                  rows: 2,
+                  fields: ['AnnualRevenue'],
+                },
+              ],
+            },
+            {
+              ...plain,
+              objectApiName: 'PricebookEntry',
+              pricesSettled: [
+                { from: 'GBP', to: 'USD', how: 'converted', forLines: false, prices: 2 },
+              ],
+            },
+            { ...plain, objectApiName: 'Contact', currenciesUnread: 'QUERY_TIMEOUT' },
+          ],
+        }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    const said = screen.getByTestId('forge-results-currencies').textContent;
+    expect(said).toContain('To be written in another currency');
+    expect(said).toContain(
+      "Account — 2 rows in GBP, written in USD, the target org's corporate currency",
+    );
+    expect(said).toContain('AnnualRevenue');
+    expect(screen.getByTestId('results-price-currencies-row').textContent).toContain(
+      '2 prices in GBP, written in USD',
+    );
+    expect(screen.getByTestId('clone-preview-currencies-unread').textContent).toContain(
+      'The records of Contact could not be counted per currency (QUERY_TIMEOUT)',
+    );
+  });
+
+  it('says nothing of currencies when every record keeps its own', () => {
+    render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.queryByTestId('forge-results-currencies')).toBeNull();
+    expect(screen.queryByTestId('results-price-currencies')).toBeNull();
+    expect(screen.queryByTestId('clone-preview-currencies-unread')).toBeNull();
+  });
+
   it('says nothing of record types when none holds a record back', () => {
     render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
     expect(screen.queryByTestId('clone-preview-held-back')).toBeNull();

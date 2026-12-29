@@ -15,7 +15,7 @@ import type {
   RunCheckpointEstimate,
   SeedTemplate,
 } from '@sandforge/shared';
-import { BYTES_PER_MB, seedsStandardPricebook } from '@sandforge/shared';
+import { BYTES_PER_MB, PRICEBOOK_ENTRY_OBJECT, seedsStandardPricebook } from '@sandforge/shared';
 import {
   apiBudgetCheckOf,
   apiBudgetRefusal,
@@ -399,8 +399,11 @@ export function importRunReads(describes = 0, automation = 0): number {
  * drafts and given their status at the end (`startsAsDraft`), a read of the
  * target's statuses and an update of each record; its second pass,
  * an update of each record of an object written without a lookup the order
- * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); and what
- * it reads of the target as it writes them ({@link importRunReads}).
+ * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); the
+ * target's currencies, read where both orgs hold several (`currencies`), and
+ * its standard price book (`pricebooks`), the standard prices going in calls
+ * of their own before the others; and what it reads of the target as it
+ * writes them ({@link importRunReads}).
  *
  * Its records alone were counted: a clone of 600 accounts whose parent
  * account goes in on the second pass sends three updates more than them.
@@ -411,6 +414,10 @@ export function cloneRequestsEstimate(
     secondPass?: ReadonlySet<string>;
     /** Whether both orgs hold person accounts. */
     personAccounts?: boolean;
+    /** Whether both orgs give an object of the clone a currency. */
+    currencies?: boolean;
+    /** Whether an object of the clone is, or names, a price book. */
+    pricebooks?: boolean;
     /** What the read of the target's automation sent just before the gate (`automationReadRequests`). */
     automationRead?: number;
   },
@@ -422,6 +429,7 @@ export function cloneRequestsEstimate(
     .filter(({ objectApiName }) => path.secondPass?.has(objectApiName) === true)
     .map(({ rows: owing }) => ({ rows: owing }));
   const drafts = objects.filter((object) => object.rows > 0 && startsAsDraft(object.objectApiName));
+  const prices = rows(PRICEBOOK_ENTRY_OBJECT);
   return (
     importRequestsEstimate(objects, path) +
     drafts.length +
@@ -432,6 +440,12 @@ export function cloneRequestsEstimate(
       : 0) +
     (path.personAccounts === true ? Math.ceil(rows('Contact') / PERSON_CONTACTS_PER_READ) : 0) +
     runRequestsEstimate(secondPass) +
+    (path.currencies === true ? CURRENCY_REQUESTS_MOST : 0) +
+    (path.pricebooks === true ? STANDARD_PRICEBOOK_READ : 0) +
+    // In two writes, each a job past the threshold, one call more under it.
+    (prices > path.threshold
+      ? importRequestsEstimate([{ objectApiName: PRICEBOOK_ENTRY_OBJECT, rows: prices }], path)
+      : Math.min(prices, 1)) +
     importRunReads(objects.length, path.automationRead)
   );
 }
@@ -468,6 +482,7 @@ function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ row
   return linkable > 0 ? [{ rows: linkable }, { rows: linkable }] : [];
 }
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
 import { startsAsDraft } from './cloneDraftStatuses.js';
 

@@ -9,6 +9,8 @@ import { DataTable } from '../../../components/ui/DataTable';
 import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
+import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
+import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedOutcomeSentence } from '../SeedOutcome';
@@ -78,6 +80,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
     ({ objectApiName, encryptedLeftOut: fields = [], encryptedUnread }) =>
       fields.length > 0 ? [{ objectApiName, fields, encryptedUnread }] : [],
   );
+  /** The records written in another currency, the target not holding theirs active, and the prices of one. */
+  const currenciesReplaced = result.objectResults.flatMap(
+    (object) => object.currenciesReplaced ?? [],
+  );
+  const pricesSettled = result.objectResults.flatMap((object) => object.pricesSettled ?? []);
 
   /** Per object, what a limit of the target's automation cost its records, then their updates. */
   const limitCosts = result.objectResults.flatMap(
@@ -520,6 +527,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         />
 
         {!secondPassShort && secondPassNote}
+
+        {/* No refusal: the records the target would have refused for their
+            currency went in another one, as Sync writes them. */}
+        {currenciesReplaced.length > 0 && <ForgeCurrenciesResult entries={currenciesReplaced} />}
+        {pricesSettled.length > 0 && <PriceCurrenciesResult entries={pricesSettled} />}
 
         {/* What the clone did with the email addresses and phone numbers it
             wrote, said as Forge says it: neutralized field by field, or kept as

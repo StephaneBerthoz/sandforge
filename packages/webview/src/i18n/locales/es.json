@@ -1300,6 +1300,7 @@
         "heldBackWhole": "Hasta entonces no se escribe ningún registro de {{object}}, sea cual sea su tipo de registro.",
         "heldBackAgain": "Cuando haya cambiado la org de destino, vuelva a pedir la vista previa: entonces cuenta los registros que se escriben.",
         "recordTypesUnread": "Los registros de {{object}} no se pudieron contar por tipo de registro ({{reason}}): la org de destino no acepta algunos tipos, y la ejecución retendrá los registros que los lleven. Vuelva a pedir la vista previa para contarlos.",
+        "currenciesUnread": "Los registros de {{object}} no se pudieron contar por divisa ({{reason}}): la org de destino no tiene activas algunas divisas de la org de origen, y la ejecución escribe los registros que las llevan en otra, con sus importes convertidos. Vuelva a pedir la vista previa para contarlos.",
         "execute": "Ejecutar clonación",
         "notCreateable": "El usuario con el que escribe SandForge no puede crear estos objetos en la org de destino, que rechazará todos sus registros. Desmárquelos en el paso anterior, u otorgue a ese usuario Crear sobre ellos en la org de destino, y vuelva a pedir la vista previa:"
       },
@@ -8575,6 +8576,8 @@
     "currencies": {
       "title": "Escritas en otra divisa",
       "hint": "La org de destino no tiene activas estas divisas, o una decisión las asignó a otra: las filas entraron en otra divisa y sus importes se convirtieron a ella.",
+      "plannedTitle": "Por escribir en otra divisa",
+      "plannedHint": "La org de destino no tiene activas estas divisas: la ejecución escribe estas filas en otra divisa y convierte a ella sus importes.",
       "rows_one": "{{count}} fila en {{from}}",
       "rows_other": "{{count}} filas en {{from}}",
       "corporate": "escritas en {{to}}, la divisa corporativa de la org de destino",
