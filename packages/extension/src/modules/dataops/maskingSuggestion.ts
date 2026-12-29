@@ -45,13 +45,11 @@ import type { SuggestedMaskingRule } from '@sandforge/shared';
 
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
+import { HASH_LENGTH } from './methodsThatDo.js';
 import type { PersonalDataField } from './personalDataFields.js';
 
 /** Characters of a postal code a rule keeps: a French département, the region of a US ZIP code. */
 export const POSTAL_CODE_KEPT = 2;
-
-/** Characters a hashed value is written in: `sha256:` and 32 hex digits. */
-export const HASH_LENGTH = 39;
 
 /** Characters of the token Fake writes where the persona has no value: `fake_` and 8 hex digits. */
 export const FAKE_TOKEN_LENGTH = 13;

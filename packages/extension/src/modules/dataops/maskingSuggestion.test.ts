@@ -5,12 +5,8 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import type { DescribedField } from './DataQualityScanner.js';
-import {
-  FAKE_TOKEN_LENGTH,
-  HASH_LENGTH,
-  POSTAL_CODE_KEPT,
-  suggestMaskingRule,
-} from './maskingSuggestion.js';
+import { FAKE_TOKEN_LENGTH, POSTAL_CODE_KEPT, suggestMaskingRule } from './maskingSuggestion.js';
+import { HASH_LENGTH } from './methodsThatDo.js';
 import { detectPersonalData, type PersonalDataField } from './personalDataFields.js';
 
 /** A described field, writable and nillable unless told otherwise. */

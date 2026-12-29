@@ -14,8 +14,8 @@ import type {
 } from '@sandforge/shared';
 import { holdsNumber, holdsText, type FieldTakes, type RuleOnItsField } from './fieldTakes.js';
 
-/** The characters Hash writes: its algorithm's name, a colon and 32 digits. */
-const HASH_LENGTH = 39;
+/** Characters a hashed value is written in: `sha256:` and 32 hex digits. */
+export const HASH_LENGTH = 39;
 
 /** The methods whose value two records may share, whatever each of them holds. */
 const REPEATING: ReadonlySet<AnonymizationMethod> = new Set([
