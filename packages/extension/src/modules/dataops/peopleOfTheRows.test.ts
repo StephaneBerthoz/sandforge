@@ -71,6 +71,10 @@ const DESCRIBED: Record<string, { fields: Array<{ name: string; referenceTo?: st
     ],
   },
 };
+Object.assign(DESCRIBED, {
+  Task: { fields: [{ name: 'WhoId', referenceTo: ['Contact'] }] },
+  Account: { fields: [{ name: 'OwnerId', referenceTo: ['User'] }] },
+});
 const PREFIX: Record<string, string> = { Contact: '003', Lead: '00Q', Case: '500' };
 
 /** The people of a run over that org, with the names it writes over theirs. */
@@ -190,6 +194,24 @@ describe('PeopleOfTheRows', () => {
     const around = await people.of('Case', readOf(cases), () => mask);
     expect(around!(cases[0]!)).toBeUndefined();
     expect(org.soql).toHaveLength(3);
+  });
+
+  it('says the most requests two hundred rows take: their lookups, then what each may point at', async () => {
+    const org = orgOf([]);
+    const run = [
+      ...CASES,
+      { objectApiName: 'Task', rules: [rule('Task', 'Status', 'mask')] },
+      { objectApiName: 'Account', rules: [rule('Account', 'Description', 'redact')] },
+    ];
+    const { people } = peopleOf(org, run);
+    // ContactId at a contact, Met__c at a lead or a contact: three objects read at most.
+    expect(await people.readsPerBatch('Case')).toBe(1 + 3);
+    // No text, no lookup at a person, or no object of the run.
+    for (const none of ['Lead', 'Task', 'Account', 'Opportunity']) {
+      expect(await people.readsPerBatch(none)).toBe(0);
+    }
+    expect(await peopleOf(org, [CASES[0]!]).people.readsPerBatch('Case')).toBe(0);
+    expect(org.soql).toEqual([]);
   });
 
   it('asks for no one the run leaves as they are: by its filter, or a template that masks no name', async () => {

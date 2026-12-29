@@ -32,6 +32,8 @@ export interface SlicePlanInput {
   approximate?: boolean;
   /** Whether the object has an active duplicate rule: two more reads a slice. */
   duplicateRule?: boolean;
+  /** The most reads each update takes of whom its texts are about (`PeopleOfTheRows.readsPerBatch`). */
+  peopleReads?: number;
 }
 
 /** What a plan says of one object, and of every object. */
@@ -50,24 +52,29 @@ export function slicesFor(rows: number, size: number): number {
   return Math.max(1, Math.ceil(rows / size));
 }
 
-/** Requests one slice of `rows` sends: its snapshot's pages, the org's clock, its updates. */
+/**
+ * The most requests one slice of `rows` sends: its snapshot's pages, the org's
+ * clock, its updates, and before each the reads of whom its texts are about.
+ */
 export function sliceRequests(
   rows: number,
   pageSize: number,
-  options: { masking: boolean; duplicateRule?: boolean },
+  options: { masking: boolean; duplicateRule?: boolean; peopleReads?: number },
 ): number {
   const pages = Math.max(1, Math.ceil(rows / pageSize));
   const updates = options.masking ? Math.ceil(rows / SLICE_WRITE_BATCH) : 0;
-  return pages + 1 + updates + (options.duplicateRule ? 2 : 0);
+  return pages + 1 + updates * (1 + (options.peopleReads ?? 0)) + (options.duplicateRule ? 2 : 0);
 }
 
 /**
  * The plan of a run in slices.
  *
- * Per object: each slice's snapshot pages and the org's clock read before
- * it, the read that finds the object ended, two reads of what its duplicate
- * rules wrote when it has one, and the updates of a masking run; then the
- * count of rows created while it went. A backup in slices writes nothing.
+ * Per object: the count of its rows, each slice's snapshot pages and the org's
+ * clock read before it, the read that finds the object ended, two reads of what
+ * its duplicate rules wrote when it has one, the updates of a masking run and
+ * the reads of whom their texts are about; then the counts of rows created
+ * while it went. Of the run, the org's clock and its id. A backup in slices
+ * writes nothing.
  *
  * @param size - Rows a slice holds.
  * @param pageSize - Rows a page of a snapshot reads: 2,000 in a sandbox, 500 in production.
@@ -92,10 +99,18 @@ export function planSlices(
     const rest = object.rows - full * size;
     // Each full slice's pages, the rest's, and the read that finds no row past the last.
     snapshots += full * Math.ceil(size / pageSize) + Math.ceil(rest / pageSize) + 1;
-    if (kind === 'masking') updates += Math.ceil(object.rows / SLICE_WRITE_BATCH);
-    // The org's clock before each slice, what the duplicate rules wrote,
-    // and the counts of rows created as the run went.
-    reads += slices + (object.duplicateRule && kind === 'masking' ? 2 * slices : 0) + 2;
+    if (kind === 'masking') {
+      // A slice writes its own rows: one of 100 sends an update, however many follow it.
+      const batches =
+        full * Math.ceil(size / SLICE_WRITE_BATCH) + Math.ceil(rest / SLICE_WRITE_BATCH);
+      updates += batches;
+      // The count before it, the clock of the read that finds its end, whom the texts of each
+      // update are about, and what the duplicate rules wrote.
+      reads +=
+        2 + batches * (object.peopleReads ?? 0) + (object.duplicateRule === true ? 2 * slices : 0);
+    }
+    // The org's clock before each slice, and the counts of rows created as the run went.
+    reads += slices + 2;
     diskBytes += object.rows * (BYTES_PER_ROW + BYTES_PER_FIELD * object.fields);
     planned.push({
       objectApiName: object.objectApiName,
@@ -104,6 +119,7 @@ export function planSlices(
       ...(object.approximate ? { approximate: true as const } : {}),
     });
   }
+  if (kind === 'masking' && planned.length > 0) reads += 2;
   return {
     objects: planned,
     requests: snapshots + updates + reads,

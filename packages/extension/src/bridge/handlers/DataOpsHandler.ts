@@ -5663,19 +5663,23 @@ export class DataOpsHandler implements DomainHandler {
    *
    * @param onRequest - Called after each request the org answered.
    * @param halted - Whether the run is to make no call more.
+   * @param room - Throws, before each request, once the run sent as many as it may.
    */
   private lateRowsReads(
     conn: Connection,
     onRequest: (context: string) => void,
     halted: () => boolean,
+    room: () => void,
   ): LateRowsReads {
     return {
       count: async (objectApiName, soql) => {
+        room();
         const answer = await throughArchive(conn, objectApiName).query(soql);
         onRequest(`dataops:anonymize count ${objectApiName}`);
         return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
       },
       page: async ({ objectApiName, where }, bounds) => {
+        room();
         const page = await idPage(conn, objectApiName, where, bounds, LATE_IDS_A_PAGE);
         onRequest(`dataops:anonymize query ${objectApiName}`);
         return page;
@@ -6400,7 +6404,10 @@ export class DataOpsHandler implements DomainHandler {
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
       // What came during the runs before and was not counted is, and masked by this one.
-      const lateReads = this.lateRowsReads(conn, noteApiUsage, halted);
+      const lateReads = this.lateRowsReads(conn, noteApiUsage, halted, () => {
+        if (payload.maxRequests === undefined || requestsSent < payload.maxRequests) return;
+        throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
+      });
       if (sliceSet) await countLateRows(lateToCount(sliceSet), lateReads);
       /** The objects of a run in slices counted by the org's approximate figure. */
       const approximate = new Set<string>();
@@ -7001,6 +7008,7 @@ export class DataOpsHandler implements DomainHandler {
         }
         /** The lists of the rows the org refused, which hold their values, slice by slice. */
         const refusals = new RefusedRows(store, safeObj);
+        const peopleReads = await people.readsPerBatch(safeObj);
         const sliceRows = this.sliceRowsOf(safeObj, replies.voice);
         const fieldCount = fields.split(',').length;
         /** What the tally holds now, to add to a slice what a write did. */
@@ -7051,6 +7059,19 @@ export class DataOpsHandler implements DomainHandler {
           else delete current.unanswered;
         }
 
+        /** Whether the run's bound, or the org's day, has no room for so many requests more. */
+        const noRoomFor = (estimate: number): boolean => {
+          const message = this.sliceBudgetStop(
+            conn,
+            payload.maxRequests,
+            requestsSent,
+            estimate,
+            replies.voice,
+          );
+          if (message !== undefined) sliceStop = { budget: true, message };
+          return message !== undefined;
+        };
+
         // The rows the org refused in the slices before, and before the
         // position in the slice the run stopped in: they hold their values,
         // and lie behind every row still to come.
@@ -7061,7 +7082,8 @@ export class DataOpsHandler implements DomainHandler {
               cancelled = true;
               return 'stopped';
             }
-            if (usageAtStop()) return 'stopped';
+            // Read, their people, and the update.
+            if (usageAtStop() || noRoomFor(2 + peopleReads)) return 'stopped';
             const part = ids.slice(i, i + MASKING_BATCH_SIZE);
             const rows = await rowsById(
               conn,
@@ -7165,29 +7187,20 @@ export class DataOpsHandler implements DomainHandler {
           }
           if (usageAtStop()) return 'stopped';
           let slice = entry.slices.find((s) => !sliceDone(s));
+          const behind = entry.slices.find((s) => !s.late && (s.lateLeft ?? 0) > 0);
+          if (!slice && !behind && entry.done) break;
+          const regular = entry.slices.filter((s) => !s.late);
+          const sizeNow = regular.at(-1)?.sizeUsed ?? set.size;
+          const ahead = Math.max(1, Math.min(sizeNow, tally.total - doneWith(tally)));
+          // Before a slice is begun, or taken up where the last run left it:
+          // whether the run's bound and the org's day leave room for it.
+          const estimate = sliceRequests(ahead, pageSize, {
+            masking: true,
+            duplicateRule: watch.covers(safeObj),
+            peopleReads,
+          });
+          if (noRoomFor(estimate)) return 'stopped';
           if (!slice) {
-            const behind = entry.slices.find((s) => !s.late && (s.lateLeft ?? 0) > 0);
-            if (!behind && entry.done) break;
-            // Before a slice is begun: whether the run's bound and the org's
-            // day leave room for it.
-            const regular = entry.slices.filter((s) => !s.late);
-            const sizeNow = regular.at(-1)?.sizeUsed ?? set.size;
-            const ahead = Math.max(1, Math.min(sizeNow, tally.total - doneWith(tally)));
-            const estimate = sliceRequests(ahead, pageSize, {
-              masking: true,
-              duplicateRule: watch.covers(safeObj),
-            });
-            const budget = this.sliceBudgetStop(
-              conn,
-              payload.maxRequests,
-              requestsSent,
-              estimate,
-              replies.voice,
-            );
-            if (budget) {
-              sliceStop = { budget: true, message: budget };
-              return 'stopped';
-            }
             if (!behind && regular.length >= MAX_SLICES_PER_SET) {
               sliceStop = {
                 code: SLICE_REFUSAL.tooMany,
@@ -7344,13 +7357,15 @@ export class DataOpsHandler implements DomainHandler {
         tally,
         progress,
       } of inOrder) {
-        if (tally.total === 0) continue;
+        const safeObj = tally.objectApiName;
+        const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
+        // Of a set, one stopped before the read that finds its end is read once more, which ends it.
+        if (tally.total === 0 && inSet?.done !== false) continue;
         if (stop.signal.aborted) {
           cancelled = true;
           break;
         }
         if (usageAtStop()) break;
-        const safeObj = tally.objectApiName;
         failure.objectName = safeObj;
 
         const {
@@ -7365,7 +7380,6 @@ export class DataOpsHandler implements DomainHandler {
           this.maskingRules(objectName, personRules, runKey),
         );
         forCheckpoints.reads(safeObj, fields, objectWhere !== undefined);
-        const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
         const contactPoints = new MaskedContactPoints(
@@ -8193,6 +8207,11 @@ export class DataOpsHandler implements DomainHandler {
         toPlan.some((o) => (o.rows ?? 0) > this.backupCap())
       ) {
         const described = describedOnce(conn);
+        const { people } = await this.peopleOf(
+          this.historyWork(parsed, template, planned),
+          described,
+          { conn, engine: { anonymizeAhead: (row) => row }, about: 'dataops:anonymize:coverage' },
+        );
         const inputs = [];
         for (const o of toPlan) {
           if (o.rows === undefined) continue;
@@ -8213,6 +8232,9 @@ export class DataOpsHandler implements DomainHandler {
             objectApiName: sanitizeSoqlObjectName(o.objectName),
             rows: o.rows,
             fields,
+            peopleReads: await people
+              .readsPerBatch(sanitizeSoqlObjectName(o.objectName))
+              .catch(() => 0),
             ...(o.approximate ? { approximate: true } : {}),
           });
         }

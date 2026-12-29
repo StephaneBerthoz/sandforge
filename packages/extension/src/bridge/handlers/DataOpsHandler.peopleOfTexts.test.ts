@@ -108,7 +108,7 @@ class CasesAndContacts {
           ...described,
           keyPrefix: name === 'Case' ? '500' : '003',
           fields: described.fields.map((field) =>
-            field.name === 'ContactId'
+            /^(?:ContactId|Met__c)$/.test(field.name)
               ? { ...field, type: 'reference', referenceTo: ['Contact'] }
               : field,
           ),
@@ -349,6 +349,93 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         expect(written).toEqual(subjectsOf(org));
       },
     );
+  });
+
+  describe('counted among the requests of a run in slices', () => {
+    /** Cases of two people each, whose slices of a hundred read two hundred of them. */
+    function orgOfTwo(count: number): CasesAndContacts {
+      const contacts = contactsOf(count);
+      const cases = casesOf(contacts).map((each, i) => ({
+        ...each,
+        Met__c: contacts[(i + 100) % count]!.Id,
+      }));
+      const org = new CasesAndContacts(contacts, cases);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      return org;
+    }
+    const IN_SLICES = { snapshot: true, slices: true };
+
+    beforeEach(() => {
+      settings = { 'backup.maxRecordsPerObject': 200 };
+    });
+
+    it('plans them all: the run sends no request more than its dry run says', async () => {
+      const org = orgOfTwo(450);
+      await send('dataops:anonymize:coverage', {
+        orgId: 'org-1',
+        templateId,
+        objects: OBJECTS,
+        slices: true,
+      });
+      const { plan } = last('dataops:anonymize:coverage:response') as {
+        plan: { requests: number };
+      };
+      const planned = org.requests;
+
+      expect(await mask(IN_SLICES)).toMatchObject({ status: 'success' });
+
+      const sent = org.requests - planned;
+      expect(sent).toBeLessThanOrEqual(plan.requests);
+      // Nor does it frighten: what it adds is the people a slice before had read.
+      expect(plan.requests - sent).toBeLessThanOrEqual(3);
+    });
+
+    it('never sends more than --max-requests, wherever that stops it, and its resumes end the run', async () => {
+      const whole = orgOfTwo(450);
+      await mask(IN_SLICES, 'whole');
+      for (let maxRequests = 15; maxRequests <= whole.requests; maxRequests += 3) {
+        const org = orgOfTwo(450);
+        let answer = await mask({ ...IN_SLICES, maxRequests }, `run-${maxRequests}`);
+        expect(org.requests).toBeLessThanOrEqual(maxRequests);
+        for (let n = 1; answer?.status !== 'success'; n++) {
+          expect(n).toBeLessThan(20);
+          const before = org.requests;
+          const resumeFrom = await checkpoint();
+          const read = org.requests;
+          answer = await mask({ slices: true, resumeFrom, maxRequests }, `run-${maxRequests}-${n}`);
+          expect(org.requests - read).toBeLessThanOrEqual(maxRequests);
+          expect(before).toBeLessThan(org.requests);
+        }
+        expect(org.subjects).toEqual(subjectsOf(org));
+      }
+    });
+  });
+
+  it('holds a resume to --max-requests in the slice the run before stopped in', async () => {
+    const org = orgOf(450);
+    let reads = 0;
+    org.before = (soql) => {
+      if (!/ FROM Contact WHERE Id IN /.test(soql) || ++reads < 2) return;
+      registry.abort('run-1');
+    };
+    await mask({ snapshot: true, slices: true });
+    org.before = () => undefined;
+    const before = [...org.subjects];
+    // A batch of its slice masked, and the rest not.
+    const kept = before.filter((subject) => subject.includes('Ottoline')).length;
+    expect([kept > 0, kept < before.length]).toEqual([true, true]);
+
+    const resumeFrom = await checkpoint();
+    const read = org.requests;
+    const answer = await mask({ slices: true, resumeFrom, maxRequests: 9 }, 'run-2');
+
+    expect(answer?.message).toContain('past the 9 of --max-requests');
+    expect(org.requests - read).toBeLessThanOrEqual(9);
+    expect(org.subjects).toEqual(before);
+
+    const ended = await mask({ slices: true, resumeFrom: await checkpoint() }, 'run-3');
+    expect(ended).toMatchObject({ status: 'success' });
+    expect(org.subjects).toEqual(subjectsOf(org));
   });
 
   describe('stopped while it reads them', () => {

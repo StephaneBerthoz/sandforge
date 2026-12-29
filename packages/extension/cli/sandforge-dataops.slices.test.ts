@@ -310,7 +310,7 @@ describe('sandforge-dataops in slices', () => {
       );
       expect(stdout).toContain('  a run in slices:');
       expect(stdout).toMatch(
-        / {4}requests: about \d+ \(snapshots \d+, updates 2, reads \d+\) of 4900000 the org has left today: fits/,
+        / {4}requests: about \d+ \(snapshots \d+, updates 3, reads \d+\) of 4900000 the org has left today: fits/,
       );
       expect(stdout).toContain(
         '    Bulk API batches: none (the run writes over REST, 200 records a call)',

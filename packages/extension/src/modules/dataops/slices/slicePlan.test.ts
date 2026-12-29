@@ -15,6 +15,9 @@ describe('slicePlan', () => {
     expect(sliceRequests(1000, 2000, { masking: true })).toBe(1 + 1 + 5);
     expect(sliceRequests(1000, 500, { masking: true, duplicateRule: true })).toBe(2 + 1 + 5 + 2);
     expect(sliceRequests(1000, 2000, { masking: false })).toBe(2);
+    // With the lookups and the people of its texts, read for each batch it writes.
+    expect(sliceRequests(1000, 2000, { masking: true, peopleReads: 3 })).toBe(1 + 1 + 5 + 5 * 3);
+    expect(sliceRequests(150, 2000, { masking: true, peopleReads: 2 })).toBe(1 + 1 + 1 + 2);
   });
 
   it('plans a masking run: slices, requests in parts, no Bulk batch, the disk and the time', () => {
@@ -29,12 +32,25 @@ describe('slicePlan', () => {
     // Three full slices of one page, the rest's page, the read that finds the end.
     expect(plan.parts.snapshots).toBe(3 + 1 + 1);
     expect(plan.parts.updates).toBe(Math.ceil(3002 / 200));
-    // The clock before each slice, and the two counts of rows created meanwhile.
-    expect(plan.parts.reads).toBe(4 + 2);
+    // The count before, the clock before each slice and before the read that finds the end, the
+    // two counts of rows created meanwhile; of the run, the org's clock and its id.
+    expect(plan.parts.reads).toBe(1 + 4 + 1 + 2 + 2);
     expect(plan.requests).toBe(plan.parts.snapshots + plan.parts.updates + plan.parts.reads);
     expect(plan.diskBytes).toBe(3002 * (48 + 64 * 8));
     expect(plan.seconds).toBeGreaterThan(0);
     expect(plan.tooMany).toEqual([]);
+  });
+
+  it('plans the updates slice by slice, and for each the reads of whom the texts are about', () => {
+    const cases = { objectApiName: 'Case', rows: 250, fields: 2, peopleReads: 3 };
+    const contacts = { objectApiName: 'Contact', rows: 250, fields: 3 };
+    const plan = planSlices([cases, contacts], 100, 2000, 'masking');
+
+    // Three slices each, of a hundred records or less: one update a slice.
+    expect(plan.parts.updates).toBe(3 + 3);
+    const each = 1 + 3 + 1 + 2;
+    expect(plan.parts.reads).toBe(each + 3 * 3 + each + 2);
+    expect(planSlices([cases], 100, 2000, 'backup').parts.reads).toBe(3 + 2);
   });
 
   it('plans a backup with no update, and names the objects past the slices a set holds', () => {

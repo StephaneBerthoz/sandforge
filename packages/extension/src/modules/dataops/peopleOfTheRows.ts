@@ -215,6 +215,26 @@ export class PeopleOfTheRows {
       names.empty ? undefined : names.around({ ...lookups.get(idKey(String(row['Id']))), ...row });
   }
 
+  /**
+   * The most requests the reads of {@link of} send for the rows of one
+   * statement: their lookups, then the people each may point at.
+   *
+   * @returns None for an object with no text to redact, or no lookup at a person.
+   */
+  async readsPerBatch(objectApiName: string): Promise<number> {
+    const entry = this.reads.objects.find((each) => sameName(each.objectApiName, objectApiName));
+    const masked = entry && (await this.asked(objectApiName, entry.masked));
+    if (!masked?.rules.some(({ method }) => method === 'redact')) return 0;
+    const people = await this.peopleObjects();
+    const at = await this.lookupsAt(objectApiName, people);
+    if (at.length === 0) return 0;
+    // Every id goes to an object whose ids start as the org did not say.
+    const reads = people.map(({ objectApiName: name, prefix }) =>
+      prefix ? at.filter(({ to }) => to.some((each) => sameName(each, name))).length : at.length,
+    );
+    return reads.reduce((sum, each) => sum + each, 1);
+  }
+
   /** The objects of the run whose records are people. */
   private async peopleObjects(): Promise<People[]> {
     this.people ??= (async () => {
@@ -247,6 +267,20 @@ export class PeopleOfTheRows {
     return this.people;
   }
 
+  /** The fields of an object that point at people, each with the objects it may point at. */
+  private async lookupsAt(
+    objectApiName: string,
+    people: readonly People[],
+  ): Promise<Array<{ field: string; to: readonly string[] }>> {
+    if (people.length === 0) return [];
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    return (described?.fields ?? []).flatMap(({ name, referenceTo }) =>
+      referenceTo?.some((to) => people.some((each) => sameName(each.objectApiName, to)))
+        ? [{ field: assertSoqlIdentifier(name), to: referenceTo }]
+        : [],
+    );
+  }
+
   /** The lookups of rows at people, by the first fifteen characters of each row's id. */
   private async lookupsOf(
     objectApiName: string,
@@ -254,12 +288,7 @@ export class PeopleOfTheRows {
     people: readonly People[],
   ): Promise<Map<string, Row>> {
     const held = new Map<string, Row>();
-    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
-    const lookups = (described?.fields ?? []).flatMap(({ name, referenceTo }) =>
-      referenceTo?.some((to) => people.some((each) => sameName(each.objectApiName, to)))
-        ? [assertSoqlIdentifier(name)]
-        : [],
-    );
+    const lookups = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
     if (lookups.length === 0) return held;
     const ids = rows.map(({ Id }) => Id).filter(mayBeAnId);
     const from = assertSoqlIdentifier(objectApiName);

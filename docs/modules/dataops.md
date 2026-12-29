@@ -1236,8 +1236,9 @@ sends no Bulk API batch.
   holds more records than one backup does, the check adds an **In slices**
   column, each object's slices, and what the run would take:
   its requests -- the backups' pages and the org's clock before each slice,
-  the updates, the reads of what an active duplicate rule wrote after each
-  slice, and the counts of records created during the run -- against what
+  the updates, the reads of whom the texts of each update are about, where
+  the run masks people's names too, the reads of what an active duplicate rule
+  wrote after each slice, and the counts of records before and after -- against what
   the org has left today, unless that could not be read, said to fit, to
   come close, or to pass it, which is no refusal: the run then goes as far as
   the day allows, stops between two slices, and Resume carries on; no Bulk
@@ -1472,8 +1473,12 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   open -- ends it on exit `1`
 - **`--max-requests <n>`**, with `--slices`, stops the run between two
   slices before the next would send more, exit `3`; 95% of the org's daily
-  API requests stops it the same way. On a resume, it is given with
-  `--slices` again
+  API requests stops it the same way. What the next may send counts the reads
+  of whom its texts are about; the counts of the records created during the
+  run stop at the bound too, and `--resume` makes them. A bound smaller than
+  the counts a run starts with and one slice masks nothing. Only a request
+  sent again, after a connection dropped or an update the org refused for a
+  phone or an email, may pass it. On a resume, it is given with `--slices` again
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
