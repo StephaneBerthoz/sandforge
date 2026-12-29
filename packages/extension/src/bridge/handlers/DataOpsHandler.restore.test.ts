@@ -301,12 +301,16 @@ describe('DataOpsHandler — a backup of every field put back', () => {
     );
   }
 
-  function last(type: string): Record<string, unknown> | undefined {
+  function allOf(type: string): Array<Record<string, unknown> | undefined> {
     return vi
       .mocked(deps.broker.postToWebview)
       .mock.calls.map((call) => call[0] as Posted)
       .filter((message) => message.type === type)
-      .at(-1)?.payload;
+      .map((message) => message.payload);
+  }
+
+  function last(type: string): Record<string, unknown> | undefined {
+    return allOf(type).at(-1);
   }
 
   function logged(): string {
@@ -767,6 +771,16 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         notHeld: { total: 1 },
       });
       expect(last('operation:completed')).toMatchObject({ result: { totalRecords: 2 } });
+      // The warning is worded in English alone: the count goes out beside it, under its code.
+      expect(allOf('notification')).toMatchObject([
+        {
+          level: 'info',
+          message: '2 records brought back from the recycle bin, 1 of them written over',
+          code: 'RECORDS_BROUGHT_BACK',
+          params: { records: 2 },
+        },
+        { level: 'warning', message: expect.stringMatching(/^Rollback partial: /) },
+      ]);
     });
 
     it('are in the trail of a restore that fails after them', async () => {
@@ -785,6 +799,15 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         outcome: 'failure',
         objects: [{ objectApiName: 'Contact', updated: 0, broughtBack: 1 }],
       });
+      // And said: its error names what broke, and the contact is back in the org.
+      expect(allOf('notification')).toMatchObject([
+        {
+          level: 'info',
+          message: '1 record brought back from the recycle bin',
+          code: 'RECORDS_BROUGHT_BACK',
+          params: { records: 1 },
+        },
+      ]);
     });
 
     it('are said brought back when a stop comes before any value is written', async () => {
@@ -805,6 +828,10 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           'Rollback cancelled: at least 1 record brought back from the recycle bin before the ' +
           'cancel; the rest still hold the values they had, and the same restore puts them back',
       });
+      expect(allOf('notification')).toMatchObject([
+        { level: 'info', code: 'RECORDS_BROUGHT_BACK_AT_LEAST', params: { records: 1 } },
+        { level: 'warning' },
+      ]);
       // Its account was not reached yet: the trail counts it all the same.
       expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
         outcome: 'cancelled',

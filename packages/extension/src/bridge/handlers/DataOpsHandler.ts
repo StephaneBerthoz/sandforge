@@ -3889,6 +3889,12 @@ export class DataOpsHandler implements DomainHandler {
     /** Per object, what the restore wrote so far. */
     const restored: AuditObjectCounts[] = [];
     const fromTheBin = new BackFromTheBin();
+    /** Say how many records came back from the recycle bin, beside what else is said of the restore. */
+    const sayBroughtBack = (): void => {
+      if (fromTheBin.total === 0) return;
+      const back = fromTheBin.words(0, 'records ');
+      sendNotification(this.deps, 'info', 'Restore', back, fromTheBin.toNotify());
+    };
     /**
      * True from the moment the restore is announced until its end is recorded:
      * it stops at the first object it may not write, and must still be recorded.
@@ -4778,6 +4784,8 @@ export class DataOpsHandler implements DomainHandler {
         notLookedFor.length > 0 ||
         duplicatesLeft(duplicates)
       ) {
+        // The count of what came back under its code: the warning is in English alone.
+        sayBroughtBack();
         sendNotification(
           this.deps,
           status === 'failure' ? 'error' : 'warning',
@@ -4802,6 +4810,7 @@ export class DataOpsHandler implements DomainHandler {
       ]
         .filter((said) => said)
         .join(' ');
+      sayBroughtBack();
       // Dual channel, single display (see handleBackup).
       sendHandlerError(
         this.deps,
