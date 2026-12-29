@@ -56,10 +56,10 @@ export interface EarlierKeysReads {
 type Row = Readonly<Record<string, unknown>>;
 
 /** The copy of a source record, in a run that wrote fields of the key with values of its own. */
-interface CopyRewritten {
+export interface CopyRewritten {
   copy: string;
   run: SyncRunKept;
-  /** The fields of the key it did, in lower case. */
+  /** The fields of the key it did. */
   fields: readonly string[];
 }
 
@@ -196,20 +196,38 @@ export class EarlierKeys {
     sources: readonly Row[],
     describe: () => Promise<TargetWriteFields | null | undefined>,
   ): Promise<string | undefined> {
+    const lost = [...(await this.lostAmong(object, rows, sources, describe)).values()];
+    if (lost.length === 0) return undefined;
+    const fields = [...new Set(lost.flatMap((copy) => copy.fields))];
+    return this.wordsOf(object.objectApiName, fields, lost);
+  }
+
+  /**
+   * Of the rows of an upsert, by the first fifteen characters of their source
+   * id, the copies an earlier run made that the key no longer finds: what
+   * {@link refusalOf} refuses, and a Real-Time session leaves unwritten one by
+   * one.
+   */
+  async lostAmong(
+    object: SyncObjectConfig,
+    rows: readonly Row[],
+    sources: readonly Row[],
+    describe: () => Promise<TargetWriteFields | null | undefined>,
+  ): Promise<ReadonlyMap<string, CopyRewritten>> {
+    const lost = new Map<string, CopyRewritten>();
     const key = keyOf(object);
-    if (!key) return undefined;
+    if (!key) return lost;
     const rowOf = new Map<string, Row>();
     for (const [at, { Id: id }] of sources.entries()) {
       if (typeof id === 'string') rowOf.set(idKey(id), rows[at] ?? {});
     }
     const copies = await this.copiesRewritten(object.objectApiName, key, rowOf);
-    if (copies.size === 0) return undefined;
+    if (copies.size === 0) return lost;
     const target = await describe();
     const described = target && matchKeyFieldsOf(target, key);
-    if (!described || 'cause' in described) return undefined;
+    if (!described || 'cause' in described) return lost;
     const { fields } = described;
 
-    const lost = new Map<string, CopyRewritten>();
     const held = await this.held(
       object.objectApiName,
       fields,
@@ -221,9 +239,11 @@ export class EarlierKeys {
       const there = heldById.get(idKey(copy.copy));
       const row = rowOf.get(source) ?? {};
       const rewritten = fields.filter(({ name }) => copy.fields.includes(name.toLowerCase()));
-      if (there && !sameIn(rewritten, there, row)) lost.set(source, copy);
+      if (there && !sameIn(rewritten, there, row)) {
+        lost.set(source, { ...copy, fields: rewritten.map(({ name }) => name) });
+      }
     }
-    if (lost.size === 0) return undefined;
+    if (lost.size === 0) return lost;
 
     // Another record of the target may hold the row's key: it is the one written over.
     const text = fields.find(({ kind }) => kind === 'text');
@@ -239,13 +259,7 @@ export class EarlierKeys {
         }
       }
     }
-    if (lost.size === 0) return undefined;
-    const by = new Set([...lost.values()].flatMap((copy) => copy.fields));
-    return this.wordsOf(
-      object.objectApiName,
-      fields.flatMap(({ name }) => (by.has(name.toLowerCase()) ? [name] : [])),
-      [...lost.values()],
-    );
+    return lost;
   }
 
   /**

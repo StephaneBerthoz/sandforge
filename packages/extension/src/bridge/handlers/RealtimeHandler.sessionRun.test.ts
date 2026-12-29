@@ -427,6 +427,40 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     });
   });
 
+  it('writes no second record of one a run of Sync copied there and whose key it anonymized, and says so', async () => {
+    // The copy holds the key's replacement: matched on the key, the session finds none.
+    const { handler, transport, runs, sent, ofType } = setup({
+      targetRows: [{ Id: TARGET_LEAD, Ext__c: 'made up', Title: 'Old' }],
+    });
+    const earlier = runs.recorder({
+      runId: 'sync-1',
+      configId: 'config-1',
+      configName: 'Leads',
+      sourceOrgId: 'org-source',
+      targetOrgId: 'org-target',
+    });
+    earlier.notAsRead?.('Lead', { anonymized: ['Ext__c'] });
+    earlier.note('Lead', [TARGET_LEAD]);
+    earlier.copies?.('Lead', [[SOURCE_LEAD, TARGET_LEAD]]);
+    await earlier.end({ status: 'success' });
+    await handler.handle(start());
+
+    transport.send(
+      '/data/LeadChangeEvent',
+      leadChange(8, 'CREATE', { Ext__c: 'K1', Title: 'New' }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(sent).toEqual([]);
+    const [batch] = ofType('realtime:events-batch');
+    expect(batch.payload.events).toMatchObject([
+      {
+        outcome: 'failed',
+        error: expect.stringContaining('copied this record and anonymized its Ext__c'),
+      },
+    ]);
+  });
+
   it('keeps the record a session deletes as the source deleted it, for its removal to bring back', async () => {
     const { handler, transport, runs, sent, ofType } = setup();
     await handler.handle(start());
