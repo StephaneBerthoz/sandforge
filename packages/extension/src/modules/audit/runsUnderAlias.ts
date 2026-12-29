@@ -18,6 +18,11 @@
  * Where one before and one soon after name two orgs, the alias changed hands
  * about then: either may be the run's.
  *
+ * That tells where to list a run. It does not prove that it wrote nowhere
+ * else: when an alias was given to another org is seen by nothing here. A
+ * sweep, which deletes on the answer, leaves a run out only when its alias
+ * named one same other org before it and after it ({@link mayBeOfOrg}).
+ *
  * Nothing here is written: the entries stay as they are on disk.
  */
 
@@ -118,15 +123,21 @@ export function aliasesSeen(entries: readonly OrgOfEntry[], journalDir: string):
 }
 
 /**
- * The orgs the run of an entry that {@link namesNoOrgId} may have written to:
- * one when it is told, two when its alias changed hands about then, none when
- * nothing tells it.
+ * The org an entry says its run wrote to, beside the alias it is filed under:
+ * a masking says which org answered it, and an org named by a username has its
+ * id for name.
  */
-export function orgsOfRun(entry: OrgOfEntry, seen: readonly AliasSeen[]): string[] {
-  // A masking says which org answered it; an org named by a username has its id for name.
-  for (const told of [entry.details?.organizationId, entry.orgAlias]) {
-    if (typeof told === 'string' && isOrganizationId(told)) return [told];
-  }
+function orgSaidBy(entry: OrgOfEntry): string | undefined {
+  return [entry.details?.organizationId, entry.orgAlias].find(
+    (told): told is string => typeof told === 'string' && isOrganizationId(told),
+  );
+}
+
+/** What the alias an entry is filed under was last seen to name by its run's end, and first after. */
+function seenAround(
+  entry: OrgOfEntry,
+  seen: readonly AliasSeen[],
+): { before?: AliasSeen; after?: AliasSeen } {
   const ended = Date.parse(entry.timestamp);
   let before: AliasSeen | undefined;
   let after: AliasSeen | undefined;
@@ -136,10 +147,22 @@ export function orgsOfRun(entry: OrgOfEntry, seen: readonly AliasSeen[]): string
       if (before === undefined || one.at >= before.at) before = one;
     } else if (after === undefined || one.at < after.at) after = one;
   }
+  return { before, after };
+}
+
+/**
+ * The orgs the run of an entry that {@link namesNoOrgId} is listed under: one
+ * when it is told, two when its alias changed hands about then, none when
+ * nothing tells it.
+ */
+export function orgsOfRun(entry: OrgOfEntry, seen: readonly AliasSeen[]): string[] {
+  const said = orgSaidBy(entry);
+  if (said !== undefined) return [said];
+  const { before, after } = seenAround(entry, seen);
   if (before === undefined) return after === undefined ? [] : [after.organizationId];
   if (
     after !== undefined &&
-    after.at - ended <= SOON_AFTER_MS &&
+    after.at - Date.parse(entry.timestamp) <= SOON_AFTER_MS &&
     !sameAuditOrg(before.organizationId, after.organizationId)
   ) {
     return [before.organizationId, after.organizationId];
@@ -161,11 +184,15 @@ export function underItsOrg(entry: AuditLogEntry, seen: readonly AliasSeen[]): A
 }
 
 /**
- * Whether an entry's run wrote to an org, or may have: filed under one of its
- * ids, told to be its by what aliases were seen to name, or told by nothing. A
- * sweep holds back what may be another run's, so one that cannot be told
- * counts: missed, it had a person's record deleted.
+ * Whether an entry's run wrote to an org, or may have. A sweep holds back what
+ * may be another run's, so one that cannot be told counts: missed, it had a
+ * person's record deleted. Filed under an alias, a run is another org's only
+ * when its entry says so, or when its alias was seen to name that org both
+ * before it and after: seen on one side alone, or to name two, the alias may
+ * have been given to this org before the run, as that of a scratch org made
+ * again is.
  *
+ * @param entry - As it is on disk, not as {@link underItsOrg} lists it.
  * @param organizationIds - The ids the org goes by (`auditOrgKeysOf`).
  */
 export function mayBeOfOrg(
@@ -174,6 +201,13 @@ export function mayBeOfOrg(
   seen: readonly AliasSeen[],
 ): boolean {
   if (!namesNoOrgId(entry)) return isOfOrg(entry.orgId, organizationIds);
-  const orgs = orgsOfRun(entry, seen);
-  return orgs.length === 0 || orgs.some((org) => isOfOrg(org, organizationIds));
+  const said = orgSaidBy(entry);
+  if (said !== undefined) return isOfOrg(said, organizationIds);
+  const { before, after } = seenAround(entry, seen);
+  return (
+    before === undefined ||
+    after === undefined ||
+    !sameAuditOrg(before.organizationId, after.organizationId) ||
+    isOfOrg(before.organizationId, organizationIds)
+  );
 }

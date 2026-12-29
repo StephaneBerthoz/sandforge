@@ -178,10 +178,28 @@ describe('mayBeOfOrg', () => {
     expect(mayBeOfOrg(restore(), [NOW], [])).toBe(true);
   });
 
-  it('leaves out one told to be another org’s, and one filed under another id', () => {
-    expect(mayBeOfOrg(restore(), [NOW], [seen(BEFORE, '09T10:00'), seen(NOW, '20T10:00')])).toBe(
-      false,
-    );
+  it('counts a run for both orgs its alias was seen to name around it, however long after it the second', () => {
+    const since = [seen(BEFORE, '09T10:00'), seen(NOW, '20T10:00')];
+    expect(mayBeOfOrg(restore(), [NOW], since)).toBe(true);
+    expect(mayBeOfOrg(restore(), [BEFORE], since)).toBe(true);
+    // Listed under one all the same: the last its alias named before it.
+    expect(orgsOfRun(restore(), since)).toEqual([BEFORE]);
+  });
+
+  it('counts a run whose alias was seen on one side of it alone, to name another org', () => {
+    expect(mayBeOfOrg(restore(), [NOW], [seen(BEFORE, '09T10:00')])).toBe(true);
+    expect(mayBeOfOrg(restore(), [NOW], [seen(BEFORE, '11T10:00')])).toBe(true);
+  });
+
+  it('leaves out one whose alias named another org before it and still did after', () => {
+    const still = [seen(BEFORE, '09T10:00'), seen(BEFORE, '11T10:00'), seen(NOW, '20T10:00')];
+    expect(mayBeOfOrg(restore(), [NOW], still)).toBe(false);
+    expect(mayBeOfOrg(restore(), [BEFORE], still)).toBe(true);
+  });
+
+  it('leaves out one whose entry says another org, and one filed under another id', () => {
+    const told = restore({ details: { organizationId: BEFORE } });
+    expect(mayBeOfOrg(told, [NOW], [seen(NOW, '09T10:00'), seen(NOW, '11T10:00')])).toBe(false);
     expect(mayBeOfOrg(restore({ orgId: BEFORE }), [NOW], [])).toBe(false);
     expect(mayBeOfOrg(restore({ orgId: undefined }), [NOW], [])).toBe(false);
   });

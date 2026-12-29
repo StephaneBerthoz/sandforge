@@ -1718,8 +1718,8 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
   // checkpoint, an Autopilot run, a restore, a rewind —, from its start to its end: its records are not
   // named, and it counts all the same, as the panel counts it. So does a run
   // neither it nor a file here names: still writing, killed, or the extension's.
-  // One filed by an earlier version under an alias is the org's unless this
-  // machine tells it wrote to another.
+  // One filed by an earlier version under an alias is the org's unless the
+  // alias named another org before it and after it, or its entry says another.
   const entries = diskAuditTrail(joinPath(dir, 'audit'), () => undefined).ofOrg(
     [input.organizationId],
     input.alias,

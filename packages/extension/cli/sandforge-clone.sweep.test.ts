@@ -475,7 +475,8 @@ describe('otherRunsOf', () => {
         {
           id,
           action,
-          module: action === 'backup_restore' ? 'dataops' : 'forge',
+          module:
+            action === 'backup_restore' ? 'dataops' : action === 'seed_execute' ? 'seed' : 'forge',
           orgId,
           orgAlias: 'TGT',
           operationId: id,
@@ -500,9 +501,24 @@ describe('otherRunsOf', () => {
       expect(await besides('SAME_ORG')).toEqual(COUNTED);
     });
 
-    it('leaves it out when the alias named another org as it wrote, and was given to this one since', async () => {
+    it('counts it on an org made again under the alias, which nothing named before the restore', async () => {
+      // A scratch org made again: the alias named the one before it, days ago.
+      // The backup restored is in a folder of its own, and tells nothing here.
+      trailed('seed-0', ANOTHER, '2026-10-01T09:00:00.000Z', 'seed_execute');
+      trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
+
+      expect(await besides('TGT')).toEqual(COUNTED);
+
+      // The clone removed, or another run, two hours after it, is no answer either.
+      trailed('clone-2', ORG, '2026-10-15T11:04:00.000Z', 'forge_execute');
+      expect(await besides('TGT')).toEqual(COUNTED);
+      expect(await besides('SAME_ORG')).toEqual(COUNTED);
+    });
+
+    it('leaves it out when the alias named another org before it, and still did after', async () => {
       trailed('clone-0', ANOTHER, '2026-10-14T09:00:00.000Z', 'forge_execute');
       trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
+      trailed('clone-1', ANOTHER, '2026-10-15T18:00:00.000Z', 'forge_execute');
       trailed('clone-2', ORG, '2026-10-16T09:00:00.000Z', 'forge_execute');
 
       expect(await besides('TGT')).toEqual([]);

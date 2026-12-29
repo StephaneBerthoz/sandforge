@@ -220,9 +220,10 @@ export interface DiskAuditTrailReader {
    */
   read(): AuditLogEntry[];
   /**
-   * The entries of the runs that wrote to an org, or may have: those of
-   * {@link read} under one of its ids, and those filed under an alias that may
-   * have named it as they wrote. What a sweep holds back what came late by.
+   * The entries of the runs that wrote to an org, or may have: those filed
+   * under one of its ids, and those filed under an alias that may have named it
+   * as they wrote, the ones {@link read} lists under another org included. What
+   * a sweep holds back what came late by.
    *
    * @param organizationIds - The ids the org goes by.
    * @param alias - What names it now, when it is known.
@@ -246,6 +247,8 @@ export interface DiskAuditTrailReader {
 export function diskAuditTrail(folder: string, log: (line: string) => void): DiskAuditTrailReader {
   let stamp: string | undefined;
   let kept: AuditLogEntry[] = [];
+  /** The same entries, one for one, as they are on disk. */
+  let onDisk: AuditLogEntry[] = [];
   /** What aliases were seen to name, read only when an entry names its org by one. */
   let seen: AliasSeen[] = [];
   let unread: DiskTrailUnread | undefined;
@@ -281,13 +284,13 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
       // running, then as it ended. Two runs may end in either order of their
       // lines: read as they ended.
       const last = new Map(entries.map((entry, at) => [entry.id, at]));
-      const inOrder = entries
+      onDisk = entries
         .map((entry, at) => ({ entry, at, time: Date.parse(entry.timestamp) }))
         .filter(({ entry, at }) => last.get(entry.id) === at)
         .sort((a, b) => a.time - b.time || a.at - b.at)
         .map(({ entry }) => entry);
-      seen = inOrder.some(namesNoOrgId) ? aliasesSeen(inOrder, dirname(folder)) : [];
-      kept = inOrder.map((entry) => underItsOrg(entry, seen));
+      seen = onDisk.some(namesNoOrgId) ? aliasesSeen(onDisk, dirname(folder)) : [];
+      kept = onDisk.map((entry) => underItsOrg(entry, seen));
       return kept;
     },
     ofOrg(organizationIds, alias) {
@@ -297,7 +300,8 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
         alias !== undefined && organizationId !== undefined
           ? [{ alias, organizationId, at: Date.now() }]
           : [];
-      return entries.filter((entry) => mayBeOfOrg(entry, organizationIds, [...seen, ...now]));
+      const sightings = [...seen, ...now];
+      return entries.filter((_, at) => mayBeOfOrg(onDisk[at], organizationIds, sightings));
     },
     unread: () => unread,
   };

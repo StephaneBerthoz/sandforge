@@ -11,7 +11,7 @@
  * file, as a run left waiting keeps its Ctrl-C listeners.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -64,7 +64,11 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 }));
 
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
-import { diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import {
+  appendDiskAuditEntry,
+  auditTrailFileOf,
+  diskAuditTrail,
+} from '../src/modules/audit/diskAuditTrail.js';
 import { uncountedWritesOf } from '../src/modules/forge/storageWritten.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
@@ -472,6 +476,27 @@ describe('a restore or a masking run by the org’s alias beside a clone', () =>
       // What `storageWritten` says of a run it is given no id for.
       expect(`${stdout}${stderr}`).not.toContain('is not an Organization Id');
     });
+  });
+
+  it('is seen by the removal when 1.95 filed it under the alias, given to this org since another', async () => {
+    // A scratch org made again under the alias, its backup in a folder of its
+    // own: what this machine last saw the alias name is the org before it.
+    const line = await RUNS[0].line();
+    vi.setSystemTime(at('10:00:03'));
+    expect(await play(backupMain, ...line), `${stdout}${stderr}`).toBeUndefined();
+    const audit = join(dir, 'journal', 'audit');
+    const [filed] = diskAuditTrail(audit, () => undefined).read();
+    // As 1.95 left it: the alias in the trail, and no note as it began.
+    rmSync(auditTrailFileOf(audit));
+    rmSync(join(dir, 'journal', 'storage-written'), { recursive: true });
+    const seeded = { ...filed, id: 'seed-1', action: 'seed_execute', module: 'seed' } as const;
+    const before = { orgId: '00D000000000009AAA', timestamp: '2026-09-15T08:00:00.000Z' };
+    appendDiskAuditEntry(audit, { ...seeded, ...before, details: {} }, 'cli');
+    appendDiskAuditEntry(audit, { ...filed, orgId: 'TGT', details: {} }, 'cli');
+    expect(readFileSync(auditTrailFileOf(audit), 'utf8')).toContain('"orgId":"TGT"');
+    vi.setSystemTime(at('11:20:00'));
+
+    await removalLeavesWhatMayBeTheirs('backup_restore');
   });
 
   it('has the storage check of the org take off the records it brings back from the recycle bin', async () => {
