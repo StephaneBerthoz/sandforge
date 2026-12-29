@@ -674,7 +674,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
   ): Promise<void> {
     const c = objectApiNames.filter((name) => nameSchema.safeParse(name).success);
     if (c.length === 0) return Promise.resolve();
-    return this.inTurn(async () => {
+    return this.inTurn(configId, async () => {
       await this.deps.mkdir(this.dir);
       const line = { s: orgs.sourceOrgId, t: orgs.targetOrgId, c };
       await this.deps.appendFile(this.fileOf(configId), `${JSON.stringify(line)}\n`);

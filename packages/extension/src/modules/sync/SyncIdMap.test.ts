@@ -154,6 +154,32 @@ describe('SyncIdMap', () => {
     ]);
   });
 
+  it('holds the file of a configuration for every change it makes to it', async () => {
+    const files: string[] = [];
+    const map = new SyncIdMap({
+      ...memoryDeps(),
+      held: (file, change) => {
+        files.push(file);
+        return change();
+      },
+    });
+    const [target, parent] = [fakeId('500', 901), fakeId('003', 1)];
+    const owed = [{ target, field: 'ContactId', parent }];
+    const changes: Array<() => Promise<unknown>> = [
+      () => map.record('cfg-1', ORGS, 'Case', [[fakeId('500', 1), target]], false, owed),
+      () => map.settleOwed('cfg-1', ORGS, 'Case', owed, 'run-2'),
+      () => map.reopenOwed('cfg-1', ORGS, 'run-2', [target]),
+      () => map.notePersonsLooked('cfg-1', ORGS, ['Case']),
+      () => map.forget('cfg-1', ORGS, [target]),
+      () => map.delete('cfg-1'),
+    ];
+    for (const change of changes) await change();
+
+    expect(files).toHaveLength(changes.length);
+    expect(new Set(files).size).toBe(1);
+    expect(files[0]).toContain('cfg-1');
+  });
+
   it('keeps which records a run linked to one the target held, through a later copy and a compaction', async () => {
     // A second run said "already copied by an earlier run" of an account the
     // first had linked: the pairs kept no word of how each was made.
