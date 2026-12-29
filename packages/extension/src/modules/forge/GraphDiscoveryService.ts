@@ -228,6 +228,13 @@ export interface DiscoveryOptions {
   onProgress?: (event: DiscoveryProgressEvent) => void;
   /** Override the default max nodes cap (default: 50). */
   maxNodes?: number;
+  /**
+   * Walk no further than a record the source does not hold: for a caller that
+   * takes no graph without it. Off, the graph is drawn around it all the same:
+   * the records named beside it, a run taken up after it left and the other
+   * dossiers of a dataset go by that graph.
+   */
+  stopWithoutRecord?: boolean;
 }
 
 /** Heuristic: estimated MB per record. */
@@ -820,11 +827,12 @@ export class GraphDiscoveryService {
         nodes.push(node);
         // Nothing is reached through an empty table: no record of it is read,
         // so neither its children nor the parents its records name are needed.
-        // Nor through a record the source does not hold: there is no clone.
         const placesIt = holdsAPlace(node);
         if (placesIt) placed++;
+        const stopsHere =
+          options?.stopWithoutRecord === true && !!recordNotThere(config, { nodes: [node] });
 
-        if (depth < maxDepth && placesIt && !recordNotThere(config, { nodes: [node] })) {
+        if (depth < maxDepth && placesIt && !stopsHere) {
           for (const field of describe.fields) {
             if (field.referenceTo.length === 0) continue;
             // A lookup no insert or update can set — a person account's

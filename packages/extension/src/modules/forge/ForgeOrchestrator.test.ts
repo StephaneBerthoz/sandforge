@@ -106,7 +106,10 @@ describe('ForgeOrchestrator', () => {
       const config = createMockConfig();
       const graph = await orchestrator.discover(config);
 
-      expect(deps.discoveryService.discover).toHaveBeenCalledWith(config, undefined);
+      // The page is given no graph without its record: the walk stops there.
+      expect(deps.discoveryService.discover).toHaveBeenCalledWith(config, {
+        stopWithoutRecord: true,
+      });
       expect(graph.nodes).toHaveLength(1);
       expect(graph.nodes[0].objectApiName).toBe('Account');
     });
@@ -122,6 +125,7 @@ describe('ForgeOrchestrator', () => {
         signal: controller.signal,
         onProgress,
         maxNodes: 25,
+        stopWithoutRecord: true,
       });
     });
 

@@ -1707,28 +1707,43 @@ describe('GraphDiscoveryService', () => {
         expect(graph.nodes[0]).toMatchObject({ objectApiName: 'Account', included: true });
       });
 
-      it('is walked on from no further once the source holds no such record', async () => {
-        // Every table around it was described and counted, 85 requests on a
-        // small org, for a clone with nothing to read.
-        const contacts = {
-          childSObject: 'Contact',
-          field: 'AccountId',
-          relationshipName: 'Contacts',
-          isCascadeDelete: false,
-        };
-        vi.mocked(deps.describeObject).mockImplementation(async (_orgId, objectName) =>
-          objectName === 'Account' ? makeAccountDescribe([contacts]) : makeContactDescribe(),
-        );
-        vi.mocked(deps.queryCount).mockImplementation(async (_orgId, soql) =>
-          soql.includes("Id = '001000000000001AAA'") ? 0 : 3,
-        );
+      describe('the source does not hold', () => {
+        const gone = createConfig({ recordId: '001000000000001AAA', depth: 'full' });
 
-        const graph = await service.discover(
-          createConfig({ recordId: '001000000000001AAA', depth: 'full' }),
-        );
+        beforeEach(() => {
+          const contacts = {
+            childSObject: 'Contact',
+            field: 'AccountId',
+            relationshipName: 'Contacts',
+            isCascadeDelete: false,
+          };
+          vi.mocked(deps.describeObject).mockImplementation(async (_orgId, objectName) =>
+            objectName === 'Account' ? makeAccountDescribe([contacts]) : makeContactDescribe(),
+          );
+          vi.mocked(deps.queryCount).mockImplementation(async (_orgId, soql) =>
+            soql.includes("Id = '001000000000001AAA'") ? 0 : 3,
+          );
+        });
 
-        expect(graph.nodes.map((n) => [n.objectApiName, n.recordCount])).toEqual([['Account', 0]]);
-        expect(deps.queryCount).toHaveBeenCalledTimes(1);
+        it('is walked from all the same: other roots, or a run taken up, go by its graph', async () => {
+          const graph = await service.discover(gone);
+
+          expect(graph.nodes.map((n) => [n.objectApiName, n.recordCount])).toEqual([
+            ['Account', 0],
+            ['Contact', 3],
+          ]);
+        });
+
+        it('is walked from no further for a caller that takes no graph without it', async () => {
+          // Every table around it was described and counted, 85 requests on a
+          // small org, for a clone with nothing to read.
+          const graph = await service.discover(gone, { stopWithoutRecord: true });
+
+          expect(graph.nodes.map((n) => [n.objectApiName, n.recordCount])).toEqual([
+            ['Account', 0],
+          ]);
+          expect(deps.queryCount).toHaveBeenCalledTimes(1);
+        });
       });
     });
 

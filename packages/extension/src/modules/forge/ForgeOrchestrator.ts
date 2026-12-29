@@ -168,7 +168,11 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
       });
       return cached;
     }
-    const graph = await this.deps.discoveryService.discover(config, options);
+    // Its page is answered that the record is not there, and given no graph.
+    const graph = await this.deps.discoveryService.discover(config, {
+      ...options,
+      stopWithoutRecord: true,
+    });
     // A cancelled BFS returns the partial graph it had reached. It is still
     // handed back, but never cached: the next identical request would
     // otherwise be served the truncated graph as a complete one. Nor is one

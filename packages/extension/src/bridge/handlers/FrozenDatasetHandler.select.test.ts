@@ -484,6 +484,29 @@ describe('the graph a step keeps in the sas for the next, on an org shaped like 
     expect(kept.step).toBe('extract');
   });
 
+  it('freezes what hangs under the other dossiers when the first one left the source, the graph discovered again', async () => {
+    const org = largeOrg({ cases: 12, customObjects: 8 });
+    const schema = { changedAt: 0, checks: 0 };
+    const select = await selected(org, schema);
+    const kept = JSON.parse(
+      fs.readFileSync(path.join(select.config.sasDir, 'selection.json'), 'utf8'),
+    ) as { selection: { roots: Array<{ rootRecordId: string }> } };
+    const [first, ...others] = kept.selection.roots.map((root) => root.rootRecordId);
+    expect(others).toHaveLength(1);
+    org.rows.Case = org.rows.Case.filter((row) => row.Id !== first);
+    schema.changedAt = Date.now() + 2_000;
+
+    const extract = await extracted(org, schema, select.config);
+
+    expect(extract.discovery).toEqual({
+      rediscovered: expect.stringContaining("the source's schema changed since the graph kept"),
+    });
+    const frozen = fs.readdirSync(path.join(select.config.sasDir, 'dataset', 'data'));
+    expect(frozen).toEqual(
+      expect.arrayContaining(['Account.json', 'Case.json', 'CaseComment.json', 'Contact.json']),
+    );
+  });
+
   it('says an extraction out of its time would be again, with the way through, and stops reading the source', async () => {
     // Out of time, it said "try it again": it reads the same roots, and ran
     // out of time again; and it went on reading the source for a step

@@ -859,6 +859,37 @@ describe('a clone from records, run against the orgs', () => {
         written: 1,
       });
     });
+
+    it('clones each of the others with what is under it when the first one named is absent', async () => {
+      const { target } = withOrgs();
+
+      expect(
+        await run(argv(undefined, '--record', absent, '--record', ROWS.energyTwo, '--json')),
+      ).toBeUndefined();
+
+      expect(sentNames(target.creates)).toEqual({
+        Account: ['Energy two'],
+        Contact: ['Two'],
+        Opportunity: ['Deal 2'],
+      });
+      expect(json<RootsJson>().result.roots).toMatchObject({ asked: 2, read: 1, gone: [absent] });
+    });
+
+    it('lists with --list-objects what is around a record that is absent, as around any other', async () => {
+      withOrgs();
+
+      expect(
+        await run(argv(undefined, '--record', absent, '--list-objects', '--json')),
+      ).toBeUndefined();
+
+      const { objects } = json<{ objects: Array<{ objectApiName: string }> }>();
+      expect(objects.map((object) => object.objectApiName).sort()).toEqual([
+        'Account',
+        'Case',
+        'Contact',
+        'Opportunity',
+      ]);
+    });
   });
 
   it('says as written the records named by the 15 characters of their ids', async () => {
@@ -997,6 +1028,34 @@ describe('a clone from records, run against the orgs', () => {
     expect(printed.join('\n')).toContain(
       'roots: 2 Account records taken from the journal of the run taken up (sha256 ',
     );
+  });
+
+  it('takes a clone of one record up once that record has left the source, and writes what is left under it', async () => {
+    let interrupted = false;
+    const source = rootsSource();
+    const { target } = withOrgs(source, (call) => {
+      if (call.name === 'Contact' && !interrupted) {
+        interrupted = true;
+        process.emit('SIGINT', 'SIGINT');
+      }
+    });
+    const line = ['--record', ROWS.energyOne];
+
+    expect(await run(argv(undefined, ...line))).toBe(130);
+    const dir = join(journalDir, 'forge-runs');
+    const [journal] = readdirSync(dir).filter((name) => name.endsWith('.ndjson'));
+    if (journal === undefined) throw new Error('the run kept no journal');
+    const createdBefore = target.creates.length;
+    source.rows.set(
+      'Account',
+      source.rows.get('Account')!.filter((row) => row['Id'] !== ROWS.energyOne),
+    );
+
+    expect(await run(argv(undefined, ...line, '--resume', join(dir, journal)))).toBeUndefined();
+
+    const resumed = sentNames(target.creates.slice(createdBefore));
+    expect(resumed.Account ?? []).toEqual([]);
+    expect(resumed.Opportunity).toEqual(['Deal 1']);
   });
 });
 
