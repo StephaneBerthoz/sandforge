@@ -574,8 +574,9 @@ export class MaskingCheckpointStore {
    */
   templatesOf(orgId: string): string[] {
     const templates = new Set<string>();
-    for (const prefix of [CHECKPOINT_PREFIX, WRITING_PREFIX]) {
-      for (const key of this.configStore.getKeysByPrefix(`${prefix}${orgId}:`)) {
+    // A checkpoint is read by its key, a mark by what it names.
+    for (const prefix of [`${CHECKPOINT_PREFIX}${orgId}:`, WRITING_PREFIX]) {
+      for (const key of this.configStore.getKeysByPrefix(prefix)) {
         const kept = this.configStore.get<{ orgId?: unknown; templateId?: unknown }>(key);
         if (kept?.orgId === orgId && typeof kept.templateId === 'string') {
           templates.add(kept.templateId);
@@ -732,19 +733,22 @@ export class MaskingCheckpointStore {
   /**
    * The marks of the runs of the template on the org that began writing and
    * have not said where they got, and whether an entry kept among them does
-   * not read as a mark.
+   * not read as a mark. A mark is of the run it names, whatever key it is
+   * under: one filed under the number of another run was refused every resume
+   * and, taken back by its own, outlived it.
    */
   writingMarks(orgId: string, templateId: string): MaskingWritingMarks {
-    const marks: MaskingWritingMark[] = [];
-    let unread = false;
-    for (const key of this.markKeys(orgId, templateId)) {
-      const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
-      if (!parsed.success) unread = true;
-      else if (parsed.data.orgId === orgId && parsed.data.templateId === templateId) {
-        marks.push(parsed.data);
+    const marks = new Map<string, MaskingWritingMark>();
+    for (const { key, mark } of this.marksKept(orgId, templateId)) {
+      // Kept twice, the one under its own number is the one its run dates.
+      if (key === this.markKey(orgId, templateId, mark.runId) || !marks.has(mark.runId)) {
+        marks.set(mark.runId, mark);
       }
     }
-    return { marks, unread };
+    const unread = this.markKeys(orgId, templateId).some(
+      (key) => !writingMarkSchema.safeParse(this.configStore.get(key)).success,
+    );
+    return { marks: [...marks.values()], unread };
   }
 
   /**
@@ -765,9 +769,9 @@ export class MaskingCheckpointStore {
   }
 
   /**
-   * The mark of one run of the template on the org; `unread` when an entry
-   * is kept under its key that does not read as its mark — a read that
-   * fails is not taken for none.
+   * The mark of one run of the template on the org, whatever key it is under;
+   * `unread` when what is kept under its own does not read as a mark — a read
+   * that fails is not taken for none.
    */
   markOf(
     orgId: string,
@@ -775,9 +779,13 @@ export class MaskingCheckpointStore {
     runId: string,
   ): MaskingWritingMark | 'unread' | undefined {
     const key = this.markKey(orgId, templateId, runId);
-    if (!this.configStore.has(key)) return undefined;
-    const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
-    return parsed.success && parsed.data.runId === runId ? parsed.data : 'unread';
+    if (
+      this.configStore.has(key) &&
+      !writingMarkSchema.safeParse(this.configStore.get(key)).success
+    ) {
+      return 'unread';
+    }
+    return this.writingMarks(orgId, templateId).marks.find((mark) => mark.runId === runId);
   }
 
   /**
@@ -791,12 +799,16 @@ export class MaskingCheckpointStore {
 
   /**
    * Take back the mark of `runId` — by default the run this store is of —
-   * once that run said where it got, or wrote nothing. The marks of other
-   * runs stay.
+   * once that run said where it got, or wrote nothing: every entry that names
+   * it. The marks of other runs stay, one filed under its number among them.
    */
   unmark(orgId: string, templateId: string, runId: string | undefined = this.by): void {
     if (runId === undefined) return;
-    this.configStore.delete(this.markKey(orgId, templateId, runId));
+    const kept = this.marksKept(orgId, templateId);
+    const own = this.markKey(orgId, templateId, runId);
+    const keys = kept.filter(({ mark }) => mark.runId === runId).map(({ key }) => key);
+    if (!kept.some(({ key }) => key === own)) keys.push(own);
+    for (const key of keys) this.configStore.delete(key);
   }
 
   private key(orgId: string, templateId: string): string {
@@ -805,6 +817,19 @@ export class MaskingCheckpointStore {
 
   private markKey(orgId: string, templateId: string, runId: string): string {
     return `${WRITING_PREFIX}${orgId}:${templateId}:${runId}`;
+  }
+
+  /** The marks that name the template and the org, each with the key it is under. */
+  private marksKept(
+    orgId: string,
+    templateId: string,
+  ): Array<{ key: string; mark: MaskingWritingMark }> {
+    return this.configStore.getKeysByPrefix(WRITING_PREFIX).flatMap((key) => {
+      const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
+      return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
+        ? [{ key, mark: parsed.data }]
+        : [];
+    });
   }
 
   /** The keys of the marks of the template on the org. */

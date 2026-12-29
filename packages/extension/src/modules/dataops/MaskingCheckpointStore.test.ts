@@ -502,6 +502,46 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
     expect(store.lastSettled('org-1', 'tpl-1')).toBe('unread');
   });
 
+  it('takes a note filed under another run’s number for the run it names, which takes it back, and leaves that number’s own run none', () => {
+    const key = (org: string, run: string): string => `anonymization:writing:${org}:tpl-1:${run}`;
+    config.set(key('org-1', 'run-9'), mark('run-1'), 'anonymizationCheckpoints');
+    // Filed under another org too: its key says nothing of where the run writes.
+    config.set(key('org-2', 'run-2'), mark('run-2'), 'anonymizationCheckpoints');
+    const store = new MaskingCheckpointStore(config);
+
+    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
+      marks: [mark('run-1'), mark('run-2')],
+      unread: false,
+    });
+    expect(store.writingMarks('org-2', 'tpl-1')).toEqual({ marks: [], unread: false });
+    expect(store.templatesOf('org-1')).toEqual(['tpl-1']);
+    expect(store.templatesOf('org-2')).toEqual([]);
+    expect(store.markOf('org-1', 'tpl-1', 'run-1')).toEqual(mark('run-1'));
+    expect(store.markOf('org-1', 'tpl-1', 'run-9')).toBeUndefined();
+
+    // Not run-9’s to take back.
+    store.unmark('org-1', 'tpl-1', 'run-9');
+    expect(config.has(key('org-1', 'run-9'))).toBe(true);
+    store.of('run-1').clear('org-1', 'tpl-1');
+    store.unmark('org-1', 'tpl-1', 'run-2');
+    expect(config.getKeysByPrefix('anonymization:writing:')).toEqual([]);
+  });
+
+  it('reads one note of a run kept twice, the one under its own number, and takes both back', () => {
+    const dated = { ...mark('run-1'), lastWriteAt: '2026-12-13T11:00:00.000Z' };
+    config.set(
+      'anonymization:writing:org-1:tpl-1:run-0',
+      mark('run-1'),
+      'anonymizationCheckpoints',
+    );
+    const store = new MaskingCheckpointStore(config);
+    store.markWriting(dated);
+
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([dated]);
+    store.unmark('org-1', 'tpl-1', 'run-1');
+    expect(config.getKeysByPrefix('anonymization:writing:')).toEqual([]);
+  });
+
   it('refuses to note what does not read as a note', () => {
     expect(() =>
       new MaskingCheckpointStore(config).markWriting({ ...mark('run-2'), runId: '' }),
