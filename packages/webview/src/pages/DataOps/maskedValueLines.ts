@@ -44,7 +44,7 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
   return objects.flatMap((of) => {
     const object = of.objectApiName;
     const values = (of.values ?? []).map(
-      ({ field, method, by, said, methods, madeUp, emptied, kept }) =>
+      ({ field, method, by, said, methods, madeUp, emptied, kept, untried = 0 }) =>
         [
           t(WHY[by === 'rule' && !said ? 'format' : by] ?? WHY.format, {
             field: `${object}.${field}`,
@@ -56,9 +56,8 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
           ...counted('dataops.maskedValues.kept', kept),
           ...(methods.length > 0
             ? [t('dataops.maskedValues.change', { methods: methodChoice(t, methods) })]
-            : kept > 0
-              ? [t('dataops.maskedValues.changeOrg')]
-              : []),
+            : counted('dataops.maskedValues.changeOrg', kept - untried)),
+          ...counted('dataops.maskedValues.untried', untried),
         ].join(' '),
     );
     return [

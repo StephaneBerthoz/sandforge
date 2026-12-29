@@ -83,13 +83,23 @@ function why({ method, by, said }: Pick<MaskedValueInstead, 'method' | 'by' | 's
 /**
  * What to change, where one method does; what the org would have to, where a
  * record keeps its value and none does. Nothing to say where the run wrote
- * what the org takes and no method would by itself.
+ * what the org takes and no method would by itself. No method does, of the
+ * records tried with every value alone: the others are to be tried.
  */
-function whatToChange({ by, kept, methods }: MaskedValueInstead): string {
-  if (methods.length > 0) return ` Give the field ${methodsSaid(by, methods)} in a template.`;
-  return kept > 0
-    ? ' No method writes a value the org takes there: change in the org what refuses them, then mask these records again.'
-    : '';
+function whatToChange({ by, kept, untried = 0, methods }: MaskedValueInstead): string {
+  const triedAll = kept - untried;
+  const change =
+    methods.length > 0
+      ? ` Give the field ${methodsSaid(by, methods)} in a template.`
+      : triedAll > 0
+        ? ` No method writes a value the org takes there for ${triedAll} record(s): change in the ` +
+          'org what refuses them, then mask these records again.'
+        : '';
+  return untried > 0
+    ? `${change} ${untried} record(s) that keep theirs were not tried with every value: a run ` +
+        'stops trying one that 200 records like them were refused. Mask these on their own, by ' +
+        'their Ids, and the run tries them all.'
+    : change;
 }
 
 /** The methods to give a field, in a sentence. */

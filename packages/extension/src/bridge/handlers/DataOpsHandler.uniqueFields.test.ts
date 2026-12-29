@@ -359,12 +359,63 @@ describe('a masking of a field the org holds unique', () => {
       expect(result.message).toContain(
         'refused what Fake writes: "The passport of this contact is locked", so 1 record(s) keep ' +
           'what they held there, the rest of them masked. No method writes a value the org takes ' +
-          'there: change in the org what refuses them, then mask these records again. Still ' +
+          'there for 1 record(s): change in the org what refuses them, then mask these records again. Still ' +
           `holding a value: Contact ${contact(2).Id}.`,
       );
       // Masked again, its name and its email would be made up a second time: no resume is offered.
       expect(result.message).not.toMatch(/[Rr]esume/);
       expect(await coverage()).not.toHaveProperty('checkpoint');
+    });
+
+    describe('a rule on the layout of a number that changes', () => {
+      /** What the rule asks of a number, once it changes: a record that keeps its own is taken. */
+      const LAYOUT = /^[A-Z]{2}\d{2}[A-Z]\d{4}$/;
+
+      /** Contacts of three calls, the numbers `old` answers for in a layout the rule takes no more. */
+      const withOld = (old: (n: number) => boolean): void => {
+        connectTo(
+          REQUIRED,
+          {
+            refuses: ({ Id, Passport__c: value }) =>
+              value === undefined ||
+              value === org.row(String(Id))?.Passport__c ||
+              LAYOUT.test(String(value))
+                ? undefined
+                : {
+                    message: 'Two letters, two digits, a letter, four digits.',
+                    fields: ['Passport__c'],
+                  },
+          },
+          600,
+        );
+        org.rows.forEach((row, i) => {
+          if (old(i + 1)) row.Passport__c = `OLD-${String(i + 1).padStart(4, '0')}`;
+        });
+      };
+
+      it.each([
+        ['one old number among the first', (n: number) => n === 2, 1],
+        ['the old numbers all first', (n: number) => n <= CONTACTS, CONTACTS],
+        ['the old numbers all last', (n: number) => n > 2 * CONTACTS, CONTACTS],
+      ])('leaves %s alone with theirs', async (_what, old, kept) => {
+        withOld(old);
+        const before = new Map(org.rows.map((row) => [row.Id, row.Passport__c]));
+
+        const result = await mask();
+
+        const still = org.rows.filter((row) => row.Passport__c === before.get(row.Id));
+        expect(still).toHaveLength(kept);
+        expect(still.every((row) => /^OLD-/.test(String(row.Passport__c)))).toBe(true);
+        expect(result).toMatchObject({ status: 'partial', recordsProcessed: 600 - kept });
+        expect(result.objects[0]).toMatchObject({
+          keepAValue: kept,
+          values: [{ field: 'Passport__c', by: 'rule', madeUp: 600 - kept, kept }],
+        });
+        expect(result.message).toContain(
+          `No method writes a value the org takes there for ${kept} record(s)`,
+        );
+        expect(org.rows.some((row) => String(row.LastName).startsWith('Quist'))).toBe(false);
+      });
     });
 
     it('says a resume would be refused again, instead of offering itself, and masks once the org takes it', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FieldTakes, RuleOnItsField } from './fieldTakes.js';
-import { ValuesApart } from './valuesApart.js';
+import { layoutOf, ValuesApart } from './valuesApart.js';
 
 const KEY = 'k'.repeat(64);
 
@@ -200,5 +200,16 @@ describe('values kept apart where the org holds a field unique', () => {
     // Past the values it remembers, one it does not is still written as the method gives it.
     expect(apart.of(on, 'last', 'fake_last')).toBe('fake_last');
     expect(apart.of(on, 'last', `fake_${READ[0]}`)).not.toBe(`fake_${READ[0]}`);
+  });
+});
+
+describe('the layout of a value', () => {
+  it('keeps what is no letter and no digit, and the letters a number opens with when asked', () => {
+    expect(layoutOf('OLD-0012')).toBe('AAA-9999');
+    expect(layoutOf('FR 12 345678a')).toBe('AA 99 999999a');
+    expect(layoutOf('FR 12 345678a', true)).toBe('FR 99 999999a');
+    expect(layoutOf(987654321)).toBe('999999999');
+    // A text has a layout of its own: none is told of it.
+    expect(layoutOf('A sentence of more than forty characters.')).toBe('');
   });
 });

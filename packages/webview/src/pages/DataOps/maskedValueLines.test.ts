@@ -83,10 +83,21 @@ describe('maskedValueLines', () => {
   it('names what to change in the org where a record keeps its value and no method would do', () => {
     const [kept] = lines(contact({ values: [value({ by: 'rule', kept: 1, methods: [] })] }));
     expect(kept).toMatch(
-      / No method writes a value the org takes there: change in the org what refuses these records, then mask them again\.$/,
+      / For 1 record, no method writes a value the org takes there: change in the org what refuses it, then mask it again\.$/,
     );
     const [madeUp] = lines(contact({ values: [value({ by: 'rule', madeUp: 1, methods: [] })] }));
     expect(madeUp).toMatch(/ 1 record holds a made-up value there\.$/);
+  });
+
+  it('says that no method does of the records tried with every value alone', () => {
+    const kept = { by: 'rule' as const, methods: [] };
+    const [some] = lines(contact({ values: [value({ ...kept, kept: 201, untried: 200 })] }));
+    expect(some).toContain(' For 1 record, no method writes a value the org takes there');
+    expect(some).toMatch(
+      / 200 records that keep their value were not tried with every other one: .+ Mask these on their own, by their Ids, and the run tries them all\.$/,
+    );
+    const [none] = lines(contact({ values: [value({ ...kept, kept: 200, untried: 200 })] }));
+    expect(none).not.toContain('no method writes');
   });
 
   it('says before a run which rule the org does not take on every record', () => {
@@ -118,7 +129,7 @@ describe('maskedValueLines', () => {
       keepAValue: 1,
       keepAValueIds: ['c'],
     });
-    all.values?.push(value({ by: 'rule', kept: 1, methods: [] }));
+    all.values?.push(value({ by: 'rule', kept: 3, untried: 1, methods: [] }));
     const told = (): string[] => [
       ...lines(all),
       ...valuesAheadLines(i18n.t, [{ objectApiName: 'Lead', otherValues: AHEAD }]),

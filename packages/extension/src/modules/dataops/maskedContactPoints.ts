@@ -96,6 +96,8 @@ interface Tried {
   fields: string;
   /** What is left to try. */
   plan: Step[];
+  /** Set when a way was not tried on the row: it had none of the rows before it taken. */
+  shortened: boolean;
   /** What the row holds. */
   now?: Step;
 }
@@ -280,6 +282,7 @@ export class MaskedContactPoints {
           ? this.formsOf(field, row[field], original[field])
           : this.numberIn(original[field]),
       tried: tried.has(index),
+      shortened: tried.get(index)?.shortened === true,
     };
     // Emptied beside the one no form cured, a phone or an email goes as the template writes it.
     const first = others.holds(index) ? undefined : tried.get(index)?.first;
@@ -317,6 +320,7 @@ export class MaskedContactPoints {
       const original = originalOf(row['Id']);
       if (!original) return undefined;
       let plan = this.planOf(fields, row, original);
+      const ways = plan.length;
       if (known?.cure !== undefined) {
         plan = [...plan].sort((a, b) => first(b, known) - first(a, known));
       } else if (known) {
@@ -324,7 +328,8 @@ export class MaskedContactPoints {
           (step) => (known.refused.get(this.wayOf(step)) ?? 0) < TRIED_FOR_NOTHING,
         );
       }
-      state = { first: state?.first ?? row, refusal, fields: names, plan };
+      const shortened = state?.shortened === true || plan.length < ways;
+      state = { first: state?.first ?? row, refusal, fields: names, plan, shortened };
       tried.set(index, state);
     } else if (state.now) this.countRefused(state, state.now);
     state.now = state.plan.shift();

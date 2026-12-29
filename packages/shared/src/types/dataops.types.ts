@@ -109,6 +109,12 @@ export interface MaskedValueInstead {
   emptied: number;
   /** Records that keep there what they held before the masking, the rest of them masked. */
   kept: number;
+  /**
+   * Of those, the records not tried with every other value: the run stops
+   * trying one that none of the last 200 records like them was taken with.
+   * Absent when there are none.
+   */
+  untried?: number;
   /** The words of the validation rule that refused it, those of its first refusal. */
   said?: string;
   /** The methods to give the field in a template: the org takes what they write. None when no method does. */

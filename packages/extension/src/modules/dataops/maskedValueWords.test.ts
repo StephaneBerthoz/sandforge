@@ -78,12 +78,30 @@ describe('what a masking says of the values it could not write as its rules do',
 
   it('names what to change in the org where a record keeps its value and no method would do', () => {
     expect(said({ by: 'rule', said: 'Locked.', kept: 1, madeUp: 0, methods: [] })).toMatch(
-      /masked\. No method writes a value the org takes there: change in the org what refuses them, then mask these records again\.$/,
+      /masked\. No method writes a value the org takes there for 1 record\(s\): change in the org what refuses them, then mask these records again\.$/,
     );
     // The run wrote what the org takes: there is nothing to change.
     expect(said({ by: 'rule', said: 'Nine digits.', methods: [] })).toMatch(
       /1 record\(s\) hold a made-up value there\.$/,
     );
+  });
+
+  it('says that no method does of the records tried with every value alone', () => {
+    const some = said({
+      by: 'rule',
+      said: 'Locked.',
+      kept: 401,
+      untried: 400,
+      madeUp: 0,
+      methods: [],
+    });
+    expect(some).toContain('No method writes a value the org takes there for 1 record(s)');
+    expect(some).toMatch(
+      / 400 record\(s\) that keep theirs were not tried with every value: a run stops trying one that 200 records like them were refused\. Mask these on their own, by their Ids, and the run tries them all\.$/,
+    );
+    expect(
+      said({ by: 'rule', said: 'Locked.', kept: 400, untried: 400, madeUp: 0, methods: [] }),
+    ).not.toContain('No method');
   });
 
   it('says before a run which rule the org does not take on every record, and the method it does', () => {

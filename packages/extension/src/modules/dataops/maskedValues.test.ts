@@ -341,6 +341,36 @@ describe('a masked record the org refuses for the value of one field', () => {
     expect(values?.fields).toMatchObject([{ field: 'Passport__pc', by: 'duplicate' }]);
   });
 
+  it('stops trying a value on the records like those it was refused for alone, and says which it did not try', async () => {
+    const LOCKED = 'This number stays';
+    /** Numbers of two layouts, one after the other, and one more in a layout of its own. */
+    const people = Array.from({ length: 1_000 }, (_, i) => ({
+      ...PERSON,
+      Id: contact(i),
+      Passport__c:
+        i < 600 ? `OLD-${String(i).padStart(4, '0')}` : `PP75W${String(i).padStart(4, '0')}`,
+    }));
+    const { rows, values } = await mask(
+      people,
+      { LastName: 'Ash', Passport__c: '***' },
+      ({ Id, Passport__c: value }) => {
+        // The last of them would be taken empty: a rule on more than the number.
+        const taken = value === undefined || (value === null && Id === contact(599));
+        return taken || /^[A-Z]{2}\d{2}[A-Z]\d{4}$/.test(String(value))
+          ? undefined
+          : rule(LOCKED, 'Passport__c');
+      },
+    );
+
+    expect(rows.slice(0, 600).every((row) => !('Passport__c' in row))).toBe(true);
+    expect(rows.slice(600).every((row) => typeof row.Passport__c === 'string')).toBe(true);
+    // Two calls of old numbers after the first were left theirs without a try.
+    expect(values).toMatchObject({
+      fields: [{ field: 'Passport__c', by: 'rule', madeUp: 400, kept: 600, untried: 400 }],
+      keep: 600,
+    });
+  });
+
   it('tries what took the rows before it first, and stops trying what took none', async () => {
     const people = Array.from({ length: 1_000 }, (_, i) => ({
       ...PERSON,

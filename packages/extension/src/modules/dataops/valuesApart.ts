@@ -62,6 +62,29 @@ export interface GivenApart {
 /** The letters an identity number opens with, three at most, then six digits or more: of no one alone. */
 const CODE_OF_A_NUMBER = /^(\p{L}{1,3})[\s-]?(?=\p{N}(?:\P{N}?\p{N}){5})[^@]*$/u;
 
+/** Characters past which a value is a text, whose layout is its own. */
+const LONGEST_LAYOUT = 40;
+
+/**
+ * The layout of a value, as a rule on its format sees it: an `A` or an `a` for
+ * a letter, a `9` for a digit, the rest as it is; nothing for a longer text.
+ *
+ * @param codeKept - Whether the letters a number opens with stay ({@link CODE_OF_A_NUMBER}).
+ */
+export function layoutOf(read: unknown, codeKept = false): string {
+  const value = String(read);
+  if (value.length > LONGEST_LAYOUT) return '';
+  const code = (codeKept && CODE_OF_A_NUMBER.exec(value)?.[1]) || '';
+  return (
+    code +
+    value
+      .slice(code.length)
+      .replace(/\p{Lu}|\p{L}|\p{N}/gu, (each) =>
+        /\p{N}/u.test(each) ? '9' : /\p{Lu}/u.test(each) ? 'A' : 'a',
+      )
+  );
+}
+
 /** The values of a run, field by field, kept apart where they must be. One per run. */
 export class ValuesApart {
   /** Per field, whose value each one written stands for, as a digest. */

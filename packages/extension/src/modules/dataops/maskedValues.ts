@@ -32,6 +32,7 @@ import { contactFieldHeldIn } from './personAccountMasking.js';
 import { comesAgain } from './refusedToStay.js';
 import { methodsThatDo } from './methodsThatDo.js';
 import { madeUpWhereRequired } from './requiredValues.js';
+import { layoutOf } from './valuesApart.js';
 
 type Row = Record<string, unknown>;
 
@@ -60,6 +61,8 @@ export interface PointsOfARow {
   forms: (field: string) => readonly string[];
   /** Whether they were all tried on the row. */
   tried: boolean;
+  /** Whether some were passed over on it, having had none of the rows before it taken. */
+  shortened: boolean;
 }
 
 /** How a field is written again. */
@@ -68,6 +71,8 @@ type Way = 'made-up' | 'like-it' | 'form' | 'listed' | 'emptied' | 'left-out';
 interface Step {
   way: Way;
   value?: unknown;
+  /** What its refusals are counted by beside the way: the layout of the value it replaces. */
+  layout: string;
 }
 
 /** A field of a row the org refused: why, first, and what is left to try. */
@@ -77,19 +82,28 @@ interface Stand {
   about: string;
   said: string;
   plan: Step[];
+  /** Set when a way was not tried on the row: it had none of the rows like it taken. */
+  shortened: boolean;
   now?: Step;
 }
 
 /** What a refusal came to over the rows of the run. */
 interface Known {
-  cure?: Way;
-  refused: Map<Way, number>;
+  /** How many rows it took with another value, by the way it was written: the way of most goes first. */
+  taken: Map<Way, number>;
+  /**
+   * How many rows in a row it refused again, by the way the field was written
+   * and the layout of the value replaced ({@link countedAs}). Not by the way
+   * alone: a value goes in the layout of the one it replaces, and a rule that
+   * refuses the oldest contacts' numbers takes the others'.
+   */
+  refused: Map<string, number>;
 }
 
 /** Rows refused with a field written one way, none taken, before that way is tried no more. */
 const TRIED_FOR_NOTHING = 200;
 
-/** The most refusals remembered. */
+/** The most refusals remembered, and the most ways and layouts of each. */
 const REMEMBERED = 1_000;
 
 /** Characters under which a label is a word of any sentence. */
@@ -169,27 +183,43 @@ export class MaskedValues {
     row: Row,
     original: Row,
     points: PointsOfARow,
-  ): Step[] {
+  ): Pick<Stand, 'plan' | 'shortened'> {
     const known = this.known.get(about);
     const steps = this.stepsOf(field, by, row, original, points).filter(
-      ({ way, value }) =>
-        (way === 'left-out' || value !== row[field]) &&
-        (known?.cure !== undefined || (known?.refused.get(way) ?? 0) < TRIED_FOR_NOTHING),
+      ({ way, value }) => way === 'left-out' || value !== row[field],
     );
-    const cured = steps.filter(({ way }) => way === known?.cure);
-    return [...cured, ...steps.filter((step) => !cured.includes(step))];
+    if (!known) return { plan: steps, shortened: points.shortened };
+    const plan = steps.filter(
+      (step) =>
+        known.taken.size > 0 || (known.refused.get(countedAs(step)) ?? 0) < TRIED_FOR_NOTHING,
+    );
+    const shortened = points.shortened || plan.length < steps.length;
+    const taken = ({ way }: Step): number => known.taken.get(way) ?? 0;
+    return { plan: plan.sort((a, b) => taken(b) - taken(a)), shortened };
   }
 
-  /** Keep what a refusal came to with a field written one way. */
+  /**
+   * Keep what a refusal came to with a field written one way. A row taken
+   * without the field keeps its value, so that way is not counted among those
+   * tried first: it went before what writes another value, and one record that
+   * could only keep its number had every record after it keep theirs.
+   */
   learn({ about, now }: Stand, taken: boolean): void {
     if (!now) return;
     let known = this.known.get(about);
     if (!known) {
       if (this.known.size >= REMEMBERED) return;
-      this.known.set(about, (known = { refused: new Map() }));
+      this.known.set(about, (known = { taken: new Map(), refused: new Map() }));
     }
-    if (taken) known.cure = now.way;
-    else known.refused.set(now.way, (known.refused.get(now.way) ?? 0) + 1);
+    const as = countedAs(now);
+    if (taken) {
+      known.refused.delete(as);
+      if (now.way !== 'left-out') known.taken.set(now.way, (known.taken.get(now.way) ?? 0) + 1);
+      return;
+    }
+    const count = known.refused.get(as);
+    if (count === undefined && known.refused.size >= REMEMBERED) return;
+    known.refused.set(as, (count ?? 0) + 1);
   }
 
   /** The method of the rule that writes `field`, and those to give it in its place. */
@@ -238,49 +268,54 @@ export class MaskedValues {
     if (!rule || !described || read === undefined || read === null) return [];
     // A record with nothing else to write is no better masked without its one field.
     const others = Object.keys(row).some((key) => key !== 'Id' && key !== field);
-    const out: Step[] = others ? [{ way: 'left-out' }] : [];
+    const layout = layoutOf(read);
+    const step = (way: Way, value?: unknown): Step => ({ way, value, layout });
+    const out = others ? [step('left-out')] : [];
     const point = points.has(field);
     if (point && points.tried) return out;
     const type = described.type?.toLowerCase() ?? 'string';
-    const emptied: Step[] =
+    const emptied =
       described.nillable === true && by !== 'required' && typeof read !== 'boolean'
-        ? [{ way: 'emptied', value: null }]
+        ? [step('emptied', null)]
         : [];
-    const madeUp = (way: Way, attempts: readonly number[], likeIt?: boolean): Step[] =>
+    const madeUp = (attempts: readonly number[]): Step[] =>
       attempts.flatMap((attempt) => {
-        const value = this.makesUp(rule, read, attempt, likeIt);
-        return value === undefined ? [] : [{ way, value }];
+        const value = this.makesUp(rule, read, attempt);
+        return value === undefined ? [] : [step('made-up', value)];
       });
-    if (point && by !== 'duplicate') {
-      const forms = points.forms(field).map((value): Step => ({ way: 'form', value }));
-      return [...forms, ...emptied, ...out];
-    }
+    const forms = (): Step[] => points.forms(field).map((value) => step('form', value));
+    if (point && by !== 'duplicate') return [...forms(), ...emptied, ...out];
     if (holdsText(type) || holdsNumber(type)) {
-      const layout: Step[] =
-        contactPointOf(field, type) === 'phone'
-          ? points.forms(field).map((value): Step => ({ way: 'form', value }))
-          : madeUp('like-it', [0, 1], true);
       return [
-        ...madeUp('made-up', by === 'duplicate' ? [0, 1, 2] : [0]),
+        ...madeUp(by === 'duplicate' ? [0, 1, 2] : [0]),
         ...emptied,
-        ...layout,
+        ...(contactPointOf(field, type) === 'phone' ? forms() : this.likeIt(rule, read)),
         ...out,
       ];
     }
     if (described.picklistValues && described.picklistValues.length > 0) {
       const listed = this.otherListed(rule, described.picklistValues, read);
-      return [
-        ...emptied,
-        ...(listed === undefined ? [] : [{ way: 'listed' as const, value: listed }]),
-        ...out,
-      ];
+      return [...emptied, ...(listed === undefined ? [] : [step('listed', listed)]), ...out];
     }
     const plain = madeUpWhereRequired(type, '00000000');
     return [
       ...emptied,
-      ...(plain === undefined || plain === read ? [] : [{ way: 'made-up' as const, value: plain }]),
+      ...(plain === undefined || plain === read ? [] : [step('made-up', plain)]),
       ...out,
     ];
+  }
+
+  /**
+   * A value in the layout of `read`, then one that keeps the letters it opens
+   * with too, counted by them: a rule may take one country's numbers alone.
+   */
+  private likeIt(rule: RuleOnItsField, read: unknown): Step[] {
+    return [0, 1].flatMap((attempt) => {
+      const value = this.makesUp(rule, read, attempt, true);
+      return value === undefined
+        ? []
+        : [{ way: 'like-it' as const, value, layout: layoutOf(read, attempt > 0) }];
+    });
   }
 
   /** Another active value of a list, drawn for the record: never the one it holds. */
@@ -326,8 +361,8 @@ class MaskedValuesOfABatch {
       if (stand) this.values.learn(stand, false);
       else {
         const about = refusalOf(field, detail);
-        const plan = this.values.planOf(field, { by, about }, row, original, points);
-        stand = { by, about, said: detail.message, plan };
+        const planned = this.values.planOf(field, { by, about }, row, original, points);
+        stand = { by, about, said: detail.message, ...planned };
         stands.set(field, stand);
       }
       const step = stand.plan.shift();
@@ -370,7 +405,7 @@ class MaskedValuesOfABatch {
       const id = idOf(index);
       if (id === undefined) continue;
       let keeps = false;
-      for (const [field, { by, now, said }] of stands) {
+      for (const [field, { by, now, said, shortened }] of stands) {
         if (!now) continue;
         const one: MaskedValueInstead = {
           field,
@@ -378,6 +413,7 @@ class MaskedValuesOfABatch {
           madeUp: now.way !== 'left-out' && now.value !== null ? 1 : 0,
           emptied: now.value === null ? 1 : 0,
           kept: now.way === 'left-out' ? 1 : 0,
+          ...(now.way === 'left-out' && shortened ? { untried: 1 } : {}),
           // A rule's words are its author's, the same for every record.
           ...(by === 'rule' ? { said } : {}),
           ...this.values.methodsOf(field, by, now.way === 'left-out'),
@@ -405,6 +441,12 @@ export function addValue(sum: MaskedValueInstead[], one: MaskedValueInstead): vo
   known.madeUp += one.madeUp;
   known.emptied += one.emptied;
   known.kept += one.kept;
+  if (one.untried) known.untried = (known.untried ?? 0) + one.untried;
+}
+
+/** What the refusals of a way are counted by. */
+function countedAs({ way, layout }: Step): string {
+  return `${way}\n${layout}`;
 }
 
 /** The names a refusal gives a field: its own and, of a person account's, the contact's. */
