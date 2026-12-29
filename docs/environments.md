@@ -377,7 +377,7 @@ state: kept on this machine, serial 4
            replaced: the resources it depends on run again, with new records: claims; it draws its parents from the records claims creates in this apply, which nobody knows before it runs: counted at most as the file gives it
            Contact.AccountId draws its parents from the Account records claims creates first
 totals: 0 to create, 2 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 40, 14000 left; not counted: the removal of the runs of claims, the requests of the run of claims, which its script does not estimate, the removal of the runs of followers, what followers draws from the records claims writes first
+API requests: about 47, 14000 left; not counted: the removal of the runs of claims, the requests of the run of claims, which its script does not estimate, the removal of the runs of followers, what followers draws from the records claims writes first
 data storage: about 0.02 MB, 5 MB left
 followers: deleting what was created by run 1
 claims: run 2 (replace)
@@ -421,7 +421,7 @@ state: kept on this machine, serial 12
            replaced: what it writes changed in the file since it was applied
            Contact.AccountId draws its parents from the 3 Account record(s) claims created
 totals: 0 to create, 1 to replace, 0 to delete, 1 kept, 0 drifted, 0 blocked
-API requests: about 40, 14000 left; not counted: the removal of the runs of followers
+API requests: about 47, 14000 left; not counted: the removal of the runs of followers
 data storage: about 0.01 MB, 5 MB left
 
 Plan: nothing was written to pool-1.
@@ -1119,7 +1119,7 @@ state: kept on this machine, serial 4
   replace  contacts  Contact at most 6 to write, 5 in the org, 1 gone
            replaced: the resources it depends on run again, with new records: accounts; its dry run read the org before accounts writes: what it draws from those records is counted at most as the file gives it
 totals: 0 to create, 2 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 79, 14000 left; not counted: the removal of the runs of accounts, the removal of the runs of contacts, what contacts draws from the records accounts writes first
+API requests: about 93, 14000 left; not counted: the removal of the runs of accounts, the removal of the runs of contacts, what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
 contacts: deleting what was created by run 1
 accounts: deleting what was created by run 1
@@ -1136,6 +1136,8 @@ apply: success; state serial 14
 ```
 
 `contacts` did not change in the file, but its parents are replaced, with new Ids: it is replaced too. What is deleted comes first, the last applied first -- `contacts`, then `accounts` --, then what is written, each resource after what it depends on. Deleted the other way, the removal would keep every account the contacts still hang from.
+
+The plan counts 14 requests more than the first one did. Once another run of this machine is noted in the org, a seed also reads when the records it writes under were last changed, before and after, so that a removal tells its writes from a change someone made: seven requests here for each of the two seeds, at most ([Runs undone one after the other](forge-reference.md#delete-what-a-run-created)).
 
 ### Delete it: `destroy`
 
@@ -1852,7 +1854,7 @@ state: kept on this machine, serial 7
            not applied to this org yet
            it runs after the replay test-data: what it writes is added to the records the replay puts back from the checkpoint, never in their place; leave it out of the file if the checkpoint already holds the data it would seed
 totals: 1 to create, 0 to replace, 0 to delete, 3 kept, 0 drifted, 0 blocked
-API requests: about 59, 14000 left
+API requests: about 66, 14000 left
 data storage: about 0.01 MB, 5 MB left
 checkpoint once applied: 'uat-baseline', about 10 records, 20 API requests, 7 s, 0.01 MB on this machine
 the whole org against the checkpoint after the last apply (ck-20261026-210530-a1b2): nothing differs among the objects and fields it compares
@@ -2380,7 +2382,7 @@ state: kept on this machine, serial 1
   replace  contacts  Contact at most 6 to write, 6 in the org
            replaced: its state was recovered from its run files, which do not say what it was applied from; the resources it depends on run again, with new records: accounts; its dry run read the org before accounts writes: what it draws from those records is counted at most as the file gives it
 totals: 0 to create, 2 to replace, 0 to delete, 0 kept, 0 drifted, 0 blocked
-API requests: about 79, 14000 left; not counted: the removal of the runs of accounts, the removal of the runs of contacts, what contacts draws from the records accounts writes first
+API requests: about 93, 14000 left; not counted: the removal of the runs of accounts, the removal of the runs of contacts, what contacts draws from the records accounts writes first
 data storage: about 0.02 MB, 5 MB left
 
 Plan: nothing was written to my-de.

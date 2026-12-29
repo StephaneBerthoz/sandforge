@@ -217,7 +217,7 @@ describe('SyncSimulationResults', () => {
             ],
           },
         })}
-        onExecute={() => {}}
+        onRun={vi.fn()}
       />,
     );
     const muted = screen.getByTestId('sync-simulation-muted');
@@ -231,7 +231,7 @@ describe('SyncSimulationResults', () => {
       <SyncSimulationResults
         targetOrg="TGT-DEV"
         simulation={simulation({ muteRefused: 'The user cannot assign permission sets.' })}
-        onExecute={() => {}}
+        onRun={vi.fn()}
       />,
     );
     expect(screen.getByTestId('sync-simulation-mute-refused').textContent).toBe(

@@ -1393,6 +1393,8 @@ describe('docs/environments.md', () => {
     try {
       for (const session of all) {
         if (session.start !== 'then') {
+          // A new org, though the page gives each the same id: no run noted for the last is one of it.
+          vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(journals, String(done.length)));
           replay = await begin(session.start);
           done.push(replay);
         }
