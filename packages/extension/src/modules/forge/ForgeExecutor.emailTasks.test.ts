@@ -158,6 +158,8 @@ interface Over {
   options?: Partial<ExecuteOptions>;
   target?: EmailTarget;
   fields?: Record<string, FieldInfo[]>;
+  /** Whether the run is given nothing to delete with. */
+  keeps?: boolean;
 }
 
 /** The run of `graph` from a source of `tables`: what the target holds, and what was said. */
@@ -196,6 +198,15 @@ async function run(over: Over = {}) {
     updateRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
       target.update(object, rows),
     ),
+    readFileBody: vi.fn(async () => Buffer.from('Hello').toString('base64')),
+    insertFile: vi.fn(
+      async (_org: string, object: string, record: Record<string, unknown>) =>
+        target.insert(object, [record])[0],
+    ),
+    remainingFileStorageMB: vi.fn(async () => 100),
+    ...(over.keeps
+      ? {}
+      : { deleteRecords: vi.fn(async (_org, _object, ids) => target.remove(ids)) }),
   } satisfies ForgeExecutorDeps;
   const summary = await new ForgeExecutor(deps).execute(
     drawn,
@@ -257,6 +268,27 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     expect(summary.withTheirRecordSourceIds).toEqual(
       expect.arrayContaining([TASK_OF_KIM, TASK_OF_LEE]),
     );
+  });
+
+  it('get the files that hang on those of the source', async () => {
+    const tables = tiedEmail();
+    tables['Attachment'] = [
+      {
+        Id: '00PSRC000000001AAA',
+        ParentId: TASK_OF_LEE,
+        Name: 'note.txt',
+        ContentType: 'text/plain',
+        BodyLength: 5,
+        IsPrivate: false,
+      },
+    ];
+
+    const { target, summary } = await run({ tables, options: { files: { maxFileBytes: 1_000 } } });
+
+    const ofLee = target.tables['Task'].find(({ WhoId }) => WhoId === summary.remapTable[LEE]);
+    expect(target.sent['Attachment']).toEqual([
+      expect.objectContaining({ Name: 'note.txt', ParentId: ofLee?.Id }),
+    ]);
   });
 
   it('are announced by a dry run as the run writes them, which updates nothing', async () => {
@@ -402,6 +434,93 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     expect(tasksHeld(target)[0]).toBe(`Kim: Completed, ${TYPED.Description}`);
     expect(saidOf(summary)).toContain('1 linked without Status');
     expect(saidOf(summary)).toContain('An email is done');
+  });
+
+  it.each([
+    ['on a case', tiedEmail],
+    ['on an account', onAnAccount],
+  ])(
+    'are two still once a Retry writes the relations the target refused, the email %s',
+    async (_, tables) => {
+      const source = tables();
+      const whole = source['Case'].length > 0 ? {} : { stream: { everything: true as const } };
+      const target = new EmailTarget();
+      const insert = target.insert.bind(target);
+      target.insert = (object, rows) =>
+        object === 'EmailMessageRelation'
+          ? rows.map(() => ({ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }))
+          : insert(object, rows);
+      const first = await run({ tables: source, options: whole, target });
+      expect(target.tied()).toEqual([]);
+      target.insert = insert;
+
+      const { summary, asked } = await run({
+        tables: source,
+        target,
+        options: {
+          ...whole,
+          writtenBefore: first.summary.remapTable,
+          retried: { lookupsFilledIn: true },
+        },
+      });
+
+      expect(target.tied()).toHaveLength(2);
+      expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+      expect(summary.failedCount).toBe(0);
+      // Salesforce deleted the one it had written with the email on an account.
+      const twice = source['Case'].length > 0 ? 2 : 1;
+      expect(target.removed).toHaveLength(twice);
+      expect(saidOf(summary)).toContain(
+        `${twice} deleted: the run retried had written them already.`,
+      );
+      // One call deletes them: the gate announced as many requests, or one more.
+      if (source['Case'].length > 0) {
+        expect([1, 2]).toContain((asked.told?.writeReads ?? 0) - asked.after);
+      }
+    },
+  );
+
+  it('are two still once a Retry ties the email to the one of its contacts the target refused', async () => {
+    const target = new EmailTarget();
+    const insert = target.insert.bind(target);
+    target.insert = (object, rows) =>
+      rows.flatMap((row) =>
+        object === 'EmailMessageRelation' && row['RelationType'] === 'CcAddress'
+          ? [{ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }]
+          : insert(object, [row]),
+      );
+    const first = await run({ target });
+    expect(target.tied()).toHaveLength(1);
+    target.insert = insert;
+
+    // Tied to Lee, the email loses the task it names, Kim's, with its words.
+    await run({ target, options: { writtenBefore: first.summary.remapTable, retried: {} } });
+
+    expect(target.tied()).toHaveLength(2);
+    expect(target.deleted).toHaveLength(1);
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+  });
+
+  it('are said to stand twice after such a Retry when the target keeps Salesforce’s', async () => {
+    const target = new EmailTarget();
+    const insert = target.insert.bind(target);
+    target.insert = (object, rows) =>
+      object === 'EmailMessageRelation'
+        ? rows.map(() => ({ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }))
+        : insert(object, rows);
+    const first = await run({ target });
+    target.insert = insert;
+
+    const { summary } = await run({
+      target,
+      keeps: true,
+      options: { writtenBefore: first.summary.remapTable, retried: {} },
+    });
+
+    expect(target.tables['Task']).toHaveLength(4);
+    expect(saidOf(summary)).toMatch(
+      /2 stand beside those the run retried wrote, for you to delete \(00T\w{15}, 00T\w{15}\)/,
+    );
   });
 
   it('leave a task a person made on the same case alone', async () => {

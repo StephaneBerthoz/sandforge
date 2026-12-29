@@ -82,6 +82,8 @@ export class EmailTarget {
   };
   /** The tasks the target deleted itself, as it tied their email. */
   readonly deleted: FakeRow[] = [];
+  /** The tasks a run deleted. */
+  readonly removed: FakeRow[] = [];
   /** What each object was sent, in order. */
   readonly sent: Record<string, Array<Record<string, unknown>>> = {};
   /** What each object was updated with, in order. */
@@ -149,6 +151,16 @@ export class EmailTarget {
       };
     }
     return undefined;
+  }
+
+  /** A delete of tasks as the API answers it. */
+  remove(ids: readonly string[]): Inserted[] {
+    return ids.map((id) => {
+      const at = this.tables['Task'].findIndex((task) => task['Id'] === id);
+      if (at < 0) return { id, success: false, errors: ['ENTITY_IS_DELETED: entity is deleted'] };
+      this.removed.push(...this.tables['Task'].splice(at, 1));
+      return { id, success: true, errors: [] };
+    });
   }
 
   /** The relations the target ties to a record, as `ToAddress 003…`. */

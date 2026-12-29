@@ -1533,6 +1533,12 @@ export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
     objectName: string,
     records: Record<string, unknown>[],
   ) => Promise<UpdateResult[]>;
+  /**
+   * Delete records the platform wrote a moment ago with one of the run's, that
+   * stand beside the run's own: nothing else of the target is ever deleted.
+   * Optional — when omitted, they are left there and said.
+   */
+  deleteRecords?: (orgId: string, objectName: string, ids: string[]) => Promise<UpdateResult[]>;
   /** Publish a Knowledge article written as a draft: left out by a rehearsal, which publishes none. */
   publishArticle?: PublishArticle;
   /**
@@ -15282,6 +15288,29 @@ export class ForgeExecutor {
   }
 
   /**
+   * Of the rows read, the tasks the run retried wrote that Salesforce deleted
+   * as this one tied their email, to write again with the relations that went
+   * with them: see `EmailsTiedLate`.
+   */
+  private async tasksWrittenAgain(
+    state: ExecutionState,
+    objectApiName: string,
+    rows: Record<string, unknown>[],
+  ): Promise<ReadonlySet<Record<string, unknown>>> {
+    const { tiedLate } = state.emailTasks;
+    if (objectApiName !== TASK) return tiedLate.relationsAgain(objectApiName, rows);
+    const before = rows.filter((row) => isDoneBefore(state.config, row));
+    const { deleteRecords } = this.deps;
+    const { again, errors } = await tiedLate.settle(
+      state,
+      before,
+      deleteRecords && ((ids) => deleteRecords(state.targetOrgId, TASK, ids)),
+    );
+    for (const error of errors) state.errors.push(error);
+    return again;
+  }
+
+  /**
    * Link, of the tasks about to be written, those Salesforce wrote with the
    * run's emails, and count them as its own: see `EmailTasks.link`.
    */
@@ -18982,7 +19011,10 @@ export class ForgeExecutor {
     // The rows the run this one retries wrote are in the target: linked to,
     // never written a second time. The others are what this run writes, and the
     // direct relations, linked again for what the target refused of them.
-    const writtenBefore = rows.filter((row) => isDoneBefore(config, row));
+    const again = await this.tasksWrittenAgain(state, node.objectApiName, rows);
+    const isDone = (row: Record<string, unknown>): boolean =>
+      isDoneBefore(config, row) && !again.has(row);
+    const writtenBefore = rows.filter(isDone);
     state.names?.written(node.objectApiName, writtenBefore);
     // But for the contacts of person accounts, which the platform writes with
     // their account: linked to the one it wrote, never sent — save those the
@@ -18996,7 +19028,7 @@ export class ForgeExecutor {
     const personContacts = new Set(ofPersons.filter((row) => !onTheirOwn.rows.has(row)));
     const records =
       writtenBefore.length > 0 || personContacts.size > 0
-        ? rows.filter((row) => !isDoneBefore(config, row) && !personContacts.has(row))
+        ? rows.filter((row) => !isDone(row) && !personContacts.has(row))
         : rows;
     // The rows to write, less those held back for want of their parent.
     let toWrite = records;
@@ -19726,7 +19758,10 @@ export class ForgeExecutor {
         carries: sentAsNamed,
         ...(state.sameOwners ? { sameUsers: state.sameOwners } : {}),
       });
-      if (node.objectApiName === EMAIL_RELATION) state.emailTasks.wouldTie(state, cleanedRecords);
+      if (node.objectApiName === EMAIL_RELATION) {
+        state.emailTasks.wouldTie(state, cleanedRecords);
+        await state.emailTasks.tiedLate.about(state, cleanedRecords);
+      }
       countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as
       // read: said on the object's line, and counted for the run's result.

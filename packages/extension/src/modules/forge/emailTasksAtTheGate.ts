@@ -23,6 +23,8 @@ type Row = Readonly<Record<string, unknown>>;
 interface ObjectCounted {
   readonly objectApiName: string;
   readonly rows: number;
+  /** Those the run it retries wrote, not counted in `rows`. */
+  readonly leftOut?: { readonly writtenBefore?: number };
 }
 
 /** The statements that ask for so many ids. */
@@ -84,6 +86,33 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
   );
 }
 
+/**
+ * What tying emails the run retried wrote sends the target
+ * (`stages/EmailsTiedLate.ts`): the task each names before and after, those
+ * Salesforce wrote then, and, of the tasks that stand already, which are there
+ * and the delete of Salesforce's.
+ *
+ * @param emails - The emails tied late.
+ * @param ties - Their relations that name somebody.
+ */
+const lateTieRequests = (emails: number, ties: number): number =>
+  4 * listsOf(emails) + 2 * listsOf(ties);
+
+/** The same, of rows in hand: the emails its relations tie that the run does not write itself. */
+export function lateTieRequestsOf(objects: ObjectsAtTheGate): number {
+  const named = (name: string): ObjectsAtTheGate =>
+    objects.filter(({ objectApiName }) => objectApiName === name);
+  if (!named(EMAIL_MESSAGE).some(({ leftOut }) => (leftOut?.writtenBefore ?? 0) > 0)) return 0;
+  const written = new Set(named(EMAIL_MESSAGE).flatMap(({ rows }) => rows.map((row) => row['Id'])));
+  const late = [...peopleOf(named(EMAIL_RELATION).flatMap(({ rows }) => rows))].filter(
+    ([email]) => !written.has(email),
+  );
+  return lateTieRequests(
+    late.length,
+    late.reduce((sum, [, people]) => sum + people.size, 0),
+  );
+}
+
 /** The rows a plan writes of an object. */
 const countOf = (objects: readonly ObjectCounted[], name: string): number =>
   objects
@@ -97,10 +126,14 @@ const countOf = (objects: readonly ObjectCounted[], name: string): number =>
  */
 export function emailTaskRequestsOfThePlan(objects: readonly ObjectCounted[]): number {
   const emails = countOf(objects, EMAIL_MESSAGE);
-  if (emails === 0) return 0;
-  const tasks = countOf(objects, TASK);
   const relations = countOf(objects, EMAIL_RELATION);
+  const before = objects.find(({ objectApiName }) => objectApiName === EMAIL_MESSAGE)?.leftOut;
+  const late = lateTieRequests(Math.min(before?.writtenBefore ?? 0, relations), relations);
+  const ties = (before?.writtenBefore ?? 0) > 0 ? late : 0;
+  if (emails === 0) return ties;
+  const tasks = countOf(objects, TASK);
   return (
+    ties +
     // The task each email went in with, and what it holds.
     2 * listsOf(Math.min(tasks, emails)) +
     // Those of the people the emails are tied to.

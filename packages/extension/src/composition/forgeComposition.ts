@@ -639,6 +639,14 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
               errorDetails: (r.errors ?? []).map(saveErrorDetail),
             }));
           },
+          deleteRecords: async (orgId, objectName, ids) => {
+            const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
+            countExecutorRequest(orgId, Math.ceil(ids.length / RECORDS_PER_WRITE_CALL));
+            return toSaveOutcomes(
+              await conn.sobject(objectName).destroy(ids, { allowRecursive: true }),
+              objectName,
+            );
+          },
           publishArticle: async (orgId, _objectName, version) => {
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
             countExecutorRequest(orgId);

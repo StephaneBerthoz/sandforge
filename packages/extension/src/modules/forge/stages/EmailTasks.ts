@@ -45,6 +45,7 @@ import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import type { RunRetried } from '../runRetried.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
+import { EmailsTiedLate } from './EmailsTiedLate.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 
 type Row = Record<string, unknown>;
@@ -146,6 +147,8 @@ export class EmailTasks {
   /** Of a simulation: how many tasks a real run would find of somebody on a record, not yet linked. */
   private readonly awaited = new Map<string, number>();
   private notLookedUp = false;
+  /** The emails of the run this one retries that this one ties. */
+  readonly tiedLate = new EmailsTiedLate((soql) => this.ask.target(soql), this.taken);
 
   /**
    * @param ask - The run's two orgs.

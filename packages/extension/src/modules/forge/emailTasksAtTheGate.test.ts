@@ -3,6 +3,7 @@ import {
   emailTaskRequestsOf,
   emailTaskRequestsOfThePlan,
   emailTaskSourceReads,
+  lateTieRequestsOf,
 } from './emailTasksAtTheGate.js';
 
 type Row = Record<string, unknown>;
@@ -97,6 +98,32 @@ describe('emailTaskRequestsOfThePlan', () => {
     ).toBe(2 * 6 + 15 + 15);
     expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000 }))).toBe(0);
     expect(emailTaskRequestsOfThePlan(plan({ EmailMessage: 1_200 }))).toBe(0);
+  });
+});
+
+describe('the emails a Retry ties that the run it retries wrote', () => {
+  const { email: one, relations } = email(1, [KIM, LEE]);
+  const retrying = (writtenBefore: number, rows: Row[] = []) => [
+    { objectApiName: 'EmailMessage', rows, leftOut: { writtenBefore } },
+    { objectApiName: 'EmailMessageRelation', rows: relations },
+  ];
+
+  it('count the task each names before and after, Salesforce’s, and those that stand', () => {
+    expect(lateTieRequestsOf(retrying(1))).toBe(4 + 2);
+    // Written by this run, or by none before it.
+    expect(lateTieRequestsOf(retrying(1, [one]))).toBe(0);
+    expect(lateTieRequestsOf(retrying(0))).toBe(0);
+  });
+
+  it('are at most its relations in a plan of rows counted', () => {
+    const plan = [
+      { objectApiName: 'EmailMessage', rows: 0, leftOut: { writtenBefore: 1_000 } },
+      { objectApiName: 'EmailMessageRelation', rows: 201 },
+    ];
+    expect(emailTaskRequestsOfThePlan(plan)).toBe(4 * 2 + 2 * 2);
+    expect(emailTaskRequestsOfThePlan([{ objectApiName: 'EmailMessage', rows: 0 }, plan[1]])).toBe(
+      0,
+    );
   });
 });
 

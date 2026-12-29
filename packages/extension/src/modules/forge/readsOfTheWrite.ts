@@ -28,7 +28,7 @@ import {
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
-import { emailTaskRequestsOf } from './emailTasksAtTheGate.js';
+import { emailTaskRequestsOf, lateTieRequestsOf } from './emailTasksAtTheGate.js';
 import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { ownersNamed } from './ownersInTarget.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
@@ -119,7 +119,7 @@ function emailRelationReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate
   const tying = object.counted
     ? emailRelationReads(written)
     : readsOfRelations(object.rows, copied);
-  return tying + 2 * listsOf(written);
+  return tying + 2 * listsOf(written) + lateTieRequestsOf(objects);
 }
 
 /** The reads that find what the platform wrote with the rows of an object, and the calls that complete it. */
