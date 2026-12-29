@@ -328,7 +328,7 @@ describe('a clone in the mode everything', () => {
       {
         Id: canonicalRecordId('003S00000000002')!,
         LastName: 'Ashworth',
-        Reference__c: 'PO-77',
+        Reference__c: '2026-077',
         Order_Number__c: '0123456790',
         // The reference made of the record's own name, and a badge that is a code.
         Legacy_Key__c: 'CRM-Ashworth-0042',
