@@ -161,13 +161,18 @@ export function noteOrgsUnder(now: (orgId: string) => string | undefined): void 
   idNow = now;
 }
 
+/** The id what is noted of `orgId` goes under: the one it answers with now, where it is known ({@link noteOrgsUnder}). */
+export function orgIdNow(orgId: string): string {
+  return idNow(orgId) ?? orgId;
+}
+
 /**
  * What the files kept of an org on this machine are named by: the first
  * fifteen characters of the Organization Id it answers with now
  * ({@link noteOrgsUnder}), or nothing for what is not one.
  */
 export function orgFileKey(orgId: string): string | undefined {
-  const id = idNow(orgId) ?? orgId;
+  const id = orgIdNow(orgId);
   return isOrganizationId(id) ? id.slice(0, 15) : undefined;
 }
 

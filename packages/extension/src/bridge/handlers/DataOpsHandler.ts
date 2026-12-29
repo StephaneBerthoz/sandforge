@@ -1380,6 +1380,7 @@ export class DataOpsHandler implements DomainHandler {
     readOnly: () => this.backupRecords?.readOnly === true,
     snapshots: (orgId, templateId) => snapshotsOfRuns(this.deps.configStore, orgId, templateId),
     setOpen: (orgId, templateId) => this.sliceSets.openFor(orgId, templateId) !== undefined,
+    filedUnder: (orgId) => runOrgIdOf(orgId, this.deps.orgManager),
     writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
   });
 

@@ -285,13 +285,12 @@ What a restore does, in order:
   write would mask the restored values again. Ten minutes at most: the refusal
   says how many records and from when to ask again, and there is none once the
   org holds what the write sent. It holds for a masking given up, resumed or in
-  slices too. Before each write, a masking notes it in a file of
-  `masking-calls/`, beside the backups' folder, which goes once the org has
-  answered: the `Id` of each record, the fields, a digest of the masked values,
-  no value. A host that keeps no backups on its disk notes none, and waits for
-  the write its checkpoint names alone; the call of a masking run from another
-  machine, or from the editor when the restore is asked on the command line, is
-  not known here
+  slices too. Before each write, a masking notes it in a file of `calls-out/`,
+  in the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by default),
+  which goes once the org has answered: the `Id` of each record, the fields, a
+  digest of the masked values, no value. The editor and the command line keep
+  their notes in that one folder, so a restore asked of one waits for a masking
+  killed in the other; a masking run from another machine is not known here
 - Passes through Production Guard like every other write path: a blocked
   operation stops, and a write to a production org asks first
 - Asks before writing when the org now answers with another org id than the

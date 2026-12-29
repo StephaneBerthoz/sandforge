@@ -613,6 +613,8 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
 
       expect(await maskedFields()).toContain('Contact.Email');
 
+      // Ten minutes on, the org is through with the call that broke.
+      vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
       await restore(snapshot.operationId);
 
       expect(last('dataops:rollback:response')?.payload).toMatchObject({

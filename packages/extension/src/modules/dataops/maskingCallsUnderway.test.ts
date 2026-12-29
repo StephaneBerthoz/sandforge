@@ -1,4 +1,12 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
 import { askedOfMasking } from './maskingLine.js';
+import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
 import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
 
 const ORG = 'org-1';
@@ -15,6 +24,9 @@ const contact = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const minutesAgo = (n: number): string => new Date(Date.now() - n * 60_000).toISOString();
 /** What a masking sends of the contacts 1 to 3. */
 const MASKED = [1, 2, 3].map((n) => ({ Id: contact(n), Email: `masked-${n}@example.invalid` }));
+
+/** Where the calls are noted, whatever the store of the handler that sends them. */
+const NOTES = path.join(process.env['SANDFORGE_JOURNAL_DIR'] as string, CALLS_OUT_FOLDER);
 
 let folder: string;
 let checkpoints: MaskingCheckpointStore;
@@ -167,7 +179,7 @@ describe('a restore after a masking stopped during a call', () => {
 describe('the calls of a masking', () => {
   const notes = (): string[] => {
     try {
-      return readdirSync(path.join(folder, 'masking-calls'));
+      return readdirSync(NOTES);
     } catch {
       return [];
     }
@@ -179,7 +191,7 @@ describe('the calls of a masking', () => {
     const answer = await calls.through(call(), async () => {
       const [name, ...others] = notes();
       expect(others).toEqual([]);
-      held = readFileSync(path.join(folder, 'masking-calls', name), 'utf8');
+      held = readFileSync(path.join(NOTES, name), 'utf8');
       return 'answered';
     });
     expect(answer).toBe('answered');
@@ -219,7 +231,7 @@ describe('the calls of a masking', () => {
 
   it('are waited for when the note does not read, and forgotten a day after', async () => {
     killedDuring(journalsOf());
-    const file = path.join(folder, 'masking-calls', notes()[0]);
+    const file = path.join(NOTES, notes()[0]);
     writeFileSync(file, 'not a note');
     const { conn } = orgOf(ORIGINAL);
     const { calls } = journalsOf();
@@ -232,20 +244,35 @@ describe('the calls of a masking', () => {
     expect(await calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
     killedDuring(journalsOf(), 'run-2');
     expect(notes()).toHaveLength(1);
-    expect(readFileSync(path.join(folder, 'masking-calls', notes()[0]), 'utf8')).toContain(
-      'Contact',
-    );
+    expect(readFileSync(path.join(NOTES, notes()[0]), 'utf8')).toContain('Contact');
   });
 
-  it('go on where the note cannot be written, which the log says, and where no backup is kept on the disk', async () => {
-    writeFileSync(path.join(folder, 'masking-calls'), 'a file in the place of the folder');
+  it('hold back a restore asked of another store of this machine, whichever name each knows the org by', async () => {
+    const organizationId = '00D000000000001AAA';
+    // The command line masks an org it names by its alias, and is killed.
+    const commandLine = journalsOf({
+      backups: () => path.join(folder, 'command-line', 'backups'),
+      filedUnder: () => organizationId,
+    });
+    void commandLine.calls.through(
+      { ...call(), orgId: 'DEV-ED' },
+      () => new Promise<never>(() => undefined),
+    );
+
+    const editor = journalsOf({ backups: () => path.join(folder, 'editor', 'backups') });
+    const { conn } = orgOf(ORIGINAL);
+    expect(await editor.calls.waitBefore(organizationId, conn, backupOf([1, 2]))).toContain(
+      '. 2 Contact record(s): their update got no answer: ',
+    );
+    expect(await editor.calls.waitBefore(ORG, conn, backupOf([1, 2]))).toBeUndefined();
+  });
+
+  it('go on where the note cannot be written, which the log says once a run', async () => {
+    mkdirSync(path.dirname(NOTES), { recursive: true });
+    writeFileSync(NOTES, 'a file in the place of the folder');
     const { calls } = journalsOf();
     expect(await calls.through(call(), async () => 'answered')).toBe('answered');
     expect(await calls.through(call(), async () => 'answered')).toBe('answered');
     expect(logged).toEqual([expect.stringContaining('its calls are not noted as they go')]);
-
-    const none = journalsOf({ backups: () => undefined });
-    expect(await none.calls.through(call(), async () => 'answered')).toBe('answered');
-    expect(await none.calls.waitBefore(ORG, orgOf([]).conn, backupOf([1]))).toBeUndefined();
   });
 });

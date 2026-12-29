@@ -132,6 +132,8 @@ process.env['SANDFORGE_MUTE_LEASES_DIR'] = join(journals, 'mute-leases');
 beforeEach(() => {
   rmSync(join(journals, 'storage-written'), { recursive: true, force: true });
   rmSync(join(journals, 'moved-dates'), { recursive: true, force: true });
+  // So are the calls a run left without an answer, which a rewind waits for.
+  rmSync(join(journals, 'calls-out'), { recursive: true, force: true });
 });
 
 afterAll(() => {

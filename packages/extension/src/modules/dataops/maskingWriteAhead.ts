@@ -261,6 +261,8 @@ export interface MaskingJournalsDeps {
    * is the one kept of its line.
    */
   setOpen: (orgId: string, templateId: string) => boolean;
+  /** The Organization Id of an org the handler names otherwise, by an alias for one. */
+  filedUnder?: (orgId: string) => string;
   /** The maskings of the org another process of this machine writes, by what each noted there. */
   writtenByOthers: (orgId: string) => Array<{ runId: string; startedAt: string; pid: number }>;
 }
