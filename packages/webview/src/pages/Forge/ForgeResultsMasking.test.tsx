@@ -320,6 +320,47 @@ describe('ForgeResultsMasking', () => {
     ]);
   });
 
+  it('says the numbers already fictional in the source, copied as they are, beside a verdict true of them', () => {
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            verdict: 'clean',
+            objects: [
+              {
+                ...FOUND.objects[0]!,
+                fields: [
+                  {
+                    fieldApiName: 'Phone',
+                    compared: 3,
+                    left: 0,
+                    asItsRuleWrites: 3,
+                    alreadyFictional: 2,
+                  },
+                  { fieldApiName: 'Email', compared: 3, left: 0, asItsRuleWrites: 0 },
+                ],
+                elsewhere: [],
+                reachable: [],
+              },
+            ],
+            totals: { ...FOUND.totals, foundElsewhere: 0, reachable: 0, alreadyFictional: 2 },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'none holds a personal value of it',
+    );
+    expect(screen.getByTestId('masking-verify-fictional-Contact-Phone').textContent).toBe(
+      'Contact.Phone already held a number of the range kept for fiction (+33 6 39 98 …) in the ' +
+        'source, on 2 records: copied as they are',
+    );
+    expect(screen.queryByTestId('masking-verify-fictional-Contact-Email')).toBeNull();
+  });
+
   it('says nothing to read again when there is none', () => {
     render(<ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />);
 

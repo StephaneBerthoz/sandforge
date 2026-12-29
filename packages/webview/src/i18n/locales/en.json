@@ -3591,7 +3591,7 @@
       },
       "clone": {
         "verdict": {
-          "clean": "No value left: every copy was read and set against its source record, and none holds a value of it, nor an address or a number that reaches someone.",
+          "clean": "No value left: every copy was read and set against its source record, and none holds a personal value of it, nor an address or a number that reaches someone.",
           "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
           "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
         },
@@ -3599,6 +3599,8 @@
         "sourceApart": "Gone from the source: {{gone}} · Changed in the source since the run: {{changed}}. A copy whose source changed is compared with what the source holds now.",
         "reachable_one": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} record",
         "reachable_other": "{{object}}.{{field}} holds {{as}} that still reaches someone, on {{formatted}} records",
+        "alreadyFictional_one": "{{object}}.{{field}} already held a number of the range kept for fiction (+33 6 39 98 …) in the source, on {{formatted}} record: copied as it is",
+        "alreadyFictional_other": "{{object}}.{{field}} already held a number of the range kept for fiction (+33 6 39 98 …) in the source, on {{formatted}} records: copied as they are",
         "toReadAgain_one": "To read again: {{object}}.{{field}} holds a name given on a web form or by an email's sender, on {{formatted}} record",
         "toReadAgain_other": "To read again: {{object}}.{{field}} holds a name given on a web form or by an email's sender, on {{formatted}} records",
         "toReadAgainNote": "No address given with such a name says it is theirs, so the run looks for it in the texts about its own message alone: elsewhere it may be a tool, “Install Microsoft Teams”. The verdict does not count it. Open these records, and change by hand a name that is a person's.",

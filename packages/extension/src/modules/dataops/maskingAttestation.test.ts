@@ -393,6 +393,37 @@ describe('the attestation of a clone', () => {
     });
   });
 
+  it('gives the numbers of a clone already fictional in its source, copied as they are, per field', async () => {
+    const clone = await ofAClone();
+    const said: MaskingVerification = {
+      ...clone,
+      objects: clone.objects.map((o) => ({
+        ...o,
+        fields: [
+          {
+            fieldApiName: 'MobilePhone',
+            compared: 4,
+            left: 0,
+            asItsRuleWrites: 4,
+            alreadyFictional: 3,
+          },
+        ],
+      })),
+      totals: { ...clone.totals, alreadyFictional: 3 },
+    };
+
+    const attested = attestationOf(said);
+    expect(attested.totals.alreadyFictional).toBe(3);
+    expect(attested.objects[0]?.fields[0]).toMatchObject({ alreadyFictional: 3 });
+    const markdown = attestationMarkdown(said);
+    expect(markdown).toContain(
+      'Already fictional: numbers the source held in the range kept for fiction, copied as they ' +
+        'are, counted under "As its rule writes" above.',
+    );
+    expect(markdown).toContain('| MobilePhone | 3 |');
+    expect(attestationMarkdown(clone)).not.toContain('Already fictional');
+  });
+
   it('gives the texts to read again, per field and with no Id, and says the verdict does not count them', async () => {
     const clone = await ofAClone();
     const said: MaskingVerification = {

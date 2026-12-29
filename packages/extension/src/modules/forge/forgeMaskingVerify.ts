@@ -38,6 +38,9 @@
  * in another mode, and its report said everything was anonymized. So are, in
  * either mode, those of a graph that selected none on any object: it was read
  * for a run that did not anonymize.
+ * Counted besides, no value left: a phone number the source already held in
+ * the range kept for fiction, which the run copies as it is
+ * (`alreadyFictional`).
  * Listed besides, no value left and nothing the verdict counts: in the mode
  * `everything`, a text to read again, holding the name whoever wrote in gave,
  * on a web form or as an email's sender, where it is about no message of
@@ -105,7 +108,7 @@ import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { RequiredPicklistsKept } from './requiredPicklistsKept.js';
 import type { VerifiedOrg } from './RunVerifier.js';
-import { keepsItsNumber } from './stages/ContactPointNeutralizer.js';
+import { isFictionalNumber, keepsItsNumber } from './stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf } from './stages/contactPointForms.js';
 
 /**
@@ -1217,6 +1220,11 @@ export async function verifyCloneMasking(
         if (as === 'addresses') return !ADDRESS_IN_TEXT.test(kept);
         return false;
       },
+      alreadyFictional: (rule, kept) =>
+        plans.get(rule.objectApiName)?.writtenAs.get(rule.fieldApiName.toLowerCase()) ===
+          'number' &&
+        typeof kept === 'string' &&
+        isFictionalNumber(kept),
     },
   );
 
@@ -1292,6 +1300,9 @@ export async function verifyCloneMasking(
     };
   });
   const apart = unread.reduce((sum, o) => sum + o.kept, 0);
+  const alreadyFictional = objects
+    .flatMap(({ fields }) => fields)
+    .reduce((sum, field) => sum + (field.alreadyFictional ?? 0), 0);
   const totals = {
     ...verification.totals,
     kept: verification.totals.kept + apart,
@@ -1302,6 +1313,7 @@ export async function verifyCloneMasking(
     sourceGone,
     reachable,
     ...(toReadAgain > 0 ? { toReadAgain } : {}),
+    ...(alreadyFictional > 0 ? { alreadyFictional } : {}),
   };
   const stoppedAtBound = verification.reads.stoppedAtBound || stopped;
   const verdict =

@@ -274,6 +274,22 @@ export const VerificationResult: React.FC<{
                 />
               </div>
             ))}
+          {object.fields
+            .filter((field) => (field.alreadyFictional ?? 0) > 0)
+            .map((field) => (
+              <p
+                key={`${field.fieldApiName}-fictional`}
+                className="text-text-secondary"
+                data-testid={`masking-verify-fictional-${object.objectApiName}-${field.fieldApiName}`}
+              >
+                {t('dataops.verify.clone.alreadyFictional', {
+                  count: field.alreadyFictional,
+                  formatted: formatNumber(field.alreadyFictional ?? 0),
+                  object: object.objectApiName,
+                  field: field.fieldApiName,
+                })}
+              </p>
+            ))}
           {object.elsewhere.map((found) => (
             <div
               key={`${found.fieldApiName}-${found.as}`}

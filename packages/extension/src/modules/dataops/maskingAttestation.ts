@@ -60,6 +60,8 @@ export interface AttestedObject {
     compared: number;
     left: number;
     asItsRuleWrites: number;
+    /** Of a clone: of those, the numbers already fictional in the source, copied as they are. */
+    alreadyFictional?: number;
   }>;
   elsewhere: Array<{ fieldApiName: string; as: MaskingFoundAs; records: number }>;
   /** Of a clone: copies whose source changed since the run, gone from the source. */
@@ -157,6 +159,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
         compared: f.compared,
         left: f.left,
         asItsRuleWrites: f.asItsRuleWrites,
+        ...(f.alreadyFictional !== undefined ? { alreadyFictional: f.alreadyFictional } : {}),
       })),
       elsewhere: o.elsewhere.map((e) => ({
         fieldApiName: e.fieldApiName,
@@ -221,7 +224,7 @@ const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
 const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean:
     'No value left: every copy was read and set against its source record, and none holds a ' +
-    'value of it, nor an address or a number that reaches someone.',
+    'personal value of it, nor an address or a number that reaches someone.',
   left:
     'Values left: copies still hold a value of their source record, in an anonymized field or ' +
     'in another text field, or an address or a number that reaches someone.',
@@ -491,6 +494,19 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       ),
       '',
     );
+    const fictional = object.fields.filter((f) => (f.alreadyFictional ?? 0) > 0);
+    if (fictional.length > 0) {
+      lines.push(
+        'Already fictional: numbers the source held in the range kept for fiction, copied as ' +
+          'they are, counted under "As its rule writes" above.',
+        '',
+        ...table(
+          ['Field', 'Records'],
+          fictional.map((f) => [f.fieldApiName, f.alreadyFictional ?? 0]),
+        ),
+        '',
+      );
+    }
     if (object.elsewhere.length > 0) {
       lines.push(
         'Found elsewhere:',

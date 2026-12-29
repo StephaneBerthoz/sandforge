@@ -762,6 +762,12 @@ export function verificationReportLines(
           `${String(field.left)} record(s) of ${String(field.compared)} compared`,
       );
     }
+    for (const field of object.fields.filter((f) => (f.alreadyFictional ?? 0) > 0)) {
+      lines.push(
+        `  - ${named(field.fieldApiName)} already held a number of the range kept for fiction in ` +
+          `the source on ${String(field.alreadyFictional)} record(s), copied as it is`,
+      );
+    }
     for (const found of object.elsewhere) {
       lines.push(
         `  - ${named(found.fieldApiName)} holds ${FOUND_AS_REPORT[found.as] ?? found.as} of the ` +

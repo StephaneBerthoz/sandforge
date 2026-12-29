@@ -849,6 +849,37 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines.join('\n')).not.toContain('003000000000101AAA');
   });
 
+  it('says the numbers already fictional in the source, copied as they are', () => {
+    const lines = verificationReportLines({
+      graph,
+      config: { anonymizePII: true } as ForgeExecutionResult['config'],
+      maskingVerification: {
+        ...values,
+        verdict: 'clean',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            fields: [
+              {
+                fieldApiName: 'Phone',
+                compared: 3,
+                left: 0,
+                asItsRuleWrites: 3,
+                alreadyFictional: 2,
+              },
+            ],
+            elsewhere: [],
+          },
+        ],
+      } as unknown as MaskingVerification,
+    });
+
+    expect(lines).toContain(
+      '  - Contact.Phone already held a number of the range kept for fiction in the source on ' +
+        '2 record(s), copied as it is',
+    );
+  });
+
   it('names the texts to read again apart from what the verdict counts, and no record of them', () => {
     const COPY = '500000000000101AAA';
     const lines = verificationReportLines({

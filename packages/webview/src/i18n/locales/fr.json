@@ -3591,7 +3591,7 @@
       },
       "clone": {
         "verdict": {
-          "clean": "Aucune valeur restante : chaque copie a été lue et comparée à son enregistrement d'origine, et aucune n'en garde une valeur, ni une adresse ou un numéro qui joint quelqu'un.",
+          "clean": "Aucune valeur restante : chaque copie a été lue et comparée à son enregistrement d'origine, et aucune n'en garde une valeur personnelle, ni une adresse ou un numéro qui joint quelqu'un.",
           "left": "Valeurs restantes : des copies gardent une valeur de leur enregistrement d'origine, dans un champ anonymisé ou dans un autre champ texte, ou une adresse ou un numéro qui joint quelqu'un.",
           "incomplete": "Incomplet : aucune valeur restante trouvée, mais des copies n'ont pas été lues, leur enregistrement d'origine a disparu ou changé depuis l'exécution, ou un champ anonymisé n'a pas été comparé."
         },
@@ -3599,6 +3599,8 @@
         "sourceApart": "Disparus de la source : {{gone}} · Modifiés dans la source depuis l'exécution : {{changed}}. Une copie dont la source a changé est comparée à ce que la source contient maintenant.",
         "reachable_one": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrement",
         "reachable_other": "{{object}}.{{field}} contient {{as}} qui joint encore quelqu'un, sur {{formatted}} enregistrements",
+        "alreadyFictional_one": "{{object}}.{{field}} contenait déjà dans l'org source un numéro de la plage réservée à la fiction (+33 6 39 98 …), sur {{formatted}} enregistrement : copié tel quel",
+        "alreadyFictional_other": "{{object}}.{{field}} contenait déjà dans l'org source un numéro de la plage réservée à la fiction (+33 6 39 98 …), sur {{formatted}} enregistrements : copiés tels quels",
         "toReadAgain_one": "À relire : {{object}}.{{field}} contient un nom saisi dans un formulaire web ou donné par l'expéditeur d'un e-mail, sur {{formatted}} enregistrement",
         "toReadAgain_other": "À relire : {{object}}.{{field}} contient un nom saisi dans un formulaire web ou donné par l'expéditeur d'un e-mail, sur {{formatted}} enregistrements",
         "toReadAgainNote": "Aucune adresse donnée avec ce nom ne confirme que c'est le sien : le run ne le cherche que dans les textes qui concernent son propre message. Ailleurs, il peut désigner un outil, « Installer Microsoft Teams ». Le verdict n'en tient pas compte. Ouvrez ces enregistrements et changez à la main un nom qui est celui d'une personne.",

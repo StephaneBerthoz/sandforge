@@ -170,6 +170,45 @@ describe('a verification read back', () => {
     expect(verificationLines(clone).join('\n')).toContain(REACHED_ID);
   });
 
+  it('says the phone numbers of a clone the source already held as fiction, copied as they are, before a verdict that is still true of them', () => {
+    const clone: MaskingVerification = {
+      ...VERIFICATION,
+      from: 'clone',
+      source: { name: 'Production copy' },
+      objects: [
+        {
+          ...VERIFICATION.objects[0]!,
+          fields: [
+            {
+              fieldApiName: 'Phone',
+              compared: 3,
+              left: 0,
+              asItsRuleWrites: 3,
+              alreadyFictional: 2,
+            },
+          ],
+          elsewhere: [],
+        },
+      ],
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, alreadyFictional: 2 },
+      verdict: 'clean',
+    };
+
+    const lines = verificationLines(clone);
+
+    expect(lines).toContain(
+      '    already fictional: Phone held a number of the range kept for fiction ' +
+        '(+33 6 39 98 …) in the source on 2 record(s), copied as it is',
+    );
+    // A number copied is a value of the source: the verdict says personal ones.
+    expect(lines.at(-1)).toBe(
+      'No value left: every copy was read and set against its source record, and none holds a ' +
+        'personal value of it, nor an address or a number that reaches someone.',
+    );
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('already fictional');
+    expect(withoutRecordIds(clone).objects[0]?.fields[0]).toMatchObject({ alreadyFictional: 2 });
+  });
+
   it('says the texts of a clone to read again, why and what to do, the verdict its own, and names no copy once the Ids are left out', () => {
     const COPY_ID = '500000000000003AAA';
     const clone: MaskingVerification = {

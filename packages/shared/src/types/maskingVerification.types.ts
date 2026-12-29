@@ -78,6 +78,12 @@ export interface MaskingVerifiedField {
    * for elsewhere.
    */
   asItsRuleWrites: number;
+  /**
+   * Of a clone, those of `asItsRuleWrites` whose source already held a number
+   * of the range kept for fiction (+33 6 39 98 …), copied as it is: a value of
+   * the source the copy holds, and nobody's. Absent for none.
+   */
+  alreadyFictional?: number;
   /** Ids of the records with a value left, the first ones: for the page, never an attestation. */
   leftIds?: string[];
 }
@@ -222,6 +228,8 @@ export interface MaskingVerifiedTotals {
   reachable?: number;
   /** Of a clone: texts to read again, a record and a field counted once each; absent for none. */
   toReadAgain?: number;
+  /** Of a clone: numbers already fictional in the source, copied as they are; absent for none. */
+  alreadyFictional?: number;
 }
 
 /**

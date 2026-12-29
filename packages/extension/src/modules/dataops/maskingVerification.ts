@@ -310,6 +310,11 @@ export interface VerifyOptions {
    * redaction replaces the whole value.
    */
   asItsRuleWrites?: (rule: MaskingRuleKept, kept: unknown) => boolean;
+  /**
+   * Whether such a value is a phone number already of the range kept for
+   * fiction, counted apart (`alreadyFictional`): what a clone copies as it is.
+   */
+  alreadyFictional?: (rule: MaskingRuleKept, kept: unknown) => boolean;
 }
 
 /**
@@ -749,6 +754,9 @@ export async function verifyMasking(
             if (!sameValue(kept, current[field.name])) continue;
             if (writesItSo(field.rule, kept)) {
               said.asItsRuleWrites += 1;
+              if (options.alreadyFictional?.(field.rule, kept)) {
+                said.alreadyFictional = (said.alreadyFictional ?? 0) + 1;
+              }
               asWritten.add(field.name);
               continue;
             }

@@ -86,6 +86,13 @@ export function verificationLines(verification: MaskingVerification): string[] {
           idsWords(field.leftIds, field.left),
       );
     }
+    for (const field of object.fields.filter((f) => (f.alreadyFictional ?? 0) > 0)) {
+      lines.push(
+        `    already fictional: ${field.fieldApiName} held a number of the range kept for ` +
+          `fiction (+33 6 39 98 …) in the source on ${field.alreadyFictional ?? 0} record(s), ` +
+          'copied as it is',
+      );
+    }
     for (const found of object.elsewhere) {
       lines.push(
         `    found elsewhere: ${found.fieldApiName} (${FOUND_AS[found.as] ?? found.as}) on ` +

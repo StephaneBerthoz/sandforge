@@ -3591,7 +3591,7 @@
       },
       "clone": {
         "verdict": {
-          "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und keine enthält einen Wert davon, noch eine Adresse oder Nummer, die jemanden erreicht.",
+          "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und keine enthält einen personenbezogenen Wert davon, noch eine Adresse oder Nummer, die jemanden erreicht.",
           "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
           "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
         },
@@ -3599,6 +3599,8 @@
         "sourceApart": "Aus der Quelle verschwunden: {{gone}} · Seit dem Durchlauf in der Quelle geändert: {{changed}}. Eine Kopie, deren Quelle sich geändert hat, wird mit dem verglichen, was die Quelle jetzt enthält.",
         "reachable_one": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensatz",
         "reachable_other": "{{object}}.{{field}} enthält {{as}}, die noch jemanden erreicht, in {{formatted}} Datensätzen",
+        "alreadyFictional_one": "{{object}}.{{field}} enthielt in der Quelle bereits eine Nummer aus dem für Fiktion reservierten Bereich (+33 6 39 98 …), in {{formatted}} Datensatz: unverändert kopiert",
+        "alreadyFictional_other": "{{object}}.{{field}} enthielt in der Quelle bereits eine Nummer aus dem für Fiktion reservierten Bereich (+33 6 39 98 …), in {{formatted}} Datensätzen: unverändert kopiert",
         "toReadAgain_one": "Noch einmal lesen: {{object}}.{{field}} enthält einen Namen aus einem Webformular oder vom Absender einer E-Mail, in {{formatted}} Datensatz",
         "toReadAgain_other": "Noch einmal lesen: {{object}}.{{field}} enthält einen Namen aus einem Webformular oder vom Absender einer E-Mail, in {{formatted}} Datensätzen",
         "toReadAgainNote": "Keine dazu angegebene Adresse bestätigt einen solchen Namen, daher sucht der Lauf ihn nur in den Texten zur eigenen Nachricht: Anderswo kann er ein Werkzeug meinen, „Microsoft Teams installieren“. Das Ergebnis zählt ihn nicht. Öffnen Sie diese Datensätze und ändern Sie von Hand einen Namen, der einer Person gehört.",

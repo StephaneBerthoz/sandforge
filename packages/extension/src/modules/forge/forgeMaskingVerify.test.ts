@@ -535,6 +535,44 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('clean');
   });
 
+  it('counts the numbers the source already held in the range kept for fiction, copied as they are: a value of the source the copies hold', async () => {
+    const source = sourceRows();
+    source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
+    source[SOURCE_2]!.Phone = 'ask reception';
+    const target = targetRows();
+    target[TARGET_1]!.Phone = '+33 6 39 98 92 05';
+    target[TARGET_2]!.Phone = 'ask reception';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    const phone = verified.objects[0]!.fields.find((f) => f.fieldApiName === 'Phone');
+    expect(phone).toMatchObject({ compared: 2, left: 0, asItsRuleWrites: 2, alreadyFictional: 1 });
+    expect(verified.totals.alreadyFictional).toBe(1);
+    expect(verified.verdict).toBe('clean');
+  });
+
+  it('counts no number as already fictional where the copies hold others than the source did', async () => {
+    const source = sourceRows();
+    source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
+    const target = targetRows();
+    target[TARGET_1]!.Phone = '+33 6 39 98 11 22';
+
+    const verified = await verifyCloneMasking(
+      { source: orgOf(source), target: orgOf(target) },
+      cloneOf(),
+      OPTIONS,
+    );
+
+    expect(verified.totals).not.toHaveProperty('alreadyFictional');
+    for (const field of verified.objects[0]!.fields) {
+      expect(field).not.toHaveProperty('alreadyFictional');
+    }
+  });
+
   it('counts as left a number of another range kept for fiction the copy holds as its source did, one the run replaces', async () => {
     const source = sourceRows();
     source[SOURCE_1]!.Phone = '+33 6 39 98 92 05';
