@@ -5183,7 +5183,12 @@ describe('DataOpsHandler — what a restore can bring back of what a template ma
         timestamp: '2026-10-01T10:00:00.000Z',
         objects: [
           { objectApiName: 'Account', recordCount: 2000, truncated: true },
-          { objectApiName: 'Contact', recordCount: 120, truncated: false },
+          {
+            objectApiName: 'Contact',
+            recordCount: 120,
+            truncated: false,
+            notWritable: ['CleanStatus'],
+          },
         ],
       },
       // Another org's, newer: not this org's to restore.
@@ -5203,7 +5208,14 @@ describe('DataOpsHandler — what a restore can bring back of what a template ma
       templateId: 'tpl-gdpr-standard',
       backup: { operationId: 'bk-new', timestamp: '2026-10-01T10:00:00.000Z' },
       objects: [
-        { objectApiName: 'Contact', count: 120, backedUp: 120, truncated: false },
+        // Its fields a restore leaves as the org holds them, as the backup named them.
+        {
+          objectApiName: 'Contact',
+          count: 120,
+          backedUp: 120,
+          truncated: false,
+          notWritable: ['CleanStatus'],
+        },
         // The org would not count it: listed, with no count, rather than lost.
         { objectApiName: 'Lead', count: null, backedUp: 0, truncated: false },
         { objectApiName: 'Account', count: 5321, backedUp: 2000, truncated: true },

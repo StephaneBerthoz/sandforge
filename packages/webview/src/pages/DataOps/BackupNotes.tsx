@@ -6,7 +6,8 @@ import { formatNumber } from '../../utils/formatters';
 /**
  * What a backup, or a set of slices, says of the rows it holds of each object
  * beside their count: the encrypted fields and the files' content it did not
- * keep, and the archived tasks and events it holds.
+ * keep, the fields a restore of it leaves as the org holds them, and the
+ * archived tasks and events it holds.
  */
 export const BackupNotes: React.FC<{
   /** The backup's id, or its set's: what its test ids end with. */
@@ -48,6 +49,17 @@ export const BackupNotes: React.FC<{
                 {t('dataops.backupNotKeptFiles', {
                   object: o.objectApiName,
                   fields: files.join(', '),
+                })}
+              </p>
+            )}
+            {(o.notWritable ?? []).length > 0 && (
+              <p
+                className="mt-2 text-xs text-text-secondary"
+                data-testid={`backup-not-writable-${id}-${o.objectApiName}`}
+              >
+                {t('dataops.backupNotWritable', {
+                  object: o.objectApiName,
+                  fields: (o.notWritable ?? []).join(', '),
                 })}
               </p>
             )}

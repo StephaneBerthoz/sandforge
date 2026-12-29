@@ -1220,6 +1220,20 @@ describe('what a snapshot taken says', () => {
         objects: [{ objectApiName: 'Contact', recordCount: 4, truncated: false }],
       }),
     ).toEqual({ line: 'snapshot op-1: 4 record(s) (--restore op-1 puts them back)', exitCode: 0 });
+    // What that restore will leave out, before the day it is needed.
+    const cases = { objectApiName: 'Case', recordCount: 4, truncated: false };
+    expect(
+      snapshotTaken({
+        operationId: 'op-1',
+        totalRecords: 4,
+        objects: [{ ...cases, notWritable: ['ClosedDate'] }],
+      }),
+    ).toEqual({
+      line: expect.stringMatching(
+        /^snapshot op-1: 4 record.*puts them back\)\. Case: ClosedDate kept, and a restore leaves them/,
+      ),
+      exitCode: 0,
+    });
     expect(
       snapshotTaken({
         operationId: 'op-2',

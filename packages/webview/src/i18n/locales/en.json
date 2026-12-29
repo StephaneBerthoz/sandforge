@@ -3647,6 +3647,7 @@
     "backupNotKeptEncrypted": "{{object}}: {{fields}} not kept — encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data. A restore leaves them as the org holds them.",
     "backupNotKeptEncryptedUnread": "{{object}}: {{fields}} not kept — encrypted fields, and whether the user SandForge connects as has View Encrypted Data could not be read ({{reason}}). A restore leaves them as the org holds them. Back up again once the org answers to keep them.",
     "backupNotKeptFiles": "{{object}}: {{fields}} not kept — the content of its files, which a query answers as an address only. A restore leaves it as the org holds it.",
+    "backupNotWritable": "{{object}}: {{fields}} kept, and a restore leaves them as the org holds them: Salesforce sets them itself, or the user SandForge connects as has no edit access to them. The restore names the records that then hold another value.",
     "backupArchived": "{{object}}: archived records held too: {{n}}.",
     "restorePartialBadge": "Partial",
     "backupExported": "Saved to {{path}}. Records per object: {{records}}.",
@@ -3685,6 +3686,12 @@
     "restoreKeptChanged": "Left as they are, changed or deleted since the Sync run: {{objects}}. To put them back too, tick “Also restore the records changed or deleted since the run” and restore again.",
     "restoreNotHeld": "Written back, but the org holds other values once read again: its automation (a before-save Flow, an Apex trigger, a workflow field update) set them again. Not counted as restored: {{objects}}.",
     "restoreValuesRefused": "The org refused these values of the backup. The records below keep what the field holds now, and their other fields are back. Give the field a value the org takes by hand: the backup keeps the one from before.",
+    "restoreValuesLeftOut": "The restore does not write these fields: the records below keep what the org holds there, and their other fields are back.",
+    "restoreLeftOut": {
+      "notWritable": "The user SandForge connects as may not write this field: Salesforce sets it itself, or that user has no edit access to it. If people fill it in, give that user edit access to it, then restore the same backup again.",
+      "notInOrg": "The org no longer has this field, or hides it from the user SandForge connects as. The backup keeps its values.",
+      "notCompared": "The user SandForge connects as may not write this field, and what the org holds could not be compared with the backup. Restore the same backup again, as a user who reads this field, to compare them."
+    },
     "restoreNotReadBack": "Written back, not read back: the user SandForge connects as reads these encrypted fields masked, or could not be asked whether it has View Encrypted Data, so nothing here tells what they hold now. Counted as restored: {{objects}}.",
     "restoreRunNotKept": "The Sync run this backup belongs to is no longer kept on this machine, so when it last wrote is unknown: every record reads as changed since it.",
     "selectTemplate": "Select a template",
@@ -3762,6 +3769,7 @@
       "notCounted": "Not counted",
       "archived": "Records Salesforce archived are among them, and the run masks them too: {{objects}}.",
       "shortfall": "Masked for good past what the backup holds: {{objects}}.",
+      "notWritable": "A restore leaves these fields as the org holds them, as the user SandForge connects as may not write them: {{fields}}.",
       "confirmShortfall": "Once masked, these records can never be brought back by a restore:",
       "stoppedAtCap": "{{rows}} (stopped at the cap)",
       "readFailed": "{{rows}} (read failed)",

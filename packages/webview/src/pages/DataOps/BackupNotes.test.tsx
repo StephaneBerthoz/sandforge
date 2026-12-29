@@ -52,4 +52,15 @@ describe('BackupNotes', () => {
         'org holds them. Back up again once the org answers to keep them.',
     );
   });
+
+  it('names the fields it keeps and a restore leaves as the org holds them', () => {
+    const { container } = render(
+      <BackupNotes id="op-1" objects={[{ objectApiName: 'Case', notWritable: ['ClosedDate'] }]} />,
+    );
+
+    expect(screen.getByTestId('backup-not-writable-op-1-Case').textContent).toMatch(
+      /^Case: ClosedDate kept, and a restore leaves them as the org holds them/,
+    );
+    expect(container.querySelectorAll('p')).toHaveLength(1);
+  });
 });

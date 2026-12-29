@@ -31,6 +31,50 @@ describe('the values a restore could not put back', () => {
     ]);
   });
 
+  it('are told apart from those of a field it writes on no record, each with why in the page language', () => {
+    const english = 'the user SandForge connects as may not write it';
+    const left = (field: string, leftOut: 'notWritable' | 'notInOrg' | 'notCompared') => ({
+      ...address,
+      field,
+      leftOut,
+      reason: english,
+    });
+    render(
+      <RestoreValuesRefused
+        values={[
+          address,
+          left('ClosedDate', 'notWritable'),
+          left('Old__c', 'notInOrg'),
+          left('Tier__c', 'notCompared'),
+        ]}
+      />,
+    );
+
+    const said = screen.getByTestId('restore-values-left-out');
+    expect(said.textContent).toContain(en.dataops.restoreValuesLeftOut);
+    expect(said.textContent).not.toContain(english);
+    const ids = `${idOf(1)}, ${idOf(2)}`;
+    expect(
+      within(said)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent),
+    ).toEqual([
+      `Contact.ClosedDate: ${ids}${en.dataops.restoreLeftOut.notWritable}`,
+      `Contact.Old__c: ${ids}${en.dataops.restoreLeftOut.notInOrg}`,
+      `Contact.Tier__c: ${ids}${en.dataops.restoreLeftOut.notCompared}`,
+    ]);
+    expect(
+      within(screen.getByTestId('restore-values-refused')).getAllByRole('listitem'),
+    ).toHaveLength(4);
+  });
+
+  it('say nothing of the org refusing one when none was sent', () => {
+    render(<RestoreValuesRefused values={[{ ...address, leftOut: 'notWritable' }]} />);
+    expect(screen.getByTestId('restore-values-refused').textContent).not.toContain(
+      en.dataops.restoreValuesRefused,
+    );
+  });
+
   it('are read from the answer, and from nothing else', () => {
     expect(valuesRefusedOf({ total: 2, fields: [address] })).toEqual([address]);
     // A name or a count missing names no record.
@@ -39,6 +83,11 @@ describe('the values a restore could not put back', () => {
     ).toBeUndefined();
     expect(valuesRefusedOf({ fields: [{ ...address, reason: 7, ids: [idOf(1), 7] }] })).toEqual([
       { ...address, reason: '', ids: [idOf(1)] },
+    ]);
+    const left = { ...address, leftOut: 'notInOrg' };
+    expect(valuesRefusedOf({ fields: [left, { ...address, leftOut: 'later' }] })).toEqual([
+      left,
+      address,
     ]);
     for (const answer of [undefined, null, 'Email', {}, { fields: 'Email' }, { fields: [] }]) {
       expect(valuesRefusedOf(answer)).toBeUndefined();

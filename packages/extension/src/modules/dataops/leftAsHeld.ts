@@ -62,12 +62,10 @@ export interface LeftAsHeldReads<P extends Part> {
   readMasked: MaskedFieldsOf;
   /** Whether the restore was asked to stop. */
   stopped(): boolean;
-  /** Of a set of slices, its manifest, and what each slice came to. */
-  set?: {
-    of: BackupSet;
-    results: Array<{ index: number; valuesRefused?: number }>;
-    save(set: BackupSet): void;
-  };
+  /** Of a set of slices, what each slice it wrote back came to. */
+  results?: Array<{ index: number; valuesRefused?: number }>;
+  /** That set, and what keeps its manifest. */
+  set?: { of: BackupSet; save(set: BackupSet): void } | undefined;
 }
 
 /** See the head of the file. */
@@ -98,24 +96,18 @@ export class LeftAsHeld<P extends Part> {
           `hold, or may hold, another value than the backup's in ${[...short].sort().join(', ')}, ` +
           'which the restore does not write',
       );
-      if (part.slice && reads.set)
-        this.note(part.slice, short, this.values.total() - before, reads.set);
+      if (!part.slice) continue;
+      const { index } = part.slice;
+      const result = reads.results?.find((slice) => slice.index === index);
+      const more = this.values.total() - before;
+      if (result && more > 0) result.valuesRefused = (result.valuesRefused ?? 0) + more;
+      // A slice with rows refused, or held otherwise, is taken up again all the same.
+      if (!reads.set || part.slice.state !== 'restored') continue;
+      // Put back but for these: the next restore of its set takes it up again.
+      const { restoredBut } = part.slice;
+      notePutBack(reads.set.of, part.slice, new Set([...(restoredBut?.fields ?? []), ...short]));
+      reads.set.save(reads.set.of);
     }
-  }
-
-  /** A slice put back but for these, for the next restore of its set to take up again. */
-  private note(
-    slice: BackupSlice,
-    short: ReadonlySet<string>,
-    records: number,
-    { of, results, save }: NonNullable<LeftAsHeldReads<P>['set']>,
-  ): void {
-    const result = results.find(({ index }) => index === slice.index);
-    if (result && records > 0) result.valuesRefused = (result.valuesRefused ?? 0) + records;
-    // One with rows refused, or held otherwise, is taken up again all the same.
-    if (slice.state !== 'restored') return;
-    notePutBack(of, slice, new Set([...(slice.restoredBut?.fields ?? []), ...short]));
-    save(of);
   }
 
   private async batch(

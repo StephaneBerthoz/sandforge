@@ -164,7 +164,8 @@ describe('LeftAsHeld', () => {
       org: {
         query: async () => ({ totalSize: 1, records: [{ Id: id(n), ClosedDate: 'b' }] }),
       },
-      set: { of: set, results, save },
+      results,
+      set: { of: set, save },
     });
     expect(slice.restoredAt).toBeUndefined();
     expect(slice.restoredBut?.fields).toEqual(['ClosedDate']);

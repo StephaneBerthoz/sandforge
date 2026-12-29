@@ -747,6 +747,55 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(answer()?.maskingCounts).toEqual(still);
     });
 
+    it('leaves a field closed to its user since, named with every record, and the same restore puts it back once they may edit it', async () => {
+      const org = orgOf(contactsOf(150));
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      const { connection } = org;
+      const describeNow = connection.describe as () => Promise<{ fields: Array<{ name: string }> }>;
+      const closed = { createable: false, updateable: false, permissionable: true };
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...connection,
+        describe: async () => {
+          const of = await describeNow();
+          return {
+            ...of,
+            fields: of.fields.map((f) => (f.name === 'Phone' ? { ...f, ...closed } : f)),
+          };
+        },
+      } as never);
+
+      await restore('rb-1');
+      expect(org.row(idOf(1))?.Email).toBe('person1@example.com');
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 150,
+        totalFailed: 0,
+        valuesRefused: {
+          total: 150,
+          fields: [{ field: 'Phone', leftOut: 'notWritable', count: 150 }],
+        },
+        slices: [
+          { index: 1, valuesRefused: 100 },
+          { index: 2, valuesRefused: 50 },
+        ],
+        maskingLifted: false,
+        maskingCounts: { fields: ['Contact.Phone'], refused: ['Contact.Phone'] },
+      });
+      expect(answer()?.maskingCounts).not.toHaveProperty('leftOut');
+      expect(String(answer()?.message)).not.toContain('The org lets no one write');
+      expect(await masked()).toEqual(['Contact.Phone']);
+
+      vi.mocked(getJsforceConnection).mockResolvedValue(connection as never);
+      await restore('rb-2');
+      expect(answer()).toMatchObject({
+        status: 'success',
+        totalRestored: 150,
+        maskingLifted: true,
+      });
+      expect(valuesOf(org.row(idOf(150)))).toEqual(valuesOf(contactsOf(150)[149]));
+      expect(await masked()).toEqual([]);
+    });
+
     it('counts it on for a field its user reads masked now, in the slices put back before or in its own, and lifts it once the user reads it', async () => {
       const options: NonNullable<ConstructorParameters<typeof SlicedOrg>[1]> = { fields: FIELDS };
       // The second slice holds no phone: nothing of it is read masked.

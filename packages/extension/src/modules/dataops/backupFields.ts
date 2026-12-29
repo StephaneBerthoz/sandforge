@@ -6,6 +6,7 @@
  * wrote the mask, or the address, over what the org holds.
  */
 
+import { closedToUser, type FieldAccess } from '../../core/metadata/CrudFlsGuard.js';
 import {
   ENCRYPTED_FIELD_TYPE,
   encryptedUnreadOf,
@@ -39,6 +40,8 @@ export interface FieldsToBackUp {
   fileContents: string[];
   /** Why the org would not say whether the user reads the encrypted ones in clear. */
   encryptedUnread?: string;
+  /** Of the fields read, those a restore sends nothing back of: see `BackupObjectNotes`. */
+  notWritable?: string[];
 }
 
 /**
@@ -46,7 +49,7 @@ export interface FieldsToBackUp {
  *   asked only of an object that has one; without it they are read as any other.
  */
 export async function fieldsToBackUp(
-  fields: readonly DescribedField[],
+  fields: ReadonlyArray<DescribedField & FieldAccess>,
   viewsEncrypted?: ViewsEncrypted,
 ): Promise<FieldsToBackUp> {
   const fileContents = fileContentFields(fields);
@@ -55,10 +58,12 @@ export async function fieldsToBackUp(
     encrypted.length > 0 && viewsEncrypted && !(await viewsEncrypted()) ? encrypted : [];
   const left = new Set([...masked, ...fileContents]);
   const names = fields.map((field) => field.name);
+  const notWritable = fields.filter((f) => closedToUser(f) && !left.has(f.name)).map((f) => f.name);
   return {
     select: names.filter((name) => !left.has(name)).join(', '),
     notKept: names.filter((name) => left.has(name)),
     fileContents,
     ...(masked.length > 0 ? encryptedUnreadOf(viewsEncrypted) : {}),
+    ...(notWritable.length > 0 ? { notWritable } : {}),
   };
 }

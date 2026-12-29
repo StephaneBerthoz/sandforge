@@ -420,6 +420,11 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
         ? `${o.objectApiName} ${formatNumber(o.archived)}`
         : `${o.objectApiName} (${t('dataops.coverage.notCounted')})`,
     );
+  // What the backup keeps and no restore sends back: said before the run
+  // masks, as the restore says it once it ends.
+  const notWritable = coverage.objects.flatMap((o) =>
+    (o.notWritable ?? []).map((field) => `${o.objectApiName}.${field}`),
+  );
   // The backup reached the cap the user sets: raising it is what brings the
   // rest into the next backup, up to what any backup holds of one object.
   // Past that, nothing raises it, and the page said to all the same.
@@ -510,6 +515,11 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
       {short.length > 0 && (
         <span className="text-xs text-text-primary" data-testid="restore-coverage-shortfall">
           {t('dataops.coverage.shortfall', { objects: short.join(', ') })}
+        </span>
+      )}
+      {notWritable.length > 0 && (
+        <span className="text-xs text-text-secondary" data-testid="restore-coverage-not-writable">
+          {t('dataops.coverage.notWritable', { fields: notWritable.join(', ') })}
         </span>
       )}
       {(capped.length > 0 || beyond.length > 0) && (

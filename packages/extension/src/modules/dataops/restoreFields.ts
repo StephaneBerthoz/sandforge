@@ -23,12 +23,7 @@
 
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 
-import {
-  closedToUser,
-  type CrudFlsDenial,
-  type CrudFlsGuard,
-  type FieldAccess,
-} from '../../core/metadata/CrudFlsGuard.js';
+import { type CrudFlsDenial, type CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import {
   ACCOUNT,
   accountKindOf,
@@ -129,13 +124,6 @@ export async function fieldsToRestore(
     sent: writable,
     said,
   };
-}
-
-/** The fields of an object a restore sends nothing back of, as the user the backup reads as may not write them. */
-export function fieldsNotWritable(
-  described: ReadonlyArray<DescribedField & FieldAccess>,
-): string[] {
-  return described.filter(closedToUser).map((field) => field.name);
 }
 
 /** What {@link restoreDenied} asks of the restore. */

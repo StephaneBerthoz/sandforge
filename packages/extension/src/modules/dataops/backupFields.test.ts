@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
+import { CLOSED_TO_ALL, describedAccess } from '../../test/closedFields.js';
 import { fieldsToBackUp, fileContentFields } from './backupFields.js';
 
 const ID = { name: 'Id', type: 'id' };
@@ -52,6 +53,30 @@ describe('fieldsToBackUp', () => {
     });
     // No encrypted field, nothing to give a reason for.
     expect(await fieldsToBackUp([ID, BODY], cut)).not.toHaveProperty('encryptedUnread');
+  });
+});
+
+describe('the fields a restore sends nothing back of', () => {
+  it.each(Object.entries(CLOSED_TO_ALL))(
+    'are read of a real %s, and named: those its describe closes without a reason, and no other',
+    async (object, names) => {
+      const { select, notKept, notWritable } = await fieldsToBackUp(describedAccess(object));
+      expect([...(notWritable ?? [])].sort()).toEqual([...names].sort());
+      expect(notKept).toEqual([]);
+      for (const name of names) expect(select.split(', ')).toContain(name);
+    },
+  );
+
+  it('are none of an object every field of which goes back, or which says nothing of the access', async () => {
+    expect(await fieldsToBackUp(describedAccess('Contact'))).not.toHaveProperty('notWritable');
+    expect(await fieldsToBackUp([ID, NAME])).not.toHaveProperty('notWritable');
+  });
+
+  it('are not said of a field the backup does not keep', async () => {
+    const closed = { createable: false, updateable: false, permissionable: true };
+    const fields = await fieldsToBackUp([{ ...BODY, ...closed }, NAME]);
+    expect(fields).toMatchObject({ notKept: ['Body'] });
+    expect(fields).not.toHaveProperty('notWritable');
   });
 });
 

@@ -1,6 +1,17 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { valueRefusedOn, type ValueRefused } from '@sandforge/shared';
+import { valueRefusedOn, type ValueLeftOut, type ValueRefused } from '@sandforge/shared';
+
+/** Why the restore sent no record a value, as its answer codes it. */
+const LEFT_OUT: Record<ValueLeftOut, string> = {
+  notWritable: 'dataops.restoreLeftOut.notWritable',
+  notInOrg: 'dataops.restoreLeftOut.notInOrg',
+  notCompared: 'dataops.restoreLeftOut.notCompared',
+};
+
+function leftOutOf(value: unknown): ValueLeftOut | undefined {
+  return typeof value === 'string' && value in LEFT_OUT ? (value as ValueLeftOut) : undefined;
+}
 
 /**
  * The values a restore could not put back, as its answer lists them
@@ -12,7 +23,9 @@ export function valuesRefusedOf(value: unknown): ValueRefused[] | undefined {
   const { fields } = value as { fields?: unknown };
   if (!Array.isArray(fields)) return undefined;
   const listed = fields.flatMap((entry: unknown) => {
-    const { objectApiName, field, reason, count, ids } = (entry ?? {}) as Record<string, unknown>;
+    const said = (entry ?? {}) as Record<string, unknown>;
+    const { objectApiName, field, reason, count, ids } = said;
+    const leftOut = leftOutOf(said.leftOut);
     return typeof objectApiName === 'string' &&
       typeof field === 'string' &&
       typeof count === 'number' &&
@@ -22,6 +35,7 @@ export function valuesRefusedOf(value: unknown): ValueRefused[] | undefined {
             objectApiName,
             field,
             reason: typeof reason === 'string' ? reason : '',
+            ...(leftOut ? { leftOut } : {}),
             count,
             ids: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [],
           },
@@ -35,25 +49,56 @@ export interface RestoreValuesRefusedProps {
   values: readonly ValueRefused[];
 }
 
+/** Values under one heading: per field, the records' Ids and why. */
+const Listed: React.FC<RestoreValuesRefusedProps & { title: string }> = ({ title, values }) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      <p>{title}</p>
+      <ul className="mt-1 flex flex-col gap-1">
+        {values.map((value) => {
+          const why = value.leftOut ? t(LEFT_OUT[value.leftOut]) : value.reason;
+          return (
+            <li
+              key={`${value.objectApiName}.${value.field} ${value.leftOut ?? ''} ${value.reason}`}
+            >
+              <span className="block font-mono wrap-break-word text-text-primary">
+                {valueRefusedOn(value)}
+              </span>
+              {why && <span className="block wrap-break-word">{why}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+};
+
 /**
- * The records a restore left short of a value the org no longer takes: per
- * field, their Ids and the org's own words, with what is left to do by hand.
+ * The records a restore left short of a value: those the org no longer takes,
+ * per field, their Ids and the org's own words, with what is left to do by
+ * hand; and those of a field the restore writes on none, with why.
  */
 export const RestoreValuesRefused: React.FC<RestoreValuesRefusedProps> = ({ values }) => {
   const { t } = useTranslation();
+  const refused = values.filter((value) => value.leftOut === undefined);
+  const leftOut = values.filter((value) => value.leftOut !== undefined);
   return (
-    <div className="text-xs text-text-secondary" role="status" data-testid="restore-values-refused">
-      <p>{t('dataops.restoreValuesRefused')}</p>
-      <ul className="mt-1 flex flex-col gap-1">
-        {values.map((value) => (
-          <li key={`${value.objectApiName}.${value.field} ${value.reason}`}>
-            <span className="block font-mono wrap-break-word text-text-primary">
-              {valueRefusedOn(value)}
-            </span>
-            {value.reason && <span className="block wrap-break-word">{value.reason}</span>}
-          </li>
-        ))}
-      </ul>
+    <div
+      className="flex flex-col gap-2 text-xs text-text-secondary"
+      role="status"
+      data-testid="restore-values-refused"
+    >
+      {refused.length > 0 && (
+        <div>
+          <Listed title={t('dataops.restoreValuesRefused')} values={refused} />
+        </div>
+      )}
+      {leftOut.length > 0 && (
+        <div data-testid="restore-values-left-out">
+          <Listed title={t('dataops.restoreValuesLeftOut')} values={leftOut} />
+        </div>
+      )}
     </div>
   );
 };

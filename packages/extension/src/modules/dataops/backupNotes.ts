@@ -1,8 +1,8 @@
 /**
  * What a backup says of the rows it holds of an object, beside their count:
- * the encrypted fields and the files' content it did not keep, and how many of
- * its tasks the org has archived. Said the same way wherever a backup is: its
- * answer, its listing, a set of slices, the log, a pipeline's step and the
+ * the encrypted fields and the files' content it did not keep, the fields a
+ * restore sends nothing back of, and how many of its tasks the org has
+ * archived. Said the same way wherever a backup is: its answer, its listing, a set of slices, the log, a pipeline's step and the
  * command line. A backup in slices, and every command line, said nothing of
  * the fields left out.
  */
@@ -19,6 +19,7 @@ export function notesOf(
     ...(object.notKept?.length ? { notKept: [...object.notKept] } : {}),
     ...(object.encryptedUnread !== undefined ? { encryptedUnread: object.encryptedUnread } : {}),
     ...(object.fileContents?.length ? { fileContents: [...object.fileContents] } : {}),
+    ...(object.notWritable?.length ? { notWritable: [...object.notWritable] } : {}),
     ...(object.archived ? { archived: object.archived } : {}),
   };
 }
@@ -35,7 +36,7 @@ export function addNotes(
   held: Partial<BackupObjectNotes>,
   slice: Partial<BackupObjectNotes>,
 ): void {
-  for (const key of ['notKept', 'fileContents'] as const) {
+  for (const key of ['notKept', 'fileContents', 'notWritable'] as const) {
     const named = slice[key];
     if (named?.length) held[key] = [...new Set([...(held[key] ?? []), ...named])];
   }
@@ -78,6 +79,13 @@ export function notesWords(objects: readonly BackupObjectNotes[]): string[] {
         ? [
             `${o.objectApiName}: ${files.join(', ')} not kept, the content of files, which the ` +
               'org answers as an address: a restore leaves it as the org holds it',
+          ]
+        : []),
+      ...(o.notWritable
+        ? [
+            `${o.objectApiName}: ${o.notWritable.join(', ')} kept, and a restore leaves them as the ` +
+              'org holds them, naming the records that then hold another value: Salesforce sets ' +
+              'them itself, or the user SandForge connects as has no edit access to them',
           ]
         : []),
       ...(o.archived ? [`${o.objectApiName}: ${o.archived} archived record(s) among them`] : []),

@@ -2,14 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import type { FieldDescribe, ObjectDescribe } from '../../core/metadata/describeTypes.js';
-import {
-  fieldsNotWritable,
-  fieldsToRestore,
-  restoreDenied,
-  rowToRestore,
-  writesAField,
-} from './restoreFields.js';
-import { CLOSED_TO_ALL, describedAccess } from '../../test/closedFields.js';
+import { fieldsToRestore, restoreDenied, rowToRestore, writesAField } from './restoreFields.js';
 
 function field(name: string, more: Partial<FieldDescribe> = {}): FieldDescribe {
   return {
@@ -127,19 +120,6 @@ describe('writesAField', () => {
     expect(writesAField({ Id: 'a', Name: null })).toBe(true);
     expect(writesAField({ Id: 'a' })).toBe(false);
     expect(writesAField({ attributes: {}, ID: 'a' })).toBe(false);
-  });
-});
-
-describe('fieldsNotWritable', () => {
-  it.each(Object.entries(CLOSED_TO_ALL))(
-    'names of a real %s the fields its describe closes without a reason, and no other',
-    (object, names) => {
-      expect(fieldsNotWritable(describedAccess(object)).sort()).toEqual([...names].sort());
-    },
-  );
-
-  it('takes a field the describe says nothing of the access to for one that goes back', () => {
-    expect(fieldsNotWritable([{ name: 'Name' }, { name: 'Id', type: 'id' }])).toEqual([]);
   });
 });
 

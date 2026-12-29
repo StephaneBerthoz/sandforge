@@ -159,10 +159,11 @@ const objectSchema = z.object({
    * refusals had no rule read, and from a set kept before.
    */
   rulesRead: countSchema.optional(),
-  /** Of a backup, the fields its slices did not keep: see `BackupObjectNotes`. */
+  /** Of a backup, the fields its slices did not keep, or a restore leaves: see `BackupObjectNotes`. */
   notKept: z.array(z.string().max(255)).optional(),
   encryptedUnread: z.string().optional(),
   fileContents: z.array(z.string().max(255)).optional(),
+  notWritable: z.array(z.string().max(255)).optional(),
   /** Of a backup, the archived tasks or events among its slices' rows. */
   archived: countSchema.optional(),
   slices: z.array(sliceSchema),

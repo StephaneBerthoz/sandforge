@@ -401,6 +401,11 @@ export interface AnonymizeCoverageObject {
   /** Why the backup holds fewer rows than the object had, when it says: see {@link BackupObjectHeld}. */
   stoppedAt?: BackupStopReason;
   /**
+   * The fields the backup keeps and a restore of it leaves as the org holds
+   * them: see {@link BackupObjectNotes.notWritable}. Absent when none.
+   */
+  notWritable?: string[];
+  /**
    * Set when the latest backup held the object to a filter: it holds the rows
    * under it, not the object, and `backedUp` counts none of them.
    */

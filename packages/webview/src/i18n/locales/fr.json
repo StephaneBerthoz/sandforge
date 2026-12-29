@@ -3647,6 +3647,7 @@
     "backupNotKeptEncrypted": "{{object}} : {{fields}} non conservés — champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data. Une restauration les laisse tels que l'org les contient.",
     "backupNotKeptEncryptedUnread": "{{object}} : {{fields}} non conservés — champs chiffrés, et SandForge n'a pas pu lire si l'utilisateur avec lequel il se connecte a l'autorisation View Encrypted Data ({{reason}}). Une restauration les laisse tels que l'org les contient. Refaites une sauvegarde quand l'org répondra pour les conserver.",
     "backupNotKeptFiles": "{{object}} : {{fields}} non conservé — le contenu de ses fichiers, dont une requête ne renvoie que l'adresse. Une restauration le laisse tel que l'org le contient.",
+    "backupNotWritable": "{{object}} : {{fields}} conservés, et une restauration les laisse tels que l'org les contient : Salesforce les remplit lui-même, ou l'utilisateur avec lequel SandForge se connecte n'y a pas accès en modification. La restauration nomme les enregistrements qui contiennent alors une autre valeur.",
     "backupArchived": "{{object}} : enregistrements archivés également conservés : {{n}}.",
     "restorePartialBadge": "Partielle",
     "backupExported": "Enregistrée dans {{path}}. Enregistrements par objet : {{records}}.",
@@ -3685,6 +3686,12 @@
     "restoreKeptChanged": "Laissés tels quels, modifiés ou supprimés depuis l'exécution Sync : {{objects}}. Pour les remettre aussi, cochez « Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution » et restaurez à nouveau.",
     "restoreNotHeld": "Réécrits, mais l'org contient d'autres valeurs à la relecture : son automatisation (un Flow avant enregistrement, un déclencheur Apex, une mise à jour de champ de workflow) les a remises. Non comptés comme restaurés : {{objects}}.",
     "restoreValuesRefused": "L'org a refusé ces valeurs de la sauvegarde. Les enregistrements ci-dessous gardent ce que le champ contient aujourd'hui, et leurs autres champs sont revenus. Saisissez vous-même dans ce champ une valeur que l'org accepte : la sauvegarde garde celle d'avant.",
+    "restoreValuesLeftOut": "La restauration n'écrit pas ces champs : les enregistrements ci-dessous y gardent ce que l'org contient, et leurs autres champs sont revenus.",
+    "restoreLeftOut": {
+      "notWritable": "L'utilisateur avec lequel SandForge se connecte ne peut pas écrire ce champ : Salesforce le remplit lui-même, ou cet utilisateur n'y a pas accès en modification. Si ce champ se saisit à la main, donnez-lui cet accès, puis restaurez de nouveau la même sauvegarde.",
+      "notInOrg": "L'org n'a plus ce champ, ou le cache à l'utilisateur avec lequel SandForge se connecte. La sauvegarde en garde les valeurs.",
+      "notCompared": "L'utilisateur avec lequel SandForge se connecte ne peut pas écrire ce champ, et ce que l'org contient n'a pas pu être comparé à la sauvegarde. Restaurez de nouveau la même sauvegarde, avec un utilisateur qui lit ce champ, pour les comparer."
+    },
     "restoreNotReadBack": "Réécrits, mais non relus : l'utilisateur avec lequel SandForge se connecte lit ces champs chiffrés masqués, ou l'org n'a pas dit s'il a l'autorisation « Afficher les données chiffrées » (View Encrypted Data). Rien ici ne dit donc ce qu'ils contiennent maintenant. Comptés comme restaurés : {{objects}}.",
     "restoreRunNotKept": "L'exécution Sync à laquelle appartient cette sauvegarde n'est plus gardée sur cette machine : on ne sait pas quand elle a écrit pour la dernière fois, et chaque enregistrement compte comme modifié depuis.",
     "selectTemplate": "Sélectionner un modèle",
@@ -3762,6 +3769,7 @@
       "notCounted": "Non compté",
       "archived": "Des enregistrements archivés par Salesforce en font partie, et l’exécution les masque aussi : {{objects}}.",
       "shortfall": "Masqué pour de bon au-delà de ce que la sauvegarde contient : {{objects}}.",
+      "notWritable": "Une restauration laisse ces champs tels que l'org les contient, car l'utilisateur avec lequel SandForge se connecte ne peut pas les écrire : {{fields}}.",
       "confirmShortfall": "Une fois masqués, ces enregistrements ne pourront jamais être rendus par une restauration :",
       "stoppedAtCap": "{{rows}} (arrêtée au plafond)",
       "readFailed": "{{rows}} (lecture échouée)",

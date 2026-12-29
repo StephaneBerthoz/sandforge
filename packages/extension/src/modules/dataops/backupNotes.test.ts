@@ -55,6 +55,20 @@ describe('what a backup says of the rows it holds', () => {
     expect(listedNotes(held)).toBe('(without SSN__c, Body)');
   });
 
+  it('names the fields a restore leaves as the org holds them, and not as fields it lacks', () => {
+    const held = { objectApiName: 'Case' };
+    for (const slice of [{ notWritable: ['ClosedDate'] }, { notWritable: ['ClosedDate'] }]) {
+      addNotes(held, slice);
+    }
+    expect(notedObjects([held])).toEqual([{ objectApiName: 'Case', notWritable: ['ClosedDate'] }]);
+    expect(notesWords([held])).toEqual([
+      'Case: ClosedDate kept, and a restore leaves them as the org holds them, naming the records ' +
+        'that then hold another value: Salesforce sets them itself, or the user SandForge ' +
+        'connects as has no edit access to them',
+    ]);
+    expect(listedNotes(held)).toBe('');
+  });
+
   it('is nothing for an object with nothing to say', () => {
     const objects = [{ objectApiName: 'Contact' }, { objectApiName: 'Task', archived: 2 }];
     expect(notedObjects(objects)).toEqual([{ objectApiName: 'Task', archived: 2 }]);

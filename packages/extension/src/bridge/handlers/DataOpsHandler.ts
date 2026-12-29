@@ -4450,11 +4450,8 @@ export class DataOpsHandler implements DomainHandler {
           org: orgRows,
           readMasked,
           stopped: () => stop.signal.aborted,
-          ...(restoreSet
-            ? {
-                set: { of: restoreSet, results: sliceResults, save: (s) => this.sliceSets.save(s) },
-              }
-            : {}),
+          results: sliceResults,
+          set: restoreSet && { of: restoreSet, save: (set) => this.sliceSets.save(set) },
         });
       }
       // Of a set put back a few slices at a time, those it did not write.
@@ -8136,6 +8133,7 @@ export class DataOpsHandler implements DomainHandler {
           backedUp: filtered ? 0 : (held?.recordCount ?? 0),
           truncated: !filtered && held?.truncated === true,
           ...(held?.stoppedAt && !filtered ? { stoppedAt: held.stoppedAt } : {}),
+          ...(held?.notWritable && !filtered ? { notWritable: held.notWritable } : {}),
           ...(filtered ? { filtered: true as const } : {}),
         });
       }

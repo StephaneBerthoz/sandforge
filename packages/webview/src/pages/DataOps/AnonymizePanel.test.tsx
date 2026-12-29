@@ -712,6 +712,35 @@ describe('AnonymizePanel', () => {
       expect(screen.queryByTestId('restore-coverage-archived')).toBeNull();
     });
 
+    it('names the fields the backup keeps and a restore leaves as the org holds them', () => {
+      const panel = (notWritable?: string[]) => (
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...coverage,
+            objects: [
+              {
+                objectApiName: 'Case',
+                count: 5,
+                backedUp: 5,
+                truncated: false,
+                ...(notWritable ? { notWritable } : {}),
+              },
+            ],
+          }}
+        />
+      );
+      const { rerender } = render(panel(['ClosedDate', 'Tier__c']));
+      expect(screen.getByTestId('restore-coverage-not-writable').textContent).toBe(
+        'A restore leaves these fields as the org holds them, as the user SandForge connects as ' +
+          'may not write them: Case.ClosedDate, Case.Tier__c.',
+      );
+      rerender(panel());
+      expect(screen.queryByTestId('restore-coverage-not-writable')).toBeNull();
+    });
+
     it('says which objects the backup stopped at its cap, or on a read that failed, and which setting raises the cap', () => {
       render(
         <AnonymizePanel

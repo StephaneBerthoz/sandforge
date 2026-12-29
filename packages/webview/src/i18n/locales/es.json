@@ -3647,6 +3647,7 @@
     "backupNotKeptEncrypted": "{{object}}: {{fields}} no conservados — campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data. Una restauración los deja como la org los tiene.",
     "backupNotKeptEncryptedUnread": "{{object}}: {{fields}} no conservados — campos cifrados, y SandForge no pudo leer si el usuario con el que se conecta tiene el permiso View Encrypted Data ({{reason}}). Una restauración los deja como la org los tiene. Haga otro respaldo cuando la org responda para conservarlos.",
     "backupNotKeptFiles": "{{object}}: {{fields}} no conservado — el contenido de sus archivos, del que una consulta solo devuelve la dirección. Una restauración lo deja como la org lo tiene.",
+    "backupNotWritable": "{{object}}: {{fields}} conservados, y una restauración los deja como los tiene la org: Salesforce los rellena por sí mismo, o el usuario con el que se conecta SandForge no tiene acceso de edición. La restauración nombra los registros que entonces contienen otro valor.",
     "backupArchived": "{{object}}: registros archivados también conservados: {{n}}.",
     "restorePartialBadge": "Parcial",
     "backupExported": "Guardada en {{path}}. Registros por objeto: {{records}}.",
@@ -3685,6 +3686,12 @@
     "restoreKeptChanged": "Sin tocar, modificados o eliminados desde la ejecución de Sync: {{objects}}. También se devuelven al restaurar de nuevo con «Restaurar también los registros modificados o eliminados desde la ejecución» marcado.",
     "restoreNotHeld": "Reescritos, pero la org guarda otros valores al volver a leerlos: su automatización (un Flow antes de guardar, un desencadenador de Apex, una actualización de campo de flujo de trabajo) los volvió a poner. No se cuentan como restaurados: {{objects}}.",
     "restoreValuesRefused": "La org rechazó estos valores del respaldo. Los registros de abajo conservan lo que el campo contiene ahora, y sus demás campos están restaurados. Escriba a mano en ese campo un valor que la org acepte: el respaldo conserva el anterior.",
+    "restoreValuesLeftOut": "La restauración no escribe estos campos: los registros siguientes conservan ahí lo que tiene la org, y sus demás campos han vuelto.",
+    "restoreLeftOut": {
+      "notWritable": "El usuario con el que se conecta SandForge no puede escribir este campo: Salesforce lo rellena por sí mismo, o ese usuario no tiene acceso de edición. Si se rellena a mano, dele acceso de edición y vuelva a restaurar el mismo respaldo.",
+      "notInOrg": "La org ya no tiene este campo, o lo oculta al usuario con el que se conecta SandForge. El respaldo conserva sus valores.",
+      "notCompared": "El usuario con el que se conecta SandForge no puede escribir este campo, y lo que contiene la org no se pudo comparar con el respaldo. Vuelva a restaurar el mismo respaldo, con un usuario que lea este campo, para compararlos."
+    },
     "restoreNotReadBack": "Reescritos, pero no releídos: el usuario con el que se conecta SandForge lee estos campos cifrados enmascarados, o la org no dijo si tiene «Ver datos cifrados» (View Encrypted Data). Nada aquí dice, por tanto, qué contienen ahora. Contados como restaurados: {{objects}}.",
     "restoreRunNotKept": "La ejecución de Sync a la que pertenece este respaldo ya no se conserva en esta máquina: no se sabe cuándo escribió por última vez, así que cada registro cuenta como modificado desde entonces.",
     "selectTemplate": "Seleccionar una plantilla",
@@ -3762,6 +3769,7 @@
       "notCounted": "Sin contar",
       "archived": "Entre ellos hay registros archivados por Salesforce, y la ejecución también los enmascara: {{objects}}.",
       "shortfall": "Enmascarado para siempre más allá de lo que contiene el respaldo: {{objects}}.",
+      "notWritable": "Una restauración deja estos campos como los tiene la org, porque el usuario con el que se conecta SandForge no puede escribirlos: {{fields}}.",
       "confirmShortfall": "Una vez enmascarados, una restauración nunca podrá devolver estos registros:",
       "stoppedAtCap": "{{rows}} (se detuvo en el límite)",
       "readFailed": "{{rows}} (la lectura falló)",

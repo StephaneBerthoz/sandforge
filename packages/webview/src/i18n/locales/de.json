@@ -3647,6 +3647,7 @@
     "backupNotKeptEncrypted": "{{object}}: {{fields}} nicht aufbewahrt — verschlüsselte Felder, die der Benutzer, mit dem SandForge sich verbindet, ohne die Berechtigung View Encrypted Data maskiert sieht. Eine Wiederherstellung lässt sie so, wie die Org sie enthält.",
     "backupNotKeptEncryptedUnread": "{{object}}: {{fields}} nicht aufbewahrt — verschlüsselte Felder, und SandForge konnte nicht lesen, ob der Benutzer, mit dem es sich verbindet, die Berechtigung View Encrypted Data hat ({{reason}}). Eine Wiederherstellung lässt sie so, wie die Org sie enthält. Sichern Sie erneut, sobald die Org antwortet, um sie aufzubewahren.",
     "backupNotKeptFiles": "{{object}}: {{fields}} nicht aufbewahrt — der Inhalt der Dateien, von dem eine Abfrage nur die Adresse liefert. Eine Wiederherstellung lässt ihn so, wie die Org ihn enthält.",
+    "backupNotWritable": "{{object}}: {{fields}} gesichert, und eine Wiederherstellung lässt sie so, wie die Org sie enthält: Salesforce setzt sie selbst, oder der Benutzer, mit dem sich SandForge verbindet, hat keinen Bearbeitungszugriff darauf. Die Wiederherstellung nennt die Datensätze, die dann einen anderen Wert enthalten.",
     "backupArchived": "{{object}}: auch archivierte Datensätze aufbewahrt: {{n}}.",
     "restorePartialBadge": "Unvollständig",
     "backupExported": "Gespeichert unter {{path}}. Datensätze pro Objekt: {{records}}.",
@@ -3685,6 +3686,12 @@
     "restoreKeptChanged": "Unverändert gelassen, seit dem Sync-Lauf geändert oder gelöscht: {{objects}}. Um auch sie wiederherzustellen, „Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen“ anhaken und erneut wiederherstellen.",
     "restoreNotHeld": "Zurückgeschrieben, aber die Org enthält beim erneuten Lesen andere Werte: Ihre Automatisierung (ein Before-Save-Flow, ein Apex-Trigger, eine Workflow-Feldaktualisierung) hat sie wieder gesetzt. Nicht als wiederhergestellt gezählt: {{objects}}.",
     "restoreValuesRefused": "Die Org hat diese Werte der Sicherung abgelehnt. Die Datensätze unten behalten, was das Feld jetzt enthält, ihre übrigen Felder sind wiederhergestellt. Tragen Sie dort von Hand einen Wert ein, den die Org annimmt: Die Sicherung behält den vorherigen.",
+    "restoreValuesLeftOut": "Die Wiederherstellung schreibt diese Felder nicht: Die folgenden Datensätze behalten dort, was die Org enthält, und ihre übrigen Felder sind zurück.",
+    "restoreLeftOut": {
+      "notWritable": "Der Benutzer, mit dem sich SandForge verbindet, darf dieses Feld nicht schreiben: Salesforce setzt es selbst, oder dieser Benutzer hat keinen Bearbeitungszugriff darauf. Wird es von Hand ausgefüllt, geben Sie diesem Benutzer Bearbeitungszugriff und stellen Sie dieselbe Sicherung erneut wieder her.",
+      "notInOrg": "Die Org hat dieses Feld nicht mehr oder verbirgt es vor dem Benutzer, mit dem sich SandForge verbindet. Die Sicherung behält die Werte.",
+      "notCompared": "Der Benutzer, mit dem sich SandForge verbindet, darf dieses Feld nicht schreiben, und der Inhalt der Org konnte nicht mit der Sicherung verglichen werden. Stellen Sie dieselbe Sicherung mit einem Benutzer, der dieses Feld lesen kann, erneut wieder her, um beide zu vergleichen."
+    },
     "restoreNotReadBack": "Zurückgeschrieben, aber nicht erneut gelesen: Der Benutzer, mit dem sich SandForge verbindet, liest diese verschlüsselten Felder maskiert, oder die Org hat nicht gesagt, ob er „Verschlüsselte Daten anzeigen“ (View Encrypted Data) hat. Was sie jetzt enthalten, sagt hier also nichts. Als wiederhergestellt gezählt: {{objects}}.",
     "restoreRunNotKept": "Der Sync-Lauf, zu dem diese Sicherung gehört, wird auf diesem Rechner nicht mehr aufbewahrt: Wann er zuletzt geschrieben hat, ist unbekannt, daher gilt jeder Datensatz als seitdem geändert.",
     "selectTemplate": "Vorlage auswählen",
@@ -3762,6 +3769,7 @@
       "notCounted": "Nicht gezählt",
       "archived": "Darunter sind von Salesforce archivierte Datensätze, und der Lauf maskiert auch sie: {{objects}}.",
       "shortfall": "Endgültig maskiert über das hinaus, was die Sicherung enthält: {{objects}}.",
+      "notWritable": "Eine Wiederherstellung lässt diese Felder so, wie die Org sie enthält, da der Benutzer, mit dem sich SandForge verbindet, sie nicht schreiben darf: {{fields}}.",
       "confirmShortfall": "Einmal maskiert, kann eine Wiederherstellung diese Datensätze nie zurückbringen:",
       "stoppedAtCap": "{{rows}} (an der Obergrenze angehalten)",
       "readFailed": "{{rows}} (Lesen fehlgeschlagen)",

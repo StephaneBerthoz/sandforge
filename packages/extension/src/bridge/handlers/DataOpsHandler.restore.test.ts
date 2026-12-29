@@ -454,6 +454,11 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         const { of, row } = everyFieldOf(object);
         const org = new RestoreOrg([of]);
         await send('backup:execute', { objects: [object] }, 'bk-1');
+        // Said as it is taken, and kept with it, before the day it is needed.
+        const [taken] = last('dataops:backup:response')?.objects as Array<{
+          notWritable: string[];
+        }>;
+        expect([...taken.notWritable].sort()).toEqual([...CLOSED_TO_ALL[object]].sort());
         const before = { ...row };
         row[field] = 'changed since';
 
