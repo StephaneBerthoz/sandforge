@@ -77,6 +77,7 @@ import {
   type ForgeRunObjectRecords,
   type ForgeUndoStatus,
   type OrgCheckpoint,
+  type RewindUndoCannot,
 } from '@sandforge/shared';
 import { fileLines } from '../../core/common/fileLines.js';
 import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore.js';
@@ -2674,4 +2675,34 @@ export function rewoundObjects(plans: SpooledUndoPlans): RewoundObject[] {
     object.givenBack += links.share.count;
   }
   return [...byObject.values()];
+}
+
+/**
+ * What a rewind's journal says it deleted that Undo couldn't bring back, per
+ * object and reason: of an object Salesforce undeletes only with its parent,
+ * what it deleted on its own; and what it deleted before a record it points
+ * at that went too, which Salesforce keeps in the recycle bin for good. What
+ * it brought back since is not among it.
+ */
+export function undoCannotOfJournal(
+  read: Pick<RewindJournalRead, 'did'>,
+  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'undeletable'>>,
+): RewindUndoCannot[] {
+  const alone = new Set(
+    objects.filter((object) => !object.undeletable).map((object) => object.objectApiName),
+  );
+  const keyOf = (id: string): string => id.slice(0, 15);
+  const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
+  const before = new Set((read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)));
+  const cannot: RewindUndoCannot[] = [];
+  for (const { objectApiName, ids } of read.did.deleted) {
+    const gone = ids.map(keyOf).filter((key) => !back.has(key));
+    const beforeParent = gone.filter((key) => before.has(key)).length;
+    const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
+    if (withParent > 0) cannot.push({ objectApiName, count: withParent });
+    if (beforeParent > 0) {
+      cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
+    }
+  }
+  return cannot;
 }
