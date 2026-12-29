@@ -31,6 +31,7 @@ export const SyncMatchKeyLine: React.FC<SyncMatchKeyLineProps> = ({
       ['ambiguous', matchKey.ambiguous],
       ['repeated', matchKey.repeated],
       ['empty', matchKey.empty],
+      ['parentNotFound', matchKey.parentNotFound ?? 0],
     ] as const
   )
     .filter(([, count]) => count > 0)

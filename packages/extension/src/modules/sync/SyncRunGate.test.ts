@@ -744,6 +744,20 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     ).toBe(1);
   });
 
+  it('prices what an upsert asks of the parents its key names', () => {
+    const contacts = {
+      objectApiName: 'Contact',
+      operation: 'upsert' as const,
+      rows: 201,
+      overwriteKey: ID,
+      matchKeyed: true as const,
+    };
+    expect(
+      syncRequestsPastTheGate({ objects: [{ ...contacts, keyParentReads: 2 }] }, {}) -
+        syncRequestsPastTheGate({ objects: [contacts] }, {}),
+    ).toBe(2);
+  });
+
   it('prices what it asks of the lookups of an object that goes as a job, a statement for 200 rows at most', () => {
     const cases = { objectApiName: 'Case', operation: 'insert' as const, rows: 622 };
 

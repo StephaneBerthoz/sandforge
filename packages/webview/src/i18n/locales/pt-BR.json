@@ -2473,6 +2473,8 @@
       "repeated_other": "{{count}} que compartilham a chave com outra linha",
       "empty_one": "{{count}} com um campo de chave vazio",
       "empty_other": "{{count}} com um campo de chave vazio",
+      "parentNotFound_one": "{{count}} cuja chave indica um registro que o destino não tem",
+      "parentNotFound_other": "{{count}} cuja chave indica um registro que o destino não tem",
       "keptAsRead": "{{fields}}: gravados como a origem os mantém, nem anonimizados nem neutralizados: a chave encontra os registros por eles."
     },
     "matchedOnly": {
@@ -2777,6 +2779,8 @@
     "matchKeyEmptyBusiness_other": "{{count}} registros são contas empresariais, e sua chave ({{fields}}) tem um campo que só uma conta pessoal tem: nenhum registro do destino pode ser encontrado por ela (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} registro tem uma chave ({{fields}}) que nenhum registro de {{object}} do destino tem: uma atualização não cria nenhum (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} registros têm uma chave ({{fields}}) que nenhum registro de {{object}} do destino tem: uma atualização não cria nenhum (MATCH_KEY_NOT_FOUND).",
+    "matchKeyParentNotFound_one": "{{count}} registro tem uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não o grava, pois cada execução seguinte o criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Copie na mesma execução o registro que {{field}} indica, ou tire {{field}} da chave.",
+    "matchKeyParentNotFound_other": "{{count}} registros têm uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não grava nenhum deles, pois cada execução seguinte os criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Copie na mesma execução o registro que {{field}} indica, ou tire {{field}} da chave.",
     "heldEmptyKey_one": "{{count}} registro de {{object}} retido, não enviado: sem valor em {{field}}, pelo qual o upsert corresponde. Preencha {{field}} na origem, ou corresponda {{object}} por outros campos.",
     "heldEmptyKey_other": "{{count}} registros de {{object}} retidos, não enviados: sem valor em {{field}}, pelo qual o upsert corresponde. Preencha {{field}} na origem, ou corresponda {{object}} por outros campos.",
     "heldParentRefused_one": "{{count}} registro de {{object}} retido, não enviado: o registro de {{parent}} que seu {{field}} indica seria recusado nesta execução, e gravado sem ele ficaria sem seu {{parent}}.",
@@ -3012,7 +3016,7 @@
       "delete": "{{detail}} não age da mesma forma aqui. O SFDMU exclui o que sua query seleciona no destino. O Sync exclui, para a lixeira, os registros do destino que têm os ids lidos na origem. Abrir no Sync diz o que cada objeto faz acima de Executar a sincronização: leia antes de executar.",
       "updateKey": "O Sync encontra cada registro a atualizar por {{detail}}, a chave da exportação. Um registro com um desses campos vazio, que o destino não tem ou tem duas vezes, é recusado: Simular os conta antes da execução.",
       "defaultKey": "A exportação não informa nenhum externalId: o SFDMU então se guia pelo nome do registro, e o Sync corresponde por {{detail}}. Para um objeto sem Name, como Case, informe outro campo na linha dele.",
-      "upsertKey": "O Sync corresponde por {{detail}}, a chave da exportação. Um registro com um desses campos vazio é recusado, não criado, assim como dois registros que têm ali os mesmos valores, em vez de escolher um: Simular os conta antes da execução.",
+      "upsertKey": "O Sync corresponde por {{detail}}, a chave da exportação. Um registro com um desses campos vazio, ou que aponta para um registro que o destino não tem, é recusado, não criado, assim como dois registros que têm ali os mesmos valores, em vez de escolher um: Simular os conta antes da execução.",
       "personNameKey": "A exportação corresponde por Name, que o Salesforce compõe com o nome e o sobrenome e que ninguém pode gravar. O Sync corresponde por LastName e FirstName no lugar, e recusa um registro sem primeiro nome.",
       "unusableKey": "Sua chave {{detail}} não é levada: o Sync corresponde por um a cinco campos do objeto, e nunca por Id. Na linha dele, defina Encontrar por como Corresponder por campos e informe-os. Sem eles, o objeto não é salvo como atualização nem como upsert.",
       "parentKey": "Sua chave {{detail}} não é levada: ela passa por um pai que esta exportação não corresponde pelo mesmo campo. Na linha dele, defina Encontrar por como Corresponder por campos e informe campos do objeto, inclusive um campo de pesquisa. Sem eles, o objeto não é salvo como atualização nem como upsert.",

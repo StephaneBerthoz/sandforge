@@ -2473,6 +2473,8 @@
       "repeated_other": "{{count}}, die ihren Schlüssel mit einer anderen Zeile teilen",
       "empty_one": "{{count}} mit leerem Schlüsselfeld",
       "empty_other": "{{count}} mit leerem Schlüsselfeld",
+      "parentNotFound_one": "{{count}}, dessen Schlüssel einen im Ziel fehlenden Datensatz nennt",
+      "parentNotFound_other": "{{count}}, deren Schlüssel einen im Ziel fehlenden Datensatz nennt",
       "keptAsRead": "{{fields}}: so geschrieben, wie die Quelle sie hält, weder anonymisiert noch neutralisiert: Der Schlüssel findet die Datensätze über sie."
     },
     "matchedOnly": {
@@ -2777,6 +2779,8 @@
     "matchKeyEmptyBusiness_other": "{{count}} Datensätze sind Geschäftsaccounts, und ihr Schlüssel ({{fields}}) hat ein Feld, das nur ein Personenaccount hat: Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), den kein Datensatz von {{object}} im Ziel hat: Ein Update erstellt keinen (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), den kein Datensatz von {{object}} im Ziel hat: Ein Update erstellt keinen (MATCH_KEY_NOT_FOUND).",
+    "matchKeyParentNotFound_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt ihn nicht, denn jeder spätere Lauf würde ihn erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Kopieren Sie den Datensatz, den {{field}} nennt, im selben Lauf, oder nehmen Sie {{field}} aus dem Schlüssel.",
+    "matchKeyParentNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt keinen davon, denn jeder spätere Lauf würde sie erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Kopieren Sie den Datensatz, den {{field}} nennt, im selben Lauf, oder nehmen Sie {{field}} aus dem Schlüssel.",
     "heldEmptyKey_one": "{{count}} Datensatz von {{object}} zurückgehalten, nicht gesendet: kein Wert in {{field}}, worüber der Upsert abgleicht. Füllen Sie {{field}} in der Quelle, oder gleichen Sie {{object}} über andere Felder ab.",
     "heldEmptyKey_other": "{{count}} Datensätze von {{object}} zurückgehalten, nicht gesendet: kein Wert in {{field}}, worüber der Upsert abgleicht. Füllen Sie {{field}} in der Quelle, oder gleichen Sie {{object}} über andere Felder ab.",
     "heldParentRefused_one": "{{count}} Datensatz von {{object}} zurückgehalten, nicht gesendet: Der Datensatz von {{parent}}, auf den {{field}} verweist, würde in diesem Lauf abgelehnt, und ohne ihn geschrieben stünde er ohne {{parent}} da.",
@@ -3012,7 +3016,7 @@
       "delete": "{{detail}} wirkt hier anders. SFDMU löscht, was seine Query im Ziel auswählt. Sync löscht in den Papierkorb die Datensätze des Ziels, die die in der Quelle gelesenen IDs tragen. In Sync öffnen zeigt über Synchronisierung starten, was jedes Objekt tut: Lesen Sie es vor der Ausführung.",
       "updateKey": "Sync findet jeden zu aktualisierenden Datensatz über {{detail}}, den Schlüssel des Exports. Ein Datensatz, in dem eines dieser Felder leer ist, den das Ziel nicht hat oder doppelt hat, wird abgelehnt: Simulieren zählt sie vor dem Lauf.",
       "defaultKey": "Der Export nennt keine externalId: SFDMU richtet sich dann nach dem Namen des Datensatzes, und Sync gleicht über {{detail}} ab. Für ein Objekt ohne Name, etwa Kundenvorgang, nennen Sie in seiner Zeile ein anderes Feld.",
-      "upsertKey": "Sync gleicht über {{detail}} ab, den Schlüssel des Exports. Ein Datensatz, in dem eines dieser Felder leer ist, wird abgelehnt und nicht angelegt, ebenso zwei Datensätze mit denselben Werten dort, statt einen auszuwählen: Simulieren zählt sie vor dem Lauf.",
+      "upsertKey": "Sync gleicht über {{detail}} ab, den Schlüssel des Exports. Ein Datensatz, in dem eines dieser Felder leer ist oder auf einen Datensatz verweist, den das Ziel nicht hat, wird abgelehnt und nicht angelegt, ebenso zwei Datensätze mit denselben Werten dort, statt einen auszuwählen: Simulieren zählt sie vor dem Lauf.",
       "personNameKey": "Der Export gleicht über Name ab, den Salesforce aus Vor- und Nachname bildet und den niemand schreiben kann. Sync gleicht stattdessen über LastName und FirstName ab und lehnt einen Datensatz ohne Vornamen ab.",
       "unusableKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Sync gleicht über ein bis fünf Felder des Objekts ab, nie über Id. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie sie. Ohne sie wird das Objekt weder als Update noch als Upsert gespeichert.",
       "parentKey": "Sein Schlüssel {{detail}} wird nicht übernommen: Er geht über ein übergeordnetes Objekt, das dieser Export nicht über dasselbe Feld abgleicht. Stellen Sie in seiner Zeile Finden über auf Über Felder abgleichen und nennen Sie Felder des Objekts, auch ein Lookup-Feld. Ohne sie wird das Objekt weder als Update noch als Upsert gespeichert.",

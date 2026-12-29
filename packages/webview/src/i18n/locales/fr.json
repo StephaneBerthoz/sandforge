@@ -2473,6 +2473,8 @@
       "repeated_other": "{{count}} partageant leur clé avec une autre ligne",
       "empty_one": "{{count}} au champ de clé vide",
       "empty_other": "{{count}} au champ de clé vide",
+      "parentNotFound_one": "{{count}} dont la clé désigne un enregistrement absent de la cible",
+      "parentNotFound_other": "{{count}} dont la clé désigne un enregistrement absent de la cible",
       "keptAsRead": "{{fields}} : écrits tels que la source les détient, ni anonymisés ni neutralisés : la clé retrouve les enregistrements par eux."
     },
     "matchedOnly": {
@@ -2777,6 +2779,8 @@
     "matchKeyEmptyBusiness_other": "{{count}} enregistrements sont des comptes professionnels, et leur clé ({{fields}}) a un champ que seul un compte personnel a : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} enregistrement a une clé ({{fields}}) qu'aucun enregistrement {{object}} de la cible n'a : une mise à jour n'en crée aucun (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) qu'aucun enregistrement {{object}} de la cible n'a : une mise à jour n'en crée aucun (MATCH_KEY_NOT_FOUND).",
+    "matchKeyParentNotFound_one": "{{count}} enregistrement a une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution ne l'écrit pas, car chaque exécution suivante le créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Copiez dans la même exécution l'enregistrement que {{field}} désigne, ou retirez {{field}} de la clé.",
+    "matchKeyParentNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution n'en écrit aucun, car chaque exécution suivante les créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Copiez dans la même exécution l'enregistrement que {{field}} désigne, ou retirez {{field}} de la clé.",
     "heldEmptyKey_one": "{{count}} enregistrement {{object}} retenu, non envoyé : aucune valeur dans {{field}}, sur lequel l'upsert apparie. Renseignez {{field}} dans la source, ou appariez {{object}} sur d'autres champs.",
     "heldEmptyKey_other": "{{count}} enregistrements {{object}} retenus, non envoyés : aucune valeur dans {{field}}, sur lequel l'upsert apparie. Renseignez {{field}} dans la source, ou appariez {{object}} sur d'autres champs.",
     "heldParentRefused_one": "{{count}} enregistrement {{object}} retenu, non envoyé : l'enregistrement {{parent}} que désigne son {{field}} serait refusé dans cette exécution, et écrit sans lui, il n'aurait pas de {{parent}}.",
@@ -3012,7 +3016,7 @@
       "delete": "{{detail}} n'agit pas de la même façon ici. SFDMU supprime ce que sa query sélectionne dans la cible. Sync supprime, vers la corbeille, les enregistrements de la cible qui portent les ids lus dans la source. Ouvrir dans Sync dit ce que fait chaque objet au-dessus de Lancer la synchronisation : lisez-le avant de l'exécuter.",
       "updateKey": "Sync retrouve chaque enregistrement à mettre à jour par {{detail}}, la clé de l'export. Un enregistrement dont un de ces champs est vide, que la cible n'a pas, ou qu'elle a deux fois, est refusé : Simuler les compte avant l'exécution.",
       "defaultKey": "L'export ne nomme aucun externalId : SFDMU se fie alors au nom de l'enregistrement, et Sync apparie sur {{detail}}. Pour un objet sans Name, comme Case, nommez un autre champ sur sa ligne.",
-      "upsertKey": "Sync apparie sur {{detail}}, la clé de l'export. Un enregistrement dont un de ces champs est vide est refusé, et non créé, de même que deux enregistrements qui y ont les mêmes valeurs, au lieu d'en choisir un : Simuler les compte avant l'exécution.",
+      "upsertKey": "Sync apparie sur {{detail}}, la clé de l'export. Un enregistrement dont un de ces champs est vide, ou désigne un enregistrement absent de la cible, est refusé, et non créé, de même que deux enregistrements qui y ont les mêmes valeurs, au lieu d'en choisir un : Simuler les compte avant l'exécution.",
       "personNameKey": "L'export apparie sur Name, que Salesforce compose du prénom et du nom et que personne ne peut écrire. Sync apparie sur LastName et FirstName à la place, et refuse un enregistrement sans prénom.",
       "unusableKey": "Sa clé {{detail}} n'est pas reprise : Sync apparie sur un à cinq champs de l'objet, et jamais sur Id. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez-les. Sans eux, l'objet n'est pas enregistré en mise à jour ni en upsert.",
       "parentKey": "Sa clé {{detail}} n'est pas reprise : elle passe par un parent que cet export n'apparie pas sur le même champ. Sur sa ligne, réglez Retrouver par sur Apparier sur des champs et nommez des champs de l'objet, un champ de référence compris. Sans eux, l'objet n'est pas enregistré en mise à jour ni en upsert.",

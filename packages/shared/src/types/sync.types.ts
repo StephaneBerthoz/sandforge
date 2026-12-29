@@ -1624,6 +1624,12 @@ export interface SyncMatchKeyOutcome {
   /** Rows a key field of which is empty as written: refused, `MATCH_KEY_EMPTY`. */
   empty: number;
   /**
+   * Of an upsert, rows a lookup of whose key names a record the target does
+   * not hold: refused, `MATCH_KEY_PARENT_NOT_FOUND`, and not counted among
+   * `notFound`. Absent when none.
+   */
+  parentNotFound?: number;
+  /**
    * The key's fields that hold personal data or a way to reach someone,
    * written as the source holds them: anonymized or neutralized, they would
    * match nothing. Empty when none.

@@ -48,6 +48,7 @@ describe('SyncMatchKeyLine', () => {
           ambiguous: 1,
           repeated: 2,
           empty: 1,
+          parentNotFound: 3,
           keptAsRead: ['Email'],
         }}
         testId="line"
@@ -57,7 +58,8 @@ describe('SyncMatchKeyLine', () => {
     const said = screen.getByTestId('line').textContent ?? '';
     expect(said).toContain(
       'Refused for their key: 1 held by several target records, 2 sharing their key with ' +
-        'another row, 1 with an empty key field.',
+        'another row, 1 with an empty key field, 3 naming in their key a record the target ' +
+        'does not hold.',
     );
     expect(said).toContain(
       'Email: written as the source holds them, neither anonymized nor neutralized',

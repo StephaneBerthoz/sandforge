@@ -2473,6 +2473,8 @@
       "repeated_other": "{{count}} sharing their key with another row",
       "empty_one": "{{count}} with an empty key field",
       "empty_other": "{{count}} with an empty key field",
+      "parentNotFound_one": "{{count}} naming in its key a record the target does not hold",
+      "parentNotFound_other": "{{count}} naming in their key a record the target does not hold",
       "keptAsRead": "{{fields}}: written as the source holds them, neither anonymized nor neutralized: the key finds the records by them."
     },
     "matchedOnly": {
@@ -2777,6 +2779,8 @@
     "matchKeyEmptyBusiness_other": "{{count}} records are business accounts, and their key ({{fields}}) has a field only a person account holds: no record of the target can be found by it (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} record holds a key ({{fields}}) no {{object}} record of the target holds: an update creates none (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} records hold a key ({{fields}}) no {{object}} record of the target holds: an update creates none (MATCH_KEY_NOT_FOUND).",
+    "matchKeyParentNotFound_one": "{{count}} record holds a key ({{fields}}) whose {{field}} names a record the target does not hold: the run does not write it, as each later run would create it again (MATCH_KEY_PARENT_NOT_FOUND). Copy the record {{field}} names in the same run, or take {{field}} out of the key.",
+    "matchKeyParentNotFound_other": "{{count}} records hold a key ({{fields}}) whose {{field}} names a record the target does not hold: the run writes none of them, as each later run would create them again (MATCH_KEY_PARENT_NOT_FOUND). Copy the record {{field}} names in the same run, or take {{field}} out of the key.",
     "heldEmptyKey_one": "{{count}} {{object}} record held back, not sent: no value in {{field}}, which the upsert matches on. Fill {{field}} in the source, or match {{object}} on other fields.",
     "heldEmptyKey_other": "{{count}} {{object}} records held back, not sent: no value in {{field}}, which the upsert matches on. Fill {{field}} in the source, or match {{object}} on other fields.",
     "heldParentRefused_one": "{{count}} {{object}} record held back, not sent: the {{parent}} record its {{field}} names would be refused in this run, and written without it it would stand without its {{parent}}.",
@@ -3012,7 +3016,7 @@
       "delete": "{{detail}} works differently here. SFDMU deletes what its query selects in the target. Sync deletes, into the recycle bin, the target records that hold the ids it reads in the source. Open in Sync says what each object does above Run the sync: read it before you run it.",
       "updateKey": "Sync finds each record to update by {{detail}}, the export's key. A record with an empty field there, one the target does not hold, or one it holds twice, is refused: Simulate counts them before you run.",
       "defaultKey": "The export names no externalId, so SFDMU goes by the record's name, and Sync matches on {{detail}}. For an object with no Name, such as Case, name another field on its row.",
-      "upsertKey": "Sync matches on {{detail}}, the export's key. A record with an empty field there is refused, not created, and so are two records that hold the same values there, rather than one picked: Simulate counts them before you run.",
+      "upsertKey": "Sync matches on {{detail}}, the export's key. A record with an empty field there, or a lookup there at a record the target does not hold, is refused, not created, and so are two records that hold the same values there, rather than one picked: Simulate counts them before you run.",
       "personNameKey": "The export matches on Name, which Salesforce makes from the first and last names and lets nobody write. Sync matches on LastName and FirstName instead, and refuses a record with no first name.",
       "unusableKey": "Its key {{detail}} is not carried: Sync matches on one to five fields of the object, and never on Id. On its row, set Match by to Match on fields and name them. Without them, the object is not saved as an update or an upsert.",
       "parentKey": "Its key {{detail}} is not carried: it goes through a parent, and this export does not match that parent on the same field. On its row, set Match by to Match on fields and name fields of the object, a lookup included. Without them, the object is not saved as an update or an upsert.",

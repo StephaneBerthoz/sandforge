@@ -2473,6 +2473,8 @@
       "repeated_other": "{{count}} que comparten su clave con otra fila",
       "empty_one": "{{count}} con un campo de clave vacío",
       "empty_other": "{{count}} con un campo de clave vacío",
+      "parentNotFound_one": "{{count}} cuya clave nombra un registro que el destino no tiene",
+      "parentNotFound_other": "{{count}} cuya clave nombra un registro que el destino no tiene",
       "keptAsRead": "{{fields}}: escritos tal como los tiene el origen, ni anonimizados ni neutralizados: la clave encuentra los registros por ellos."
     },
     "matchedOnly": {
@@ -2777,6 +2779,8 @@
     "matchKeyEmptyBusiness_other": "{{count}} registros son cuentas empresariales, y su clave ({{fields}}) tiene un campo que solo tiene una cuenta personal: no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} registro tiene una clave ({{fields}}) que no tiene ningún registro de {{object}} del destino: una actualización no crea ninguno (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} registros tienen una clave ({{fields}}) que no tiene ningún registro de {{object}} del destino: una actualización no crea ninguno (MATCH_KEY_NOT_FOUND).",
+    "matchKeyParentNotFound_one": "{{count}} registro tiene una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no lo escribe, porque cada ejecución posterior volvería a crearlo (MATCH_KEY_PARENT_NOT_FOUND). Copie en la misma ejecución el registro que nombra {{field}}, o quite {{field}} de la clave.",
+    "matchKeyParentNotFound_other": "{{count}} registros tienen una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no escribe ninguno, porque cada ejecución posterior volvería a crearlos (MATCH_KEY_PARENT_NOT_FOUND). Copie en la misma ejecución el registro que nombra {{field}}, o quite {{field}} de la clave.",
     "heldEmptyKey_one": "{{count}} registro de {{object}} retenido, no enviado: sin valor en {{field}}, por el que empareja el upsert. Rellene {{field}} en el origen, o empareje {{object}} por otros campos.",
     "heldEmptyKey_other": "{{count}} registros de {{object}} retenidos, no enviados: sin valor en {{field}}, por el que empareja el upsert. Rellene {{field}} en el origen, o empareje {{object}} por otros campos.",
     "heldParentRefused_one": "{{count}} registro de {{object}} retenido, no enviado: el registro de {{parent}} que indica su {{field}} se rechazaría en esta ejecución, y escrito sin él quedaría sin su {{parent}}.",
@@ -3012,7 +3016,7 @@
       "delete": "{{detail}} no actúa igual aquí. SFDMU elimina lo que su query selecciona en el destino. Sync elimina, a la papelera, los registros del destino que tienen los ids leídos en el origen. Abrir en Sync dice lo que hace cada objeto encima de Ejecutar la sincronización: léalo antes de ejecutarlo.",
       "updateKey": "Sync encuentra cada registro que actualizar por {{detail}}, la clave de la exportación. Un registro con uno de esos campos vacío, que el destino no tiene o que tiene dos veces, se rechaza: Simular los cuenta antes de ejecutar.",
       "defaultKey": "La exportación no nombra ningún externalId: SFDMU se guía entonces por el nombre del registro, y Sync empareja por {{detail}}. Para un objeto sin Name, como Case, indique otro campo en su fila.",
-      "upsertKey": "Sync empareja por {{detail}}, la clave de la exportación. Un registro con uno de esos campos vacío se rechaza, no se crea, igual que dos registros que tienen ahí los mismos valores, en lugar de elegir uno: Simular los cuenta antes de ejecutar.",
+      "upsertKey": "Sync empareja por {{detail}}, la clave de la exportación. Un registro con uno de esos campos vacío, o que apunta a un registro que el destino no tiene, se rechaza, no se crea, igual que dos registros que tienen ahí los mismos valores, en lugar de elegir uno: Simular los cuenta antes de ejecutar.",
       "personNameKey": "La exportación empareja por Name, que Salesforce compone con el nombre y el apellido y que nadie puede escribir. Sync empareja en su lugar por LastName y FirstName, y rechaza un registro sin nombre de pila.",
       "unusableKey": "Su clave {{detail}} no se traslada: Sync empareja por uno a cinco campos del objeto, y nunca por Id. En su fila, ponga Encontrar por en Emparejar por campos e indíquelos. Sin ellos, el objeto no se guarda como actualización ni como upsert.",
       "parentKey": "Su clave {{detail}} no se traslada: pasa por un padre que esta exportación no empareja por el mismo campo. En su fila, ponga Encontrar por en Emparejar por campos e indique campos del objeto, incluido un campo de búsqueda. Sin ellos, el objeto no se guarda como actualización ni como upsert.",

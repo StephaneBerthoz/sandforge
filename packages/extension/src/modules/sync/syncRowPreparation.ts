@@ -31,6 +31,7 @@ import type {
   WithoutRecordTypeWhy,
 } from '@sandforge/shared';
 import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
+import type { MatchKeyCreates } from './matchKeyParents.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
@@ -390,6 +391,8 @@ export interface SyncWriteRun {
     objectApiName: string;
     fields: readonly MatchKeyField[];
     rows: readonly Record<string, unknown>[];
+    /** Of an upsert, which creates the rows found by none: see `refuseParentsNotHeld`. */
+    creates?: MatchKeyCreates;
   }) => Promise<MatchKeyResolution>;
   /**
    * Asks the target, before the write's first call, which ids of the lookups

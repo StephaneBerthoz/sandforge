@@ -592,6 +592,9 @@ export class DataSync {
           objectApiName: config.objectApiName,
           fields: key,
           rows: prepared.payloads,
+          ...(config.operation === 'upsert'
+            ? { creates: { settled: prepared.settled, target } }
+            : {}),
         });
       } catch (err: unknown) {
         if (err instanceof MatchKeyReadCancelled) {

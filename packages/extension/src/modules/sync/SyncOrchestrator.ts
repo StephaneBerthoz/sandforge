@@ -84,6 +84,7 @@ import {
   resolveMatchKeys,
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
+import { parentReadsOf, refuseParentsNotHeld } from './matchKeyParents.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import { DeletionsCarried, type DeletionsAnswered } from './deletionsCarried.js';
@@ -206,6 +207,7 @@ import {
   prepareSyncRows,
   recordTypeGivenOfRows,
   type CreatedWithoutRecordType,
+  type PreparedSyncRows,
   type SyncWriteRun,
 } from './syncRowPreparation.js';
 import {
@@ -1452,6 +1454,18 @@ function lookupPassesOf(
   return { ...(within ? { within: rows } : {}), ...(cycle ? { cycle: rows } : {}) };
 }
 
+/** Of an object matched on fields, what its gate prices the reads of its key by. */
+function matchKeyCounted(
+  objectConfig: SyncObjectConfig,
+  rows: number,
+  lookups?: readonly WriteLookup[],
+): Pick<SyncCountedObject, 'matchKeyed' | 'keyParentReads'> {
+  const key = syncMatchKeyOf(objectConfig);
+  if (!key) return {};
+  const reads = objectConfig.operation === 'upsert' ? parentReadsOf(rows, key, lookups) : 0;
+  return { matchKeyed: true, ...(reads > 0 ? { keyParentReads: reads } : {}) };
+}
+
 /**
  * What the run writes, as its gate measures it: each object's records as
  * counted, less those an earlier run copied, which an insert leaves as they
@@ -1547,7 +1561,7 @@ function countedWriteOf(
       batchSize: objectConfig.batchSize,
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
-      ...(syncMatchKeyOf(objectConfig) ? { matchKeyed: true as const } : {}),
+      ...matchKeyCounted(objectConfig, rows, past.lookups?.get(name)),
       ...(rows > (past.asksPast ?? Number.POSITIVE_INFINITY) && past.lookups?.get(name)?.length
         ? { lookupsAsked: true as const }
         : {}),
@@ -3743,8 +3757,13 @@ export class SyncOrchestrator {
     const query = this.deps.queryTargetRows;
     if (!query) return undefined;
     const signal = this.deps.signal;
-    return (input) =>
-      resolveMatchKeys({ ...input, query, cancelled: () => signal?.aborted === true });
+    const cancelled = (): boolean => signal?.aborted === true;
+    return async ({ creates, ...input }) => {
+      const resolution = await resolveMatchKeys({ ...input, query, cancelled });
+      return creates
+        ? refuseParentsNotHeld({ ...input, ...creates, resolution, query, cancelled })
+        : resolution;
+    };
   }
 
   /**
@@ -3827,7 +3846,7 @@ export class SyncOrchestrator {
     objectConfig: SyncObjectConfig,
     key: readonly string[],
     target: TargetWriteFields | null,
-    payloads: readonly Record<string, unknown>[],
+    rows: Pick<PreparedSyncRows, 'payloads' | 'settled'>,
     run: RunContext,
   ): Promise<{ fields: MatchKeyField[]; resolution: MatchKeyResolution } | { refusal: string }> {
     const name = objectConfig.objectApiName;
@@ -3842,7 +3861,10 @@ export class SyncOrchestrator {
       const resolution = await run.matchKeys({
         objectApiName: name,
         fields: fields.fields,
-        rows: payloads,
+        rows: rows.payloads,
+        ...(objectConfig.operation === 'upsert'
+          ? { creates: { settled: rows.settled, target } }
+          : {}),
       });
       return { fields: fields.fields, resolution };
     } catch (err: unknown) {
@@ -5384,7 +5406,7 @@ export class SyncOrchestrator {
     const keyNames = syncMatchKeyOf(objectConfig);
     const keyRead =
       keyNames && sentRecords.length > 0
-        ? await this.simulatedKeyRead(objectConfig, keyNames, target, rows.payloads, run)
+        ? await this.simulatedKeyRead(objectConfig, keyNames, target, rows, run)
         : undefined;
     if (keyRead && 'refusal' in keyRead) {
       noteSourcesRefused(run.links, objectConfig, priced.sources);
@@ -5496,11 +5518,13 @@ export class SyncOrchestrator {
     // names an id the target does not hold: the run is refused them, and
     // writes them without those lookups.
     const query = this.deps.queryTargetRows;
+    const keyLookups = keyRead?.fields.map((field) => field.name) ?? [];
     const { lacking } = query
       ? await lookupsNotHeld({
           writes: writes.filter((k) => !refusedAt.has(k)),
           payloads: rows.payloads,
-          settled: rows.settled,
+          // Its key's fields are never left out, as the run never leaves them out.
+          settled: rows.settled.map((kept) => new Set([...kept, ...keyLookups])),
           target,
           query,
         })

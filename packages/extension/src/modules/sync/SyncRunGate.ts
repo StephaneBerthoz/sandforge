@@ -159,6 +159,12 @@ export interface SyncCountedObject {
    */
   matchKeyed?: true;
   /**
+   * Of an upsert whose key holds a lookup, the statements that ask which of
+   * the parents it names the target does not hold (`refuseParentsNotHeld`),
+   * were no row's lookup settled by the run.
+   */
+  keyParentReads?: number;
+  /**
    * Set on an object that goes as a Bulk API job and whose write carries
    * lookups: the run asks the target which records they name it does not hold
    * before it sends the first row (`lookupsNotHeld`).
@@ -537,7 +543,9 @@ function writeCallsOf(
  *   (`currenciesRead`, {@link CURRENCY_REQUESTS_MOST}), at most;
  * - of each object matched on fields, the reads of its key before its write
  *   (`resolveMatchKeys`), a statement for two hundred rows at most, which
- *   keys long enough to be cut at four thousand characters exceed;
+ *   keys long enough to be cut at four thousand characters exceed; and of an
+ *   upsert whose key holds a lookup, those that ask which parents the target
+ *   does not hold (`keyParentReads`);
  * - of each object that goes as a Bulk API job with lookups (`lookupsAsked`),
  *   the reads that ask which records they name the target does not hold
  *   (`lookupsNotHeld`), a statement for two hundred rows at most;
@@ -587,6 +595,8 @@ export function syncRequestsPastTheGate(
     requests += SENT_AGAIN_FLOOR.length;
     // The reads of the key of an object matched on fields, before its write.
     if (object.matchKeyed) requests += Math.ceil(object.rows / MATCH_KEY_VALUES_PER_READ);
+    // Which parents the lookups of its key name the target does not hold.
+    requests += object.keyParentReads ?? 0;
     // Which records its lookups name the target does not hold, before a job.
     if (object.lookupsAsked) requests += lookupStatementsAllowed(object.rows);
     // What the target holds in the fields an update leaves out.

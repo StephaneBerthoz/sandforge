@@ -61,11 +61,13 @@ describe('matchKeyLine', () => {
         ambiguous: 1,
         repeated: 2,
         empty: 0,
+        parentNotFound: 3,
         keptAsRead: [],
       }),
     ).toBe(
       'matched on ProductCode: 4 found in the target, 1 not found; refused for their key: ' +
-        '1 held by several target records, 2 sharing their key with another row',
+        '1 held by several target records, 2 sharing their key with another row, 3 naming in ' +
+        'it a record the target does not hold',
     );
     expect(
       matchKeyLine({

@@ -42,7 +42,8 @@ export type MatchKeyRefusalCode =
   | 'MATCH_KEY_AMBIGUOUS'
   | 'MATCH_KEY_REPEATED'
   | 'MATCH_KEY_EMPTY'
-  | 'MATCH_KEY_NOT_FOUND';
+  | 'MATCH_KEY_NOT_FOUND'
+  | 'MATCH_KEY_PARENT_NOT_FOUND';
 
 /** What the read of its key found of one row. */
 export type MatchKeyRowOutcome =
@@ -53,6 +54,8 @@ export type MatchKeyRowOutcome =
       message: string;
       /** The kind of account that holds no value of the key, when that is why it is empty. */
       keylessKind?: KeylessKind;
+      /** Of a parent the target does not hold, the lookup that names it. */
+      field?: string;
     };
 
 /** The rows of each outcome, counted. */
@@ -62,6 +65,8 @@ export interface MatchKeyCounts {
   ambiguous: number;
   repeated: number;
   empty: number;
+  /** Those `refuseParentsNotHeld` refused; absent when none. */
+  parentNotFound?: number;
 }
 
 /** What {@link resolveMatchKeys} answers. */
@@ -357,6 +362,14 @@ export function matchKeyRefusedReadMessage(
   );
 }
 
+/** The rows refused for one cause: their code, and what tells it apart. */
+interface RefusedForTheirKey {
+  code: MatchKeyRefusalCode;
+  keylessKind?: KeylessKind;
+  field?: string;
+  rows: number;
+}
+
 /**
  * Of the rows of a simulation matched on fields, those a run would refuse
  * for their key, and what the simulation says of them by code: what a dry
@@ -369,8 +382,11 @@ export function matchKeySimulatedRefusals(
   operation: string,
 ): { refusedAt: Set<number>; notes: string[]; refusedFor: SyncSimulatedRefusal[] } {
   const names = fields.map((field) => field.name).join(', ');
-  /** By code, the accounts whose kind leaves the key empty apart from it: another key finds those. */
-  const byCause = new Map<MatchKeyRefusalCode | KeylessKind, number>();
+  /**
+   * The rows of each code, by the lookup it names when it names one, and the
+   * accounts whose kind leaves the key empty apart: another key finds those.
+   */
+  const byCause = new Map<string, RefusedForTheirKey>();
   const refusedAt = new Set<number>();
   rows.forEach((row, at) => {
     const code =
@@ -381,10 +397,18 @@ export function matchKeySimulatedRefusals(
           : undefined;
     if (code === undefined) return;
     refusedAt.add(at);
-    const cause = ('refused' in row ? row.keylessKind : undefined) ?? code;
-    byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
+    const { keylessKind, field }: Partial<RefusedForTheirKey> = 'refused' in row ? row : {};
+    const cause = `${code}:${keylessKind ?? field}`;
+    const group = byCause.get(cause) ?? {
+      code,
+      ...(keylessKind ? { keylessKind } : {}),
+      ...(field ? { field } : {}),
+      rows: 0,
+    };
+    group.rows++;
+    byCause.set(cause, group);
   });
-  const said: Record<MatchKeyRefusalCode, (n: number) => string> = {
+  const said: Record<MatchKeyRefusalCode, (n: number, field: string) => string> = {
     MATCH_KEY_AMBIGUOUS: (n) =>
       `${n} record(s) match more than one ${objectApiName} record of the target on their key ` +
       `(${names}): MATCH_KEY_AMBIGUOUS, the run writes over none of them.`,
@@ -397,11 +421,16 @@ export function matchKeySimulatedRefusals(
     MATCH_KEY_NOT_FOUND: (n) =>
       `${n} record(s) hold a key (${names}) no ${objectApiName} record of the target holds: ` +
       'MATCH_KEY_NOT_FOUND, an update creates none.',
+    MATCH_KEY_PARENT_NOT_FOUND: (n, field) =>
+      `${n} record(s) hold a key (${names}) whose ${field} names a record the target does not ` +
+      'hold: MATCH_KEY_PARENT_NOT_FOUND, the run writes none of them, which each later run would ' +
+      `create again. Copy the record ${field} names in the same run, or take ${field} out of ` +
+      'the key.',
   };
-  const refusedFor = [...byCause].map(([cause, count]) =>
-    cause === 'person' || cause === 'business'
-      ? { code: 'MATCH_KEY_EMPTY', rows: count, note: keylessKindNote(cause, count, names) }
-      : { code: cause, rows: count, note: said[cause](count) },
-  );
+  const refusedFor = [...byCause.values()].map(({ code, keylessKind, field, rows }) => ({
+    code,
+    rows,
+    note: keylessKind ? keylessKindNote(keylessKind, rows, names) : said[code](rows, field ?? ''),
+  }));
   return { refusedAt, notes: refusedFor.map(({ note }) => note), refusedFor };
 }

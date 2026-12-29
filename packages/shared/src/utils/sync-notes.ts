@@ -485,6 +485,13 @@ const SENTENCES: readonly Wording[] = [
     '{{count}} record(s) hold a key ({{fields}}) no {{object}} record of the target holds: ' +
       'MATCH_KEY_NOT_FOUND, an update creates none.',
   ),
+  wording(
+    'syncNotes.matchKeyParentNotFound',
+    '{{count}} record(s) hold a key ({{fields}}) whose {{field}} names a record the target does ' +
+      'not hold: MATCH_KEY_PARENT_NOT_FOUND, the run writes none of them, which each later run ' +
+      'would create again. Copy the record {{_}} names in the same run, or take {{_}} out of the ' +
+      'key.',
+  ),
 
   // Records the run holds back.
   wording(

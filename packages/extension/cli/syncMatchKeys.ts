@@ -96,6 +96,9 @@ export function matchKeyLine(matchKey: SyncMatchKeyOutcome): string {
     matchKey.ambiguous > 0 ? `${matchKey.ambiguous} held by several target records` : '',
     matchKey.repeated > 0 ? `${matchKey.repeated} sharing their key with another row` : '',
     matchKey.empty > 0 ? `${matchKey.empty} with an empty key field` : '',
+    matchKey.parentNotFound
+      ? `${matchKey.parentNotFound} naming in it a record the target does not hold`
+      : '',
   ].filter((part) => part !== '');
   return (
     `matched on ${matchKey.fields.join(', ')}: ${matchKey.found} found in the target, ` +

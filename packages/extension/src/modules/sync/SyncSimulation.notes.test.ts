@@ -190,6 +190,26 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       { key: 'syncNotes.matchKeyEmptyBusiness', params: { count: 1, fields: 'Name' } },
       { key: 'errors.matchKeyEmpty.business.action' },
     ]);
+    const parent = {
+      refused: 'MATCH_KEY_PARENT_NOT_FOUND' as const,
+      message: '',
+      field: 'AccountId',
+    };
+    expect(
+      wordsOf(
+        ...matchKeySimulatedRefusals(
+          'Contact',
+          [{ name: 'AccountId', kind: 'reference' }, ...email],
+          [parent, parent],
+          'upsert',
+        ).notes,
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        key: 'syncNotes.matchKeyParentNotFound',
+        params: expect.objectContaining({ count: 2, field: 'AccountId' }),
+      }),
+    ]);
   });
 
   it('knows what the target refuses by the key the write matches on', () => {

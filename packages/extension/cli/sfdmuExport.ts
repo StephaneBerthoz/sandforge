@@ -220,9 +220,9 @@ const NOTE_WORDS: Readonly<
     `${detail}. An object with no Name field needs other fields to match on: ` +
     matchToGive(objects),
   upsertKey: (detail) =>
-    `matched on ${detail}, the export's key. A record with an empty field there is refused, ` +
-    'not created, and so are two records that hold the same values there, rather than one ' +
-    'picked: --dry-run counts them.',
+    `matched on ${detail}, the export's key. A record with an empty field there, or a lookup ` +
+    'there at a record the target does not hold, is refused, not created, and so are two records ' +
+    'that hold the same values there, rather than one picked: --dry-run counts them.',
   personNameKey: () =>
     'the export matches on Name, which Salesforce makes from the first and last names and lets ' +
     'nobody write. Sync matches on LastName and FirstName, and refuses a record with no first ' +

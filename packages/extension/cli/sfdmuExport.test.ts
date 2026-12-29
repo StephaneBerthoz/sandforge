@@ -263,7 +263,8 @@ describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal'
     expect(lines[1]).toMatch(/^ {2}every email address is written under \.invalid/);
     expect(lines[2]).toBe(
       "  Account, Region__c: matched on Name, the export's key. A record with an empty field " +
-        'there is refused, not created, and so are two records that hold the same values ' +
+        'there, or a lookup there at a record the target does not hold, is refused, not ' +
+        'created, and so are two records that hold the same values ' +
         'there, rather than one picked: --dry-run counts them.',
     );
     expect(lines).toHaveLength(3);

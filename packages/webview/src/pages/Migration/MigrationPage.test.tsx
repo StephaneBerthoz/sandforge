@@ -455,7 +455,8 @@ describe('MigrationPage — what the import did not carry over', () => {
     const items = within(screen.getByTestId('migration-notes')).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
       "Account, Region__c: Sync matches on Name, the export's key. A record with an empty field " +
-        'there is refused, not created, and so are two records that hold the same values ' +
+        'there, or a lookup there at a record the target does not hold, is refused, not ' +
+        'created, and so are two records that hold the same values ' +
         'there, rather than one picked: Simulate counts them before you run.',
       expect.stringMatching(/^Contact: Sync matches on LastName, FirstName, the export's key\./),
     ]);
