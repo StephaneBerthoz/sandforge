@@ -161,6 +161,15 @@ function setOnlyAtCreation({ creatable, updatable }: RelationFields): ReadonlySe
   return new Set(updatable ? [...creatable].filter((field) => !updatable.has(field)) : []);
 }
 
+/** The fields the rows carry, as the target takes them: on an update, all but `fixed`. */
+export function relationFieldsBut(
+  rows: readonly RelationRow[],
+  fixed: ReadonlySet<string>,
+): RelationFields {
+  const creatable = new Set(rows.flatMap(({ payload }) => Object.keys(payload)));
+  return { creatable, updatable: new Set([...creatable].filter((field) => !fixed.has(field))) };
+}
+
 /**
  * The fields of the rows an update may give a relation: those the target
  * takes on an update, without what tells the relation.

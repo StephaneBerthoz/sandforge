@@ -25,6 +25,16 @@ describe('<ForgeDirectRelations>', () => {
     expect(box.textContent).toContain('1 of them keeps its own value of IsActive');
   });
 
+  it('says of a run that leaves what the target held why a relation keeps its value', () => {
+    render(<ForgeDirectRelations said={RUN} leavesHeld />);
+
+    const box = screen.getByTestId('forge-results-direct-relations');
+    expect(box.textContent).toContain(
+      '1 of them keeps its own value of IsActive, which the source holds another of: the target org held the contact before the run.',
+    );
+    expect(box.textContent).not.toContain('only the fields it holds empty');
+  });
+
   it('says of a simulation what an update would give', () => {
     render(
       <ForgeDirectRelations

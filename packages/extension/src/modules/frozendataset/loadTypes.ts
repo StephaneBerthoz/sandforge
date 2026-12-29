@@ -23,6 +23,7 @@ import type {
   FrozenWrittenWithoutFields,
   RecordTypeGiven,
   SentAgainForALock,
+  SyncObjectResult,
 } from '@sandforge/shared';
 import type { CallLine } from '../../core/engine/callLines.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
@@ -506,6 +507,13 @@ export interface PerObjectLoadResult {
    * there was none.
    */
   writtenByThePlatform?: number;
+  /**
+   * Of the records reused, the relations of contacts with their own accounts:
+   * those the target made with a contact the load wrote are given the fields
+   * they lack, and those of a contact it reused are left as they are. A field
+   * the target kept out ends the load with errors. Absent when there was none.
+   */
+  directRelations?: SyncObjectResult['directRelations'];
   /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, which the writer sent again on their

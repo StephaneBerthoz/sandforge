@@ -15,9 +15,9 @@ import {
   giveRelationsTheirFields,
   givenFieldsOf,
   idKey,
+  relationFieldsBut,
   RelationsUpdateStopped,
   type DirectRelationsSaid,
-  type RelationFields,
   type RelationRow,
 } from '../../core/common/directRelations.js';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
@@ -74,7 +74,7 @@ export async function linkDirectRelations(input: {
   const { page, created, query, fixed, update } = input;
   if (!update) return { linked: await directAccountContactRelations(query, [...page]) };
   const rows = page.map((payload, at): RelationRow => ({ at, payload }));
-  const target: RelationFields | null = fixed ? fieldsOfThePage(rows, fixed) : null;
+  const target = fixed ? relationFieldsBut(rows, fixed) : null;
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
   const found = await findDirectRelations({
@@ -100,12 +100,6 @@ export async function linkDirectRelations(input: {
     },
   });
   return { linked, said };
-}
-
-/** The fields the page carries, told as those the target takes on an insert, and on an update. */
-function fieldsOfThePage(rows: readonly RelationRow[], fixed: ReadonlySet<string>): RelationFields {
-  const creatable = new Set(rows.flatMap(({ payload }) => Object.keys(payload)));
-  return { creatable, updatable: new Set([...creatable].filter((field) => !fixed.has(field))) };
 }
 
 /**

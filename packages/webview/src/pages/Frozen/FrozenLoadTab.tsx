@@ -63,6 +63,7 @@ import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
 import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
+import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenAsCode } from './FrozenAsCode';
 import { frozenVerdictShown } from './frozenVerdictShown';
 import {
@@ -1465,6 +1466,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
+              {plan.perObject.map((o) => (
+                <ForgeDirectRelations
+                  key={o.objectApiName}
+                  said={
+                    o.relationsToGive && {
+                      records: o.writtenByThePlatform ?? 0,
+                      given: 0,
+                      wouldGive: o.relationsToGive,
+                    }
+                  }
+                />
+              ))}
               {plan.placeholders.length > 0 && (
                 <p
                   className="text-[11px] text-text-secondary"
@@ -1817,6 +1830,12 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   />
                 </div>
               )}
+
+              {/* The relations of contacts with their own accounts: what the load gave those the
+                  target made with a contact, and what a field it refused there ends with errors. */}
+              {loadReport.perObject.map((o) => (
+                <ForgeDirectRelations key={o.objectApiName} said={o.directRelations} leavesHeld />
+              ))}
 
               {/* In the target, each without a value the dataset holds: which field, what refused it, and how many. */}
               {withoutFieldRows.length > 0 && (

@@ -1108,6 +1108,44 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says which fields a dry run would give the relations the target makes with their contact', () => {
+    const lines = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          mode: { pilot: false, reload: false },
+          perObject: [
+            {
+              objectApiName: 'AccountContactRelation',
+              fromFiles: 3,
+              toInsert: 0,
+              reusedByKeys: 0,
+              reusedFromCatalog: 0,
+              writtenByThePlatform: 3,
+              relationsToGive: { records: 2, fields: ['IsActive', 'Roles'] },
+              fieldsDropped: 0,
+              picklistsRewritten: 0,
+              notSent: 0,
+              toPurge: 0,
+              toDeactivate: 0,
+            },
+          ],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [],
+          personContacts: 0,
+          earlierLoads: 0,
+        },
+      },
+    });
+
+    expect(lines.slice(1, 3)).toEqual([
+      '  AccountContactRelation: 0 to insert, 3 to link (written by the platform with their contact) of 3',
+      "      an update would give 2 of them the source's fields they lack: IsActive, Roles",
+    ]);
+  });
+
   it("says in a load's dry run the data storage with what the target's automation creates under its records, as a clone's and a seed's say it", () => {
     // Run for real: "data storage: about 17.8 MB of the 5 MB the target has
     // left of 5 MB", its records alone, beside a flow that opens a task under
@@ -2322,6 +2360,47 @@ describe('messageLines', () => {
       '      first refusal: UNABLE_TO_LOCK_ROW: unable to obtain exclusive access',
     );
     expect(lines[3]).toContain('      what to do: the account it names is a person account there');
+  });
+
+  it('says what the relations of contacts with their own accounts were given, kept and refused', () => {
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed-with-errors',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [
+            {
+              objectApiName: 'AccountContactRelation',
+              fromFiles: 4,
+              inserted: 0,
+              reused: 4,
+              skippedDuplicates: [],
+              failed: [],
+              directRelations: {
+                records: 4,
+                given: 3,
+                without: { records: 1, fields: ['Roles'], refusal: '07k1: bad value' },
+                kept: { records: 1, fields: ['IsActive'] },
+              },
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    });
+
+    expect(lines.slice(1, 5)).toEqual([
+      '  AccountContactRelation: 0 inserted, 4 reused, 0 duplicate(s), 0 failed of 4',
+      '      4 record(s) linked to the relation the platform makes of their contact with its ' +
+        "account, not written; 3 given the source's fields they lacked.",
+      '      1 of them given without Roles, which the target refused (07k1: bad value).',
+      '      1 of them keeps its own value of IsActive, which the source holds another of: ' +
+        'a load leaves a record it reuses as it is.',
+    ]);
   });
 
   it('says per object and kind of write what a limit of the target’s automation cost the load in smaller calls', () => {

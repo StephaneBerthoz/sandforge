@@ -10,6 +10,8 @@
  * REQUEST_LIMIT_EXCEEDED, with the purge of the loads before it already sent.
  */
 
+import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
 
@@ -44,8 +46,11 @@ export interface LoadRequestsInput {
  * the same writer, 200 records a REST call up to the Bulk API threshold, one
  * job past it —; each object's describe, its gate's read of the limits, who
  * it writes as, and the read of the target's automation it sent just before
- * (`importRunReads`); and the counts of its verification, chained after it,
- * one per 200 records it wrote of each object.
+ * (`importRunReads`); the counts of its verification, chained after it, one
+ * per 200 records it wrote of each object; and, of the relations between
+ * contacts and accounts, the read of those the target makes with a contact and
+ * the update of them, any of the dataset's being one of those at most
+ * (`loadDirectRelations.ts`).
  *
  * What the load cannot know before it writes is left out: the second pass of
  * the lookups a cycle leaves empty, the rows a validation rule refused sent
@@ -64,8 +69,17 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     (sum, { rows }) => sum + Math.ceil(rows / VERIFY_IDS_PER_COUNT),
     0,
   );
+  const relations = inserted.filter(
+    ({ objectApiName }) => objectApiName === ACCOUNT_CONTACT_RELATION,
+  );
+  const relationReads = relations.reduce(
+    (sum, { rows }) => sum + Math.ceil(rows / RELATION_READS_PER_STATEMENT),
+    0,
+  );
   return (
     importRequestsEstimate(inserted, path) +
+    importRequestsEstimate(relations, path) +
+    relationReads +
     importRequestsEstimate(
       (input.purged ?? []).filter(({ rows }) => rows > 0),
       path,

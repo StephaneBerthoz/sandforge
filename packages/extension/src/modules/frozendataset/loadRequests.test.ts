@@ -23,6 +23,17 @@ describe('the API requests of a Frozen load', () => {
     ).toBe(3 + 1 + 3 + (1 + 1 + 1) + RUN_READS);
   });
 
+  it('counts the read and the update of the relations the target makes with their contact', () => {
+    // 450 of them: three calls to insert, a describe and three counts, then
+    // three reads of what the target holds and three updates of it.
+    expect(
+      loadRequestsEstimate({
+        inserts: [{ objectApiName: 'AccountContactRelation', rows: 450 }],
+        threshold: 10_000,
+      }),
+    ).toBe(3 + 1 + 3 + (3 + 3) + RUN_READS);
+  });
+
   it('prices an object past the Bulk API threshold as one job, and its rows again where a duplicate rule may refuse them', () => {
     const job = bulkJobCost(600);
     const watched = loadRequestsEstimate({

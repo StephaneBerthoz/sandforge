@@ -1088,6 +1088,82 @@ describe('FrozenLoadTab', () => {
       expect(previewRows().find((row) => row[0] === 'OpportunityContactRole')?.[2]).toBe('0');
     });
 
+    it('says what the load would give the relations the target makes with their contact, and what it gave them', () => {
+      // Ended with errors for a role the target refused, a load whose report
+      // named none left the reader to look for it.
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            perObject: [
+              ...PLAN.perObject,
+              {
+                objectApiName: 'AccountContactRelation',
+                fromFiles: 3,
+                toInsert: 0,
+                reusedByKeys: 0,
+                reusedFromCatalog: 0,
+                writtenByThePlatform: 3,
+                relationsToGive: { records: 2, fields: ['IsActive', 'Roles'] },
+                fieldsDropped: 0,
+                picklistsRewritten: 0,
+                notSent: 0,
+                toPurge: 0,
+                toDeactivate: 0,
+              },
+            ],
+          },
+        },
+      };
+      const { unmount } = render(tab());
+      expect(screen.getByTestId('forge-results-direct-relations').textContent).toContain(
+        "Would be given the source's fields they lack (IsActive, Roles): 2.",
+      );
+      unmount();
+
+      delete answers['frozen:load:preview'];
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'completed-with-errors',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-10-09T10:00:00.000Z',
+          durationMs: 10,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [
+            {
+              objectApiName: 'AccountContactRelation',
+              fromFiles: 3,
+              inserted: 0,
+              reused: 3,
+              skippedDuplicates: [],
+              failed: [],
+              directRelations: {
+                records: 3,
+                given: 2,
+                without: { records: 1, fields: ['Roles'], refusal: 'bad value for Roles' },
+                kept: { records: 1, fields: ['IsActive'] },
+              },
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+      render(tab());
+      const said = within(screen.getByTestId('frozen-load-report')).getByTestId(
+        'forge-results-direct-relations',
+      ).textContent;
+      expect(said).toContain('without Roles, which the target refused');
+      expect(said).toContain('bad value for Roles');
+      expect(said).toContain('the target org held the contact before the run');
+    });
+
     it('calls a load its verification did not pass partial for the verification, and a sweep’s for the sweep', () => {
       // Said completed, a load whose products the platform deleted once
       // written drew a green badge above the verification's FAILED.

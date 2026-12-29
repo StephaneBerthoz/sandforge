@@ -7,6 +7,11 @@ import { reportCell } from './forgeResultsExport';
 export interface ForgeDirectRelationsProps {
   /** What the run did with the relations the platform makes; nothing is said without it. */
   said: DirectRelationsSaid | undefined;
+  /**
+   * Whether the run leaves the relation of a contact the target held as it
+   * is, as a load does; otherwise it gives it the fields it holds empty.
+   */
+  leavesHeld?: boolean;
 }
 
 /** Whether the run had something to give, or to say, of the relations it linked. */
@@ -24,7 +29,7 @@ const saysSomething = (said: DirectRelationsSaid | undefined): said is DirectRel
  * with no role, and the clone links to it and gives it the source's fields.
  * How many, what each kept of its own, and what the target refused.
  */
-export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said }) => {
+export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said, leavesHeld }) => {
   const { t } = useTranslation();
   if (!saysSomething(said)) return null;
   const { records, given, refusal, without, kept, wouldGive } = said;
@@ -65,10 +70,13 @@ export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said
         )}
         {kept && (
           <li>
-            {t('runResults.directRelations.kept', {
-              count: kept.records,
-              fields: kept.fields.join(', '),
-            })}
+            {t(
+              leavesHeld ? 'sync.written.directRelationsKept' : 'runResults.directRelations.kept',
+              {
+                count: kept.records,
+                fields: kept.fields.join(', '),
+              },
+            )}
           </li>
         )}
       </ul>

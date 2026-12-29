@@ -31,6 +31,7 @@ import {
   formatRelativeTime,
   formatStoredDate,
 } from '../../utils/formatters';
+import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenLoadAutomation } from '../Frozen/FrozenLoadAutomation';
 import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
 import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
@@ -1010,6 +1011,18 @@ const ObjectsTable: React.FC<{ plan: FrozenLoadPlanInfo }> = ({ plan }) => {
           ))}
         </tbody>
       </table>
+      {plan.perObject.map((object) => (
+        <ForgeDirectRelations
+          key={object.objectApiName}
+          said={
+            object.relationsToGive && {
+              records: object.writtenByThePlatform ?? 0,
+              given: 0,
+              wouldGive: object.relationsToGive,
+            }
+          }
+        />
+      ))}
     </div>
   );
 };
@@ -1051,6 +1064,11 @@ const ReportTable: React.FC<{ report: FrozenLoadReportInfo }> = ({ report }) => 
           ))}
         </tbody>
       </table>
+      {/* A field the other org refused of the relation of a contact with its own account ends the
+          replay with errors, and its row counts none refused. */}
+      {report.perObject.map((object) => (
+        <ForgeDirectRelations key={object.objectApiName} said={object.directRelations} leavesHeld />
+      ))}
     </div>
   );
 };

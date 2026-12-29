@@ -70,6 +70,8 @@ import type {
   FrozenOthersUnderKept,
   FrozenPostLoadCheck,
   FrozenRemovalPreview,
+  FrozenLoadPlanObject,
+  FrozenPerObjectLoadResult,
   FrozenReloadSweep,
   FrozenReloadSweepListing,
   FrozenRemovalResult,
@@ -165,6 +167,7 @@ import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
+import { loadDirectRelationsLines } from '../src/modules/frozendataset/loadDirectRelations.js';
 import { readLoadJobs, type LoadJobRead } from '../src/modules/frozendataset/loadJobs.js';
 import {
   ACCEPT_UNREAD_CALL,
@@ -2123,6 +2126,7 @@ export function messageLines(
           inserted: number;
           reused: number;
           writtenByThePlatform?: number;
+          directRelations?: FrozenPerObjectLoadResult['directRelations'];
           skippedDuplicates: unknown[];
           failed: Array<{ errors?: string[]; error?: string }>;
           sentAgainForALock?: SentAgainForALock;
@@ -2198,6 +2202,9 @@ export function messageLines(
         if (first) lines.push(`      first refusal: ${first.errors?.[0] ?? first.error ?? '?'}`);
         const refused = o.failed.flatMap(({ error, errors }) => errors ?? (error ? [error] : []));
         for (const line of refusalAdviceLines(refused)) lines.push(`      ${line}`);
+        // Given the source's fields they lacked, kept as they were, or
+        // refused a field: a load that ends with errors for them names them.
+        for (const line of loadDirectRelationsLines(o.directRelations)) lines.push(`      ${line}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.
@@ -2405,6 +2412,7 @@ export function messageLines(
           reusedByKeys: number;
           reusedFromCatalog: number;
           writtenByThePlatform?: number;
+          relationsToGive?: FrozenLoadPlanObject['relationsToGive'];
           fieldsDropped: number;
           picklistsRewritten: number;
           notSent: number;
@@ -2472,6 +2480,13 @@ export function messageLines(
           o.toDeactivate > 0 ? `${o.toDeactivate} to deactivate` : '',
         ].filter(Boolean);
         lines.push(`  ${o.objectApiName}: ${parts.join(', ')} of ${o.fromFiles}`);
+        if (o.relationsToGive) {
+          const { records, fields } = o.relationsToGive;
+          lines.push(
+            `      an update would give ${records} of them the source's fields ` +
+              `${records === 1 ? 'it lacks' : 'they lack'}: ${fields.join(', ')}`,
+          );
+        }
       }
       for (const excluded of plan.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);

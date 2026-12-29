@@ -431,6 +431,49 @@ describe('ReplayCheckpoint', () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it('says what the replay would give the relations the other org makes with their contact, and what it refused', () => {
+    // Ended with errors for a role the other org refused, a replay whose
+    // table counted no refusal named none.
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    const plan = planAnswer();
+    plan.plan.perObject.push({
+      ...plan.plan.perObject[0],
+      objectApiName: 'AccountContactRelation',
+      fromFiles: 3,
+      toInsert: 0,
+      writtenByThePlatform: 3,
+      relationsToGive: { records: 2, fields: ['IsActive', 'Roles'] },
+    });
+    answerPlan(plan);
+    expect(screen.getByTestId('forge-results-direct-relations').textContent).toContain(
+      "Would be given the source's fields they lack (IsActive, Roles): 2.",
+    );
+
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    const answer = reportAnswer();
+    answer.report.status = 'completed-with-errors';
+    answer.report.perObject.push({
+      objectApiName: 'AccountContactRelation',
+      fromFiles: 3,
+      inserted: 0,
+      reused: 3,
+      skippedDuplicates: [],
+      failed: [],
+      directRelations: {
+        records: 3,
+        given: 2,
+        without: { records: 1, fields: ['Roles'], refusal: 'bad value for Roles' },
+      },
+    });
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', answer));
+    expect(
+      within(screen.getByTestId('checkpoint-replay-result-objects')).getByTestId(
+        'forge-results-direct-relations',
+      ).textContent,
+    ).toContain('without Roles, which the target refused');
+  });
+
   it('offers no mute into a target whose user the org says cannot assign permission sets, says why, and replays unmuted', () => {
     renderReplay();
     fireEvent.click(screen.getByTestId('checkpoint-replay-mute-toggle'));

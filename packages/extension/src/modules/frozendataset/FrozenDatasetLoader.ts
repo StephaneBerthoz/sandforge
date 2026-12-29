@@ -79,6 +79,7 @@ import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { directRelationsFell } from '../../core/common/directRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import {
@@ -118,7 +119,6 @@ import {
   STATUS_LIFECYCLES,
   TASK,
   contactRolesOf,
-  directAccountContactRelations,
   draftStartOf,
   emailOnACase,
   emailWriteEdges,
@@ -171,6 +171,11 @@ import {
   type CountingContractEntry,
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
+import {
+  directRelationsNoteOf,
+  linkDirectRelationsOfTheLoad,
+  relationsToGiveOf,
+} from './loadDirectRelations.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import { leaveOutUntypedRelation, relationsToSend } from './datasetEmailRelations.js';
@@ -3152,8 +3157,24 @@ export class FrozenDatasetLoader {
           }
         }
       }
+      /** What the relations of contacts with their own accounts were given: see `loadDirectRelations.ts`. */
+      let directRelations: PerObjectLoadResult['directRelations'];
       if (objectApiName === ACCOUNT_CONTACT_RELATION) {
-        await this.matchDirectRelations(orgId, working, aligned, mapping, reused, withTheirRecord);
+        directRelations = await linkDirectRelationsOfTheLoad({
+          relations: aligned,
+          contacts: working.objects.find((o) => o.objectApiName === CONTACT)?.records ?? [],
+          refIndex,
+          mapping,
+          reused,
+          withTheirRecord,
+          pendingFk,
+          fixedAtInsert: fixedAtInsert.get(objectApiName) ?? new Set(),
+          query: (soql) => this.deps.orgAccess.query(orgId, soql),
+          judge: (records) => this.checkGuard(options, 'update', objectApiName, records),
+          update: (records) => this.updateRecords(orgId, objectApiName, records),
+          cancelled: () => options.signal?.aborted === true,
+        });
+        flagsNotKept = directRelationsNoteOf(directRelations);
       }
       if (objectApiName === TASK) {
         await this.matchTasksWrittenWithEmails(
@@ -3314,6 +3335,7 @@ export class FrozenDatasetLoader {
       if (rolesThePlatformWrote > 0) {
         objectResult = { ...objectResult, writtenByThePlatform: rolesThePlatformWrote };
       }
+      if (directRelations) objectResult = { ...objectResult, directRelations };
       /*
        * Stopped at the email object — before its insert, or before a call of
        * it — the load stops once its line is said, before the task object's
@@ -3340,7 +3362,7 @@ export class FrozenDatasetLoader {
       // Stopped, not done: ended done, an object the cancel cut short read as
       // written whole beside the ones that were. One the target refused a row
       // of stays a failure, which is what there is to act on.
-      const failedSome = objectResult.failed.length > 0;
+      const failedSome = objectResult.failed.length > 0 || directRelationsFell(directRelations);
       let status: FrozenLoadProgressEvent['status'] = failedSome ? 'error' : 'done';
       if (!failedSome && notInserted > 0) status = 'stopped';
       const progress = 25 + Math.round((55 * objectIndex) / Math.max(insertOrder.length, 1));
@@ -3545,7 +3567,7 @@ export class FrozenDatasetLoader {
     emit({ phase: 'persist', status: 'done', progress: 98, message: 'Sas artifacts written' });
 
     const hasErrors =
-      perObject.some((o) => o.failed.length > 0) ||
+      perObject.some((o) => o.failed.length > 0 || directRelationsFell(o.directRelations)) ||
       pass2.unresolved.length > 0 ||
       personContact.unresolved.length > 0 ||
       statuses.refused.length > 0 ||
@@ -5481,65 +5503,6 @@ export class FrozenDatasetLoader {
   }
 
   /**
-   * Find the relations the platform created itself.
-   *
-   * Inserting a Contact with an AccountId makes Salesforce create the direct
-   * AccountContactRelation between them. The dataset carries that relation
-   * too — it was read from the source — and inserting it again is refused:
-   * "the contact already has a relationship with this account". So the one
-   * the platform made is looked up, mapped and counted as reused, and kept
-   * in `withTheirRecord` with its contact, which it goes with: "To remove a
-   * direct relationship between a contact and an account, change the
-   * contact's primary account or delete the contact" (Salesforce Help,
-   * "Considerations for Relating a Contact to Multiple Accounts").
-   */
-  private async matchDirectRelations(
-    orgId: string,
-    working: FrozenDataset,
-    aligned: Array<{ referenceId: string; fields: Record<string, unknown> }>,
-    mapping: Map<string, string>,
-    reused: Set<string>,
-    withTheirRecord: Map<string, string>,
-  ): Promise<void> {
-    const accountOfContact = new Map<string, unknown>();
-    for (const contact of working.objects.find((o) => o.objectApiName === 'Contact')?.records ??
-      []) {
-      accountOfContact.set(contact.referenceId, contact.fields.AccountId);
-    }
-    // Direct: the relation joins a Contact to the Account it was created with.
-    const direct = aligned.filter((r) => {
-      const contactRef = r.fields.ContactId;
-      return (
-        typeof contactRef === 'string' &&
-        r.fields.AccountId !== undefined &&
-        accountOfContact.get(contactRef) === r.fields.AccountId &&
-        mapping.has(contactRef) &&
-        typeof r.fields.AccountId === 'string' &&
-        mapping.has(r.fields.AccountId)
-      );
-    });
-    if (direct.length === 0) return;
-    // Read as a Forge run reads them, two hundred contacts a statement: named
-    // in one, the 3 468 contacts a replay had just inserted made a URL the
-    // org refused with a 431, and the load stopped after 3 900 records.
-    const found = await directAccountContactRelations(
-      (soql) => this.deps.orgAccess.query(orgId, soql),
-      direct.map((relation) => ({
-        AccountId: mapping.get(relation.fields.AccountId as string),
-        ContactId: mapping.get(relation.fields.ContactId as string),
-      })),
-    );
-    for (const [index, relation] of direct.entries()) {
-      const id = found.get(index);
-      if (typeof id === 'string') {
-        mapping.set(relation.referenceId, id);
-        reused.add(relation.referenceId);
-        withTheirRecord.set(relation.referenceId, relation.fields.ContactId as string);
-      }
-    }
-  }
-
-  /**
    * Link each task of the dataset the platform wrote with an email this load
    * wrote to the task it wrote.
    *
@@ -6661,6 +6624,14 @@ function loadPlanOf(
     const ofThePlatform = toWrite.filter(
       (r) => rolesOfThePlatform.has(r.referenceId) || withTheirRecord.has(r.referenceId),
     ).length;
+    const relationsToGive =
+      objectApiName === ACCOUNT_CONTACT_RELATION
+        ? relationsToGiveOf(
+            toWrite,
+            withTheirRecord,
+            prepared.fixedAtInsert.get(objectApiName) ?? new Set(),
+          )
+        : undefined;
     // What only the write tells: the lookups the target filters that the
     // records it inserts hold, as the insert would send them.
     const lookupFilters = (prepared.filteredLookups.get(objectApiName) ?? []).flatMap(
@@ -6677,6 +6648,7 @@ function loadPlanOf(
       reusedByKeys: byKeys,
       reusedFromCatalog: linked.length - byKeys,
       ...(ofThePlatform > 0 ? { writtenByThePlatform: ofThePlatform } : {}),
+      ...(relationsToGive ? { relationsToGive } : {}),
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,

@@ -30,7 +30,7 @@ import type {
   ForgeUndoStatus,
   RunDeliverability,
 } from './forge.types.js';
-import type { SyncValidationRule } from './sync.types.js';
+import type { SyncObjectResult, SyncValidationRule } from './sync.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { ProductionEndpoints } from './env.types.js';
@@ -777,6 +777,13 @@ export interface FrozenPerObjectLoadResult {
    */
   writtenByThePlatform?: number;
   /**
+   * Of the records reused, the relations of contacts with their own accounts,
+   * and what the load gave those of the contacts it wrote: `refusal` and
+   * `without` end the load with errors. Absent when there was none, and from
+   * reports written before a load gave them anything.
+   */
+  directRelations?: SyncObjectResult['directRelations'];
+  /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, sent again on their own, and what
    * became of them; those still refused are among `failed`. Absent when none
@@ -1137,6 +1144,12 @@ export interface FrozenLoadPlanObject {
    * contact an opportunity the load inserts goes in with. Absent when none.
    */
   writtenByThePlatform?: number;
+  /**
+   * Of them, the relations of contacts with their own accounts an update
+   * would give a field the target leaves empty as it makes them, and which
+   * fields. Absent when none lacks one.
+   */
+  relationsToGive?: { records: number; fields: string[] };
   /** Fields of its records the target lacks or takes no value of: dropped from them. */
   fieldsDropped: number;
   /** Picklist values of its records the target refuses: cleared, or replaced as the rules declare. */
