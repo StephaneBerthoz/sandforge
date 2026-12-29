@@ -172,7 +172,10 @@ import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
 import { aheadAt } from '../../modules/sync/clockReadings.js';
-import { viewsEncryptedDataOnce, maskedEncryptedFields } from '../../modules/sync/encryptedFields.js';
+import {
+  viewsEncryptedDataOnce,
+  maskedEncryptedFields,
+} from '../../modules/sync/encryptedFields.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
