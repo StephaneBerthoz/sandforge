@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { CSV_CONTACT_POINTS_UNREAD, readCsvContactPoints } from './csvContactPoints.js';
 
 /** The target's Contact: a name, an email, a phone, and an external id. */
@@ -33,8 +34,17 @@ function refusedOn(...fields: string[]): OperationOutcome {
 }
 
 /** The contact points of an import of Contact, read from its describe. */
-function contactPoints(options: { keep?: boolean; matchField?: string } = {}) {
-  const describe = vi.fn().mockResolvedValue(CONTACT);
+function contactPoints(
+  options: {
+    keep?: boolean;
+    matchField?: string;
+    tooling?: Parameters<typeof readCsvContactPoints>[0]['queryTooling'];
+    fields?: ReadonlyArray<Record<string, unknown>>;
+  } = {},
+) {
+  const describe = vi
+    .fn()
+    .mockResolvedValue(options.fields ? { ...CONTACT, fields: options.fields } : CONTACT);
   return {
     describe,
     read: readCsvContactPoints({
@@ -42,6 +52,7 @@ function contactPoints(options: { keep?: boolean; matchField?: string } = {}) {
       objectApiName: 'Contact',
       describe,
       ...(options.matchField ? { matchField: options.matchField } : {}),
+      ...(options.tooling ? { queryTooling: options.tooling } : {}),
     }),
   };
 }
@@ -181,6 +192,79 @@ describe('sendAgain', () => {
     expect(points.report(true)?.refusedForms).toEqual([
       { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 },
     ]);
+  });
+
+  describe('a row a validation rule refuses without naming a field', () => {
+    const rules = (formula: string): ValidationRulesOrg =>
+      new ValidationRulesOrg([
+        { object: 'Contact', name: 'Our_Way', message: 'Write it the way we do', formula },
+      ]);
+    const importing = async (
+      points: Awaited<ReturnType<typeof readCsvContactPoints>>,
+      takes: (row: Record<string, unknown>) => boolean,
+    ) => {
+      const rows = [{ LastName: 'Doe', Email: 'jane@acme.com', Phone: '+33 1 23 45 67 89' }];
+      points.neutralize(rows);
+      const answer = (row: Record<string, unknown>) => (takes(row) ? TAKEN : refusedOn());
+      const sent: Record<string, unknown>[] = [];
+      const again = await points.sendAgain(
+        async (sending) => {
+          sent.push(...sending.map((row) => ({ ...row })));
+          return sending.map(answer);
+        },
+        rows,
+        rows.map(answer),
+      );
+      return { sent, again };
+    };
+
+    it('goes again under .test when the rule reads the address, the number left as it was', async () => {
+      const points = await contactPoints({
+        tooling: rules('CONTAINS(Email, ".invalid")').tooling,
+      }).read;
+
+      const { sent, again } = await importing(points, (row) =>
+        String(row['Email']).endsWith('.test'),
+      );
+
+      expect(again.outcomes).toEqual([TAKEN]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ Email: 'jane@acme.com.test' });
+      expect(String(sent[0]['Phone'])).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
+      expect(points.report(true)?.refusedForms).toMatchObject([
+        { field: 'Email', otherForm: 1, withoutField: 0 },
+      ]);
+    });
+
+    it('stays refused, sent once, when the rule reads neither, and says which rule it was', async () => {
+      const points = await contactPoints({ tooling: rules('ISBLANK(LastName)').tooling }).read;
+
+      const { sent, again } = await importing(points, () => false);
+
+      expect(sent).toEqual([]);
+      expect(again.outcomes[0].errors[0]).toMatch(
+        /^FIELD_CUSTOM_VALIDATION_EXCEPTION: Write it the way we do — Validation rule Our_Way /,
+      );
+    });
+
+    it('never goes without the address when the target requires it, nor on words of no rule read', async () => {
+      const required = CONTACT.fields.map((field) =>
+        field.name === 'Email' ? { ...field, nillable: false, defaultedOnCreate: false } : field,
+      );
+      const ruled = await contactPoints({
+        tooling: rules('CONTAINS(Email, ".invalid")').tooling,
+        fields: required,
+      }).read;
+      const unread = await contactPoints().read;
+
+      for (const points of [ruled, unread]) {
+        const { sent, again } = await importing(points, () => false);
+        expect(sent.length).toBeGreaterThan(0);
+        for (const row of sent) expect(row).toMatchObject({ Email: 'jane@acme.com.test' });
+        for (const row of sent) expect(row['Phone']).toBeDefined();
+        expect(again.outcomes[0].success).toBe(false);
+      }
+    });
   });
 
   it('leaves a row refused for anything but a field the import made unreachable as it was refused', async () => {

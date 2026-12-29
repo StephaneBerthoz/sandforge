@@ -21,7 +21,8 @@
  * sent again in its other forms (`contactPointForms`): an address under
  * `.test`, a phone number in up to three other layouts of the same fictional
  * one, and the row without the field once every form is refused — as Sync,
- * Forge, a seed from a template and Autopilot send it. A row refused for
+ * Forge, a seed from a template and Autopilot send it, a rule that names none
+ * of these fields read by its words (`refusingRules.ts`). A row refused for
  * anything else stays refused, as it was before.
  */
 
@@ -33,10 +34,17 @@ import { unreachableFieldsOf } from '../forge/stages/ContactPointNeutralizer.js'
 import {
   PHONE_FORMS,
   formsOutcome,
-  nextForms,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  saidAfter,
+  type RefusedRow,
+  type RulesQuery,
+} from '../forge/stages/refusingRules.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import {
@@ -98,8 +106,9 @@ export interface CsvContactPoints {
   ): void;
   /**
    * Send again, in its next form, each row a validation rule refused on a
-   * field the import made unreachable, and without the field once every form
-   * was refused. Nothing for an import that keeps them.
+   * field the import made unreachable — one it names, or one its formula reads
+   * when it names none of them — and without the field once every form was
+   * refused. Nothing for an import that keeps them.
    *
    * @param send - The import's write, given the rows to send; it answers per row.
    * @param rows - The rows as first sent, neutralized.
@@ -140,6 +149,8 @@ export async function readCsvContactPoints(input: {
   describe: () => Promise<{ fields: Parameters<typeof targetWriteFieldsOf>[0]['fields'] }>;
   /** The external id an upsert matches on: left as the file holds it. */
   matchField?: string;
+  /** Reads the target's Tooling API: the validation rules that refuse a row (`RefusingRules`). */
+  queryTooling?: RulesQuery;
 }): Promise<CsvContactPoints> {
   const neutralizer = contactPointsOfRun({ keepContactPoints: input.keep });
   if (!neutralizer) {
@@ -160,7 +171,8 @@ export async function readCsvContactPoints(input: {
   const fields = targetWriteFieldsOf({ name: input.objectApiName, ...described }).fields ?? [];
   const match = input.matchField?.toLowerCase();
   const neutralized = match ? fields.filter((field) => field.name.toLowerCase() !== match) : fields;
-  const fieldOf = unreachableFieldsOf(neutralized);
+  const fieldOf = unreachableFieldsOf(neutralized, {}, input.matchField === undefined);
+  const rules = new RefusingRules(input.queryTooling);
   return {
     describes: 1,
     neutralize: (rows) =>
@@ -172,6 +184,7 @@ export async function readCsvContactPoints(input: {
         neutralizer,
         objectApiName: input.objectApiName,
         fieldOf,
+        rules,
         request: 'seed:csv:execute',
         ...(input.matchField ? { matchField: input.matchField } : {}),
       }),
@@ -184,6 +197,8 @@ export interface Unreachable {
   neutralizer: ContactPointNeutralizer;
   objectApiName: string;
   fieldOf: (field: string) => UnreachableField | undefined;
+  /** The validation rules of the target, read when a refusal names no field of these. */
+  rules: RefusingRules;
   matchField?: string;
   /** The request a line of the log names. */
   request: 'seed:csv:execute' | 'seed:clone:execute';
@@ -219,8 +234,19 @@ export async function sendInOtherForms(
   const fieldsLeft = rows.map((): FieldToLeaveOut[] => []);
   /** Whether a row may go again: on its first refusal, then while its last send gave a form. */
   const mayGoAgain = rows.map(() => true);
+  /** Per row left refused, what its refusal's words say of what was tried. */
+  const byItsWords = rows.map((): string | undefined => undefined);
   let cancelled = false;
   let stoppedBy: WriteCancelledError | undefined;
+  /** A refused row as what it goes again with is decided on. */
+  const asRefused = (outcome: OperationOutcome, index: number): RefusedRow => ({
+    objectApiName: points.objectApiName,
+    details: outcome.errorDetails,
+    payload: current[index],
+    fieldOf: points.fieldOf,
+    keep: (field) => field.toLowerCase() === points.matchField?.toLowerCase(),
+    contactPointsOnly: true,
+  });
 
   // The address's other form, each other form of a phone, and the row
   // without the fields none of whose forms was taken.
@@ -228,18 +254,31 @@ export async function sendInOtherForms(
     const at: number[] = [];
     const again: Record<string, unknown>[] = [];
     const without: FieldToLeaveOut[][] = [];
+    await points.rules.load(
+      merged.flatMap((outcome, index) =>
+        outcome.success || !mayGoAgain[index] ? [] : [asRefused(outcome, index)],
+      ),
+    );
     merged.forEach((outcome, index) => {
       if (outcome.success || !mayGoAgain[index]) return;
       const record = current[index];
-      const fields = refusedFields(outcome.errorDetails, record, points.matchField);
-      // A field the import did not make unreachable, or a refusal that is no
-      // validation rule's, is the row's refusal, as before.
-      const ours = fields?.every(
-        ({ field, refusedBy }) =>
-          refusedBy === 'validation-rule' && points.fieldOf(field) !== undefined,
-      );
-      if (!fields || !ours) return;
-      const step = nextForms(fields, record, points.fieldOf, formsTried[index]);
+      const refused = asRefused(outcome, index);
+      const tries = { tried: formsTried[index], rules: points.rules };
+      const step = goesAgainWith(refused, {
+        // A field the import did not make unreachable, or a refusal that is no
+        // validation rule's, is the row's refusal, as before.
+        named: (details) => {
+          const fields = refusedFields(details, record, points.matchField);
+          const ours = fields?.every(
+            ({ field, refusedBy }) =>
+              refusedBy === 'validation-rule' && points.fieldOf(field) !== undefined,
+          );
+          return ours ? fields : undefined;
+        },
+        ...tries,
+      });
+      byItsWords[index] = step ? undefined : readByItsWordsNote(refused, tries);
+      if (!step) return;
       const leave = new Set(step.leftOut.map(({ field }) => field));
       mayGoAgain[index] = Object.keys(step.forms).length > 0;
       at.push(index);
@@ -277,7 +316,13 @@ export async function sendInOtherForms(
   }
 
   merged.forEach((outcome, index) => {
-    if (!outcome.success) return;
+    if (!outcome.success) {
+      const note = byItsWords[index];
+      if (note !== undefined) {
+        merged[index] = { ...outcome, errors: saidAfter(outcome.errors, note) };
+      }
+      return;
+    }
     points.neutralizer.wrote(points.objectApiName, rows[index], {
       sent: current[index],
       refused: formsOutcome(formsTried[index], fieldsLeft[index], points.fieldOf),

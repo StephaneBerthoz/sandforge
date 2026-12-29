@@ -544,6 +544,8 @@ export class SeedCsvHandler implements DomainHandler {
           objectApiName: parsed.objectApiName,
           describe: () => conn.describe(parsed.objectApiName),
           ...(parsed.externalIdField ? { matchField: parsed.externalIdField } : {}),
+          queryTooling: async (soql) =>
+            (await conn.tooling.query<Record<string, unknown>>(soql)).records,
         });
       } catch (err: unknown) {
         if (!(err instanceof CsvContactPointsUnread)) throw err;

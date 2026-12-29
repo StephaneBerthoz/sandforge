@@ -36,12 +36,8 @@ import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
 import type { SeedGrappeAdapter } from './SeedGrappeAdapter';
-import {
-  addDrawnForms,
-  keepWhatASliceWrote,
-  sendRefusedRowsAgain,
-  type SentAgain,
-} from './sendRefusedRowsAgain.js';
+import { addDrawnForms, keepWhatASliceWrote, sendRefusedRowsAgain, type SentAgain } from './sendRefusedRowsAgain.js';
+import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
 import {
   leftUnwritten,
   seedObjectResultOf,
@@ -357,6 +353,13 @@ export interface SeedOrchestratorDependencies {
    */
   readTarget?: SoqlQuery;
   /**
+   * Reads the target's Tooling API: the validation rules that refused a row
+   * at the top of the page, whose formula says which of the addresses and
+   * numbers the seed drew to try in another form (`refusingRules.ts`).
+   * Without it each of them is tried so, and the row never goes without one.
+   */
+  queryTooling?: RulesQuery;
+  /**
    * Updates records of the target, each by its id: what gives a role or a
    * relation linked to the platform's the fields the run generated for it.
    * Without it one keeps what the platform wrote, and the result says so.
@@ -404,8 +407,12 @@ export interface SeedOrchestratorDependencies {
 export class SeedOrchestrator {
   private readonly deps: SeedOrchestratorDependencies;
 
+  /** The validation rules of the target that refused a row without naming a field. */
+  private readonly refusingRules: RefusingRules;
+
   constructor(deps: SeedOrchestratorDependencies) {
     this.deps = deps;
+    this.refusingRules = new RefusingRules(deps.queryTooling);
   }
 
   /**
@@ -918,6 +925,11 @@ export class SeedOrchestrator {
       first,
       settledFields(ready),
       () => this.deps.signal?.aborted === true,
+      {
+        objectApiName: obj.objectApiName,
+        rules: this.refusingRules,
+        required: () => this.requiredOf(obj),
+      },
     );
     if (obj.objectApiName === OPPORTUNITY) {
       run.platformRoles.opportunitiesWritten(toSend, sent.result);
@@ -926,6 +938,14 @@ export class SeedOrchestrator {
     // What the rows sent again said beside it, each note once.
     const notes = [...new Set([...(first.notes ?? []), ...(sent.notes ?? [])])];
     return notes.length > 0 ? { ...answered, notes } : answered;
+  }
+
+  /** The fields the org requires of a record of `obj`, in lower case; none when it does not say. */
+  private async requiredOf(obj: SeedTemplate['objects'][number]): Promise<ReadonlySet<string>> {
+    const described = await this.deps
+      .describeRequiredFields?.(obj.objectApiName, obj)
+      .catch(() => undefined);
+    return new Set((described ?? []).map((field) => field.fieldApiName.toLowerCase()));
   }
 
   /** What a run links the records the platform wrote itself with: see `SeedPlatformRoles`. */

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { neutralizeSyncRows } from '../sync/syncContactPoints.js';
@@ -49,7 +51,7 @@ const refusedOn = (...fields: string[]): OperationOutcome => ({
 /** Insert `READ` as a copy does, `answer` saying what the target does of each row of each call. */
 async function insert(
   answer: (row: Row, call: number) => OperationOutcome,
-  over: { keep?: boolean; stopped?: () => boolean } = {},
+  over: { keep?: boolean; stopped?: () => boolean; tooling?: RulesQuery } = {},
 ) {
   const neutralizer = over.keep ? undefined : new ContactPointNeutralizer();
   const rows = READ.map(({ Id: _id, ...row }): Row => ({ ...row }));
@@ -61,6 +63,7 @@ async function insert(
     read: READ,
     fields: FIELDS,
     neutralizer,
+    rules: new RefusingRules(over.tooling),
     insert: async (sent) => {
       calls.push(sent.map((row) => ({ ...row })));
       return sent.map((row) => answer(row, calls.length));
@@ -98,6 +101,29 @@ describe('insertCopies', () => {
 
     expect(run.outcomes.map((outcome) => outcome.success)).toEqual([true, true]);
     expect(run.calls.at(-1)).toEqual([{ LastName: 'Doe' }, { LastName: 'Roe' }]);
+  });
+
+  it('sends a record a rule refuses at the top of the page, or on another field, again in the form of what the rule reads', async () => {
+    const org = new ValidationRulesOrg([
+      {
+        object: 'Contact',
+        name: 'No_Invalid',
+        message: 'Write it the way we do',
+        formula: 'CONTAINS(Email, ".invalid")',
+      },
+    ]);
+    for (const shownOn of [[], ['LastName']]) {
+      const run = await insert(
+        (row) => (String(row['Email']).endsWith('.invalid') ? refusedOn(...shownOn) : TAKEN),
+        { tooling: org.tooling },
+      );
+
+      expect(run.outcomes.map((outcome) => outcome.success)).toEqual([true, true]);
+      expect(run.calls.at(-1)).toEqual([
+        { LastName: 'Doe', Email: 'jane@acme.com.test' },
+        { LastName: 'Roe', Email: 'john@acme.com.test' },
+      ]);
+    }
   });
 
   it('leaves refused a record a rule refuses on a field the copy wrote as read, and every one when it keeps them', async () => {
@@ -142,6 +168,7 @@ describe('insertCopies', () => {
       read: READ,
       fields: FIELDS,
       neutralizer: undefined,
+      rules: new RefusingRules(),
       insert: async (_rows: Row[], _calls: WriterCalls) => {
         throw stop;
       },

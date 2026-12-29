@@ -25,7 +25,9 @@
  * other layouts of the same fictional one. Run into that client sandbox
  * again, the seeded contacts went in without their phone, which the rule took
  * as `+33 (0)6 39 98 …`. A form tried is no time without fields: the row goes
- * without the field once every form is refused.
+ * without the field once every form is refused. A rule that shows its error at
+ * the top of the page names no field: the row goes again so on those its
+ * formula reads (`refusingRules.ts`).
  */
 
 import type { ForgeContactPointRefusal } from '@sandforge/shared';
@@ -41,9 +43,16 @@ import {
   PHONE_FORMS,
   drawnContactPointOf,
   formsOutcome,
-  nextForms,
   type FormsTried,
+  type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  saidAfter,
+  type RefusedRow,
+} from '../forge/stages/refusingRules.js';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator.js';
 
 /** How many times a refused row is sent again without fields, at most. */
@@ -94,6 +103,15 @@ export function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
   }
 }
 
+/** What tells a row refused on no field it names what to try: see `refusingRules.ts`. */
+export interface SeedRefusals {
+  readonly objectApiName: string;
+  /** The validation rules of the target, read when a refusal needs them. */
+  readonly rules: RefusingRules;
+  /** The fields the org requires of a record, in lower case, read for such a refusal alone. */
+  readonly required?: () => Promise<ReadonlySet<string>>;
+}
+
 /**
  * Send again, without the fields the target named, the rows it refused for a
  * validation rule, a restricted picklist or a lookup filter.
@@ -104,6 +122,7 @@ export function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
  *   the Bulk API's paths give none — nothing is sent again.
  * @param keep - The fields no row goes without: what the run settled.
  * @param stopped - Whether the run's cancel came: nothing is sent again after it.
+ * @param refusals - The object and the rules of the target its rows were refused by.
  */
 export async function sendRefusedRowsAgain(
   send: (rows: Record<string, unknown>[]) => Promise<InsertResult>,
@@ -111,6 +130,7 @@ export async function sendRefusedRowsAgain(
   first: InsertResult,
   keep: ReadonlySet<string>,
   stopped: () => boolean = () => false,
+  refusals: SeedRefusals = { objectApiName: '', rules: new RefusingRules() },
 ): Promise<SentAgain> {
   const answered = first.rows;
   if (!answered || answered.length !== records.length || first.stopped) {
@@ -122,13 +142,26 @@ export async function sendRefusedRowsAgain(
   /** Per row, the other forms of what the seed drew sent, and the times it went without fields. */
   const formsTried = records.map((): FormsTried => new Map());
   const timesWithout = records.map(() => 0);
+  let required: ReadonlySet<string> | undefined;
   /** What a field of a row holds that the seed drew unreachable, as the row was first sent. */
   const drawnIn =
     (index: number) =>
-    (field: string): ReturnType<typeof drawnContactPointOf> =>
-      drawnContactPointOf(records[index][field]);
+    (field: string): UnreachableField | undefined => {
+      const point = drawnContactPointOf(records[index][field]);
+      return point && required?.has(field.toLowerCase()) ? { ...point, required: true } : point;
+    };
+  /** A refused row as what it goes again with is decided on. */
+  const asRefused = (row: InsertedRow, index: number): RefusedRow => ({
+    objectApiName: refusals.objectApiName,
+    details: row.errorDetails,
+    payload: current[index],
+    fieldOf: drawnIn(index),
+    keep: (field) => keep.has(field),
+  });
   const unsent: string[] = [];
   const notes = new Set<string>();
+  /** The rows left failed whose error says what was tried of them. */
+  const said = new Set<number>();
   let cancelled = false;
   let stoppedBecause: string | undefined;
 
@@ -136,11 +169,29 @@ export async function sendRefusedRowsAgain(
     const at: number[] = [];
     const again: Record<string, unknown>[] = [];
     const named: FieldToLeaveOut[][] = [];
+    const formed: string[][] = [];
+    const refused = rows.flatMap((row, index) => (row.id ? [] : [asRefused(row, index)]));
+    if ((await refusals.rules.load(refused)) && !required) {
+      required = (await refusals.required?.()) ?? new Set();
+    }
     rows.forEach((row, index) => {
       if (row.id) return;
-      const fields = refusedFields(row.errorDetails, current[index], undefined);
-      if (!fields || fields.some(({ field }) => keep.has(field))) return;
-      const step = nextForms(fields, current[index], drawnIn(index), formsTried[index]);
+      const tries = { tried: formsTried[index], rules: refusals.rules };
+      const step = goesAgainWith(asRefused(row, index), {
+        named: (details) => {
+          const fields = refusedFields(details, current[index], undefined);
+          return fields?.some(({ field }) => keep.has(field)) ? undefined : fields;
+        },
+        ...tries,
+      });
+      if (!step) {
+        const note = readByItsWordsNote(asRefused(row, index), tries);
+        if (note !== undefined && !said.has(index)) {
+          said.add(index);
+          rows[index] = { ...row, error: saidAfter([row.error ?? ''], note)[0] };
+        }
+        return;
+      }
       if (Object.keys(step.forms).length === 0) {
         if (timesWithout[index] >= MAX_PASSES) return;
         timesWithout[index]++;
@@ -148,6 +199,7 @@ export async function sendRefusedRowsAgain(
       at.push(index);
       again.push({ ...without(current[index], step.leftOut), ...step.forms });
       named.push(step.leftOut);
+      formed.push(Object.keys(step.forms));
     });
     if (at.length === 0) break;
 
@@ -156,10 +208,15 @@ export async function sendRefusedRowsAgain(
       second = await send(again);
     } catch (err: unknown) {
       // The rows stay refused as they were; those written before stay written.
-      const fields = [...new Set(named.flat().map(({ field }) => field))].sort();
+      const inAnotherForm = formed.flat();
+      const fields = [
+        ...new Set([...named.flat().map(({ field }) => field), ...inAnotherForm]),
+      ].sort();
+      const them = fields.length === 1 ? 'it' : 'them';
       unsent.push(
         `${at.length} record(s) refused on ${fields.join(', ')} could not be written again ` +
-          `without ${fields.length === 1 ? 'it' : 'them'}: ${extractErrorMessage(err)}`,
+          `${inAnotherForm.length > 0 ? `with another form of ${them}, or without` : 'without'} ` +
+          `${them}: ${extractErrorMessage(err)}`,
       );
       break;
     }

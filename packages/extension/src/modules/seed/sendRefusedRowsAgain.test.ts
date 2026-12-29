@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { sendRefusedRowsAgain } from './sendRefusedRowsAgain';
 import type { InsertResult, InsertedRow } from './SeedOrchestrator';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 
 const PHONE_RULE = {
   statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
@@ -370,5 +372,106 @@ describe('sendRefusedRowsAgain — the forms of a drawn email or phone', () => {
     expect(sent.result.successIds).toHaveLength(1);
     expect(sent.written?.fields.map((f) => f.field)).toEqual(['Phone']);
     expect(sent.forms).toEqual([{ field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 }]);
+  });
+});
+
+/*
+ * A rule whose error shows at the top of the page names no field: its words
+ * say which rule it is, and its formula which address or number the seed drew
+ * to try in another form.
+ */
+describe('sendRefusedRowsAgain — a row a validation rule refuses without naming a field', () => {
+  const NO_EXAMPLE = {
+    object: 'Contact',
+    name: 'No_Example',
+    message: 'This address cannot be used',
+    formula: 'CONTAINS(Email, ".example")',
+  };
+  const DRAWN = { LastName: 'A', Email: 'ana@entreprise.example', Phone: '+33 6 39 98 00 01' };
+
+  const run = async (
+    refuses: (row: Record<string, unknown>) => string | undefined,
+    { formula = NO_EXAMPLE.formula, required = [] as string[] } = {},
+  ) => {
+    const org = new ValidationRulesOrg([{ ...NO_EXAMPLE, formula }]);
+    const requiredRead = vi.fn(async () => new Set(required));
+    const send = vi.fn(async (rows: Record<string, unknown>[]) =>
+      answer(
+        rows.map((row): InsertedRow => {
+          const said = refuses(row);
+          return said === undefined
+            ? { id: '003000000000001AAA' }
+            : refused(ValidationRulesOrg.refusal(said));
+        }),
+      ),
+    );
+    const sent = await sendRefusedRowsAgain(
+      send,
+      [DRAWN],
+      await send([DRAWN]),
+      new Set(),
+      () => false,
+      {
+        objectApiName: 'Contact',
+        rules: new RefusingRules(org.tooling),
+        required: requiredRead,
+      },
+    );
+    return { ...sent, sends: send.mock.calls.map(([rows]) => rows[0]), requiredRead };
+  };
+
+  it('goes in with its address under .test, the number the rule does not read as it was drawn', async () => {
+    const { sends, result, forms, requiredRead } = await run((row) =>
+      String(row.Email).endsWith('.example') ? NO_EXAMPLE.message : undefined,
+    );
+
+    expect(sends).toEqual([DRAWN, { ...DRAWN, Email: 'ana@entreprise.test' }]);
+    expect(result.successIds).toHaveLength(1);
+    expect(forms).toEqual([{ field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 }]);
+    expect(requiredRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes in without it once .test is refused too, but never without one the org requires', async () => {
+    const always = (row: Record<string, unknown>): string | undefined =>
+      row.Email === undefined ? undefined : NO_EXAMPLE.message;
+
+    const optional = await run(always);
+    expect(optional.sends.at(-1)).toEqual({ LastName: 'A', Phone: DRAWN.Phone });
+    expect(optional.written?.fields.map(({ field }) => field)).toEqual(['Email']);
+
+    const required = await run(always, { required: ['email'] });
+    expect(required.sends).toHaveLength(2);
+    expect(required.result.errors[0]).toContain('and the target requires Email.');
+  });
+
+  it('is sent once on a rule that reads neither, and says so', async () => {
+    const { sends, result } = await run(() => NO_EXAMPLE.message, {
+      formula: 'ISBLANK(LastName)',
+    });
+
+    expect(sends).toHaveLength(1);
+    expect(result.errors).toEqual([
+      `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${NO_EXAMPLE.message} — Validation rule No_Example of ` +
+        'the target refused the row without naming a field, and reads none of the addresses and ' +
+        'phone numbers the run wrote unreachable in it: there was none to send it again without.',
+    ]);
+  });
+
+  it('names what could not go again in another form when sending it again fails', async () => {
+    const send = vi.fn(async (): Promise<InsertResult> => {
+      throw new Error('socket hang up');
+    });
+
+    const { unsent } = await sendRefusedRowsAgain(
+      send,
+      [DRAWN],
+      answer([refused({ ...PHONE_RULE, fields: ['Email'] })]),
+      new Set(),
+    );
+
+    expect(unsent).toEqual([
+      '1 record(s) refused on Email could not be written again with another form of it, or ' +
+        'without it: socket hang up',
+    ]);
   });
 });

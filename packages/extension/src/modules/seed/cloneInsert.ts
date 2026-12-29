@@ -15,6 +15,7 @@ import {
   unreachableFieldsOf,
   type ContactPointNeutralizer,
 } from '../forge/stages/ContactPointNeutralizer.js';
+import type { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
@@ -33,6 +34,8 @@ export interface CloneInsert {
   fields: readonly FieldInfo[];
   /** What made the emails and phone numbers unreachable; none when the copy keeps them. */
   neutralizer: ContactPointNeutralizer | undefined;
+  /** The validation rules of the target, read when one refuses a record without naming its field. */
+  rules: RefusingRules;
   /** The writer's insert of the object. */
   insert: (rows: Record<string, unknown>[], calls: WriterCalls) => Promise<OperationOutcome[]>;
   /** Whether the copy's cancel came: nothing is sent again after it. */
@@ -73,7 +76,8 @@ export async function insertCopies(input: CloneInsert): Promise<CloneInserted> {
   const again = await sendInOtherForms(send, rows, first, input.stopped, input.log, {
     neutralizer,
     objectApiName,
-    fieldOf: unreachableFieldsOf(fields),
+    fieldOf: unreachableFieldsOf(fields, {}, true),
+    rules: input.rules,
     request: 'seed:clone:execute',
   });
   return {
