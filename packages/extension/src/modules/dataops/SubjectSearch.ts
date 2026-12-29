@@ -53,7 +53,7 @@ interface Condition {
 }
 
 /** Text compared the way the org compares it with `=`: whatever the case. */
-function sameText(value: unknown, expected: string): boolean {
+export function sameText(value: unknown, expected: string): boolean {
   return typeof value === 'string' && value.trim().toLowerCase() === expected.trim().toLowerCase();
 }
 

@@ -177,6 +177,32 @@ describe('dataops:copies', () => {
     ]);
   });
 
+  it('names, of an erasure, the copies that hold a record erased, and counts the org’s others', async () => {
+    const { handler, posted, journal } = harness();
+    const jane = '003xx0000000001AAA';
+    writeFileSync(
+      join(journal, 'backups', 'backups', 'cli-op-1__Contact.ndjson'),
+      `${JSON.stringify({ Id: jane, LastName: 'Doe' })}\n`,
+    );
+    const holding = { objects: ['Contact'], ids: [jane] };
+
+    await handler.handle(asked({ orgId: 'registry-1', holding }, 'req-5'));
+
+    const answer = posted.find((m) => m.type === 'dataops:copies:response');
+    expect(answer?.payload).toMatchObject({ copies: [{ id: 'cli-op-1' }], without: 1 });
+    expect(JSON.stringify(answer)).not.toContain(jane);
+  });
+
+  it('refuses a question on records that are none, reading nothing', async () => {
+    const { handler, posted } = harness();
+
+    await handler.handle(
+      asked({ orgId: 'registry-1', holding: { objects: ['Contact'], ids: ['Jane Doe'] } }, 'r-6'),
+    );
+
+    expect(posted.map((m) => m.type)).toEqual(['dataops:error']);
+  });
+
   it('refuses an instant that is not one, reading nothing', async () => {
     const { handler, posted } = harness();
 

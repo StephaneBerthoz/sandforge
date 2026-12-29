@@ -16,6 +16,9 @@
  * object names and folders: never a value, never a record Id. A store whose
  * file does not read is named with the reason in a word, never the error's
  * text, which quotes the file it failed on.
+ *
+ * Asked for the copies that hold the records of an erasure, or the objects of
+ * a masking, it reads the copies themselves (`copiesHolding`).
  */
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -23,6 +26,7 @@ import { dirname, join } from 'node:path';
 import {
   rewindIdSchema,
   type CheckpointListEntry,
+  type CopiesHolding,
   type LocalCopiesFound,
   type LocalCopiesUnread,
   type LocalCopy,
@@ -36,6 +40,14 @@ import {
   defaultCheckpointStoreRoot,
 } from '../checkpoint/OrgCheckpointStore.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
+import {
+  copiesHolding,
+  recordsOfCheckpoint,
+  recordsOfJournal,
+  recordsOfStore,
+  type CopyRecords,
+  type RecordsPiece,
+} from './copiesHolding.js';
 import {
   recordsGoneOf,
   slicesGoneOf,
@@ -128,6 +140,8 @@ export function orgNamesOfLine(org: string): OrgNames {
 export interface HeldCopy {
   copy: LocalCopy;
   names: string[];
+  /** How its records are read; absent when what it holds is not known, as of a damaged checkpoint. */
+  records?: CopyRecords;
 }
 
 /** What a store says of a snapshot, as its metadata keeps it. */
@@ -151,6 +165,8 @@ interface StorePlace {
   organizationId?: string;
   /** Per snapshot, what of its records is no longer in the folder. */
   gone?: ReadonlyMap<string, RecordsGone>;
+  /** Where the records are read. */
+  files?: Pick<BackupRecordStore, 'batches'> | undefined;
 }
 
 /**
@@ -170,6 +186,15 @@ export function copiesOfStore(
     ...(place.environment !== undefined ? { environment: place.environment } : {}),
   };
   const gone = place.gone ?? new Map<string, RecordsGone>();
+  const recordsOf = (pieces: readonly RecordsPiece[]): CopyRecords =>
+    recordsOfStore(
+      store,
+      place.files,
+      pieces,
+      // A backup of the panel that is not here can be whole on another host.
+      ({ snapshotId, objectApiName }) =>
+        kind !== 'backup' && gone.get(snapshotId)?.objects.includes(objectApiName) === true,
+    );
   const held: HeldCopy[] = [];
   for (const key of store.getKeysByPrefix('backup:')) {
     const id = key.slice('backup:'.length);
@@ -184,6 +209,15 @@ export function copiesOfStore(
     const lost = gone.get(id);
     held.push({
       names: meta.orgId !== undefined ? [meta.orgId] : [],
+      ...(meta.objects !== undefined
+        ? {
+            records: recordsOf(
+              objects.flatMap(({ objectApiName, recordCount }) =>
+                recordCount === 0 ? [] : [{ snapshotId: id, objectApiName }],
+              ),
+            ),
+          }
+        : {}),
       copy: {
         kind,
         id: meta.operationId ?? id,
@@ -203,6 +237,13 @@ export function copiesOfStore(
     const lost = slicesGoneOf(set, gone);
     held.push({
       names: [set.orgId],
+      records: recordsOf(
+        set.objects.flatMap(({ objectApiName, slices }) =>
+          slices.flatMap(({ rows, snapshotId }) =>
+            rows > 0 ? [{ snapshotId, objectApiName }] : [],
+          ),
+        ),
+      ),
       copy: {
         kind,
         id: set.setId,
@@ -250,6 +291,15 @@ export function copiesOfCheckpoints(
     const folder = folders.get(entry.checkpointId);
     held.push({
       names,
+      ...(checkpoint && folder
+        ? {
+            records: recordsOfCheckpoint(
+              folder.dir,
+              checkpoint.snapshotId,
+              new Map(checkpoint.objects.map((o) => [o.objectApiName, o.records])),
+            ),
+          }
+        : {}),
       copy: {
         kind: 'checkpoint',
         id: entry.checkpointId,
@@ -268,6 +318,7 @@ export function copiesOfCheckpoints(
       const takenAt = ended ?? madeAtOf(rewindId);
       held.push({
         names,
+        ...(folder ? { records: recordsOfJournal(folder.dir, rewindId) } : {}),
         copy: {
           kind: 'rewind',
           id: rewindId,
@@ -308,6 +359,11 @@ function sameName(a: string, b: string): boolean {
  * that names an alias knows nothing more, and takes every copy under it.
  */
 export function copiesOf(held: readonly HeldCopy[], org: OrgNames): LocalCopy[] {
+  return heldOf(held, org).map((h) => h.copy);
+}
+
+/** The same, each with how its records are read. */
+function heldOf(held: readonly HeldCopy[], org: OrgNames): HeldCopy[] {
   const shared = org.sharedNames ?? [];
   const under = (h: HeldCopy, names: readonly string[]): boolean =>
     h.names.some((name) => names.some((other) => sameName(name, other)));
@@ -321,14 +377,12 @@ export function copiesOf(held: readonly HeldCopy[], org: OrgNames): LocalCopy[] 
   for (const h of held) {
     if (h.copy.organizationId !== undefined && named(h)) ids.push(h.copy.organizationId);
   }
-  return held
-    .filter(
-      (h) =>
-        named(h) ||
-        (h.copy.organizationId !== undefined &&
-          ids.some((id) => sameOrganization(id, h.copy.organizationId as string))),
-    )
-    .map((h) => h.copy);
+  return held.filter(
+    (h) =>
+      named(h) ||
+      (h.copy.organizationId !== undefined &&
+        ids.some((id) => sameOrganization(id, h.copy.organizationId as string))),
+  );
 }
 
 /**
@@ -356,7 +410,7 @@ export interface LocalCopiesPlaces {
   /** The panel's own backups, in the editor's storage; absent from a command line, which cannot read them. */
   window?: ConfigStore;
   /** Where the records of those are on this host: what of them is on another is said. */
-  windowFiles?: SnapshotFiles | undefined;
+  windowFiles?: (SnapshotFiles & Partial<Pick<BackupRecordStore, 'batches'>>) | undefined;
   /** The stores of `sandforge dataops` and `sandforge backup`: `backups/` of the journal root unless named. */
   snapshotStores?: readonly string[];
 }
@@ -405,14 +459,20 @@ async function storeIn(folder: string): Promise<ConfigStore | undefined> {
   return store;
 }
 
-/** What of the snapshots a store's folder lists is no longer in it. */
-function goneIn(folder: string, store: ConfigStore): Promise<ReadonlyMap<string, RecordsGone>> {
-  return recordsGoneOf(store, new BackupRecordStore(nodeBackupFiles(folder)));
+/** The records a store's folder holds, and what of its snapshots is no longer in it. */
+async function recordsIn(
+  folder: string,
+  store: ConfigStore,
+): Promise<Pick<StorePlace, 'files' | 'gone'>> {
+  const files = new BackupRecordStore(nodeBackupFiles(folder));
+  return { files, gone: await recordsGoneOf(store, files) };
 }
 
 /**
  * What this machine keeps of the org `org` names, newest first, read from
- * every store; only those taken up to `before` when it is given.
+ * every store; only those taken up to `before` when it is given, and, when
+ * `holding` is, only those that hold it, the ones it is not known of said so
+ * (`doubt`) and the others counted (`without`).
  *
  * A place that does not read is named in `unread`, and the others read all
  * the same: an inventory that stopped at the first folder it could not open
@@ -422,6 +482,7 @@ export async function readLocalCopies(
   org: OrgNames,
   places: LocalCopiesPlaces,
   before?: string,
+  holding?: CopiesHolding,
 ): Promise<LocalCopiesFound> {
   const held: HeldCopy[] = [];
   const unread: LocalCopiesUnread[] = [];
@@ -436,13 +497,19 @@ export async function readLocalCopies(
 
   if (places.window) {
     const gone = await recordsGoneOf(places.window, places.windowFiles);
-    held.push(...copiesOfStore(places.window, 'backup', { gone }));
+    const { windowFiles } = places;
+    const files = windowFiles?.batches
+      ? { batches: windowFiles.batches.bind(windowFiles) }
+      : undefined;
+    held.push(...copiesOfStore(places.window, 'backup', { gone, files }));
   }
   for (const folder of places.snapshotStores ?? [snapshotStoreOf(places.journalRoot)]) {
     await read(folder, async () => {
       const store = await storeIn(folder);
       if (!store) return;
-      held.push(...copiesOfStore(store, 'snapshot', { folder, gone: await goneIn(folder, store) }));
+      held.push(
+        ...copiesOfStore(store, 'snapshot', { folder, ...(await recordsIn(folder, store)) }),
+      );
     });
   }
 
@@ -460,7 +527,7 @@ export async function readLocalCopies(
             held.push(
               ...copiesOfStore(store, 'environment', {
                 folder,
-                gone: await goneIn(folder, store),
+                ...(await recordsIn(folder, store)),
                 environment: { name, resource },
                 ...(ORGANIZATION_ID.test(organizationId) ? { organizationId } : {}),
               }),
@@ -490,8 +557,15 @@ export async function readLocalCopies(
     held.push(...copiesOfCheckpoints(entries, folders));
   });
 
-  const found = copiesOf(held, org);
-  const copies = (before !== undefined ? copiesBefore(found, before) : found).sort(newestFirst);
+  const ofTheOrg = heldOf(held, org);
+  const found = ofTheOrg.map((h) => h.copy);
+  const taken = (before !== undefined ? copiesBefore(found, before) : found).sort(newestFirst);
+  const { copies, without } = holding
+    ? await copiesHolding(
+        taken.flatMap((copy) => ofTheOrg.find((h) => h.copy === copy) ?? []),
+        holding,
+      )
+    : { copies: taken, without: undefined };
   const organizationIds: string[] = [];
   for (const copy of copies) {
     const id = copy.organizationId;
@@ -503,6 +577,7 @@ export async function readLocalCopies(
     organizationIds,
     ...(before !== undefined ? { before } : {}),
     copies,
+    ...(without !== undefined ? { without } : {}),
     unread,
   };
 }

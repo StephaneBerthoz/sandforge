@@ -55,7 +55,18 @@ const VERIFIED = {
   template: { id: 'tpl-1', name: 'GDPR' },
   rules: [],
   runId: 'run-1',
-  objects: [],
+  objects: [
+    {
+      objectApiName: 'Contact',
+      kept: 3,
+      verified: 3,
+      gone: 0,
+      notRead: 0,
+      fields: [],
+      elsewhere: [],
+      textFields: 0,
+    },
+  ],
   totals: {
     kept: 3,
     verified: 3,

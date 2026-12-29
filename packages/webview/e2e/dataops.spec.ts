@@ -792,12 +792,18 @@ test.describe('DataOps — Compliance', () => {
       timeout: 10_000,
     });
     await expectOutcomeFocused(page.getByTestId('removal-outcome'));
-    // The org's checkpoints on this machine were taken before the erasure and
-    // hold the person: offered to be deleted, with its backups, from the one
-    // inventory of what this machine keeps of the org.
+    // The checkpoints and backups of this machine that hold the person are
+    // offered to be deleted, from the one inventory of what it keeps of the
+    // org; its others are counted.
     await expect
       .poll(async () => (await outgoing(page, 'dataops:copies')).length)
       .toBeGreaterThan(0);
+    // Asked for by the record erased and what it was searched by.
+    const copiesAsked = (await outgoing(page, 'dataops:copies')).at(-1);
+    expect(copiesAsked?.payload).toMatchObject({
+      orgId: 'org-src-1',
+      holding: { objects: ['Contact'], ids: ['003000000000001AAA'] },
+    });
     await respondToLast(page, 'dataops:copies', 'dataops:copies:response', {
       organizationIds: ['00D000000000001AAA'],
       copies: [
@@ -810,6 +816,7 @@ test.describe('DataOps — Compliance', () => {
           organizationId: '00D000000000001AAA',
         },
       ],
+      without: 4,
       unread: [],
     });
     await expect(page.getByTestId('dsr-backups-before')).toContainText(
@@ -818,6 +825,10 @@ test.describe('DataOps — Compliance', () => {
     );
     await expect(page.getByTestId('dsr-backups-kind-checkpoint')).toHaveText(
       '1 checkpoint, deleted with the journals of its rewinds',
+    );
+    await expect(page.getByTestId('dsr-backups-delete')).toHaveText('Delete this copy');
+    await expect(page.getByTestId('dsr-backups-without')).toHaveText(
+      '4 other copies of this org on this machine hold none of the records erased.',
     );
 
     // The log is asked for again, and lists the request in counts.

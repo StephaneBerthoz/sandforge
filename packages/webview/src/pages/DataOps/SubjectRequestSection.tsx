@@ -11,6 +11,7 @@ import {
 } from '@sandforge/shared';
 import type {
   BaseMessage,
+  CopiesHolding,
   DataOpsAutomationObject,
   MaskingHistoryObject,
   MaskingHistoryRun,
@@ -18,6 +19,7 @@ import type {
   RemovalOutcome,
   RemovalPlanObject,
   SubjectEraseMode,
+  SubjectIdentifiers,
   SubjectSearchObject,
   SubjectSearchResult,
 } from '@sandforge/shared';
@@ -125,6 +127,32 @@ export function selectedRecords(
 }
 
 /**
+ * What a copy of the org must hold to be named after an erasure: the records
+ * it was sent of the objects it erased from, those the org deleted along with
+ * them, and what the person was searched by, which a copy can hold on a
+ * record of another Id.
+ */
+export function erasedHolding(
+  answer: Pick<EraseAnswer, 'plan' | 'outcome'>,
+  records: ReadonlyArray<{ objectApiName: string; ids: string[] }>,
+  searchedBy: SubjectIdentifiers,
+): CopiesHolding {
+  const erased = (answer.outcome?.objects ?? [])
+    .filter((object) => object.done > 0)
+    .map((object) => object.objectApiName);
+  const ids = records.flatMap((one) => (erased.includes(one.objectApiName) ? one.ids : []));
+  const along = answer.plan
+    .filter((object) => erased.includes(object.objectApiName))
+    .flatMap((object) => (object.related ?? []).map((related) => related.objectApiName));
+  return {
+    objects: erased,
+    ...(ids.length > 0 ? { ids } : {}),
+    ...(along.length > 0 ? { along: [...new Set(along)] } : {}),
+    ...searchedBy,
+  };
+}
+
+/**
  * A data subject request: find one person's records by their email address,
  * name or phone number, export them to a file, and erase them — overwritten
  * with the DataOps anonymizer, or deleted — after a review of what the
@@ -188,6 +216,10 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     { requestId: string; muted: MutedAutomation } | undefined
   >(undefined);
 
+  /** What the last search was sent, and what the last erasure was: the fields and the ticks can change since. */
+  const [searchedBy, setSearchedBy] = useState<SubjectIdentifiers>({});
+  const [erasing, setErasing] = useState<ReturnType<typeof selectedRecords>>([]);
+
   const result = search.data;
   const found = useMemo(() => result?.objects ?? [], [result]);
 
@@ -245,12 +277,16 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
 
   const runSearch = (): void => {
     if (!canSearch) return;
-    search.mutate({
-      orgId,
-      objects,
+    const identifiers: SubjectIdentifiers = {
       ...(trimmed.email ? { email: trimmed.email } : {}),
       ...(trimmed.name ? { name: trimmed.name } : {}),
       ...(trimmed.phone ? { phone: trimmed.phone } : {}),
+    };
+    setSearchedBy(identifiers);
+    search.mutate({
+      orgId,
+      objects,
+      ...identifiers,
       // A second search of the same person adds to the request it belongs to.
       ...(result ? { requestId: result.requestId } : {}),
     });
@@ -262,6 +298,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
     erase.reset();
     exportRecords.reset();
     setSelection(new Set());
+    setSearchedBy({});
     setEmail('');
     setName('');
     setPhone('');
@@ -328,6 +365,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
       (plannedHistory ?? []).every((o) => !historyHoldsValues(o) || o.deletable);
     setPurgeHistory(false);
     if (!result || targets.length === 0) return;
+    setErasing(targets);
     // Confirmed once what the org runs as the records are written was
     // listed: what fires is accepted, the emails as their box says.
     erase.mutate({
@@ -580,13 +618,17 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
           {/* What the erasure muted of the org's automation, when its box was
               ticked: what it assigned, kept quiet and took back. */}
           <MutedAutomationResult muted={mutedByErasure} org={orgName} testId="dsr-erase-muted" />
-          {/* Each copy of the org this machine keeps — a backup, a checkpoint,
-              a snapshot of the command line or of an environment — was taken
-              before the erasure and holds the person's records: a restore or
-              a rewind brings them back. Offered to be deleted once anything
-              was erased. */}
+          {/* The copies this machine keeps that hold the records erased — a
+              backup, a checkpoint, a snapshot of the command line or of an
+              environment —: a restore or a rewind brings the person back.
+              Offered to be deleted once anything was erased. */}
           {erase.data?.outcome && !erase.data.dryRun && erase.data.outcome.done > 0 && (
-            <LocalCopiesBefore orgId={orgId} after="erasure" testId="dsr-backups" />
+            <LocalCopiesBefore
+              orgId={orgId}
+              after="erasure"
+              holding={erasedHolding(erase.data, erasing, searchedBy)}
+              testId="dsr-backups"
+            />
           )}
 
           <DangerConfirm

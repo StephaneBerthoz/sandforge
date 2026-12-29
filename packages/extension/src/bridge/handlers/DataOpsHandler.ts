@@ -3606,7 +3606,7 @@ export class DataOpsHandler implements DomainHandler {
    * the panel's backups, the command line's snapshots, an environment's mask
    * snapshots, the checkpoints and their rewinds' journals — read from its
    * stores alone, no org asked. An erasure and a verified masking ask it for
-   * the copies taken before them, which hold the values they wrote over.
+   * the copies taken before them that hold the values they wrote over.
    */
   private async handleLocalCopies(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
@@ -3629,6 +3629,7 @@ export class DataOpsHandler implements DomainHandler {
           windowFiles: this.backupRecords,
         },
         parsed.before,
+        parsed.holding,
       );
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:copies', 'dataops:error', msg, err);

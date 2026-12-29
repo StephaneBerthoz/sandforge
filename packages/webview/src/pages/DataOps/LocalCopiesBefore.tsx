@@ -4,6 +4,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import type {
   BackupDeleteResult,
   CheckpointDeleteResponse,
+  CopiesHolding,
   LocalCopiesFound,
   LocalCopy,
   LocalCopyKind,
@@ -39,6 +40,8 @@ export interface LocalCopiesBeforeProps {
   after: 'erasure' | 'masking';
   /** Only the copies taken up to this instant; every copy kept now when absent. */
   before?: string;
+  /** What a copy must hold to be named and offered: the records erased, or the objects masked. */
+  holding: CopiesHolding;
   /** Prefix of its test ids: `<testId>-before`, `-delete`, `-deleted`. */
   testId: string;
 }
@@ -59,12 +62,19 @@ function countsOf(copies: readonly LocalCopy[]): Map<LocalCopyKind, number> {
  * the erasure or the masking wrote over: the page named the panel's backups
  * alone, after an erasure only.
  *
+ * Only a copy that holds the records erased, or an object masked, is named so
+ * and offered: every copy of the org was, and one click took checkpoints and
+ * backups that held none of them. One that could not be read through, or that
+ * says the same person on another record, is said apart and never deleted
+ * from here.
+ *
  * Says nothing when the machine keeps none.
  */
 export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
   orgId,
   after,
   before,
+  holding,
   testId,
 }) => {
   const { t } = useTranslation();
@@ -77,7 +87,7 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
 
   const found = useBridgeQuery<LocalCopiesFound>(
     'dataops:copies',
-    { orgId, ...(before !== undefined ? { before } : {}) },
+    { orgId, ...(before !== undefined ? { before } : {}), holding },
     { responseType: 'dataops:copies:response', errorType: 'dataops:error' },
   );
   const backups = useBridgeMutation<BackupDeleteResult['payload']>('backup:delete', {
@@ -108,7 +118,11 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
   // here. Of the Backups tab, they can be on another host: said apart, as
   // deleting it from here would leave them there, in no list.
   const listed = found.data?.copies ?? [];
-  const copies = listed.filter((c) => c.nothingLeft !== true);
+  const here = listed.filter((c) => c.nothingLeft !== true);
+  const copies = here.filter((c) => c.doubt === undefined);
+  const notReadThrough = here.filter((c) => c.doubt === 'unread').length;
+  const alike = here.filter((c) => c.doubt === 'alike').length;
+  const without = found.data?.without ?? 0;
   const elsewhere = listed.filter((c) => c.kind === 'backup' && c.nothingLeft === true).length;
   const unread = found.data?.unread ?? [];
   const counts = countsOf(copies);
@@ -132,7 +146,38 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
       )}
     </div>
   );
-  if (copies.length === 0 && unread.length === 0 && elsewhere === 0) return deleted || null;
+  const others = without > 0 && (
+    <p className="text-xs text-text-secondary" data-testid={`${testId}-without`}>
+      {after === 'erasure'
+        ? t('dataops.copies.withoutErased', { count: without })
+        : t('dataops.copies.withoutMasked', { count: without })}
+    </p>
+  );
+  if (found.data === null) {
+    // Reading the copies takes a moment: said, so its silence is no answer.
+    if (found.loading) {
+      return (
+        <p className="text-xs text-text-secondary" role="status" data-testid={`${testId}-reading`}>
+          {t('dataops.copies.reading')}
+        </p>
+      );
+    }
+    return found.error ? (
+      <ErrorBanner
+        message={found.error}
+        code={found.errorCode}
+        data-testid={`${testId}-read-error`}
+      />
+    ) : null;
+  }
+  if (here.length === 0 && unread.length === 0 && elsewhere === 0) {
+    return deleted || others ? (
+      <>
+        {deleted}
+        {others}
+      </>
+    ) : null;
+  }
 
   const date =
     formatStoredDate(before, (d) =>
@@ -174,6 +219,14 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
           <p data-testid={`${testId}-elsewhere`}>
             {t('dataops.copies.elsewhere', { count: elsewhere })}
           </p>
+        )}
+        {notReadThrough > 0 && (
+          <p data-testid={`${testId}-not-read-through`}>
+            {t('dataops.copies.notReadThrough', { count: notReadThrough })}
+          </p>
+        )}
+        {alike > 0 && (
+          <p data-testid={`${testId}-alike`}>{t('dataops.copies.alike', { count: alike })}</p>
         )}
         {unread.length > 0 && (
           <p className="text-status-warning" data-testid={`${testId}-unread`}>
@@ -244,6 +297,7 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
           />
         )}
       </div>
+      {others}
     </>
   );
 };

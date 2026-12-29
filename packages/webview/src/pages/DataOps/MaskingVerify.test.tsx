@@ -40,8 +40,18 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
 // What the machine keeps of the org from before the masking, as its own
 // component asks the host: here, what it was asked for.
 vi.mock('./LocalCopiesBefore', () => ({
-  LocalCopiesBefore: (props: { orgId: string; after: string; before?: string }) => (
-    <p data-testid="copies-before" data-org={props.orgId} data-after={props.after}>
+  LocalCopiesBefore: (props: {
+    orgId: string;
+    after: string;
+    before?: string;
+    holding: { objects: string[] };
+  }) => (
+    <p
+      data-testid="copies-before"
+      data-org={props.orgId}
+      data-after={props.after}
+      data-holding={JSON.stringify(props.holding)}
+    >
       {props.before}
     </p>
   ),
@@ -331,6 +341,8 @@ describe('MaskingVerify', () => {
     expect(offer.textContent).toBe('2026-12-01T09:00:00.000Z');
     expect(offer.getAttribute('data-org')).toBe('org-1');
     expect(offer.getAttribute('data-after')).toBe('masking');
+    // Of the objects masked alone: a checkpoint of others is no copy of them.
+    expect(offer.getAttribute('data-holding')).toBe('{"objects":["Contact"]}');
   });
 
   it('offers no deletion while a value is left, or when it cannot say when the values were kept', () => {

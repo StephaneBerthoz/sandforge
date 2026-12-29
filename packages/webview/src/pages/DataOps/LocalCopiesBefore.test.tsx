@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
-import type { LocalCopiesFound, LocalCopy } from '@sandforge/shared';
+import type { CopiesHolding, LocalCopiesFound, LocalCopy } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
 import { sandboxOrg } from '../../hooks/testing/hostDouble';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -10,6 +10,8 @@ import { LocalCopiesBefore } from './LocalCopiesBefore';
 /** What `dataops:copies` answers, how it was asked, and its refetch. */
 const found = vi.hoisted(() => ({
   data: null as LocalCopiesFound | null,
+  loading: false,
+  error: null as string | null,
   asked: [] as unknown[],
   refetch: vi.fn(),
 }));
@@ -29,7 +31,13 @@ const mutations = vi.hoisted(() => ({}) as Record<string, Mutation>);
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string, payload: unknown) => {
     found.asked.push({ type, payload });
-    return { data: found.data, loading: false, error: null, refetch: found.refetch };
+    return {
+      data: found.data,
+      loading: found.loading,
+      error: found.error,
+      errorCode: null,
+      refetch: found.refetch,
+    };
   },
 }));
 vi.mock('../../hooks/useBridgeMutation', () => ({
@@ -51,6 +59,9 @@ const copy = (kind: LocalCopy['kind'], id: string): LocalCopy => ({
   objects: ['Contact'],
 });
 
+/** The contact erased, or the object masked: what a copy is asked for. */
+const JANE: CopiesHolding = { objects: ['Contact'], ids: ['003xx0000000001AAA'] };
+
 /** A machine keeping a copy of the org in each store. */
 const EVERY_STORE: LocalCopiesFound = {
   organizationIds: ['00Dxx0000001234EAA'],
@@ -69,6 +80,8 @@ describe('LocalCopiesBefore', () => {
   beforeEach(() => {
     useOrgStore.setState({ orgs: [sandboxOrg('org-1', 'uat')], selectedOrgId: 'org-1' });
     found.data = null;
+    found.loading = false;
+    found.error = null;
     found.asked.length = 0;
     found.refetch.mockClear();
     mutations['backup:delete'] = idle();
@@ -77,9 +90,12 @@ describe('LocalCopiesBefore', () => {
 
   it('names every store’s copies after an erasure, and deletes the backups and checkpoints once asked', () => {
     found.data = EVERY_STORE;
-    render(<LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />);
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
 
-    expect(found.asked).toContainEqual({ type: 'dataops:copies', payload: { orgId: 'org-1' } });
+    expect(found.asked).toContainEqual({
+      type: 'dataops:copies',
+      payload: { orgId: 'org-1', holding: JANE },
+    });
     expect(screen.getByTestId('dsr-backups-before').textContent).toContain(
       en.dataops.dsr.backupsBefore_other.replace('{{count}}', '6'),
     );
@@ -128,13 +144,18 @@ describe('LocalCopiesBefore', () => {
         orgId="org-1"
         after="masking"
         before="2026-11-20T10:00:00.000Z"
+        holding={{ objects: ['Contact'] }}
         testId="masking-copies"
       />,
     );
 
     expect(found.asked).toContainEqual({
       type: 'dataops:copies',
-      payload: { orgId: 'org-1', before: '2026-11-20T10:00:00.000Z' },
+      payload: {
+        orgId: 'org-1',
+        before: '2026-11-20T10:00:00.000Z',
+        holding: { objects: ['Contact'] },
+      },
     });
     expect(screen.getByTestId('masking-copies-before').textContent).toContain(
       "This machine keeps a copy of this org's records taken up to",
@@ -150,7 +171,7 @@ describe('LocalCopiesBefore', () => {
       ...EVERY_STORE,
       copies: [copy('snapshot', 'cli-op-1')],
     };
-    render(<LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />);
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
 
     expect(screen.queryByTestId('dsr-backups-delete')).toBeNull();
     expect(screen.getByTestId('dsr-backups-terminal').textContent).toBe(
@@ -170,7 +191,7 @@ describe('LocalCopiesBefore', () => {
       ],
     };
     const { rerender } = render(
-      <LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />,
+      <LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />,
     );
 
     expect(screen.getByTestId('dsr-backups-kinds').querySelectorAll('li')).toHaveLength(1);
@@ -187,7 +208,9 @@ describe('LocalCopiesBefore', () => {
 
     // The only one left: still said, with nothing to delete from here.
     found.data = { ...found.data, copies: [found.data.copies[1]!] };
-    rerender(<LocalCopiesBefore orgId="org-1" after="masking" testId="dsr-backups" />);
+    rerender(
+      <LocalCopiesBefore orgId="org-1" after="masking" holding={JANE} testId="dsr-backups" />,
+    );
     expect(screen.getByTestId('dsr-backups-elsewhere')).toBeDefined();
     expect(screen.queryByTestId('dsr-backups-delete')).toBeNull();
   });
@@ -198,7 +221,7 @@ describe('LocalCopiesBefore', () => {
       copies: [],
       unread: [{ folder: '/home/me/.sandforge/env', reason: 'EACCES' }],
     };
-    render(<LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />);
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
 
     expect(screen.getByTestId('dsr-backups-unread').textContent).toBe(
       en.dataops.copies.unread_one.replace('{{folders}}', '/home/me/.sandforge/env'),
@@ -207,7 +230,7 @@ describe('LocalCopiesBefore', () => {
 
   it('gives the keyboard back to the Delete that asked on Cancel, deleting nothing', () => {
     found.data = EVERY_STORE;
-    render(<LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />);
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
     fireEvent.click(screen.getByTestId('dsr-backups-delete'));
     fireEvent.click(screen.getByTestId('dsr-backups-delete-cancel'));
 
@@ -217,10 +240,80 @@ describe('LocalCopiesBefore', () => {
     expect(mutations['checkpoint:delete']?.mutate).not.toHaveBeenCalled();
   });
 
+  it('says apart, and never offers to delete, a copy it could not read through or that says the person on another record', () => {
+    found.data = {
+      ...EVERY_STORE,
+      copies: [
+        copy('backup', 'bk-1'),
+        { ...copy('backup', 'bk-damaged'), doubt: 'unread' },
+        { ...copy('checkpoint', 'ck-damaged'), doubt: 'unread' },
+        { ...copy('checkpoint', 'ck-alike'), doubt: 'alike' },
+      ],
+      without: 3,
+    };
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
+
+    expect(screen.getByTestId('dsr-backups-before').textContent).toContain(
+      en.dataops.dsr.backupsBefore_one,
+    );
+    expect(screen.getByTestId('dsr-backups-not-read-through').textContent).toBe(
+      en.dataops.copies.notReadThrough_other.replace('{{count}}', '2'),
+    );
+    expect(screen.getByTestId('dsr-backups-alike').textContent).toBe(
+      en.dataops.copies.alike_one.replace('{{count}}', '1'),
+    );
+    expect(screen.getByTestId('dsr-backups-without').textContent).toBe(
+      en.dataops.copies.withoutErased_other.replace('{{count}}', '3'),
+    );
+    fireEvent.click(screen.getByTestId('dsr-backups-delete'));
+    fireEvent.click(screen.getByTestId('dsr-backups-delete-confirm'));
+    expect(mutations['backup:delete']?.mutate).toHaveBeenCalledWith({
+      orgId: 'org-1',
+      operationIds: ['bk-1'],
+    });
+    expect(mutations['checkpoint:delete']?.mutate).not.toHaveBeenCalled();
+  });
+
+  it('says of an org whose copies hold none of it only how many there are, with nothing to delete', () => {
+    found.data = { organizationIds: [], copies: [], without: 4, unread: [] };
+    const { rerender } = render(
+      <LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />,
+    );
+
+    expect(screen.queryByTestId('dsr-backups-before')).toBeNull();
+    expect(screen.queryByTestId('dsr-backups-delete')).toBeNull();
+    expect(screen.getByTestId('dsr-backups-without').textContent).toBe(
+      en.dataops.copies.withoutErased_other.replace('{{count}}', '4'),
+    );
+    rerender(
+      <LocalCopiesBefore orgId="org-1" after="masking" holding={JANE} testId="dsr-backups" />,
+    );
+    expect(screen.getByTestId('dsr-backups-without').textContent).toBe(
+      en.dataops.copies.withoutMasked_other.replace('{{count}}', '4'),
+    );
+  });
+
+  it('says it is reading the copies, and why when it could not, rather than nothing', () => {
+    found.loading = true;
+    const { rerender } = render(
+      <LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />,
+    );
+    expect(screen.getByRole('status').textContent).toBe(en.dataops.copies.reading);
+
+    found.loading = false;
+    found.error = 'The inventory failed';
+    rerender(
+      <LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />,
+    );
+    expect(screen.getByTestId('dsr-backups-read-error').textContent).toContain(
+      'The inventory failed',
+    );
+  });
+
   it('says nothing for an org this machine keeps no copy of', () => {
     found.data = { organizationIds: [], copies: [], unread: [] };
     const { container } = render(
-      <LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />,
+      <LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />,
     );
 
     expect(container.textContent).toBe('');
@@ -230,7 +323,7 @@ describe('LocalCopiesBefore', () => {
     found.data = { organizationIds: [], copies: [copy('snapshot', 'cli-op-1')], unread: [] };
     mutations['backup:delete'] = { ...idle(), data: { deleted: ['bk-1'] } };
     mutations['checkpoint:delete'] = { ...idle(), data: { deleted: ['ck-20261120-080000-a1b2'] } };
-    render(<LocalCopiesBefore orgId="org-1" after="erasure" testId="dsr-backups" />);
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
 
     expect(screen.getByTestId('dsr-backups-deleted').textContent).toBe(
       en.dataops.backupsDeleted_one.replace('{{count}}', '1') +

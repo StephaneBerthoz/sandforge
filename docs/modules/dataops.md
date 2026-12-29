@@ -1855,17 +1855,32 @@ checkpoints by --: a copy taken under its alias or username of another
 Organization Id is another org's that had the name before, a scratch org
 deleted say, and is left out. `sandforge dataops copies --org <alias>`
 lists every copy under the alias. What is read is counts, dates, objects and
-folders, never a value, from this machine alone: no org is asked. A folder
-that cannot be read is named, and its copies are not counted.
+folders, never a value, from this machine alone: no org is asked. The records
+of a copy are read to know whether it holds those erased, and what is found
+stays on this machine. A folder that cannot be read is named, and its copies
+are not counted.
 
 - **After an erasure**, once anything was erased, the section lists by kind
-  the copies of the org this machine keeps, every one taken before it, and
-  offers to delete the backups and the checkpoints, with the journals of
+  the copies this machine keeps that hold the records erased, and offers to
+  delete the backups and the checkpoints among them, with the journals of
   their rewinds, after a question that names the org and says none can be
-  restored, rewound to or undone any more.
+  restored, rewound to or undone any more. The copies that hold an object
+  erased, or an object whose records the org deleted along with it, are read
+  on this machine: one counts when it holds one of those records, by its Id,
+  or the other half of a person account; a checkpoint also when the journal of
+  one of its rewinds does. The org's other copies are counted as holding none
+  of the records erased, and left as they are.
+- **A copy that could not be read through** -- damaged, on another host, or
+  still unread after twenty seconds -- is said apart, as it may hold the
+  records too. So is one that holds the email address, the name or the phone
+  number the person was searched by on a record of another Id: a namesake, or
+  the person before their record was made again. Neither is deleted by the
+  offer: the Backups tab, the Checkpoints page and `sandforge dataops copies`
+  list them.
 - **After a masking verified with no value left**, Verify the masking lists
-  the copies taken up to the backup Keep the values first took, that backup
-  among them, and offers the same. It says to save the attestation first:
+  the copies of the objects masked taken up to the backup Keep the values
+  first took, that backup among them, and offers the same; the copies that
+  hold none of these objects are counted and left. It says to save the attestation first:
   once that backup is gone, the masking can no longer be verified again nor
   put back. A verification that finds a value left, or cannot say when the
   values were kept, offers nothing: the backup is what a masking run again,

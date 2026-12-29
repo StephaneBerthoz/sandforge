@@ -16383,10 +16383,16 @@ for (const theme of STATE_THEMES) {
             objects: ['Contact'],
             folder: '/home/me/.sandforge/backups',
           },
+          { kind: 'backup', id: 'bk-damaged', objects: ['Contact'], doubt: 'unread' },
+          { kind: 'backup', id: 'bk-alike', objects: ['Contact'], doubt: 'alike' },
         ],
+        without: 3,
         unread: [{ folder: '/home/me/.sandforge/env', reason: 'EACCES' }],
       });
       await expect(page.getByTestId('dsr-backups-before')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId('dsr-backups-not-read-through')).toBeVisible();
+      await expect(page.getByTestId('dsr-backups-alike')).toBeVisible();
+      await expect(page.getByTestId('dsr-backups-without')).toBeVisible();
       await expect(page.getByTestId('dsr-backups-terminal')).toBeVisible();
       await expect(page.getByTestId('dsr-backups-unread')).toBeVisible();
       await expectReadable(page, theme);

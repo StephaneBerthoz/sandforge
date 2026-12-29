@@ -1,5 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
-import type { LocalCopiesFound } from '../localCopies.types.js';
+import type { CopiesHolding, LocalCopiesFound } from '../localCopies.types.js';
 
 /**
  * What this machine keeps in clear of an org's records: the panel's
@@ -14,6 +14,8 @@ export interface DataOpsCopiesRequest extends BaseMessage {
     orgId: string;
     /** Only the copies taken up to this instant: those that hold the values of before it. */
     before?: string;
+    /** Only the copies that hold this, and those it is not known of, said so: every copy when absent. */
+    holding?: CopiesHolding;
   };
 }
 

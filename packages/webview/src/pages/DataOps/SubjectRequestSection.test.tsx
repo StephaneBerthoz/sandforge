@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { MutedAutomation, SubjectSearchResult } from '@sandforge/shared';
-import { SubjectRequestSection, selectedRecords } from './SubjectRequestSection';
+import { SubjectRequestSection, erasedHolding, selectedRecords } from './SubjectRequestSection';
 
 /* ------------------------------------------------------------------ */
 /* Bridge hooks                                                        */
@@ -67,8 +67,14 @@ let copiesFound: {
   unread: unknown[];
 } | null = null;
 
+/** What the page asked of the copies, the last time. */
+let copiesAsked: unknown;
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
-  useBridgeQuery: () => ({ data: copiesFound, loading: false, error: null, refetch: vi.fn() }),
+  useBridgeQuery: (_type: string, payload: unknown) => {
+    copiesAsked = payload;
+    return { data: copiesFound, loading: false, error: null, refetch: vi.fn() };
+  },
 }));
 
 const REQUEST = '5b0a9b8c-1111-4000-8000-000000000000';
@@ -558,6 +564,93 @@ describe('SubjectRequestSection', () => {
     expect(states['checkpoint:delete'].mutate).toHaveBeenCalledWith({
       checkpointIds: ['ck-20261120-080000-a1b2'],
     });
+  });
+
+  it('asks for the copies that hold the records it erased, by what the search was sent, whatever is typed and ticked since', () => {
+    const { rerender } = section();
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'jane@example.com' },
+    });
+    fireEvent.click(screen.getByTestId('dsr-search-btn'));
+    states['dataops:dsr:search'].data = found;
+    const plan = [
+      {
+        objectApiName: 'Contact',
+        label: 'Contact',
+        records: 1,
+        related: [{ objectApiName: 'Task', label: 'Task', records: 3 }],
+      },
+    ];
+    states.review.data = { requestId: REQUEST, mode: 'delete', dryRun: true, plan };
+    const again = (): void =>
+      rerender(
+        <SubjectRequestSection
+          orgId="org-1"
+          orgName="dev1"
+          objects={['Contact', 'Account']}
+          onLogged={vi.fn()}
+        />,
+      );
+    again();
+    // The homonym is kept in the org.
+    fireEvent.click(screen.getByTestId('dsr-select-003000000000002AAA'));
+    fireEvent.click(screen.getByTestId('dsr-erase-btn'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+    states.erase.data = {
+      requestId: REQUEST,
+      mode: 'delete',
+      dryRun: false,
+      plan,
+      outcome: {
+        status: 'success',
+        done: 1,
+        failed: 0,
+        objects: [{ objectApiName: 'Contact', done: 1, failed: 0 }],
+        errors: [],
+      },
+    };
+    again();
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'other@example.com' },
+    });
+    fireEvent.click(screen.getByTestId('dsr-select-003000000000002AAA'));
+
+    expect(copiesAsked).toEqual({
+      orgId: 'org-1',
+      holding: {
+        objects: ['Contact'],
+        ids: ['003000000000001AAA'],
+        along: ['Task'],
+        email: 'jane@example.com',
+      },
+    });
+  });
+
+  it('asks for no copy of an object none of whose records were erased', () => {
+    expect(
+      erasedHolding(
+        {
+          plan: [],
+          outcome: {
+            status: 'partial',
+            done: 1,
+            failed: 1,
+            objects: [
+              { objectApiName: 'Contact', done: 1, failed: 0 },
+              { objectApiName: 'Lead', done: 0, failed: 1 },
+            ],
+            errors: [],
+          },
+        },
+        [
+          { objectApiName: 'Contact', ids: ['003000000000001AAA'] },
+          { objectApiName: 'Lead', ids: ['00Q000000000001AAA'] },
+        ],
+        { name: 'Jane Doe' },
+      ),
+    ).toEqual({ objects: ['Contact'], ids: ['003000000000001AAA'], name: 'Jane Doe' });
   });
 
   it('offers nothing of the backups before anything was erased', () => {

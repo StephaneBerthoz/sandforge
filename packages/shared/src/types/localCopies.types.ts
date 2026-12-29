@@ -57,6 +57,30 @@ export interface LocalCopy {
   slicesGone?: number[];
   /** Set when none of its records is there: it holds no value here, and a restore puts back nothing. */
   nothingLeft?: true;
+  /**
+   * Set when what was looked for ({@link CopiesHolding}) may be in it, and why
+   * that is not known: it could not be read through, or it holds what the
+   * person was searched by on a record of another Id. Absent from a copy that
+   * holds it, and when nothing was looked for.
+   */
+  doubt?: 'unread' | 'alike';
+}
+
+/**
+ * What the copies are asked for: the records an erasure wrote over or
+ * deleted, or, no Id given, the objects a masking wrote over.
+ */
+export interface CopiesHolding {
+  /** The objects whose records were written over or deleted. */
+  objects: string[];
+  /** Of an erasure, the Ids of those records. */
+  ids?: string[];
+  /** Of an erasure that deletes, the objects whose records the org deleted along with them. */
+  along?: string[];
+  /** What the person was searched by: compared with what a copy holds, and kept nowhere. */
+  email?: string;
+  name?: string;
+  phone?: string;
 }
 
 /** A place of this machine that could not be read: its copies are not counted. */
@@ -72,5 +96,7 @@ export interface LocalCopiesFound {
   /** Set when only the copies taken up to this instant were asked for: those that hold the values of before. */
   before?: string;
   copies: LocalCopy[];
+  /** Set when a copy had to hold something ({@link CopiesHolding}): the org's others, which do not and are not listed. */
+  without?: number;
   unread: LocalCopiesUnread[];
 }

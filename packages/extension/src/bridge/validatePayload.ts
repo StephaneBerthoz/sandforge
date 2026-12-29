@@ -1034,13 +1034,33 @@ export const dataOpsBackupExportPayloadSchema = z.object({
   orgId: orgIdSchema,
   operationId: z.string().min(1).max(200),
 });
+/** A Salesforce record Id, 15 or 18 characters. */
+const recordIdSchema = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/, 'Not a record Id');
+
+/** The objects a question on the copies names at most: a masking of the whole org names every one of its own. */
+const COPIES_MAX_OBJECTS = 2_000;
 /**
  * `dataops:copies`: what this machine keeps in clear of an org's records,
- * only the copies taken up to `before` when it is given.
+ * only the copies taken up to `before` when it is given, and only those that
+ * hold what `holding` names: an erasure's records, or a masking's objects.
  */
 export const dataOpsCopiesPayloadSchema = z.object({
   orgId: orgIdSchema,
   before: z.iso.datetime({ offset: true }).optional(),
+  holding: z
+    .object({
+      objects: z.array(sfApiNameSchema).min(1).max(COPIES_MAX_OBJECTS),
+      ids: z
+        .array(recordIdSchema)
+        .min(1)
+        .max(COMPLIANCE_MAX_OBJECTS * SUBJECT_SEARCH_LIMIT)
+        .optional(),
+      along: z.array(sfApiNameSchema).max(COPIES_MAX_OBJECTS).optional(),
+      email: z.string().trim().refine(isSubjectEmail, 'Not an email address').optional(),
+      name: z.string().refine(isSubjectName, 'Not a name').optional(),
+      phone: z.string().refine(isSubjectPhone, 'Not a phone number').optional(),
+    })
+    .optional(),
 });
 /** `backup:delete`: the backups of an org to delete, or every one of them when none is named. */
 export const dataOpsBackupDeletePayloadSchema = z.object({
@@ -1315,9 +1335,6 @@ export const dataOpsSubjectRequestPayloadSchema = z.object({
   orgId: orgIdSchema,
   requestId: z.uuid(),
 });
-
-/** A Salesforce record Id, 15 or 18 characters. */
-const recordIdSchema = z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/, 'Not a record Id');
 
 // ── seed:open-record payload schema ─────────────────────────────────────────
 // The run and the record, never an address: the page opened is built from the

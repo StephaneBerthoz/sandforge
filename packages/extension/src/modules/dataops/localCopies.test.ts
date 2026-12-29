@@ -11,6 +11,7 @@ import {
   openCheckpointStore,
   type OrgCheckpointStore,
 } from '../checkpoint/OrgCheckpointStore.js';
+import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
 import { BackupSetStore, type BackupSet } from './slices/backupSet.js';
 import {
   copiesBefore,
@@ -238,6 +239,7 @@ describe('copiesOfStore', () => {
     expect(held).toEqual([
       {
         names: ['registry-1'],
+        records: expect.any(Function),
         copy: {
           kind: 'backup',
           id: 'op-1',
@@ -250,6 +252,7 @@ describe('copiesOfStore', () => {
       },
       {
         names: ['registry-1'],
+        records: expect.any(Function),
         copy: {
           kind: 'backup',
           id: 'op-2',
@@ -642,6 +645,78 @@ describe('readLocalCopies', () => {
     expect(found.unread).toEqual([{ folder: broken, reason: 'does not parse' }]);
     expect(found.copies).toHaveLength(5);
     expect(JSON.stringify(found)).not.toContain(VALUE);
+  });
+
+  it('names, after an erasure, the one copy that holds the person among those of other records, and counts these', async () => {
+    const root = scratch();
+    const window = memoryStore();
+    // What Real-Time wrote over, a lead and a contact's relation to an account.
+    snapshotInto(window, 'rt-1', { orgId: 'DEV-SB', origin: 'sync' }, 'Lead');
+    snapshotInto(window, 'rt-2', { orgId: 'DEV-SB', origin: 'sync' }, 'AccountContactRelation');
+    const dir = await keptCheckpoint(root, checkpointOf(), 'rw-20261121-090000-c3d4');
+    const files = new BackupRecordStore(nodeBackupFiles(dir));
+    await files.begin('op-1', 'Account');
+    await files.append('op-1', 'Account', [{ Id: '001xx0000000001AAA', Name: 'Acme' }]);
+    const inEnvironment = join(root, 'env', ORG, 'uat', 'dataops', 'people');
+    fileStoreIn(inEnvironment, (store) => snapshotInto(store, 'cli-env-1', { orgId: 'DEV-SB' }));
+    const places = { journalRoot: root, window };
+
+    const all = await readLocalCopies(org, places);
+    expect(all.copies).toHaveLength(5);
+    expect(all).not.toHaveProperty('without');
+
+    const found = await readLocalCopies(org, places, undefined, {
+      objects: ['Contact'],
+      ids: ['003xx0000000001AAA'],
+      email: VALUE,
+    });
+    expect(found.copies.map(({ kind, id, doubt }) => ({ kind, id, doubt }))).toEqual([
+      { kind: 'environment', id: 'cli-env-1' },
+    ]);
+    expect(found.without).toBe(4);
+    expect(JSON.stringify(found)).not.toContain(VALUE);
+
+    // Another contact erased: this one is hers under another Id, by the address alone.
+    const other = await readLocalCopies(org, places, undefined, {
+      objects: ['Contact'],
+      ids: ['003xx0000000009AAA'],
+      email: VALUE,
+    });
+    expect(other.copies.map(({ id, doubt }) => ({ id, doubt }))).toEqual([
+      { id: 'cli-env-1', doubt: 'alike' },
+    ]);
+  });
+
+  it('says of a backup whose records are on another host that it could not be read, and of a file deleted by hand that it holds nothing', async () => {
+    const root = scratch();
+    const window = memoryStore();
+    window.set('backup:bk-far', {
+      operationId: 'bk-far',
+      orgId: 'DEV-SB',
+      objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+    });
+    fileStoreIn(join(root, 'backups'), (store) =>
+      store.set('backup:cli-gone', {
+        operationId: 'cli-gone',
+        orgId: 'DEV-SB',
+        objects: [{ objectApiName: 'Contact', recordCount: 2 }],
+      }),
+    );
+    const found = await readLocalCopies(
+      org,
+      {
+        journalRoot: root,
+        window,
+        windowFiles: new BackupRecordStore(nodeBackupFiles(join(root, 'window'))),
+      },
+      undefined,
+      { objects: ['Contact'], ids: ['003xx0000000001AAA'] },
+    );
+
+    expect(found.copies).toEqual([
+      expect.objectContaining({ id: 'bk-far', nothingLeft: true, doubt: 'unread' }),
+    ]);
+    expect(found.without).toBe(1);
   });
 
   it('finds nothing on a machine that keeps nothing', async () => {

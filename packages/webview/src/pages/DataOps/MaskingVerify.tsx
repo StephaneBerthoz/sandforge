@@ -532,13 +532,15 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
           )}
           {/* A verification of its own: what an earlier one saved is not said of it. */}
           <AttestationExport key={found.verificationId} verificationId={found.verificationId} />
-          {/* No value left: the copies taken up to the snapshot hold the only
-              values the masking wrote over, offered to be deleted. */}
-          {found.verdict === 'clean' && found.keptAt !== undefined && (
+          {/* No value left: the copies of the objects masked, taken up to the
+              snapshot, hold the only values the masking wrote over, offered to
+              be deleted. */}
+          {found.verdict === 'clean' && found.keptAt !== undefined && found.objects.length > 0 && (
             <LocalCopiesBefore
               orgId={orgId}
               after="masking"
               before={found.keptAt}
+              holding={{ objects: found.objects.map((object) => object.objectApiName) }}
               testId="masking-copies"
             />
           )}
