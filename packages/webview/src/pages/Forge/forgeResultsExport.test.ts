@@ -844,6 +844,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
       '',
       '- Records: VERIFIED (2 readings, 2026-12-02T10:00:00.000Z)',
       '- Values: LEFT — copied 5, verified 5, values left 0, found elsewhere 5, reaching someone 0, gone from the source 0, changed in the source 0, not read 0',
+      '  - This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy',
       '  - Contact.Description holds an email address of the source on 5 record(s)',
     ]);
     expect(lines.join('\n')).not.toContain('003000000000101AAA');
@@ -918,6 +919,7 @@ describe('what the run anonymized and its verifications, in the copied report', 
       } as ForgeExecutionResult['config'],
       maskingVerification: {
         ...values,
+        anonymizationMode: 'everything',
         verdict: 'clean',
         totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 3 },
         objects: [
@@ -936,6 +938,9 @@ describe('what the run anonymized and its verifications, in the copied report', 
 
     expect(lines.find((line) => line.startsWith('- Values: '))).toMatch(
       /^- Values: CLEAN — .*, not read 0, to read again 3$/,
+    );
+    expect(lines).toContain(
+      '  - This verification cannot see, in a text, the name of someone the run did not copy',
     );
     expect(lines).toContain(
       "  - Case.Subject, to read again: holds a name given on a web form or by an email's sender " +

@@ -108,7 +108,8 @@ const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }
  * source they were made from, Forge's results ask for it — says so in its
  * verdict and its counts, with the copies whose source is gone or changed
  * since the run, the contact points that still reach someone, and the texts
- * to read again, which the verdict does not count.
+ * to read again, which the verdict does not count. Under the verdict, what no
+ * verification sees: the name of someone the run did not hold.
  */
 export const VerificationResult: React.FC<{
   found: MaskingVerification;
@@ -155,6 +156,15 @@ export const VerificationResult: React.FC<{
           {t('dataops.verify.notMaskedSinceUnread')}
         </p>
       )}
+      <p className="text-text-secondary" data-testid="masking-verify-cannot-see">
+        {t(
+          !clone
+            ? 'dataops.verify.cannotSee'
+            : found.anonymizationMode === 'everything'
+              ? 'dataops.verify.clone.cannotSee'
+              : 'dataops.verify.clone.cannotSeeStandard',
+        )}
+      </p>
       <p className="text-text-secondary" data-testid="masking-verify-totals">
         {t(clone ? 'dataops.verify.clone.totals' : 'dataops.verify.totals', {
           kept: formatNumber(totals.kept),

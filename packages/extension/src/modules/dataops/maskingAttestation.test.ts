@@ -8,6 +8,7 @@ import {
   attestationJson,
   attestationMarkdown,
   attestationOf,
+  cannotSeeWords,
   markdownCell,
   type MaskingAttestation,
 } from './maskingAttestation.js';
@@ -351,6 +352,24 @@ describe('the attestation of a masking', () => {
   });
 });
 
+describe('cannotSeeWords', () => {
+  it('names who no verification finds, and a name alone where a mode looks for full ones', () => {
+    expect(cannotSeeWords({ from: 'snapshot' })).toBe(
+      'This verification cannot see, in a text, the name of someone this masking did not mask.',
+    );
+    expect(cannotSeeWords({ from: 'slices' })).toBe(cannotSeeWords({ from: 'snapshot' }));
+    const copied = 'the name of someone the run did not copy.';
+    expect(cannotSeeWords({ from: 'clone', anonymizationMode: 'everything' })).toBe(
+      `This verification cannot see, in a text, ${copied}`,
+    );
+    for (const anonymizationMode of ['standard', undefined] as const) {
+      expect(cannotSeeWords({ from: 'clone', anonymizationMode })).toBe(
+        `This verification cannot see, in a text, a first or a last name alone, nor ${copied}`,
+      );
+    }
+  });
+});
+
 describe('the attestation of a clone', () => {
   /** A clone's verification: its copies set against the source they were made from. */
   async function ofAClone(): Promise<MaskingVerification> {
@@ -510,6 +529,16 @@ describe('the attestation of a clone', () => {
         'them: Name, Description.',
     );
     expect(attestationOf(clone).objects[0]).not.toHaveProperty('fieldsNotAnonymized');
+  });
+
+  it('says beside its verdict what the verification cannot see, in its JSON and in its Markdown', async () => {
+    const clone: MaskingVerification = { ...(await ofAClone()), verdict: 'clean' };
+    const words = cannotSeeWords(clone);
+    expect(attestationOf(clone)).toMatchObject({ verdict: 'clean', cannotSee: words });
+    const markdown = attestationMarkdown(clone);
+    expect(markdown).toContain('no value looked for was found in one, nor an address');
+    expect(markdown).toContain(`reaches someone.\n- ${words}\n`);
+    expect(markdown).not.toContain('personal value of it');
   });
 
   it('says how many names were looked for in the texts about their own message alone', async () => {

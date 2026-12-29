@@ -10,7 +10,8 @@
  * records with a text are read by their ids, then the people they point at,
  * with the fields and the filter the run masks them by: what it writes over
  * their names is what their texts are given (`RunNames`). A person's full name
- * is replaced in any text, their first name alone in those about them.
+ * is replaced in any text, as is their last name after a civility; their first
+ * or their last name alone, in those about them.
  *
  * What it takes is a name as the org holds it now: the objects with a text go
  * before the people ({@link textsFirst}), whose names a run resumed would else
@@ -87,12 +88,16 @@ interface People extends MaskedObject {
   others: readonly string[];
 }
 
-/** Whether rules mask the first and the last name of a record. */
+/** Whether rules mask the last name of a record, by which its person is named with their first name or without. */
 function masksAPerson(fields: ReadonlyArray<{ field: string; redacts: boolean }>): boolean {
-  return ['firstname', 'lastname'].every((name) =>
-    fields.some(({ field, redacts }) => !redacts && field.toLowerCase() === name),
-  );
+  return fields.some(({ field, redacts }) => !redacts && field.toLowerCase() === 'lastname');
 }
+
+/** The columns people are read by, their first name among them where no rule masks it. */
+const withTheirFirstName = (select: string, fields: ReadonlyArray<{ name: string }>): string =>
+  !/\bFirstName\b/i.test(select) && fields.some(({ name }) => name === 'FirstName')
+    ? `${select}, FirstName`
+    : select;
 
 /**
  * The objects of a masking, in the order it masks them: those that are people
@@ -250,6 +255,7 @@ export class PeopleOfTheRows {
         if (!described) continue;
         people.push({
           ...masked,
+          select: withTheirFirstName(masked.select, described.fields),
           objectApiName,
           where,
           prefix: described.keyPrefix,

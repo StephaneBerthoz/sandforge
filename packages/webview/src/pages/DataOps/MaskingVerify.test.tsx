@@ -127,6 +127,18 @@ describe('MaskingVerify', () => {
     expect(verify.mutate).toHaveBeenCalledWith({ orgId: 'org-1', backupId: 'run-1-snapshot' });
   });
 
+  it('says what a verification cannot see, beside a clean verdict that promises no more than it looked for', () => {
+    verify = { ...idle(), data: found({ verdict: 'clean' }) };
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toBe(
+      'No value left: every record kept was read, and no value looked for was found in one.',
+    );
+    expect(screen.getByTestId('masking-verify-cannot-see').textContent).toBe(
+      'This verification cannot see, in a text, the name of someone this masking did not mask.',
+    );
+  });
+
   it('lists the words that may be a name under a clean verdict, why, and opens the records', () => {
     const task = '00T000000000001AAA';
     verify = {

@@ -789,6 +789,9 @@ export function verificationReportLines(
       `from the source ${String(totals.sourceGone ?? 0)}, changed in the source ` +
       `${String(totals.changedInSource ?? 0)}, not read ${String(totals.notRead)}` +
       (totals.toReadAgain ? `, to read again ${String(totals.toReadAgain)}` : ''),
+    '  - This verification cannot see, in a text, ' +
+      (values.anonymizationMode === 'everything' ? '' : 'a first or a last name alone, nor ') +
+      'the name of someone the run did not copy',
   );
   for (const object of values.objects) {
     const named = (field: string): string => `${object.objectApiName}.${field}`;

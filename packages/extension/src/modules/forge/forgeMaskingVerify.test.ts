@@ -1193,65 +1193,163 @@ describe('verifyCloneMasking', () => {
     },
   );
 
-  it('finds a first name alone in the texts of a record that points at its person, as the run looks for it', async () => {
+  describe('a name alone, in the texts of a record that points at its person', () => {
     const pair = { source: '00TS00000000001AAA', target: '00TT00000000001AAA' };
-    const verify = async (
+    interface Texts {
+      who?: string | null;
+      mode?: 'standard' | 'everything';
+      /** The two contacts, by what the source and the copy hold otherwise. */
+      was?: [Record<string, unknown>, Record<string, unknown>];
+      now?: [Record<string, unknown>, Record<string, unknown>];
+      anonymized?: string[];
+    }
+    /** What the verification finds in the subject of a task, as the source and the copy hold it. */
+    const verified = async (
       inSource: string,
       inTarget: string,
-      who = SOURCE_1,
-      mode: 'standard' | 'everything' = 'everything',
+      { who = SOURCE_1, mode = 'everything', was, now, anonymized }: Texts = {},
     ) => {
       const fields = [
         ...CONTACT_FIELDS,
         { name: 'Subject', type: 'string', createable: true, updateable: true },
         { name: 'WhoId', type: 'reference', referenceTo: ['Contact', 'Lead'] },
       ];
-      const task = (id: string, Subject: string, WhoId: string): Record<string, unknown> => ({
+      const task = (id: string, Subject: string, WhoId: string | null) => ({
         Id: id,
         Subject,
         WhoId,
         LastModifiedDate: BEFORE_RUN,
       });
-      const verified = await verifyCloneMasking(
+      const source = sourceRows();
+      const target = targetRows();
+      if (was) {
+        Object.assign(source[SOURCE_1]!, was[0]);
+        Object.assign(source[SOURCE_2]!, was[1]);
+      }
+      if (now) {
+        Object.assign(target[TARGET_1]!, now[0]);
+        Object.assign(target[TARGET_2]!, now[1]);
+      }
+      const found = await verifyCloneMasking(
         {
-          source: orgOf(
-            { ...sourceRows(), [pair.source]: task(pair.source, inSource, who) },
-            { fields },
-          ),
+          source: orgOf({ ...source, [pair.source]: task(pair.source, inSource, who) }, { fields }),
           target: orgOf(
-            { ...targetRows(), [pair.target]: task(pair.target, inTarget, TARGET_1) },
+            { ...target, [pair.target]: task(pair.target, inTarget, TARGET_1) },
             { fields },
           ),
         },
         cloneOf({
           mode,
           records: [
-            { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
             { objectApiName: 'Task', ids: [pair.target] },
+            { objectApiName: 'Contact', ids: [TARGET_1, TARGET_2] },
           ],
           remapTable: {
             [SOURCE_1]: TARGET_1,
             [SOURCE_2]: TARGET_2,
             [pair.source]: pair.target,
           },
-          anonymized: { Contact: ['FirstName', 'LastName'] },
+          anonymized: { Contact: anonymized ?? ['FirstName', 'LastName'] },
           shortTexts: { Task: ['Subject'] },
         }),
         OPTIONS,
       );
-      return verified.objects.find(({ objectApiName }) => objectApiName === 'Task')!.elsewhere;
+      const { elsewhere, toReadAgain } = found.objects.find((o) => o.objectApiName === 'Task')!;
+      return { elsewhere, toReadAgain, verdict: found.verdict };
     };
-
+    const verify = async (inSource: string, inTarget: string, texts?: Texts) =>
+      (await verified(inSource, inTarget, texts)).elsewhere;
     const left = [{ fieldApiName: 'Subject', as: 'name', records: 1, ids: [pair.target] }];
-    expect(await verify('Call Jeanne back', 'Call Jeanne back')).toEqual(left);
-    // As the run writes it, a task about someone else, and a first name the
-    // source's text did not hold that a copy holds: nothing left.
-    expect(await verify('Call Jeanne back', 'Call Avery back')).toEqual([]);
-    expect(await verify('Call Jeanne back', 'Call Jeanne back', SOURCE_2)).toEqual([]);
-    expect(await verify('Call Paul back', 'Call Robin back', SOURCE_2)).toEqual([]);
-    expect(await verify('elle est jeanne', 'elle est jeanne')).toEqual([]);
-    // The mode standard reads no text for the names of the run's other records.
-    expect(await verify('Call Jeanne back', 'Call Jeanne back', SOURCE_1, 'standard')).toEqual([]);
+
+    it('finds a first name alone, as the run looks for it', async () => {
+      const ofPaul = { who: SOURCE_2 };
+      expect(await verify('Call Jeanne back', 'Call Jeanne back')).toEqual(left);
+      // As the run writes it, a task about someone else, and a first name the
+      // source's text did not hold that a copy holds: nothing left.
+      expect(await verify('Call Jeanne back', 'Call Avery back')).toEqual([]);
+      expect(await verify('Call Jeanne back', 'Call Jeanne back', ofPaul)).toEqual([]);
+      expect(await verify('Call Paul back', 'Call Robin back', ofPaul)).toEqual([]);
+      expect(await verify('elle est jeanne', 'elle est jeanne')).toEqual([]);
+      // The mode standard reads no text for the names of the run's other records.
+      const standard = { mode: 'standard' } as const;
+      expect(await verify('Call Jeanne back', 'Call Jeanne back', standard)).toEqual([]);
+    });
+
+    it.each([
+      ['after a civility', 'Mme Martinez signale un colis perdu'],
+      ['without one', 'Colis perdu, rappeler Martinez'],
+      ['in lower case', 'colis perdu, martinez a rappelé'],
+      ['in a rich text, a tag between', '<p>Vu avec Mme <b>Martinez</b></p>'],
+      ['in a rich text, a space as an entity between', 'Vu avec Mme&nbsp;Martinez'],
+      ['beside the first name of someone the run does not hold', 'Vu avec Diego Martinez'],
+    ])('counts a last name alone left on its person’s record, %s', async (_how, text) => {
+      expect(await verified(text, text)).toMatchObject({ elsewhere: left, verdict: 'left' });
+      const written = text.replace('Diego', '[REDACTED]').replace(/martinez/i, 'Lane');
+      expect(await verified(text, written)).toEqual({
+        elsewhere: [],
+        toReadAgain: undefined,
+        verdict: 'clean',
+      });
+    });
+
+    it('counts after a civility the last name of anyone the run copied, and without one of no one else', async () => {
+      const ofPaul = { who: SOURCE_2 };
+      const ofNoOne = { who: null };
+      for (const who of [ofPaul, ofNoOne]) {
+        const text = 'Vu avec Mme Martinez';
+        expect(await verify(text, text, who)).toEqual(left);
+        expect(await verify(text, 'Vu avec Mme Lane', who)).toEqual([]);
+        expect(await verify('Martinez street', 'Martinez street', who)).toEqual([]);
+      }
+      // The run writes no last name by itself in the mode standard, and says so.
+      const text = 'Mme Martinez a appelé';
+      expect(await verify(text, text, { mode: 'standard' })).toEqual([]);
+    });
+
+    it('counts that of a contact who has no first name, and where the run anonymized the last name alone', async () => {
+      const text = 'Rappeler Martinez';
+      const noFirst: Texts = { was: [{ FirstName: null }, {}], now: [{ FirstName: null }, {}] };
+      expect(await verify(text, text, noFirst)).toEqual(left);
+      const lastAlone: Texts = {
+        anonymized: ['LastName'],
+        now: [{ FirstName: 'Jeanne' }, { FirstName: 'Paul' }],
+      };
+      expect(await verify(text, text, lastAlone)).toEqual(left);
+      expect(await verify(text, 'Rappeler Lane', lastAlone)).toEqual([]);
+    });
+
+    it('lists a last name that starts its sentence as a word does to read again, and leaves the word', async () => {
+      const long: Texts = { was: [{ LastName: 'Long' }, {}] };
+      const said = await verified('Long call yesterday', 'Long call yesterday', long);
+      expect(said).toEqual({
+        elsewhere: [],
+        toReadAgain: [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [pair.target] }],
+        verdict: 'clean',
+      });
+      const word = await verified('It was a long wait', 'It was a long wait', long);
+      expect(word.elsewhere).toEqual([]);
+      expect(word.toReadAgain).toBeUndefined();
+    });
+
+    it('takes no last name the run wrote for one left, where someone of the source has it too', async () => {
+      // The source was anonymized before: Jeanne Martinez is now a Hale, and Robin Hale a Park.
+      const chained: Texts = {
+        was: [{}, { FirstName: 'Robin', LastName: 'Hale' }],
+        now: [{ LastName: 'Hale' }, { LastName: 'Park' }],
+      };
+      const text = 'Mme Martinez a appelé';
+      expect(await verify(text, 'Mme Hale a appelé', chained)).toEqual([]);
+      // Both in one text: "Hale" stood there, and may be the one written over "Martinez".
+      const both = await verified('Mme Martinez avec M. Hale', 'Mme Hale avec M. Park', chained);
+      expect(both).toMatchObject({
+        elsewhere: [],
+        toReadAgain: [{ fieldApiName: 'Subject', as: 'words', records: 1 }],
+      });
+      // With every name still there, one is left for sure.
+      const same = 'Mme Martinez avec M. Hale';
+      expect(await verify(same, same, chained)).toEqual(left);
+      expect(await verify('M. Hale a appelé', 'M. Hale a appelé', chained)).toEqual(left);
+    });
   });
 
   it('counts once a copy whose text holds its own name, which the masking verification counts', async () => {

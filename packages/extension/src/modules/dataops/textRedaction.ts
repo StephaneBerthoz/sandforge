@@ -1323,6 +1323,12 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
 const WITHIN_A_LINE =
   /^<\/?(?:a|abbr|b|big|cite|code|del|em|font|i|ins|mark|s|small|span|strike|strong|sub|sup|u)(?![a-z0-9])/i;
 
+/** A rich text as its lines read: "Mme <b>Petit</b>", or "Mme&nbsp;Petit", is Mme Petit. */
+export const asItsLinesRead = (text: string): string =>
+  /[<&]/.test(text)
+    ? readable(text.replace(MARKUP, (tag) => (WITHIN_A_LINE.test(tag) ? '' : tag))).text
+    : text;
+
 /** How much of a part is read for its last words, each entity of it among them. */
 const LINE_REACH = 4 * BESIDE_REACH;
 

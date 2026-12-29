@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { nameKeyOf } from '../dataops/runFullNames.js';
-import { aloneKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
+import {
+  aloneKeyOf,
+  isALastKey,
+  lastKeyOf,
+  lastKeyOfWhole,
+  PeopleOfTheRun,
+} from './peopleOfTheRun.js';
 
 const CONTACT = '003000000000001AAA';
 const OTHER = '003000000000002AAA';
@@ -72,8 +78,8 @@ describe('PeopleOfTheRun', () => {
 
     expect([...run.foundIn('Marie Dupont called')]).toContain(key('Marie Dupont'));
     expect(run.has(key('Marie Dupont'))).toBe(true);
-    // Four names: two of the people, and a first name for each.
-    expect(run.size).toBe(4);
+    // Six names: two of the people, and a first and a last name for each.
+    expect(run.size).toBe(6);
   });
 
   it('takes no name of one word', () => {
@@ -82,5 +88,108 @@ describe('PeopleOfTheRun', () => {
     expect(run.addPerson(CONTACT, '', 'Dupont')).toBeUndefined();
     run.addWhole(OTHER, 'Dupont');
     expect(run.foundIn('Dupont called').size).toBe(0);
+  });
+});
+
+describe('PeopleOfTheRun, a last name alone', () => {
+  const run = (everything = true): PeopleOfTheRun => {
+    const held = new PeopleOfTheRun(everything);
+    held.addPerson(CONTACT, 'Astrid', 'Lindqvist');
+    held.addPerson(OTHER, 'Ana', 'Garcia Lopez');
+    return held;
+  };
+  const about = (ContactId: string | null) => ({ Id: CASE.Id, ContactId });
+
+  it('finds it in the texts about its person, after a civility or not', () => {
+    for (const text of [
+      'Mme Lindqvist signale un colis perdu',
+      'Colis perdu, rappeler Lindqvist',
+      'lindqvist a rappelé',
+      "Lindqvist's parcel",
+      'Vu avec Tor Lindqvist',
+    ]) {
+      expect([...run().foundIn(text, about(CONTACT))], text).toEqual([lastKeyOf('Lindqvist')]);
+    }
+  });
+
+  it('finds it after a civility alone in the texts about anyone else', () => {
+    for (const record of [about(OTHER), about(null)]) {
+      expect([...run().foundIn('Vu avec Mme Lindqvist', record)]).toEqual([lastKeyOf('Lindqvist')]);
+      expect(run().foundIn('Colis perdu, rue Lindqvist', record).size).toBe(0);
+    }
+  });
+
+  it('names the word that stands there of a last name of several', () => {
+    const held = run();
+    expect([...held.foundIn('Mme Lopez a appelé', about(OTHER))]).toEqual([lastKeyOf('Lopez')]);
+    expect([...held.foundIn('Mme Garcia Lopez', about(OTHER))]).toEqual([
+      lastKeyOf('Garcia-Lopez'),
+    ]);
+    expect(held.has(lastKeyOf('garcia lopez') ?? '')).toBe(true);
+  });
+
+  it('reads a rich text by the words of its lines', () => {
+    for (const text of [
+      '<p>Vu avec Mme <strong>Lindqvist</strong></p>',
+      'Vu avec Mme&nbsp;Lindqvist',
+      '<a href="#">Mme</a> Lindqvist',
+    ]) {
+      expect([...run().foundIn(text)], text).toEqual([lastKeyOf('Lindqvist')]);
+    }
+    expect(run().foundIn('<p>Merci Mme</p><p>Lindqvist, rue du Port</p>').size).toBe(0);
+  });
+
+  it('looks for that of someone with no first name, and of whoever wrote in by their address', () => {
+    const held = new PeopleOfTheRun(true);
+    expect(held.addPerson(CONTACT, null, 'Lindqvist')).toBeUndefined();
+    held.addWhole(OTHER, 'Björn Sandberg');
+    expect([...held.foundIn('Rappeler Lindqvist', about(CONTACT))]).toEqual([
+      lastKeyOf('Lindqvist'),
+    ]);
+    expect([...held.foundIn('Vu avec Hr. Sandberg')]).toEqual([lastKeyOf('Sandberg')]);
+  });
+
+  it('gives one that may be a word of the sentence apart', () => {
+    const held = new PeopleOfTheRun(true);
+    held.addPerson(CONTACT, 'Peter', 'Long');
+    expect(held.foundIn('Long call yesterday', about(CONTACT)).size).toBe(0);
+    expect([...held.doubtsIn('Long call yesterday', about(CONTACT))]).toEqual([lastKeyOf('Long')]);
+    expect(held.doubtsIn('It was a long wait', about(CONTACT)).size).toBe(0);
+  });
+
+  it('gives that of whoever wrote in, whom no address proves, apart in the texts about another message', () => {
+    const held = new PeopleOfTheRun(true);
+    const message = { ...CASE, SuppliedName: 'Lena Brandt', SuppliedEmail: 'office@example.com' };
+    held.addWholeOf(message, 'SuppliedName');
+    const other = { Id: '500000000000002AAA' };
+    expect([...held.foundIn('Frau Brandt hat angerufen', message)]).toEqual([lastKeyOf('Brandt')]);
+    expect(held.foundIn('Frau Brandt hat angerufen', other).size).toBe(0);
+    expect([...held.sendersApartIn('Frau Brandt hat angerufen', other)]).toEqual([
+      lastKeyOf('Brandt'),
+    ]);
+  });
+
+  it('looks for none in a run of the mode standard', () => {
+    const held = run(false);
+    expect(held.foundIn('Mme Lindqvist signale un colis perdu', about(CONTACT)).size).toBe(0);
+    expect(held.doubtsIn('Mme Lindqvist signale un colis perdu', about(CONTACT)).size).toBe(0);
+  });
+});
+
+describe('lastKeyOf', () => {
+  it('is that of a last name however it is written, of a whole name its last words, and no other key', () => {
+    expect(lastKeyOf('LINDQVIST')).toBe(lastKeyOf('Lindqvist'));
+    expect(lastKeyOf('Garcia-López')).toBe(lastKeyOf('garcia lopez'));
+    expect(lastKeyOfWhole('Astrid Lindqvist')).toBe(lastKeyOf('Lindqvist'));
+    expect(lastKeyOfWhole('Lindqvist, Astrid')).toBe(lastKeyOf('Lindqvist'));
+    expect(isALastKey(lastKeyOf('Lindqvist') ?? '')).toBe(true);
+    for (const key of [aloneKeyOf('Lindqvist'), nameKeyOf('Astrid Lindqvist')]) {
+      expect(isALastKey(key ?? '')).toBe(false);
+    }
+  });
+
+  it('is none for a value that is no last name', () => {
+    for (const value of [null, '', 'N/A', 'B', 12]) expect(lastKeyOf(value)).toBeUndefined();
+    expect(lastKeyOfWhole('Astrid')).toBeUndefined();
   });
 });

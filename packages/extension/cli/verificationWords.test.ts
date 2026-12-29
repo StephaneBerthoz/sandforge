@@ -200,10 +200,22 @@ describe('a verification read back', () => {
       '    already fictional: Phone held a number of the range kept for fiction ' +
         '(+33 6 39 98 …) in the source on 2 record(s), copied as it is',
     );
-    // A number copied is a value of the source: the verdict says personal ones.
+    // A number copied is a value of the source: the verdict says those looked for.
     expect(lines.at(-1)).toBe(
-      'No value left: every copy was read and set against its source record, and none holds a ' +
-        'personal value of it, nor an address or a number that reaches someone.',
+      'No value left: every copy was read and set against its source record, and no value looked ' +
+        'for was found in one, nor an address or a number that reaches someone.',
+    );
+    // What no verification sees, right before it.
+    const unseen = 'the name of someone the run did not copy.';
+    expect(lines.at(-2)).toBe(
+      '  This verification cannot see, in a text, ' +
+        `${clone.anonymizationMode === 'everything' ? '' : 'a first or a last name alone, nor '}${unseen}`,
+    );
+    expect(verificationLines({ ...clone, anonymizationMode: 'everything' }).at(-2)).toBe(
+      `  This verification cannot see, in a text, ${unseen}`,
+    );
+    expect(verificationLines(VERIFICATION).at(-2)).toBe(
+      '  This verification cannot see, in a text, the name of someone this masking did not mask.',
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('already fictional');
     expect(withoutRecordIds(clone).objects[0]?.fields[0]).toMatchObject({ alreadyFictional: 2 });

@@ -306,6 +306,19 @@ export function wordsOfAFirstName(value: unknown): string[] | undefined {
   return words && words.join('').length >= ALONE_FEWEST ? words : undefined;
 }
 
+/** The words of a text or of a name as names are compared by, folded, one space between two. */
+export const nameWordsOf = (text: string): string => wordsOfName(text).join(' ');
+
+/** The words a value is looked for by as a last name, folded, one space between two; undefined for none. */
+export function wordsOfALastName(value: unknown): string | undefined {
+  if (typeof value !== 'string' || isPlaceholder(value)) return undefined;
+  return lastNameWords(value)?.join(' ');
+}
+
+/** The last of the two names of a value that holds a person's whole, likewise. */
+export const lastWordsOfAWhole = (name: unknown): string | undefined =>
+  wholeName(name)?.lasts.join(' ');
+
 /** The words of a value a last name is looked for by: one letter is an initial, "Plan B". */
 function lastNameWords(value: string): string[] | undefined {
   const words = wordsOfName(value);

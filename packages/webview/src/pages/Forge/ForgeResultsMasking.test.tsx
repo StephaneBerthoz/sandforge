@@ -6,7 +6,7 @@ import {
   type ForgeExecutionResult,
   type MaskingVerification,
 } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
 
 const mockPostMessage = vi.fn();
 const stableApi = {
@@ -352,7 +352,7 @@ describe('ForgeResultsMasking', () => {
     );
 
     expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
-      'none holds a personal value of it',
+      'no value looked for was found in one',
     );
     expect(screen.getByTestId('masking-verify-fictional-Contact-Phone').textContent).toBe(
       'Contact.Phone already held a number of the range kept for fiction (+33 6 39 98 …) in the ' +
@@ -360,6 +360,22 @@ describe('ForgeResultsMasking', () => {
     );
     expect(screen.queryByTestId('masking-verify-fictional-Contact-Email')).toBeNull();
   });
+
+  it.each([
+    ['everything', 'dataops.verify.clone.cannotSee'],
+    ['standard', 'dataops.verify.clone.cannotSeeStandard'],
+  ] as const)(
+    'says under any verdict what a verification of the mode %s cannot see',
+    (anonymizationMode, key) => {
+      for (const verdict of ['clean', 'left'] as const) {
+        const maskingVerification = { ...FOUND, anonymizationMode, verdict };
+        const { unmount } = render(<ForgeResultsMasking run={{ ...RUN, maskingVerification }} />);
+        expect(screen.getByTestId('masking-verify-cannot-see').textContent).toBe(i18n.t(key));
+        unmount();
+      }
+      expect(i18n.t(key)).toContain('the name of someone the run did not copy');
+    },
+  );
 
   it('says nothing to read again when there is none', () => {
     render(<ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />);

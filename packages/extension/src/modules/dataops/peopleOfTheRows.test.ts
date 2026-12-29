@@ -58,7 +58,7 @@ function orgOf(
     const records = (rows[objectApiName] ?? []).filter((row) => ids.includes(String(row.Id)));
     return { totalSize: records.length, records, done: true };
   });
-  return { soql, conn: { query, queryMore: vi.fn() } };
+  return { soql, rows, conn: { query, queryMore: vi.fn() } };
 }
 
 const DESCRIBED: Record<string, { fields: Array<{ name: string; referenceTo?: string[] }> }> = {
@@ -256,10 +256,51 @@ describe('PeopleOfTheRows', () => {
     const org = orgOf(cases);
     const { subjects } = peopleOf(org, [
       CASES[0]!,
-      { objectApiName: 'Contact', rules: [rule('Contact', 'LastName', 'fake')] },
+      { objectApiName: 'Contact', rules: [rule('Contact', 'FirstName', 'fake')] },
     ]);
     expect(await subjects(readOf(cases))).toEqual(['Rémi a appelé']);
     expect(org.soql).toEqual([]);
+  });
+
+  it('takes the last name alone out of the texts about its person, and after a civility out of any', async () => {
+    const cases = [
+      caseOf(1, 'Mme Müller signale un colis perdu', { ContactId: WILL }),
+      caseOf(2, 'Colis perdu, rappeler Müller', { ContactId: WILL }),
+      caseOf(3, 'Vu avec M. Müller', { ContactId: DEAN }),
+      caseOf(4, 'Colis perdu, rue Müller', { ContactId: DEAN }),
+      caseOf(5, 'Vu avec Tor Müller', { ContactId: WILL }),
+    ];
+    const { subjects, nameOf } = peopleOf(orgOf(cases), CASES);
+    const last = String(nameOf(WILL, 'Will', 'Müller').LastName);
+    expect(await subjects(readOf(cases))).toEqual([
+      `Mme ${last} signale un colis perdu`,
+      `Colis perdu, rappeler ${last}`,
+      `Vu avec M. ${last}`,
+      'Colis perdu, rue Müller',
+      `Vu avec [REDACTED] ${last}`,
+    ]);
+  });
+
+  it('takes it out where the template masks the last name alone, the first name kept as the run keeps it', async () => {
+    const cases = [
+      caseOf(1, 'Rémi Lindqvist a appelé, rappeler Lindqvist', { ContactId: REMI }),
+      caseOf(2, 'Rappeler Rémi', { ContactId: REMI }),
+    ];
+    const org = orgOf(cases);
+    const lastAlone = [rule('Contact', 'LastName', 'constant')];
+    lastAlone[0]!.config = { constantValue: 'Ashfield' };
+    const { subjects } = peopleOf(org, [CASES[0]!, { objectApiName: 'Contact', rules: lastAlone }]);
+    org.rows.Contact![0]!.LastName = 'Lindqvist';
+    DESCRIBED.Contact!.fields.push({ name: 'FirstName' });
+    try {
+      expect(await subjects(readOf(cases))).toEqual([
+        'Rémi Ashfield a appelé, rappeler Ashfield',
+        'Rappeler Rémi',
+      ]);
+      expect(org.soql[1]).toMatch(/^SELECT Id, LastName, FirstName FROM Contact /);
+    } finally {
+      DESCRIBED.Contact!.fields.pop();
+    }
   });
 
   it('knows the people of the rows themselves by the names they hold, before any is written', async () => {

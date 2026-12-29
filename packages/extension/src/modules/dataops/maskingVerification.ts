@@ -14,12 +14,13 @@
  *   from a masked field, a phone number by its last eight digits as the
  *   search for a person compares one, or the person's full name, first name
  *   and last name, as a whole word. The full name of anyone the masking
- *   anonymized is looked for in every record it reads, and a first name alone
- *   in the records of its person and in those that point at them, read from
+ *   anonymized is looked for in every record it reads, and so is their last
+ *   name after a civility, "Mme Lindqvist"; a first or a last name alone, in
+ *   the records of its person and in those that point at them, read from
  *   the values it kept (`keptPeople`): a case's subject naming its contact, or
  *   another record's, kept the name; a clone's are read from its source.
- *   Anywhere else a first name alone is not looked for: too many records hold
- *   one that is nobody's. The
+ *   Anywhere else neither is looked for alone: too many records hold one that
+ *   is nobody's. The
  *   name a record holds now is not one, nor is a field nobody writes read:
  *   a sandbox masked before holds names drawn from the names a masking
  *   writes, and a contact's composed `Name` read as another record's.
@@ -583,7 +584,10 @@ export async function verifyMasking(
     };
     const isLeft = names !== undefined && people?.isLeft(names) === true;
     for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, as);
-    if (!isLeft && doubts && people?.isLeft(doubts)) say(tally.toReadAgain, 'words');
+    const mayBeLeft =
+      (doubts !== undefined && people?.isLeft(doubts) === true) ||
+      (names !== undefined && people?.mayBeLeft(names) === true);
+    if (!isLeft && mayBeLeft) say(tally.toReadAgain, 'words');
   };
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
@@ -807,21 +811,27 @@ export async function verifyMasking(
                 ? [name]
                 : [],
             ),
+            row,
           );
-          const needles = needlesOf(row, [
+          const takenAway = [
             ...masked.filter((field) => !asWritten.has(field.name)),
             ...[...notWritten, ...behindMask].filter(
               (field) => !writesItSo(field.rule, valueOf(row, field.name)),
             ),
-          ]);
+          ];
+          const needles = needlesOf(row, takenAway);
           const named = people !== undefined && !people.empty;
           if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named) {
             continue;
           }
           // Its own names, where its rules write them as they were.
+          const keptAs = (name: string): unknown =>
+            takenAway.some((field) => field.name.toLowerCase() === name.toLowerCase())
+              ? undefined
+              : valueOf(row, name);
           const asKept = needles.name
             ? undefined
-            : { first: valueOf(row, 'FirstName'), last: valueOf(row, 'LastName') };
+            : { first: keptAs('FirstName'), last: keptAs('LastName') };
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];

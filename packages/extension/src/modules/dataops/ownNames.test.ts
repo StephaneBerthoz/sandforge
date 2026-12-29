@@ -67,6 +67,18 @@ describe('ownNamesLeftIn', () => {
     expect(fields('rien de personnel')).toEqual([]);
   });
 
+  it('gives them where the last name alone is left, and not for a word the made-up one stands beside', () => {
+    const fields = (text: string, last: string): string[] =>
+      ownNamesLeftIn(text, contact('Peter', last)).map((v) => v.field);
+    expect(fields('Mme Lindqvist signale un colis perdu', 'Lindqvist')).toEqual([
+      'FirstName',
+      'LastName',
+    ]);
+    expect(fields('Mr Long called', 'Long')).toEqual(['FirstName', 'LastName']);
+    expect(fields('Mr Ashbury long call', 'Long')).toEqual([]);
+    expect(fields('vu avec Tor Ashbury', 'Lindqvist')).toEqual([]);
+  });
+
   it('counts no name made up for the record that is another of its own', () => {
     const known = [
       { field: 'FirstName', original: 'Rémi', masked: 'Paul' },

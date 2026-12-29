@@ -172,8 +172,10 @@ describe('the handoff note of Back into service', () => {
     expect(note).toContain(
       '## Masking verification\n\n' +
         "- Masking: 2026-11-18T09:30:00Z, by an environment's apply.\n" +
-        '- Verified: 2026-11-18T09:31:00Z. No value left: every record kept was read, and none ' +
-        'holds a value it held before.\n' +
+        '- Verified: 2026-11-18T09:31:00Z. No value left: every record kept was read, and no ' +
+        'value looked for was found in one.\n' +
+        '- This verification cannot see, in a text, the name of someone this masking did not ' +
+        'mask.\n' +
         '- Records read again: 118; values left in the fields it masked: 0; found elsewhere in ' +
         'their text fields: 0; lines of field history still holding one: 0; gone since: 1; not ' +
         'read: 2; no copy of them kept: 3.\n' +

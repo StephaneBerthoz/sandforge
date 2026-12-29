@@ -352,6 +352,76 @@ describe('verifyMasking', () => {
     expect(org.soql[1]).not.toContain('OwnerId');
   });
 
+  it('finds the last name alone of whoever a record is about, and of anyone masked after a civility', async () => {
+    const CASE_1 = '500000000000001AAA';
+    const CASE_2 = '500000000000002AAA';
+    const CASE_3 = '500000000000003AAA';
+    const cases = [CASE_1, CASE_2, CASE_3].map((Id) => ({ Id, SuppliedPhone: '0612000001' }));
+    const verified = async (subjects: readonly string[], description: string) => {
+      const rows = maskedRows();
+      rows[ID_1]!.Description = description;
+      cases.forEach(({ Id }, at) => {
+        rows[Id] = { Id, ContactId: at === 0 ? ID_2 : null, Subject: subjects[at] };
+      });
+      const org = orgOf(rows, { contacts: KEPT, cases });
+      const { describe } = org;
+      const CASE_FIELDS = [
+        { name: 'Id', type: 'id' },
+        { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+        { name: 'Subject', type: 'string' },
+        { name: 'SuppliedPhone', type: 'string' },
+      ];
+      org.describe = async (name) => (name === 'Case' ? { fields: CASE_FIELDS } : describe(name));
+      return verifyMasking(
+        org,
+        {
+          ...snapshotOf(KEPT, [
+            ...RULES,
+            { objectApiName: 'Case', fieldApiName: 'SuppliedPhone', method: 'mask', config: {} },
+          ]),
+          parts: [
+            { objectApiName: 'Contact', snapshotId: 'contacts', records: 2 },
+            { objectApiName: 'Case', snapshotId: 'cases', records: 3 },
+          ],
+        },
+        OPTIONS,
+      );
+    };
+
+    // Of the contacts, Jeanne Martinez and Paul Okafor.
+    const left = await verified(
+      ['Colis perdu, rappeler Okafor', 'Vu avec Mme Martinez', 'Colis perdu, rue Martinez'],
+      'Martinez a rappelé',
+    );
+    expect(left.objects.map((o) => [o.objectApiName, o.elsewhere])).toEqual([
+      ['Contact', [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_1] }]],
+      ['Case', [{ fieldApiName: 'Subject', as: 'name', records: 2, ids: [CASE_1, CASE_2] }]],
+    ]);
+    expect(left.verdict).toBe('left');
+
+    // As the masking writes them: the names the contacts have now.
+    const { LastName: first } = maskedRows()[ID_1]!;
+    const { LastName: second } = maskedRows()[ID_2]!;
+    const written = await verified(
+      [`Colis perdu, rappeler ${String(second)}`, `Vu avec Mme ${String(first)}`, 'Colis perdu'],
+      `${String(first)} a rappelé`,
+    );
+    expect(written.totals).toMatchObject({ foundElsewhere: 0 });
+    expect(written.totals.toReadAgain).toBeUndefined();
+    expect(written.verdict).toBe('clean');
+  });
+
+  it('finds it on the record of someone with no first name, whose rules wrote nothing else as it was', async () => {
+    const kept = [{ ...KEPT[0]!, FirstName: null }, KEPT[1]!] as BackupRecord[];
+    const rows = maskedRows();
+    rows[ID_1] = { ...rows[ID_1]!, FirstName: null, Description: 'Rappeler Martinez' };
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+    const verified = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+    expect(verified.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_1] },
+    ]);
+  });
+
   it('says the words that may be a name for someone to read, and the verdict does not count them', async () => {
     const kept: BackupRecord[] = [
       { ...KEPT[0]!, FirstName: 'Mark', LastName: 'Stone' },

@@ -79,6 +79,8 @@ export interface MaskingAttestation {
   verificationId: string;
   verifiedAt: string;
   verdict: MaskingVerdict;
+  /** What the verification cannot see, in one sentence ({@link cannotSeeWords}). */
+  cannotSee: string;
   org: { name: string; type?: string };
   /** Of a clone, the org it was copied from. */
   source?: { name: string; type?: string };
@@ -118,6 +120,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     verificationId: verification.verificationId,
     verifiedAt: verification.verifiedAt,
     verdict: verification.verdict,
+    cannotSee: cannotSeeWords(verification),
     org: { ...verification.org },
     ...(verification.source ? { source: { ...verification.source } } : {}),
     template: verification.template ? { ...verification.template } : null,
@@ -208,7 +211,7 @@ export function attestationJson(verification: MaskingVerification): {
  * and in the note of an org put back into service ({@link verdictWordsOf}).
  */
 const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
-  clean: 'No value left: every record kept was read, and none holds a value it held before.',
+  clean: 'No value left: every record kept was read, and no value looked for was found in one.',
   left:
     'Values left: records still hold a value they held before the masking, in a field or in ' +
     'their field history.',
@@ -223,8 +226,8 @@ const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
  */
 const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean:
-    'No value left: every copy was read and set against its source record, and none holds a ' +
-    'personal value of it, nor an address or a number that reaches someone.',
+    'No value left: every copy was read and set against its source record, and no value looked ' +
+    'for was found in one, nor an address or a number that reaches someone.',
   left:
     'Values left: copies still hold a value of their source record, in an anonymized field or ' +
     'in another text field, or an address or a number that reaches someone.',
@@ -249,6 +252,23 @@ export function verdictWordsOf(
     ? 'No value left in the fields the run masked: every record kept was read, and none holds in ' +
         'them a value it held before. Those it did not mask are named apart.'
     : MASKING_VERDICT_WORDS[found.verdict];
+}
+
+/**
+ * What a verification cannot see, in one sentence, whatever its verdict: "no
+ * copy keeps a personal value" was attested of copies whose texts named
+ * someone the run did not copy, and, in the mode `standard`, called a contact
+ * by their last name alone.
+ */
+export function cannotSeeWords({
+  from,
+  anonymizationMode,
+}: Pick<MaskingVerification, 'from' | 'anonymizationMode'>): string {
+  if (from !== 'clone') {
+    return 'This verification cannot see, in a text, the name of someone this masking did not mask.';
+  }
+  const alone = anonymizationMode === 'everything' ? '' : 'a first or a last name alone, nor ';
+  return `This verification cannot see, in a text, ${alone}the name of someone the run did not copy.`;
 }
 
 /** What a value found elsewhere was found as. */
@@ -348,6 +368,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       `${reads.maxRequests}, in ${Math.round(reads.durationMs / 1000)} s` +
       (reads.stoppedAtBound ? ', stopped at that bound' : ''),
     `- Verdict: ${verdictWordsOf(verification)}`,
+    `- ${attested.cannotSee}`,
     '',
     '## Counts',
     '',

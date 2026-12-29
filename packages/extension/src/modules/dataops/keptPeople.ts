@@ -13,9 +13,10 @@
  * `everything` looks for the people of its run (`PeopleOfTheRun`):
  * - a full name in every text, its two names in either order, whatever the
  *   case, the accents, and the space or the hyphen between their words;
- * - a first name alone in the texts of its own record, and of those that
- *   point at it, the case of a contact: anyone else named so is nobody of the
- *   masking's.
+ * - a first or a last name alone in the texts of its own record, and of those
+ *   that point at it, the case of a contact, "Lindqvist a rappelé"; and a last
+ *   name after a civility, "Mme Lindqvist", in every text. Anywhere else,
+ *   anyone named so is nobody of the masking's.
  * The words that may be one of their names or a sentence's are said apart, for
  * someone to read ({@link KeptPeople.doubtsIn}).
  *
@@ -29,11 +30,18 @@
  * comes out is which fields hold one, and how many records.
  */
 
-import { aloneKeyOf, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
+import {
+  aloneKeyOf,
+  isALastKey,
+  lastKeyOf,
+  lastKeyOfWhole,
+  PeopleOfTheRun,
+} from '../forge/peopleOfTheRun.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf, nameKeyOf } from './runFullNames.js';
 import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
+import { LastNamesGiven } from './lastNamesGiven.js';
 import { EMAIL_IN_TEXT } from './textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -77,22 +85,23 @@ export interface NamesFound {
   since: readonly string[];
   /** Those it held already: left, whoever has them now. */
   before: readonly string[];
+  /** Those it held and no longer holds. */
+  gone: readonly string[];
   /** Whether the masking kept the text as it was. */
   wrote: boolean;
   /** The records it points at, by the first fifteen characters of their ids. */
   about: readonly string[];
 }
 
+/** The keys a person is looked for by: their two names together, and each alone. */
+const keysOfAPerson = (first: unknown, last: unknown): string[] =>
+  [fullNameOf(first, last), aloneKeyOf(first), lastKeyOf(last)].filter((key) => key !== undefined);
+
 /** The keys a person of a record is looked for by, of each first name the record holds. */
 function namesOf(row: Row): Set<string> {
   const last = valueOf(row, 'LastName');
   const firsts = ['FirstName', ...Object.keys(row).filter(isOtherFirstNameField)];
-  return new Set(
-    firsts.flatMap((field) => {
-      const first = valueOf(row, field);
-      return [fullNameOf(first, last), aloneKeyOf(first)].filter((key) => key !== undefined);
-    }),
-  );
+  return new Set(firsts.flatMap((field) => keysOfAPerson(valueOf(row, field), last)));
 }
 
 /** The people of a masking: see the module's comment. */
@@ -102,8 +111,11 @@ export class KeptPeople {
   /** What the people read back are named since the masking, by the first fifteen characters of their ids. */
   private readonly now = new Map<string, ReadonlySet<string>>();
 
-  /** Every full name it wrote on a record read back, and the first name of each. */
+  /** Every full name it wrote on a record read back, and the two names of each. */
   private readonly given = new Set<string>();
+
+  /** The last names it wrote that are also someone's of the masking, and in place of which. */
+  private readonly lasts = new LastNamesGiven();
 
   /** The objects whose records are people it holds the names of, in lower case. */
   private readonly persons = new Set<string>();
@@ -119,9 +131,10 @@ export class KeptPeople {
   }
 
   /**
-   * Take the names of one record's values: its full name, of a first and a
-   * last name both among `fields`, by another first name of the person too,
-   * the one they prefer, and each name whole among them (`namesSomeoneWhole`).
+   * Take the names of one record's values: its last name, when it is among
+   * `fields`, with the first name beside it, by another first name of the
+   * person too, the one they prefer, and each name whole among them
+   * (`namesSomeoneWhole`).
    *
    * @param fields - The fields the masking anonymized on the record, by API name.
    */
@@ -129,13 +142,11 @@ export class KeptPeople {
     const id = String(valueOf(row, 'Id') ?? '');
     const names = [...new Set(fields)];
     const has = (field: string): boolean => names.some((name) => name.toLowerCase() === field);
-    if (has('firstname') && has('lastname')) {
+    if (has('lastname')) {
       const last = valueOf(row, 'LastName');
       const firsts = ['FirstName', ...names.filter(isOtherFirstNameField)];
-      for (const first of firsts) {
-        if (this.people.addPerson(id, valueOf(row, first), last) === undefined) continue;
-        this.persons.add(objectApiName.toLowerCase());
-      }
+      for (const first of firsts) this.people.addPerson(id, valueOf(row, first), last);
+      if (lastKeyOf(last) !== undefined) this.persons.add(objectApiName.toLowerCase());
     }
     for (const field of names) {
       if (namesSomeoneWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
@@ -166,28 +177,29 @@ export class KeptPeople {
    * fields the masking wrote.
    *
    * @param written - The fields it changed on the record, by API name.
+   * @param before - The record's values as the masking kept them.
    */
-  readBack(objectApiName: string, row: Row, written: readonly string[]): void {
+  readBack(objectApiName: string, row: Row, written: readonly string[], before: Row = {}): void {
     const wrote = new Set(written.map((field) => field.toLowerCase()));
     if (this.holds(objectApiName) && (wrote.has('firstname') || wrote.has('lastname'))) {
       const names = namesOf(row);
       this.now.set(idKey(String(valueOf(row, 'Id') ?? '')), names);
-      const full = fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName'));
-      if (full !== undefined) this.give(full);
+      const last = lastKeyOf(valueOf(row, 'LastName'));
+      this.give(fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName')), last);
+      if (last !== undefined && this.people.has(last)) this.lasts.note(namesOf(before), last);
     }
     for (const field of written) {
-      const whole = namesSomeoneWhole(objectApiName, field)
-        ? nameKeyOf(valueOf(row, field))
-        : undefined;
-      if (whole !== undefined) this.give(whole);
+      if (!namesSomeoneWhole(objectApiName, field)) continue;
+      const value = valueOf(row, field);
+      this.give(nameKeyOf(value), lastKeyOfWhole(value));
     }
   }
 
-  /** Note a full name it wrote, and its first name: a text that names someone calls them by it after. */
-  private give(full: string): void {
-    this.given.add(full);
-    const alone = aloneKeyOf(full.split(' ')[0]);
-    if (alone !== undefined) this.given.add(alone);
+  /** Note a name it wrote, and each of the two alone: a text that names someone calls them by it after. */
+  private give(full: string | undefined, last: string | undefined): void {
+    for (const key of [full, full && aloneKeyOf(full.split(' ')[0]), last]) {
+      if (key) this.given.add(key);
+    }
   }
 
   /**
@@ -215,15 +227,11 @@ export class KeptPeople {
   /** What tells whether the names found in a text were left there, those set aside that it holds now. */
   private namesIn(found: Set<string>, record: Row, read: TextRead): NamesFound | undefined {
     if (found.size === 0) return undefined;
+    const now = new Set(found);
     for (const key of namesOf(record)) found.delete(key);
     const { asWritten } = read;
     if (asWritten) {
-      for (const key of [
-        fullNameOf(asWritten.first, asWritten.last),
-        aloneKeyOf(asWritten.first),
-      ]) {
-        if (key !== undefined) found.delete(key);
-      }
+      for (const key of keysOfAPerson(asWritten.first, asWritten.last)) found.delete(key);
     }
     if (found.size === 0) return undefined;
     const wrote = typeof read.before === 'string';
@@ -234,6 +242,7 @@ export class KeptPeople {
     return {
       since: [...found].filter((key) => !held.has(key)),
       before: [...found].filter((key) => held.has(key)),
+      gone: [...held].filter((key) => !now.has(key)),
       wrote,
       about: Object.values(record).filter(mayBeAnId).map(idKey),
     };
@@ -243,13 +252,23 @@ export class KeptPeople {
    * Whether one of the names found in a text was left there: one it held
    * before the masking; or one it did not that is neither the name written on
    * a person its record points at nor, in a text the masking wrote, a name it
-   * wrote anywhere.
+   * wrote anywhere. One it held that the masking may have written there, over
+   * a name now gone, may be left ({@link mayBeLeft}).
    */
-  isLeft({ since, before, wrote, about }: NamesFound): boolean {
-    if (before.length > 0) return true;
+  isLeft({ since, before, gone, wrote, about }: NamesFound): boolean {
+    if (before.some((key) => !this.lasts.isGivenFor(key, gone))) return true;
     return since.some(
       (key) => !(wrote && this.given.has(key)) && !about.some((id) => this.now.get(id)?.has(key)),
     );
+  }
+
+  /**
+   * Whether one of them may have been left there, or is the last name the
+   * masking gave someone else the text named: "Mme Hale et M. Roy", where Roy
+   * became Hale.
+   */
+  mayBeLeft({ before, gone }: NamesFound): boolean {
+    return before.some((key) => isALastKey(key) && this.lasts.isGivenFor(key, gone));
   }
 
   /** Whether a text holds a name left there, as far as the people read back tell. */

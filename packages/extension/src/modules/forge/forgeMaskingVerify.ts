@@ -20,7 +20,9 @@
  *   whole, the run anonymized on a record — in a text field of any copy the
  *   run did not write whole: a case's subject naming a contact of the run,
  *   which the run leaves past the names it keeps, or where it could not read
- *   them (`RunNames`). The name a copy holds now is no other's, nor is one
+ *   them (`RunNames`). In the mode `everything`, a last name after a civility
+ *   too, "Mme Lindqvist", and either name alone in a text about its person.
+ *   The name a copy holds now is no other's, nor is one
  *   the source did not hold in a text the run redacted, and a field nobody writes is not read — a
  *   source anonymized before holds names drawn from the same names, and a
  *   contact's composed `Name` read as another copy's. The name of someone
@@ -104,7 +106,8 @@ import { mayBeWhatIsMadeUp, takesOneOfItsList } from '../dataops/requiredValues.
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
-import { aloneKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
+import { LastNamesGiven } from '../dataops/lastNamesGiven.js';
+import { aloneKeyOf, lastKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { holdsWhatARedactionReplaces, type FieldsNoNodeNamed } from './fieldsNoNodeNamed.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
@@ -735,7 +738,7 @@ async function verifyValues(
   }
 
   // What a record points at says which companies, which messages and whose
-  // first name alone its texts are read for: the lookups at the run's objects,
+  // name alone its texts are read for: the lookups at the run's objects,
   // where the run anonymized a company, whoever wrote in or a person.
   const anyCompany = [...plans.values()].some((plan) => plan.company !== undefined);
   /** Whether a plan holds the name whoever wrote in gave, looked for in the texts about the message. */
@@ -743,8 +746,7 @@ async function verifyValues(
     clone.mode === 'everything' && plan.columns.some(({ source }) => isTypedByASender(source));
   const anySender = [...plans.values()].some(holdsASender);
   const anyPerson =
-    clone.mode === 'everything' &&
-    [...plans.values()].some((plan) => plan.columns.some(({ source }) => source === 'FirstName'));
+    clone.mode === 'everything' && [...plans.values()].some((plan) => plan.person !== undefined);
   for (const plan of plans.values()) {
     plan.lookups = plan.lookups.filter(
       ({ to }) => (anyCompany || anySender || anyPerson) && to.some((name) => plans.has(name)),
@@ -906,10 +908,12 @@ async function verifyValues(
   /** Count a copy's text that holds a name of the run, once for each kind of name. */
   const countName = (plan: ObjectPlan, id: string, field: string, as: 'name' | 'company'): void =>
     countText(plan.namesFound, id, field, as);
-  /** Per copy, by its first fifteen characters, the name it holds in the target: the full one, and the first alone. */
+  /** Per copy, by its first fifteen characters, the name it holds in the target: the full one, and each of the two alone. */
   const pseudonymOf = new Map<string, readonly string[]>();
   /** The full names the copies hold there, of two fields or whole. */
   const carried = new PeopleOfTheRun(clone.mode === 'everything');
+  /** The last names the copies hold that are also someone's of the source, and in place of which. */
+  const lastsGiven = new LastNamesGiven();
   /** The source records of the copies of the batch read, by the copies' first fifteen characters. */
   let recordsRead = new Map<string, Record<string, unknown>>();
   /**
@@ -949,13 +953,16 @@ async function verifyValues(
       row[Object.keys(row).find((key) => key.toLowerCase() === lower) ?? ''];
     const { first, last } = plan.person ?? {};
     const firstName = valueIn(first?.target.toLowerCase() ?? 'firstname');
-    const pair = carried.addPerson(
-      id,
-      firstName,
-      valueIn(last?.target.toLowerCase() ?? 'lastname'),
-    );
-    const pseudonym = [pair, aloneKeyOf(firstName)].filter((key) => key !== undefined);
+    const lastName = valueIn(last?.target.toLowerCase() ?? 'lastname');
+    const pair = carried.addPerson(id, firstName, lastName);
+    const lastKey = lastKeyOf(lastName);
+    const pseudonym = [pair, aloneKeyOf(firstName), lastKey].filter((key) => key !== undefined);
     if (pseudonym.length > 0) pseudonymOf.set(keyOf(id), pseudonym);
+    if (last && lastKey !== undefined && names.has(lastKey)) {
+      const was = lastKeyOf(recordsRead.get(keyOf(id))?.[last.source]);
+      const their = [ownName.get(keyOf(id)), was].filter((key) => key !== undefined);
+      if (was !== lastKey) lastsGiven.note(their, lastKey);
+    }
     for (const column of plan.columns) {
       if (!namesSomeoneWhole(plan.objectApiName, column.source)) continue;
       const whole = valueIn(column.target.toLowerCase());
@@ -971,13 +978,14 @@ async function verifyValues(
    *   says is theirs, on a record that is not about their message, "Install
    *   Microsoft Teams";
    * - `words`: words that may be the name of a person of the run or a
-   *   sentence's, "please mark stone", in a text that holds none for sure.
+   *   sentence's, "please mark stone", in a text no name was found left in.
    * The name the copy holds now is not one, nor is a name the
    * source's text did not hold and a copy holds, which the run wrote there;
    * nor, in a run that took up another ({@link CloneToVerify.takenUp}), any the
    * source's text did not hold.
    *
    * @param read - The source's text, when it is known.
+   * @param record - The source record.
    */
   const mayBeIn = (
     as: MaskingToReadAs,
@@ -986,8 +994,8 @@ async function verifyValues(
     field: string,
     value: string,
     read: string | undefined,
+    record: Record<string, unknown> | undefined,
   ): void => {
-    const record = recordsRead.get(keyOf(id));
     const inText = (text: string): Set<string> =>
       as === 'sender' ? names.sendersApartIn(text, record) : names.doubtsIn(text, record);
     const apart = inText(value);
@@ -1011,7 +1019,9 @@ async function verifyValues(
    * source anonymized before holds names drawn from the same names as the
    * copies' (`holdsAnotherThan`). Nor is one the source did not hold in that
    * text and a copy of the run holds: the run wrote it there, the name it
-   * gave the copy of whoever the text named. A company its record is tied to
+   * gave the copy of whoever the text named. A last name the source's text did
+   * hold may be written there too, over another the text no longer holds, and
+   * is for someone to read ({@link LastNamesGiven}). A company its record is tied to
    * is looked for in the texts the run redacted alone.
    */
   const namesIn = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
@@ -1030,18 +1040,27 @@ async function verifyValues(
           });
         } else if (left) countName(plan, id, field, 'company');
       }
-      mayBeIn('sender', plan, id, field, value, read);
-      const found = names.foundIn(value, record);
+      mayBeIn('sender', plan, id, field, value, read, record);
+      const words = (): void => mayBeIn('words', plan, id, field, value, read, record);
+      const inText = names.foundIn(value, record);
+      const found = new Set(inText);
       for (const name of pseudonym) found.delete(name);
-      if (found.size === 0) mayBeIn('words', plan, id, field, value, read);
+      if (found.size === 0) words();
       if (found.size === 0 || (own !== undefined && found.has(own) && holdsFullName(value, own))) {
         continue;
       }
       const held = read === undefined ? found : names.foundIn(read, record);
-      if ([...found].some((name) => held.has(name))) countName(plan, id, field, 'name');
+      const still = [...found].filter((name) => held.has(name));
+      const gone = [...held].filter((name) => !inText.has(name) && !found.has(name));
+      if (still.length > 0 && gone.length === 0) countName(plan, id, field, 'name');
       else {
         doubts.push(() => {
-          if (comeSince(found, value, read, record)) countName(plan, id, field, 'name');
+          const isLeft = still.some((name) => !lastsGiven.isGivenFor(name, gone));
+          const since = new Set([...found].filter((name) => !held.has(name)));
+          if (isLeft || (since.size > 0 && comeSince(since, value, read, record))) {
+            countName(plan, id, field, 'name');
+          } else if (still.length > 0) countText(plan.toReadAgain, id, field, 'words');
+          else words();
         });
       }
     }

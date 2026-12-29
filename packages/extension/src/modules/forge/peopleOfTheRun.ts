@@ -3,7 +3,8 @@
  * run looked for them (`RunNames`): their first and last name in either order,
  * whatever the accents, whoever wrote in by a web form or an email in the
  * texts about that message alone unless the address they gave says the name is
- * theirs, the first name alone of those a text's record points at, and two
+ * theirs, the first or the last name alone of those a text's record points
+ * at, the last name of anyone after a civility, "Mme Lindqvist", and two
  * words any sentence says, "luz roja", with a capital to each. What the run
  * leaves on purpose is no name left: a verification that looked for less
  * missed "DUPONT Marie", and one that looked for more counted the name of a
@@ -28,8 +29,15 @@ import {
   recordsOfTheMessage,
 } from '../dataops/everyPersonalField.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
-import { idKey, RunNames, wordsOfAFirstName } from '../dataops/runNames.js';
-import type { NameFound } from '../dataops/textRedaction.js';
+import {
+  idKey,
+  lastWordsOfAWhole,
+  nameWordsOf,
+  RunNames,
+  wordsOfAFirstName,
+  wordsOfALastName,
+} from '../dataops/runNames.js';
+import { asItsLinesRead, type NameFound } from '../dataops/textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -45,11 +53,34 @@ export function aloneKeyOf(first: unknown): string | undefined {
   return words && aloneKey(words.join(' '));
 }
 
-/** The keys of the names the index found. */
-const keysOf = (found: readonly NameFound[]): string[] =>
-  found.flatMap(({ replacement, alone }) => {
+/** The sign the key of a last name found alone begins with, by its folded words. */
+const LAST = '\u0003';
+
+/** The key a last name is found alone by; undefined for one no text is read for so. */
+export function lastKeyOf(last: unknown): string | undefined {
+  const words = wordsOfALastName(last);
+  return words && LAST + words;
+}
+
+/** The same, of a name one field holds whole. */
+export function lastKeyOfWhole(name: unknown): string | undefined {
+  const words = lastWordsOfAWhole(name);
+  return words && LAST + words;
+}
+
+/** Whether a key is that of a last name found alone. */
+export const isALastKey = (key: string): boolean => key.startsWith(LAST);
+
+/**
+ * The keys of the names found in a text: a last name alone by the words that
+ * stand there, "Lopez" of Ana Garcia Lopez. The first name beside it of
+ * someone the run does not hold is no name of the run's.
+ */
+const keysOf = (found: readonly NameFound[], text: string): string[] =>
+  found.flatMap(({ replacement, alone, last, beside, start, end }) => {
     if (alone !== undefined) return [aloneKey(alone)];
-    return replacement.startsWith(MARK) ? [replacement.slice(MARK.length)] : [];
+    if (last !== undefined) return [LAST + nameWordsOf(text.slice(start, end))];
+    return !beside && replacement.startsWith(MARK) ? [replacement.slice(MARK.length)] : [];
   });
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
@@ -90,15 +121,14 @@ export class PeopleOfTheRun {
     return this.keys.size;
   }
 
-  /** Whether one of them has the name of a key, a first name's ({@link aloneKeyOf}) among them. */
+  /** Whether one of them has the name of a key, a first or a last name's alone among them. */
   has(key: string): boolean {
     return this.keys.has(key);
   }
 
-  /** Note the first name of someone, by which they are found alone. */
-  private called(first: unknown): void {
-    const key = aloneKeyOf(first);
-    if (key !== undefined) this.keys.add(key);
+  /** Note the first and the last name of someone, by which they are found alone. */
+  private called(first: string | undefined, last: string | undefined): void {
+    for (const key of [first, last]) if (key !== undefined) this.keys.add(key);
   }
 
   /** Take a name by its key, where the index does not take it. */
@@ -112,11 +142,19 @@ export class PeopleOfTheRun {
     }
   }
 
-  /** Take a person of two names; their key, undefined for no full name. */
+  /**
+   * Take a person of two names; their key, undefined for no full name. One
+   * with a last name alone is looked for by it.
+   */
   addPerson(id: string, first: unknown, last: unknown): string | undefined {
-    this.called(first);
+    this.called(aloneKeyOf(first), lastKeyOf(last));
     const key = fullNameOf(first, last);
-    if (key === undefined) return undefined;
+    if (key === undefined) {
+      if (this.everything) {
+        this.index.addPerson({ id, first: null, last }, () => ({ first: null, last: null }));
+      }
+      return undefined;
+    }
     this.keep(key, (written) =>
       this.index.addPerson({ id, first, last }, () => ({ first: written(), last: null })),
     );
@@ -128,7 +166,7 @@ export class PeopleOfTheRun {
   addWhole(id: string, name: unknown): void {
     const key = nameKeyOf(name);
     if (key === undefined) return;
-    this.called(key.split(' ')[0]);
+    this.called(aloneKeyOf(key.split(' ')[0]), lastKeyOfWhole(name));
     this.keep(key, (written) => this.index.addWhole(id, name, written));
     if (!this.indexed.has(key)) this.inOrder.add(key);
   }
@@ -164,7 +202,11 @@ export class PeopleOfTheRun {
   foundIn(text: string, record: Row = {}): Set<string> {
     const found = this.inOrder.foundIn(text);
     if (!this.everything) return found;
-    for (const key of keysOf(this.index.around(record).foundIn(text, []))) found.add(key);
+    const around = this.index.around(record);
+    for (const key of keysOf(around.foundIn(text, []), text)) found.add(key);
+    // "Mme <b>Lindqvist</b>" is read by the words of its line, as the run reads it.
+    const line = asItsLinesRead(text);
+    if (line !== text) for (const key of keysOf(around.foundIn(line, []), line)) found.add(key);
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
     for (const key of own?.foundIn(text) ?? []) found.add(key);
     return found;
@@ -179,7 +221,7 @@ export class PeopleOfTheRun {
    * @param record - As {@link foundIn} takes it.
    */
   doubtsIn(text: string, record: Row = {}): Set<string> {
-    return new Set(this.everything ? keysOf(this.index.doubtsIn(text, record)) : []);
+    return new Set(this.everything ? keysOf(this.index.doubtsIn(text, record), text) : []);
   }
 
   /**
@@ -196,10 +238,10 @@ export class PeopleOfTheRun {
     const held = this.senders.foundIn(text);
     if (held.length === 0) return apart;
     const looked = this.index.around(record).foundIn(text, []);
-    for (const { start, end, replacement } of held) {
-      if (looked.some((name) => name.start < end && start < name.end)) continue;
-      apart.add(replacement.slice(MARK.length));
-    }
+    const left = held.filter(
+      ({ start, end }) => !looked.some((name) => name.start < end && start < name.end),
+    );
+    for (const key of keysOf(left, text)) apart.add(key);
     return apart;
   }
 }

@@ -29,7 +29,7 @@ describe('KeptPeople.heldIn', () => {
     ]) {
       expect(held.heldIn(text, { Id: CASE }), text).toBe(true);
     }
-    for (const text of ['Vu avec Jean Lefèvre', 'Mme Lefèvre', 'Pierre Lefèvre-Roy', '']) {
+    for (const text of ['Vu avec Jean Lefèvre', 'Rue Lefèvre', 'Pierre Lefèvre-Roy', '']) {
       expect(held.heldIn(text, { Id: CASE }), text).toBe(false);
     }
   });
@@ -45,6 +45,48 @@ describe('KeptPeople.heldIn', () => {
     // On his own record, a word any sentence says is no name.
     expect(held.heldIn('Dean of Students', { Id: CASE, ContactId: OTHER })).toBe(false);
     expect(held.heldIn('Dean called', { Id: CASE, ContactId: OTHER })).toBe(true);
+  });
+
+  it('finds a last name alone in the records of its person and those that point at them, and after a civility in any', () => {
+    const held = people([CONTACT, 'Astrid', 'Lindqvist'], [OTHER, 'Peter', 'Long']);
+    for (const record of [{ Id: CONTACT }, { Id: CASE, ContactId: CONTACT }]) {
+      expect(held.heldIn('Colis perdu, rappeler Lindqvist', record)).toBe(true);
+      expect(held.heldIn('lindqvist a rappelé', record)).toBe(true);
+    }
+    for (const record of [{ Id: OTHER }, { Id: CASE, ContactId: null }]) {
+      expect(held.heldIn('Vu avec Mme Lindqvist', record)).toBe(true);
+      expect(held.heldIn('Colis perdu, rue Lindqvist', record)).toBe(false);
+    }
+    // On his own record, a word any sentence says is no name.
+    expect(held.heldIn('A long call', { Id: CASE, ContactId: OTHER })).toBe(false);
+    expect(held.heldIn('Called Mr Long', { Id: CASE, ContactId: OTHER })).toBe(true);
+  });
+
+  it('finds the last name of a person whose first name is empty, or was not masked', () => {
+    const held = new KeptPeople();
+    held.takeFrom('Contact', { Id: CONTACT, FirstName: null, LastName: 'Lindqvist' }, NAMES);
+    held.takeFrom('Lead', { Id: OTHER, LastName: 'Sandberg' }, ['LastName']);
+    expect(held.heldIn('Rappeler Lindqvist', { Id: CASE, ContactId: CONTACT })).toBe(true);
+    expect(held.heldIn('Rappeler Sandberg', { Id: CASE, Met__c: OTHER })).toBe(true);
+    expect([held.holds('Contact'), held.holds('Lead')]).toEqual([true, true]);
+  });
+
+  it('sets aside the last name written on a person, and gives apart one that may be theirs or one left', () => {
+    // A sandbox masked before: Mrs Roy is now a Hale, and the Hale of before a Park.
+    const held = people([CONTACT, 'Jeanne', 'Roy'], [OTHER, 'Robin', 'Hale']);
+    const was = (LastName: string) => ({ FirstName: 'Ana', LastName });
+    held.readBack('Contact', { Id: CONTACT, ...was('Hale') }, NAMES, { ...was('Roy') });
+    held.readBack('Contact', { Id: OTHER, ...was('Park') }, NAMES, { ...was('Hale') });
+    const about = { Id: CASE, ContactId: null };
+    expect(held.heldIn('Mme Hale a appelé', about, { before: 'Mme Roy a appelé' })).toBe(false);
+    expect(held.heldIn('Mme Hale a appelé', about, { before: 'Mme Hale a appelé' })).toBe(true);
+
+    const both = held.foundIn('Mme Hale avec M. Park', about, {
+      before: 'Mme Roy avec M. Hale',
+    })!;
+    expect([held.isLeft(both), held.mayBeLeft(both)]).toEqual([false, true]);
+    const same = held.foundIn('Mme Roy avec M. Hale', about, { before: 'Mme Roy avec M. Hale' })!;
+    expect([held.isLeft(same), held.mayBeLeft(same)]).toEqual([true, false]);
   });
 
   it('finds another first name of a person too, the one they prefer', () => {

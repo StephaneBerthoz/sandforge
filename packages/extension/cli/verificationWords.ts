@@ -17,7 +17,7 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 
-import { verdictWordsOf } from '../src/modules/dataops/maskingAttestation.js';
+import { cannotSeeWords, verdictWordsOf } from '../src/modules/dataops/maskingAttestation.js';
 import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
 import { recognizedSinceWords } from '../src/modules/dataops/recognizedSince.js';
 import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
@@ -46,7 +46,7 @@ function idsWords(ids: readonly string[] | undefined, count: number): string {
 /**
  * What a verification found, line by line: per object its counts, each
  * value left by field and each value found elsewhere with the Ids of their
- * first records, what was read, and the verdict last. Exported so it can be
+ * first records, what was read, what it cannot see, and the verdict last. Exported so it can be
  * tested.
  */
 export function verificationLines(verification: MaskingVerification): string[] {
@@ -218,6 +218,7 @@ export function verificationLines(verification: MaskingVerification): string[] {
     );
   }
   for (const words of recognizedSinceWords(verification)) lines.push(`  not masked: ${words}`);
+  lines.push(`  ${cannotSeeWords(verification)}`);
   lines.push(verdictWordsOf(verification));
   return lines;
 }
