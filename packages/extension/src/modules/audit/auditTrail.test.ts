@@ -13,6 +13,7 @@ import {
   emptyCounts,
   endRunBegun,
   noteRunBegun,
+  noteRunWritten,
   onRunRecorded,
   pageOf,
   recordRunUnderWay,
@@ -22,7 +23,7 @@ import {
 import type { AuditDeps, WriteRun } from './auditTrail.js';
 import { diskAuditTrail, shareRunsOnDisk } from './diskAuditTrail.js';
 import { LineageStore } from './lineage.js';
-import { runsNotedIn, uncountedWritesOf } from '../forge/storageWritten.js';
+import { othersNotedIn, runsNotedIn, uncountedWritesOf } from '../forge/storageWritten.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 
@@ -808,6 +809,26 @@ describe('recordRunUnderWay', () => {
 
     recordWriteRun(deps, deployment());
     expect(new AuditTrailStore(deps.configStore).list().entries).toHaveLength(1);
+  });
+});
+
+describe('noteRunWritten', () => {
+  it('names the objects a run changed records of, beside those it made', () => {
+    noteRunWritten({
+      action: 'sync_execute',
+      orgId: TARGET,
+      operationId: 'op-1',
+      objects: [
+        { ...emptyCounts('Account'), created: 3 },
+        { ...emptyCounts('Contact'), updated: 2 },
+        { ...emptyCounts('Case'), created: 1, deleted: 1 },
+        { ...emptyCounts('Lead'), failed: 4 },
+      ],
+    });
+
+    const { objects, every } = othersNotedIn(TARGET, 'another');
+    expect([...objects].sort()).toEqual(['Account', 'Case', 'Contact']);
+    expect(every).toBe(true);
   });
 });
 

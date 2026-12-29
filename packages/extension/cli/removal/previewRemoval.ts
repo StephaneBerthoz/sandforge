@@ -27,6 +27,7 @@ import {
   type RemovalPreviewObject,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../src/modules/forge/movedDates.js';
 import {
   sweepParts,
   type SweepInput,
@@ -560,6 +561,8 @@ export async function previewRemoval(
     }
     process.exit(1);
   }
+  // Read as the removal reads them: what another's dated anew is no change.
+  const dates = datesIn(org.id, run.runId);
   const refusals: RunRefusal[] = [];
   const production = command.productionRefusal(args.target, org);
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
@@ -577,7 +580,7 @@ export async function previewRemoval(
   let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
     const parts = sweepParts(
-      givenBackHere(sweepOrgOf(conn, `${command.name} --remove --preview --sweep`)),
+      givenBackHere(dates.reading(sweepOrgOf(conn, `${command.name} --remove --preview --sweep`))),
       await command.sweepInput(conn, org.id, orgClock()),
       {
         includeChanged: args.includeChanged,
@@ -659,7 +662,7 @@ export async function previewRemoval(
   try {
     read = await previewSyncRun({
       run: now.run,
-      org: givenBackHere(removalOrg(conn, `${command.name} --remove --preview`)),
+      org: givenBackHere(dates.reading(removalOrg(conn, `${command.name} --remove --preview`))),
       includeChanged: args.includeChanged,
       // The user the run wrote as: the sets the target's duplicate rules made
       // of its records, which a removal deletes with them, are counted among

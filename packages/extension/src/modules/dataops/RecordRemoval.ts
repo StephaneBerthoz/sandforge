@@ -236,6 +236,15 @@ export async function countRelated(
 }
 
 /**
+ * The records one query of {@link readRecordsById} names. A query travels in
+ * a URL: a wide object names fewer records per query, so the columns and the
+ * Ids together stay short of what the org accepts.
+ */
+export function recordsPerRead(columns: number): number {
+  return columns > WIDE_OBJECT_COLUMNS ? RECORDS_PER_CALL / 4 : RECORDS_PER_CALL;
+}
+
+/**
  * Read `fields` of the records `ids` names, in lists the org takes. Records
  * deleted since they were found simply do not come back.
  *
@@ -252,9 +261,7 @@ export async function readRecordsById(
   const object = assertSoqlIdentifier(objectApiName);
   const names = [...new Set(['Id', ...fields])].map(assertSoqlIdentifier);
   const columns = names.join(', ');
-  // A query travels in a URL: a wide object names fewer records per query, so
-  // the columns and the Ids together stay short of what the org accepts.
-  const perQuery = names.length > WIDE_OBJECT_COLUMNS ? RECORDS_PER_CALL / 4 : RECORDS_PER_CALL;
+  const perQuery = recordsPerRead(names.length);
   const answers = await inPool(
     idLists(ids, perQuery).map(
       (list) => () => conn.query(`SELECT ${columns} FROM ${object} WHERE Id IN (${list})`),

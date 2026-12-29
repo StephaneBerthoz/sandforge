@@ -529,6 +529,20 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   }));
   const namedEarlier = (id: string): boolean =>
     earlier.some(({ keys }) => keys.has(id.slice(0, 15)));
+  input.org.dates?.besideOthers(
+    (input.earlierRuns ?? []).flatMap((other) =>
+      [...syncRemovalPlan(other), ...syncRestorePlan(other)].map(
+        ({ objectApiName }) => objectApiName,
+      ),
+    ),
+  );
+  // Nor does a removal of what made a record this run wrote over, a clone or
+  // a load among them, read this one's write as a change (`MovedDates`).
+  const heldBefore = input.org.dates?.keeps() ? (run.heldBefore ?? {}) : {};
+  const datedAfter =
+    earlier.length > 0 || Object.keys(heldBefore).length > 0
+      ? { stampsFor: (id: string) => namedEarlier(id) || id.slice(0, 15) in heldBefore }
+      : {};
   const sweep = input.sweep;
   const beforeDeletes =
     (back.length > 0 && backups) || (bringBack.length > 0 && undelete) || sweep
@@ -560,7 +574,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               undelete,
               settleNotInBin: true,
               ...(deleting.length > 0 ? { stillRunning: deleting } : {}),
-              ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
+              ...datedAfter,
               ...(input.signal ? { signal: input.signal } : {}),
             });
             notes.push(...along.notes());
@@ -596,8 +610,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               ...(run.encryptedUnread !== undefined
                 ? { encryptedUnread: run.encryptedUnread }
                 : {}),
-              ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(overwriting.length > 0 ? { stillRunning: overwriting } : {}),
+              ...datedAfter,
               ...(input.signal ? { signal: input.signal } : {}),
             });
           }
@@ -723,6 +737,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // (`SyncRunKept.heldBefore`): a colleague's edit between two runs of one
   // configuration was stamped as the later run's, and lost.
   const givenBackStamps = { ...undeleted?.stamps, ...restored?.stamps };
+  await input.org.dates?.gaveBack(
+    Object.entries(givenBackStamps).flatMap(([id, now]) => {
+      const held = heldBefore[id.slice(0, 15)];
+      if (!held) return [];
+      return [{ id, was: held.at, ...(held.by !== undefined ? { wasBy: held.by } : {}), now }];
+    }),
+  );
   const changedBetween =
     Object.keys(givenBackStamps).length > 0
       ? await changedBetweenRuns(input.org, run, input.earlierRuns ?? [])

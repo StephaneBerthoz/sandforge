@@ -113,6 +113,7 @@ process.env['SANDFORGE_MUTE_LEASES_DIR'] = join(journals, 'mute-leases');
 // test starts with none; a test of two runs keeps what its first wrote.
 beforeEach(() => {
   rmSync(join(journals, 'storage-written'), { recursive: true, force: true });
+  rmSync(join(journals, 'moved-dates'), { recursive: true, force: true });
 });
 
 afterAll(() => {

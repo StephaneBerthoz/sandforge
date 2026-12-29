@@ -154,7 +154,7 @@ export function datesReadRequests(
 }
 
 /** What others changed as a write went, of the records it was read for. */
-interface ChangedByOthers {
+export interface ChangedByOthers {
   /** The keys of those someone else than the run's user changed. */
   records: Set<string>;
   /** The objects a read of such changes missed, or did not hold them all of. */
@@ -162,7 +162,7 @@ interface ChangedByOthers {
 }
 
 /** How the org dates a record of an object a write goes to or under. */
-interface StampOf extends Stamp {
+export interface StampOf extends Stamp {
   objectApiName: string;
 }
 
@@ -183,6 +183,84 @@ async function settledWithin(sent: Promise<unknown>, ms: number): Promise<boolea
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Add to `others` those of `before` someone else than the run's user has
+ * changed since they were read: one request an object, whatever the number
+ * of its records. Looked for from `YESTERDAY` by the org's clock at the
+ * earliest, where a run that copied its source's dates found years-old ones.
+ *
+ * An object whose changes could not all be read is one none of whose
+ * records the write is said to have dated: what the end of it would cover
+ * is not known.
+ */
+async function readChangesOfOthers(
+  { query, user }: Pick<ReadOfOthers, 'query' | 'user'>,
+  before: ReadonlyMap<string, StampOf>,
+  others: ChangedByOthers,
+): Promise<void> {
+  const objects = new Set<string>();
+  let last = 0;
+  for (const { objectApiName, at } of before.values()) {
+    objects.add(objectApiName);
+    last = Math.max(last, Date.parse(at) || 0);
+  }
+  const from = new Date(Math.max(0, last - CHANGES_READ_FROM_MS)).toISOString();
+  for (const objectApiName of objects) {
+    if (others.unknownOf.has(objectApiName)) continue;
+    try {
+      const changed = await query(
+        `SELECT Id, LastModifiedDate FROM ${assertSoqlIdentifier(objectApiName)} ` +
+          `WHERE SystemModstamp >= YESTERDAY AND SystemModstamp >= ${from} ` +
+          `AND LastModifiedById != '${user}' LIMIT ${CHANGES_READ}`,
+      );
+      for (const { Id: id, LastModifiedDate: at } of changed) {
+        if (typeof id !== 'string') continue;
+        const found = before.get(keyOf(id));
+        if (found && found.at !== at) others.records.add(keyOf(id));
+      }
+      if (changed.length >= CHANGES_READ) others.unknownOf.add(objectApiName);
+    } catch {
+      others.unknownOf.add(objectApiName);
+    }
+  }
+}
+
+/** What {@link changesOfOthersWhile} reads with. */
+export interface ReadOfOthers {
+  query(soql: string): Promise<ReadonlyArray<Record<string, unknown>>>;
+  /** The user the write goes as. */
+  user: string;
+  /** When the read of the records before the write began, on this machine's clock. */
+  readFrom: number;
+}
+
+/**
+ * Wait for a write to settle, whatever it answers, and say which of `before`
+ * someone else than its user changed meanwhile: read every half minute, an
+ * object whose changes could not all be read, or read in time, said unknown.
+ */
+export async function changesOfOthersWhile(
+  sent: Promise<unknown>,
+  before: ReadonlyMap<string, StampOf>,
+  org: ReadOfOthers,
+): Promise<ChangedByOthers> {
+  const others: ChangedByOthers = { records: new Set(), unknownOf: new Set() };
+  let lastReadFrom = org.readFrom;
+  /** Told late, what others changed since the last read is not known of any object. */
+  const unlessLate = (): void => {
+    if (Date.now() - lastReadFrom <= READS_APART_MS) return;
+    for (const { objectApiName } of before.values()) others.unknownOf.add(objectApiName);
+  };
+  while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) {
+    const from = Date.now();
+    await readChangesOfOthers(org, before, others);
+    unlessLate();
+    lastReadFrom = from;
+  }
+  unlessLate();
+  return others;
 }
 
 /**
@@ -272,14 +350,19 @@ export class ResumeStamps {
     const { part } = this;
     const [orgId, written, ...rows] = args;
     if (!part || orgId !== part.orgId || typeof written !== 'string') return send();
-    let lastReadFrom = Date.now();
+    const readFrom = Date.now();
     const before = await this.aboveOf(part, written, rows);
     if (before.size === 0) return send();
     const write = ++this.writes;
     part.journal.keepStamps(foundBeforeLine(write, [...before.values()], new Date()), true);
     const keepAfter = (left: readonly Stamp[], lostAt?: Date): void =>
       part.journal.keepStamps(leftAfterLine(write, left, lostAt));
-    const others: ChangedByOthers = { records: new Set(), unknownOf: new Set() };
+    const sent = send();
+    const others = await changesOfOthersWhile(sent, before, {
+      query: (soql) => part.target.queryRecords(part.orgId, soql),
+      user: part.user,
+      readFrom,
+    });
     const moved = async (): Promise<StampOf[]> =>
       (await this.stampsOf(part, before)).filter(
         ({ id, at, by, objectApiName }) =>
@@ -288,19 +371,6 @@ export class ResumeStamps {
           !others.records.has(keyOf(id)) &&
           !others.unknownOf.has(objectApiName),
       );
-    /** Told late, what others changed since the last read is not known of any object. */
-    const unlessLate = (): void => {
-      if (Date.now() - lastReadFrom <= READS_APART_MS) return;
-      for (const { objectApiName } of before.values()) others.unknownOf.add(objectApiName);
-    };
-    const sent = send();
-    while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) {
-      const from = Date.now();
-      await this.readChangesOfOthers(part, before, others);
-      unlessLate();
-      lastReadFrom = from;
-    }
-    unlessLate();
     try {
       const answer = await sent;
       const left = await moved();
@@ -315,49 +385,6 @@ export class ResumeStamps {
         else keepAfter(await moved(), new Date());
       }
       throw thrown;
-    }
-  }
-
-  /**
-   * Add to `others` those of `before` someone else than the run's user has
-   * changed since they were read: one request an object, whatever the number
-   * of its records. Looked for from `YESTERDAY` by the org's clock at the
-   * earliest, where a run that copied its source's dates found years-old ones.
-   *
-   * An object whose changes could not all be read is one none of whose
-   * records the write is said to have dated: what the end of it would cover
-   * is not known.
-   */
-  private async readChangesOfOthers(
-    { target, orgId, user }: PartUnderWay,
-    before: ReadonlyMap<string, StampOf>,
-    others: ChangedByOthers,
-  ): Promise<void> {
-    const objects = new Set<string>();
-    let last = 0;
-    for (const { objectApiName, at } of before.values()) {
-      objects.add(objectApiName);
-      last = Math.max(last, Date.parse(at) || 0);
-    }
-    const from = new Date(Math.max(0, last - CHANGES_READ_FROM_MS)).toISOString();
-    for (const objectApiName of objects) {
-      if (others.unknownOf.has(objectApiName)) continue;
-      try {
-        const changed = await target.queryRecords(
-          orgId,
-          `SELECT Id, LastModifiedDate FROM ${assertSoqlIdentifier(objectApiName)} ` +
-            `WHERE SystemModstamp >= YESTERDAY AND SystemModstamp >= ${from} ` +
-            `AND LastModifiedById != '${user}' LIMIT ${CHANGES_READ}`,
-        );
-        for (const { Id: id, LastModifiedDate: at } of changed) {
-          if (typeof id !== 'string') continue;
-          const found = before.get(keyOf(id));
-          if (found && found.at !== at) others.records.add(keyOf(id));
-        }
-        if (changed.length >= CHANGES_READ) others.unknownOf.add(objectApiName);
-      } catch {
-        others.unknownOf.add(objectApiName);
-      }
     }
   }
 
@@ -480,7 +507,7 @@ export class ResumeStamps {
 }
 
 /** The ids the values of `rows` hold. */
-function idsIn(rows: readonly unknown[]): Set<string> {
+export function idsIn(rows: readonly unknown[]): Set<string> {
   const ids = new Set<string>();
   for (const row of rows) {
     if (typeof row !== 'object' || row === null) continue;

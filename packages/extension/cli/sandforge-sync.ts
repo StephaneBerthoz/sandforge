@@ -148,6 +148,7 @@ export { removalsPathOf, runUserOfRunFile } from './removal/runSubject.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../src/modules/forge/movedDates.js';
 import {
   removalAuditObjects,
   removalStatusWithSweep,
@@ -4136,7 +4137,9 @@ async function syncRemovalSweepInput(
   } catch (err: unknown) {
     automation = { error: err instanceof Error ? err.message : String(err) };
   }
-  const removal = removalOrg(conn, 'sandforge sync --sweep');
+  const removal = datesIn(organizationId, run.runId).reading(
+    removalOrg(conn, 'sandforge sync --sweep'),
+  );
   // What tells the records tied to the run from the rest of what its user
   // created in its window: the other runs of this machine that wrote to
   // the org meanwhile, its mute, when its first removal began, what its
@@ -4452,6 +4455,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // REST call, whose records the org gave no id of before the run stopped.
   if (call && !call.settled) say(inFlightCallLine(call, args.target));
   const plan = syncRemovalPlan(run);
+  const dates = datesIn(org.id, run.runId);
   const sweepInput = (signal?: AbortSignal) =>
     syncRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
 
@@ -4459,7 +4463,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // What a sweep would delete, read and said; nothing is deleted, the
     // run's own records included.
     const listing = await listSweep(
-      sweepOrgOf(conn, 'sandforge sync --sweep-list'),
+      dates.reading(sweepOrgOf(conn, 'sandforge sync --sweep-list')),
       await sweepInput(),
       earlier?.removalSpans ?? [],
     );
@@ -4568,7 +4572,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // (`sweepParts`).
   const parts = args.sweep
     ? sweepParts(
-        sweepOrgOf(conn, 'sandforge sync --sweep', stop.signal),
+        dates.watching(sweepOrgOf(conn, 'sandforge sync --sweep', stop.signal)),
         await sweepInput(stop.signal),
         {
           includeChanged: args.includeChanged,
@@ -4610,7 +4614,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const names = (objects: ReadonlyArray<{ objectApiName: string }>): string[] => [
     ...new Set(objects.map(({ objectApiName }) => objectApiName)),
   ];
-  const removalTarget = removalOrg(conn, 'sandforge sync --remove');
+  const removalTarget = dates.watching(removalOrg(conn, 'sandforge sync --remove'));
   // Read before the first delete, as Seed's removal reads them: the items
   // that name them go with the records.
   const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created);

@@ -38,6 +38,7 @@ import { open, rename, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalSpan, OrgCheckpoint } from '@sandforge/shared';
+import { fileLines } from '../../core/common/fileLines.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { OrgRow } from './compositeQueries.js';
 import { CHECKPOINT_FILE_MODE, rewindDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
@@ -72,7 +73,8 @@ const lineSchema = z.union([
   z.object({ span: z.object({ first: dateSchema, last: dateSchema, userId: idSchema }) }),
 ]);
 
-type GivenBackLine = z.infer<typeof lineSchema>;
+/** A line of such a list, as it is kept. */
+export type GivenBackLine = z.infer<typeof lineSchema>;
 
 /** The dates of one record given back, in milliseconds, and whom the org named with each. */
 interface Dates {
@@ -85,6 +87,27 @@ interface Dates {
 
 const keyOf = (id: string): string => id.slice(0, 15);
 const isoOf = (ms: number): string => new Date(ms).toISOString();
+
+/** The dates a line keeps of a record. */
+function datesOf(line: Exclude<GivenBackLine, { span: unknown }>): Dates {
+  const { id, was, wasBy, now, nowBy } = line;
+  return {
+    id,
+    was: Date.parse(was),
+    ...(wasBy !== undefined ? { wasBy } : {}),
+    now: Date.parse(now),
+    ...(nowBy !== undefined ? { nowBy } : {}),
+  };
+}
+
+/** What a line of a file holds, or nothing for one that does not read. */
+export function jsonOf(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+}
 
 /** The records rewinds gave back, and when those rewinds ran. */
 export class GivenBack {
@@ -108,6 +131,27 @@ export class GivenBack {
     return list;
   }
 
+  /**
+   * The list of a file added to line by line, by any run of this machine, in
+   * the order its writes were made: a record dated anew twice reads by its
+   * first date. A line that does not read — one the machine went down on —
+   * is left out, and its record read as the org dates it.
+   */
+  static async gathered(file: string): Promise<GivenBack> {
+    const list = new GivenBack();
+    try {
+      for await (const line of fileLines(file)) {
+        const read = lineSchema.safeParse(jsonOf(line));
+        if (!read.success) continue;
+        if ('span' in read.data) list.take(read.data);
+        else list.follow(datesOf(read.data));
+      }
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    return list;
+  }
+
   /** Records listed. */
   get size(): number {
     return this.records.size;
@@ -125,21 +169,7 @@ export class GivenBack {
    * earlier list says.
    */
   add(later: GivenBack): void {
-    for (const [key, dates] of later.records) {
-      const before = this.records.get(key);
-      this.records.set(
-        key,
-        before !== undefined && dates.was <= before.now
-          ? {
-              id: dates.id,
-              now: dates.now,
-              ...(dates.nowBy !== undefined ? { nowBy: dates.nowBy } : {}),
-              was: before.was,
-              ...(before.wasBy !== undefined ? { wasBy: before.wasBy } : {}),
-            }
-          : dates,
-      );
-    }
+    for (const dates of later.records.values()) this.follow(dates);
     for (const [at, span] of later.ran) this.ran.set(at, span);
   }
 
@@ -149,13 +179,36 @@ export class GivenBack {
       this.ran.set(`${first}|${last}|${userId}`, { first, last, userId });
       return;
     }
-    const { id, was, wasBy, now, nowBy } = line;
-    this.records.set(keyOf(id), {
-      id,
-      was: Date.parse(was),
-      ...(wasBy !== undefined ? { wasBy } : {}),
-      now: Date.parse(now),
-      ...(nowBy !== undefined ? { nowBy } : {}),
+    this.records.set(keyOf(line.id), datesOf(line));
+  }
+
+  /**
+   * Add a date given after those listed: of a record listed that nobody had
+   * changed since, the first date stays, or the one it is given back by when
+   * that is earlier still: given back what it held before two runs, one after
+   * the other, it is read by the date it had before the first. Someone else's
+   * write in the second of the date listed is theirs.
+   */
+  private follow(dates: Dates): void {
+    const key = keyOf(dates.id);
+    const before = this.records.get(key);
+    const theirs =
+      dates.was === before?.now &&
+      dates.wasBy !== undefined &&
+      before.nowBy !== undefined &&
+      keyOf(dates.wasBy) !== keyOf(before.nowBy);
+    if (before === undefined || theirs || !(dates.was <= before.now)) {
+      this.records.set(key, dates);
+      return;
+    }
+    const last = dates.now >= before.now ? dates : before;
+    const first = dates.was < before.was ? dates : before;
+    this.records.set(key, {
+      id: dates.id,
+      now: last.now,
+      ...(last.nowBy !== undefined ? { nowBy: last.nowBy } : {}),
+      was: first.was,
+      ...(first.wasBy !== undefined ? { wasBy: first.wasBy } : {}),
     });
   }
 
@@ -331,7 +384,13 @@ export function asGivenBack<T extends Pick<RemovalOrg, 'query' | 'queryDeleted'>
   const own = new Map<PropertyKey, unknown>([
     ['query', before((...asked: Parameters<RemovalOrg['query']>) => org.query(...asked))],
     ['queryDeleted', before((soql: string) => org.queryDeleted(soql))],
-    ['givenBackSpans', async () => (await read())?.spans ?? []],
+    [
+      'givenBackSpans',
+      async () => [
+        ...((await (org as Partial<RemovalOrg>).givenBackSpans?.()) ?? []),
+        ...((await read())?.spans ?? []),
+      ],
+    ],
   ]);
   return new Proxy(org, {
     get(target, name) {

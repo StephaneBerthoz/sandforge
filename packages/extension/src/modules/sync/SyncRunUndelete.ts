@@ -36,7 +36,7 @@ export type UndeleteCall = (ids: string[]) => Promise<unknown>;
 /** What bringing back a run's deletions is given. */
 export interface SyncUndeleteInput {
   org: Pick<RemovalOrg, 'query' | 'queryDeleted'> &
-    Partial<Pick<RemovalOrg, 'serverTime' | 'userId'>>;
+    Partial<Pick<RemovalOrg, 'serverTime' | 'userId' | 'dates'>>;
   /** What the run deleted that a removal brings back now (`syncUndeletePlan`). */
   plan: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
   undelete: UndeleteCall;
@@ -287,7 +287,11 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       let answers: UndeleteAnswer[];
       try {
         wrote = true;
-        const answer = await input.undelete(back);
+        const undelete = (): Promise<unknown> => input.undelete(back);
+        // It gives a contact role back to its opportunity, a lookup it cleared
+        // to the record that held it: those are dated anew, another run's too.
+        const { dates } = input.org;
+        const answer = await (dates ? dates.undeleting(objectApiName, back, undelete) : undelete());
         const rows = Array.isArray(answer)
           ? (answer as UndeleteAnswer[])
           : [answer as UndeleteAnswer];

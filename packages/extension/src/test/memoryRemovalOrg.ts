@@ -573,6 +573,13 @@ export class MemoryRemovalOrg implements RemovalOrg {
   };
   /** The blocks of anonymous Apex it was asked to run, in order. */
   readonly anonymousAsked: string[] = [];
+  /**
+   * By object, the lookups to the records the org dates anew when one of its
+   * records is made, deleted or brought back on its own, and in turn to those
+   * above them: a contact role its opportunity, as seen live, a line its
+   * quote, an opportunity the account a roll-up sums it in. None unless told.
+   */
+  readonly datesAbove = new Map<string, readonly string[]>();
   /** REST requests answered: a composite is one, whatever it holds. */
   requests = 0;
   /** SOAP calls answered (the clock, the user, undeletes), which a count of REST requests misses. */
@@ -795,6 +802,18 @@ export class MemoryRemovalOrg implements RemovalOrg {
     return objectApiName === 'UserPermissionAccess' && rows.length === 0
       ? [{ Id: '', PermissionsViewAllData: this.viewsAllData() } as MemoryRow]
       : rows;
+  }
+
+  /** Date anew the live records above a row written by `by`: see {@link datesAbove}. */
+  protected dateAbove(objectApiName: string, row: MemoryRow, by: string): void {
+    for (const field of this.datesAbove.get(objectApiName) ?? []) {
+      const id = row[field];
+      const above = typeof id === 'string' ? this.objectOf(id) : undefined;
+      const parent = above && this.liveRow(above, String(id));
+      if (!above || !parent) continue;
+      this.restamp(parent, by);
+      this.dateAbove(above, parent, by);
+    }
   }
 
   /** Called with each record a delete sends to the recycle bin, what cascades included, once it is there. */
@@ -1384,6 +1403,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
         }
       }
     }
+    for (const { objectApiName: object, row } of taken) this.dateAbove(object, row, by);
     // Once every record of the delete is in the bin, the items of a set it
     // took, gone with it or before it, are lost with it.
     for (const { objectApiName: object, row } of taken) {
@@ -1551,6 +1571,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
       if (this.facts.undeleteRestoresLookups) {
         for (const [other] of back) this.restoreLookups(other, by);
       }
+      for (const [, entry] of back) this.dateAbove(entry.objectApiName, entry.row, by);
       return { id, success: true, errors: [] };
     });
   }

@@ -66,6 +66,7 @@ import {
   type RunRemovalOutcome,
   type UndeletableObject,
 } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../src/modules/forge/movedDates.js';
 import { automationNames } from '../../src/modules/forge/changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import {
@@ -1938,6 +1939,9 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const undated = summary.result.writtenBetween === undefined ? summary : undefined;
   summary = await datedFromItsJournal(conn, summary);
 
+  // What other removals dated anew of the run's records, and what this one does of theirs.
+  const dates = datesIn(org.id);
+
   // Read only for a sweep, or its listing.
   const sweepTies = (): Promise<SweepTies> =>
     summarySweepTies(org.id, args.target, summary, created, earlier, ofTheRun);
@@ -1946,7 +1950,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // What a sweep would delete, read and said; nothing is deleted, the
     // run's own records included.
     const listing = await listSweep(
-      givenBackHere(sweepOrgOf(conn, 'sandforge clone --sweep-list')),
+      givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge clone --sweep-list'))),
       await cliSweepInput(conn, args.target, summary, created, await sweepTies(), {
         ofTheRun,
         ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}),
@@ -2040,7 +2044,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // change since the run.
   const parts = args.sweep
     ? sweepParts(
-        givenBackHere(sweepOrgOf(conn, 'sandforge clone --sweep', stop.signal)),
+        givenBackHere(dates.watching(sweepOrgOf(conn, 'sandforge clone --sweep', stop.signal))),
         await cliSweepInput(conn, args.target, summary, created, await sweepTies(), {
           signal: stop.signal,
           ofTheRun,
@@ -2341,7 +2345,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     let removal: RunRemovalOutcome;
     try {
       removal = await removeRunRecords(
-        givenBackHere(removalOrg(conn, 'sandforge clone --remove')),
+        givenBackHere(dates.watching(removalOrg(conn, 'sandforge clone --remove'))),
         first.plan,
         {
           ...first.span,
@@ -2912,6 +2916,7 @@ async function previewRemoval(
   }
 
   const { conn, org } = await reach();
+  const dates = datesIn(org.id);
   const refusals: RunRefusal[] = [];
   const production = productionRefusal(args.target, org, 'remove');
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
@@ -2922,7 +2927,7 @@ async function previewRemoval(
   let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
     const parts = sweepParts(
-      givenBackHere(sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep')),
+      givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep'))),
       await cliSweepInput(
         conn,
         args.target,
@@ -3030,7 +3035,7 @@ async function previewRemoval(
   let outcome: RunRemovalOutcome;
   try {
     outcome = await removeRunRecords(
-      givenBackHere(removalOrg(conn, 'sandforge clone --remove --preview')),
+      givenBackHere(dates.reading(removalOrg(conn, 'sandforge clone --remove --preview'))),
       first.plan,
       {
         ...first.span,

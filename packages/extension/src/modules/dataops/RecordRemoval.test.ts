@@ -10,6 +10,7 @@ import {
   isRecordId,
   orgSession,
   readRecordsById,
+  recordsPerRead,
   RECORDS_PER_CALL,
   RELATED_COUNT_LIMIT,
   removalOutcome,
@@ -180,6 +181,9 @@ describe('record removal', () => {
     await readRecordsById({ query }, 'Contact', fields, contactIds(RECORDS_PER_CALL));
 
     expect(query).toHaveBeenCalledTimes(4);
+    // The Id each query asks counts among its columns.
+    expect(RECORDS_PER_CALL / recordsPerRead(fields.length + 1)).toBe(4);
+    expect(recordsPerRead(2)).toBe(RECORDS_PER_CALL);
   });
 
   it('deletes in calls the org takes and counts every refusal', async () => {

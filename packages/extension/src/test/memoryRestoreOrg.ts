@@ -172,6 +172,7 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
         CreatedById: MEMORY_ORG_USER,
         LastModifiedById: MEMORY_ORG_USER,
       });
+      this.dateAbove(objectApiName, { ...record, Id: id }, MEMORY_ORG_USER);
       return { id, success: true, errors: [] };
     });
   }

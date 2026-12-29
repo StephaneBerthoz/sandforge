@@ -119,6 +119,7 @@ import {
   type FilledByAPart,
   type RelationsFilled,
 } from './relationsGivenBack.js';
+import type { DatesOfRemoval } from './movedDates.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
@@ -538,6 +539,12 @@ export type RemovalOrg = Pick<
    * is still running as the run is taken back. Absent, none is read.
    */
   ingestJobs?: IngestJobReading;
+  /**
+   * What keeps the dates the removal moves on records of other runs, on an
+   * org watched for them (`MovedDates.watching`): it is told what goes, and
+   * what comes back outside of this session.
+   */
+  readonly dates?: DatesOfRemoval;
 };
 
 /** `options` with the spans `org` says of the rewinds that gave records of the run back. */
@@ -2108,6 +2115,7 @@ export async function removeRunRecords(
   }));
   /** The run's records as they were handed over: what is said gone, or left. */
   const handed = recordsOfParts(taken.map((part) => part.records));
+  org.dates?.taking(handed);
   /**
    * The records the removal takes: those handed over, and the platform's
    * copies of them once they are read ({@link withCopies}).

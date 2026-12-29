@@ -125,6 +125,37 @@ describe('the list of what a rewind gave back', () => {
     expect(list.asBefore(row(2, MOST_LATE))).toEqual(row(2, LATER));
   });
 
+  it('gathers a file added to line by line, a record dated anew twice read by its first date', async () => {
+    const file = join(dir, 'gathered.ndjson');
+    const lines = [
+      givenBack(1),
+      givenBack(1, REWOUND, LATER),
+      // Someone changed it between two writes: that date is theirs.
+      givenBack(2),
+      { ...givenBack(2, LATER, MOST_LATE), wasBy: COLLEAGUE },
+      // Given back what it held before both: read by the date it had then.
+      givenBack(3, REWOUND, LATER),
+      givenBack(3, APPLIED, MOST_LATE),
+    ];
+    writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n{"id":"00`);
+
+    const list = await GivenBack.gathered(file);
+    expect(list.size).toBe(3);
+    expect(list.asBefore(row(1, LATER))).toEqual(row(1, APPLIED));
+    expect(list.asBefore(row(2, MOST_LATE))).toEqual(row(2, LATER, COLLEAGUE));
+    expect(list.asBefore(row(3, MOST_LATE))).toEqual(row(3, APPLIED));
+    expect((await GivenBack.gathered(join(dir, 'none.ndjson'))).size).toBe(0);
+  });
+
+  it('keeps as someone’s a date they gave in the very second of the write before', async () => {
+    const file = join(dir, 'same-second.ndjson');
+    const lines = [givenBack(1), { ...givenBack(1, REWOUND, LATER), wasBy: COLLEAGUE }];
+    writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+
+    const list = await GivenBack.gathered(file);
+    expect(list.asBefore(row(1, LATER))).toEqual(row(1, REWOUND, COLLEAGUE));
+  });
+
   it('is written whole and its owner’s alone, and reads back the same, its spans once each', async () => {
     const span = { first: REWOUND, last: LATER, userId: MEMORY_ORG_USER };
     const list = await listOf({ span }, givenBack(1));
@@ -385,6 +416,19 @@ describe('the org a removal reads, what a rewind gave back in hand', () => {
       'SELECT Id FROM Account',
       'delete Account',
     ]);
+  });
+
+  it('says the spans of the list the org is already read through too', async () => {
+    const [first, last] = [APPLIED, REWOUND].map((at) => ({
+      first: at,
+      last: LATER,
+      userId: MEMORY_ORG_USER,
+    }));
+    const inner = asGivenBack(orgOf() as never, () => listOf({ span: first }));
+    const outer = asGivenBack(inner, () => listOf({ span: last })) as unknown as {
+      givenBackSpans(): Promise<unknown>;
+    };
+    expect(await outer.givenBackSpans()).toEqual([first, last]);
   });
 
   it('is the org itself with no list to read, and reads as the org does when there is none', async () => {

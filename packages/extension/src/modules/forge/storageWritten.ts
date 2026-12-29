@@ -162,6 +162,16 @@ export function noteOrgsUnder(now: (orgId: string) => string | undefined): void 
 }
 
 /**
+ * What the files kept of an org on this machine are named by: the first
+ * fifteen characters of the Organization Id it answers with now
+ * ({@link noteOrgsUnder}), or nothing for what is not one.
+ */
+export function orgFileKey(orgId: string): string | undefined {
+  const id = idNow(orgId) ?? orgId;
+  return isOrganizationId(id) ? id.slice(0, 15) : undefined;
+}
+
+/**
  * The file of an org, or nothing for what is not an Organization Id, which is
  * said. Passed over in silence, a restore that named its org by an alias was
  * noted nowhere: a removal deleted what was made while it wrote, and a storage
@@ -169,8 +179,8 @@ export function noteOrgsUnder(now: (orgId: string) => string | undefined): void 
  * that alias, which a removal reads too.
  */
 function fileOf(orgId: string, options: StorageWrittenOptions): string | undefined {
-  const id = idNow(orgId) ?? orgId;
-  if (!isOrganizationId(id)) {
+  const key = orgFileKey(orgId);
+  if (key === undefined) {
     if (!saidNoId.has(orgId)) {
       saidNoId.add(orgId);
       // A username is a person's login: never in a log, nor on a terminal.
@@ -185,7 +195,7 @@ function fileOf(orgId: string, options: StorageWrittenOptions): string | undefin
     }
     return undefined;
   }
-  return join(options.dir ?? storageWrittenDirOf(), `${id.slice(0, 15)}.ndjson`);
+  return join(options.dir ?? storageWrittenDirOf(), `${key}.ndjson`);
 }
 
 /** A run as its notes name it: the id of its operation, or of its run on the command line. */
@@ -203,6 +213,7 @@ const noteSchema = z.union([
   z.object({
     at: z.string(),
     wrote: z.record(z.string(), z.number()),
+    over: z.array(z.string()).optional(),
     run: runKeySchema.optional(),
     mb: z.number().positive().optional(),
   }),
@@ -227,6 +238,8 @@ interface Said {
 interface Wrote {
   at: number;
   wrote: Readonly<Record<string, number>>;
+  /** The objects it wrote records of that `wrote` does not name ({@link othersNotedIn}). */
+  over?: readonly string[];
   run?: string;
   /**
    * What it is taken for having written, in MB, where its objects are not
@@ -297,6 +310,7 @@ function notesAdded(file: string): Note[] {
           ? {
               at: time,
               wrote: data.wrote,
+              ...(data.over !== undefined ? { over: data.over } : {}),
               ...(data.run !== undefined ? { run: data.run } : {}),
               ...(data.mb !== undefined ? { mb: data.mb } : {}),
             }
@@ -620,6 +634,57 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
   });
 }
 
+/** What the runs noted in an org, but one, wrote there ({@link othersNotedIn}). */
+export interface OthersNoted {
+  /** Whether there is one. */
+  any: boolean;
+  /** The objects they created, changed or deleted records of. */
+  objects: ReadonlySet<string>;
+  /**
+   * Whether these are all they wrote to: not when one was killed or is still
+   * writing, nor when a version before 1.96.0 noted it, which said no object a
+   * run changed records of.
+   */
+  every: boolean;
+}
+
+/**
+ * The runs noted in an org but the one known by the id `itself` — not told,
+ * but those this process has under way —, whatever they did and whichever
+ * version noted them.
+ */
+export function othersNotedIn(
+  orgId: string,
+  itself?: string,
+  options: StorageWrittenOptions = {},
+): OthersNoted {
+  const file = fileOf(orgId, options);
+  if (!file) return { any: false, objects: new Set(), every: true };
+  const notes = notesOf(file);
+  const ended = endedIn(notes);
+  const own = new Set(itself === undefined ? [] : [itself]);
+  for (const note of notes) {
+    if (!('begunMB' in note)) continue;
+    const underWay = note.pid === process.pid && note.host === hostname() && !ended.has(note.run);
+    if (itself === undefined ? underWay : note.keptAs === itself) own.add(note.run);
+  }
+  const others = notes.filter(
+    (note): note is Wrote | Begun =>
+      ('wrote' in note || 'begunMB' in note) && (note.run === undefined || !own.has(note.run)),
+  );
+  return {
+    any: others.length > 0,
+    objects: new Set(
+      others.flatMap((note) =>
+        'wrote' in note ? [...Object.keys(note.wrote), ...(note.over ?? [])] : [],
+      ),
+    ),
+    every: others.every((note) =>
+      'wrote' in note ? note.over !== undefined : ended.has(note.run),
+    ),
+  };
+}
+
 /** A run that goes on in an org: its end is not noted, and its process runs ({@link runsGoingOn}). */
 export interface RunGoingOn extends Omit<RunNoted, 'to' | 'ended' | 'sas'> {
   /** The process that writes it, and the machine it runs on. */
@@ -675,12 +740,14 @@ function endedIn(notes: readonly Note[]): Set<string> {
  * Note what a run wrote to an org as it ends: per object, the records it
  * created less those it deleted. Nothing for none, unless `run` names a run
  * noted as begun ({@link noteStorageBegun}): its end is noted, written or not,
- * and the gates of the org no longer take it off as still writing.
+ * and the gates of the org no longer take it off as still writing. `over`
+ * names the objects it wrote records of that `written` does not: those it
+ * changed, which take no room, and those it created as many of as it deleted.
  */
 export function noteStorageWritten(
   orgId: string,
   written: Readonly<Record<string, number>>,
-  options: StorageWrittenOptions & { run?: string } = {},
+  options: StorageWrittenOptions & { run?: string; over?: readonly string[] } = {},
 ): void {
   const wrote = Object.fromEntries(
     Object.entries(written).filter(([, rows]) => Number.isFinite(rows) && rows !== 0),
@@ -689,7 +756,17 @@ export function noteStorageWritten(
   const keyed = run !== undefined && runKeySchema.safeParse(run).success ? run : undefined;
   if (Object.keys(wrote).length === 0 && !begunUnder(orgId, keyed, options)) return;
   const at = (options.now ?? new Date()).toISOString();
-  append(orgId, { at, wrote, ...(keyed !== undefined ? { run: keyed } : {}) }, options);
+  const { over } = options;
+  append(
+    orgId,
+    {
+      at,
+      wrote,
+      ...(over !== undefined ? { over } : {}),
+      ...(keyed !== undefined ? { run: keyed } : {}),
+    },
+    options,
+  );
 }
 
 /**

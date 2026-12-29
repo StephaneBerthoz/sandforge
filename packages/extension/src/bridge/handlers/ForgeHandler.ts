@@ -280,6 +280,7 @@ import {
   type RunRecords,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { unansweredOf } from '../../modules/forge/handWorkOfCalls.js';
 import {
@@ -8093,6 +8094,7 @@ export class ForgeHandler implements DomainHandler {
         held = await prepared.acquire(operationId);
         mutedAutomation = held.outcome;
       };
+      const org = datesIn(targetOrgId, entry.journalId).watching(removalOrg(conn, 'forge:undo'));
       // Nothing of the run to remove: the sweep alone, and no record of the run goes.
       const sweepAlone = async (): Promise<RunRemovalOutcome> => {
         await takeLease();
@@ -8103,7 +8105,7 @@ export class ForgeHandler implements DomainHandler {
       const outcome: RunRemovalOutcome = await (
         !takesRecords
           ? sweepAlone()
-          : removeRunRecords(removalOrg(conn, 'forge:undo'), plan, {
+          : removeRunRecords(org, plan, {
               ...runSpanOf(span, entry),
               ...(Object.keys(stampedBefore).length > 0 ? { removalStamps: stampedBefore } : {}),
               ...(removalSpans.length > 0 ? { removalSpans } : {}),
@@ -8720,12 +8722,13 @@ export class ForgeHandler implements DomainHandler {
   }): Promise<RemovalSweep> {
     const { conn, entry } = context;
     const targetOrgId = entry.targetOrgId ?? '';
+    const org = sweepOrgOf(conn, 'forge:undo sweep', context.signal);
     return removalSweepOf({
       input: async () => {
         const input = await this.sweepInputOf(entry, conn, context.signal);
         return 'gone' in input ? { refused: input.gone, reason: { code: 'idsGone' } } : input;
       },
-      org: sweepOrgOf(conn, 'forge:undo sweep', context.signal),
+      org: datesIn(targetOrgId, entry.journalId).watching(org),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: context.removalSpans,
@@ -9110,7 +9113,8 @@ export class ForgeHandler implements DomainHandler {
           if ('gone' in input) return input;
           // What the run's earlier removals changed while they ran is no
           // change since the run, as the sweep they ask reads it.
-          return listSweep(sweepOrgOf(conn, 'forge:undo-sweep'), input, entry.removalSpans ?? []);
+          const org = datesIn(targetOrgId).reading(sweepOrgOf(conn, 'forge:undo-sweep'));
+          return listSweep(org, input, entry.removalSpans ?? []);
         },
       );
       if ('gone' in listing) {
@@ -9938,7 +9942,7 @@ export class ForgeHandler implements DomainHandler {
       keptPlan: (forgeId) => this.keptRemovalPlan(forgeId),
       otherPartObjects: (...of) => this.otherPartObjectsOf(...of),
       readsOn: (conn, ...of) => ({
-        org: removalOrg(conn, 'forge:undo-beside'),
+        org: datesIn(of[1]).reading(removalOrg(conn, 'forge:undo-beside')),
         journalRecords: (...asked) => this.journalRecordsOf(...asked),
         datedByJournal: (journal) => this.datedByItsJournal(journal, conn),
         otherParts: () => this.otherPartsOf(...of, conn),

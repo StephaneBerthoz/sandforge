@@ -821,7 +821,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(removalOrg).toHaveBeenCalledWith(targetConn, 'sandforge clone --remove');
       const [org, plan] = vi.mocked(removeRunRecords).mock.calls[0];
-      expect(org).toBe(session);
+      expect(org).toEqual(session);
       expect(plan).toEqual([
         { objectApiName: 'Contact', ids: [TGT('003', 2), TGT('003', 1)] },
         { objectApiName: 'Account', ids: [TGT('001', 1)] },

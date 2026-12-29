@@ -81,6 +81,7 @@ import {
   type RemovalPreviewObject,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import {
   datasetSince,
   notCheckedOf,
@@ -1824,6 +1825,11 @@ export class FrozenDatasetHandler implements DomainHandler {
 
   /** How a removal of a load reads its target: records a reset gave back, as they were (`asGivenBack`). */
   private removalReads: <T extends RemovalOrg>(org: T) => T = (org) => org;
+
+  /** The target of a load's removal: read so, by the dates other runs' removals moved, those it moves kept. */
+  private removalReadsIn<T extends RemovalOrg>(orgId: string, org: T): T {
+    return this.removalReads(datesIn(orgId).watching(org));
+  }
 
   /** Inject another way for a load's removal to read its target than as the org says. */
   setRemovalReads(reads: <T extends RemovalOrg>(org: T) => T): void {
@@ -6335,7 +6341,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   ): Promise<Omit<FrozenRemovalPreview, 'refusals'>> {
     const plan = loadRecordsLeft(load);
     const outcome = await removeRunRecords(
-      this.removalReads(removalOrg(conn, 'frozen:remove:preview')),
+      this.removalReadsIn(load.orgId, removalOrg(conn, 'frozen:remove:preview')),
       plan,
       {
         ...removalSpanOf(load),
@@ -6363,7 +6369,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     asked: { includeChanged?: boolean; sweepLate?: boolean; sweepUntied?: boolean },
     sasMark: string | undefined,
   ): Promise<ReadonlySet<string>> {
-    const org = this.removalReads(sweepOrgOf(conn, 'frozen:remove:preview sweep'));
+    const org = this.removalReadsIn(load.orgId, sweepOrgOf(conn, 'frozen:remove:preview sweep'));
     const sweptWith = new Set(
       [load, ...loadsSweptWith(await store.recordedLoads(), load)].map(({ endedAt }) => endedAt),
     );
@@ -6479,7 +6485,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         const previews: Array<{ objects: RemovalPreviewObject[] }> = [];
         for (const load of replaced) {
           const outcome = await removeRunRecords(
-            this.removalReads(removalOrg(conn, 'frozen:load:replace')),
+            this.removalReadsIn(load.orgId, removalOrg(conn, 'frozen:load:replace')),
             loadRecordsLeft(load),
             {
               ...removalSpanOf(load),
@@ -6855,6 +6861,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         held = await prepared.acquire(operationId);
         mutedAutomation = held.outcome;
       };
+      const org = this.removalReadsIn(load.orgId, removalOrg(conn, 'frozen:remove'));
       // Nothing of the load to remove: the sweep alone, and no record of it goes.
       const sweepAlone = async (): Promise<RunRemovalOutcome> => {
         await takeLease();
@@ -6865,7 +6872,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const outcome = await (
         total === 0
           ? sweepAlone()
-          : removeRunRecords(this.removalReads(removalOrg(conn, 'frozen:remove')), plan, {
+          : removeRunRecords(org, plan, {
               ...removalSpanOf(load),
               ...(sweepParts
                 ? {
@@ -7181,6 +7188,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     audit?: RemovalAudit;
   }): Promise<RemovalSweep> {
     const { conn, load } = context;
+    const org = sweepOrgOf(conn, 'frozen:remove sweep', context.signal);
     return removalSweepOf({
       input: async () => ({
         ...(await this.sweepInputOfLoad(
@@ -7194,7 +7202,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         )),
         leaves: context.leaves,
       }),
-      org: this.removalReads(sweepOrgOf(conn, 'frozen:remove sweep', context.signal)),
+      org: this.removalReadsIn(load.orgId, org),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: load.removalSpans,
@@ -7446,7 +7454,8 @@ export class FrozenDatasetHandler implements DomainHandler {
             this.deps.orgManager,
           );
           const { sasMark } = removalAuditOf(source);
-          const [own, ...others] = await this.listedOf(conn, [load, ...alongside], store, sasMark);
+          const org = this.removalReadsIn(load.orgId, sweepOrgOf(conn, 'frozen:remove:sweep'));
+          const [own, ...others] = await this.listedOf(org, [load, ...alongside], store, sasMark);
           return { listing: own.listing, otherLoads: others };
         },
       );
@@ -7509,7 +7518,11 @@ export class FrozenDatasetHandler implements DomainHandler {
           this.deps.orgRegistry,
           this.deps.orgManager,
         );
-        return this.listedOf(conn, loads, store, sasMark, leaves);
+        const org = this.removalReadsIn(
+          request.targetOrgId,
+          sweepOrgOf(conn, 'frozen:remove:sweep'),
+        );
+        return this.listedOf(org, loads, store, sasMark, leaves);
       },
     );
     this.deps.broker.postToWebview(
@@ -7523,13 +7536,12 @@ export class FrozenDatasetHandler implements DomainHandler {
 
   /** What the sweeps of `loads`, made in one go, would take, each listed as its load's; read only. */
   private async listedOf(
-    conn: Awaited<ReturnType<typeof getJsforceConnection>>,
+    org: ReturnType<typeof sweepOrgOf>,
     loads: readonly RecordedLoad[],
     store: SasReferenceIdMappingStore,
     sasMark: string | undefined,
     leaves?: SweepInput['leaves'],
   ): Promise<FrozenReloadSweepListing[]> {
-    const org = this.removalReads(sweepOrgOf(conn, 'frozen:remove:sweep'));
     const sweptWith = new Set(loads.map((load) => load.endedAt));
     const sweeps: Array<{ input: SweepInput } & Pick<RecordedLoad, 'removalSpans'>> = [];
     for (const load of loads) {

@@ -1198,6 +1198,38 @@ describe('MemoryRemovalOrg', () => {
     });
   });
 
+  describe('told what the org dates anew above a record', () => {
+    it('dates the records above one deleted or brought back, and those above them, by who did it', async () => {
+      const { org, wait } = seeded();
+      org.datesAbove.set('OpportunityLineItem', ['OpportunityId']);
+      org.datesAbove.set('Opportunity', ['AccountId']);
+      org.add('Opportunity', { Id: OPPORTUNITY, AccountId: ACCOUNT }, WHEN);
+      org.add('OpportunityLineItem', { Id: PRODUCT_LINE, OpportunityId: OPPORTUNITY }, WHEN);
+
+      org.trash('OpportunityLineItem', PRODUCT_LINE, OTHER_USER);
+      const deleted = { SystemModstamp: '2026-10-22T20:17:20.000Z', LastModifiedById: OTHER_USER };
+      expect(org.all('Opportunity')).toEqual([expect.objectContaining(deleted)]);
+      expect(org.all('Account')).toEqual([expect.objectContaining(deleted)]);
+
+      wait(4_000);
+      await org.undelete([PRODUCT_LINE]);
+      const back = {
+        SystemModstamp: '2026-10-22T20:17:24.000Z',
+        LastModifiedById: MEMORY_ORG_USER,
+      };
+      expect(org.all('Opportunity')).toEqual([expect.objectContaining(back)]);
+      expect(org.all('Account')).toEqual([expect.objectContaining(back)]);
+    });
+
+    it('dates none unless told', async () => {
+      const { org } = seeded();
+      org.add('Opportunity', { Id: OPPORTUNITY, AccountId: ACCOUNT }, WHEN);
+      org.add('OpportunityLineItem', { Id: PRODUCT_LINE, OpportunityId: OPPORTUNITY }, WHEN);
+      await org.destroy('OpportunityLineItem', [PRODUCT_LINE]);
+      expect(org.all('Opportunity')).toEqual([expect.objectContaining({ SystemModstamp: WHEN })]);
+    });
+  });
+
   describe('changes made in the org', () => {
     it('stamps an edit to its second as who made it, and moves both dates on a touch', async () => {
       const { org } = seeded();

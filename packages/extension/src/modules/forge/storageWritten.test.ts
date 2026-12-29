@@ -19,6 +19,8 @@ import {
   noteStorageEnded,
   noteStorageSaid,
   noteStorageWritten,
+  orgFileKey,
+  othersNotedIn,
   runsGoingOn,
   runsNotedIn,
   storageWrittenDirOf,
@@ -776,6 +778,81 @@ describe('what runs from this machine wrote to an org that its /limits has not c
 
     expect(runsNotedIn(ORG, { dir, now: at(1) })).toHaveLength(1);
     expect(runsNotedIn(OTHER, { dir, now: at(1) })).toEqual([]);
+  });
+
+  it('names the files of an org by its id of fifteen characters, and those of no other name', () => {
+    expect(orgFileKey(ORG)).toBe(ORG.slice(0, 15));
+    expect(orgFileKey(ORG.slice(0, 15))).toBe(ORG.slice(0, 15));
+    expect(orgFileKey('trap')).toBeUndefined();
+  });
+
+  describe('told what the other runs noted in an org wrote', () => {
+    const begun = (run: string, keptAs?: string): void =>
+      noteStorageBegun(ORG, run, 0, {
+        dir,
+        now: at(0),
+        action: 'sync_execute',
+        ...(keptAs !== undefined ? { keptAs } : {}),
+      });
+    const said = ({ any, objects, every }: ReturnType<typeof othersNotedIn>) => ({
+      any,
+      objects: [...objects].sort(),
+      every,
+    });
+
+    it('says there is none for an org nothing was noted in, or named otherwise', () => {
+      expect(said(othersNotedIn(ORG, 'mine', { dir }))).toEqual({
+        any: false,
+        objects: [],
+        every: true,
+      });
+      noteStorageWritten(ORG, { Account: 1 }, { dir, now: at(1), over: [] });
+      expect(othersNotedIn(OTHER, 'mine', { dir }).any).toBe(false);
+      expect(othersNotedIn('trap', 'mine', { dir }).any).toBe(false);
+    });
+
+    it('leaves out the run asked for, by the id it was kept under', () => {
+      begun('run-1', 'mine');
+      noteStorageWritten(ORG, { Account: 1 }, { dir, now: at(1), run: 'run-1', over: [] });
+      begun('run-2', 'theirs');
+      noteStorageWritten(ORG, { Lead: 1 }, { dir, now: at(1), run: 'run-2', over: ['Case'] });
+
+      expect(said(othersNotedIn(ORG, 'mine', { dir }))).toEqual({
+        any: true,
+        objects: ['Case', 'Lead'],
+        every: true,
+      });
+      expect(said(othersNotedIn(ORG, 'theirs', { dir }))).toEqual({
+        any: true,
+        objects: ['Account'],
+        every: true,
+      });
+    });
+
+    it('leaves out, for a run that does not know its id, those this process has under way', () => {
+      begun('run-1');
+      expect(othersNotedIn(ORG, undefined, { dir }).any).toBe(false);
+      noteStorageWritten(ORG, { Lead: 1 }, { dir, now: at(1), run: 'run-1', over: [] });
+      expect(othersNotedIn(ORG, undefined, { dir }).any).toBe(true);
+    });
+
+    it('says it does not know every object, of a run with no end and of one an earlier version noted', () => {
+      begun('run-1', 'theirs');
+      expect(said(othersNotedIn(ORG, 'mine', { dir }))).toEqual({
+        any: true,
+        objects: [],
+        every: false,
+      });
+      noteStorageWritten(ORG, {}, { dir, now: at(1), run: 'run-1', over: ['Account'] });
+      expect(othersNotedIn(ORG, 'mine', { dir }).every).toBe(true);
+      // As 1.95.1 noted one: no word of the objects it changed.
+      noteStorageWritten(ORG, { Contact: 1 }, { dir, now: at(2) });
+      expect(said(othersNotedIn(ORG, 'mine', { dir }))).toEqual({
+        any: true,
+        objects: ['Account', 'Contact'],
+        every: false,
+      });
+    });
   });
 
   it('passes over a line it cannot read, and never throws for a folder it cannot write', () => {

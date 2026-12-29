@@ -1,0 +1,358 @@
+/**
+ * Two runs into one org, tied by what the later made under the earlier's
+ * records or by a lookup between theirs, taken back one after the other: what
+ * the first removal dates anew of the other run's records is no change since
+ * that run, and what a person changes of them, before or after it, still is.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MEMORY_ORG_USER, type MemoryChild } from '../../test/memoryRemovalOrg';
+import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
+import { noteRunBegun, noteRunWritten } from '../audit/auditTrail';
+import type { SyncRunKept, SyncRunRemovalState } from '../sync/SyncRunCreations';
+import { removeSyncRun } from '../sync/SyncRunRemoval';
+import { removeRunRecords, type RemovalOrg } from './ForgeRunRemoval';
+import { datesIn } from './movedDates';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+const ORG = '00D000000000001AAA';
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const COLLEAGUE = fakeId('005', 77);
+
+const ACCOUNT = fakeId('001', 1);
+const CONTACT = fakeId('003', 1);
+const SECOND_CONTACT = fakeId('003', 2);
+const OPPORTUNITY = fakeId('006', 1);
+const ROLE = fakeId('00K', 1);
+const LINE = fakeId('00k', 1);
+const RELATION = fakeId('07k', 1);
+const FOLDER = fakeId('a01', 1);
+const INVOICE = fakeId('a02', 1);
+const INVOICE_LINE = fakeId('a03', 1);
+
+const RELATIONSHIPS: Record<string, MemoryChild[]> = {
+  Account: [
+    { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+  ],
+  Contact: [
+    { childSObject: 'Contact', field: 'ReportsToId' },
+    { childSObject: 'OpportunityContactRole', field: 'ContactId', cascadeDelete: true },
+    { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+  ],
+  Opportunity: [
+    { childSObject: 'OpportunityContactRole', field: 'OpportunityId', cascadeDelete: true },
+    { childSObject: 'OpportunityLineItem', field: 'OpportunityId', cascadeDelete: true },
+  ],
+  Folder__c: [{ childSObject: 'Invoice__c', field: 'Folder__c', cascadeDelete: true }],
+  Invoice__c: [{ childSObject: 'Line__c', field: 'Invoice__c', cascadeDelete: true }],
+};
+
+/** The lookups of each object, as its describe names them, a custom object's masters said so. */
+const LOOKUPS: Record<string, Record<string, string>> = {
+  Contact: { AccountId: 'Account', ReportsToId: 'Contact' },
+  Opportunity: { AccountId: 'Account' },
+  OpportunityContactRole: { OpportunityId: 'Opportunity', ContactId: 'Contact' },
+  OpportunityLineItem: { OpportunityId: 'Opportunity' },
+  AccountContactRelation: { AccountId: 'Account', ContactId: 'Contact' },
+  Invoice__c: { Folder__c: 'Folder__c' },
+  Line__c: { Invoice__c: 'Invoice__c' },
+};
+
+/** The lookups through which the org dates a record anew as one under it is deleted. */
+const DATED: Record<string, string[]> = {
+  OpportunityContactRole: ['OpportunityId'],
+  OpportunityLineItem: ['OpportunityId'],
+  Opportunity: ['AccountId'],
+  AccountContactRelation: ['ContactId'],
+  Line__c: ['Invoice__c'],
+  Invoice__c: ['Folder__c'],
+};
+
+type Kind = 'clone' | 'sync' | 'seed' | 'load';
+const ACTIONS = {
+  clone: 'forge_execute',
+  sync: 'sync_execute',
+  seed: 'seed_execute',
+  load: 'frozen_load',
+} as const;
+
+/** Records of one run: object, id and what it holds. */
+type Records = ReadonlyArray<readonly [objectApiName: string, id: string, fields?: object]>;
+
+/** When the earlier run began, in the past; the later one wrote half an hour after. */
+const BEGAN = Math.floor(Date.now() / 1000) * 1000 - 50 * 60_000;
+const LATER = 1_800;
+const sec = (second: number): string => new Date(BEGAN + second * 1000).toISOString();
+
+interface Run {
+  id: string;
+  kind: Kind;
+  /** The second it began, of the earlier run's. */
+  from: number;
+  created: Records;
+}
+
+let org: MemoryRestoreOrg;
+let kept: Map<string, SyncRunRemovalState>;
+
+/** Write a run's records to the org, and note it as every run is noted on this machine. */
+function wrote(id: string, kind: Kind, from: number, created: Records): Run {
+  for (const [objectApiName, Id, fields] of created) {
+    const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
+    org.add(objectApiName, { Id, ...by, ...fields }, sec(from + 5));
+  }
+  const run = { action: ACTIONS[kind], orgId: ORG, operationId: id } as const;
+  noteRunBegun(run, 0, new Date(sec(from)));
+  const objects = [...new Set(created.map(([objectApiName]) => objectApiName))].map(
+    (objectApiName) => ({
+      objectApiName,
+      created: created.filter(([object]) => object === objectApiName).length,
+      updated: 0,
+      deleted: 0,
+      failed: 0,
+    }),
+  );
+  noteRunWritten({ ...run, objects }, new Date(sec(from + 60)));
+  return { id, kind, from, created };
+}
+
+const planOf = ({ created }: Run) => {
+  const objects = [...new Set(created.map(([objectApiName]) => objectApiName))];
+  return objects.map((objectApiName) => ({
+    objectApiName,
+    ids: created.filter(([object]) => object === objectApiName).map(([, id]) => id),
+  }));
+};
+
+/** Take a run back, as its removal does, and say what is left of its records, by object. */
+async function takenBack(run: Run, includeChanged = false): Promise<Record<string, number>> {
+  const { id, kind, from } = run;
+  const target: RemovalOrg = datesIn(ORG, id).watching(org);
+  if (kind === 'clone' || kind === 'load') {
+    await removeRunRecords(target, planOf(run), {
+      runStartedAt: new Date(sec(from)),
+      runEndedAt: new Date(sec(from + 60)),
+      includeChanged,
+      sayTakenUnderKept: true,
+      runUserId: MEMORY_ORG_USER,
+    });
+  } else {
+    const file: SyncRunKept = {
+      runId: id,
+      configId: 'cfg-1',
+      configName: 'Accounts',
+      sourceOrgId: 'src-org',
+      targetOrgId: ORG,
+      startedAt: sec(from),
+      firstWrittenAt: sec(from + 2),
+      lastWriteAt: sec(from + 60),
+      lastWrittenAt: sec(from + 60),
+      end: { at: sec(from + 61), status: 'success' },
+      created: planOf(run),
+      ...(kept.has(id) ? { removal: kept.get(id) } : {}),
+    };
+    await removeSyncRun({
+      run: file,
+      org: target,
+      includeChanged,
+      runUserId: MEMORY_ORG_USER,
+      store: {
+        updateRemoval: async (runId, change) => {
+          kept.set(runId, change(kept.get(runId) ?? {}));
+        },
+      },
+    });
+  }
+  return leftOf(run);
+}
+
+function leftOf({ created }: Run): Record<string, number> {
+  const left = created.filter(([object, id]) => org.all(object).some((row) => row.Id === id));
+  return Object.fromEntries(
+    [...new Set(left.map(([object]) => object))].map((object) => [
+      object,
+      left.filter(([of]) => of === object).length,
+    ]),
+  );
+}
+
+/** What the earlier run made, and what the later one made under it, by what ties them. */
+const TIED: Record<string, { earlier: Records; later: Records }> = {
+  'a contact role, that dates its opportunity and the account that sums it': {
+    earlier: [
+      ['Account', ACCOUNT],
+      ['Opportunity', OPPORTUNITY, { AccountId: ACCOUNT }],
+    ],
+    later: [
+      ['Contact', CONTACT, { AccountId: ACCOUNT }],
+      ['OpportunityContactRole', ROLE, { OpportunityId: OPPORTUNITY, ContactId: CONTACT }],
+    ],
+  },
+  'a line, that dates its opportunity': {
+    earlier: [
+      ['Account', ACCOUNT],
+      ['Opportunity', OPPORTUNITY, { AccountId: ACCOUNT }],
+    ],
+    later: [['OpportunityLineItem', LINE, { OpportunityId: OPPORTUNITY }]],
+  },
+  'a relation of a contact to an account': {
+    earlier: [
+      ['Account', ACCOUNT],
+      ['Contact', CONTACT, { AccountId: ACCOUNT }],
+    ],
+    later: [['AccountContactRelation', RELATION, { AccountId: ACCOUNT, ContactId: CONTACT }]],
+  },
+  'a line of a custom object, summed two masters up': {
+    earlier: [
+      ['Folder__c', FOLDER],
+      ['Invoice__c', INVOICE, { Folder__c: FOLDER }],
+    ],
+    later: [['Line__c', INVOICE_LINE, { Invoice__c: INVOICE }]],
+  },
+};
+const PAIRS: ReadonlyArray<readonly [later: Kind, earlier: Kind]> = [
+  ['sync', 'sync'],
+  ['sync', 'seed'],
+  ['seed', 'sync'],
+  ['seed', 'seed'],
+  ['load', 'load'],
+  ['clone', 'sync'],
+  ['sync', 'clone'],
+];
+const ROLE_OF = 'a contact role, that dates its opportunity and the account that sums it';
+
+beforeEach(() => {
+  org = new MemoryRestoreOrg(RELATIONSHIPS);
+  kept = new Map();
+  for (const [objectApiName, fields] of Object.entries(DATED)) {
+    org.datesAbove.set(objectApiName, fields);
+  }
+  for (const [objectApiName, lookups] of Object.entries(LOOKUPS)) {
+    org.changeSchema(
+      objectApiName,
+      Object.entries(lookups).map(([name, to], place) => ({
+        name,
+        label: name,
+        type: 'reference',
+        referenceTo: [to],
+        ...(objectApiName.endsWith('__c') ? { relationshipOrder: place } : {}),
+      })),
+    );
+  }
+  for (const [Id, Name] of [
+    [MEMORY_ORG_USER, 'Run'],
+    [COLLEAGUE, 'Colleague'],
+  ]) {
+    org.add('User', { Id, UserType: 'Standard', Name });
+  }
+});
+
+describe('two runs tied in one org, the later taken back first', () => {
+  describe.each(Object.entries(TIED))('by %s', (_tie, { earlier, later }) => {
+    it.each(PAIRS)('takes both back whole: a %s, then a %s', async (second, first) => {
+      const before = wrote('earlier', first, 0, earlier);
+      const after = wrote('later', second, LATER, later);
+
+      expect(await takenBack(after)).toEqual({});
+      expect(await takenBack(before)).toEqual({});
+    });
+  });
+
+  it('takes the earlier back whole once three runs under its opportunity were, one after the other', async () => {
+    const { earlier } = TIED[ROLE_OF];
+    const before = wrote('earlier', 'sync', 0, earlier);
+    const after = [1, 2, 3].map((n) =>
+      wrote(`later-${n}`, 'sync', LATER + n * 120, [
+        ['OpportunityLineItem', fakeId('00k', n), { OpportunityId: OPPORTUNITY }],
+      ]),
+    );
+
+    for (const run of after.reverse()) expect(await takenBack(run)).toEqual({});
+    expect(await takenBack(before)).toEqual({});
+  });
+
+  it('is still kept, by its first removal and by the next, for what a person had changed before', async () => {
+    const { earlier, later } = TIED[ROLE_OF];
+    const before = wrote('earlier', 'sync', 0, earlier);
+    const after = wrote('later', 'sync', LATER, later);
+    org.edit('Opportunity', OPPORTUNITY, { Name: 'Theirs' }, COLLEAGUE);
+    org.touch('Opportunity', OPPORTUNITY, sec(LATER + 300));
+
+    expect(await takenBack(after)).toEqual({});
+    expect(await takenBack(before)).toEqual({ Account: 1, Opportunity: 1 });
+    expect(await takenBack(before)).toEqual({ Account: 1, Opportunity: 1 });
+    // Asked to take what was changed too, it does.
+    expect(await takenBack(before, true)).toEqual({});
+  });
+
+  it.each([
+    ['a colleague', COLLEAGUE],
+    ['the user the runs write as', MEMORY_ORG_USER],
+  ])('is kept for what %s changes after the first removal', async (_who, by) => {
+    const { earlier, later } = TIED[ROLE_OF];
+    const before = wrote('earlier', 'sync', 0, earlier);
+    const after = wrote('later', 'sync', LATER, later);
+
+    expect(await takenBack(after)).toEqual({});
+    org.edit('Opportunity', OPPORTUNITY, { Name: 'Theirs' }, by);
+    org.touch('Opportunity', OPPORTUNITY, new Date(Date.now() + 5_000).toISOString());
+
+    expect(await takenBack(before)).toEqual({ Account: 1, Opportunity: 1 });
+  });
+
+  it('is kept for what the user the runs write as had changed by hand before the first removal', async () => {
+    const { earlier, later } = TIED[ROLE_OF];
+    const before = wrote('earlier', 'sync', 0, earlier);
+    const after = wrote('later', 'sync', LATER, later);
+    org.edit('Opportunity', OPPORTUNITY, { Name: 'Theirs' });
+    org.touch('Opportunity', OPPORTUNITY, sec(LATER + 300));
+
+    expect(await takenBack(after)).toEqual({});
+    expect(await takenBack(before)).toEqual({ Account: 1, Opportunity: 1 });
+  });
+
+  it('reads nothing more where no other run wrote to the org', async () => {
+    const { earlier } = TIED[ROLE_OF];
+    const only = wrote('only', 'sync', 0, earlier);
+    const plain = org.requests;
+    expect(await takenBack(only)).toEqual({});
+    const watched = org.requests - plain;
+
+    for (const [objectApiName, Id, fields] of earlier) {
+      org.add(objectApiName, { Id, LastModifiedById: MEMORY_ORG_USER, ...fields }, sec(5));
+    }
+    const again = org.requests;
+    await removeRunRecords(org, planOf(only), {
+      runStartedAt: new Date(sec(0)),
+      runEndedAt: new Date(sec(60)),
+      includeChanged: false,
+      runUserId: MEMORY_ORG_USER,
+    });
+    expect(leftOf(only)).toEqual({});
+    expect(watched).toBe(org.requests - again);
+  });
+});
+
+describe('two runs tied in one org, the earlier taken back first', () => {
+  it.each(PAIRS)(
+    'takes the later back whole though a lookup of it was cleared: a %s whose contact reports to that of a %s',
+    async (second, first) => {
+      org = new MemoryRestoreOrg({ ...RELATIONSHIPS, Account: [] }, {});
+      org.changeSchema('Contact', [
+        { name: 'ReportsToId', label: 'Reports To', type: 'reference', referenceTo: ['Contact'] },
+      ]);
+      const before = wrote('earlier', first, 0, [['Contact', CONTACT]]);
+      const after = wrote('later', second, LATER, [
+        ['Contact', SECOND_CONTACT, { ReportsToId: CONTACT }],
+      ]);
+
+      expect(await takenBack(before)).toEqual({});
+      expect(org.all('Contact').map(({ ReportsToId }) => ReportsToId)).toEqual([null]);
+      expect(await takenBack(after)).toEqual({});
+    },
+  );
+});

@@ -55,6 +55,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -713,7 +714,7 @@ export class SeedRemovalHandler implements DomainHandler {
     }
     // The window the other runs are judged by is the one read back from the
     // run's records, so what ties a record to the run comes after them.
-    const org = over?.org ?? removalOrg(conn, context);
+    const org = over?.org ?? datesIn(run.targetOrgId, run.runId).reading(removalOrg(conn, context));
     // A run that stopped part way is dated by the writes its file names too,
     // the call it stopped during among them, as the command line dates it.
     const writes = callWrites(run, serverTime ?? (() => org.serverTime()));
@@ -826,7 +827,7 @@ export class SeedRemovalHandler implements DomainHandler {
             stop.signal,
           );
           return listSweep(
-            sweepOrgOf(conn, 'seed:remove:sweep'),
+            datesIn(run.targetOrgId, run.runId).reading(sweepOrgOf(conn, 'seed:remove:sweep')),
             input,
             run.removal?.removalSpans ?? [],
           );
@@ -1023,14 +1024,16 @@ export class SeedRemovalHandler implements DomainHandler {
     signal: AbortSignal;
     guard: ProductionGuard;
     operationId: string;
+    /** The dates the removal moves on records of other runs, the sweep's kept with its own. */
+    dates: MovedDates;
   }): Promise<RemovalSweep> {
-    const { conn, run, input } = context;
+    const { conn, run, input, dates } = context;
     return removalSweepOf({
       input: async () => {
         if (input instanceof Error) throw input;
         return input;
       },
-      org: sweepOrgOf(conn, 'seed:remove sweep', context.signal),
+      org: dates.watching(sweepOrgOf(conn, 'seed:remove sweep', context.signal)),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: run.removal?.removalSpans ?? [],
@@ -1309,6 +1312,7 @@ export class SeedRemovalHandler implements DomainHandler {
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      const dates = datesIn(orgId, run.runId);
       // What the sweep is told, read before the removal deletes anything:
       // the call's object looked at too, and the run's records dated for the
       // call to be settled by.
@@ -1338,6 +1342,7 @@ export class SeedRemovalHandler implements DomainHandler {
             signal: abortController.signal,
             guard,
             operationId,
+            dates,
           })
         : undefined;
       const sweepParts = sweeping;
@@ -1345,7 +1350,7 @@ export class SeedRemovalHandler implements DomainHandler {
       // the lease: a person answering holds no permission set assigned. It
       // deletes at its turn, once the removal has read the run's records.
       await sweepParts?.ask();
-      const org = removalOrg(conn, 'seed:remove');
+      const org = dates.watching(removalOrg(conn, 'seed:remove'));
       // Read before the first delete: the items that name them go with the records.
       const duplicateSets = await duplicateSetsOfRemoval(org, run.created);
       // Asked to mute, the removal reads what its deletes fire, what the sweep

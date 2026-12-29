@@ -425,8 +425,13 @@ export function noteRunWritten(
   const begun = begunAs(run);
   if (begun) begun.ended = true;
   if (!NOTED_WRITES.has(run.action)) return;
-  noteStorageWritten(run.orgId, writtenOfCounts(run.objects ?? []), {
+  const wrote = writtenOfCounts(run.objects ?? []);
+  const over = (run.objects ?? []).flatMap(({ objectApiName, created, updated, upserted = 0 }) =>
+    created + updated + upserted > 0 && !wrote[objectApiName] ? [objectApiName] : [],
+  );
+  noteStorageWritten(run.orgId, wrote, {
     now,
+    over: [...new Set(over)],
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
   });
 }

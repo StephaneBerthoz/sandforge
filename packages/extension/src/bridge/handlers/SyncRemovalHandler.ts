@@ -62,6 +62,7 @@ import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { maskingsSaid, type MaskingsTold } from '../../modules/dataops/maskingsTold.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -884,7 +885,7 @@ export class SyncRemovalHandler implements DomainHandler {
     } catch (err: unknown) {
       automation = { error: extractErrorMessage(err) };
     }
-    const org = over?.org ?? removalOrg(conn, context);
+    const org = over?.org ?? datesIn(run.targetOrgId, run.runId).reading(removalOrg(conn, context));
     // The window the other runs are judged by is the one read back from the
     // run's records, so what ties a record to the run comes after them.
     const input = await seedSweepInput(
@@ -1014,7 +1015,7 @@ export class SyncRemovalHandler implements DomainHandler {
             stop.signal,
           );
           return listSweep(
-            sweepOrgOf(conn, 'sync:remove:sweep'),
+            datesIn(run.targetOrgId, run.runId).reading(sweepOrgOf(conn, 'sync:remove:sweep')),
             input,
             run.removal?.removalSpans ?? [],
           );
@@ -1203,14 +1204,16 @@ export class SyncRemovalHandler implements DomainHandler {
     signal: AbortSignal;
     guard: ProductionGuard;
     operationId: string;
+    /** The dates the removal moves on records of other runs, the sweep's kept with its own. */
+    dates: MovedDates;
   }): Promise<RemovalSweep> {
-    const { conn, run, input } = context;
+    const { conn, run, input, dates } = context;
     return removalSweepOf({
       input: async () => {
         if (input instanceof Error) throw input;
         return input;
       },
-      org: sweepOrgOf(conn, 'sync:remove sweep', context.signal),
+      org: dates.watching(sweepOrgOf(conn, 'sync:remove sweep', context.signal)),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: run.removal?.removalSpans ?? [],
@@ -1529,6 +1532,7 @@ export class SyncRemovalHandler implements DomainHandler {
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
+      const dates = datesIn(orgId, run.runId);
       // What the sweep is told is read before the removal writes anything:
       // the records a run that created nothing wrote over tell the user it
       // wrote as, and once their values are put back they no longer do.
@@ -1558,6 +1562,7 @@ export class SyncRemovalHandler implements DomainHandler {
             signal: abortController.signal,
             guard,
             operationId,
+            dates,
           })
         : undefined;
       const sweepParts = sweeping;
@@ -1566,7 +1571,7 @@ export class SyncRemovalHandler implements DomainHandler {
       // permission set assigned, and what an undelete or a value given back
       // makes the target do is not read as the run's. It deletes at its turn.
       await sweepParts?.ask();
-      const org = removalOrg(conn, 'sync:remove');
+      const org = dates.watching(removalOrg(conn, 'sync:remove'));
       // Read before the first delete, as Seed's removal reads them: the items
       // that name them go with the records.
       const duplicateSets = await duplicateSetsOfRemoval(org, run.created);
