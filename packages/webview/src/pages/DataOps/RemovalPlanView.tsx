@@ -5,6 +5,7 @@ import { orgClassificationLabel } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { rowNoteText } from '../../utils/rowNote';
+import { dataOpsReasonWords } from './dataOpsRefusal';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
@@ -47,7 +48,9 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
           </p>
           {object.refused ? (
             <p className="text-status-error" data-testid="removal-plan-refused">
-              {t('dataops.removal.refused', { reason: object.refused })}
+              {t('dataops.removal.refused', {
+                reason: dataOpsReasonWords(object.refused, t) ?? object.refused,
+              })}
             </p>
           ) : mode === 'anonymize' ? (
             <>

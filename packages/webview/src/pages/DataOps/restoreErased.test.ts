@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import i18n from '../i18n';
-import fr from '../i18n/locales/fr.json';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { restoreErasedWords } from './restoreErased';
 
 const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
@@ -20,7 +20,7 @@ describe('a restore refused for a person erased since its backup was kept', () =
     expect(said).toMatch(
       /^DataOps on this machine erased a person's records from Account and Contact after this backup was taken \(last on Dec 3, 2026, .+\)\./,
     );
-    expect(said).toContain('Nothing was written. Ask for the restore again');
+    expect(said).toContain('tick “Bring back the people erased since” in the restore');
     expect(said).not.toContain('That came after the list you accepted');
   });
 
@@ -31,6 +31,8 @@ describe('a restore refused for a person erased since its backup was kept', () =
     expect(said).toContain(
       "C'est arrivé après la liste que vous avez acceptée, qui n'en dit rien. Rien n'a été écrit.",
     );
+    // The box by the label it has in French: the host's sentence names it by its English one.
+    expect(said).toContain(`cochez « ${fr.dataops.restoreConfirm.erasedSince.accept} »`);
     expect(said).not.toContain('host words');
   });
 

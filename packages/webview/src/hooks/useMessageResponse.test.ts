@@ -5,6 +5,7 @@ import type { BaseMessage } from '@sandforge/shared';
 
 import i18n from '../i18n';
 import fr from '../i18n/locales/fr.json';
+import { sayErrorsOf } from '../utils/channelWords';
 
 import { RUN_OUTLIVED_WAIT, useMessageResponse } from './useMessageResponse';
 import type { MessageResponseHandler, UseMessageResponseOptions } from './useMessageResponse';
@@ -736,28 +737,22 @@ describe('useMessageResponse', () => {
       );
     });
 
-    it('says a restore refused for a person erased since its backup by the catalogue', () => {
-      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
-      act(() => {
-        result.current.setLoading(true);
-        result.current.listen('req-1');
-      });
-      act(() => {
-        simulateResponse(
-          'org:error',
-          {
-            message: 'host words',
-            code: 'RESTORE_PREDATES_ERASURE',
-            erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
-          },
-          'req-1',
-        );
-      });
-
-      expect(result.current.error).toContain(
-        "DataOps on this machine erased a person's records from Contact after this backup was taken",
+    it('says an error by the page it is sent to first, and one that page does not know by itself', () => {
+      sayErrorsOf('org:error', (code) =>
+        code === 'ITS_OWN' ? 'in the words of the page' : undefined,
       );
-      expect(result.current.error).not.toContain('host words');
+      for (const [code, words] of [
+        ['ITS_OWN', 'in the words of the page'],
+        ['ANOTHER', 'host words'],
+      ]) {
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        act(() => {
+          result.current.setLoading(true);
+          result.current.listen('req-1');
+        });
+        act(() => simulateResponse('org:error', { message: 'host words', code }, 'req-1'));
+        expect(result.current.error).toBe(words);
+      }
     });
 
     it('says a restore that waits for a call the org may still be running, with when to ask again', () => {

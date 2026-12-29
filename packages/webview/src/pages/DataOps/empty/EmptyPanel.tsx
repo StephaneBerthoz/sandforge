@@ -27,12 +27,15 @@ import {
   MASKINGS_AHEAD_TIMEOUT_MS,
   MaskingsAheadNote,
 } from '../../../components/ui/MaskingsAheadNote';
+import { sayErrorsOf } from '../../../utils/channelWords';
 import { formatNumber } from '../../../utils/formatters';
+import { DATAOPS_ERRORS } from '../dataOpsRefusal';
 import { useActReport, type ActReport } from '../useKeptPanels';
 import { NO_BOXES, notPickable, type EmptyBox, type EmptyBoxes } from './emptyFacts';
 import { EmptyHistory } from './EmptyHistory';
 import { EmptyObjectList } from './EmptyObjectList';
 import { EmptyOutcome } from './EmptyOutcome';
+import { emptyErrorWords } from './emptyRefusal';
 import {
   EmptyPreview,
   LeftOutList,
@@ -49,6 +52,8 @@ import {
  * an org of many objects. Its Stop stops it before its next count.
  */
 const PREVIEW_TIMEOUT_MS = 60 * 60_000;
+
+sayErrorsOf(DATAOPS_ERRORS, emptyErrorWords);
 
 /** The code a refusal of a production org comes with, by the registry or by what the org says. */
 const PRODUCTION = 'PRODUCTION';

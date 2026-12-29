@@ -1,0 +1,484 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { Connection } from 'jsforce';
+import {
+  dataOpsRefusalWordings,
+  dataOpsRefusalWords,
+  emptyingRefusalWordings,
+  emptyingRefusalWords,
+  type DataOpsAct,
+} from '@sandforge/shared';
+
+import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { countGaveUp } from './countRefusal.js';
+import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
+import { guardEmpty, hardDeleteRefusal, peopleActiveRefusal } from './empty/emptyGuard.js';
+import { encryptedNotKept } from './encryptedMasked.js';
+import { maskingUnderWay } from './maskingElsewhere.js';
+import { recordsGoneRefusal, type GoneAsked, type SnapshotFiles } from './recordsGone.js';
+import type { BackupSet } from './slices/backupSet.js';
+import { restoreOfSet } from './slices/restoreOfSet.js';
+import { templateInUseMessage } from './slices/templateInUse.js';
+
+const AT = '2026-10-05T10:20:30.000Z';
+const WAYS = { resume: 'Resume', abandon: 'Abandon' };
+/** The ways a template's delete names, which holds a set of any view of the page. */
+const EVERY_WAY = {
+  resume: 'Resume on the DataOps panel, or sandforge dataops anonymize --resume',
+  abandon: 'Abandon on the DataOps panel, or sandforge dataops anonymize --abandon',
+};
+
+/** A set of two slices of one object, `restored` or not. */
+const setOf = (state: 'open' | 'closed', restoredAt?: string): BackupSet =>
+  ({
+    setId: 'set-1',
+    orgId: 'org-1',
+    kind: 'masking',
+    state,
+    startedAt: AT,
+    lastActivityAt: AT,
+    objects: [
+      {
+        objectApiName: 'Contact',
+        slices: [1, 2].map((index) => ({
+          index,
+          snapshotId: `set-1-s000${index}`,
+          rows: 10,
+          ...(restoredAt === undefined ? {} : { restoredAt }),
+        })),
+      },
+    ],
+  }) as unknown as BackupSet;
+
+/** What a restore of the set, or of a backup that is none, is refused with. */
+function restoreRefused(
+  payload: { slices?: number[] },
+  set?: BackupSet,
+  kept?: { origin?: string },
+): string {
+  const answer = restoreOfSet({ orgId: 'org-1', operationId: 'set-1', ...payload }, kept, {
+    sets: { get: () => set },
+    ways: () => WAYS,
+    rewriteAll: 'Write every row back',
+  });
+  return 'refused' in answer ? answer.refused.message : '';
+}
+
+/** What a read of records kept on another host is refused with, `here` the snapshots that are not. */
+async function goneSaid(
+  asked: Pick<GoneAsked, 'act' | 'parts' | 'set'>,
+  here: readonly string[] = [],
+): Promise<string> {
+  const list = { has: () => false } as Pick<ConfigStore, 'has'>;
+  const files: SnapshotFiles = {
+    names: async () => new Set(here),
+    namesOf: (id) => [id],
+  };
+  const refusal = await recordsGoneRefusal(list, files, { id: 'b-1', ...asked });
+  return refusal?.message ?? '';
+}
+const PART = { snapshotId: 'set-1-s0001', objectApiName: 'Contact', recordCount: 10 };
+
+/** What a masking that would keep a mask as the value is refused with. */
+async function encryptedSaid(view: () => Promise<Array<Record<string, unknown>>>): Promise<string> {
+  const refusal = await encryptedNotKept(
+    view,
+    async () => ({ fields: [{ name: 'Secret__c', type: 'encryptedstring' }] }),
+    [{ objectApiName: 'Contact', fields: ['Secret__c'] }],
+    true,
+  );
+  return refusal?.message ?? '';
+}
+
+/** What the emptying of an org whose kind could not be read is refused with. */
+async function untypedSaid(failure: Error): Promise<string> {
+  const conn = {
+    query: async () => {
+      throw failure;
+    },
+  } as unknown as Pick<Connection, 'query'>;
+  const answer = await guardEmpty(conn, {
+    orgName: 'Acme UAT',
+    registered: { orgType: 'Sandbox' },
+    mode: 'org',
+  });
+  return answer.allowed ? '' : answer.refusal.message;
+}
+
+const workAt = (atLeast: boolean, last: boolean, named: boolean): string =>
+  peopleActiveRefusal(
+    'Acme UAT',
+    {
+      people: ['005000000000001', '005000000000002'],
+      ...(atLeast ? { atLeast: true as const } : {}),
+      who: last ? [{ userId: '005000000000001', records: 3, lastChangedAt: AT }] : [],
+    },
+    { voice: 'page', ...(named ? { accepted: ['005000000000009'] } : {}) },
+  )?.message ?? '';
+
+/** What an act past the day's emails is refused with on the page, by what the mute would do. */
+const emailsSaid = (act: DataOpsAct, mute?: DataOpsEmailsMute): string =>
+  dataOpsSaid(
+    dataOpsEmailsRefusal(
+      act,
+      (['SingleEmail', 'DailyWorkflowEmails'] as const).map((limit) => ({
+        limit,
+        emails: 1200,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            write: 'update' as const,
+            records: 600,
+            perRecord: 2,
+            sentBy: ['Flow A'],
+          },
+          {
+            objectApiName: 'Lead',
+            write: 'update' as const,
+            records: 600,
+            perRecord: 1,
+            sentBy: ['Flow B'],
+          },
+        ],
+        remaining: 5,
+        max: 15,
+        verdict: 'exceeds' as const,
+        ...(limit === 'DailyWorkflowEmails' ? { alertsCounted: true as const } : {}),
+      })),
+      'Acme UAT',
+      mute,
+    ) ?? '',
+    'page',
+  );
+
+/** The keys a refusal is said by, in their order. */
+const keysOf = (words: readonly { key: string }[] | undefined): string[] | undefined =>
+  words?.map(({ key }) => key.replace(/^dataops(?:Empty)?\.refused\./, ''));
+
+/** Each refusal a function of the extension writes, with the keys the panel says it by. */
+type Written = readonly [string, () => string | Promise<string>, readonly string[]];
+const WRITTEN: readonly Written[] = [
+  [
+    'a backup taken whole, asked by slice',
+    () => restoreRefused({ slices: [1] }, undefined, {}),
+    ['notASet'],
+  ],
+  ['a set still open', () => restoreRefused({}, setOf('open')), ['setOpen']],
+  [
+    'a slice the set does not hold',
+    () => restoreRefused({ slices: [7] }, setOf('closed')),
+    ['sliceUnknown'],
+  ],
+  ['a set restored already', () => restoreRefused({}, setOf('closed', AT)), ['allRestored']],
+  [
+    'a backup of another host',
+    () => goneSaid({ act: 'restore', parts: [PART] }),
+    ['restoreElsewhere'],
+  ],
+  [
+    'an export of another host',
+    () => goneSaid({ act: 'export', parts: [PART] }),
+    ['exportElsewhere'],
+  ],
+  [
+    'a slice of another host',
+    () => goneSaid({ act: 'restore', parts: [PART], set: setOf('closed') }, ['set-1-s0002']),
+    ['slicesElsewhere'],
+  ],
+  [
+    'a count the org gave up',
+    () =>
+      countGaveUp(
+        Object.assign(new Error('QUERY_TIMEOUT: Your query request was running for too long.'), {
+          errorCode: 'QUERY_TIMEOUT',
+        }),
+        { orgId: 'org-1', objectApiName: 'Contact', onCommandLine: false },
+      ).message,
+    ['countHeavy'],
+  ],
+  [
+    'a field read masked',
+    () => encryptedSaid(async () => [{ PermissionsViewEncryptedData: false }]),
+    ['encrypted'],
+  ],
+  [
+    'a field whose reading is not known',
+    () =>
+      encryptedSaid(async () => {
+        throw new Error('the org did not answer');
+      }),
+    ['encryptedUnread'],
+  ],
+  [
+    'another masking',
+    () => maskingUnderWay([{ runId: 'run-2', startedAt: AT, pid: 4242 }], 'Acme UAT', 'page'),
+    ['otherMasking'],
+  ],
+  [
+    'a template whose set is open',
+    () => templateInUseMessage('Payroll', { setId: 'set-1', orgName: 'Acme UAT' }, EVERY_WAY),
+    ['templateInUse'],
+  ],
+  ['a hard delete', () => hardDeleteRefusal({}).message, ['hardDelete', 'nothingDeleted']],
+  [
+    'a hard delete whose permission was not read',
+    () => hardDeleteRefusal({ unread: 'the org did not answer' }).message,
+    ['hardDeleteUnread', 'nothingDeleted'],
+  ],
+  [
+    'an org that did not answer',
+    () => untypedSaid(Object.assign(new Error('read ETIMEDOUT'), { code: 'ETIMEDOUT' })),
+    ['untypedNoAnswer', 'untyped', 'nothingRead'],
+  ],
+  [
+    'an org whose session ended',
+    () =>
+      untypedSaid(
+        Object.assign(new Error('Session expired or invalid'), { errorCode: 'INVALID_SESSION_ID' }),
+      ),
+    ['untypedSession', 'untyped', 'nothingRead'],
+  ],
+  [
+    'an org that hides its own record',
+    () =>
+      untypedSaid(
+        Object.assign(new Error("sObject type 'Organization' is not supported."), {
+          errorCode: 'INVALID_TYPE',
+        }),
+      ),
+    ['untypedRefused', 'untyped', 'nothingRead'],
+  ],
+  ['emails past the day', () => emailsSaid('masking'), ['emailsPast', 'emailsWay', 'nothingDone']],
+  [
+    'emails past the day, which the mute would keep quiet',
+    () => emailsSaid('restore', { kind: 'enough', sets: ['Bypass_A', 'Bypass_B'] }),
+    ['emailsPast', 'emailsMuteWay', 'nothingDone'],
+  ],
+  [
+    'emails past the day, sent under the mute',
+    () => emailsSaid('cleanup', { kind: 'muting' }),
+    ['emailsPast', 'emailsWay', 'emailsUnderMute', 'nothingDone'],
+  ],
+  [
+    'emails past the day, too many for the mute',
+    () => emailsSaid('empty', { kind: 'notEnough' }),
+    ['emailsPast', 'emailsWay', 'emailsMuteShort', 'nothingDone'],
+  ],
+  ...[true, false].flatMap((atLeast) =>
+    [true, false].flatMap((named) =>
+      [true, false].map((last): Written => [
+        `people at work${atLeast ? ', maybe more' : ''}${named ? ', not named' : ''}${last ? ', and when' : ''}`,
+        () => workAt(atLeast, last, named),
+        [
+          atLeast ? 'peopleAtLeast' : 'people',
+          ...(named ? ['peopleUnnamed'] : []),
+          ...(last ? ['peopleLast'] : []),
+          'peopleWay',
+          'nothingDeleted',
+        ],
+      ]),
+    ),
+  ),
+];
+
+/** A refusal a handler writes in one piece, as its panel is sent it, and what of it stands in its source. */
+const IN_PLACE: ReadonlyArray<readonly [string, string[], string[]]> = [
+  [
+    'A masking run in slices (set set-1) writes to org org-1 now, and holds its backups and ' +
+      'restores until it ends: wait for it, or stop it; once stopped, Resume masks the rest, and ' +
+      'Abandon gives the set up.',
+    ['busySlices'],
+    [
+      ' now, and holds its backups and restores until it ends: wait for it, or stop it; once stopped, ',
+      'Resume masks the rest, and Abandon gives the set up',
+    ],
+  ],
+  [
+    'A masking run of this template in slices is still open on Acme UAT (set set-1, slices 1 to 3 ' +
+      `of 8, last moved ${AT}): a new run would mask its rows again and write over where it ` +
+      'stopped. Resume it (Resume), or give it up (Abandon), which masks nothing more and keeps ' +
+      'its slices to restore. Nothing was masked.',
+    ['runOpen'],
+    [
+      '): a new run would mask its rows again and write over where it stopped. Resume it (',
+      '), which masks nothing more and keeps its slices to restore. Nothing was masked.',
+    ],
+  ],
+  ...(
+    [
+      ['.', 'wayInSlices', 'each backed up just before it is masked'],
+      [
+        '; or raise sandforge.backup.maxRecordsPerObject in Settings (this run held 10000, ' +
+          '1,000,000 at most).',
+        'wayInSlicesOrCap',
+        '; or raise sandforge.backup.maxRecordsPerObject in Settings (this run held ',
+      ],
+    ] as const
+  ).map(([end, key, piece]): readonly [string, string[], string[]] => [
+    'Nothing was masked: Contact holds 12000 record(s), Lead holds 11000 record(s), more than ' +
+      'the 10000 a snapshot holds of one object. Tick "Mask in slices" in the confirmation: ' +
+      `Contact, Lead is then masked in 2 slices, each backed up just before it is masked${end}`,
+    ['pastOneBackup', key],
+    [' a snapshot holds of one object. ', 'Tick "Mask in slices" in the confirmation: ', piece],
+  ]),
+  [
+    'Nothing was masked: Contact (9001 slices) would take more than the 9000 slices a set holds, ' +
+      'at 200 records a slice. Raise sandforge.backup.maxRecordsPerObject in Settings, up to ' +
+      '1,000,000, so that a slice holds more.',
+    ['tooManySlices'],
+    [
+      ' would take more than the ',
+      ' records a slice. ',
+      'Raise sandforge.backup.maxRecordsPerObject in Settings, up to 1,000,000, so that a slice holds more.',
+    ],
+  ],
+  [
+    "Nothing was masked: the slices' snapshots take about 2.5 GB, and /home/me/backups has 1 GB " +
+      'free. To make room, delete the backups no longer needed in the Backups tab, or keep ' +
+      'backups fewer days (sandforge.backup.maxAgeDays).',
+    ['diskShort'],
+    [
+      ": the slices' snapshots take about ",
+      ' free. To make room, ',
+      'delete the backups no longer needed in the Backups tab, or keep backups fewer days (sandforge.backup.maxAgeDays)',
+    ],
+  ],
+  [
+    'Cannot open the record in "Acme UAT": its instance URL must use HTTPS, got "http:".',
+    ['recordAddress'],
+    ['Cannot open the record in "', 'its instance URL must use HTTPS, got "'],
+  ],
+  [
+    'Cannot open the record in "Acme UAT": its instance URL is not a valid URL.',
+    ['recordAddress'],
+    ['its instance URL is not a valid URL'],
+  ],
+  [
+    'Cannot open the record in "Acme UAT": the record is not one an address can be built for.',
+    ['recordNoPage'],
+    ['the record is not one an address can be built for'],
+  ],
+  [
+    'A SandForge run is writing to Acme UAT: empty it once it has ended. Nothing was deleted.',
+    ['writingRun', 'nothingDeleted'],
+    ['A SandForge run is writing to ', ' once it has ended. '],
+  ],
+  [
+    'A checkpoint of Acme UAT is being taken (process 4242 on laptop): empty once it has ended. ' +
+      'Nothing was deleted.',
+    ['writingCheckpoint', 'nothingDeleted'],
+    [' is being taken', '): empty once it has ended. Nothing was deleted.'],
+  ],
+];
+
+/** The other refusals, whose words stand whole in the sources: a sample of those that hold a list or a reason. */
+const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
+  [
+    'CRUD_FLS_DENIED: nothing was written, as the connected user may not write all it would: ' +
+      "fields [Email, Phone] of 'Contact' are not updateable; User lacks 'update' permission on 'Lead'.",
+    ['access'],
+  ],
+  [
+    'The last emptying of Acme UAT (e-1) stopped part way: resume it, or undo it, before another ' +
+      'one starts, so that its Undo still reaches the org as it was. Nothing was deleted.',
+    ['openRun', 'nothingDeleted'],
+  ],
+  [
+    'Acme UAT changed since the simulation, beyond what was confirmed: Case is now emptied too; ' +
+      'Lead could not be counted again (QUERY_TIMEOUT); 1,200 Task record(s) now go along, where ' +
+      'the simulation counted 12; more records would go beyond what Undo brings back; …. ' +
+      'Simulate the emptying again. Nothing was deleted.',
+    ['changed', 'nothingDeleted'],
+  ],
+  [
+    'at least 1,200 record(s) would stay gone after Undo (Task, which Salesforce does not bring ' +
+      'back, Contact before Account, …): some go before a record they name, as Salesforce ' +
+      'requires, and once both have gone, Undo cannot bring them back. Accept it to empty all the ' +
+      'same, or leave those objects out. Nothing was deleted.',
+    ['noUndoAtLeast', 'nothingDeleted'],
+  ],
+  [
+    'Production Guard refused the emptying: the org is staging. Nothing was deleted.',
+    ['guardRefused', 'nothingDeleted'],
+  ],
+  [
+    'The journal of this emptying is not on this machine. Nothing was brought back.',
+    ['journalGone', 'nothingBack'],
+  ],
+];
+
+const SRC = path.join(__dirname, '../..');
+
+/** The sources these refusals are written in, a sentence cut over several lines in one piece, its constants in their place. */
+function sources(): string {
+  const under = (dir: string, recursive: boolean): string[] =>
+    readdirSync(path.join(SRC, dir), { recursive, encoding: 'utf8' }).map((f) => path.join(dir, f));
+  const files = [
+    ...under('modules/dataops', true),
+    ...under('core', true),
+    ...under('bridge/handlers', false).filter((f) =>
+      /^(?:DataOps|HandlerTypes|guardedRemoval|Checkpoint)/.test(path.basename(f)),
+    ),
+  ].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+  const read = files.map((f) =>
+    readFileSync(path.join(SRC, f), 'utf8')
+      .replace(/\\(['"`])/g, '$1')
+      .replace(/['"`]\s*\+\s*(?:\/\/.*\n\s*)*['"`]/g, ''),
+  );
+  const constants = new Map(
+    read.flatMap((text) =>
+      [...text.matchAll(/const ([A-Z][A-Z_]+) =\s*['"`](.*?)['"`];/gs)].map(
+        ([, name, said]) => [name, said] as const,
+      ),
+    ),
+  );
+  const inPlace = (whole: string, name: string): string => constants.get(name) ?? whole;
+  return read
+    .map((text) =>
+      text
+        .replace(/\$\{([A-Z][A-Z_]+)\}/g, inPlace)
+        .replace(/['"`] \+\s*([A-Z][A-Z_]+)(?: \+\s*['"`])?/g, inPlace)
+        .replace(/\$\{([A-Z][A-Z_]+)\}/g, inPlace),
+    )
+    .join('\n');
+}
+
+const words = (text: string): string[] | undefined =>
+  keysOf(dataOpsRefusalWords(text)) ?? keysOf(emptyingRefusalWords(text));
+
+describe('what the DataOps page is refused, as the page is told it', () => {
+  it.each(WRITTEN)('recognizes %s', async (_what, write, keys) => {
+    const said = await write();
+    expect(said).not.toBe('');
+    expect(words(said)).toEqual(keys);
+  });
+
+  it.each(IN_PLACE)('recognizes %s', (said, keys, pieces) => {
+    expect(words(said)).toEqual(keys);
+    const written = sources();
+    for (const piece of pieces) {
+      expect(said).toContain(piece);
+      expect(written).toContain(piece);
+    }
+  });
+
+  it.each(SAMPLES)('recognizes %s', (said, keys) => {
+    expect(words(said)).toEqual(keys);
+  });
+
+  it('knows no sentence that nothing writes', async () => {
+    const met = new Set<string>();
+    for (const [, write] of WRITTEN) for (const key of words(await write()) ?? []) met.add(key);
+    for (const [, keys] of IN_PLACE) for (const key of keys) met.add(key);
+    const written = sources();
+    const unwritten = [...dataOpsRefusalWordings(), ...emptyingRefusalWordings()].filter(
+      ({ keys, said }) =>
+        !(keysOf(keys.map((key) => ({ key }))) ?? []).every((key) => met.has(key)) &&
+        said
+          .split(/\{\{\w+\??(?::\w+)?\}\}|\[[^\]]*\]/)
+          .some((piece) => piece.trim().length > 3 && !written.includes(piece)),
+    );
+    expect(unwritten.map(({ said }) => said)).toEqual([]);
+  });
+});

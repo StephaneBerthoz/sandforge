@@ -1,0 +1,181 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { dataOpsRefusalWordings } from '@sandforge/shared';
+import i18n from '../../i18n';
+import en from '../../i18n/locales/en.json';
+import fr from '../../i18n/locales/fr.json';
+import de from '../../i18n/locales/de.json';
+import es from '../../i18n/locales/es.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
+import { handlerErrorWords } from '../../hooks/useMessageResponse';
+import { sayErrorsOf } from '../../utils/channelWords';
+import {
+  DATAOPS_ERRORS,
+  dataOpsErrorWords,
+  dataOpsReasonWords,
+  dataOpsRefusedWords,
+} from './dataOpsRefusal';
+
+const LOCALES = { en, fr, de, es, ja, 'pt-BR': ptBR };
+const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
+
+/** The text a locale holds under a dotted key. */
+const textOf = (catalogue: unknown, key: string): string =>
+  key
+    .split('.')
+    .reduce<unknown>(
+      (at, part) => (at as Record<string, unknown> | undefined)?.[part],
+      catalogue,
+    ) as string;
+const holesOf = (text: string): string[] =>
+  [...text.matchAll(/\{\{(\w+)/g)].map(([, name]) => name);
+
+/** The words of the page's boxes and buttons, which every sentence is given. */
+const LABELS = ['resume', 'abandon', 'inSlices', 'keepValues', 'backupsTab', 'apply', 'reason'];
+
+beforeAll(() => {
+  sayErrorsOf(DATAOPS_ERRORS, dataOpsErrorWords);
+  i18n.addResourceBundle('fr', 'translation', fr);
+});
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
+afterAll(async () => {
+  await i18n.changeLanguage('en');
+});
+
+/** What the page shows of an error of its channel. */
+const shown = (payload: Record<string, unknown>): string =>
+  handlerErrorWords('dataops:rollback', DATAOPS_ERRORS, payload).words;
+
+describe('what the DataOps page is refused, in the interface language', () => {
+  it.each(Object.entries(LOCALES))('has words in %s for each sentence', (_locale, catalogue) => {
+    for (const { keys, said } of dataOpsRefusalWordings()) {
+      for (const key of keys) {
+        const text = textOf(catalogue, key);
+        expect(text, key).toBeTypeOf('string');
+        for (const hole of holesOf(text)) {
+          expect([...holesOf(said), ...LABELS], `${key} holds ${hole}`).toContain(hole);
+        }
+      }
+    }
+  });
+
+  it('says a restore of an open set in French, by the labels of the French buttons', async () => {
+    await i18n.changeLanguage('fr');
+    const said = shown({
+      code: 'SLICE_RUN_OPEN',
+      message:
+        'Set set-1 is still open: its masking run stopped part way, and resumed it would mask ' +
+        'again over what a restore puts back. Give it up first (Abandon), then restore it; or ' +
+        'resume it to its end (Resume). Nothing was written.',
+    });
+    expect(said).toContain('Cet ensemble est encore ouvert');
+    expect(said).toContain(`« ${fr.dataops.slices.open.abandon} »`);
+    expect(said).toContain(`« ${fr.common.resumeRun} »`);
+    expect(said).not.toContain('Give it up');
+  });
+
+  it('says a restore of people erased since its backup, by the label of the box that lets it', async () => {
+    await i18n.changeLanguage('fr');
+    const said = shown({
+      code: 'RESTORE_PREDATES_ERASURE',
+      message: 'host words, tick “Bring back the people erased since”',
+      erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+    });
+    expect(said).toContain(`« ${fr.dataops.restoreConfirm.erasedSince.accept} »`);
+    expect(said).not.toContain('host words');
+  });
+
+  it('says how many emails would go out past what is left, limit by limit, and offers no mute', async () => {
+    await i18n.changeLanguage('fr');
+    const said = shown({
+      code: 'EMAILS_EXCEEDED',
+      message:
+        'This masking would make Acme UAT send about 1,200 single emails (2 per Contact), 5 of ' +
+        '15 left today; about 40 workflow emails (1 per Lead; its email alerts among them, as a ' +
+        'Developer Edition counts them), 0 of 10 left today: past them, each record whose flow ' +
+        "fails in the save is refused (CANNOT_EXECUTE_FLOW_TRIGGER), and the org's own emails " +
+        'stop for the rest of the day. Turn off what sends them, or mask fewer records. Nothing ' +
+        'was written.',
+    }).replace(/[\u00a0\u202f]/g, ' ');
+    expect(said).toContain(
+      'environ 1 200 e-mails individuels, 5 sur 15 restants; environ 40 e-mails de workflow, 0 sur 10 restants',
+    );
+    expect(said).toContain(fr.dataops.refused.emailsWay);
+    expect(said).not.toContain('sourdine');
+    expect(said.match(/Rien n'a été modifié/g)).toHaveLength(1);
+  });
+
+  it('says one run at a time of an org a backup is running on, not to delete its backups', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      shown({
+        code: 'BACKUP_BUSY',
+        message:
+          'A backup or rollback operation is already running for org org-1. Please wait for it to ' +
+          'complete.',
+      }),
+    ).toBe(fr.dataops.refused.busy);
+    expect(
+      shown({
+        code: 'BACKUP_BUSY',
+        message:
+          'A backup or rollback operation is already running for org org-1. Delete its backups ' +
+          'once it has ended.',
+      }),
+    ).toBe(fr.common.refusal.backupBusy);
+  });
+
+  it('says every reason an act was refused for, and once that nothing was done', async () => {
+    await i18n.changeLanguage('fr');
+    const refused = fr.dataops.refused;
+    expect(
+      shown({
+        code: 'AUTOMATION_NOT_ACCEPTED',
+        message: 'Acme UAT runs 2 flows as the masking writes. Nothing was written.',
+        alsoRefused: [
+          { code: 'EMAILS_NOT_ACCEPTED', message: 'Acme UAT delivers emails.' },
+          { code: 'OTHER', message: 'In the words of the host.' },
+        ],
+      }),
+    ).toBe(
+      `${refused.automation} ${refused.emails} In the words of the host. ${refused.nothingDone}`,
+    );
+  });
+
+  it('keeps the guard reason in its own sentence', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      dataOpsReasonWords('Operation blocked by Production Guard: the org is live', t),
+    ).toContain('Sa raison : the org is live');
+  });
+
+  it('says what stopped a masking part way, its counts beside it', async () => {
+    await i18n.changeLanguage('fr');
+    const said = shown({
+      code: 'ANONYMIZE_FAILED',
+      message: 'host words',
+      maskingStopped: {
+        cause: 'refused',
+        org: 'Acme UAT',
+        said: 'The masking run was cancelled before it wrote anything.',
+        masked: 0,
+        nothingToMask: 0,
+        left: [{ objectApiName: 'Contact', records: 3 }],
+      },
+    });
+    expect(said).toContain('Le masquage a été arrêté avant');
+    expect(said).toContain('Contact 3');
+  });
+
+  it('leaves what it does not know to the words of every page, or of the host', () => {
+    expect(dataOpsRefusedWords({ code: 'DML_FAILED', message: 'UNABLE_TO_LOCK_ROW' }, t)).toBe(
+      undefined,
+    );
+    expect(shown({ code: 'DML_FAILED', message: 'UNABLE_TO_LOCK_ROW' })).toBe('UNABLE_TO_LOCK_ROW');
+    expect(shown({ code: 'TEMPLATE_NOT_FOUND', message: 'host words' })).toBe(
+      en.common.refusal.templateNotFound,
+    );
+  });
+});

@@ -40,6 +40,8 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { fadeIn } from '../../motion/presets';
+import { sayErrorsOf } from '../../utils/channelWords';
+import { DATAOPS_ERRORS, dataOpsErrorWords } from './dataOpsRefusal';
 import { BackupPanel, type RestoreCounts, type RestoreOptions } from './BackupPanel';
 import { BackupCreate } from './BackupCreate';
 import { AnonymizePanel, CleanupPanel, CompliancePanel, EmptyPanel } from './dataOpsParts';
@@ -70,6 +72,9 @@ import { useKeptPanels } from './useKeptPanels';
 import { formatNumber } from '../../utils/formatters';
 import { readMaskingStopped } from '../../utils/maskingStopped';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
+
+// What this page is refused is said here: the request hooks hold the words of every page's.
+sayErrorsOf(DATAOPS_ERRORS, dataOpsErrorWords);
 
 /** The erasures a restore's question accepted, as they are sent: those of the list shown, by its date. */
 function erasedAcceptedOf({ erasedShownAt }: Pick<RestoreOptions, 'erasedShownAt'>): {

@@ -11,7 +11,12 @@ import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatStoredDate } from '../../utils/formatters';
+import { sayErrorsOf } from '../../utils/channelWords';
+import { DATAOPS_ERRORS, dataOpsErrorWords } from '../DataOps/dataOpsRefusal';
 import { AttestationExport, VerificationResult } from '../DataOps/MaskingVerify';
+
+// Its attestation and its records are asked of DataOps, whose refusals say why.
+sayErrorsOf(DATAOPS_ERRORS, dataOpsErrorWords);
 
 /**
  * How long the page waits for the values: a describe of each object in both

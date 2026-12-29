@@ -37,6 +37,7 @@ import {
   type EmptyBox,
   type EmptyBoxes,
 } from './emptyFacts';
+import { emptyRefusedWords } from './emptyRefusal';
 
 /** What `dataops:empty:preview` answers. */
 export type EmptyPreviewAnswer = DataOpsEmptyPreviewResponse['payload'];
@@ -824,7 +825,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
           <ul className="ml-4 list-disc">
             {holding.map((refusal) => (
               <li key={refusal.code} data-testid={`empty-preview-holding-${refusal.code}`}>
-                {refusal.message}
+                {emptyRefusedWords(refusal, t) ?? refusal.message}
               </li>
             ))}
           </ul>

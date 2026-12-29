@@ -311,7 +311,10 @@ describe('DataOpsAutomation', () => {
 
     expect(
       screen.getByTestId('dataops-automation-masking-refused-EMAILS_EXCEEDED').textContent,
-    ).toBe('This would be refused: This masking would make dev1 send about 40 single emails.');
+    ).toBe(
+      'This would be refused: More emails would go out as these records are written than the org ' +
+        'has left today: write fewer records, turn off what sends them, or try again tomorrow.',
+    );
     expect(onHeld).toHaveBeenLastCalledWith('This is refused as it stands: see why above.');
   });
 

@@ -9,13 +9,13 @@ import {
   TRANSFORM_RULE_NO_FIELD,
   type BaseMessage,
 } from '@sandforge/shared';
+import { saidByPage } from '../utils/channelWords';
 import { formatNumber } from '../utils/formatters';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
 import { maskingStoppedWords } from '../utils/maskingStopped';
 import { restoreHeldText } from '../utils/callsRunning';
-import { restoreErasedWords } from '../utils/restoreErased';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { runWritingSentence } from '../utils/runWritingWords';
@@ -264,10 +264,7 @@ function guardRefusal(
   // One an error stopped part way: what it did, what is left and Resume.
   const stopped = maskingStoppedWords(payload, (key, options) => i18n.t(key, options));
   if (stopped !== undefined) return stopped;
-  // A restore that would bring back a person erased since its backup was kept.
-  const erased = restoreErasedWords(code, payload, (key, options) => i18n.t(key, options));
-  if (erased !== undefined) return erased;
-  // One that waits for a call of a Sync run, or of a masking, the org may still be running.
+  // A restore that waits for a call of a Sync run, or of a masking, the org may still be running.
   const held = restoreHeldText(code, message ?? '', (key, options) => i18n.t(key, options));
   if (held !== undefined) return held;
   // Autopilot asked before its module reached the host: the host's line is English.
@@ -383,7 +380,8 @@ function transformBadPatternWords(rules: unknown): string | undefined {
 }
 
 /**
- * What a handler's error says, in the interface language, and its code.
+ * What a handler's error says, in the interface language, and its code: by the
+ * page it is sent to first, whose own refusals load with it.
  *
  * @param requestType - The request it answers, named when it says nothing.
  * @param errorType - The channel it came on.
@@ -397,6 +395,7 @@ export function handlerErrorWords(
   const code = typeof payload?.code === 'string' ? payload.code : null;
   const said = typeof payload?.message === 'string' ? payload.message : undefined;
   const words =
+    saidByPage(errorType, code, (payload ?? {}) as Record<string, unknown>) ??
     (code === 'RUN_CANCELLED' && STOPPED_DURING_THE_TAKE.has(errorType)
       ? i18n.t('errors.checkpointRefused.stopped')
       : guardRefusal(code, said, payload as Record<string, unknown> | undefined)) ??

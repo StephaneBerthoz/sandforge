@@ -1,11 +1,12 @@
-import { dateTimeFormat, formatStoredDate } from './formatters';
-import { listWords } from './listWords';
+import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
+import { listWords } from '../../utils/listWords';
 
 /**
  * A restore refused because DataOps erased a person since its backup was
  * kept, in the interface language: from which objects and when, whether that
- * came after the list accepted, that nothing was written and what to do. The
- * extension's sentence is English, and names the box by its English label.
+ * came after the list accepted, that nothing was written, and the box that
+ * lets it through, by the label it has in the restore's question. The
+ * extension's sentence is English, and names it by its English one.
  * Undefined of any other refusal.
  */
 export function restoreErasedWords(
@@ -20,11 +21,11 @@ export function restoreErasedWords(
     dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
   );
   return [
-    t('common.refusal.restoreErased', {
+    t('dataops.refused.restoreErased', {
       objects: listWords(objects.map(String), t),
       at: moment ?? t('common.dateUnknown'),
     }),
     ...(payload.afterList === true ? [t('common.refusal.afterList')] : []),
-    t('common.refusal.restoreAgain'),
+    t('dataops.refused.restoreAgain', { box: t('dataops.restoreConfirm.erasedSince.accept') }),
   ].join(' ');
 }

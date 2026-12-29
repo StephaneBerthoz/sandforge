@@ -22,6 +22,7 @@ import {
 } from '../Forge/ForgeRemovalAutomation';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { dataOpsRefusedWords } from './dataOpsRefusal';
 
 /** How long the read may take: the extension gives up on what the org runs after 60 seconds. */
 const READ_TIMEOUT_MS = 90_000;
@@ -386,7 +387,7 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
               className="text-status-error"
               data-testid={`dataops-automation-${act}-refused-${r.code}`}
             >
-              {t('dataops.automation.refused', { reason: r.message })}
+              {t('dataops.automation.refused', { reason: dataOpsRefusedWords(r, t) ?? r.message })}
             </p>
           ))}
         </>

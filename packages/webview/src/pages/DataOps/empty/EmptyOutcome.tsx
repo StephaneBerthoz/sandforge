@@ -17,6 +17,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { formatNumber } from '../../../utils/formatters';
 import { holdsRecords } from './emptyFacts';
 import { countWords, UNDO_LOST_KEYS } from './EmptyPreview';
+import { emptyRefusedWords } from './emptyRefusal';
 
 /** The code a run or an undo stopped before its first delete or undelete comes back with. */
 const CANCELLED = 'CANCELLED';
@@ -314,7 +315,7 @@ const RunResult: React.FC<{
       {result.notes.length > 0 && (
         <ul className="ml-4 list-disc" data-testid="empty-result-notes">
           {result.notes.map((note) => (
-            <li key={note}>{note}</li>
+            <li key={note}>{emptyRefusedWords({ message: note }, t) ?? note}</li>
           ))}
         </ul>
       )}
