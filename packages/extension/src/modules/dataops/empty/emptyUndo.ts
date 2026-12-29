@@ -308,6 +308,25 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
   return calls;
 }
 
+/**
+ * The records an undo of `journal` is about to bring back, per object: those
+ * the journal names deleted, and of a pass whose attempt stopped with its
+ * process, those it read to delete.
+ */
+export async function undoAddsOf(
+  journal: EmptyJournal,
+): Promise<Array<{ objectApiName: string; records: number }>> {
+  const start = await undoStartOf(journal);
+  const adds: Array<{ objectApiName: string; records: number }> = [];
+  for (const { objectApiName } of journal.head.passes) {
+    let named = 0;
+    for await (const line of journal.settledOf(objectApiName)) named += line.deleted.length;
+    const records = Math.max(named, unendedOf(start, objectApiName)?.count ?? 0);
+    if (records > 0) adds.push({ objectApiName, records });
+  }
+  return adds;
+}
+
 /** `drafted` as how many there are of each object. */
 function countsOf(drafted: readonly Drafted[]): Array<{ objectApiName: string; records: number }> {
   const counts = new Map<string, number>();

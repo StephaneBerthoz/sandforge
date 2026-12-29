@@ -10,7 +10,7 @@ import type {
   MutedAutomation,
   PayloadOf,
 } from '@sandforge/shared';
-import { auditMutedOf, guardTierOf, orgDisplayName } from '@sandforge/shared';
+import { BYTES_PER_MB, auditMutedOf, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import { join } from 'node:path';
 import * as z from 'zod';
 import type { Connection } from 'jsforce';
@@ -37,10 +37,11 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { countRequests } from '../../core/precheck/orgKindLive.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { MuteLeaseOptions } from '../../modules/forge/AutomationMuteLease.js';
+import { countedStorageBytes } from '../../modules/forge/ForgeRunGate.js';
 import type { BeforeRunCheckpoints } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import {
   defaultCheckpointStoreRoot,
@@ -142,6 +143,28 @@ function undoAuditObjects(result: DataOpsEmptyUndoResult): AuditObjectCounts[] {
       failed: object.notInBin + object.othersDeletion + object.refused,
       ...((object.notReached ?? 0) > 0 ? { notSent: object.notReached } : {}),
     }));
+}
+
+/**
+ * Note that an act is about to write (`EmptyActContext.onWriting`), as a
+ * clone or a Sync notes it: its entry says when it began, and until it ends
+ * the storage gates of the org take off what an undo is bringing back. An
+ * emptying gives room and takes none. Noted at its end alone, an undo that
+ * was killed left no trace of itself.
+ */
+function notesItsStart(
+  action: 'cleanup_delete' | 'empty_undo',
+  orgId: string,
+  operationId: string,
+): NonNullable<EmptyActContext['onWriting']> {
+  return (adds) => {
+    const bytes = adds.reduce(
+      (sum, { objectApiName, records }) =>
+        sum + countedStorageBytes(objectApiName, { rows: records }),
+      0,
+    );
+    noteRunBegun({ action, orgId, operationId }, bytes / BYTES_PER_MB);
+  };
 }
 
 /** A dry run as the page reads it: what the run acts on beside it stays in the window. */
@@ -715,18 +738,21 @@ export class DataOpsEmptyHandler implements DomainHandler {
           ? `Taking up the emptying ${parsed.resumeRunId}`
           : `Emptying ${confirmed?.preview.total.objects ?? 0} object(s) of ${confirmed?.orgName ?? parsed.orgId}`,
         (context) =>
-          runEmptyAct(context, {
-            ...(confirmed ? { confirmed } : {}),
-            ...(parsed.resumeRunId !== undefined ? { resumeRunId: parsed.resumeRunId } : {}),
-            accord: parsed,
-            ...(parsed.acceptNoUndo !== undefined ? { acceptNoUndo: parsed.acceptNoUndo } : {}),
-            ...(parsed.acceptPeopleActive !== undefined
-              ? { acceptPeopleActive: parsed.acceptPeopleActive }
-              : {}),
-            ...(parsed.checkpointFirst !== undefined
-              ? { checkpointFirst: parsed.checkpointFirst }
-              : {}),
-          }),
+          runEmptyAct(
+            { ...context, onWriting: notesItsStart('cleanup_delete', parsed.orgId, msg.id) },
+            {
+              ...(confirmed ? { confirmed } : {}),
+              ...(parsed.resumeRunId !== undefined ? { resumeRunId: parsed.resumeRunId } : {}),
+              accord: parsed,
+              ...(parsed.acceptNoUndo !== undefined ? { acceptNoUndo: parsed.acceptNoUndo } : {}),
+              ...(parsed.acceptPeopleActive !== undefined
+                ? { acceptPeopleActive: parsed.acceptPeopleActive }
+                : {}),
+              ...(parsed.checkpointFirst !== undefined
+                ? { checkpointFirst: parsed.checkpointFirst }
+                : {}),
+            },
+          ),
         (outcome, extra) =>
           recordWriteRun(this.deps, {
             action: 'cleanup_delete',
@@ -766,7 +792,11 @@ export class DataOpsEmptyHandler implements DomainHandler {
         msg,
         parsed.orgId,
         `Undoing the emptying ${parsed.runId}`,
-        (context) => undoEmptyAct(context, { runId: parsed.runId, accord: parsed }),
+        (context) =>
+          undoEmptyAct(
+            { ...context, onWriting: notesItsStart('empty_undo', parsed.orgId, msg.id) },
+            { runId: parsed.runId, accord: parsed },
+          ),
         (outcome, extra) =>
           recordWriteRun(this.deps, {
             action: 'empty_undo',

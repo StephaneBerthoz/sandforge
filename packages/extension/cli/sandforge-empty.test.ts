@@ -972,6 +972,28 @@ describe('sandforge-empty: a run', () => {
     ).toEqual([['cleanup_delete', 'dataops', 'cli', 'DEV', answer.result.runId]]);
   });
 
+  it('dates from its first write the entry of an emptying, and that of its undo', async () => {
+    // Dated at their end alone, neither said when it had begun to write.
+    const h = harness();
+    const trail = () => diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    const before = trail().length;
+    const ran = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+    const { result } = JSON.parse(ran.stdout) as { result: DataOpsEmptyRunResult };
+    const undone = await h.run('--target', 'DEV', '--undo', result.runId, '--yes', '--json');
+
+    expect([ran.code, undone.code]).toEqual([0, 0]);
+    const entries = trail().slice(before);
+    expect(entries.map((entry) => entry.action).toSorted()).toEqual([
+      'cleanup_delete',
+      'empty_undo',
+    ]);
+    for (const entry of entries) {
+      expect(Date.parse(String(entry.details['startedAt']))).toBeLessThanOrEqual(
+        Date.parse(entry.timestamp),
+      );
+    }
+  });
+
   it('gives in --json every request its dry run and its run sent, under what the estimate priced', async () => {
     const h = harness({ org: withEmptyObjects() });
 

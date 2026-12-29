@@ -12,7 +12,7 @@ import {
   type EmptyJournal,
 } from './emptyJournal.js';
 import { emptyPasses } from './emptyRun.js';
-import { undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
+import { undoAddsOf, undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
 
 vi.mock('../../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -105,6 +105,26 @@ describe('undoEmpty', () => {
     expect(contacts).toMatchObject({ undeleted: 0, alreadyBack: 1, notInBin: 0 });
     expect(outcome.status).toBe('success');
     expect(org.live('Contact')).toContain(SALES.contact1);
+  });
+
+  it('counts what it is about to bring back: what was deleted, and of an attempt that was killed, what it had read', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const journal = await journalOf(org, [
+      { objectApiName: 'Contact', records: 3 },
+      { objectApiName: 'Opportunity', records: 2 },
+      { objectApiName: 'Account', records: 2 },
+    ]);
+    await journal.attempt(false, new Date());
+    await journal.settled('Contact', [SALES.contact1], []);
+    await journal.spooled({ objectApiName: 'Opportunity', place: 1, count: 2, sinceRead: true });
+    // Killed here: the answers of its last deletes may be unwritten.
+    expect(await undoAddsOf(journal)).toEqual([
+      { objectApiName: 'Contact', records: 1 },
+      { objectApiName: 'Opportunity', records: 2 },
+    ]);
+
+    await journal.ended('cancelled', [], new Date());
+    expect(await undoAddsOf(journal)).toEqual([{ objectApiName: 'Contact', records: 1 }]);
   });
 
   it('stops between two calls and says what it did not reach', async () => {

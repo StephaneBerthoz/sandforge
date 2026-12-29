@@ -5593,6 +5593,7 @@ test('the pages name the runs whose audit entry says when they began, those that
   const said = {
     'src/bridge/handlers/AutopilotHandler.ts': ['an Autopilot copy'],
     'src/bridge/handlers/CheckpointHandler.ts': ['a rewind or its undo'],
+    'src/bridge/handlers/DataOpsEmptyHandler.ts': ['an emptying or its undo'],
     'src/bridge/handlers/DataOpsHandler.ts': ['a restore', 'a masking'],
     'src/bridge/handlers/ForgeHandler.ts': ['a clone'],
     'src/bridge/handlers/FrozenDatasetHandler.ts': ['a Frozen load', 'a replay of a checkpoint'],

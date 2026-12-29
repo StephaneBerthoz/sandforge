@@ -114,7 +114,7 @@ import {
 import { previewEmpty, type EmptyPreview } from './emptyPreview.js';
 import { emptyPasses } from './emptyRun.js';
 import type { EmptyScopeRequest } from './emptyScope.js';
-import { undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
+import { undoAddsOf, undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
 
 /** What refuses a run once it stands before its first delete. */
 const NOTHING_DELETED = 'Nothing was deleted.';
@@ -169,6 +169,12 @@ export interface EmptyActContext {
    * counts them. A dry run's estimate holds its reads as counted.
    */
   requestsSent?: () => number;
+  /**
+   * Told, once nothing refuses it any more and before its first write, the
+   * records an undo is about to bring back per object, none for an emptying:
+   * what who reads the org beside it takes off its room until it ends.
+   */
+  onWriting?: (adds: ReadonlyArray<{ objectApiName: string; records: number }>) => void;
   signal?: AbortSignal;
   onProgress?: (percentage: number, step: string) => void;
   /** This machine's clock. */
@@ -1216,6 +1222,7 @@ export async function runEmptyAct(
     let outcome: Awaited<ReturnType<typeof emptyPasses>> | undefined;
     let mutedAutomation: MutedAutomation | undefined;
     const notes: string[] = [];
+    context.onWriting?.([]);
     try {
       outcome = await emptyPasses({
         org: { deletion: org, ids: org },
@@ -1367,6 +1374,7 @@ export async function undoEmptyAct(
   }
   // Priced before its first undelete, its reads counted as sent, as a run's
   // is: its JSON gave what it sent alone.
+  const adds = context.onWriting ? await undoAddsOf(journal) : [];
   const estimate = undoRequestsOf(
     await undoCallsOf(journal),
     context.requestsSent !== undefined ? context.requestsSent() - sentBefore : 0,
@@ -1397,6 +1405,7 @@ export async function undoEmptyAct(
     const { undelete } = tellingMaskings(maskings, org, (ids) => org.undelete(ids), {
       heldAt: journal.head.startedAt,
     });
+    context.onWriting?.(adds);
     try {
       outcome = await undoEmpty({
         org,

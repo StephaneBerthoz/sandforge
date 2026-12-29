@@ -14,6 +14,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import type { OrgLockOutcome } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { EmptyJournalStore } from '../../modules/dataops/empty/emptyJournal.js';
 import { EmptyPreviewStore } from '../../modules/dataops/empty/emptyPreviews.js';
+import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryEmptyOrg, SALES, emptySalesSpecs, fakeId } from '../../test/memoryEmptyOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -262,6 +263,52 @@ describe('DataOpsEmptyHandler', () => {
       objects: [{ objectApiName: 'Contact', created: 3 }],
       details: { empty: 'undo', runId: result.runId },
     });
+  });
+
+  it('notes that it began before its first delete, and before its undo brings a record back, for who reads it while it writes', async () => {
+    // Noted at its end alone, an undo killed half way left no trace, and a
+    // run beside it read as free the room it was taking back.
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const orgId = '00D000000000009AAA';
+    const deps = depsOf();
+    const handler = handlerOn(org, deps);
+    // What ended weighed at nothing: what is still writing alone is left.
+    const written = () => uncountedWritesOf(orgId, 50, () => 0);
+    const startOf = (operationId: string) =>
+      new AuditTrailStore(deps.configStore)
+        .list()
+        .entries.find((entry) => entry.operationId === operationId)?.details['startedAt'];
+    let deleting = '';
+    org.beforeDelete = () => (deleting ||= new Date().toISOString());
+    await handler.handle(
+      request('dataops:empty:preview', { orgId, request: CONTACTS, deleteMode: 'recycle' }),
+    );
+    const { previewId } = answer<{ previewId: string }>(deps, 'dataops:empty:preview:response');
+    const before = new Date().toISOString();
+    await handler.handle(request('dataops:empty:run', { orgId, previewId }, 'run-noted'));
+    const began = String(startOf('run-noted'));
+    expect([before, began, deleting].toSorted()).toEqual([before, began, deleting]);
+    const { result } = answer<{ result: DataOpsEmptyRunResult }>(
+      deps,
+      'dataops:empty:run:response',
+    );
+    expect(written()?.writing).toBeUndefined();
+
+    // Cut here: the undo has begun, and nothing says yet how it ends.
+    let writing: ReturnType<typeof written>;
+    const undelete = org.undelete.bind(org);
+    org.undelete = (ids) => {
+      writing ??= written();
+      return undelete(ids);
+    };
+    await handler.handle(
+      request('dataops:empty:undo', { orgId, runId: result.runId }, 'undo-noted'),
+    );
+
+    // Three contacts, weighed as a storage gate weighs them.
+    expect(writing).toMatchObject({ writing: 1, mb: expect.closeTo((3 * 2) / 1024, 6) as number });
+    expect(written()?.writing).toBeUndefined();
+    expect(startOf('undo-noted')).toEqual(expect.any(String));
   });
 
   it('acts on a preview kept on disk from another window, as after a reload, and on it once', async () => {
