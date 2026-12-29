@@ -2513,7 +2513,9 @@
         "kept-target": "Não gravado: o registro de destino foi editado após esta alteração",
         "held": "Retido para uma decisão em Conflitos",
         "deletes-off": "Exclusão não aplicada: as exclusões estão desativadas para este objeto",
-        "own-write": "Gravado por esta sessão; não aplicado novamente"
+        "own-write": "Gravado por esta sessão; não aplicado novamente",
+        "event-copy": "Não gravado: a cópia de um evento no calendário de um convidado, que o Salesforce mantém com o evento",
+        "series": "Não gravado: a linha de uma série, cujas ocorrências são gravadas cada uma por si"
       },
       "bufferFull": "Buffer cheio — eventos mais antigos descartados",
       "noEvents": "Nenhuma alteração recebida ainda. Inicie o stream para receber as alterações da org de origem.",

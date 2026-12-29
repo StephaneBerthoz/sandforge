@@ -130,6 +130,16 @@ describe('CDCEventFeed', () => {
     ['held', 'question', 'Held for a decision under Conflicts'],
     ['deletes-off', 'circle-slash', 'Deletion not applied: deletes are off for this object'],
     ['own-write', 'reply', 'Written by this session; not applied again'],
+    [
+      'event-copy',
+      'circle-slash',
+      "Not written: the copy of an event in an invitee's calendar, which Salesforce keeps with the event",
+    ],
+    [
+      'series',
+      'circle-slash',
+      'Not written: the row of a series, whose occurrences are each written on their own',
+    ],
   ] as const)('says in words what became of a %s change', (outcome, icon, words) => {
     useCDCLiveStore.getState().pushEvents([makeMockEvent(1, { outcome })]);
 

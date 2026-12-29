@@ -558,6 +558,13 @@ Before execution, the Review step shows:
   decided as if someone had edited the record. What is typed under the session's
   own login, in the instant between a write and the reading of its date, cannot
   be told from that write.
+- **An event and the users it invites** -- The source publishes a change of the
+  event and one of each copy it keeps in the calendars of the users invited.
+  The event is written, and its copies are Salesforce's to make in the target:
+  a change of one is shown as not written, with that reason, and the deletion
+  of one never deletes the event by the key they share. A series the target
+  does not have is not created from its own row, which would make every
+  occurrence again: each occurrence is written on its own.
 - **Its own writes** -- Every write of a session announces itself to the org
   as the `SandForgeRealtime` client, and the org records that in the change it
   causes. Such a change is shown as written by the session and never applied
@@ -583,7 +590,8 @@ Before execution, the Review step shows:
   times at most, before the session stops in error with the org's answer.
 - The feed says what became of each change: written, not written (with the
   target's refusal), watched only, target edit kept, held for a decision,
-  deletion left alone, or the session's own write coming back. A change the
+  deletion left alone, a copy of an event or the row of a series left out, or
+  the session's own write coming back. A change the
   target took without some of its fields -- a value a restricted picklist or a
   validation rule refused, an email address the target does not take for one, a
   lookup at a record the target does not have -- is

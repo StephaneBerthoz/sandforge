@@ -50,6 +50,10 @@ export interface RealTimeFieldLeftOut {
  * - `deletes-off`: a deletion, and deletes are not applied for the object.
  * - `own-write`: the session's own write coming back — source and target are
  *   the same org, or another session writes back — so it is not applied again.
+ * - `event-copy`: the copy of an event in the calendar of a user it invites,
+ *   which Salesforce makes and changes with the event.
+ * - `series`: the row of a series the target does not have, not written: it
+ *   would make every occurrence beside those the session writes.
  */
 export type RealTimeEventOutcome =
   | 'applied'
@@ -58,7 +62,9 @@ export type RealTimeEventOutcome =
   | 'kept-target'
   | 'held'
   | 'deletes-off'
-  | 'own-write';
+  | 'own-write'
+  | 'event-copy'
+  | 'series';
 
 /** An object of the source org that publishes change events. */
 export interface RealTimePublishingObject {

@@ -2513,7 +2513,9 @@
         "kept-target": "Nicht geschrieben: Der Zieldatensatz wurde nach dieser Änderung bearbeitet",
         "held": "Zur Entscheidung unter „Konflikte“ zurückgehalten",
         "deletes-off": "Löschung nicht übernommen: Löschungen sind für dieses Objekt ausgeschaltet",
-        "own-write": "Von dieser Sitzung geschrieben; nicht erneut angewendet"
+        "own-write": "Von dieser Sitzung geschrieben; nicht erneut angewendet",
+        "event-copy": "Nicht geschrieben: die Kopie eines Ereignisses im Kalender eines Eingeladenen, die Salesforce mit dem Ereignis pflegt",
+        "series": "Nicht geschrieben: die Zeile einer Serie, deren Termine jeweils einzeln geschrieben werden"
       },
       "bufferFull": "Puffer voll – älteste Ereignisse verworfen",
       "noEvents": "Noch keine Änderung empfangen. Starten Sie den Stream, um die Änderungen der Quell-Org zu empfangen.",

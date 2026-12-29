@@ -2513,7 +2513,9 @@
         "kept-target": "Non écrit : l'enregistrement cible a été modifié après ce changement",
         "held": "En attente d'une décision sous Conflits",
         "deletes-off": "Suppression non appliquée : les suppressions sont désactivées pour cet objet",
-        "own-write": "Écrit par cette session ; non réappliqué"
+        "own-write": "Écrit par cette session ; non réappliqué",
+        "event-copy": "Non écrit : la copie d'un événement dans le calendrier d'un invité, que Salesforce tient à jour avec l'événement",
+        "series": "Non écrit : la ligne d'une série, dont chaque occurrence est écrite à part"
       },
       "bufferFull": "Mémoire tampon pleine : les événements les plus anciens ont été abandonnés",
       "noEvents": "Aucune modification reçue pour l'instant. Démarrez le flux pour recevoir les modifications de l'org source.",

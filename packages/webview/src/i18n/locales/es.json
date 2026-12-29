@@ -2513,7 +2513,9 @@
         "kept-target": "No escrito: el registro de destino se editó después de este cambio",
         "held": "Retenido para una decisión en Conflictos",
         "deletes-off": "Eliminación no aplicada: las eliminaciones están desactivadas para este objeto",
-        "own-write": "Escrito por esta sesión; no se aplica de nuevo"
+        "own-write": "Escrito por esta sesión; no se aplica de nuevo",
+        "event-copy": "No escrito: la copia de un evento en el calendario de un invitado, que Salesforce mantiene con el evento",
+        "series": "No escrito: la fila de una serie, cuyas repeticiones se escriben cada una por separado"
       },
       "bufferFull": "Búfer lleno — se descartaron los eventos más antiguos",
       "noEvents": "Aún no se recibió ningún cambio. Inicie el flujo para recibir los cambios de la org de origen.",

@@ -33,6 +33,8 @@ const OUTCOME_ICONS: Record<RealTimeEventOutcome, { icon: IconName; className: s
   held: { icon: 'question', className: 'text-status-warning' },
   'deletes-off': { icon: 'circle-slash', className: 'text-(--sf-text-secondary)' },
   'own-write': { icon: 'reply', className: 'text-(--sf-text-secondary)' },
+  'event-copy': { icon: 'circle-slash', className: 'text-(--sf-text-secondary)' },
+  series: { icon: 'circle-slash', className: 'text-(--sf-text-secondary)' },
 };
 
 /**

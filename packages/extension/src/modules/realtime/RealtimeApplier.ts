@@ -48,6 +48,8 @@ import { LateChanges } from './lateChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
 import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
+import { COPY_FLAG, isCopyForAnInvitee, withoutItsSeries } from '../../core/common/calendarRows.js';
+import { calendarChangesNotWritten, type NotWritten } from './calendarChanges.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -456,6 +458,9 @@ function keyOf(value: unknown): string {
  * as a record of its own, the target refused it as a second one. So does a
  * change of the contact of a person account, to the one the target holds with
  * its account (`personContactChanges.ts`).
+ *
+ * A change of the copy of an event in an invitee's calendar is not written, nor
+ * is the row of a series created (`calendarChanges.ts`).
  */
 export class RealtimeApplier {
   private readonly mapping = new FieldMappingService();
@@ -911,6 +916,8 @@ export class RealtimeApplier {
     // A long text sent as a difference is read whole.
     const read = await this.readDiffs(pending, report);
     pending = pending.filter((c) => read.has(c.recordId));
+    const unwritten = await this.leftInTheCalendar(pending, report, false);
+    pending = pending.filter((c) => unwritten.get(c.recordId) !== 'event-copy');
 
     const keys = await this.keysOf(pending, report, false);
     pending = pending.filter((c) => keys.has(c.recordId));
@@ -918,6 +925,7 @@ export class RealtimeApplier {
     const targetRows = await this.readTarget([...new Set([...keys.values()])], fields, [
       ...this.writtenFieldsOf(pending, keys),
       ...(mayBePersonContacts(object, fields) ? [PERSON_ACCOUNT_FLAG] : []),
+      COPY_FLAG,
     ]);
 
     const unfound = pending.filter((change) => !targetRows.has(keyOf(keys.get(change.recordId))));
@@ -959,8 +967,14 @@ export class RealtimeApplier {
       // A relation, or the contact of a person account: see `direct`.
       const relation = direct.get(change.recordId);
       const row = rows[0] ?? relation;
+      if (row && isCopyForAnInvitee(object, row)) {
+        report(change, { outcome: 'event-copy' });
+        continue;
+      }
       if (!row) {
-        if (this.plan.keyField === 'Id') {
+        if (unwritten.get(change.recordId) === 'series') {
+          report(change, { outcome: 'series' });
+        } else if (this.plan.keyField === 'Id') {
           report(change, {
             outcome: 'failed',
             error: this.matchedOnFieldsOnly('write') ?? this.say(SESSION_TEXTS.madeSinceCopied),
@@ -1220,8 +1234,15 @@ export class RealtimeApplier {
     const fields = new Map(
       (await this.deps.target.describe(object)).fields.map((f) => [f.name, f] as const),
     );
-    const keys = await this.keysOf(changes, report, true);
-    const pending = changes.filter((c) => keys.has(c.recordId));
+    // Under a common Id a copy taken back is the target's own; by another key,
+    // which a copy shares with its event, the event itself would go.
+    const unwritten =
+      this.plan.keyField === 'Id'
+        ? new Map<string, NotWritten>()
+        : await this.leftInTheCalendar(changes, report, true);
+    const named = changes.filter((c) => unwritten.get(c.recordId) !== 'event-copy');
+    const keys = await this.keysOf(named, report, true);
+    const pending = named.filter((c) => keys.has(c.recordId));
     const targetRows = await this.readTarget(
       [...new Set([...keys.values()])],
       fields,
@@ -1492,7 +1513,24 @@ export class RealtimeApplier {
       record[field] = value;
     }
     record[this.plan.keyField] = key;
-    return record;
+    return exists ? record : withoutItsSeries(this.plan.objectApiName, record);
+  }
+
+  /** The changes whose record no session creates; one of a copy of an event is reported. */
+  private async leftInTheCalendar(
+    changes: Change[],
+    report: (change: Change, result: ItemResult) => void,
+    deleted: boolean,
+  ): Promise<Map<string, NotWritten>> {
+    const left = await calendarChangesNotWritten(
+      this.plan.objectApiName,
+      changes,
+      async (ids, select) => this.readSource(ids, select, deleted),
+    );
+    for (const change of changes) {
+      if (left.get(change.recordId) === 'event-copy') report(change, { outcome: 'event-copy' });
+    }
+    return left;
   }
 
   /** The fields some change will write, for the target read to fetch alongside. */
@@ -1799,8 +1837,8 @@ function summarize(results: ItemResult[]): EventResult {
   if (results.length > 0 && results.every((r) => r.outcome === 'kept-target')) {
     return { outcome: 'kept-target' };
   }
-  if (results.length > 0 && results.every((r) => r.outcome === 'deletes-off')) {
-    return { outcome: 'deletes-off' };
+  for (const outcome of ['deletes-off', 'event-copy', 'series'] as const) {
+    if (results.length > 0 && results.every((r) => r.outcome === outcome)) return { outcome };
   }
   return leftOut.size > 0
     ? { outcome: 'applied', leftOut: [...leftOut.values()] }

@@ -2513,7 +2513,9 @@
         "kept-target": "Not written: the target record was edited after this change",
         "held": "Held for a decision under Conflicts",
         "deletes-off": "Deletion not applied: deletes are off for this object",
-        "own-write": "Written by this session; not applied again"
+        "own-write": "Written by this session; not applied again",
+        "event-copy": "Not written: the copy of an event in an invitee's calendar, which Salesforce keeps with the event",
+        "series": "Not written: the row of a series, whose occurrences are each written on their own"
       },
       "bufferFull": "Buffer full - oldest events dropped",
       "noEvents": "No change received yet. Start the stream to receive the source org's changes.",
