@@ -1882,10 +1882,12 @@ describe('ExtensionHandlers', () => {
         }),
       );
 
-      // The handler is async and dispatched fire-and-forget — we need to flush microtasks
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      // Then wait for the full chain
-      await vi.waitFor(() => logs.length >= 2);
+      // Dispatched and not awaited: it answers, or says what stopped it.
+      await vi.waitFor(() =>
+        expect(posted.map((p) => p.type)).toEqual(
+          expect.arrayContaining([expect.stringMatching(/^dataops:(rollback:response|error)$/)]),
+        ),
+      );
 
       const errLog = logs.find((l) => l.includes('[ERR]'));
       if (errLog) {
