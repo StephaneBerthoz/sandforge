@@ -77,6 +77,30 @@ describe('firingRefusalsOf', () => {
     expect(firing.atTheRows({ writes: rowsOf('Contact'), automation })).toEqual([]);
   });
 
+  it('names what runs on the record itself as running, and the objects it may hold no record of apart', async () => {
+    const { firing } = await cloneInto(emailing('Lead', 'Contact', 'Case'));
+    const [{ message }] = firing.before;
+
+    expect(message).toContain('Lead notice');
+    expect(message).not.toContain('Contact notice');
+    expect(message).toContain(
+      'TGT also runs automation on Contact, Case, if the rows this clone reads hold a record of one.',
+    );
+
+    const { firing: alone } = await cloneInto(emailing('Lead'));
+    expect(alone.before[0].message).not.toContain('also runs automation');
+  });
+
+  it('notes what runs on the rows, not on the graph, of a clone that accepted it', async () => {
+    const automation = emailing('Lead', 'Contact');
+    const { firing, audit } = await cloneInto(automation, { automation: true, emails: true });
+
+    firing.atTheRows({ writes: rowsOf('Lead'), automation });
+
+    const [, , inserted] = audit.automationRead.mock.lastCall ?? [];
+    expect([inserted('Lead'), inserted('Contact')]).toEqual([true, false]);
+  });
+
   it('waits for the rows for what runs on the objects it may write no record of', async () => {
     const automation = emailing('Contact', 'Case');
     const { firing, audit } = await cloneInto(automation);

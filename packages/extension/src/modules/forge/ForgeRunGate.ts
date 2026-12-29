@@ -4626,7 +4626,8 @@ function muteSentences(
  *   bypasses to assign ({@link bypassesToAssign}), and whether the clone can
  *   mute them itself (`--mute-automation`, not asked yet); once its rows are
  *   known, the objects it inserts records of (`inserted`), every object of
- *   the read until then.
+ *   the read until then; and, refused before its rows are read, the objects
+ *   more runs on that it may write no record of (`maybe`), as a line names them.
  */
 export function automationRefusal(
   automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'cannotAssign'>,
@@ -4636,6 +4637,7 @@ export function automationRefusal(
     updated?: readonly UpdatedAfterInsert[];
     assign?: readonly BypassToAssign[];
     mayMute?: boolean;
+    maybe?: string;
   } = {},
 ): string | undefined {
   const updated = options.updated ?? [];
@@ -4666,6 +4668,11 @@ export function automationRefusal(
     parts.push(
       `${UNREAD_WORDS[part][0].toUpperCase()}${UNREAD_WORDS[part].slice(1)} of ${target} ` +
         `could not be read (${reason}), so what fires as the clone ${writes} is not known.`,
+    );
+  }
+  if (options.maybe) {
+    parts.push(
+      `${target} also runs automation on ${options.maybe}, if the rows this clone reads hold a record of one.`,
     );
   }
   parts.push(...bypassAssistantSentences(options.assign ?? [], target, 'the clone'));

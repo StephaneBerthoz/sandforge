@@ -29,8 +29,9 @@ function graphOf(
 function firingOn(
   on: Record<string, Array<'beforeInsert' | 'afterInsert' | 'afterUpdate'>>,
   unread: ForgeTargetAutomation['unread'] = [],
-): Pick<ForgeTargetAutomation, 'objects' | 'unread'> {
+): Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'objectsRead'> {
   return {
+    objectsRead: Object.keys(on),
     objects: Object.entries(on).map(([objectApiName, events]) => ({
       objectApiName,
       flows: [],
@@ -130,14 +131,60 @@ describe('emailsAskedWhen', () => {
 
 describe('questionWaitsForTheRows', () => {
   const surely = surelyWrittenOf(LEAD, RECORD);
-  const waits = (read: Parameters<typeof questionWaitsForTheRows>[0]): boolean =>
-    questionWaitsForTheRows(read, INSERTS, undefined, surely);
+  type Read = Parameters<typeof questionWaitsForTheRows>[0];
+  type Emails = Parameters<typeof questionWaitsForTheRows>[2];
+  const waits = (read: Read, emails?: Emails): boolean =>
+    questionWaitsForTheRows(read, INSERTS, emails, surely);
+  const unread: ForgeTargetAutomation['unread'] = [
+    { part: 'flows', reason: 'INSUFFICIENT_ACCESS' },
+  ];
 
-  it('waits only when something of the question waits and nothing of it is asked before', () => {
+  it('waits as soon as something runs on an object the run may write no record of', () => {
     expect(waits({ automation: firingOn({ Contact: ['beforeInsert'] }) })).toBe(true);
+    expect(
+      waits({ automation: firingOn({ Lead: ['beforeInsert'], Contact: ['beforeInsert'] }) }),
+    ).toBe(true);
+    expect(waits({ automation: firingOn({ Contact: ['beforeInsert'] }, unread) })).toBe(true);
+  });
+
+  it('does not wait when nothing it names could be cut', () => {
     expect(waits({ automation: firingOn({ Lead: ['beforeInsert'] }) })).toBe(false);
     expect(waits({ automation: firingOn({}) })).toBe(false);
+    expect(waits({ automation: firingOn({}, unread) })).toBe(false);
     expect(waits({ unread: 'ECONNRESET' })).toBe(false);
+  });
+
+  it('waits for a sender of emails on an object the run may write no record of', () => {
+    const stop = { code: 'EMAILS_NOT_ACCEPTED', message: 'refused' } as const;
+    const gate = { verdict: 'asks', confirmation: {}, stop } as const;
+    const sender = { objectApiName: 'Contact', kind: 'flow', name: 'Alert', why: 'email' } as const;
+    const onTheLead = { automation: firingOn({ Lead: ['beforeInsert'] }) };
+
+    expect(waits(onTheLead, { ofRun: { senders: [sender] }, gate })).toBe(true);
+    // The target delivers none of them: the question does not name it.
+    expect(
+      waits(onTheLead, { ofRun: { senders: [sender] }, gate: { ...gate, stop: undefined } }),
+    ).toBe(false);
+  });
+
+  it('waits for what may refuse a removal, asked about alone of a run Review did not show', () => {
+    const read: Read = {
+      automation: {
+        objectsRead: ['Contact'],
+        objects: [
+          {
+            objectApiName: 'Contact',
+            flows: [],
+            triggers: [{ name: 'KeepContacts', events: ['beforeDelete'] }],
+          },
+        ],
+        unread: [],
+      },
+    };
+
+    expect(questionWaitsForTheRows(read, INSERTS, undefined, surely, true)).toBe(true);
+    // Review said it: nothing is asked.
+    expect(questionWaitsForTheRows(read, INSERTS, undefined, surely, false)).toBe(false);
   });
 });
 

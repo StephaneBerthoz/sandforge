@@ -104,10 +104,14 @@ function objectsNamed(names: readonly string[]): string {
  */
 export function firingRefusalsOf(run: FiringOfTheClone): FiringRefusals {
   const { target, emails, mayMute } = run;
-  /** The refusal for what runs as the clone makes `writes`, as `--accept-automation` lifts it. */
+  /**
+   * The refusal for what runs as the clone makes `writes`, as `--accept-automation`
+   * lifts it, with the objects more runs on if its rows hold a record of them (`maybe`).
+   */
   const automationOf = (
     automation: ForgeTargetAutomation,
     writes: RunWrites,
+    maybe: readonly string[] = [],
   ): FiringRefusal | undefined => {
     const asked = askedOfTheRows(automation, run.updated, writes);
     const message = automationRefusal(automation, target, {
@@ -117,6 +121,7 @@ export function firingRefusalsOf(run: FiringOfTheClone): FiringRefusals {
       // lease: never a command assigning them by hand, with the user's name.
       assign: bypassesToAssign(automation, asked.bypasses),
       mayMute,
+      ...(maybe.length > 0 ? { maybe: objectsNamed(maybe) } : {}),
     });
     return message === undefined ? undefined : { code: AUTOMATION_NOT_ACCEPTED, message };
   };
@@ -128,8 +133,16 @@ export function firingRefusalsOf(run: FiringOfTheClone): FiringRefusals {
   if (emails?.gate.verdict === 'asks' && emails.gate.stop === undefined) {
     run.audit.confirm('emails');
   }
+  // Of the objects it is sure to write: one it may hold no record of is said
+  // apart, as nothing may run there.
   const refusedNow =
-    automationWhen === 'now' ? automationOf(run.automation, run.writes) : undefined;
+    automationWhen === 'now'
+      ? automationOf(
+          run.automation,
+          (name, write) => run.surely(name) && run.writes(name, write),
+          firingObjectsOf(run.automation, run.writes).filter((name) => !run.surely(name)),
+        )
+      : undefined;
   // Refused for one, the clone says the other with it, wherever its senders
   // are: a CI job told of one, then of the other, runs twice.
   const emailsWhen = emailsAskedWhen(emails, run.surely);
@@ -150,10 +163,9 @@ export function firingRefusalsOf(run: FiringOfTheClone): FiringRefusals {
     atTheRows: ({ writes, automation, plan, past }) => {
       // What was refused before the rows is not refused twice.
       const judges = automationWaits || (past !== undefined && automationWhen === 'none');
-      if (judges) {
-        const asked = askedOfTheRows(automation, run.updated, writes);
-        run.audit.automationRead({ automation }, asked.updated, asked.inserted);
-      }
+      // The audit entry keeps what runs on the rows, whatever was accepted of the graph's.
+      const asked = askedOfTheRows(automation, run.updated, writes);
+      run.audit.automationRead({ automation }, asked.updated, asked.inserted);
       const fires = judges ? automationOf(automation, writes) : undefined;
       const refused = run.acceptAutomation ? undefined : fires;
       if (fires && !refused) run.audit.confirm('automation');

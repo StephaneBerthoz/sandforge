@@ -8,18 +8,21 @@
  * the contacts, and `--accept-automation` was the only way to clone it: the
  * option then accepted automation that could not run.
  *
- * So the question goes before the read only for what is sure to run — on an
- * object the run is sure to write, or a part of the target's automation that
- * could not be read, which hides what runs — and for the rest at the write
- * gate, which holds the rows, nothing written yet: what fires there on the
- * objects they are of is asked, with what fires on the parents their write may
- * still copy (`withParentsFetched`), and what fires on the others is not.
+ * So the panel puts its question before the read only when all of it is sure
+ * to run — on objects the run is sure to write — or when nothing of the
+ * target's automation could be read. Otherwise it puts it at the write gate,
+ * which holds the rows, nothing written yet: what fires there on the objects
+ * they are of is asked, with what fires on the parents their write may still
+ * copy (`withParentsFetched`), and what fires on the others is not. The
+ * command line, which has no one to ask, refuses before the read as soon as
+ * one thing is sure to run.
  */
 
 import {
   bypassesOfWrites,
   firedOnWriteOf,
   isRecordScoped,
+  removalRisksOf,
   type ForgeAutomationWrite,
   type ForgeConfig,
   type ForgeGraph,
@@ -158,23 +161,43 @@ export function writesOfTheRehearsal(
 }
 
 /**
- * Whether the panel's one question — what the target runs, and the emails it
- * sends — waits for the write gate: something of either waits for the rows,
- * and nothing of them is asked before a row is read. A read of the automation
- * that failed is asked about before.
+ * Whether the panel's one question — what the target runs, the emails it
+ * sends, and what may refuse a removal — waits for the write gate: when it
+ * names something on an object the run may write no record of. Put before a
+ * row is read, it named that object with the others, and a user weighed the
+ * flows of contacts the run held none of. Once the rows are read it names what
+ * they make run, and is not put when nothing of it is left. When all it names
+ * is sure to run, it is put before the read: there is nothing to cut, and
+ * someone who says no has waited for nothing.
+ *
+ * A read of the automation that failed names nothing: asked about before.
+ *
+ * @param reviewSkipped - Whether the run was started with Clone directly:
+ *   what may refuse its removal is asked then though nothing fires.
  */
 export function questionWaitsForTheRows(
-  read: { automation: Pick<ForgeTargetAutomation, 'objects' | 'unread'> } | { unread: string },
+  read:
+    | { automation: Pick<ForgeTargetAutomation, 'objects' | 'unread' | 'objectsRead'> }
+    | { unread: string },
   writes: RunWrites,
   emails: Parameters<typeof emailsAskedWhen>[0],
   surely: SurelyWritten,
+  reviewSkipped = false,
 ): boolean {
   if (!('automation' in read)) return false;
+  const { automation } = read;
   const asked = [
-    automationAskedWhen(read.automation, writes, surely),
+    automationAskedWhen(automation, writes, surely),
     emailsAskedWhen(emails, surely),
-  ];
-  return !asked.includes('now') && asked.includes('atTheRows');
+  ].some((when) => when !== 'none');
+  const removal = removalRisksOf(automation).map((risk) => risk.objectApiName);
+  if (!asked && !(reviewSkipped && removal.length > 0)) return false;
+  const senders = asked && emails?.gate.stop !== undefined ? emails.ofRun.senders : [];
+  return [
+    ...firingObjectsOf(automation, writes),
+    ...senders.map((sender) => sender.objectApiName),
+    ...removal,
+  ].some((objectApiName) => !surely(objectApiName));
 }
 
 /** What the panel's question on the target's automation is asked of. */

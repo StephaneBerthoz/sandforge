@@ -1161,21 +1161,58 @@ describe('forge:execute, the gate before the first write', () => {
       expect(questions[0]).toMatchObject({ stage: 'automation', rows: 'counted' });
     });
 
-    it('asks before anything is read when something fires on the record itself, naming all of it', async () => {
-      const orchestrator = cloning(ON_THE_RECORD, boundaryOf(0));
+    it('asks before anything is read when all that fires is on the record itself', async () => {
+      const orchestrator = cloning(
+        { ...ON_THE_RECORD, objects: ON_THE_RECORD.objects.slice(0, 1) },
+        boundaryOf(0),
+      );
       answers = [false];
 
       await execute();
 
       expect(orchestrator.execute).not.toHaveBeenCalled();
-      expect(questions[0]).toMatchObject({
-        fired: [
-          { objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' },
-          { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
-          { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
-        ],
-      });
+      expect(questions).toEqual([
+        expect.objectContaining({
+          fired: [{ objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' }],
+        }),
+      ]);
       expect(questions[0]).not.toHaveProperty('rows');
+    });
+
+    it('names what fires on the record alone when it holds no contact, once its rows are read', async () => {
+      cloning(ON_THE_RECORD, boundaryOf(0));
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          rows: 'read',
+          fired: [{ objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' }],
+          bypass: [],
+        }),
+      ]);
+      expect(calls.indexOf('asked automation')).toBeLessThan(calls.indexOf('written'));
+      expect(runs()[0]).toMatchObject({
+        guard: 'confirmed',
+        context: { confirmed: ['automation'], firedOnInsert: { flow: 0, trigger: 1 } },
+      });
+    });
+
+    it('names what fires on both, once, when it holds a contact', async () => {
+      cloning(ON_THE_RECORD, boundaryOf(1));
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          rows: 'read',
+          fired: [
+            { objectApiName: 'Account', kind: 'trigger', name: 'AccountTrigger' },
+            { objectApiName: 'Contact', kind: 'trigger', name: 'ContactTrigger' },
+            { objectApiName: 'Contact', kind: 'flow', name: 'Contact welcome' },
+          ],
+        }),
+      ]);
     });
 
     it('asks before anything is read when a part of it could not be read', async () => {

@@ -3503,11 +3503,11 @@ export class ForgeHandler implements DomainHandler {
           throw new Error(ABORTED_BEFORE_START_MESSAGE);
         }
         audit.emailsRead(emails.gate.audit);
-        // Put before anything is read when something of it is sure to run, or
-        // could not be read; once the gate has the rows, on the objects they
-        // are of, when all of it runs on objects that may hold none. Asked for
-        // the graph, a clone of a lead without a contact stopped at the flows
-        // of the contacts.
+        // Put before anything is read when all it names is sure to run, or
+        // when nothing of it could be read; once the gate has the rows, on the
+        // objects they are of, when some of it runs on objects that may hold
+        // none. Asked for the graph, a clone of a lead without a contact
+        // stopped at the flows of the contacts.
         const ask = async (rows?: 'read' | 'counted', past?: PastTheGraph): Promise<void> => {
           const asked: RunWrites = (name, write) =>
             (past === undefined || past.objects.includes(name)) && rowWrites(name, write);
@@ -3547,7 +3547,8 @@ export class ForgeHandler implements DomainHandler {
         };
         const goesOn = resume !== undefined || retryOf !== undefined;
         const surely = surelyWrittenOf(graph, config, { goesOn });
-        const waits = questionWaitsForTheRows(automation, writes, emails, surely);
+        const skipped = reviewSkipped === true;
+        const waits = questionWaitsForTheRows(automation, writes, emails, surely, skipped);
         // Asked before the rows were read, only what they write past the graph is left to ask about.
         askAtTheRows = async (rows, past) => {
           if (waits) await ask(rows);
