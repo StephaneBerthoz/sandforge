@@ -137,6 +137,8 @@ function noLineWords(one: MaskingWaiting): string {
       return 'its template is no longer kept: only a new run masks what it left';
     case 'noPlace':
       return 'nothing kept of it says where it stopped: the same line without --resume masks every record again';
+    case 'snapshotGone':
+      return 'the snapshot its resume reads is not kept: the same line without --resume masks every record again';
     default:
       return 'its own line, with --resume';
   }

@@ -3931,6 +3931,7 @@
         "rulesChanged": "Ya no se puede reanudar: las reglas de su plantilla cambiaron desde entonces. Abandónelo y vuelva a enmascarar estos objetos.",
         "templateGone": "Ya no se puede reanudar: su plantilla se eliminó. Abandónelo y enmascare estos objetos con otra plantilla.",
         "noPlace": "Ya no se puede reanudar: nada de lo que se conserva dice dónde se detuvo. Abandónelo y vuelva a enmascarar estos objetos.",
+        "snapshotGone": "Ya no se puede reanudar: el respaldo que lee la reanudación no se conserva en esta máquina. Abandónelo y vuelva a enmascarar estos objetos.",
         "filterNotKept": "No se puede reanudar desde aquí, porque no se conoce su filtro. Abandónelo y vuelva a enmascarar estos objetos."
       },
       "resume": "Reanudar",

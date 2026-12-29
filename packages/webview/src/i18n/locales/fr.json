@@ -3931,6 +3931,7 @@
         "rulesChanged": "Il ne peut plus être repris : les règles de son modèle ont changé depuis. Abandonnez-le, puis masquez de nouveau ces objets.",
         "templateGone": "Il ne peut plus être repris : son modèle a été supprimé. Abandonnez-le, puis masquez ces objets avec un autre modèle.",
         "noPlace": "Il ne peut plus être repris : rien de ce qui en est gardé ne dit où il s’est arrêté. Abandonnez-le, puis masquez de nouveau ces objets.",
+        "snapshotGone": "Il ne peut plus être repris : la sauvegarde que sa reprise relit n’est pas conservée sur cette machine. Abandonnez-le, puis masquez de nouveau ces objets.",
         "filterNotKept": "Il ne peut pas être repris d’ici, son filtre n’étant pas connu. Abandonnez-le, puis masquez de nouveau ces objets."
       },
       "resume": "Reprendre",

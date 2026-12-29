@@ -3931,6 +3931,7 @@
         "rulesChanged": "Não pode mais ser retomado: as regras do seu modelo mudaram desde então. Abandone-o e mascare estes objetos de novo.",
         "templateGone": "Não pode mais ser retomado: seu modelo foi excluído. Abandone-o e mascare estes objetos com outro modelo.",
         "noPlace": "Não pode mais ser retomado: nada do que foi guardado diz onde ele parou. Abandone-o e mascare estes objetos de novo.",
+        "snapshotGone": "Não pode mais ser retomado: o backup que a retomada lê não está guardado nesta máquina. Abandone-o e mascare estes objetos de novo.",
         "filterNotKept": "Não pode ser retomado daqui, porque seu filtro não é conhecido. Abandone-o e mascare estes objetos de novo."
       },
       "resume": "Retomar",

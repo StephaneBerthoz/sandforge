@@ -174,6 +174,7 @@ const NOT_RESUMED: Readonly<Record<MaskingNotResumed, string>> = {
   rulesChanged: 'dataops.waiting.notResumed.rulesChanged',
   templateGone: 'dataops.waiting.notResumed.templateGone',
   noPlace: 'dataops.waiting.notResumed.noPlace',
+  snapshotGone: 'dataops.waiting.notResumed.snapshotGone',
 };
 
 /** Why a masking has no Resume, or that it still writes; nothing for one a resume carries on. */

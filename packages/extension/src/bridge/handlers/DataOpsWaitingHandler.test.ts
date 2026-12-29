@@ -124,6 +124,7 @@ function keepsPersonAccounts(rulesNow = PERSON_RULES): void {
         log: () => undefined,
       }),
       sets: () => new BackupSetStore(config),
+      isKept: () => false,
       templateOf: (id) => ({
         id,
         name: 'CCPA',

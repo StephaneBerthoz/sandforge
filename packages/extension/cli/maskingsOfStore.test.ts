@@ -279,6 +279,24 @@ describe('the maskings of an org that wait in a store', () => {
     expect(readFileSync(file, 'utf8')).toBe(before);
   });
 
+  it('are listed without a resume once the retention removed the snapshot it reads', () => {
+    const config = fileConfigStore(join(storeDir, 'snapshots.json'));
+    new MaskingCheckpointStore(config).save({
+      id: 'run-1',
+      orgId: 'DEV',
+      templateId: 'tpl-gdpr-standard',
+      fingerprint: FINGERPRINT,
+      savedAt: AT,
+      snapshot: true,
+      objects: [{ objectApiName: 'Contact', done: true, refused: [contact(1)] }],
+      asked: askedOfMasking({ objects: ['Contact'] }, ['Contact']),
+    });
+    const why = (): unknown => maskingsWaitingIn(storeDir, DEV)[0]?.notResumed;
+    expect(why()).toBe('snapshotGone');
+    config.set('backup:run-1-snapshot', { id: 'run-1-snapshot' }, 'backups');
+    expect(why()).not.toBe('snapshotGone');
+  });
+
   it.each([
     { journal: 'reads whole', cut: false, at: contact(2) },
     { journal: 'has a line that does not read', cut: true, at: contact(1) },

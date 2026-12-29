@@ -1,4 +1,8 @@
-import type { AnonymizationTemplateRule, ListedAnonymizationTemplate } from '@sandforge/shared';
+import type {
+  AnonymizationTemplateRule,
+  ListedAnonymizationTemplate,
+  MaskingWaiting,
+} from '@sandforge/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -62,6 +66,7 @@ beforeEach(() => {
     templateOf: (id) => templates.find((t) => t.id === id),
     slicesOn: () => writes,
     writtenByOthers: () => elsewhere,
+    isKept: (backupId) => config.has(`backup:${backupId}`),
   });
 });
 
@@ -199,8 +204,34 @@ describe('the maskings of an org that stopped before their end', () => {
     expect(waiting.saidOn('org-1')[0]).not.toHaveProperty('stoppedAt');
   });
 
+  it('offer no resume of one whose snapshot is no longer kept, which would be refused', () => {
+    const snapshot = 'backup:run-1-snapshot';
+    const said = (): MaskingWaiting | undefined => waiting.saidOn('org-1')[0];
+    for (const taken of [true, undefined]) {
+      stopped('run-1', 10, { where: FILTER }, { snapshot: taken });
+      config.delete(snapshot);
+      expect(said()).toMatchObject({ where: FILTER, left: 5, notResumed: 'snapshotGone' });
+      expect(said()).not.toHaveProperty('resume');
+      config.set(snapshot, { objects: [{ objectApiName: 'Contact', where: FILTER }] }, 'backups');
+      expect(said()).toMatchObject({ resume: { objects: ['Contact'], where: FILTER } });
+      expect(said()).not.toHaveProperty('notResumed');
+    }
+    // One an earlier version kept: its rules say it had no filter, resumed or not.
+    config.clearAll();
+    keptBefore('run-1');
+    expect(said()).toMatchObject({ notResumed: 'snapshotGone' });
+    expect(said()).not.toHaveProperty('filterUnknown');
+    // One that took none is resumed without, and one in slices has a backup of each.
+    config.clearAll();
+    stopped('run-1', 10, { where: FILTER });
+    expect(said()).toHaveProperty('resume');
+    setOpen('set-1');
+    stopped('run-1', 10, { where: FILTER }, { setId: 'set-1', snapshot: undefined });
+    expect(said()?.notResumed).not.toBe('snapshotGone');
+  });
+
   it('read one of an earlier version: with its filter when its snapshot says it, and without when its rules say it had none', () => {
-    keptBefore('run-0');
+    keptBefore('run-0', { snapshot: false });
     expect(waiting.saidOn('org-1')[0]).toMatchObject({
       id: 'run-0',
       resume: { objects: ['Contact'] },
@@ -208,7 +239,10 @@ describe('the maskings of an org that stopped before their end', () => {
     expect(waiting.saidOn('org-1')[0]).not.toHaveProperty('filterUnknown');
 
     // Held to a filter nothing kept says.
-    keptBefore('run-0', { fingerprint: maskingFingerprint(RULES, ['Contact'], FILTER) });
+    keptBefore('run-0', {
+      fingerprint: maskingFingerprint(RULES, ['Contact'], FILTER),
+      snapshot: false,
+    });
     const [unsaid] = waiting.saidOn('org-1');
     expect(unsaid).toMatchObject({ id: 'run-0', filterUnknown: true });
     expect(unsaid).not.toHaveProperty('resume');

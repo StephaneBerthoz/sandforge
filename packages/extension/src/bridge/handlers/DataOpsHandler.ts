@@ -1357,6 +1357,7 @@ export class DataOpsHandler implements DomainHandler {
     templateOf: (templateId) => this.findTemplate(templateId),
     slicesOn: (orgId) => this.sliceRunsOn.get(orgId),
     writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
+    isKept: (backupId) => this.deps.configStore.has(`backup:${backupId}`),
   });
 
   /**

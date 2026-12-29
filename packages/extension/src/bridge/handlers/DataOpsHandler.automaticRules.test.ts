@@ -364,7 +364,10 @@ describe('the rules of the automatic template after a run that stopped', () => {
 
   it('forgets a run once its resume is refused for a snapshot deleted since', async () => {
     await runThatStops();
+    const listed = () => handler.waiting.saidOn('org-1')[0];
+    expect(listed()).toHaveProperty('resume');
     config.delete('backup:run-1-snapshot');
+    expect(listed()).toMatchObject({ id: 'run-1', notResumed: 'snapshotGone' });
 
     const { payload: said } = await send('dataops:anonymize:coverage', ofQuist, 'cover');
     expect(said).toMatchObject({ resumeRefusedCode: 'NOTHING_TO_RESUME', resumeGone: true });

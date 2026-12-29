@@ -1564,8 +1564,8 @@ until it is resumed.
   filter or its rules no longer say which records those are. A list that could
   not be read says so, on the tab and on Home, with **Retry**. One that can
   no longer be resumed -- its template's rules changed, its template was
-  deleted, nothing kept of it says where it stopped -- says why, and offers
-  **Abandon** alone. One that another window or command line of this machine
+  deleted, nothing kept of it says where it stopped, the backup its resume
+  reads is no longer kept -- says why, and offers **Abandon** alone. One that another window or command line of this machine
   masks now is said to go on, with neither: it is waited for, or stopped there,
   and refused to whoever resumes it or gives it up meanwhile. Home shows them
   for every org. On the command line, the end of a run, its dry run, a

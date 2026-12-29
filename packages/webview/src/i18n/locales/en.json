@@ -3931,6 +3931,7 @@
         "rulesChanged": "It can no longer be resumed: the rules of its template changed since. Abandon it, then mask these objects again.",
         "templateGone": "It can no longer be resumed: its template was deleted. Abandon it, then mask these objects with another template.",
         "noPlace": "It can no longer be resumed: nothing kept of it says where it stopped. Abandon it, then mask these objects again.",
+        "snapshotGone": "It can no longer be resumed: the backup its resume reads is not kept on this machine. Abandon it, then mask these objects again.",
         "filterNotKept": "It cannot be resumed from here, its filter not being known. Abandon it, then mask these objects again."
       },
       "resume": "Resume",

@@ -3931,6 +3931,7 @@
         "rulesChanged": "Sie lässt sich nicht mehr fortsetzen: Die Regeln ihrer Vorlage haben sich seitdem geändert. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
         "templateGone": "Sie lässt sich nicht mehr fortsetzen: Ihre Vorlage wurde gelöscht. Geben Sie sie auf und maskieren Sie diese Objekte dann mit einer anderen Vorlage.",
         "noPlace": "Sie lässt sich nicht mehr fortsetzen: Nichts, was von ihr festgehalten ist, sagt, wo sie gestoppt hat. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
+        "snapshotGone": "Sie lässt sich nicht mehr fortsetzen: Die Sicherung, die das Fortsetzen liest, ist auf diesem Rechner nicht vorhanden. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
         "filterNotKept": "Sie lässt sich von hier nicht fortsetzen, weil ihr Filter nicht bekannt ist. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut."
       },
       "resume": "Fortsetzen",

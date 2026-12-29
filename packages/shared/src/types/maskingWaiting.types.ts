@@ -5,9 +5,11 @@ import type { ISODateString } from './common.types.js';
  *
  * - `rulesChanged`: its template's rules are no longer those it was given;
  * - `templateGone`: its template is no longer kept;
- * - `noPlace`: nothing kept of it says where it stopped.
+ * - `noPlace`: nothing kept of it says where it stopped;
+ * - `snapshotGone`: the backup of what it was masking, which its resume reads,
+ *   is not kept: its retention removed it, or nothing says it took one.
  */
-export type MaskingNotResumed = 'rulesChanged' | 'templateGone' | 'noPlace';
+export type MaskingNotResumed = 'rulesChanged' | 'templateGone' | 'noPlace' | 'snapshotGone';
 
 /**
  * A masking of an org that stopped before its end. It waits for its resume,

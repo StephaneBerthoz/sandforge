@@ -171,6 +171,11 @@ describe('the maskings that wait, each with its lines', () => {
       /a template deleted since[^]*only a new run masks what it left/,
     );
     expect(of({ notResumed: 'noPlace' })[1]).toContain('nothing kept of it says where it stopped');
+    const [, gone, giveUp] = of({ notResumed: 'snapshotGone' });
+    expect(gone).toContain(
+      'the snapshot its resume reads is not kept: the same line without --resume masks every record again',
+    );
+    expect(giveUp).toContain('--abandon run-1');
     expect(of({ where: undefined, filterUnknown: true }).join('\n')).toMatch(
       /its filter not kept[^]*its own line, with --resume/,
     );

@@ -64,6 +64,12 @@ export interface MaskingScope {
   where?: string;
 }
 
+/** What a masking was asked for, and the rules it masks by. */
+interface GivenTo {
+  asked: MaskingScope;
+  rules: readonly AnonymizationTemplateRule[];
+}
+
 /** What the maskings that wait are read from. */
 export interface MaskingsWaitingDeps {
   checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf'>;
@@ -74,6 +80,8 @@ export interface MaskingsWaitingDeps {
   /** The set of slices a run of this window masks an org with now. */
   slicesOn?: (orgId: string) => string | undefined;
   writtenByOthers?: WrittenByOthers;
+  /** Whether a backup is still kept, by its id. */
+  isKept: (backupId: string) => boolean;
 }
 
 /** A masking to give up, or why none is. */
@@ -262,8 +270,9 @@ export class MaskingsWaiting {
   /** One, as a surface says it. */
   said(one: KeptMasking): MaskingWaiting {
     const template = this.deps.templateOf(one.templateId);
-    const way = this.wayOf(one, template);
-    const where = one.asked?.where ?? way.resume?.where;
+    const given = this.givenTo(one, template);
+    const way = this.wayOf(one, template, given);
+    const where = one.asked?.where ?? given?.asked.where;
     const left = leftOf(one);
     return {
       id: one.id,
@@ -272,9 +281,7 @@ export class MaskingsWaiting {
       ...(template ? { templateName: template.name } : {}),
       objects: [...one.objects],
       ...(where !== undefined ? { where } : {}),
-      ...(one.line === undefined && !one.set && !way.resume
-        ? { filterUnknown: true as const }
-        : {}),
+      ...(one.line === undefined && !one.set && !given ? { filterUnknown: true as const } : {}),
       ...(one.at !== undefined ? { stoppedAt: one.at } : {}),
       ...(one.after !== undefined ? { stoppedAfter: one.after } : {}),
       ...(left !== undefined ? { left } : {}),
@@ -297,11 +304,12 @@ export class MaskingsWaiting {
   private wayOf(
     one: KeptMasking,
     template: ListedAnonymizationTemplate | undefined,
+    given: GivenTo | undefined,
   ): Pick<MaskingWaiting, 'resume' | 'notResumed'> {
     if (one.goesOn !== undefined) return {};
     if (!one.checkpoint) return { notResumed: 'noPlace' };
     if (!template) return { notResumed: 'templateGone' };
-    const given = this.givenTo(one, template);
+    if (!this.hasItsSnapshot(one.checkpoint)) return { notResumed: 'snapshotGone' };
     if (given) {
       const { objects, where } = given.asked;
       return {
@@ -316,6 +324,15 @@ export class MaskingsWaiting {
   }
 
   /**
+   * Whether what a resume reads back is kept: the snapshot of a run of whole
+   * objects, unless it said it took none. In slices, each has a backup of its
+   * own, which its resume checks.
+   */
+  private hasItsSnapshot({ id, setId, snapshot }: MaskingCheckpoint): boolean {
+    return setId !== undefined || snapshot === false || this.deps.isKept(`${id}-snapshot`);
+  }
+
+  /**
    * What one was asked for and the rules it masks by, where the rules its
    * template has now are those it was given; undefined where they are not, or
    * where nothing says which they were.
@@ -323,7 +340,7 @@ export class MaskingsWaiting {
   private givenTo(
     { checkpoint, asked, set, objects }: KeptMasking,
     template: ListedAnonymizationTemplate | undefined,
-  ): { asked: MaskingScope; rules: readonly AnonymizationTemplateRule[] } | undefined {
+  ): GivenTo | undefined {
     if (!checkpoint || !template) return undefined;
     const automatic = isAutomaticTemplate(template);
     const rules = automatic ? (rulesKeptWith(checkpoint) ?? []) : template.rules;

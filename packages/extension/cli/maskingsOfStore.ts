@@ -177,5 +177,6 @@ export function maskingsWaitingIn(storeDir: string, org: Required<OrgPutBack>): 
     sets: () => sets,
     templateOf: (id) => SHIPPED.find((template) => template.id === id) ?? templates.load(id),
     writtenByOthers,
+    isKept: (backupId) => config.has(`backup:${backupId}`),
   }).saidOn(org.alias);
 }

@@ -145,7 +145,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
   });
 
   it('says when each stopped, or the last time one killed is known to have run', () => {
-    const { stoppedAt: _at, ...killed } = CONTACTS;
+    const killed = { ...CONTACTS, stoppedAt: undefined };
     const stoppedAfter = '2026-12-02T09:00:00.000Z';
     list = state({ maskings: [CONTACTS, { ...killed, id: 'run-3', stoppedAfter }] });
     render(panel());
@@ -159,7 +159,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
   });
 
   it('lists them before what a killed one left is counted, whatever the count takes', () => {
-    const { left: _left, ...killed } = CONTACTS;
+    const killed = { ...CONTACTS, left: undefined };
     list = state({
       maskings: [
         killed,
@@ -338,6 +338,7 @@ describe('the maskings that stopped, on the Masking tab', () => {
         { ...ofRun, id: 'run-3', templateName: undefined, notResumed: 'templateGone' },
         { ...unknown, id: 'run-4', objects: [], left: undefined, notResumed: 'noPlace' },
         { ...unknown, id: 'run-5', filterUnknown: true },
+        { ...ofRun, id: 'run-6', notResumed: 'snapshotGone' },
       ],
     });
     render(panel());
@@ -346,8 +347,9 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(why[1]).toContain('its template was deleted');
     expect(why[2]).toContain('nothing kept of it says where it stopped');
     expect(why[3]).toContain('its filter not being known');
+    expect(why[4]).toContain('the backup its resume reads is not kept');
     expect(within(screen.getByTestId('waiting-run-4')).getByText('Objects not kept')).toBeVisible();
-    expect(screen.getAllByTestId(/^waiting-abandon-/)).toHaveLength(4);
+    expect(screen.getAllByTestId(/^waiting-abandon-/)).toHaveLength(5);
     expect(screen.queryAllByTestId(/^waiting-resume-/)).toHaveLength(0);
   });
 
