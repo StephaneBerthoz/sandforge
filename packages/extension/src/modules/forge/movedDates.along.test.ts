@@ -4,6 +4,7 @@
  * of them. Its removal brings them back with the account, and the org dates
  * each anew twice, deleted and brought back: no change since the first run,
  * whose own removal takes them, while what a person changed of one still is.
+ * Nor is a roll-up's date on an account another run wrote opportunities under.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER, type MemoryChild } from '../../test/memoryRemovalOrg';
@@ -339,5 +340,39 @@ describe('records of a run that went with an account another run deleted, and ca
     expect(dates.readsAtMost([{ rows: 1, operation: 'delete' }])).toBe(
       2 * dates.readsAtMost([{ rows: 1, operation: 'upsert' }]),
     );
+  });
+});
+
+describe('an account another run wrote opportunities under, which a roll-up of the org sums', () => {
+  it('goes with its own run, the other taken back before it: neither changed it', async () => {
+    org.datesAbove.set('Opportunity', ['AccountId']);
+    org.changeSchema('Opportunity', [
+      { name: 'AccountId', label: 'Account', type: 'reference', referenceTo: ['Account'] },
+    ]);
+    at(0);
+    org.add('Account', { Id: ACCOUNT, LastModifiedById: MEMORY_ORG_USER });
+    const accounts = [{ objectApiName: 'Account', ids: [ACCOUNT] }];
+    noted('first', 0, [{ objectApiName: 'Account', created: 1, deleted: 0 }]);
+    files.set('first', file('first', 0, { created: accounts }));
+    at(30);
+    const rows = Array.from({ length: 10 }, () => ({ AccountId: ACCOUNT }));
+    const answers = (await datesIn(ORG, 'second')
+      .writing(org, org, { bringsBack: true })
+      .create('Opportunity', rows)) as Array<{ id: string }>;
+    noted('second', 30, [{ objectApiName: 'Opportunity', created: 10, deleted: 0 }]);
+    const ids = answers.map(({ id }) => id);
+    files.set('second', file('second', 30, { created: [{ objectApiName: 'Opportunity', ids }] }));
+    expect(org.all('Account')[0].LastModifiedDate).not.toBe(minute(0).toISOString());
+    at(60);
+    expect((await takenBack('second', ['first'])).status).toBe('success');
+    expect(org.all('Opportunity')).toEqual([]);
+    at(90);
+
+    const first = await takenBack('first');
+
+    expect(first.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', deleted: 1, keptChanged: 0 }),
+    ]);
+    expect(first.status).toBe('success');
   });
 });
