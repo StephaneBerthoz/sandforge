@@ -14,6 +14,10 @@
  * One the org holds already of a contact the run did not create, whichever
  * its account, is linked too, and left as it is: a seed changes no record it
  * found.
+ *
+ * Two the seed generated for the same contact and account are one relation to
+ * the org as well: the first is written, or linked, and the others are linked
+ * to it (`writeEachOnce`).
  */
 
 import {
@@ -25,6 +29,7 @@ import {
   giveRelationsOfItsContacts,
   idKey,
   isFilled,
+  pairOf,
   relationsOfSoql,
   RelationsUpdateStopped,
   type DirectRelationsSaid,
@@ -37,7 +42,9 @@ import {
   CONTACT_FIELD,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import type { InsertedRow } from './SeedOrchestrator.js';
 import type { RolesWrittenByThePlatform, SeedPlatformRolesDeps } from './seedPlatformRoles.js';
+import { keepWhatASliceWrote, type SentAgain } from './sendRefusedRowsAgain.js';
 
 /** Records per update call. */
 const UPDATE_CHUNK = 200;
@@ -49,6 +56,9 @@ export function relationsNotLookedUpNote(why: string): string {
     `generated: the one of a contact with its own account is refused as a duplicate. ${why}`
   );
 }
+
+/** What a relation written is answered when the insert did not say the id of each of its rows. */
+const ID_NOT_SAID: InsertedRow = { id: '', unmatched: true };
 
 /** The run's relations of contacts with accounts the org held as they were about to go. */
 export class SeedDirectRelations {
@@ -62,8 +72,67 @@ export class SeedDirectRelations {
   private said: DirectRelationsSaid | undefined;
   /** Why the org's relations were not read, once said. */
   private unread: string | undefined;
+  /** What the org answered for the relation of each contact and account the run joined. */
+  private readonly joined = new Map<string, InsertedRow>();
+  /** The relations generated for two that another one of the run joins. */
+  private again = 0;
 
   constructor(private readonly deps: SeedPlatformRolesDeps) {}
+
+  /**
+   * Write a slice of relations, each contact and account once: the org
+   * refuses a second relation of the two, which was counted as failed, and
+   * an update of the platform's own names it once. One generated for two that
+   * a relation of the run joins already, in this slice or before it, is
+   * answered with that one's id, its fields not written. It goes when the org
+   * refused the first: nothing is counted that was not sent.
+   *
+   * @param write - Links and sends relations of distinct contacts and accounts.
+   */
+  async writeEachOnce(
+    records: Record<string, unknown>[],
+    write: (rows: Record<string, unknown>[]) => Promise<SentAgain>,
+  ): Promise<SentAgain> {
+    const kept: SentAgain = { result: { successIds: [], errors: [] }, unsent: [] };
+    const rows = new Array<InsertedRow>(records.length);
+    let answeredByRow = true;
+    let left = records.map((record, at) => ({ at, record, pair: pairOf(record) }));
+    for (let turn = 0; ; turn++) {
+      const pairs = new Set<string>();
+      const going: typeof left = [];
+      const waiting: typeof left = [];
+      for (const row of left) {
+        const first = row.pair === undefined ? undefined : this.joined.get(row.pair);
+        if (first) {
+          rows[row.at] = first;
+          this.again++;
+        } else if (row.pair !== undefined && pairs.has(row.pair)) {
+          waiting.push(row);
+        } else {
+          going.push(row);
+          if (row.pair !== undefined) pairs.add(row.pair);
+        }
+      }
+      if (turn > 0 && going.length > 0 && this.deps.stopped()) kept.result.stopped = true;
+      // A slice of no record is sent all the same, as every object's is.
+      if (kept.result.stopped || (going.length === 0 && (turn > 0 || records.length > 0))) break;
+      const sent = await write(going.map(({ record }) => record));
+      keepWhatASliceWrote(kept, sent);
+      if (sent.result.stopped) kept.result.stopped = true;
+      const answered = sent.result.rows;
+      if (!answered) answeredByRow = false;
+      const allTaken = sent.result.errors.length === 0 && !sent.result.stopped;
+      going.forEach(({ at, pair }, i) => {
+        const answer = answered?.[i];
+        if (answer) rows[at] = answer;
+        if (pair === undefined) return;
+        if (answer?.id && (allTaken || !answer.unmatched)) this.joined.set(pair, answer);
+        else if (!answered && allTaken) this.joined.set(pair, ID_NOT_SAID);
+      });
+      left = waiting;
+    }
+    return answeredByRow ? { ...kept, result: { ...kept.result, rows } } : kept;
+  }
 
   /**
    * Of a slice of relations about to be inserted, each the org holds already
@@ -165,7 +234,8 @@ export class SeedDirectRelations {
     writtenByThePlatform?: RolesWrittenByThePlatform;
     notes: string[];
   } {
-    const { linked, leftAsHeld, said, unread } = this;
+    const { leftAsHeld, again, said, unread } = this;
+    const linked = this.linked + again;
     const without = said?.without;
     return {
       linkedIds: [...this.linkedIds],
@@ -183,6 +253,13 @@ export class SeedDirectRelations {
           ? [
               `${leftAsHeld} of them left as ${leftAsHeld === 1 ? 'it is' : 'they are'}: the org ` +
                 `held ${leftAsHeld === 1 ? 'its contact' : 'their contacts'} before the run.`,
+            ]
+          : []),
+        ...(again > 0
+          ? [
+              `${again} of them generated for a contact and an account another one joins already: ` +
+                'an org keeps one relation of the two, and the fields generated for ' +
+                `${again === 1 ? 'it' : 'them'} were not written.`,
             ]
           : []),
         ...(without

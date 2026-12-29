@@ -36,7 +36,12 @@ import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
 import type { SeedGrappeAdapter } from './SeedGrappeAdapter';
-import { addDrawnForms, sendRefusedRowsAgain, type SentAgain } from './sendRefusedRowsAgain.js';
+import {
+  addDrawnForms,
+  keepWhatASliceWrote,
+  sendRefusedRowsAgain,
+  type SentAgain,
+} from './sendRefusedRowsAgain.js';
 import {
   leftUnwritten,
   seedObjectResultOf,
@@ -859,6 +864,20 @@ export class SeedOrchestrator {
   }
 
   private async insert(
+    orgId: string,
+    obj: SeedTemplate['objects'][number],
+    records: Record<string, unknown>[],
+    ready: ReadyObject,
+    run: SeedRun,
+  ): Promise<SentAgain> {
+    const write = (rows: Record<string, unknown>[]): Promise<SentAgain> =>
+      this.insertRows(orgId, obj, rows, ready, run);
+    return obj.objectApiName === ACCOUNT_CONTACT_RELATION
+      ? run.directRelations.writeEachOnce(records, write)
+      : write(records);
+  }
+
+  private async insertRows(
     orgId: string,
     obj: SeedTemplate['objects'][number],
     records: Record<string, unknown>[],
@@ -1955,22 +1974,6 @@ function fillLookup(
   if (!relation || !placed) return;
   for (const [index, record] of records.entries()) {
     record[relation.lookupField] = placed.parentIds[from + index];
-  }
-}
-
-/** Add to what the slices of an object wrote what one more wrote. */
-function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
-  for (const id of sent.result.successIds) kept.result.successIds.push(id);
-  for (const error of sent.result.errors) kept.result.errors.push(error);
-  if (sent.written) kept.written = addWrittenWithoutFields(kept.written, sent.written);
-  kept.forms = addDrawnForms(kept.forms, sent.forms);
-  kept.unsent.push(...sent.unsent);
-  if (sent.result.stoppedBecause !== undefined) {
-    kept.result.stoppedBecause = sent.result.stoppedBecause;
-  }
-  // What an insert said of how it sent the records, once however many slices said it.
-  for (const note of sent.notes ?? []) {
-    if (!(kept.notes ?? []).includes(note)) kept.notes = [...(kept.notes ?? []), note];
   }
 }
 

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { InsertResult } from './SeedOrchestrator.js';
 import type { UpdatedRow } from './seedPlatformRoles.js';
+import type { SentAgain } from './sendRefusedRowsAgain.js';
 import {
   relationsNotLookedUpNote,
   relationsOfADryRun,
@@ -134,6 +136,100 @@ describe('SeedDirectRelations', () => {
     expect(without.result().writtenByThePlatform?.refusal).toBe(
       'This run cannot update the target.',
     );
+  });
+});
+
+describe('SeedDirectRelations.writeEachOnce', () => {
+  type Rows = Array<Record<string, unknown>>;
+  /** A write that answers what `answers` says, call by call. */
+  const writes = (...answers: InsertResult[]) => {
+    const calls: Rows[] = [];
+    return {
+      calls,
+      write: async (rows: Rows): Promise<SentAgain> => {
+        calls.push(rows);
+        return { result: answers[calls.length - 1], unsent: [] };
+      },
+    };
+  };
+  const taken = (...ids: string[]): InsertResult => ({
+    successIds: ids,
+    errors: [],
+    rows: ids.map((id) => ({ id })),
+  });
+  const twice = [generated(), generated({ AccountId: OTHER }), generated({ Roles: 'Evaluator' })];
+
+  it('answers each record at its place, one for two another joins with that one’s id', async () => {
+    const relations = new SeedDirectRelations(deps([]));
+    const first = writes(taken('a', 'b'));
+    const { result } = await relations.writeEachOnce(twice, first.write);
+
+    expect(first.calls).toEqual([[twice[0], twice[1]]]);
+    expect(result).toEqual({
+      successIds: ['a', 'b'],
+      errors: [],
+      rows: [{ id: 'a' }, { id: 'b' }, { id: 'a' }],
+    });
+
+    const next = writes();
+    const later = await relations.writeEachOnce([generated({ Roles: 'Influencer' })], next.write);
+    expect(next.calls).toEqual([]);
+    expect(later.result).toEqual({ successIds: [], errors: [], rows: [{ id: 'a' }] });
+    expect(relations.result()).toEqual({
+      linkedIds: [],
+      writtenByThePlatform: { records: 2, given: 0 },
+      notes: [expect.stringContaining('2 of them generated for a contact and an account')],
+    });
+  });
+
+  it('sends a slice of no record, and one whose contact is not known, as they are', async () => {
+    const relations = new SeedDirectRelations(deps([]));
+    const none = writes(taken());
+    await relations.writeEachOnce([], none.write);
+    expect(none.calls).toEqual([[]]);
+
+    const unknown = [{ AccountId: ACCOUNT }, { AccountId: ACCOUNT }];
+    const sent = writes(taken('a', 'b'));
+    await relations.writeEachOnce(unknown, sent.write);
+    expect(sent.calls).toEqual([unknown]);
+    expect(relations.result().writtenByThePlatform).toBeUndefined();
+  });
+
+  it('counts as joined two an insert took without saying which id is whose, and names none', async () => {
+    const relations = new SeedDirectRelations(deps([]));
+    const { calls, write } = writes({ successIds: ['a', 'b'], errors: [] });
+    const { result } = await relations.writeEachOnce(twice, write);
+
+    expect(calls).toHaveLength(1);
+    expect(result).toEqual({ successIds: ['a', 'b'], errors: [] });
+    expect(relations.result().writtenByThePlatform).toEqual({ records: 1, given: 0 });
+  });
+
+  it('sends the second when an insert refused one without saying which', async () => {
+    const relations = new SeedDirectRelations(deps([]));
+    const { calls, write } = writes(
+      { successIds: ['b'], errors: ['Refused.'] },
+      { successIds: [], errors: ['Refused again.'] },
+    );
+    const { result } = await relations.writeEachOnce(twice, write);
+
+    expect(calls).toEqual([[twice[0], twice[1]], [twice[2]]]);
+    expect(result).toEqual({ successIds: ['b'], errors: ['Refused.', 'Refused again.'] });
+    expect(relations.result().writtenByThePlatform).toBeUndefined();
+  });
+
+  it('sends nothing more once the run is stopped, and says it stopped', async () => {
+    const relations = new SeedDirectRelations(deps([], { stopped: () => true }));
+    const { calls, write } = writes({
+      successIds: ['b'],
+      errors: ['Refused.'],
+      rows: [{ error: 'Refused.' }, { id: 'b' }],
+    });
+    const { result } = await relations.writeEachOnce(twice, write);
+
+    expect(calls).toHaveLength(1);
+    expect(result).toMatchObject({ successIds: ['b'], errors: ['Refused.'], stopped: true });
+    expect(result.rows?.[2]).toBeUndefined();
   });
 });
 

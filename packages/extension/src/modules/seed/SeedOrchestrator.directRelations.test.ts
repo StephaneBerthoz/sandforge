@@ -264,4 +264,123 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
       refusal: expect.stringContaining('FIELD_CUSTOM_VALIDATION_EXCEPTION: No role here.'),
     });
   });
+
+  /** Relations of the first contact with one account, each entry of `rules` a set of them. */
+  const joining = (AccountId: string, entries: Array<[count: number, roles: FieldRule]>) => {
+    const template = relationsTemplate();
+    return {
+      ...template,
+      relations: [],
+      objects: [
+        ...template.objects.slice(0, 2),
+        ...entries.map(([count, roles]) =>
+          object(RELATION, count, 2, [
+            rule('ContactId', { referenceObject: 'Contact' }, 'reference'),
+            rule('AccountId', { staticValue: AccountId }, 'static'),
+            roles,
+          ]),
+        ),
+      ],
+    };
+  };
+  const FIRST_ACCOUNT = '001000000000001AAA';
+  const SECOND_ACCOUNT = '001000000000002AAA';
+  const roles = (staticValue: string) => rule('Roles', { staticValue }, 'static');
+  /** R1, R2… */
+  const numbered = rule('Roles', { sequencePrefix: 'R', sequenceStart: 1 }, 'sequence');
+  const relationsSent = (target: ReturnType<typeof relatingTarget>) =>
+    target.sent.filter((s) => s.objectApiName === RELATION).map((s) => s.record.Roles);
+
+  it('writes once two relations generated for one contact and one account, and links the second to it', async () => {
+    const target = relatingTarget();
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      joining(SECOND_ACCOUNT, [[3, numbered]]),
+      'org',
+    );
+
+    expect(relationsSent(target)).toEqual(['R1']);
+    expect(target.update).not.toHaveBeenCalled();
+    const relations = result.objectResults.find((r) => r.objectApiName === RELATION);
+    expect(relations).toMatchObject({
+      recordsCreated: 1,
+      recordsFailed: 0,
+      errors: [],
+      writtenByThePlatform: { records: 2, given: 0 },
+      notes: [
+        '2 of them generated for a contact and an account another one joins already: an org keeps ' +
+          'one relation of the two, and the fields generated for them were not written.',
+      ],
+    });
+    expect(result.status).toBe('success');
+  });
+
+  it('links to the relation one entry of the template wrote the one another entry generates for the same two', async () => {
+    const target = relatingTarget();
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      joining(SECOND_ACCOUNT, [
+        [1, roles('Decision Maker')],
+        [1, roles('Evaluator')],
+      ]),
+      'org',
+    );
+
+    expect(relationsSent(target)).toEqual(['Decision Maker']);
+    expect(target.held[RELATION].map((r) => [r.IsDirect, r.Roles])).toEqual([
+      [true, null],
+      [false, 'Decision Maker'],
+    ]);
+    const relations = result.objectResults.find((r) => r.objectApiName === RELATION);
+    expect(relations).toMatchObject({
+      recordsCreated: 1,
+      recordsFailed: 0,
+      errors: [],
+      writtenByThePlatform: { records: 1, given: 0 },
+    });
+    expect(result.status).toBe('success');
+  });
+
+  it('gives the relation of a contact with its own account the fields of the first one generated for the two', async () => {
+    const target = relatingTarget();
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      joining(FIRST_ACCOUNT, [
+        [2, numbered],
+        [1, roles('Evaluator')],
+      ]),
+      'org',
+    );
+
+    expect(relationsSent(target)).toEqual([]);
+    expect(target.update.mock.calls.map(([, , records]) => records)).toEqual([
+      [{ Id: target.held[RELATION][0].Id, Roles: 'R1' }],
+    ]);
+    const relations = result.objectResults.find((r) => r.objectApiName === RELATION);
+    expect(relations).toMatchObject({
+      recordsCreated: 0,
+      recordsFailed: 0,
+      writtenByThePlatform: { records: 3, given: 1 },
+    });
+    expect(result.status).toBe('success');
+  });
+
+  it('sends the second of two generated for one contact and one account when the org refuses the first', async () => {
+    const target = relatingTarget();
+    const insert = target.insert.getMockImplementation()!;
+    target.insert.mockImplementation(async (orgId, objectApiName, records, size) => {
+      if (records[0]?.Roles !== 'R1') return insert(orgId, objectApiName, records, size);
+      return { successIds: [], errors: ['No R1 here.'], rows: [{ error: 'No R1 here.' }] };
+    });
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      joining(SECOND_ACCOUNT, [[3, numbered]]),
+      'org',
+    );
+
+    expect(relationsSent(target)).toEqual(['R2']);
+    const relations = result.objectResults.find((r) => r.objectApiName === RELATION);
+    expect(relations).toMatchObject({
+      recordsCreated: 1,
+      recordsFailed: 1,
+      errors: ['No R1 here.'],
+      writtenByThePlatform: { records: 1, given: 0 },
+    });
+  });
 });

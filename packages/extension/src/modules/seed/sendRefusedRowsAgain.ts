@@ -78,6 +78,22 @@ export interface SentAgain {
   notes?: string[];
 }
 
+/** Add to what the slices of an object wrote what one more wrote. */
+export function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
+  for (const id of sent.result.successIds) kept.result.successIds.push(id);
+  for (const error of sent.result.errors) kept.result.errors.push(error);
+  if (sent.written) kept.written = addWrittenWithoutFields(kept.written, sent.written);
+  kept.forms = addDrawnForms(kept.forms, sent.forms);
+  kept.unsent.push(...sent.unsent);
+  if (sent.result.stoppedBecause !== undefined) {
+    kept.result.stoppedBecause = sent.result.stoppedBecause;
+  }
+  // What an insert said of how it sent the records, once however many slices said it.
+  for (const note of sent.notes ?? []) {
+    if (!(kept.notes ?? []).includes(note)) kept.notes = [...(kept.notes ?? []), note];
+  }
+}
+
 /**
  * Send again, without the fields the target named, the rows it refused for a
  * validation rule, a restricted picklist or a lookup filter.
