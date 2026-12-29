@@ -17,6 +17,7 @@
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fieldsRefused, refusedWords } from '../../core/common/fieldsRefused.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { isRecordId } from '../dataops/RecordRemoval.js';
 import {
   fieldsLeftWords,
@@ -29,6 +30,11 @@ import { CHECKPOINT_VALUE_NOT_TAKEN } from './refusedValues.js';
 /** One record's answer to its insert, with the values it was made without. */
 export interface MadeAnswer extends SaveAnswer {
   leftOut?: FieldsLeft[];
+  /**
+   * What the call that sent it again without a value threw, once it may have
+   * reached the org: made again now, the record could be there twice.
+   */
+  lost?: Error;
 }
 
 type Row = Record<string, unknown>;
@@ -51,7 +57,8 @@ function isLookup(field: string, value: unknown): boolean {
 /**
  * Insert `records`, those refused on some of their fields again without them
  * until the org names no other, and give the answer of each, in their order.
- * One refused to the end keeps what the org first said of it.
+ * One refused to the end keeps what the org first said of it. The rewind keeps
+ * what the calls before a lost one made, then throws what it threw.
  *
  * @param create - Inserts records in one call; what it throws on the first is thrown.
  */
@@ -68,9 +75,10 @@ export async function madeWithoutRefused(
       raw = Array.isArray(answer) ? answer : [answer];
     } catch (err: unknown) {
       if (answers.length === 0) throw err;
-      // What the first call made is made, and is to be kept: those sent again
-      // are read again by the next pass, which sees whether the org made them.
-      for (const { place } of sent) answers[place] = refusedAs(answers[place], err);
+      // What the first call made is made, and is to be kept.
+      const isLost = whatTheWriteLeft(err) === 'may-have-written';
+      const lost = isLost ? { lost: err instanceof Error ? err : new Error(String(err)) } : {};
+      for (const { place } of sent) answers[place] = { ...refusedAs(answers[place], err), ...lost };
       break;
     }
     const read = saveAnswersOf(raw);

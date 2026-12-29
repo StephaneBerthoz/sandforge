@@ -137,6 +137,27 @@ describe('madeWithoutRefused', () => {
     expect(madeAgainWithout('Contact', { id: 'made-Two' })).toBeUndefined();
   });
 
+  it('says lost the records a later call sent again, once it may have reached the org', async () => {
+    const hungUp = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const refusedCall = Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
+    for (const [thrown, lost] of [
+      [hungUp, hungUp],
+      [refusedCall, undefined],
+    ] as const) {
+      let calls = 0;
+      const answers = await madeWithoutRefused(async () => {
+        if (++calls > 1) throw thrown;
+        return [
+          { success: true, id: '003000000000001AAA' },
+          { success: false, errors: [EMAIL] },
+        ];
+      }, [{ LastName: 'One' }, { LastName: 'Two', Email: 'two@expressl&t.net' }]);
+      expect(answers[0]).toEqual({ success: true, id: '003000000000001AAA' });
+      expect(answers[1].success).toBe(false);
+      expect(answers[1].lost).toBe(lost);
+    }
+  });
+
   it('keeps the records the first call made when a later one fails, and throws when the first does', async () => {
     const org = orgThat((record, call) => {
       if (call > 1) throw new Error('socket hang up');

@@ -114,7 +114,7 @@ export class PlatformRecords {
       if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
       throw err;
     }
-    if (!answers.some((answer) => answer.success)) await journal.wrote();
+    if (!answers.some(({ success, lost }) => success || lost)) await journal.wrote();
     return this.among(answers);
   }
 

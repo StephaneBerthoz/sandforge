@@ -3807,6 +3807,8 @@ class Rewind {
             for (const pair of pairs) madeNow.add(pair.from.slice(0, 15));
             made = await Recreated.read(folder);
           }
+          const lost = answers.find((answer) => answer?.lost !== undefined)?.lost;
+          if (lost) throw lost;
           const isNew = (id: string): boolean => madeNow.has(heldKeyOf(id));
           for (const refused of await theirs.giveValues(this.org, insert.updateable, isNew)) {
             addReason(result.reasons, refused);

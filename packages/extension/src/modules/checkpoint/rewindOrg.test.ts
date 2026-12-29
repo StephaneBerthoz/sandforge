@@ -800,6 +800,64 @@ describe('rewindOrg: values of the checkpoint the org no longer takes', () => {
     ]);
   });
 
+  it('stops when the call that makes a record again without it gets no answer, what it made before kept, and makes none twice', async () => {
+    const t = await maskedSinceTaken();
+    t.org.trash('Account', account(2), COLLEAGUE);
+    t.org.purge(account(2));
+    t.org.refuseCreate = (_objectApiName, record) =>
+      record.Email === SAMPLE_ADDRESS && record.LastName === 'Two'
+        ? {
+            statusCode: 'INVALID_EMAIL_ADDRESS',
+            message: `Email: invalid email address: ${SAMPLE_ADDRESS}`,
+            fields: ['Email'],
+          }
+        : undefined;
+    const now = (): Date => new Date(clock.now);
+    const preview = (): ReturnType<typeof previewCheckpoint> =>
+      previewCheckpoint({ org: t.org, store: t.store, now }, request(t));
+    const rewind = async (org: RewindTestOrg): Promise<RewindOutcome> => {
+      const read = await preview();
+      if (!read.previewed) throw new Error(read.refusal.message);
+      return rewound(t, read.diff.previewId, {
+        deps: { org, now },
+        request: { acceptRecreate: true },
+      });
+    };
+    clock.now = REWOUND;
+    // Two is sent again without its address, once: the connection breaks before the org writes it.
+    let writes: (() => Promise<unknown>) | undefined;
+    const losing = Object.create(t.org, {
+      create: {
+        value: (name: string, records: Array<Record<string, unknown>>) => {
+          if (name !== 'Contact' || records.length > 1 || writes) {
+            return t.org.create(name, records);
+          }
+          writes = () => t.org.create(name, records);
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        },
+      },
+    }) as RewindTestOrg;
+    const named = (name: string): number =>
+      t.org.all('Contact').filter((row) => row.LastName === name).length;
+
+    await expect(rewind(losing)).rejects.toThrow('socket hang up');
+    expect([named('One'), named('Two')]).toEqual([1, 0]);
+
+    clock.now += 60_000;
+    expect(await rewind(t.org)).toMatchObject({
+      rewound: false,
+      refusal: {
+        code: 'RUN_WRITING',
+        message: expect.stringContaining('the call that made 1 Contact record(s) again') as unknown,
+      },
+    });
+    // The org ends the call, and the ten minutes pass.
+    await writes?.();
+    clock.now += 10 * 60_000;
+    resultOf(await rewind(t.org));
+    expect([named('One'), named('Two')]).toEqual([1, 1]);
+  });
+
   it('is undone so too: what the org refuses of the values from before the rewind is named with its record', async () => {
     const t = await maskedSinceTaken();
     const diff = await previewed(t);
