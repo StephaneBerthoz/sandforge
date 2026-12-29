@@ -14,6 +14,7 @@ import type {
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
+  EarlierCopies,
   ExecutionPlan,
   ComplianceProfile,
   AutopilotAnonymizationRule,
@@ -23,6 +24,7 @@ import type {
 } from '@sandforge/shared';
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
+import { AutopilotSecondRun } from './autopilotSecondRun.js';
 import {
   buildResponse,
   sendNotification,
@@ -343,6 +345,8 @@ export class AutopilotHandler implements DomainHandler {
    * refused before its question, nothing written.
    */
   private beforeRunCheckpoints?: BeforeRunCheckpoints;
+  /** What the last run between the two orgs left, and what this one keeps for the next. */
+  private readonly again: AutopilotSecondRun;
   private orchestrator?: AutopilotOrchestrator;
   private registry?: BackgroundOperationRegistry;
   private liveTracker?: LiveOperationTracker;
@@ -360,7 +364,14 @@ export class AutopilotHandler implements DomainHandler {
   private reader?: Promise<TargetAutomationReader>;
 
   /** @param deps - Injected handler dependencies. */
-  constructor(private readonly deps: HandlerDeps) {}
+  constructor(private readonly deps: HandlerDeps) {
+    this.again = new AutopilotSecondRun(deps);
+  }
+
+  /** Where the extension keeps what each run created, for the next to be told of it. */
+  setStorage(storagePath: string): void {
+    this.again.setStorage(storagePath);
+  }
 
   /**
    * Another reader of the target's automation than the handler's own: a run's
@@ -817,32 +828,41 @@ export class AutopilotHandler implements DomainHandler {
     };
     // And the target's rules that may refuse its inserts, read beside it, and
     // never in its place either.
-    const [writeGate, requiredInTarget, oneLineTexts, validationRules, duplicateRules] =
-      await Promise.all([
-        gateOf(),
-        requiring,
-        this.oneLineTextsOf(operation).catch((err: unknown) => {
-          this.deps.log(
-            `[WARN] ${msg.type}: the one-line texts of the plan could not be listed ` +
-              `(${extractErrorMessage(err)})`,
-          );
-          return undefined;
-        }),
-        this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
-          this.deps.log(
-            `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
-              `(${extractErrorMessage(err)})`,
-          );
-          return undefined;
-        }),
-        this.planDuplicateRules(operation, plan, scanResult).catch((err: unknown) => {
-          this.deps.log(
-            `[WARN] ${msg.type}: the target's duplicate rules could not be listed ` +
-              `(${extractErrorMessage(err)})`,
-          );
-          return undefined;
-        }),
-      ]);
+    const [
+      writeGate,
+      requiredInTarget,
+      oneLineTexts,
+      validationRules,
+      duplicateRules,
+      earlierCopies,
+    ] = await Promise.all([
+      gateOf(),
+      requiring,
+      this.oneLineTextsOf(operation).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the one-line texts of the plan could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
+      this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
+      this.planDuplicateRules(operation, plan, scanResult).catch((err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the target's duplicate rules could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      }),
+      // And the copies the last run between the two orgs left of what this
+      // one writes, which its run asks about.
+      this.planEarlierCopies(msg, operation, plan, scanResult),
+    ]);
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan,
@@ -855,6 +875,7 @@ export class AutopilotHandler implements DomainHandler {
       ...requiredInTarget,
       ...(validationRules ? { validationRules } : {}),
       ...(duplicateRules ? { duplicateRules } : {}),
+      ...(earlierCopies ? { earlierCopies } : {}),
       ...(oneLineTexts ? { oneLineTexts } : {}),
       ...(fitNotApplied ? { fitNotApplied } : {}),
     });
@@ -1143,6 +1164,32 @@ export class AutopilotHandler implements DomainHandler {
       );
     } catch (err: unknown) {
       return { rules: [], unread: extractErrorMessage(err) };
+    }
+  }
+
+  /**
+   * What the last run between the two orgs left in the target of what a plan
+   * writes; a plan it could not be told of is shown without it.
+   */
+  private async planEarlierCopies(
+    msg: InboundRequest,
+    operation: AutopilotOperation,
+    plan: Pick<ExecutionPlan, 'waves'>,
+    scan: SchemaScanResult | undefined,
+  ): Promise<EarlierCopies | undefined> {
+    if (!scan) return undefined;
+    try {
+      const objects = objectsHolding(plan, scan.recordCounts).map((objectApiName) => ({
+        objectApiName,
+        rows: scan.recordCounts.get(objectApiName) ?? 0,
+      }));
+      return await this.again.copiesOf(operation, { objects, scan });
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] ${msg.type}: whether an earlier run left copies of these records could not be ` +
+          `told (${extractErrorMessage(err)})`,
+      );
+      return undefined;
     }
   }
 
@@ -1720,8 +1767,15 @@ export class AutopilotHandler implements DomainHandler {
     // Of a run that reads its texts for who it copies, the requests that read
     // them before its first write.
     const namesAhead = (await this.oneLineTextsOf(operation))?.requests;
+    // The same plan run again makes a second copy of each record: asked about
+    // before the first write, with how many the last run left.
+    const earlierCopies = await this.again.copiesOf(operation, {
+      objects: writePlan.objects,
+      scan: scanResult,
+    });
     const gate = await gateAutopilotWrite({
       plan: writePlan,
+      ...(earlierCopies ? { earlierCopies } : {}),
       storage: await this.readTargetDataStorage(operation.targetOrgId),
       readApiBudget: () => this.readApiBudgetOf(operation.targetOrgId),
       confirmAboveRecords: this.confirmAboveRecords(),
@@ -1798,6 +1852,10 @@ export class AutopilotHandler implements DomainHandler {
     let checkpoint: RunCheckpointInfo | undefined;
     /** Whether the plan was handed to the executor: what it wrote is said only by its nodes. */
     let writing = false;
+    /** What it creates, kept on this machine as each call answers. */
+    const kept = this.again.keeperOf(msg.id, operation);
+    if (taken) kept?.checkpoint(taken);
+    let ending: Parameters<AutopilotSecondRun['end']>[1] = { status: 'failure' };
     const recordRun = (
       outcome: 'success' | 'partial' | 'failure' | 'stopped' | 'cancelled',
       contactPoints?: ForgeContactPointsReport,
@@ -2016,6 +2074,7 @@ export class AutopilotHandler implements DomainHandler {
           ...(fit ? { fit: fit.run } : {}),
           // The calls it may send again smaller, out of what the day leaves.
           ...(gate.splitAllowance !== undefined ? { splitAllowance: gate.splitAllowance } : {}),
+          ...(kept ? { kept } : {}),
         },
       );
       const result = await ran.finally(async () => {
@@ -2216,6 +2275,7 @@ export class AutopilotHandler implements DomainHandler {
       // had one refused, its counts saying which: it was recorded as partial,
       // as a run the org cut short is.
       const status = autopilotRunStatus(result);
+      ending = { status, ...(result.stopped ? { cancelled: true } : {}) };
       recordRun(
         result.stopped
           ? result.totalSuccess + result.totalFailure > 0
@@ -2310,6 +2370,7 @@ export class AutopilotHandler implements DomainHandler {
       );
     } finally {
       this.executingOperations.delete(operation.id);
+      await this.again.end(kept, ending);
     }
   }
 

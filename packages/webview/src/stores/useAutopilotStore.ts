@@ -10,6 +10,7 @@ import type {
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
+  EarlierCopies,
   ExecutionPlan,
   ComplianceFrameworkType,
   RunCheckpointInfo,
@@ -154,6 +155,7 @@ const INITIAL_STATE = {
   writeGate: null as AutopilotPlanWriteGate | null,
   validationRules: null as AutopilotPlanValidationRules | null,
   duplicateRules: null as AutopilotPlanDuplicateRules | null,
+  earlierCopies: null as EarlierCopies | null,
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
   /** The picklist values of the plan the target does not take, or null. */
   picklistValues: null as AutopilotPlanPicklists | null,
@@ -229,6 +231,8 @@ export interface AutopilotState {
   validationRules: AutopilotPlanValidationRules | null;
   /** The target's duplicate rules on those objects, as the plan named them; null before, or not read. */
   duplicateRules: AutopilotPlanDuplicateRules | null;
+  /** What the last run between the two orgs left in the target of what the plan writes; null when none did. */
+  earlierCopies: EarlierCopies | null;
   /**
    * The fields the target requires that its run does not write, and the
    * records left out for them; null before, or when the target asks no more.
@@ -290,6 +294,8 @@ export interface AutopilotState {
   setValidationRules: (validationRules: AutopilotPlanValidationRules | null) => void;
   /** Keep the target's duplicate rules the plan under review named. */
   setDuplicateRules: (duplicateRules: AutopilotPlanDuplicateRules | null) => void;
+  /** Set what the last run left, as the plan was answered with it. */
+  setEarlierCopies: (earlierCopies: EarlierCopies | null) => void;
   /** Set the fields the target requires that the plan's run does not write. */
   setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
   /** The picklist values the plan's run will not write as read, from the same message. */
@@ -418,6 +424,10 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setDuplicateRules(duplicateRules: AutopilotPlanDuplicateRules | null): void {
     set({ duplicateRules });
+  },
+
+  setEarlierCopies(earlierCopies: EarlierCopies | null): void {
+    set({ earlierCopies });
   },
 
   setPicklistValues(picklistValues: AutopilotPlanPicklists | null): void {

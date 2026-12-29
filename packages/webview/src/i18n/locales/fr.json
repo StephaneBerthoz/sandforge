@@ -10402,6 +10402,13 @@
     }
   },
   "runResults": {
+    "earlierCopies": {
+      "autopilot": "La dernière exécution Autopilot entre ces deux orgs, démarrée le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Ce plan les insère à nouveau : chacun y sera alors en double.",
+      "clone": "Le dernier clonage de ces enregistrements entre ces deux orgs, démarré le {{date}}, a créé des enregistrements encore présents dans {{target}} : {{objects}}. Une exécution les insère à nouveau : chacun y sera alors en double.",
+      "unread": "Compté d'après ce que cette exécution a conservé : impossible de demander à {{target}} lesquels y sont encore ({{reason}}).",
+      "deleteFirst": "Pour ne pas laisser de seconde copie, retirez d'abord cette exécution depuis l'historique, ce qui supprime les enregistrements qu'elle a créés.",
+      "deleteFirstFromTerminal": "Pour ne pas laisser de seconde copie, supprimez d'abord les enregistrements de cette exécution, depuis un terminal :"
+    },
     "listPricesLeftOut_one": "{{count}} produit de commande est écrit sans le prix catalogue lu : il prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
     "listPricesLeftOut_other": "{{count}} produits de commande sont écrits sans le prix catalogue lu : chacun prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
     "emailRelationsUntied": {

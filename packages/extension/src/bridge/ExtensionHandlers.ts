@@ -759,6 +759,8 @@ export class ExtensionHandlers {
     this.checkpointHandler.setRunFiles('sync', store);
     // "In this org" reads the run files and Forge's plans under the same storage.
     this.reportsHandler.setPanelStorage(store.storagePath);
+    // An Autopilot run keeps what it creates there, in a folder of its own.
+    this.autopilotHandler.setStorage(store.storagePath);
   }
 
   /**

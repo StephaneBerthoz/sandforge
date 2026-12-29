@@ -10402,6 +10402,13 @@
     }
   },
   "runResults": {
+    "earlierCopies": {
+      "autopilot": "A última execução do Autopilot entre estas duas orgs, iniciada em {{date}}, criou registros que ainda estão em {{target}}: {{objects}}. Este plano os insere de novo, e cada um fica então duplicado.",
+      "clone": "A última clonagem destes registros entre estas duas orgs, iniciada em {{date}}, criou registros que ainda estão em {{target}}: {{objects}}. Uma execução os insere de novo, e cada um fica então duplicado.",
+      "unread": "Contado pelo que essa execução guardou: não foi possível perguntar a {{target}} quais ainda estão lá ({{reason}}).",
+      "deleteFirst": "Para não deixar uma segunda cópia, remova primeiro essa execução no histórico, o que exclui os registros que ela criou.",
+      "deleteFirstFromTerminal": "Para não deixar uma segunda cópia, exclua primeiro os registros dessa execução em um terminal:"
+    },
     "listPricesLeftOut_one": "{{count}} produto do pedido é gravado sem o preço de lista lido: ele assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige.",
     "listPricesLeftOut_other": "{{count}} produtos do pedido são gravados sem o preço de lista lido: cada um assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige.",
     "emailRelationsUntied": {

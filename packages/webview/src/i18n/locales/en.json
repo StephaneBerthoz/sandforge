@@ -10402,6 +10402,13 @@
     }
   },
   "runResults": {
+    "earlierCopies": {
+      "autopilot": "The last Autopilot run between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. This plan inserts them again, and each is then there twice.",
+      "clone": "The last clone of these records between these two orgs, started {{date}}, created records that are still in {{target}}: {{objects}}. A run inserts them again, and each is then there twice.",
+      "unread": "Counted from what that run kept: {{target}} could not be asked which are still there ({{reason}}).",
+      "deleteFirst": "To leave no second copy, remove that run from the history first, which deletes the records it created.",
+      "deleteFirstFromTerminal": "To leave no second copy, delete the records of that run first, from a terminal:"
+    },
     "listPricesLeftOut_one": "{{count}} order product goes in without the list price that was read: it takes the amount of the price it points to in the target org, as Salesforce requires.",
     "listPricesLeftOut_other": "{{count}} order products go in without the list price that was read: each takes the amount of the price it points to in the target org, as Salesforce requires.",
     "emailRelationsUntied": {

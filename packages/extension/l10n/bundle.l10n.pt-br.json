@@ -479,5 +479,10 @@
   "Default value": "Valor padrão",
   "Format date": "Formato de data",
   "Format number": "Formato de número",
-  "Custom formula": "Fórmula personalizada"
+  "Custom formula": "Fórmula personalizada",
+  "The last Autopilot run between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.": "A última execução do Autopilot entre estas duas orgs, iniciada em {0}, criou registros que ainda estão em {1}: {2}. Esta os insere de novo, e cada um fica então duplicado.",
+  "The last clone of these records between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.": "A última clonagem destes registros entre estas duas orgs, iniciada em {0}, criou registros que ainda estão em {1}: {2}. Esta os insere de novo, e cada um fica então duplicado.",
+  "Counted from what that run kept: {0} could not be asked which are still there ({1}).": "Contado pelo que essa execução guardou: não foi possível perguntar a {0} quais ainda estão lá ({1}).",
+  "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "Para não deixar uma segunda cópia, cancele e remova essa execução em Resultados ou no histórico, o que exclui os registros que ela criou.",
+  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "Para não deixar uma segunda cópia, cancele e exclua os registros dessa execução em um terminal: {0}"
 }

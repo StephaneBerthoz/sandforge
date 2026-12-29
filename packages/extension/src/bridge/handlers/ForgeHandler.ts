@@ -3,10 +3,10 @@ import type {
   AuditOutcome,
   AuditRunContext,
   BaseMessage,
+  EarlierCopies,
   ForgeConfig,
   ForgeEmailLimit,
   ForgeEmailsPerInsert,
-  ForgeExecutionError,
   ForgeExecutionResult,
   ForgeBulkJobPastMute,
   ForgeGraph,
@@ -315,6 +315,8 @@ import {
 import { forgeRanWith } from './forgeRanWith.js';
 import { forgeRunKey } from './forgeRunKey.js';
 import { FORGE_SENT_TWICE_MESSAGE } from './sentTwice.js';
+import { earlierClonesOf } from './forgeSecondClone.js';
+import { runLogMeta } from './forgeRunLogMeta.js';
 import { callsWaitedFor, heldByItsCalls } from './forgeCallsUnderway.js';
 import { cloneReactionRun } from './keptReactionRun.js';
 import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
@@ -1595,72 +1597,6 @@ function notLookedForOf(
 
 /** ConfigStore category for all forge data. */
 const FORGE_CATEGORY = 'forge';
-
-/**
- * What a finished run came to, for the output channel: its status, its counts,
- * how long it took, and the objects it lost rows of or could not read. Counts
- * and object names only, as the audit trail keeps them: never a record.
- */
-function runLogMeta(
-  result: Pick<
-    ForgeExecutionResult,
-    | 'status'
-    | 'duration'
-    | 'idRemapCount'
-    | 'createdCount'
-    | 'linkedExistingCount'
-    | 'updatedCount'
-    | 'errors'
-    | 'failedReads'
-  >,
-): Record<string, unknown> {
-  const objectErrors = (result.errors ?? []).filter((e) => !e.objectApiName.startsWith('__'));
-  const withFailures = [
-    ...new Set(
-      objectErrors.filter((e) => e.failedCount > 0 || e.skipped).map((e) => e.objectApiName),
-    ),
-  ];
-  return {
-    status: result.status,
-    created: result.createdCount ?? result.idRemapCount - (result.linkedExistingCount ?? 0),
-    linked: result.linkedExistingCount ?? 0,
-    updated: result.updatedCount ?? 0,
-    failed: objectErrors.reduce((sum, e) => sum + e.failedCount, 0),
-    durationMs: result.duration,
-    ...(withFailures.length > 0
-      ? { objectsWithFailures: withFailures.slice(0, 20), why: failureCodes(objectErrors) }
-      : {}),
-    ...(result.failedReads?.length ? { failedReads: result.failedReads } : {}),
-  };
-}
-
-/**
- * Per object that lost rows, why: the status codes the target answered with —
- * the `CODE` of each `CODE: message` sample — or, when its reports carry none,
- * the stage that lost them (`scope`: held back before the write). Run for real,
- * a run's line named five objects with failures and nothing of why, and the
- * reasons were in the history alone. Codes only: a message can quote a
- * record's values, and the log keeps none.
- */
-function failureCodes(errors: readonly ForgeExecutionError[]): Record<string, string[]> {
-  const byObject = new Map<string, Set<string>>();
-  for (const error of errors) {
-    if (error.failedCount === 0 && !error.skipped) continue;
-    const codes = byObject.get(error.objectApiName) ?? new Set<string>();
-    byObject.set(error.objectApiName, codes);
-    const found = error.samples
-      .flatMap((sample) => sample.messages)
-      .map((message) => /^([A-Z][A-Z0-9_]+):/.exec(message)?.[1])
-      .filter((code): code is string => code !== undefined);
-    if (found.length === 0) codes.add(error.stage);
-    for (const code of found) codes.add(code);
-  }
-  return Object.fromEntries(
-    [...byObject]
-      .slice(0, 20)
-      .map(([objectApiName, codes]) => [objectApiName, [...codes].slice(0, 5)]),
-  );
-}
 
 /**
  * What Production Guard is told a run will write: the objects of the graph
@@ -3259,6 +3195,8 @@ export class ForgeHandler implements DomainHandler {
     let checkpointTaken: RunCheckpointTaken | undefined;
     /** Of a simulation asked for one, what the checkpoint would hold and cost. */
     let checkpointEstimate: RunCheckpointEstimate | undefined;
+    /** What the last clone of the same records left in the target, once the gate looked. */
+    let earlierCopies: EarlierCopies | undefined;
     /** The emails of what still runs, as the run's automation question judged them; absent on a simulation. */
     let emails: RunEmails | undefined;
     /** Whether a person answered that question, with the emails in it, by going on. */
@@ -3846,6 +3784,24 @@ export class ForgeHandler implements DomainHandler {
         ...(takenUp.ask ? { takenUp: takenUp.ask } : {}),
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
+        // A run that takes another up was asked as that one began.
+        ...(retryOf === undefined && !resume
+          ? {
+              again: async (boundary) => {
+                const { targetOrgId } = config;
+                earlierCopies = await earlierClonesOf(boundary, {
+                  config,
+                  graph,
+                  history: this.loadHistory(),
+                  withIdsOf: (entry) => this.withIdsOf(entry),
+                  target: () =>
+                    getJsforceConnection(targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+                  onSent: (requests) => sentTheTarget(lookup, requests),
+                });
+                return earlierCopies;
+              },
+            }
+          : {}),
         updatedAfterInsert: () => [...updatedNames],
         // What the target's automation that still runs creates under each
         // record, counted with the records against its data storage.
@@ -4076,7 +4032,13 @@ export class ForgeHandler implements DomainHandler {
               ...copiedBefore,
               ...wroteEarlier,
             }
-          : { ...counted, ...inJournal, ...muted, ...checkpoint };
+          : {
+              ...counted,
+              ...inJournal,
+              ...muted,
+              ...checkpoint,
+              ...(dryRun && earlierCopies ? { earlierCopies } : {}),
+            };
       if ('journalId' in inJournal && !dryRun) {
         // Lookups it could not set are what a part taking it up is for.
         const status = owesLookups ? 'failure' : 'success';
@@ -5488,6 +5450,8 @@ export class ForgeHandler implements DomainHandler {
     takenUp?: takingUp.AnonymizationTakenUp['ask'];
     /** What the last simulation of the run's case counted to write, when this window ran one. */
     simulated?: SimulatedWrite;
+    /** Looks for the last clone that copied the same rows, its copies still in the target (`earlierClonesOf`). */
+    again?: (boundary: ForgeWriteBoundary) => Promise<EarlierCopies | undefined>;
     /** Told, on a simulation, what it would write, measured as the run's rows are. */
     onSimulated?: (plan: WritePlan) => void;
     updatedAfterInsert: () => string[];
@@ -5580,6 +5544,7 @@ export class ForgeHandler implements DomainHandler {
         const { sentBefore } = run;
         const simulated = wholeOrgWritePlanOf(boundary.objects, measures);
         run.onSimulated?.(simulated);
+        await run.again?.(boundary);
         const rows = await run.atTheRows?.(boundary, simulated);
         const deliverability = run.deliverability();
         const ask = askOf(simulated, rows);
@@ -5649,6 +5614,7 @@ export class ForgeHandler implements DomainHandler {
       if (boundary.dryRun) {
         const simulated = writePlanOf(boundary.objects);
         run.onSimulated?.(simulated);
+        await run.again?.(boundary);
         const ask = askOf(simulated, await run.atTheRows?.(boundary, simulated));
         if (first && ask && this.beforeRunCheckpoints && simulated.totalRows > 0) {
           await this.beforeRunCheckpoints.scope(ask, first.own).then(first.onEstimate, (err) => {
@@ -5672,6 +5638,7 @@ export class ForgeHandler implements DomainHandler {
       const deliverability = run.deliverability();
       const leaseRequests = rows?.mute ?? run.mute;
       if (plan.totalRows === 0) return {};
+      const earlierCopies = await run.again?.(boundary);
       sentTheTarget(run.lookup);
       const limits = await this.readTargetDataStorage(run.targetOrgId);
       // What the target's automation that still runs creates under them,
@@ -5939,6 +5906,7 @@ export class ForgeHandler implements DomainHandler {
         uncertain.length === 0 &&
         run.takenUp === undefined &&
         simulated?.farAbove !== true &&
+        earlierCopies?.asked !== true &&
         !requests.asks
       ) {
         await takeFirst();
@@ -5974,6 +5942,7 @@ export class ForgeHandler implements DomainHandler {
         ...run.takenUp,
         ...(boundary.capped ? { capped: boundary.capped } : {}),
         ...(simulated ? { simulated } : {}),
+        ...(earlierCopies ? { earlierCopies } : {}),
         // A clone of the whole org says the target's requests among its own
         // lines, whatever is left of them.
         ...(wholeOrgQuestion

@@ -11,6 +11,7 @@ import type {
 } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { OrgFieldClassification } from './dataops.types.js';
+import type { EarlierCopies } from './earlierCopies.types.js';
 import type { ProductionEndpoints } from './env.types.js';
 import type { MaskingVerification } from './maskingVerification.types.js';
 
@@ -3957,6 +3958,12 @@ export interface ForgeExecutionResult {
    * refusal a real run would meet. Absent when it was not asked.
    */
   checkpoint?: RunCheckpointInfo | RunCheckpointEstimate;
+  /**
+   * Of a simulation, what the last clone between the two orgs created of
+   * these records that is still in the target, which a run would insert
+   * again. Absent when none is.
+   */
+  earlierCopies?: EarlierCopies;
   /**
    * The user the run wrote as, by Salesforce id: what a removal's sweep
    * holds the records the target's automation made to. Absent from a run

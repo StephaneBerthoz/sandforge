@@ -25,6 +25,7 @@ import type {
   SentAgainForALock,
 } from '../common.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
+import type { EarlierCopies } from '../earlierCopies.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
@@ -136,6 +137,12 @@ export interface AutopilotPlanReady extends BaseMessage {
      * read as the plan is made, one query. Absent when they were not read.
      */
     duplicateRules?: AutopilotPlanDuplicateRules;
+    /**
+     * What the last run between the two orgs created of these records that is
+     * still in the target, which the run makes again: said on Review, and
+     * asked before the first write. Absent when none is.
+     */
+    earlierCopies?: EarlierCopies;
     /**
      * The fields the target requires that the run does not write, and the
      * records that stay out for them, those under a refused one included.

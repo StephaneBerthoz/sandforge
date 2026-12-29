@@ -479,5 +479,10 @@
   "Default value": "Default value",
   "Format date": "Format date",
   "Format number": "Format number",
-  "Custom formula": "Custom formula"
+  "Custom formula": "Custom formula",
+  "The last Autopilot run between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.": "The last Autopilot run between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.",
+  "The last clone of these records between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.": "The last clone of these records between these two orgs, started {0}, created records that are still in {1}: {2}. This one inserts them again, and each is then there twice.",
+  "Counted from what that run kept: {0} could not be asked which are still there ({1}).": "Counted from what that run kept: {0} could not be asked which are still there ({1}).",
+  "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.": "To leave no second copy, cancel, then remove that run from Results or the history, which deletes the records it created.",
+  "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}": "To leave no second copy, cancel, then delete the records of that run from a terminal: {0}"
 }

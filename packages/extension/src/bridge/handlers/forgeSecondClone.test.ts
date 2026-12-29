@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeExecutionResult, ForgeGraphNode } from '@sandforge/shared';
+import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { earlierClonesOf, type PanelClone } from './forgeSecondClone.js';
+
+const ACCOUNT = '001000000000001AAA';
+const COPY = '001000000009001AAA';
+const CONTACT = '003000000000001AAA';
+const CONTACT_COPY = '003000000009001AAA';
+
+const entry = (over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult =>
+  ({
+    forgeId: 'forge-1',
+    status: 'success',
+    sourceOrgId: 'src',
+    targetOrgId: 'tgt',
+    timestamp: '2026-12-01T10:00:10.000Z',
+    duration: 10_000,
+    idRemapCount: 2,
+    idRemapTable: { [ACCOUNT]: COPY, [CONTACT]: CONTACT_COPY },
+    idRemapCreated: [
+      { objectApiName: 'Account', sourceIds: [ACCOUNT] },
+      { objectApiName: 'Contact', sourceIds: [CONTACT] },
+    ],
+    ...over,
+  }) as ForgeExecutionResult;
+
+function clone(history: ForgeExecutionResult[], over: Partial<PanelClone> = {}) {
+  const query = vi.fn(async (soql: string) => ({
+    totalSize: soql.split("','").length,
+    done: true,
+    records: [],
+  }));
+  const onSent = vi.fn();
+  return {
+    query,
+    onSent,
+    run: {
+      config: { sourceOrgId: 'src', targetOrgId: 'tgt', inputMode: 'record' },
+      graph: {
+        nodes: [
+          { objectApiName: 'Account', level: 0 },
+          { objectApiName: 'Contact', level: 1 },
+        ] as ForgeGraphNode[],
+      },
+      history,
+      withIdsOf: async (kept) => ({ entry: kept }),
+      target: async () => ({ query, queryMore: vi.fn() }) as unknown as PagedReads,
+      onSent,
+      ...over,
+    } satisfies PanelClone as PanelClone,
+  };
+}
+
+const rows = {
+  objects: [
+    { objectApiName: 'Account', rows: [{ Id: ACCOUNT }] },
+    { objectApiName: 'Contact', rows: [{ Id: CONTACT }] },
+  ],
+};
+
+describe('earlierClonesOf', () => {
+  it('says when the last clone of the same records began and what it left, its requests counted', async () => {
+    const { run, onSent, query } = clone([entry()]);
+
+    expect(await earlierClonesOf(rows, run)).toEqual({
+      startedAt: '2026-12-01T10:00:00.000Z',
+      objects: [
+        { objectApiName: 'Account', count: 1 },
+        { objectApiName: 'Contact', count: 1 },
+      ],
+      asked: true,
+    });
+    expect(onSent.mock.calls.reduce((sum, [sent]) => sum + Number(sent), 0)).toBe(
+      query.mock.calls.length,
+    );
+  });
+
+  it('looks at no clone between other orgs, nor at what a removal took', async () => {
+    const { run, query } = clone([
+      entry({ sourceOrgId: 'other' }),
+      entry({ targetOrgId: 'other' }),
+      entry({ removalLeft: [] }),
+    ]);
+
+    expect(await earlierClonesOf(rows, run)).toBeUndefined();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('reads the ids of a run from its journal, and passes over one whose journal is gone', async () => {
+    const gone = entry({ forgeId: 'gone' });
+    const kept = entry({ forgeId: 'kept', idRemapTable: undefined, idRemapCreated: undefined });
+    const { run } = clone([gone, kept], {
+      withIdsOf: async ({ forgeId }) =>
+        forgeId === 'gone' ? { gone: 'its journal is not there' } : { entry: entry() },
+    });
+
+    expect(await earlierClonesOf(rows, run)).toMatchObject({ asked: true });
+  });
+
+  it('is asked of every object by a clone of the whole org, of its root alone by a clone of a record', async () => {
+    const contactsOnly = { objects: [{ objectApiName: 'Contact', rows: [{ Id: CONTACT }] }] };
+    const { run } = clone([entry()]);
+
+    expect(await earlierClonesOf(contactsOnly, run)).toMatchObject({ asked: false });
+    expect(
+      await earlierClonesOf(contactsOnly, { ...run, config: { ...run.config, inputMode: 'org' } }),
+    ).toMatchObject({ asked: true });
+  });
+});

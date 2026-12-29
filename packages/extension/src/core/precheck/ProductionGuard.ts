@@ -4,6 +4,7 @@ import { BYTES_PER_MB } from '@sandforge/shared';
 import type {
   ForgeClassificationRead,
   ForgeCopiedAsRead,
+  EarlierCopies,
   ForgeRemovalRisk,
   ForgeSampleDraw,
   ForgeSampleParents,
@@ -431,6 +432,12 @@ export interface WriteConfirmation {
    * confirms, each may then be there twice. Absent when none.
    */
   mayBeInTarget?: Array<{ objectApiName: string; rows: number }>;
+  /**
+   * Of a clone or an Autopilot run: what the last one between the same two
+   * orgs created of these records that is still in the target, which this one
+   * inserts again. Absent when none is, and of any other run.
+   */
+  earlierCopies?: EarlierCopies;
   /**
    * Of those rows, the ones that went in a Bulk API job the org has not
    * ended: the job by its id, its state and the rows it processed, as the org

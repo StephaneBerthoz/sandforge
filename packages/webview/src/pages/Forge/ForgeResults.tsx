@@ -115,6 +115,7 @@ import {
 import { useOrgStore } from '../../stores/useOrgStore';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import { CheckpointFirstEstimate } from '../../components/ui/CheckpointFirstOption';
+import { EarlierCopiesNotice } from '../../components/ui/EarlierCopiesNotice';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoint';
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
@@ -1381,6 +1382,14 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                     estimate={simulatedCheckpoint}
                     lead={t('runResults.checkpoint.estimate.simulation')}
                     testId="forge-results-simulation-checkpoint"
+                  />
+                )}
+                {result?.earlierCopies && (
+                  <EarlierCopiesNotice
+                    copies={result.earlierCopies}
+                    run="clone"
+                    target={targetOrgName ?? targetOrgId ?? ''}
+                    testId="forge-results-simulation-earlier-copies"
                   />
                 )}
               </div>

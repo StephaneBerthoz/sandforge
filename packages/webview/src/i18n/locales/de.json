@@ -10402,6 +10402,13 @@
     }
   },
   "runResults": {
+    "earlierCopies": {
+      "autopilot": "Der letzte Autopilot-Lauf zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Dieser Plan fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
+      "clone": "Der letzte Klon dieser Datensätze zwischen diesen beiden Orgs, gestartet {{date}}, hat Datensätze erstellt, die noch in {{target}} sind: {{objects}}. Ein Lauf fügt sie erneut ein, jeder ist dann doppelt vorhanden.",
+      "unread": "Gezählt nach dem, was dieser Lauf aufbewahrt hat: {{target}} konnte nicht gefragt werden, welche noch vorhanden sind ({{reason}}).",
+      "deleteFirst": "Um keine zweite Kopie zu hinterlassen, entfernen Sie zuerst diesen Lauf im Verlauf: Das löscht die Datensätze, die er erstellt hat.",
+      "deleteFirstFromTerminal": "Um keine zweite Kopie zu hinterlassen, löschen Sie zuerst die Datensätze dieses Laufs in einem Terminal:"
+    },
     "listPricesLeftOut_one": "{{count}} Auftragsprodukt wird ohne den gelesenen Listenpreis geschrieben: Es übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",
     "listPricesLeftOut_other": "{{count}} Auftragsprodukte werden ohne den gelesenen Listenpreis geschrieben: Jedes übernimmt den Betrag des Preises, auf den es in der Ziel-Org verweist, wie Salesforce es verlangt.",
     "emailRelationsUntied": {

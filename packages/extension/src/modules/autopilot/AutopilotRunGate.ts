@@ -16,6 +16,7 @@
  */
 
 import type {
+  EarlierCopies,
   AutopilotFitReport,
   CheckpointRefusal,
   ExecutionPlan,
@@ -475,6 +476,12 @@ export interface AutopilotGateInput {
    */
   runEmails?: RunEmails;
   /**
+   * What the last run between the two orgs created of these records that is
+   * still in the target: the plan is asked about it when a person chose some
+   * of them, and says it in any question it asks.
+   */
+  earlierCopies?: EarlierCopies;
+  /**
    * The source the run reads its records from: a plan whose reads take more
    * of its daily API requests than it has left is refused. Absent, the
    * source is not judged.
@@ -623,6 +630,7 @@ export async function gateAutopilotWrite(
     checkpoint === undefined &&
     api.verdict !== 'near' &&
     sourceNear === undefined &&
+    input.earlierCopies?.asked !== true &&
     !delivered
   ) {
     return go(false);
@@ -645,6 +653,7 @@ export async function gateAutopilotWrite(
     ...confirmationApiOf(api),
     ...(sourceNear !== undefined ? { sourceApiRequests: sourceNear } : {}),
     ...(checkpoint !== undefined ? { checkpoint } : {}),
+    ...(input.earlierCopies ? { earlierCopies: input.earlierCopies } : {}),
     ...emailsGate?.confirmation,
   });
   if (answer === 'confirmed') return go(true);

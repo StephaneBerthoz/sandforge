@@ -11,6 +11,7 @@ import type {
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
+  EarlierCopies,
   ExecutionPlan,
 } from '@sandforge/shared';
 import { useAutopilotStore } from '../../stores/useAutopilotStore';
@@ -105,6 +106,7 @@ export const AutopilotPage: React.FC = () => {
         writeGate?: AutopilotPlanWriteGate;
         validationRules?: AutopilotPlanValidationRules;
         duplicateRules?: AutopilotPlanDuplicateRules;
+        earlierCopies?: EarlierCopies;
         requiredInTarget?: AutopilotPlanRequiredFields;
         picklistValues?: AutopilotPlanPicklists;
         oneLineTexts?: AutopilotOneLineTexts;
@@ -116,6 +118,7 @@ export const AutopilotPage: React.FC = () => {
     useAutopilotStore.getState().setWriteGate(msg.payload.writeGate ?? null);
     useAutopilotStore.getState().setValidationRules(msg.payload.validationRules ?? null);
     useAutopilotStore.getState().setDuplicateRules(msg.payload.duplicateRules ?? null);
+    useAutopilotStore.getState().setEarlierCopies(msg.payload.earlierCopies ?? null);
     useAutopilotStore.getState().setRequiredInTarget(msg.payload.requiredInTarget ?? null);
     useAutopilotStore.getState().setPicklistValues(msg.payload.picklistValues ?? null);
     useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);

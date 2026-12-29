@@ -37,6 +37,7 @@ import { formatMB } from '../modules/forge/ForgeRunGate';
 import { UNCOUNTED_WINDOW_MINUTES } from '../modules/forge/storageWritten';
 import { endRunBegun } from '../modules/audit/auditTrail';
 import { uiLocaleOf } from '../core/i18n/catalogueText';
+import { earlierCopiesQuestionLines } from './earlierCopiesLines';
 import type { ConfigStore } from '../core/storage/ConfigStore';
 import type { WebviewStateSync } from '../bridge/WebviewStateSync';
 import type { WebviewPanelManager } from '../providers/WebviewPanelManager';
@@ -2058,6 +2059,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     }),
   );
   if (wholeOrg) lines.push(...wholeOrgLines(question, wholeOrg));
+  lines.push(...earlierCopiesQuestionLines(question, dayAndTime));
   // The rows of a call the run resumed had under way when it stopped, which
   // the target may hold already: written only on the user's word. Those of a
   // Bulk API job the org has not ended are said with the job, and when to

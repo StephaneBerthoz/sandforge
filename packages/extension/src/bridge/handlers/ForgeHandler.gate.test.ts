@@ -2452,6 +2452,94 @@ describe('forge:execute, the gate before the first write', () => {
       });
     });
 
+    describe('over the copies an earlier clone left', () => {
+      const COPY = '001000000000999';
+
+      /** The history of the panel, holding a clone of the account between the two orgs. */
+      const clonedBefore = (): void =>
+        store.set(
+          'forge:history',
+          [
+            {
+              ...RESULT,
+              duration: 60_000,
+              sourceOrgId: 'src-org',
+              targetOrgId: 'tgt-org',
+              idRemapTable: { [ACCOUNT_ID]: COPY },
+              idRemapCreated: [{ objectApiName: 'Account', sourceIds: [ACCOUNT_ID] }],
+            },
+          ],
+          'forge',
+        );
+
+      const earlierCopies = {
+        startedAt: '2026-10-05T23:59:00.000Z',
+        objects: [{ objectApiName: 'Account', count: 1 }],
+        asked: true,
+      };
+
+      beforeEach(() => {
+        clonedBefore();
+        mockGetConn.mockImplementation(
+          async () =>
+            ({
+              query: vi.fn(async (soql: string) => ({
+                records: [],
+                done: true,
+                totalSize: soql.startsWith('SELECT COUNT() FROM Account') ? 1 : 0,
+              })),
+              queryMore: vi.fn(),
+              request: vi.fn(async () => limits),
+            }) as never,
+        );
+      });
+
+      it('asks before the first write, whatever the volume, and writes nothing once declined', async () => {
+        answers = [false];
+        handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(2)), {
+          targetAutomation: readerOf(QUIET),
+        });
+
+        await execute();
+
+        expect(questions).toEqual([expect.objectContaining({ stage: 'write', earlierCopies })]);
+        expect(calls).not.toContain('written');
+        expectStoppedAtTheGate('WRITE_DECLINED');
+      });
+
+      it('says it with a simulation, which is asked nothing', async () => {
+        const orchestrator = orchestratorHanding({ ...boundaryOf(2), dryRun: true });
+        handler.setForgeOrchestrator(orchestrator, { targetAutomation: readerOf(QUIET) });
+        config = { ...CONFIG, dryRun: true };
+
+        await execute();
+
+        expect(questions).toEqual([]);
+        expect(posted('forge:execute:response')).toEqual([
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              result: expect.objectContaining({ earlierCopies }),
+            }),
+          }),
+        ]);
+      });
+
+      it('asks nothing of another record between the same two orgs', async () => {
+        handler.setForgeOrchestrator(
+          orchestratorHanding({
+            objects: [{ objectApiName: 'Account', rows: [{ Id: '001000000000456' }] }],
+            dryRun: false,
+          }),
+          { targetAutomation: readerOf(QUIET) },
+        );
+
+        await execute();
+
+        expect(questions).toEqual([]);
+        expect(calls).toContain('written');
+      });
+    });
+
     it('refuses rows that take more data storage than the target has left, without asking', async () => {
       limits = { DataStorageMB: { Max: 200, Remaining: 1 } };
       handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(999)), {

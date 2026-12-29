@@ -13,6 +13,7 @@ import { formatNumber, uiLocale } from '../../../utils/formatters';
 import { CompliancePicker } from './CompliancePicker';
 import { AutomationMuteBox } from '../../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOption';
+import { EarlierCopiesNotice } from '../../../components/ui/EarlierCopiesNotice';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
@@ -138,6 +139,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const requiredInTarget = useAutopilotStore((s) => s.requiredInTarget);
   const picklistValues = useAutopilotStore((s) => s.picklistValues);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
+  const earlierCopies = useAutopilotStore((s) => s.earlierCopies);
   const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
   /** Why a lookup is left empty, in the interface language. */
@@ -375,6 +377,15 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
             </p>
           )}
         </div>
+      )}
+      {/* What the last run left of these records, which this one makes again. */}
+      {earlierCopies && (
+        <EarlierCopiesNotice
+          copies={earlierCopies}
+          run="autopilot"
+          target={targetName}
+          testId="step4-earlier-copies"
+        />
       )}
       {/* What the target requires that the run does not write, and all that
           stays out for it. */}
