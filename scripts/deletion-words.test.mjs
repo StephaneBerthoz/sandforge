@@ -86,6 +86,10 @@ const PANEL_ACTS = [
   'runRemoval.sync.confirmTakeBack_other',
   'runRemoval.sync.confirmTakeBackSweep_one',
   'runRemoval.sync.confirmTakeBackSweep_other',
+  'runRemoval.sync.confirmGiveBackSweep_one',
+  'runRemoval.sync.confirmGiveBackSweep_other',
+  'runRemoval.sync.confirmBringBackSweep_one',
+  'runRemoval.sync.confirmBringBackSweep_other',
   'runResults.rewound.removeAgain',
   // Its boxes: the records changed since, the sweep first.
   'runRemoval.removeIncludeChanged',

@@ -8207,6 +8207,8 @@
       "realtimeSession": "リアルタイムタブのセッション",
       "confirmGiveBack_other": "{{formatted}} 件のレコードを元に戻す",
       "confirmBringBack_other": "{{formatted}} 件のレコードを復元",
+      "confirmGiveBackSweep_other": "{{formatted}} 件のレコードを元に戻し、一掃の対象を削除",
+      "confirmBringBackSweep_other": "{{formatted}} 件のレコードを復元し、一掃の対象を削除",
       "confirmTakeBack_other": "{{formatted}} 件のレコードを取り戻す",
       "confirmTakeBackSweep_other": "{{formatted}} 件のレコードと一掃の対象を取り戻す"
     },

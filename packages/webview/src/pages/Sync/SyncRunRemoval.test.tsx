@@ -1248,12 +1248,26 @@ describe('SyncRunRemoval', () => {
       ).toBe('Give back 4 records');
     });
 
-    it('says a sweep goes with what it gives back', () => {
-      buttonOf({ created: 0, left: [], overwritten: 2, putBack: accounts });
+    it.each([
+      [
+        'gives back the values of a run that created nothing',
+        { created: 0, left: [], overwritten: 2, putBack: accounts },
+        'Give back 2 records, and delete those of the sweep',
+      ],
+      [
+        'brings back the records of a run that only deleted',
+        { created: 0, left: [], deleted: 2, bringBack: accounts },
+        'Bring back 2 records, and delete those of the sweep',
+      ],
+      [
+        'deletes or gives back those of a run that created some too',
+        { left: accounts, overwritten: 2, putBack: accounts },
+        'Delete or give back 4 records, and delete those of the sweep',
+      ],
+    ])('says, the sweep ticked, that it %s, and what the sweep deletes', (_, info, said) => {
+      buttonOf(info);
       fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
-      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
-        'Delete or give back 2 records, and delete those of the sweep',
-      );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(said);
     });
   });
 
