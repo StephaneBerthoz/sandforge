@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   MaskingCheckpointStore,
   maskingFingerprint,
@@ -281,7 +282,7 @@ describe('the maskings of an org that stopped before their end', () => {
 
 describe('a masking in slices another process of the machine writes now', () => {
   const noted = (runId: string): void => {
-    elsewhere = [{ runId, startedAt: '2026-12-01T19:00:00.000Z', pid: 4242 }];
+    elsewhere = [{ runId, startedAt: '2026-12-01T19:00:00.000Z', pid: ANOTHER_PID }];
   };
 
   it.each([
@@ -298,7 +299,7 @@ describe('a masking in slices another process of the machine writes now', () => 
     expect(listed).not.toHaveProperty('notResumed');
     expect(waiting.named('org-1', 'set-1')).toMatchObject({
       goesOn: by,
-      elsewhere: { runId: by, pid: 4242 },
+      elsewhere: { runId: by, pid: ANOTHER_PID },
     });
     // A run of every record of its objects ends none that goes on.
     const whole = { rules: RULES, objects: ['Contact'] };

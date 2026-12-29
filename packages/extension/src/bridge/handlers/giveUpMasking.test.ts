@@ -7,6 +7,7 @@ import type {
 } from '../../modules/dataops/maskingsWaiting.js';
 import type { MaskingStopped } from '../../modules/dataops/maskingWriteAhead.js';
 import type { BackupSet } from '../../modules/dataops/slices/backupSet.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { giveUpMasking } from './giveUpMasking.js';
 
 const KEPT: KeptMasking = {
@@ -66,7 +67,7 @@ describe('giving up a masking that stopped', () => {
 
   it('refuses one in slices another process writes, and leaves its set as it is', async () => {
     const set = { setId: 'set-1' } as BackupSet;
-    const writes = { runId: 'run-2', startedAt: '2026-12-01T10:00:00.000Z', pid: 4242 };
+    const writes = { runId: 'run-2', startedAt: '2026-12-01T10:00:00.000Z', pid: ANOTHER_PID };
     const on = { ...KEPT, set, goesOn: 'run-2', elsewhere: writes };
 
     const { giveUp, replies, host } = await givesUp({ given: on });
