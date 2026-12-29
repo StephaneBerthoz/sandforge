@@ -1080,7 +1080,8 @@ mask:
 - **Short texts, in a copy.** A Forge clone in the mode `everything` and a
   Sync run that anonymizes read, besides,
   each text field of one line that no rule names -- a reference, a title, a
-  subject, a task's and an event's among them since 1.94.0 -- for the
+  subject, a task's and an event's among them since 1.94.0, and, since 1.96.0,
+  an encrypted field the source shows unmasked -- for the
   personal data it holds, and replace what proves to be
   someone's where it stands, as Redact replaces it in a long text, held to
   the field's length. A short text holds codes more often than sentences --
@@ -1185,11 +1186,14 @@ mask:
   à Nancy" as "Une question de Nancy". Typed in lower case, a first name is
   replaced beside such a word too, "rappeler marie demain" or "marie a
   rappelé", unless it is a word of any sentence, "call mark as done" or
-  "avec elle"; the last name is looked for alone. Never
-  read: an External ID, a field the org holds unique, the fields a Sync
-  matches on or may match on (a field the describe marks `idLookup`), a
-  field a clone's target holds unique or as an External ID, a picklist, a
-  field the org computes, and a field you took out of a clone's selection.
+  "avec elle"; the last name is looked for alone. Left
+  as read: an External ID, a field the org holds unique, the fields a Sync
+  matches on or an earlier run of its configuration did, a field a clone's
+  target holds unique or as an External ID, a picklist, a field the org
+  computes, and a field you took out of a clone's selection. Of these, what a
+  write finds records by is named, with how many records, when it holds
+  something the run would replace elsewhere: `result.heldInKeys` of a clone
+  and of an Autopilot run, `anonymization.heldInKeys` of a Sync.
   In a clone and in a Sync, every text is read too for the first and last
   names together of the people of the run's other records, by their first name
   or by another the record holds, the one they prefer, use or bear by law, and for the
