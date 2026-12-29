@@ -2133,6 +2133,7 @@
       "validationRules_one": "{{count}} règle de validation active de la cible, qu'une simulation ne peut pas évaluer : un enregistrement qu'elle refuse est compté comme écrit.",
       "validationRules_other": "{{count}} règles de validation actives de la cible, qu'une simulation ne peut pas évaluer : un enregistrement que l'une d'elles refuse est compté comme écrit.",
       "validationRulesUnread": "Les règles de validation de la cible n'ont pas pu être listées ({{reason}}) : chacune peut refuser un enregistrement compté comme écrit.",
+      "muteRefused": "Les automatisations de la cible ne peuvent pas être rendues muettes : une exécution qui les rend muettes serait refusée, sans rien écrire, et cette simulation est celle d'une exécution sans cette option. {{reason}}",
       "stoppedAt": "La simulation s'est arrêtée sur {{object}} : {{error}}. Une exécution s'y arrêterait aussi.",
       "ruleReadsUnreachable": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ, sauf si l'org cible l'exige.",
       "readCut": "La lecture s'est arrêtée à {{cap}} enregistrements, la borne : une exécution copie une partie de cet objet. Pour copier le reste, relevez sandforge.sync.maxRecordsPerObject (50 000 au plus), ou lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution.",

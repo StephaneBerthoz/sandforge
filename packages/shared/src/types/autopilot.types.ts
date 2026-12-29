@@ -557,6 +557,12 @@ export interface AutopilotValidationRule {
    */
   readonly liftedByMute?: { readonly permission: string; readonly permissionSet: string };
   /**
+   * The same for a plan made before the choice to mute, as the panel's is:
+   * what a mute of its run would give the user, and the set it would assign.
+   * Absent when it would lift nothing of it, or be refused.
+   */
+  readonly liftedIfMuted?: { readonly permission: string; readonly permissionSet: string };
+  /**
    * The email and phone fields its formula reads, by their names in the
    * target, which a run writes unreachable unless it keeps them as read: read
    * off the formula, never evaluated. Refused on one, a record goes again with

@@ -3192,10 +3192,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // target's validation rules, as the panel reads them, each with its field
     // read back from the label a French org answers, and its formula, so an
     // insert's caveat leaves out the rules that refuse only a change, and
-    // those its user is exempt from are listed nowhere; with the fields the
-    // formula reads, which tell a rule on an email or a phone the run writes
-    // unreachable.
-    readValidationRules: rulesMetOver(targetConn),
+    // those its user is exempt from, or that the run's mute lifts, are listed
+    // nowhere; with the fields the formula reads, which tell a rule on an
+    // email or a phone the run writes unreachable.
+    readValidationRules: rulesMetOver(
+      targetConn,
+      args.muteAutomation ? async () => (await planDryRunMute()).planned?.lends : undefined,
+    ),
     // Both orgs' currencies, as the panel reads them: a row in one the target
     // does not hold active goes in its corporate currency, its amounts
     // converted at the source's rates.

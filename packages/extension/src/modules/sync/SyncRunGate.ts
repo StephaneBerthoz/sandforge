@@ -1686,6 +1686,55 @@ export interface MutingSyncWriteGate {
   lease(): ForgeWriteGateAnswer['lease'];
 }
 
+/** The mute of a run a simulation measures ({@link simulatedMute}). */
+export interface SimulatedMute {
+  /** What the target runs, as the run's gate reads it: what the mute keeps quiet held quiet. */
+  readAutomation: SyncWriteMeasures['readAutomation'];
+  /** The mute's plan once made, which the requests count the lease of. */
+  mutePlan: NonNullable<SyncWriteMeasures['mutePlan']>;
+  /** The mute, planned once, and why the run would be refused for it. */
+  planned: () => Promise<{ mute?: RunMute; refused?: string }>;
+}
+
+/**
+ * The mute a run would take, for a simulation of it: planned once, from what
+ * the target runs on `objects`, nothing assigned. One the run would be
+ * refused for leaves the target as it is, and says why.
+ *
+ * @param plan - The mute of a run writing the objects read; throws `MuteRefusedError` when refused.
+ */
+export function simulatedMute(
+  readAutomation: SyncWriteMeasures['readAutomation'],
+  objects: readonly string[],
+  plan: (read: RunEmailsInput['read']) => Promise<RunMute>,
+): SimulatedMute {
+  let planning: ReturnType<SimulatedMute['planned']> | undefined;
+  let made: RunMute | undefined;
+  const planned: SimulatedMute['planned'] = () =>
+    (planning ??= (async () => {
+      const read = await readAutomation(objects).catch((err: unknown) => ({
+        unread: err instanceof Error ? err.message : String(err),
+      }));
+      try {
+        made = await plan(read);
+        return { mute: made };
+      } catch (err: unknown) {
+        if (!isMuteRefusedError(err)) throw err;
+        return { refused: err.message };
+      }
+    })());
+  return {
+    readAutomation: async (asked) => {
+      const view = (await planned()).mute?.automation;
+      return view && asked.every((name) => view.objectsRead.includes(name))
+        ? automationOn(view, asked)
+        : readAutomation(asked);
+    },
+    mutePlan: () => made?.plan,
+    planned,
+  };
+}
+
 /**
  * The gate of a run asked to mute the target's automation. As the gate holds
  * the run, before its first write, the mute is planned from what the target

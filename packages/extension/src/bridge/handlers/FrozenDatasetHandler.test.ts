@@ -1050,6 +1050,114 @@ describe('FrozenDatasetHandler', () => {
         ]);
       });
 
+      it('lists no rule the mute asked of the load lifts, on one read of what the target runs, and lists it of a load that does not mute', async () => {
+        const { config } = writeDataset();
+        const permissions = [{ name: 'Skip_Flows', bypass: true, held: false }];
+        const read = vi.fn(async () => ({
+          objectsRead: ['Account'],
+          objects: [
+            {
+              objectApiName: 'Account',
+              flows: [
+                {
+                  apiName: 'Welcome',
+                  label: 'Welcome',
+                  timing: 'afterSave',
+                  startsOn: 'createAndUpdate',
+                  condition: 'read',
+                  permissions,
+                  messages: [],
+                },
+              ],
+              triggers: [],
+            },
+          ],
+          bypassGrants: [
+            {
+              permission: 'Skip_Flows',
+              permissionSets: [
+                {
+                  name: 'PS_Skip',
+                  label: 'Skip',
+                  grants: 2,
+                  customPermissions: ['Skip_Flows', 'Skip_Rules'],
+                },
+              ],
+            },
+          ],
+          unread: [],
+          conditionsNotRead: 0,
+          conditionsBound: 25,
+          requests: 4,
+        }));
+        const answers: Array<[from: string, row: Record<string, unknown>]> = [
+          ['FROM Organization', { Id: '00D000000000002AAA', IsSandbox: true }],
+          ['FROM UserPermissionAccess', { PermissionsAssignPermissionSets: true }],
+        ];
+        const conn = {
+          version: '66.0',
+          query: vi.fn(async (soql: string) => {
+            const records = answers.filter(([from]) => soql.includes(from)).map(([, row]) => row);
+            return { done: true, totalSize: records.length, records };
+          }),
+          queryMore: vi.fn(),
+          request: vi.fn(async () => ({
+            compositeResponse: [
+              {
+                referenceId: 'q0',
+                httpStatusCode: 200,
+                body: {
+                  records: [
+                    {
+                      Metadata: {
+                        errorConditionFormula:
+                          'AND(NOT($Permission.Skip_Rules), ISBLANK(Amount__c))',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          })),
+          tooling: {
+            query: vi.fn(async (soql: string) => ({
+              done: true,
+              totalSize: 1,
+              records: soql.includes('FROM FieldDefinition')
+                ? []
+                : [
+                    {
+                      Id: '03d000000000001AAA',
+                      ValidationName: 'Amount_Required',
+                      ErrorMessage: 'Amount_Required.',
+                      // On an object that receives a placeholder: none the load's mute was planned on.
+                      EntityDefinition: { QualifiedApiName: 'Invoice__c' },
+                    },
+                  ],
+            })),
+            queryMore: vi.fn(),
+          },
+        };
+
+        const listed = async (payload: Record<string, unknown>) => {
+          wire(config);
+          vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+          handler.setTargetAutomation({ read: read as never });
+          loaderPlan.mockResolvedValueOnce(PLAN);
+          await handler.handle(
+            buildMsg('frozen:load:preview', { targetOrgId: 'org-2', ...payload }),
+          );
+          const [loaderDeps] = vi.mocked(FrozenDatasetLoader).mock.calls.at(-1) ?? [];
+          return loaderDeps?.readValidationRules?.(['Invoice__c']);
+        };
+
+        await expect(listed({ muteAutomation: true })).resolves.toEqual([]);
+        expect(read).toHaveBeenCalledTimes(1);
+        await expect(listed({})).resolves.toEqual([
+          { objectApiName: 'Invoice__c', name: 'Amount_Required', message: 'Amount_Required.' },
+        ]);
+      });
+
       it('is refused, saying why, by the entry guard that would refuse the load', async () => {
         const { config } = writeDataset();
         wire(config);

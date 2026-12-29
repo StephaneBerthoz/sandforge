@@ -2112,6 +2112,14 @@ export interface SyncSimulationResult {
   /** Why the records could not be counted before the first write, when they could not: a run stops there. */
   writeCheckUnread?: string;
   /**
+   * What a run asked to mute the target's automation would assign, keep
+   * quiet, leave running and lift beside, planned with nothing assigned.
+   * Absent when the simulation was not asked with `muteAutomation`.
+   */
+  mutedAutomation?: MutedAutomation;
+  /** Why a run asked to mute would be refused, nothing written: the simulation is then of a run without it. */
+  muteRefused?: string;
+  /**
    * The most records of one object a run reads, of either org
    * (`sandforge.sync.maxRecordsPerObject`), as the simulation read them.
    */

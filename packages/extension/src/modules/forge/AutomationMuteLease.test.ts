@@ -1604,6 +1604,34 @@ describe('muteForRun', () => {
     expect(org.writes).toEqual([]);
   });
 
+  it('names every custom permission the sets it would assign grant, those a rule alone tests among them', async () => {
+    const planned = (read: ForgeTargetAutomation) =>
+      muteForRun(async () => muteOrgOf(orgWith().connection), read, asProcess(100));
+    expect([...((await planned(liftingTwoRules)).lends ?? [])]).toEqual([
+      'account_bypassflow',
+      'bypass_vr',
+    ]);
+
+    // What a set grants not read, it names the bypasses it is assigned for.
+    const [{ permission, permissionSets }] = liftingTwoRules.bypassGrants!;
+    const unread = {
+      ...liftingTwoRules,
+      bypassGrants: [
+        {
+          permission,
+          permissionSets: permissionSets.map(({ name, label, grants }) => ({
+            name,
+            label,
+            grants,
+          })),
+        },
+      ],
+    };
+    expect([...((await planned(unread)).lends ?? [])]).toEqual(['account_bypassflow']);
+
+    expect((await planned({ ...liftingTwoRules, bypassGrants: [] })).lends).toBeUndefined();
+  });
+
   it('holds no lease when nothing can be muted', async () => {
     const mute = await muteForRun(
       async () => muteOrgOf(orgWith().connection),

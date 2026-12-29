@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { CheckpointFirstEstimate } from '../../components/ui/CheckpointFirstOption';
+import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncFilesLine, SyncFilesStorageLine } from './SyncFilesLine';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
@@ -157,6 +158,21 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
           testId="sync-simulation-endpoints"
           className="text-xs text-text-primary"
         />
+      )}
+      {/* What the mute asked with it would do, the rules it lifts among it: nothing assigned. */}
+      <MutedAutomationResult
+        muted={simulation.mutedAutomation}
+        org={targetOrg}
+        testId="sync-simulation-muted"
+      />
+      {simulation.muteRefused !== undefined && (
+        <p
+          className="text-xs text-status-warning"
+          role="alert"
+          data-testid="sync-simulation-mute-refused"
+        >
+          {t('sync.simulation.muteRefused', { reason: simulation.muteRefused })}
+        </p>
       )}
       {/* What the checkpoint it asked first would hold and cost: nothing taken. */}
       {simulation.checkpoint && (

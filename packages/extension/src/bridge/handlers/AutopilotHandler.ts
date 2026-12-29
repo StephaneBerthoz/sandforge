@@ -979,9 +979,17 @@ export class AutopilotHandler implements DomainHandler {
     const from = operation.scanResult;
     if (!operation.plan || !from || !scanResult) return undefined;
     const rules = await import('../../modules/autopilot/autopilotValidationRules.js');
+    const planned = operation.plan;
     const reading = (operation.validationRules ??= this.readPlanRules(
       operation.targetOrgId,
-      objectsHolding(operation.plan, from.recordCounts),
+      objectsHolding(planned, from.recordCounts),
+    ).then((list) =>
+      // What a mute of the run would lift of them, for Review to say once it
+      // is ticked: planned as the run plans it, nothing assigned.
+      rules.withLiftsIfMuted(list, async () => {
+        const read = await this.readTargetAutomation(operation.targetOrgId, planned);
+        return (await this.planMute(operation.targetOrgId, read)).plan?.alsoLifts;
+      }),
     ));
     const list = await reading;
     // A list the target would not give is asked again with the next plan.

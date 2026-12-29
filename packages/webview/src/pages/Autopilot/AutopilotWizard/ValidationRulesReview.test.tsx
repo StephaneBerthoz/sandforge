@@ -103,6 +103,32 @@ describe('ValidationRulesReview', () => {
     );
   });
 
+  it('says a rule the mute would lift is lifted once its box is ticked, and may refuse the inserts while it is not', () => {
+    const rules: AutopilotPlanValidationRules = {
+      rules: [
+        {
+          objectApiName: 'Contact',
+          name: 'Email_Format',
+          message: 'Type a real address.',
+          liftedBy: ['Skip_Rules'],
+          liftedIfMuted: { permission: 'Skip_Rules', permissionSet: 'Data Load' },
+        },
+      ],
+    };
+    const { rerender } = render(<ValidationRulesReview rules={rules} target="QA" />);
+    const said = (): HTMLElement =>
+      within(screen.getByTestId('step4-validation-rule')).getByText(/\$Permission\.Skip_Rules/);
+    expect(said().textContent).toBe(
+      'Lifted for a user who holds $Permission.Skip_Rules, which the user SandForge writes as does not.',
+    );
+    expect(said().className).toContain('text-status-warning');
+
+    rerender(<ValidationRulesReview rules={rules} target="QA" muted />);
+    expect(said().textContent).toContain('Data Load');
+    expect(said().textContent).not.toContain('does not');
+    expect(said().className).not.toContain('text-status-warning');
+  });
+
   it('says it in French too', async () => {
     await act(async () => {
       i18n.addResourceBundle('fr', 'translation', fr, true, true);

@@ -13,6 +13,14 @@ function permissionsOf(names: readonly string[]): string {
   return names.map((name) => `$Permission.${name}`).join(' / ');
 }
 
+/** What the run's mute lifts a rule with, if anything: said of the run, or of a mute ticked since. */
+function muteLiftOf(
+  rule: AutopilotValidationRule,
+  muted: boolean,
+): AutopilotValidationRule['liftedByMute'] {
+  return rule.liftedByMute ?? (muted ? rule.liftedIfMuted : undefined);
+}
+
 /**
  * What lifts a rule for the run, in the interface language: held by the user
  * SandForge writes as, assigned by the run's mute, held by neither, or not
@@ -20,18 +28,21 @@ function permissionsOf(names: readonly string[]): string {
  * that refused.
  *
  * @param heldUnread - Whether what the user holds could not be read.
+ * @param muted - Whether the run is asked to mute the target's automation.
  */
 export function ruleLiftText(
   t: TFunction,
   rule: AutopilotValidationRule,
   heldUnread: boolean,
+  muted = false,
 ): string {
   const held = rule.held ?? [];
   if (held.length > 0) return t('autopilot.rules.held', { permissions: permissionsOf(held) });
-  if (rule.liftedByMute) {
+  const byMute = muteLiftOf(rule, muted);
+  if (byMute) {
     return t('autopilot.rules.mute', {
-      permissionSet: rule.liftedByMute.permissionSet,
-      permissions: permissionsOf([rule.liftedByMute.permission]),
+      permissionSet: byMute.permissionSet,
+      permissions: permissionsOf([byMute.permission]),
     });
   }
   if (rule.liftedBy === undefined) return t('autopilot.rules.formulaNotRead');
@@ -42,8 +53,8 @@ export function ruleLiftText(
 }
 
 /** Whether nothing keeps a rule quiet for the run: the user holds none of what lifts it, nor does the mute give it. */
-function mayRefuse(rule: AutopilotValidationRule): boolean {
-  return (rule.held ?? []).length === 0 && rule.liftedByMute === undefined;
+function mayRefuse(rule: AutopilotValidationRule, muted: boolean): boolean {
+  return (rule.held ?? []).length === 0 && muteLiftOf(rule, muted) === undefined;
 }
 
 /**
@@ -58,7 +69,9 @@ export const ValidationRulesReview: React.FC<{
   rules: AutopilotPlanValidationRules;
   /** The target, as the user knows it. */
   target: string;
-}> = ({ rules, target }) => {
+  /** Whether the run is asked to mute the target's automation, as the box beside Run is left. */
+  muted?: boolean;
+}> = ({ rules, target, muted = false }) => {
   const { t } = useTranslation();
   const onChange = rules.onChangeOnly ?? [];
   const objects = [...new Set(rules.rules.map((rule) => rule.objectApiName))];
@@ -105,9 +118,11 @@ export const ValidationRulesReview: React.FC<{
                         <span className="wrap-break-word text-text-secondary">{rule.message}</span>
                       )}
                       <span
-                        className={mayRefuse(rule) ? 'text-status-warning' : 'text-text-secondary'}
+                        className={
+                          mayRefuse(rule, muted) ? 'text-status-warning' : 'text-text-secondary'
+                        }
                       >
-                        {ruleLiftText(t, rule, heldUnread)}
+                        {ruleLiftText(t, rule, heldUnread, muted)}
                       </span>
                       {/* A rule that may refuse the form the run writes an
                           email or a phone in, and what the run does then. */}

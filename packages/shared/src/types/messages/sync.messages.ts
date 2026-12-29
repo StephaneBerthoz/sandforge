@@ -67,6 +67,12 @@ export interface SyncSimulateRequest extends BaseMessage {
      * nothing.
      */
     checkpointFirst?: RunCheckpointRequest;
+    /**
+     * The run would mute the target's automation: the mute is planned and
+     * said, nothing assigned, the run is measured by what still runs, and a
+     * validation rule the mute lifts is not listed.
+     */
+    muteAutomation?: boolean;
   };
 }
 

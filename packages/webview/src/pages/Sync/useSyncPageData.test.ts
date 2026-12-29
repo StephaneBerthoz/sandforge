@@ -401,6 +401,32 @@ describe('useSyncPageData', () => {
     expect(execution.mutate.mock.calls[1][0]).toMatchObject({ muteAutomation: true });
   });
 
+  it('simulates with the mute its box asks for, and shows no simulation of the other way the box can be left', () => {
+    // A rule the mute lifts is not listed: shown of a run that does not mute,
+    // the simulation would leave out a rule that run meets.
+    const { result, rerender } = renderHook(() => useSyncPageData());
+    act(() => {
+      result.current.handleSourceOrgChange('org-1');
+      result.current.handleTargetOrgChange('org-2');
+      result.current.handleAddObject('Account');
+    });
+    act(() => result.current.handleSimulate());
+    expect(simulation.mutate.mock.calls[0][0]).not.toHaveProperty('muteAutomation');
+
+    act(() => result.current.setMuteAutomation(true));
+    act(() => result.current.handleSimulate());
+    expect(simulation.mutate.mock.calls[1][0]).toMatchObject({ muteAutomation: true });
+    const SIMULATED = { configId: 'c', operationId: 'sim', objects: [] };
+    simulation.data = SIMULATED;
+    rerender();
+    expect(result.current.simulation).toBe(SIMULATED);
+
+    act(() => result.current.setMuteAutomation(false));
+    expect(result.current.simulation).toBeUndefined();
+    act(() => result.current.setMuteAutomation(true));
+    expect(result.current.simulation).toBe(SIMULATED);
+  });
+
   it('asks a run and a simulation to take a checkpoint first only once its box is ticked', () => {
     const { result } = renderHook(() => useSyncPageData());
     act(() => {

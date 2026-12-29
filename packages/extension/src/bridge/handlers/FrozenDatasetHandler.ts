@@ -362,6 +362,10 @@ import {
   type LoadRequestsInput,
 } from '../../modules/frozendataset/loadRequests.js';
 import { loadAutomationOf } from '../../modules/frozendataset/loadAutomation.js';
+import {
+  loadPreviewRuns,
+  type LoadPreviewRuns,
+} from '../../modules/frozendataset/loadPreviewRuns.js';
 import { gateLoadTier } from '../../modules/frozendataset/loadTierGate.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { recordsWritten, wroteOrMayHave } from '../../modules/frozendataset/loadWrote.js';
@@ -5351,6 +5355,20 @@ export class FrozenDatasetHandler implements DomainHandler {
         this.deps.orgManager,
       );
       const targetClock = removalOrg(conn, 'frozen:load:preview');
+      const runs = loadPreviewRuns({
+        objects: dataset.objects.map((object) => object.objectApiName),
+        writes: LOAD_WRITES,
+        ...(parsed.reload === true && !parsed.pilot
+          ? { purge: () => this.purgeStepsOf(source.mappingStore(guard), config) }
+          : {}),
+        read: (objects) => this.targetAutomation.read(parsed.targetOrgId, objects),
+        ...(parsed.muteAutomation === true
+          ? {
+              mute: (read, writes) =>
+                muteForRun(async () => muteOrgOf(conn), read, { ...this.muteLeases, writes }),
+            }
+          : {}),
+      });
       const loader = new FrozenDatasetLoader({
         orgAccess,
         writer: PREVIEW_WRITER,
@@ -5373,10 +5391,12 @@ export class FrozenDatasetHandler implements DomainHandler {
           // read back from the label a French org answers; and its formula,
           // retrieved 25 a request, so a rule that refuses only a change of a
           // record is left out of what may refuse an insert, and one the user
-          // the load writes as is exempt from is not listed.
-          return (await rulesMetOver(conn)(objectApiNames)).map(
-            ({ reads: _reads, ...rule }) => rule,
-          );
+          // the load writes as is exempt from, or that its mute lifts, is not
+          // listed.
+          const lent = async () => (await runs()).mute?.lends;
+          return (
+            await rulesMetOver(conn, parsed.muteAutomation ? lent : undefined)(objectApiNames)
+          ).map(({ reads: _reads, ...rule }) => rule);
         },
       });
       const plan = await loader
@@ -5407,6 +5427,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               store: source.mappingStore(guard),
               config,
               parsed,
+              runs,
               ...(replay ? { replay } : {}),
             }).catch(() => []);
           }
@@ -5447,6 +5468,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         store,
         config,
         parsed,
+        runs,
         ...(checkpoint ? { checkpoint } : {}),
         ...(replay?.converted ? { replayReads: replay.converted.target.requests } : {}),
       });
@@ -5517,6 +5539,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       acceptEmails?: boolean;
       acceptAutomation?: boolean;
     };
+    runs: () => Promise<LoadPreviewRuns>;
     replay?: ReplayLoad;
   }): Promise<RefusedBeside[]> {
     const { replay, ...asked } = input;
@@ -5594,11 +5617,10 @@ export class FrozenDatasetHandler implements DomainHandler {
   /**
    * What the target runs as a load of the preview would write, the emails of
    * what still runs, and the API requests it would take, judged as the load
-   * judges them before its first write: what the target runs on what it
-   * would insert, and on what a reload's purge would delete; the mute
-   * planned when it is asked, nothing assigned; the requests read from the
-   * preview's one answer of `/limits`, which its storage reads too. None,
-   * said in the log, when they could not be judged.
+   * judges them before its first write, on one read of what the target runs
+   * ({@link loadPreviewRuns}); the requests read from the preview's one
+   * answer of `/limits`, which its storage reads too. None, said in the log,
+   * when they could not be judged.
    */
   private async previewWhatRuns(input: {
     conn: LimitsTransport & Parameters<typeof muteOrgOf>[0];
@@ -5615,6 +5637,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       acceptEmails?: boolean;
       acceptAutomation?: boolean;
     };
+    runs: () => Promise<LoadPreviewRuns>;
     /** What the checkpoint asked first would take, as the preview scoped it. */
     checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>;
     /** The requests a replay's reads of the target took: see `loadApiCheck`. */
@@ -5628,28 +5651,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   }> {
     const { parsed } = input;
     try {
-      const purge =
-        parsed.reload === true && !parsed.pilot
-          ? await this.purgeStepsOf(input.store, input.config)
-          : undefined;
-      const purgeWrites = purge ? removalStepsWrites(purge) : undefined;
-      const writes = (object: string, write: ForgeAutomationWrite): boolean =>
-        LOAD_WRITES(object, write) || purgeWrites?.(object, write) === true;
-      const read = await this.targetAutomation
-        .read(input.orgId, [
-          ...new Set([
-            ...input.dataset.objects.map((object) => object.objectApiName),
-            ...(purge?.delete ?? []),
-          ]),
-        ])
-        .catch((err: unknown) => ({ unread: extractErrorMessage(err) }));
-      const mute =
-        parsed.muteAutomation === true
-          ? await muteForRun(async () => muteOrgOf(input.conn), read, {
-              ...this.muteLeases,
-              writes,
-            }).catch(() => undefined)
-          : undefined;
+      const { purge, writes, read, mute } = await input.runs();
       const { info: automation } = loadAutomationOf({
         read,
         ...(mute?.plan ? { plan: mute.plan } : {}),

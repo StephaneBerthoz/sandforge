@@ -10,6 +10,7 @@ import {
   readPlanValidationRules,
   refusedByRuleLine,
   rulesMetOver,
+  withLiftsIfMuted,
 } from './autopilotValidationRules.js';
 
 /** A rule as the target's Tooling API reads it, its formula read unless said. */
@@ -192,6 +193,70 @@ describe('rulesMetOver', () => {
     const plain = target('ISBLANK(Email)', () => ['Skip_Rules']);
     expect(await rulesMetOver(plain.conn)(['Contact'])).toEqual(LISTED);
     expect(plain.query).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a rule a permission the mute lends lifts, asked only of a rule the user meets without it', async () => {
+    const lent = vi.fn(async () => new Set(['skip_rules']));
+
+    expect(await rulesMetOver(target(LIFTED, () => []).conn, lent)(['Contact'])).toEqual([]);
+    expect(lent).toHaveBeenCalledTimes(1);
+
+    await rulesMetOver(target(LIFTED, () => ['Skip_Rules']).conn, lent)(['Contact']);
+    await rulesMetOver(target('ISBLANK(Email)', () => []).conn, lent)(['Contact']);
+    expect(lent).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists it when the mute lends another permission, or could not be planned', async () => {
+    const other = async () => new Set(['skip_flows']);
+    const failed = async () => Promise.reject(new Error('INSUFFICIENT_ACCESS'));
+
+    expect(await rulesMetOver(target(LIFTED, () => []).conn, other)(['Contact'])).toEqual(LISTED);
+    expect(await rulesMetOver(target(LIFTED, () => []).conn, failed)(['Contact'])).toEqual(LISTED);
+  });
+});
+
+describe('withLiftsIfMuted', () => {
+  const LIFT = {
+    objectApiName: 'account',
+    kind: 'validationRule',
+    name: 'Partner_Only',
+    permission: 'Account_Bypass',
+    permissionSet: 'PS_Bypass',
+  } as const;
+
+  it('says what a mute would lift of a rule whose bypass the user does not hold, and of no other', async () => {
+    const list = planValidationRulesOf(
+      [
+        read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] }),
+        read('Contact', 'Partner_Only', { liftedBy: ['Account_Bypass'] }),
+        read('Account', 'Always', { liftedBy: [] }),
+      ],
+      new Set(),
+    );
+
+    const { rules } = await withLiftsIfMuted(list, async () => [LIFT]);
+
+    expect(rules.map((rule) => rule.liftedIfMuted)).toEqual([
+      { permission: 'Account_Bypass', permissionSet: 'PS_Bypass' },
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('plans no mute for a list it would lift nothing of, and leaves the list as it is when it cannot be planned', async () => {
+    const lifts = vi.fn(async () => [LIFT]);
+    const held = planValidationRulesOf(
+      [read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] })],
+      new Set(['account_bypass']),
+    );
+    expect(await withLiftsIfMuted(held, lifts)).toEqual(held);
+    expect(lifts).not.toHaveBeenCalled();
+
+    const met = planValidationRulesOf(
+      [read('Account', 'Partner_Only', { liftedBy: ['Account_Bypass'] })],
+      new Set(),
+    );
+    expect(await withLiftsIfMuted(met, async () => Promise.reject(new Error('no')))).toEqual(met);
   });
 });
 

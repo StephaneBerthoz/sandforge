@@ -2133,6 +2133,7 @@
       "validationRules_one": "{{count}} regla de validación activa del destino, que una simulación no puede evaluar: un registro que rechace se cuenta como escrito.",
       "validationRules_other": "{{count}} reglas de validación activas del destino, que una simulación no puede evaluar: un registro que una de ellas rechace se cuenta como escrito.",
       "validationRulesUnread": "No se pudieron listar las reglas de validación del destino ({{reason}}): cualquiera de ellas puede rechazar un registro contado como escrito.",
+      "muteRefused": "Las automatizaciones del destino no se pueden silenciar: una ejecución que las silencie se rechazaría sin escribir nada, y esta simulación es la de una ejecución sin esa opción. {{reason}}",
       "stoppedAt": "La simulación se detuvo en {{object}}: {{error}}. Una ejecución también se detendría ahí.",
       "ruleReadsUnreachable": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo, salvo que la org de destino lo exija.",
       "readCut": "La lectura se detuvo en {{cap}} registros, el límite: una ejecución copia una parte de este objeto. Para copiar el resto, suba sandforge.sync.maxRecordsPerObject (50.000 como máximo), o léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución.",

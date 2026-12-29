@@ -954,7 +954,13 @@ export function useSyncPageData(): SyncPageData {
     transforms,
   });
   const [simulatedFor, setSimulatedFor] = useState<string | null>(null);
-  const simulation = simulatedFor === simulatedConfig ? simulateMutation.data : null;
+  // As its mute box was left too: the rules a mute lifts are not listed, and
+  // a run without it would meet them.
+  const [simulatedMuted, setSimulatedMuted] = useState(false);
+  const simulation =
+    simulatedFor === simulatedConfig && simulatedMuted === muteAutomation
+      ? simulateMutation.data
+      : null;
   // So does a run: with the target or the objects changed since, Next on the
   // execute step showed the last run's totals as this configuration's, under
   // an org it never wrote to. Null until a run is sent.
@@ -1365,7 +1371,10 @@ export function useSyncPageData(): SyncPageData {
       muteAutomation: mute,
       checkpointFirst: checkpoint,
     });
-    if (simulate) setSimulatedFor(simulatedConfig);
+    if (simulate) {
+      setSimulatedFor(simulatedConfig);
+      setSimulatedMuted(mute);
+    }
     setCurrentStep(SYNC_STEP.execute);
     loadConfigMutation.mutate({ id: saved.id });
   };
@@ -1464,16 +1473,13 @@ export function useSyncPageData(): SyncPageData {
     }
     setSyncStartedAt(Date.now());
     const checkpoint = asked.checkpointFirst ? { checkpointFirst: {} } : {};
+    const mute = asked.muteAutomation ? { muteAutomation: true } : {};
     if (asked.simulate) {
-      simulateMutation.mutate({ config: loaded.config, ...checkpoint });
+      simulateMutation.mutate({ config: loaded.config, ...mute, ...checkpoint });
       return;
     }
     setRanFor(simulatedConfig);
-    executeMutation.mutate({
-      config: loaded.config,
-      ...(asked.muteAutomation ? { muteAutomation: true } : {}),
-      ...checkpoint,
-    });
+    executeMutation.mutate({ config: loaded.config, ...mute, ...checkpoint });
   });
   useEffect(() => {
     startSavedRun.current();
@@ -1487,7 +1493,7 @@ export function useSyncPageData(): SyncPageData {
   const handleSimulate = () => {
     // A saved configuration opened here is simulated as it was saved.
     if (openedConfig !== null) {
-      readBackSaved(openedConfig, true, false, checkpointFirst);
+      readBackSaved(openedConfig, true, muteAutomation, checkpointFirst);
       return;
     }
     if (!sourceOrgId || !targetOrgId || busy || filesNeedSave || transformsNeedField) return;
@@ -1504,10 +1510,12 @@ export function useSyncPageData(): SyncPageData {
     executeMutation.reset();
     setSavedRunLabel(null);
     setSimulatedFor(simulatedConfig);
+    setSimulatedMuted(muteAutomation);
     setSyncStartedAt(Date.now());
     setCurrentStep(SYNC_STEP.execute);
     simulateMutation.mutate({
       config: config as unknown as Record<string, unknown>,
+      ...(muteAutomation ? { muteAutomation: true } : {}),
       ...(checkpointFirst ? { checkpointFirst: {} } : {}),
     });
   };

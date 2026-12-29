@@ -543,12 +543,14 @@ export const syncExecutePayloadSchema = z.object({
 });
 /**
  * `sync:simulate` — the configuration a run would be given, checked as one
- * is, and the checkpoint it would take first, which a simulation says the
- * hold, the cost and the refusal of, and takes nothing.
+ * is, the checkpoint it would take first, which a simulation says the hold,
+ * the cost and the refusal of, and takes nothing, and the mute it would take,
+ * planned with nothing assigned.
  */
 export const syncSimulatePayloadSchema = z.object({
   config: syncConfigPayloadSchema,
   checkpointFirst: checkpointFirstPayloadSchema.optional(),
+  muteAutomation: z.boolean().optional(),
 });
 /** `sync:pause` / `sync:resume` — the run, by the id of the request that started it. */
 export const syncRunControlPayloadSchema = z.object({ operationId: opaqueIdSchema });

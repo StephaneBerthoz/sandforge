@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { panelWayOut } from '../../modules/sync/earlierRunOpen.js';
-import type { BaseMessage, SyncSimulationResult } from '@sandforge/shared';
+import type { BaseMessage, ForgeTargetAutomation, SyncSimulationResult } from '@sandforge/shared';
 import { SyncOpsHandler } from './SyncOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -122,6 +122,8 @@ function mockOrgs(
   formulas: Record<string, string> = {},
   /** The custom permissions the target's user holds. */
   held: string[] = [],
+  /** Whether that user may assign permission sets. */
+  mayAssign = true,
 ): {
   queries: Record<string, string[]>;
   writes: Writes;
@@ -151,6 +153,14 @@ function mockOrgs(
       if (soql.includes('FROM UserSetupEntityAccess')) {
         const records = held.map((DeveloperName) => ({ DeveloperName, NamespacePrefix: null }));
         return { done: true, totalSize: records.length, records };
+      }
+      if (soql.includes('FROM Organization')) {
+        const records = [{ Id: '00D000000000002AAA', IsSandbox: true }];
+        return { done: true, totalSize: 1, records };
+      }
+      if (soql.includes('FROM UserPermissionAccess')) {
+        const records = [{ PermissionsAssignPermissionSets: mayAssign }];
+        return { done: true, totalSize: 1, records };
       }
       return { done: true, totalSize: 1, records: [{ Ext_Id__c: 'A-1' }] };
     });
@@ -398,6 +408,130 @@ describe('sync:simulate', () => {
       { name: 'Name_Format', message: 'Name_Format message' },
       { name: 'Siret_Format', message: 'Siret_Format message' },
     ]);
+  });
+
+  describe('asked with the mute its run would take', () => {
+    const rule = (n: number, name: string) => ({
+      Id: `03d00000000000${n}AAA`,
+      ValidationName: name,
+      NamespacePrefix: null,
+      ErrorDisplayField: null,
+      ErrorMessage: `${name} message`,
+      EntityDefinition: { QualifiedApiName: 'Account' },
+    });
+    /** A flow of the accounts a holder of Skip_Flows keeps quiet, whose set grants the rule's bypass too. */
+    const BYPASSED = {
+      objectsRead: ['Account'],
+      objects: [
+        {
+          objectApiName: 'Account',
+          flows: [
+            {
+              apiName: 'Welcome',
+              label: 'Welcome',
+              timing: 'afterSave',
+              startsOn: 'createAndUpdate',
+              condition: 'read',
+              permissions: [{ name: 'Skip_Flows', bypass: true, held: false }],
+              messages: [{ kind: 'email', name: 'Welcome email', limit: 'SingleEmail' }],
+            },
+          ],
+          triggers: [],
+        },
+      ],
+      bypassGrants: [
+        {
+          permission: 'Skip_Flows',
+          permissionSets: [
+            {
+              name: 'PS_Skip',
+              label: 'Skip',
+              grants: 2,
+              customPermissions: ['Skip_Flows', 'Skip_Rules'],
+            },
+          ],
+        },
+      ],
+      validationRuleBypasses: [
+        { objectApiName: 'Account', name: 'Siret_Format', permissions: ['Skip_Rules'] },
+      ],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 4,
+    } as unknown as ForgeTargetAutomation;
+
+    let leases: string;
+    beforeEach(() => {
+      leases = mkdtempSync(join(tmpdir(), 'sync-simulate-mute-'));
+      handler.setTargetAutomation({ read: async () => BYPASSED });
+      handler.setMuteLeases({ dir: leases });
+    });
+    afterEach(() => rmSync(leases, { recursive: true, force: true }));
+
+    const simulated = async (
+      muteAutomation: boolean,
+      mayAssign = true,
+    ): Promise<{ result: SyncSimulationResult; writes: Writes }> => {
+      const { writes } = mockOrgs(
+        [rule(1, 'Siret_Format'), rule(2, 'Name_Format')],
+        [],
+        {
+          '03d000000000001AAA': 'AND(NOT($Permission.Skip_Rules), ISBLANK(Siret__c))',
+          '03d000000000002AAA': 'ISBLANK(Name)',
+        },
+        [],
+        mayAssign,
+      );
+      await handler.handle(
+        inboundRequest({
+          id: 'sim-muted',
+          type: 'sync:simulate',
+          timestamp: Date.now(),
+          payload: { config: upsertConfig(), ...(muteAutomation ? { muteAutomation } : {}) },
+        } as BaseMessage),
+      );
+      return {
+        result: posted(deps, 'sync:simulate:response')[0]
+          .payload as unknown as SyncSimulationResult,
+        writes,
+      };
+    };
+    const rulesOf = (result: SyncSimulationResult): string[] | undefined =>
+      result.objects[0].validationRules?.map(({ name }) => name);
+
+    it('lists no rule that mute lifts, says what it would do, and assigns nothing', async () => {
+      const { result, writes } = await simulated(true);
+
+      expect(rulesOf(result)).toEqual(['Name_Format']);
+      expect(result.mutedAutomation).toMatchObject({
+        state: 'planned',
+        permissions: ['Skip_Flows'],
+        alsoLifted: [{ kind: 'validationRule', name: 'Siret_Format', permissionSet: 'PS_Skip' }],
+      });
+      expect(result.muteRefused).toBeUndefined();
+      // Measured on what still runs once it is muted, the mute's own requests counted.
+      expect(result.writeCheck?.emails).toEqual([]);
+      expect(result.writeCheck?.apiRequests?.parts?.mute).toBeGreaterThan(0);
+      expect(writes.create).not.toHaveBeenCalled();
+    });
+
+    it('lists it, and says of no mute, when it is not asked', async () => {
+      const { result } = await simulated(false);
+
+      expect(rulesOf(result)).toEqual(['Name_Format', 'Siret_Format']);
+      expect(result.mutedAutomation).toBeUndefined();
+      expect(result.writeCheck?.emails).toMatchObject([{ limit: 'SingleEmail', emails: 2 }]);
+      expect(result.writeCheck?.apiRequests?.parts?.mute).toBeUndefined();
+    });
+
+    it('lists it, and says why the run would be refused, when its user cannot assign the set', async () => {
+      const { result } = await simulated(true, false);
+
+      expect(rulesOf(result)).toEqual(['Name_Format', 'Siret_Format']);
+      expect(result.muteRefused).toContain('cannot assign permission sets');
+      expect(result.mutedAutomation).toBeUndefined();
+    });
   });
 
   it("names the field of a rule a French target answers by its label, as Frozen's preview does", async () => {

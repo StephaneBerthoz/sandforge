@@ -1832,6 +1832,13 @@ export interface RunMute {
   muted: MutedAutomation;
   /** The plan it was made from: the sets to assign, what they silence, leave running and lift beside. */
   plan?: MutePlan;
+  /**
+   * Every custom permission those sets grant, in lower case: a validation
+   * rule one of them lifts is no risk of the run, on whatever object it is.
+   * Absent when it assigns nothing, and from a mute planned again for the
+   * rows of a run (`narrowedRunMute`).
+   */
+  lends?: ReadonlySet<string>;
 }
 
 /**
@@ -1846,6 +1853,27 @@ export function dryRunMuteOf(mute: Pick<RunMute, 'muted' | 'plan'> | undefined):
 } {
   if (!mute) return {};
   return { mutedAutomation: mute.muted, ...(mute.plan ? { mutePlan: mute.plan } : {}) };
+}
+
+/**
+ * The custom permissions the sets of a plan grant, each in lower case as a
+ * formula names it (`$Permission.X`), off the read it was made from: what the
+ * user holds for the run beside their own. Of a set whose grants were not
+ * read, the bypasses it is assigned for.
+ */
+function permissionsLentBy(
+  read: Pick<ForgeTargetAutomation, 'bypassGrants'>,
+  plan: Pick<MutePlan, 'assign'>,
+): ReadonlySet<string> {
+  const sets = (read.bypassGrants ?? []).flatMap((grant) => grant.permissionSets);
+  return new Set(
+    plan.assign
+      .flatMap(({ permissionSet, permissions }) => [
+        ...permissions,
+        ...(sets.find((set) => set.name === permissionSet)?.customPermissions ?? []),
+      ])
+      .map((name) => name.toLowerCase()),
+  );
 }
 
 /**
@@ -1869,9 +1897,11 @@ export async function muteForRun(
       muted: nothingMuted(`the target's automation could not be read (${read.unread})`),
     };
   }
-  const prepared = await prepareMute(await org(), read as ForgeTargetAutomation, options);
+  const automation = read as ForgeTargetAutomation;
+  const prepared = await prepareMute(await org(), automation, options);
   if ('refused' in prepared) throw new MuteRefusedError(prepared.refused);
-  return runMuteOf(prepared);
+  const mute = runMuteOf(prepared);
+  return mute.prepared ? { ...mute, lends: permissionsLentBy(automation, prepared.plan) } : mute;
 }
 
 /**

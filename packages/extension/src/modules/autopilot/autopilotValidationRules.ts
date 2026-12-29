@@ -146,19 +146,32 @@ const heldOf = (liftedBy: readonly string[] | undefined, held: ReadonlySet<strin
  * objects named, less those a custom permission of the user it writes as
  * lifts, each with the fields its formula reads. What the user holds is asked
  * only when a formula names such a permission; not said, every rule is listed.
+ *
+ * @param lent - For a run that mutes the target's automation, the custom
+ *   permissions the sets its mute would assign grant (`RunMute.lends`),
+ *   which lift a rule for the run as those the user holds do. Asked only when
+ *   a rule names a permission the user does not hold; not said, or a mute that
+ *   would be refused, the rule is listed.
  */
 export function rulesMetOver(
   conn: Parameters<typeof planRulesReadsOver>[0],
+  lent?: () => Promise<ReadonlySet<string> | undefined>,
 ): (objectApiNames: readonly string[]) => Promise<Array<Omit<ActiveValidationRule, 'liftedBy'>>> {
   const reads = planRulesReadsOver(conn);
+  const without = <T extends Pick<ActiveValidationRule, 'liftedBy'>>(
+    rules: T[],
+    held: ReadonlySet<string>,
+  ): T[] => rules.filter(({ liftedBy }) => heldOf(liftedBy, held).length === 0);
+  const liftable = (rules: ReadonlyArray<Pick<ActiveValidationRule, 'liftedBy'>>): boolean =>
+    rules.some(({ liftedBy }) => (liftedBy ?? []).length > 0);
+  const nothing = (): ReadonlySet<string> => new Set<string>();
   return async (objectApiNames) => {
-    const rules = await reads.rules(objectApiNames);
-    const held = rules.some((rule) => (rule.liftedBy ?? []).length > 0)
-      ? await reads.held().catch(() => new Set<string>())
-      : new Set<string>();
-    return rules.flatMap(({ liftedBy, ...rule }) =>
-      heldOf(liftedBy, held).length > 0 ? [] : [rule],
-    );
+    let rules = await reads.rules(objectApiNames);
+    if (liftable(rules)) rules = without(rules, await reads.held().catch(nothing));
+    if (lent && liftable(rules)) {
+      rules = without(rules, (await lent().catch(nothing)) ?? nothing());
+    }
+    return rules.map(({ liftedBy: _liftedBy, ...rule }) => rule);
   };
 }
 
@@ -219,6 +232,20 @@ export async function readPlanValidationRules(
   return planValidationRulesOf(read, held, lifted, unreachable);
 }
 
+/** The permission a mute's plan lifts a rule with, and the set it assigns that grants it, if any. */
+function liftOf(
+  rule: Pick<AutopilotValidationRule, 'objectApiName' | 'name'>,
+  lifted: readonly MutedAutomationAlsoLifted[] | undefined,
+): { permission: string; permissionSet: string } | undefined {
+  const lift = lifted?.find(
+    (entry) =>
+      entry.kind === 'validationRule' &&
+      entry.name === rule.name &&
+      entry.objectApiName.toLowerCase() === rule.objectApiName.toLowerCase(),
+  );
+  return lift && { permission: lift.permission, permissionSet: lift.permissionSet };
+}
+
 /**
  * The plan's list of the rules read: those that may refuse an insert, in the
  * order read — the plan's objects, then by name —, each with the permissions
@@ -249,14 +276,7 @@ export function planValidationRulesOf(
     const liftedBy = rule.liftedBy;
     const heldOfIt = holds ? heldOf(liftedBy, holds) : [];
     const byMute =
-      heldOfIt.length === 0 && (liftedBy ?? []).length > 0
-        ? lifted?.find(
-            (entry) =>
-              entry.kind === 'validationRule' &&
-              entry.name === rule.name &&
-              entry.objectApiName.toLowerCase() === rule.objectApiName.toLowerCase(),
-          )
-        : undefined;
+      heldOfIt.length === 0 && (liftedBy ?? []).length > 0 ? liftOf(rule, lifted) : undefined;
     const readsUnreachable = contactPointsReadBy(
       rule.reads,
       unreachable?.get(rule.objectApiName) ?? [],
@@ -269,9 +289,7 @@ export function planValidationRulesOf(
       ...(rule.field !== undefined ? { field: rule.field } : {}),
       ...(liftedBy !== undefined ? { liftedBy: [...liftedBy] } : {}),
       ...(heldOfIt.length > 0 ? { held: heldOfIt } : {}),
-      ...(byMute
-        ? { liftedByMute: { permission: byMute.permission, permissionSet: byMute.permissionSet } }
-        : {}),
+      ...(byMute ? { liftedByMute: byMute } : {}),
     });
   }
   return {
@@ -280,6 +298,33 @@ export function planValidationRulesOf(
       ? { onChangeOnly: [...onChange].map(([objectApiName, names]) => ({ objectApiName, names })) }
       : {}),
     ...(held !== undefined && 'unread' in held ? { heldUnread: held.unread } : {}),
+  };
+}
+
+/**
+ * The list with, on each rule whose bypass the user does not hold, what a mute
+ * of the run would lift it with (`liftedIfMuted`): the panel lists a plan's
+ * rules before the person ticks the mute, and named one the mute then lifted
+ * as one its run would meet.
+ *
+ * @param lifts - What a mute of the run would lift beside what it silences
+ *   (`MutePlan.alsoLifts`), or nothing where it would be refused: read only
+ *   when there is such a rule, and what fails leaves the list as it is.
+ */
+export async function withLiftsIfMuted(
+  list: AutopilotPlanValidationRules,
+  lifts: () => Promise<readonly MutedAutomationAlsoLifted[] | undefined>,
+): Promise<AutopilotPlanValidationRules> {
+  const mayBeLifted = (rule: AutopilotValidationRule): boolean =>
+    (rule.liftedBy ?? []).length > 0 && (rule.held ?? []).length === 0;
+  if (!list.rules.some(mayBeLifted)) return list;
+  const lifted = await lifts().catch(() => undefined);
+  return {
+    ...list,
+    rules: list.rules.map((rule) => {
+      const lift = mayBeLifted(rule) ? liftOf(rule, lifted) : undefined;
+      return lift ? { ...rule, liftedIfMuted: lift } : rule;
+    }),
   };
 }
 

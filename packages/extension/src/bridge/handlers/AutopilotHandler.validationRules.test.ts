@@ -5,6 +5,7 @@ import type {
   AutopilotPlanValidationRules,
   BaseMessage,
   ForgeTargetAutomation,
+  ForgeTargetFlow,
 } from '@sandforge/shared';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
@@ -92,11 +93,18 @@ describe("autopilot:plan-ready, the target's validation rules beside the plan", 
   let deps: HandlerDeps;
   let listed: number;
   let refuseList: boolean;
+  let mayAssign: boolean;
+  const answered = async (records: Array<Record<string, unknown>>) => ({
+    records,
+    totalSize: records.length,
+    done: true as const,
+  });
 
   beforeEach(() => {
     mockGetConn.mockReset();
     listed = 0;
     refuseList = false;
+    mayAssign = true;
     let n = 0;
     deps = {
       log: vi.fn(),
@@ -139,7 +147,11 @@ describe("autopilot:plan-ready, the target's validation rules beside the plan", 
       query: async (soql: string) =>
         soql.includes('FROM UserSetupEntityAccess')
           ? { records: [], totalSize: 0, done: true as const }
-          : target.conn.query(soql),
+          : soql.includes('FROM Organization')
+            ? answered([{ Id: '00D000000000002AAA', IsSandbox: true }])
+            : soql.includes('FROM UserPermissionAccess')
+              ? answered([{ PermissionsAssignPermissionSets: mayAssign }])
+              : target.conn.query(soql),
       tooling: {
         ...target.conn.tooling,
         query: async (soql: string) => {
@@ -224,6 +236,51 @@ describe("autopilot:plan-ready, the target's validation rules beside the plan", 
       ],
       onChangeOnly: [{ objectApiName: 'Contact', names: ['Locked_Once_Sent'] }],
     });
+  });
+
+  it('says of each what a mute of the run would lift it with, planned with nothing assigned, and nothing when it would be refused', async () => {
+    const flow = {
+      apiName: 'Welcome',
+      label: 'Welcome',
+      timing: 'afterSave',
+      startsOn: 'create',
+      condition: 'read',
+      permissions: [{ name: 'Account_Bypass', bypass: true, held: false }],
+      messages: [],
+    } as unknown as ForgeTargetFlow;
+    handler.setTargetAutomation({
+      read: vi.fn(async () => ({
+        ...NO_FLOWS,
+        objects: [{ objectApiName: 'Account', flows: [flow], triggers: [] }],
+        bypassGrants: [
+          {
+            permission: 'Account_Bypass',
+            permissionSets: [
+              {
+                name: 'PS_Bypass',
+                label: 'Bypass',
+                grants: 1,
+                customPermissions: ['Account_Bypass'],
+              },
+            ],
+          },
+        ],
+        validationRuleBypasses: [
+          { objectApiName: 'Account', name: 'Partner_Only', permissions: ['Account_Bypass'] },
+        ],
+      })),
+    });
+
+    await planned();
+    expect(rulesOf('plan-none')?.rules[0]).toMatchObject({
+      name: 'Partner_Only',
+      liftedIfMuted: { permission: 'Account_Bypass', permissionSet: 'PS_Bypass' },
+    });
+
+    mayAssign = false;
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await planned();
+    expect(rulesOf('plan-none')?.rules[0].liftedIfMuted).toBeUndefined();
   });
 
   it('reads them once for the plans of a scan', async () => {

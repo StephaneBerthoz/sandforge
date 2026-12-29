@@ -380,7 +380,13 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}
-      {validationRules && <ValidationRulesReview rules={validationRules} target={targetName} />}
+      {validationRules && (
+        <ValidationRulesReview
+          rules={validationRules}
+          target={targetName}
+          muted={mute?.checked === true}
+        />
+      )}
       {duplicateRules && (
         <DuplicateRules rules={duplicateRules} target={targetName} testId="step4-duplicate-rules" />
       )}

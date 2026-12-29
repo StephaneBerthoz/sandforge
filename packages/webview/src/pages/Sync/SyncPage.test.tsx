@@ -3170,6 +3170,24 @@ describe('SyncPage Open on a saved configuration', () => {
       expect(mockExecuteMutate).not.toHaveBeenCalled();
     });
 
+    it('simulates it with the mute its box asks for', () => {
+      openedConfigAnswer.value = { config: savedConfig };
+      const { rerender } = render(<SyncPage />);
+      fireEvent.click(screen.getByTestId('sync-mute-toggle'));
+      fireEvent.click(screen.getByTestId('sync-simulate'));
+      mockLoadConfigMutationState = {
+        ...mockLoadConfigMutationState,
+        data: { config: savedConfig },
+      };
+      rerender(<SyncPage />);
+
+      expect(mockSimulateMutate).toHaveBeenCalledWith({
+        config: savedConfig,
+        muteAutomation: true,
+      });
+      expect(mockExecuteMutate).not.toHaveBeenCalled();
+    });
+
     it('simulates it as saved, and names it above what the simulation found', () => {
       openedConfigAnswer.value = { config: savedConfig };
       const { rerender } = render(<SyncPage />);

@@ -10,11 +10,17 @@ import { join } from 'node:path';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { MemoryEmptyOrg } from '../../test/memoryEmptyOrg.js';
 import { readAsOnce } from '../../core/metadata/readAs.js';
-import { muteForRun, muteOrgOf } from '../forge/AutomationMuteLease.js';
+import {
+  MuteRefusedError,
+  muteForRun,
+  muteOrgOf,
+  type RunMute,
+} from '../forge/AutomationMuteLease.js';
 import {
   gateSyncWrite,
   measureSyncWrite,
   mutingSyncWriteGate,
+  simulatedMute,
   syncGateStops,
   syncRequestsEstimate,
   syncRequestsPastTheGate,
@@ -1751,6 +1757,59 @@ describe('syncWriteGate', () => {
     const held = await gate.hold(write);
     expect(held.answer).toMatchObject({ go: false, code: 'SYNC_WRITE_DECLINED' });
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('simulatedMute', () => {
+  const quiet: ForgeTargetAutomation = {
+    ...WELCOME_FLOW,
+    objects: WELCOME_FLOW.objects.map((object) => ({ ...object, flows: [] })),
+  };
+  const planOf = (automation: ForgeTargetAutomation): RunMute => ({
+    automation,
+    muted: {
+      state: 'planned',
+      assigned: ['PS_Bypass'],
+      held: [],
+      permissions: ['Contact_Bypass'],
+      silenced: [],
+      stillRan: [],
+    },
+    plan: { assign: [], silenced: [], stillRuns: [] },
+  });
+
+  it('plans the mute once, and reads the target with what it keeps quiet held quiet', async () => {
+    const readAutomation = vi.fn(async () => WELCOME_FLOW);
+    const plan = vi.fn(async () => planOf(quiet));
+    const mute = simulatedMute(readAutomation, ['Account', 'Contact'], plan);
+    expect(mute.mutePlan()).toBeUndefined();
+
+    expect(await mute.readAutomation(['Account', 'Contact'])).toEqual(quiet);
+    expect((await mute.readAutomation(['Contact'])).objectsRead).toEqual(['Contact']);
+
+    expect((await mute.planned()).mute?.muted.assigned).toEqual(['PS_Bypass']);
+    expect(mute.mutePlan()).toEqual({ assign: [], silenced: [], stillRuns: [] });
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(plan).toHaveBeenCalledWith(WELCOME_FLOW);
+    expect(readAutomation).toHaveBeenCalledTimes(1);
+
+    // An object the mute was not planned for is read as it is.
+    await mute.readAutomation(['Case']);
+    expect(readAutomation).toHaveBeenLastCalledWith(['Case']);
+  });
+
+  it('reads the target as it is, and says why, when a run would be refused for its mute', async () => {
+    const mute = simulatedMute(
+      async () => WELCOME_FLOW,
+      ['Account', 'Contact'],
+      async () => {
+        throw new MuteRefusedError({ code: 'MUTE_NO_RIGHT', message: 'The user cannot assign.' });
+      },
+    );
+
+    expect(await mute.readAutomation(['Account', 'Contact'])).toEqual(WELCOME_FLOW);
+    expect(await mute.planned()).toEqual({ refused: 'The user cannot assign.' });
+    expect(mute.mutePlan()).toBeUndefined();
   });
 });
 

@@ -209,6 +209,7 @@ import {
 } from '../../modules/forge/ForgeRunGate.js';
 import {
   mutingSyncWriteGate,
+  simulatedMute,
   syncRunWrites,
   syncWriteGate,
   type PipelineSyncSimulation,
@@ -631,7 +632,6 @@ export class SyncOpsHandler implements DomainHandler {
   ): SyncWriteGate {
     const { targetConn } = readers;
     const target = this.deps.orgManager.getOrg(config.targetOrgId);
-    const reader = this.targetAutomation;
     const guard = this.deps.infraServices?.productionGuard;
     const emailsAnswer = syncEmailsAnswerOf(policy);
     return syncWriteGate(
@@ -647,12 +647,7 @@ export class SyncOpsHandler implements DomainHandler {
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
             readApiBudget(targetConn),
           ),
-        readAutomation:
-          readAutomation ??
-          ((objects) =>
-            new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('sync:automation', () =>
-              reader.read(config.targetOrgId, objects),
-            )),
+        readAutomation: readAutomation ?? this.targetAutomationOf(config),
         readLimits: () =>
           new TimeoutManager(LIMITS_TIMEOUT_MS).withTimeout('sync:limits', () =>
             readEmailLimits(targetConn),
@@ -710,6 +705,26 @@ export class SyncOpsHandler implements DomainHandler {
    */
   setRegistry(registry: BackgroundOperationRegistry): void {
     this.registry = registry;
+  }
+
+  /** What the target of `config` runs on the objects asked about. */
+  private targetAutomationOf(config: SyncConfig): SyncWriteMeasures['readAutomation'] {
+    const reader = this.targetAutomation;
+    return (objects) =>
+      new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('sync:automation', () =>
+        reader.read(config.targetOrgId, objects),
+      );
+  }
+
+  /** The mute of a run into `targetConn`, planned from what was read of it, nothing assigned. */
+  private mutePlanOf(
+    targetConn: Parameters<typeof muteOrgOf>[0],
+  ): Parameters<typeof mutingSyncWriteGate>[2] {
+    return (read) =>
+      muteForRun(async () => muteOrgOf(targetConn), read, {
+        ...this.muteLeases,
+        writes: syncRunWrites,
+      });
   }
 
   /** Where and how a run that mutes keeps its lease, in place of the home directory's. */
@@ -1680,6 +1695,9 @@ export class SyncOpsHandler implements DomainHandler {
       operationId,
       abortController,
       parsed.checkpointFirst,
+      undefined,
+      undefined,
+      parsed.muteAutomation === true,
     );
     if (this.registry) {
       // The registry reads a `failure` status as a failed operation; a
@@ -1705,6 +1723,9 @@ export class SyncOpsHandler implements DomainHandler {
    *   a pipeline's dry run, which no page waits on, says it.
    * @param wouldStop - Told what the run would be stopped for when nobody
    *   watches it, as a pipeline's step: the page's own is asked instead.
+   * @param muteAutomation - Whether the run would mute the target's
+   *   automation: what the mute would do is said and measured by, and the
+   *   rules it lifts are not listed; nothing is assigned.
    */
   private async simulateSync(
     msg: InboundRequest,
@@ -1714,6 +1735,7 @@ export class SyncOpsHandler implements DomainHandler {
     checkpointFirst?: RunCheckpointRequest,
     failed?: (err: unknown) => void,
     wouldStop?: (stops: readonly SyncGateStop[]) => void,
+    muteAutomation = false,
   ): Promise<SyncSimulationResult | null> {
     const robustnessConfig = robustnessConfigOf(this.deps);
     const failure: OperationFailureContext = {
@@ -1752,6 +1774,13 @@ export class SyncOpsHandler implements DomainHandler {
       const checkpoint = checkpointFirst
         ? this.runCheckpointOf(config, operationId, checkpointFirst)
         : undefined;
+      const muting = muteAutomation
+        ? simulatedMute(
+            this.targetAutomationOf(config),
+            config.objects.map((object) => object.objectApiName),
+            this.mutePlanOf(readers.targetConn),
+          )
+        : undefined;
       const orchestrator = this.deps.services.syncOrchestrator({
         dataSync,
         conflictResolver: new ConflictResolver(),
@@ -1783,9 +1812,9 @@ export class SyncOpsHandler implements DomainHandler {
           config,
           readers,
           wouldStop ? 'unattended' : 'ask',
-          undefined,
+          muting?.readAutomation,
           checkpoint?.gate,
-          undefined,
+          muting?.mutePlan,
           wouldStop,
         ),
         // What reads back the record types the target gave, as the run reads
@@ -1821,10 +1850,13 @@ export class SyncOpsHandler implements DomainHandler {
         // back from the label a French org answers, as Frozen's preview does;
         // and each formula, so an insert's caveat leaves out the rules that
         // refuse only a change of a record, and those a custom permission of
-        // the user it writes as lifts are listed nowhere. And the fields each
-        // formula reads: a rule that reads an email or a phone the run writes
-        // unreachable is named so.
-        readValidationRules: rulesMetOver(readers.targetConn),
+        // the user it writes as, or one its mute lends them, lifts are listed
+        // nowhere. And the fields each formula reads: a rule that reads an
+        // email or a phone the run writes unreachable is named so.
+        readValidationRules: rulesMetOver(
+          readers.targetConn,
+          muting && (async () => (await muting.planned()).mute?.lends),
+        ),
         onSimulationProgress: (done, total, objectApiName) => {
           const pct = Math.round((done / total) * 100);
           const label = simulatingWords(objectApiName);
@@ -1842,12 +1874,15 @@ export class SyncOpsHandler implements DomainHandler {
 
       const simulated = await orchestrator.simulate(config);
       const planned = checkpoint?.planned();
+      const mute = await muting?.planned();
       // The bound each object was read to, and the objects it cut: said on a
       // toast as the reads went, and nowhere in the results.
       const cut = [...readers.cutAtReadCap];
       const result: SyncSimulationResult = {
         ...simulated,
         ...(planned ? { checkpoint: planned } : {}),
+        ...(mute?.mute ? { mutedAutomation: mute.mute.muted } : {}),
+        ...(mute?.refused !== undefined ? { muteRefused: mute.refused } : {}),
         readCap: readers.readCap,
         ...(cut.length > 0 ? { cutAtReadCap: cut } : {}),
         operationId,
@@ -3094,20 +3129,11 @@ export class SyncOpsHandler implements DomainHandler {
           // Asked to mute, the gate plans the mute from what the target runs
           // on the objects the run writes, measures what still runs, and
           // takes the lease once it lets the run write.
-          const reader = this.targetAutomation;
-          const readAutomation: SyncWriteMeasures['readAutomation'] = (objects) =>
-            new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('sync:automation', () =>
-              reader.read(config.targetOrgId, objects),
-            );
           muting = mutingSyncWriteGate(
             (read, mutePlan) =>
               this.writeGateFor(config, readers, policy, read, checkpoint?.gate, mutePlan),
-            readAutomation,
-            (read) =>
-              muteForRun(async () => muteOrgOf(targetConn), read, {
-                ...this.muteLeases,
-                writes: syncRunWrites,
-              }),
+            this.targetAutomationOf(config),
+            this.mutePlanOf(targetConn),
             operationId,
             {
               target: orgDisplayName(

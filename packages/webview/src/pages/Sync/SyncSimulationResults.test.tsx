@@ -194,6 +194,52 @@ describe('SyncSimulationResults', () => {
     );
   });
 
+  it('says what the mute asked with it would assign and lift, nothing assigned', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({
+          mutedAutomation: {
+            state: 'planned',
+            permissions: ['Skip_Flows'],
+            assigned: [],
+            held: [],
+            silenced: [],
+            stillRan: [],
+            alsoLifted: [
+              {
+                objectApiName: 'Account',
+                kind: 'validationRule',
+                name: 'Email_Format',
+                permission: 'Skip_Rules',
+                permissionSet: 'Data_Load',
+              },
+            ],
+          },
+        })}
+        onExecute={() => {}}
+      />,
+    );
+    const muted = screen.getByTestId('sync-simulation-muted');
+    expect(muted.textContent).toContain('Skip_Flows');
+    expect(muted.textContent).toContain('Email_Format');
+    expect(screen.queryByTestId('sync-simulation-mute-refused')).toBeNull();
+  });
+
+  it('says why a run asked to mute would be refused, and that it simulated one that does not', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({ muteRefused: 'The user cannot assign permission sets.' })}
+        onExecute={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('sync-simulation-mute-refused').textContent).toBe(
+      "The target's automation cannot be muted: a run with it muted would be refused, nothing written, and this simulation is of a run without it. The user cannot assign permission sets.",
+    );
+    expect(screen.queryByTestId('sync-simulation-muted')).toBeNull();
+  });
+
   it('says nothing of a bound a simulation did not carry', () => {
     render(<SyncSimulationResults targetOrg="TGT-DEV" simulation={simulation()} onRun={vi.fn()} />);
 
