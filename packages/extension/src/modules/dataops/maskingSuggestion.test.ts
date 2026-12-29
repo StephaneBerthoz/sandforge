@@ -130,6 +130,56 @@ describe('suggestMaskingRule', () => {
     );
   });
 
+  it('empties a field where no two records may hold one value, or records are matched on, whatever it holds', () => {
+    for (const each of [
+      { unique: true },
+      { externalId: true },
+      { unique: true, externalId: true },
+    ]) {
+      for (const [name, type, pattern] of [
+        ['Passport__c', 'string', 'passport'],
+        ['Login_Email__c', 'email', 'email_type'],
+        ['Whatsapp__c', 'phone', 'phone_type'],
+        ['Badge_Name__c', 'string', 'person_name'],
+        ['Zip_Code__c', 'string', 'address'],
+        ['SSN__c', 'double', 'ssn'],
+      ]) {
+        expect(
+          suggestMaskingRule(found(field(name, type, { length: 20, ...each }), pattern)),
+        ).toEqual({ ruleType: 'nullify' });
+      }
+    }
+  });
+
+  it('gives each record a value of its own in such a field where the org requires one', () => {
+    const required = { unique: true, nillable: false };
+    const ruleOf = (type: string, pattern: string, length?: number) =>
+      suggestMaskingRule(found(field('Passport__c', type, { ...required, length }), pattern));
+
+    expect(ruleOf('string', 'passport', 64)).toEqual({ ruleType: 'hash' });
+    // Mask, which the length alone would give, is one value for every record.
+    expect(ruleOf('string', 'passport', 20)).toEqual({ ruleType: 'fake' });
+    expect(ruleOf('string', 'passport', 8)).toEqual({ ruleType: 'fake' });
+    expect(ruleOf('email', 'email_type', 80)).toEqual({ ruleType: 'fake' });
+    expect(ruleOf('phone', 'phone_type', 40)).toEqual({ ruleType: 'fake' });
+    expect(ruleOf('double', 'ssn')).toEqual({ ruleType: 'fake' });
+  });
+
+  it('gives any other field the rule it had, and a unique one no user may write none', () => {
+    const plain = { unique: false, externalId: false, length: 20 };
+    expect(suggestMaskingRule(found(field('Passport__c', 'string', plain), 'passport'))).toEqual({
+      ruleType: 'mask',
+    });
+    expect(
+      suggestMaskingRule(found(field('Badge_Name__c', 'string', plain), 'person_name')),
+    ).toEqual({ ruleType: 'fake' });
+    expect(
+      suggestMaskingRule(
+        found(field('Passport__c', 'string', { unique: true, updateable: false }), 'passport'),
+      ),
+    ).toBeUndefined();
+  });
+
   it('empties a birthdate and any other date about a person', () => {
     expect(suggestMaskingRule(found(field('Birthdate', 'date'), 'birthdate'))).toEqual({
       ruleType: 'nullify',

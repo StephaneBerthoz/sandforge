@@ -69,6 +69,8 @@ const describedFieldSchema = z
     nameField: z.boolean().optional(),
     autoNumber: z.boolean().optional(),
     calculated: z.boolean().optional(),
+    unique: z.boolean().optional(),
+    externalId: z.boolean().optional(),
     referenceTo: z.array(z.string()).optional(),
   })
   .loose();

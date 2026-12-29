@@ -28,6 +28,11 @@
  *   update of a row in `refuse` is refused with its words, one whose values
  *   `rule` does not take with those it answers, as a validation rule's, and one
  *   that sends a value of `notTaken` with its error, which names the field.
+ * - A value longer than its field's `length` in `facts` is refused
+ *   `STRING_TOO_LONG`, an empty one of a field that may not be empty
+ *   `REQUIRED_FIELD_MISSING`, each naming the field, and one another row holds
+ *   in a `unique` field, whatever its case, `DUPLICATE_VALUE`, the field named
+ *   in the words alone.
  * - Past those, what the real org's describes refuse (`realDescribes.ts`) is
  *   refused too, unless the org is told to survey: a column the object does
  *   not have, a field no user may change.
@@ -76,6 +81,19 @@ export interface SlicedOrgOptions {
   fields?: readonly string[];
   /** The type its describe gives a field, when it is not the one its name says. */
   types?: Readonly<Record<string, string>>;
+  /** What its describe says of a field beside its type, and its writes are held to. */
+  facts?: Readonly<
+    Record<
+      string,
+      {
+        length?: number;
+        unique?: boolean;
+        externalId?: boolean;
+        nillable?: boolean;
+        label?: string;
+      }
+    >
+  >;
   /** The classic encrypted fields the user reads masked, without View Encrypted Data. */
   encryptedUnseen?: readonly string[];
   /** A statement over more rows than this runs out of time. */
@@ -328,6 +346,7 @@ export class SlicedOrg {
         nillable: name !== 'Id' && name !== 'LastName',
         // What an administrator may not write either, no permission opens.
         permissionable: this.takes(name, 'create') || this.takes(name, 'update'),
+        ...this.options.facts?.[name],
       })),
       recordTypeInfos: [],
       childRelationships: [],
@@ -455,6 +474,45 @@ export class SlicedOrg {
     );
   }
 
+  /** What it refuses of a value sent, by what its describe says of the field: see `facts`. */
+  private valueRefusal(
+    sent: Record<string, unknown>,
+  ): { statusCode: string; message: string; fields: string[] } | undefined {
+    for (const [name, facts] of Object.entries(this.options.facts ?? {})) {
+      if (!(name in sent)) continue;
+      const value = sent[name] ?? '';
+      const label = facts.label ?? name;
+      if (value === '') {
+        if (facts.nillable !== false) continue;
+        return {
+          statusCode: 'REQUIRED_FIELD_MISSING',
+          message: `Required fields are missing: [${name}]`,
+          fields: [name],
+        };
+      }
+      if (facts.length !== undefined && String(value).length > facts.length) {
+        return {
+          statusCode: 'STRING_TOO_LONG',
+          message: `${label}: data value too large: ${String(value)} (max length=${facts.length})`,
+          fields: [name],
+        };
+      }
+      const as = String(value).toLowerCase();
+      const holder =
+        facts.unique === true
+          ? this.rows.find((r) => r.Id !== sent.Id && String(r[name] ?? '').toLowerCase() === as)
+          : undefined;
+      if (holder) {
+        return {
+          statusCode: 'DUPLICATE_VALUE',
+          message: `duplicate value found: ${name} duplicates value on record with id: ${holder.Id.slice(0, 15)}`,
+          fields: [],
+        };
+      }
+    }
+    return undefined;
+  }
+
   private write(
     kind: 'update' | 'upsert',
     batch: Array<Record<string, unknown>>,
@@ -489,7 +547,7 @@ export class SlicedOrg {
           errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] }],
         };
       }
-      const real = unwritable(sent);
+      const real = unwritable(sent) ?? this.valueRefusal(sent);
       if (real) return { success: false, errors: [real] };
       Object.assign(row, sent);
       return { success: true, id };

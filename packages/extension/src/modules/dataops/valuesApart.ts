@@ -1,0 +1,193 @@
+/**
+ * What a masking writes in a field where no two records may hold one value,
+ * or which holds fewer characters than its method writes.
+ *
+ * Mask writes `********` over every identity number, a fixed value is the same
+ * on every record, and Truncate or Preserve Format often are. In a field the
+ * org holds unique, the first record took it and the org refused every other
+ * whole: three contacts masked together, and two of them kept their names,
+ * emails and phones for the sake of one passport number.
+ *
+ * So the first record of a value takes what the method writes, as it did, and
+ * any other a value made up for it: drawn from the value it replaces and the
+ * run's key, so the same person is given the same one across the slices of a
+ * run and in its resume, and never the value it replaces. Letters and digits
+ * in a text, an address no mail reaches in an email field, a number in a
+ * number field, each within the field's length. Two values that differ by case
+ * alone count as one: an org compares most unique fields that way.
+ */
+
+import { createHmac } from 'node:crypto';
+import type { DataOpsAnonymizationRule } from '@sandforge/shared';
+import { DistinctPseudonyms } from '../forge/uniquePersonalFields.js';
+import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
+
+/** The most digits of a made-up number: every whole number of that many is exact. */
+const MOST_DIGITS = 15;
+
+/** From how many digits a made-up number keeps the count of the one it replaces: fewer meet too often. */
+const ENOUGH_DIGITS = 9;
+
+/** How many draws a value is given before its field is said full. */
+const DRAWS = 64;
+
+/** The most values of one field remembered, as `DistinctPseudonyms` remembers its own. */
+const REMEMBERED = 1 << 20;
+
+/** From how many characters two pseudonyms never meet, so that none is remembered. */
+const NEVER_MEET_FROM = 16;
+
+/** Why a value was made up in place of what the method writes. */
+export type ApartWhy = 'repeats' | 'too-long';
+
+/** Per field, the records given a made-up value in place of what the method writes. */
+export interface GivenApart {
+  objectApiName: string;
+  fieldApiName: string;
+  method: DataOpsAnonymizationRule['method'];
+  why: ApartWhy;
+  records: number;
+}
+
+/** The values of a run, field by field, kept apart where they must be. One per run. */
+export class ValuesApart {
+  /** Per field, whose value each one written stands for, as a digest. */
+  private readonly holders = new Map<string, Map<string, string>>();
+
+  private readonly pseudonyms: DistinctPseudonyms;
+
+  private readonly given = new Map<string, GivenApart>();
+
+  /**
+   * @param key - What the values are drawn with: the run's.
+   * @param most - The most values of one field remembered.
+   */
+  constructor(
+    private readonly key: string,
+    private readonly most = REMEMBERED,
+  ) {
+    this.pseudonyms = new DistinctPseudonyms(key, most);
+  }
+
+  /**
+   * What goes in the field of `rule` for a record that holds `read`: `written`,
+   * what its method writes, or a value made up for the record where the field
+   * does not take it.
+   *
+   * @param apart - Whether an External ID is kept apart too: a run that masks
+   *   everything does, and one of a template's rules writes what they say.
+   * @param counted - False for a record made up ahead of its turn, counted when it comes.
+   */
+  of(
+    rule: RuleOnItsField,
+    read: unknown,
+    written: unknown,
+    apart = false,
+    counted = true,
+  ): unknown {
+    const { takes } = rule;
+    if (!takes || !holdsSomething(read) || !holdsSomething(written)) return written;
+    const once = takes.unique === true || (apart && takes.externalId === true);
+    const number = holdsNumber(takes.type);
+    if (number && !once) return written;
+    if (!number && !holdsText(takes.type)) return written;
+    const fits = number ? isNumber(written) : lengthFits(String(written), takes.length);
+    if (fits && !once) return written;
+    // A digest of 128 bits is no other value's: none is remembered for it.
+    if (fits && !number && rule.method === 'hash') return written;
+    if (fits && this.takenBy(rule, String(read), String(written))) return written;
+    const madeUp = this.madeUp(rule, read);
+    if (madeUp === undefined) return takes.required ? written : null;
+    if (counted && !(number && !fits)) this.count(rule, fits ? 'repeats' : 'too-long');
+    return madeUp;
+  }
+
+  /**
+   * A value made up for the field of `rule`, the same for the same `read`
+   * whenever it is asked with the same `attempt`, and no other record's of the
+   * run; undefined when the field has none left.
+   *
+   * @param attempt - Another value for each, where the org refused the one before.
+   */
+  madeUp(rule: RuleOnItsField, read: unknown, attempt = 0): string | number | undefined {
+    const { objectApiName, fieldApiName, takes = {} } = rule;
+    const value = String(read);
+    for (let draw = 0; draw < DRAWS; draw++) {
+      const n = attempt * DRAWS + draw;
+      const drawn = holdsNumber(takes.type)
+        ? this.number(rule, value, n)
+        : this.pseudonyms.of(
+            objectApiName,
+            fieldApiName,
+            n === 0 ? value : `${value}\n${n}`,
+            takes.length,
+            takes.type,
+          );
+      if (drawn === null) return undefined;
+      const text = String(drawn);
+      if (text.toLowerCase() === value.trim().toLowerCase()) continue;
+      const meets = typeof drawn === 'number' || text.length < NEVER_MEET_FROM;
+      if (!meets || this.takenBy(rule, value, text)) return drawn;
+    }
+    return undefined;
+  }
+
+  /** Per field, how many records were given a made-up value, and why. */
+  said(): GivenApart[] {
+    return [...this.given.values()].map((each) => ({ ...each }));
+  }
+
+  /** Take `written` for the record that held `read`: false when it stands for another's. */
+  private takenBy(rule: RuleOnItsField, read: string, written: string): boolean {
+    const scope = scopeOf(rule);
+    const holders = this.holders.get(scope) ?? new Map<string, string>();
+    this.holders.set(scope, holders);
+    const as = written.trim().toLowerCase();
+    // A digest, never the value: nothing read from the org is kept in a run's memory.
+    const holder = this.digest(`holder|${scope}|${read}`).toString('base64url').slice(0, 16);
+    const known = holders.get(as);
+    if (known !== undefined) return known === holder;
+    if (holders.size < this.most) holders.set(as, holder);
+    return true;
+  }
+
+  /** A whole number of as many digits as the one read, or as the field takes where those are few. */
+  private number(rule: RuleOnItsField, read: string, n: number): number {
+    const most = Math.min(rule.takes?.digits ?? MOST_DIGITS, MOST_DIGITS);
+    const digits = /^-?(\d+)/.exec(read)?.[1].length ?? 0;
+    const width = digits >= ENOUGH_DIGITS ? Math.min(digits, most) : most;
+    const least = 10n ** BigInt(width - 1);
+    const drawn = this.digest(`number|${scopeOf(rule)}|${n}|${read}`).readBigUInt64BE();
+    return Number(least + (drawn % (9n * least)));
+  }
+
+  private digest(input: string): Buffer {
+    return createHmac('sha256', this.key).update(input).digest();
+  }
+
+  private count(rule: RuleOnItsField, why: ApartWhy): void {
+    const { objectApiName, fieldApiName, method } = rule;
+    const key = `${scopeOf(rule)}|${why}`;
+    const known = this.given.get(key);
+    if (known) known.records++;
+    else this.given.set(key, { objectApiName, fieldApiName, method, why, records: 1 });
+  }
+}
+
+function scopeOf({ objectApiName, fieldApiName }: RuleOnItsField): string {
+  return `${objectApiName}.${fieldApiName}`;
+}
+
+function holdsSomething(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '' && typeof value !== 'boolean';
+}
+
+function lengthFits(value: string, length: number | undefined): boolean {
+  return length === undefined || value.length <= length;
+}
+
+function isNumber(value: unknown): boolean {
+  return (
+    typeof value === 'number' || (String(value).trim() !== '' && Number.isFinite(Number(value)))
+  );
+}

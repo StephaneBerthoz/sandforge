@@ -235,6 +235,7 @@ import {
   unconfirmedRowOf,
   type MaskingRunKept,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { takesOf, type DescribedValues } from '../../modules/dataops/fieldTakes.js';
 import {
   leftByObject,
   maskingAuditCounts,
@@ -804,7 +805,7 @@ function personRulesOfObject(
 
 /** What a masking run asks of the org for what it masks: the fields of an object's describe. */
 interface MaskingDescribes {
-  describe(objectApiName: string): Promise<{ fields: Array<MaskableField & { length?: number }> }>;
+  describe(objectApiName: string): Promise<{ fields: Array<MaskableField & DescribedValues> }>;
 }
 
 /**
@@ -1977,7 +1978,12 @@ export class DataOpsHandler implements DomainHandler {
         if (!missing.includes(field)) missing.push(field);
       }
     }
-    const all = persons ? [...kept, ...persons.rules] : kept;
+    const byName = new Map(fields.map((f) => [f.name, f]));
+    // Told what its field takes, a rule writes there a value the org takes (`fieldTakes.ts`).
+    const all = (persons ? [...kept, ...persons.rules] : kept).map((rule) => ({
+      ...rule,
+      ...takesOf(byName.get(rule.fieldApiName) ?? {}),
+    }));
     const masked = all
       .map((r) => r.fieldApiName)
       .filter((field, i, list) => field !== 'Id' && list.indexOf(field) === i);

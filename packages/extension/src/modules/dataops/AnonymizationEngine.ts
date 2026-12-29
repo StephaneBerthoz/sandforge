@@ -26,6 +26,8 @@ import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
+import type { RuleOnItsField } from './fieldTakes.js';
+import { ValuesApart, type GivenApart } from './valuesApart.js';
 
 /**
  * The rest of a lead's address, which a persona fills as it fills a contact's
@@ -224,6 +226,30 @@ export class AnonymizationEngine {
     return registry;
   }
 
+  /** The values of the fields no two records may hold one of, by the key they are drawn with. */
+  private readonly apart = new Map<string, ValuesApart>();
+
+  private apartFor(rule: DataOpsAnonymizationRule): ValuesApart {
+    const key = rule.config.hashSalt ?? this.fallbackKey;
+    const apart = this.apart.get(key) ?? new ValuesApart(key);
+    this.apart.set(key, apart);
+    return apart;
+  }
+
+  /**
+   * A value made up for a record that holds `read` in the field of `rule`, in
+   * place of one the org refused: no other record's of the run, and another
+   * for each `attempt` (`ValuesApart.madeUp`).
+   */
+  madeUpFor(rule: RuleOnItsField, read: unknown, attempt: number): string | number | undefined {
+    return this.apartFor(rule).madeUp(rule, read, attempt);
+  }
+
+  /** The fields a method writes one value in for several records, or one too long, and how many were given their own. */
+  givenApart(): GivenApart[] {
+    return [...this.apart.values()].flatMap((apart) => apart.said());
+  }
+
   /**
    * What the run drew so far that a run carrying on from it must not draw
    * again: how many times each made-up name was given, and the names it gave
@@ -267,7 +293,9 @@ export class AnonymizationEngine {
    * Anonymize all records according to the provided rules.
    * Each rule targets a specific object/field combination.
    * @param records - The records to anonymize
-   * @param rules - The anonymization rules to apply
+   * @param rules - The anonymization rules to apply; one told what its field
+   *   takes writes there a value the field takes, no two records one of a
+   *   field the org holds unique (`valuesApart.ts`).
    * @param lengths - The most characters each field of the object takes, by
    *   API name, as the describe the run reads gives it: a redacted text and
    *   the address `preserve_format` writes are held to it.
@@ -277,7 +305,7 @@ export class AnonymizationEngine {
    */
   anonymize(
     records: Record<string, unknown>[],
-    rules: DataOpsAnonymizationRule[],
+    rules: RuleOnItsField[],
     lengths?: ReadonlyMap<string, number>,
     around?: NamesAround,
   ): Record<string, unknown>[] {
@@ -295,12 +323,19 @@ export class AnonymizationEngine {
         // fields: it goes once they have, wherever the template lists it.
         if (rule.method === 'redact') redacted.push(rule);
         else {
-          copy[rule.fieldApiName] = this.applyRule(
+          const written = this.applyRule(
             copy[rule.fieldApiName],
             rule,
             recordId,
             lengths?.get(rule.fieldApiName),
             names,
+          );
+          copy[rule.fieldApiName] = this.apartFor(rule).of(
+            rule,
+            record[rule.fieldApiName],
+            written,
+            this.everything,
+            !this.ahead,
           );
         }
       }

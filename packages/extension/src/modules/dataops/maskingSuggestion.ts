@@ -32,7 +32,13 @@
  * - a date, a picked value, a number, a special category (a gender, a
  *   religion…) and health data, a long text of them too: Nullify. Redact
  *   finds contact points and numbers in a text; a diagnosis written out is
- *   personal as a whole, and would stay.
+ *   personal as a whole, and would stay;
+ * - whatever it holds, a field where the org refuses a value another record
+ *   holds, or an External ID records are matched on: Nullify, as an empty
+ *   value repeats without a refusal; where the org requires one, Hash or Fake,
+ *   which write one of its own for each record. Mask, Truncate and Preserve
+ *   Format write the same on several: the first record took it, and the org
+ *   refused every other whole, with its name and its phone.
  */
 
 import type { SuggestedMaskingRule } from '@sandforge/shared';
@@ -130,6 +136,16 @@ function lengthOf(field: PersonalDataField['field']): number | undefined {
   return typeof length === 'number' && length > 0 ? length : undefined;
 }
 
+/** Whether no two records should hold one value of the field: the org refuses it, or matches records on it. */
+function holdsOneEach(field: PersonalDataField['field']): boolean {
+  return field.unique === true || field.externalId === true;
+}
+
+/** Hash, or Fake where the digest does not fit the field: a value of its own for each record. */
+function hashOrFake(length: number | undefined): SuggestedMaskingRule {
+  return length !== undefined && length < HASH_LENGTH ? { ruleType: 'fake' } : { ruleType: 'hash' };
+}
+
 /** Fake, or Mask where the token Fake writes does not fit the field. */
 function fakeOrMask(length: number | undefined): SuggestedMaskingRule {
   return length !== undefined && length < FAKE_TOKEN_LENGTH
@@ -154,11 +170,19 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
   const emptied: SuggestedMaskingRule | undefined = nillable ? { ruleType: 'nullify' } : undefined;
   const words = wordsOf(field.name);
 
+  const length = lengthOf(field);
+  if (holdsOneEach(field) && (TEXT_TYPES.has(type) || NUMBER_TYPES.has(type))) {
+    if (emptied) return emptied;
+    // An address and a number are each made up as one of its type.
+    return type === 'email' || type === 'phone' || NUMBER_TYPES.has(type)
+      ? { ruleType: 'fake' }
+      : hashOrFake(length);
+  }
+
   if (DATE_TYPES.has(type) || PICKED_TYPES.has(type) || NUMBER_TYPES.has(type)) return emptied;
   if (type === 'boolean') return { ruleType: 'nullify' };
   if (!TEXT_TYPES.has(type)) return undefined;
 
-  const length = lengthOf(field);
   if (isPostalCode(words)) {
     return {
       ruleType: 'truncate',

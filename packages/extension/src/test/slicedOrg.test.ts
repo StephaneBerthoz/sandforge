@@ -118,6 +118,45 @@ describe('SlicedOrg', () => {
     expect(org.journal).toEqual([{ kind: 'update', ids: [contact(1).Id, contact(2).Id] }]);
   });
 
+  it('refuses a value its describe says the field does not take, as the org words it', async () => {
+    const org = new SlicedOrg([1, 2, 3].map(contact), {
+      facts: {
+        LastName: { length: 8, nillable: false },
+        Email: { unique: true, externalId: true },
+      },
+    });
+    const conn = connectionOf(org);
+
+    const answers = await conn.sobject('Contact').update([
+      { Id: contact(1).Id, Email: 'same@example.com' },
+      { Id: contact(2).Id, Email: 'SAME@example.com' },
+      { Id: contact(3).Id, LastName: 'far too long' },
+      { Id: contact(3).Id, LastName: null },
+      { Id: contact(3).Id, Email: null },
+    ]);
+
+    expect(answers.map(({ success }) => success)).toEqual([true, false, false, false, true]);
+    expect(answers.map(({ errors }) => (errors as unknown[] | undefined)?.[0])).toEqual([
+      undefined,
+      {
+        statusCode: 'DUPLICATE_VALUE',
+        message: `duplicate value found: Email duplicates value on record with id: ${contact(1).Id.slice(0, 15)}`,
+        fields: [],
+      },
+      {
+        statusCode: 'STRING_TOO_LONG',
+        message: 'LastName: data value too large: far too long (max length=8)',
+        fields: ['LastName'],
+      },
+      {
+        statusCode: 'REQUIRED_FIELD_MISSING',
+        message: 'Required fields are missing: [LastName]',
+        fields: ['LastName'],
+      },
+      undefined,
+    ]);
+  });
+
   it('says its clock, its limits, its own figure of the rows, and its usage as jsforce keeps it', async () => {
     const org = new SlicedOrg([1, 2, 3].map(contact), {
       now: () => Date.parse('2026-11-14T10:00:00.000Z'),

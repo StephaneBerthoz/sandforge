@@ -1,0 +1,215 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { BaseMessage, DataOpsAnonymizeResponse } from '@sandforge/shared';
+import { DataOpsHandler } from './DataOpsHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { SlicedOrg, type SlicedOrgOptions, type SlicedRow } from '../../test/slicedOrg.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/*
+ * A masking of contacts whose identity number is a field the org holds
+ * unique. One value written over every number had the first contact take it
+ * and every other refused whole: they kept their names, emails and phones.
+ */
+
+const AUTOMATIC = 'tpl-auto-personal';
+
+/** The contacts one update holds. */
+const CONTACTS = 200;
+
+function contact(n: number): SlicedRow {
+  return {
+    Id: `003${String(n).padStart(12, '0')}AAA`,
+    FirstName: `First${n}`,
+    LastName: `Quist ${n}`,
+    Email: `person${n}@acme.example`,
+    Passport__c: `PP75W${String(n).padStart(4, '0')}`,
+    CreatedDate: '2020-01-01T00:00:00.000Z',
+  };
+}
+
+type Facts = NonNullable<SlicedOrgOptions['facts']>;
+
+/** The passport number as the org describes it: 20 characters, no two contacts with the same. */
+const UNIQUE: Facts = {
+  Passport__c: { length: 20, unique: true, nillable: true, label: 'Passport' },
+};
+
+const REQUIRED: Facts = { Passport__c: { ...UNIQUE.Passport__c, nillable: false } };
+
+type Result = DataOpsAnonymizeResponse['payload'];
+
+describe('a masking of a field the org holds unique', () => {
+  let dir: string;
+  let deps: HandlerDeps;
+  let handler: DataOpsHandler;
+  let org: SlicedOrg;
+
+  function connectTo(
+    facts: Facts,
+    options: Partial<SlicedOrgOptions> = {},
+    count = CONTACTS,
+  ): void {
+    const rows = Array.from({ length: count }, (_, i) => contact(i + 1));
+    org = new SlicedOrg(rows, { types: { Email: 'email' }, facts, ...options });
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.connection,
+      tooling: { query: async () => ({ done: true, records: [] }) },
+    } as never);
+  }
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'sandforge-unique-fields-'));
+    const config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    let ids = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      stateSync: {},
+      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+      orgRegistry: {},
+      configStore: config,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      services: { getSandforgeSetting: (_key: string, fallback: unknown) => fallback },
+      infraServices: {
+        productionGuard: new ProductionGuard({ requestConfirmation: vi.fn(async () => false) }),
+        backgroundRegistry: new BackgroundOperationRegistry(),
+      },
+      nextId: () => String(++ids),
+    } as unknown as HandlerDeps;
+    handler = new DataOpsHandler(deps);
+    handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
+    handler.setDuplicatesSettle(0);
+    handler.setTargetAutomation({
+      read: async () => ({
+        objectsRead: ['Contact'],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      }),
+    });
+    handler.setOnCommandLine(true);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function send(
+    type: string,
+    payload: Record<string, unknown>,
+    id: string,
+  ): Promise<Record<string, unknown>> {
+    await handler.handle(
+      inboundRequest({ id, type, timestamp: Date.now(), payload } as unknown as BaseMessage),
+    );
+    const answer = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => c[0] as { type: string; payload: Record<string, unknown> })
+      .filter((m) => m.type === `${type}:response` || m.type === 'dataops:error')
+      .at(-1);
+    if (!answer) throw new Error(`${type} was not answered`);
+    return answer.payload;
+  }
+
+  /** Mask every contact with a template, the automatic one unless told another. */
+  async function mask(templateId = AUTOMATIC, more: Record<string, unknown> = {}): Promise<Result> {
+    return (await send(
+      'dataops:anonymize',
+      { orgId: 'org-1', templateId, objects: ['Contact'], snapshot: true, ...more },
+      `run-${String(Math.random()).slice(2)}`,
+    )) as unknown as Result;
+  }
+
+  /** A template of one rule more than the name's: the passport's. */
+  async function template(ruleType: string, config?: Record<string, unknown>): Promise<string> {
+    const saved = await send(
+      'dataops:anonymization-template:save',
+      {
+        name: `passport ${ruleType}`,
+        rules: [
+          { fieldPattern: 'Contact.LastName', ruleType: 'fake' },
+          { fieldPattern: 'Contact.Passport__c', ruleType, ...(config ? { config } : {}) },
+        ],
+      },
+      'save',
+    );
+    return (saved.template as { id: string }).id;
+  }
+
+  const passports = (): unknown[] => org.rows.map((row) => row.Passport__c ?? null);
+
+  const updates = (): number => org.journal.filter(({ kind }) => kind === 'update').length;
+
+  /** What the org held of each contact before, still in it. */
+  function left(): string[] {
+    return org.rows.flatMap((row, i) =>
+      Object.entries(contact(i + 1))
+        .filter(([field, value]) => !['Id', 'CreatedDate'].includes(field) && row[field] === value)
+        .map(([field]) => `${row.Id}.${field}`),
+    );
+  }
+
+  it('masks every contact of a call when it masks everything, the number emptied', async () => {
+    connectTo(UNIQUE);
+
+    const result = await mask();
+
+    expect(result).toMatchObject({ status: 'success', recordsProcessed: CONTACTS });
+    expect(left()).toEqual([]);
+    expect(new Set(passports())).toEqual(new Set([null]));
+    expect(updates()).toBe(1);
+  });
+
+  it('gives each contact a number of its own where the org requires one', async () => {
+    connectTo(REQUIRED);
+
+    const result = await mask();
+
+    expect(result).toMatchObject({ status: 'success', recordsProcessed: CONTACTS });
+    expect(left()).toEqual([]);
+    const written = passports().map(String);
+    expect(new Set(written.map((value) => value.toLowerCase())).size).toBe(CONTACTS);
+    expect(written.every((value) => value.length > 0 && value.length <= 20)).toBe(true);
+    expect(updates()).toBe(1);
+  });
+
+  it.each([
+    ['mask', undefined],
+    ['constant', { constantValue: 'REDACTED' }],
+    ['preserve_format', undefined],
+    ['truncate', { truncateLength: 1, truncateKeep: 'first' }],
+    ['hash', undefined],
+  ] as const)(
+    'masks every contact of a call with a rule that writes %s over the number',
+    async (ruleType, config) => {
+      connectTo(UNIQUE);
+
+      const result = await mask(await template(ruleType, config));
+
+      expect(result).toMatchObject({ status: 'success', recordsProcessed: CONTACTS });
+      expect(org.rows.filter((row) => String(row.LastName).startsWith('Quist'))).toEqual([]);
+      expect(new Set(passports()).size).toBe(CONTACTS);
+      expect(updates()).toBe(1);
+    },
+  );
+});
