@@ -5819,6 +5819,16 @@
       "still": "Le modèle « {{name}} » choisit toujours les champs personnels que la prochaine exécution anonymise : ceux qu'il a laissés arrivent dans la cible tels que la source les détient.",
       "drop": "Retirer ce choix"
     },
+    "carried": {
+      "title": "Choisi avant cette exécution, et toujours en vigueur :",
+      "by": {
+        "template": "choix du modèle « {{name}} »",
+        "run": "choix de l'exécution passée remise dans le formulaire",
+        "review": "choisi sur l'exécution précédente"
+      },
+      "writing": "Écriture des lignes : mappages, propriétaires, valeurs par défaut, écarts laissés tels quels",
+      "lastGraph": "Le dernier graphe laisse de côté {{objects}}, par votre choix."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "La découverte liste chaque objet de {{source}} que {{target}} peut créer, et compte ses enregistrements.",
     "allPreviewBodyNoTarget": "La découverte liste chaque objet de {{source}} que l'org cible peut créer, et compte ses enregistrements.",
@@ -6189,6 +6199,7 @@
       "willClone": "Sera cloné",
       "willMap": "Sera mappé",
       "skippedExcluded": "Ignoré (exclu)",
+      "leftOutByYou": "Écarté par vous",
       "skippedEmpty": "Ignoré (vide)",
       "recordsNotCounted": "enregistrements non comptés",
       "recordsInSourceTables_one": "{{formatted}} enregistrement dans les tables sources",
@@ -6199,6 +6210,7 @@
       "cycleCount_other": "{{count}} cycles (UPDATE en 2 passes)",
       "leftOutCost": "Ce que coûtent les objets laissés de côté",
       "leftOutLookup": "{{object}} : les enregistrements qui ont besoin d'un enregistrement de {{leftOut}} ne sont pas écrits, sauf si la cible le détient déjà.",
+      "leftOutOptional": "{{object}} : les enregistrements arrivent sans leur {{leftOut}}, sauf si la cible le détient déjà.",
       "leftOutStatus": "{{object}} : les enregistrements au-delà de Brouillon sont écrits en brouillon et le restent : la plateforme ne leur donne leur statut qu'avec des enregistrements de {{leftOut}} sous eux.",
       "leftOutSellingModel": "{{object}} : les prix vendus selon un modèle de vente ne sont pas écrits : chacun a besoin de l'objet {{leftOut}} de son produit pour ce modèle.",
       "readsWhatTheRecordsReach": "Le clonage ne lit que ce qu’atteignent les enregistrements que sa requête choisit : ces nombres sont ceux des tables sources, pas de ce qu’il écrira."

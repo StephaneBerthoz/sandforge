@@ -31,14 +31,9 @@ import { useSendMessage } from '../../hooks/useMessageBus';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { sendDiscovery } from './directRun';
 import { requestForgePlan } from './forgePlanRequest';
-import {
-  carriedChoices,
-  carriedNarrowing,
-  clonesWholeOrg,
-  withCarried,
-  withoutNarrowing,
-} from './forgeRunConfig';
-import type { CarriedNarrowing, CarriedRunChoices } from './forgeRunConfig';
+import { clonesWholeOrg, withCarried } from './forgeRunConfig';
+import { useCarriedChoices } from './useCarriedChoices';
+import type { CarriedChoicesState } from './useCarriedChoices';
 import { useRecordPreview } from './useRecordPreview';
 import type { RecordPreviewState } from './useRecordPreview';
 import { useForgeAIPlan } from './useForgeAIPlan';
@@ -151,7 +146,10 @@ export function recordLimitOptionFor(max: number | undefined): string {
 }
 
 /** Return type for the useForgeForm hook. */
-export interface ForgeFormState {
+export interface ForgeFormState extends Pick<
+  CarriedChoicesState,
+  'carriedLines' | 'takeBack' | 'leftOutOfLastGraph' | 'carriedNarrowing' | 'clearCarried'
+> {
   /* Input modes */
   inputMode: ForgeTabMode;
   setInputMode: (mode: ForgeTabMode) => void;
@@ -326,15 +324,6 @@ export interface ForgeFormState {
   applyHistoryConfig: (config: ForgeRunConfig) => void;
   /** Ask for the history again: a removal marks the entry of the run it removed. */
   refreshHistory: () => void;
-  /**
-   * The carried choices that leave part of the source org behind (filters,
-   * objects left out, rows held back, fields left out), by object, or null
-   * when none is carried: what a clone of the whole org still keeps from a
-   * past run, which its note lists.
-   */
-  carriedNarrowing: CarriedNarrowing | null;
-  /** Drop the choices `carriedNarrowing` lists; the other carried choices stay. */
-  clearCarried: () => void;
 }
 
 /** What the form opens on: its own choices, and those the run's config says. */
@@ -518,17 +507,6 @@ export function useForgeForm(): ForgeFormState {
   const setSampled = useCallback((on: boolean): void => {
     setSample((kept) => (on ? (kept ?? {}) : undefined));
   }, []);
-  /**
-   * What the run carries that the form has no control for — the decisions
-   * taken on the Gaps tab, the objects left out, field exclusions and
-   * mappings — sent with every config the form builds. Brought by a template
-   * or a past run put back in the form, and taken from the run the store
-   * holds as the form comes back, as its record id is: going back to change
-   * the depth used to send a Discover that dropped every decision.
-   */
-  const [carried, setCarried] = useState<CarriedRunChoices>(() =>
-    carriedChoices(useForgeStore.getState().config),
-  );
   /**
    * The file copy a template was saved with, put back once its Discover has
    * started the run's config, which starts with no file copied. Never the
@@ -895,6 +873,22 @@ export function useForgeForm(): ForgeFormState {
     };
   }, [depth, inputMode, recordId, runSoql, rootsCap, selectedTemplate, templateInput]);
 
+  /*
+   * What the run carries that the form has no control for — the decisions
+   * taken on the Gaps tab, the objects left out, field exclusions and
+   * mappings — sent with every config the form builds, and said before it.
+   */
+  const lastRun = history[0];
+  const choices = useCarriedChoices({ ...runInput, depth, sourceOrgId, targetOrgId }, lastRun);
+  const {
+    carried,
+    kept: keptChoices,
+    keep: keepChoices,
+    dropTemplate,
+    forLastGraph,
+    lastRunAsLeft,
+  } = choices;
+
   const sameOrgSelected = sourceOrgId.length > 0 && sourceOrgId === targetOrgId;
   // A query refused on a tab ALL greys out is not sent, and holds nothing back.
   // A clone from a record the source does not hold reads nothing of its
@@ -990,6 +984,7 @@ export function useForgeForm(): ForgeFormState {
       anonymizeOffByFile: anonymizeOffByFile.current,
       expandOrphanParents,
       carriedFiles,
+      keptChoices,
       ai: { prompt: ai.prompt, draft: ai.draft, verdict: ai.verdict },
       sentCap: config.maxRecordsPerObject,
     });
@@ -1075,8 +1070,9 @@ export function useForgeForm(): ForgeFormState {
     (id: string): void => {
       setSelectedTemplate(id);
       dropTemplateChoice();
+      dropTemplate();
     },
-    [dropTemplateChoice],
+    [dropTemplateChoice, dropTemplate],
   );
 
   /** Quick-start path: starter template selected → synthetic graph, no BFS. */
@@ -1161,7 +1157,6 @@ export function useForgeForm(): ForgeFormState {
    * lost its relations; reused for a clone of one record, it would copy whole
    * tables. And a graph walked from one record is not the whole org.
    */
-  const lastRun = history[0];
   const canReuseLastGraph =
     !!lastRun?.graph &&
     !wholeOrg &&
@@ -1171,7 +1166,7 @@ export function useForgeForm(): ForgeFormState {
     rootQueryIssue === undefined &&
     (inputMode !== 'ai' || ai.checked);
   const handleReuseLastGraph = useCallback(() => {
-    if (!canReuseLastGraph || !lastRun) return;
+    if (!canReuseLastGraph || !lastRunAsLeft) return;
     startInRunMode(anonymize, (anonymization) => {
       const config: ForgeConfig = withCarried(
         {
@@ -1188,11 +1183,11 @@ export function useForgeForm(): ForgeFormState {
           targetOrgId,
           batchSize: 'auto',
         },
-        carried,
+        forLastGraph,
       );
       startRunFrom.current(config);
       takeCarriedFiles();
-      takeGraphAgain(lastRun);
+      takeGraphAgain(lastRunAsLeft);
       // Re-generate the plan from the cached graph; the wizard's Review tab
       // listens for forge:plan:response and updates the store. Skips the
       // 30s+ BFS rediscovery entirely; the personal fields come back with it.
@@ -1201,7 +1196,7 @@ export function useForgeForm(): ForgeFormState {
     });
   }, [
     canReuseLastGraph,
-    lastRun,
+    lastRunAsLeft,
     runInput,
     depth,
     customDepth,
@@ -1213,7 +1208,7 @@ export function useForgeForm(): ForgeFormState {
     recordLimitValue,
     sourceOrgId,
     targetOrgId,
-    carried,
+    forLastGraph,
     takeCarriedFiles,
     startRunFrom,
     takeGraphAgain,
@@ -1318,14 +1313,14 @@ export function useForgeForm(): ForgeFormState {
       setSelectedTemplate(mode === 'template' ? (config.templateId ?? '') : '');
       applyRunOptions(config);
       offToTheSource(config);
-      setCarried(carriedChoices(config));
+      keepChoices(config);
       setCarriedFiles(null);
       dropTemplateChoice();
       // The preview describes the record id that was in the field a moment
       // ago; keeping it would caption the new one with the old one's counts.
       resetPreview();
     },
-    [applyRunOptions, offToTheSource, resetPreview, dropTemplateChoice],
+    [applyRunOptions, offToTheSource, keepChoices, resetPreview, dropTemplateChoice],
   );
 
   /**
@@ -1348,7 +1343,7 @@ export function useForgeForm(): ForgeFormState {
       setSelectedTemplate(template.id);
       applyRunOptions(template.config);
       offToTheSource(template.config);
-      setCarried(carriedChoices(template.config));
+      keepChoices(template.config, template.name);
       setCarriedFiles(template.files ?? null);
       const { fields, presetId } = template.anonymization ?? {};
       setAnonymizeFieldChoices(
@@ -1368,16 +1363,13 @@ export function useForgeForm(): ForgeFormState {
     [
       applyRunOptions,
       offToTheSource,
+      keepChoices,
       setAnonymizationRules,
       setAnonymizationPresetId,
       setAnonymizeFieldChoices,
       orgs,
     ],
   );
-
-  /** The carried choices a clone of the whole org still keeps, which its note lists. */
-  const narrowing = useMemo(() => carriedNarrowing(carried), [carried]);
-  const clearCarried = useCallback(() => setCarried((kept) => withoutNarrowing(kept)), []);
 
   return {
     inputMode,
@@ -1453,7 +1445,10 @@ export function useForgeForm(): ForgeFormState {
     historyError: historyQuery.error,
     applyHistoryConfig,
     refreshHistory: historyQuery.refetch,
-    carriedNarrowing: narrowing,
-    clearCarried,
+    carriedLines: choices.carriedLines,
+    takeBack: choices.takeBack,
+    leftOutOfLastGraph: choices.leftOutOfLastGraph,
+    carriedNarrowing: choices.carriedNarrowing,
+    clearCarried: choices.clearCarried,
   };
 }

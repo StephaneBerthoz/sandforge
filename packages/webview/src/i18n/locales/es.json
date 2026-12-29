@@ -5819,6 +5819,16 @@
       "still": "La plantilla «{{name}}» sigue eligiendo los campos personales que anonimiza la próxima ejecución: los que dejó fuera llegan al destino tal como los tiene el origen.",
       "drop": "Quitar esta elección"
     },
+    "carried": {
+      "title": "Elegido antes de esta ejecución y todavía vigente:",
+      "by": {
+        "template": "elección de la plantilla «{{name}}»",
+        "run": "elección de la ejecución anterior recuperada en el formulario",
+        "review": "elegido en la ejecución anterior"
+      },
+      "writing": "Cómo se escriben las filas: asignaciones, propietarios, valores predeterminados, discrepancias dejadas tal cual",
+      "lastGraph": "El último grafo deja fuera {{objects}}, por elección suya."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "El descubrimiento enumera cada objeto de {{source}} que {{target}} puede crear, y cuenta sus registros.",
     "allPreviewBodyNoTarget": "El descubrimiento enumera cada objeto de {{source}} que la org de destino puede crear, y cuenta sus registros.",
@@ -6189,6 +6199,7 @@
       "willClone": "Se clonará",
       "willMap": "Se asignará",
       "skippedExcluded": "Omitido (excluido)",
+      "leftOutByYou": "Dejado fuera por usted",
       "skippedEmpty": "Omitido (vacío)",
       "recordsNotCounted": "registros sin contar",
       "recordsInSourceTables_one": "{{formatted}} registro en las tablas de origen",
@@ -6199,6 +6210,7 @@
       "cycleCount_other": "{{count}} ciclos (UPDATE en 2 pasadas)",
       "leftOutCost": "Lo que cuestan los objetos dejados fuera",
       "leftOutLookup": "{{object}}: los registros que necesitan un registro de {{leftOut}} no se escriben, salvo que el destino ya lo tenga.",
+      "leftOutOptional": "{{object}}: los registros llegan sin su {{leftOut}}, salvo que el destino ya lo tenga.",
       "leftOutStatus": "{{object}}: los registros más allá de Borrador se escriben como borradores y lo siguen siendo: la plataforma solo les da su estado con registros de {{leftOut}} debajo.",
       "leftOutSellingModel": "{{object}}: los precios vendidos con un modelo de venta no se escriben: cada uno necesita el objeto {{leftOut}} de su producto para ese modelo.",
       "readsWhatTheRecordsReach": "La clonación solo lee lo que alcanzan los registros que elige su consulta: estas cifras son las de las tablas de origen, no las de lo que escribirá."

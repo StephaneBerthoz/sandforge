@@ -10,7 +10,6 @@ import {
   inputModeKeyOf,
   templateFromRun,
   withCarried,
-  withoutNarrowing,
   withoutOrgs,
 } from './forgeRunConfig';
 import type { RunToSave } from './forgeRunConfig';
@@ -142,19 +141,6 @@ describe('carriedNarrowing', () => {
         fieldExclusions: {},
       }),
     ).toBeNull();
-  });
-
-  it('drops those choices, and keeps the others', () => {
-    expect(
-      withoutNarrowing({
-        objectSoqlFilters: { Case: "Status = 'Closed'" },
-        excludedObjects: ['Task'],
-        skippedRows: [{ object: 'Contact', gapId: 'g1' }],
-        fieldExclusions: { Account: ['Fax'] },
-        ownerMappings: { '005A': '005B' },
-        ignoredGaps: ['g'],
-      }),
-    ).toEqual({ ownerMappings: { '005A': '005B' }, ignoredGaps: ['g'] });
   });
 });
 

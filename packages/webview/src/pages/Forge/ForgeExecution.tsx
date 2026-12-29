@@ -46,6 +46,7 @@ import { clonesWholeOrg } from './forgeRunConfig';
 import { stoppedRunWords } from './stoppedRunWords';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
+import { LeftOutByYou } from './LeftOutByYou';
 
 /**
  * What the top bar says: that the run is forging, or held paused; that it is
@@ -368,8 +369,9 @@ export const ForgeExecution: React.FC = () => {
           {t('forgeRun.direct.reviewSkipped')}
         </p>
       )}
-      {/* What Review would have said of the template it was started from, and of
-          the fields the source org classifies. */}
+      {/* What Review would have said of the objects left out, of the template
+          it was started from, and of the fields the source org classifies. */}
+      {reviewSkipped && <LeftOutByYou />}
       {reviewSkipped && <TemplateSetAsideNote />}
       {reviewSkipped && <OrgClassificationNotes graph={graph} />}
       {reviewSkipped && anonymizes && <OptOutsLeft graph={graph} />}

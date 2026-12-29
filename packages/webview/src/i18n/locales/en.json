@@ -5819,6 +5819,16 @@
       "still": "The template “{{name}}” still chooses the personal fields the next run anonymizes: those it left out go into the target as the source holds them.",
       "drop": "Drop this choice"
     },
+    "carried": {
+      "title": "Chosen before this run, and still in it:",
+      "by": {
+        "template": "set by the template “{{name}}”",
+        "run": "set by the past run put back in the form",
+        "review": "chosen on the run before"
+      },
+      "writing": "How rows are written: mappings, owners, default values, gaps left as they are",
+      "lastGraph": "The last graph leaves out {{objects}}, by your choice."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Discovery lists every object of {{source}} that {{target}} can create, and counts their records.",
     "allPreviewBodyNoTarget": "Discovery lists every object of {{source}} that the target org can create, and counts their records.",
@@ -6189,6 +6199,7 @@
       "willClone": "Will clone",
       "willMap": "Will map",
       "skippedExcluded": "Skipped (excluded)",
+      "leftOutByYou": "Left out by you",
       "skippedEmpty": "Skipped (empty)",
       "recordsNotCounted": "records not counted",
       "recordsInSourceTables_one": "{{formatted}} record in the source tables",
@@ -6199,6 +6210,7 @@
       "cycleCount_other": "{{count}} cycles (2-pass UPDATE)",
       "leftOutCost": "What the objects left out cost",
       "leftOutLookup": "{{object}}: records that need a record of {{leftOut}} are not written, unless the target already holds it.",
+      "leftOutOptional": "{{object}}: records arrive without their {{leftOut}}, unless the target already holds it.",
       "leftOutStatus": "{{object}}: records past Draft are written as drafts and stay drafts: the platform gives them their status only with {{leftOut}} records under them.",
       "leftOutSellingModel": "{{object}}: prices sold under a selling model are not written: each needs its product's {{leftOut}} for that model.",
       "readsWhatTheRecordsReach": "The clone reads only what the records its query chooses reach: these counts are of the source tables, not of what it will write."

@@ -5322,6 +5322,16 @@
       "still": "次の実行で匿名化する個人情報の項目は、引き続きテンプレート「{{name}}」の選択に従います。選ばれていない項目は、ソースのままターゲットに書き込まれます。",
       "drop": "この選択を解除"
     },
+    "carried": {
+      "title": "この実行より前に選択され、引き続き有効なもの:",
+      "by": {
+        "template": "テンプレート「{{name}}」の選択",
+        "run": "フォームに戻した過去の実行の選択",
+        "review": "前回の実行での選択"
+      },
+      "writing": "行の書き込み方: 対応付け、所有者、デフォルト値、そのままにした差異",
+      "lastGraph": "前回のグラフでは、選択により {{objects}} が除外されています。"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "グラフ検出は、{{target}} が作成できる {{source}} のすべてのオブジェクトを一覧にし、そのレコード数を数えます。",
     "allPreviewBodyNoTarget": "グラフ検出は、ターゲット組織が作成できる {{source}} のすべてのオブジェクトを一覧にし、そのレコード数を数えます。",
@@ -5680,6 +5690,7 @@
       "willClone": "クローンされる",
       "willMap": "マッピングされる",
       "skippedExcluded": "スキップ (除外)",
+      "leftOutByYou": "ご自身で除外",
       "skippedEmpty": "スキップ (空)",
       "recordsNotCounted": "レコード数は未集計",
       "recordsInSourceTables_other": "ソーステーブルに {{formatted}} 件のレコード",
@@ -5688,6 +5699,7 @@
       "cycleCount_other": "{{count}}個の循環（2 パスの UPDATE）",
       "leftOutCost": "除外したオブジェクトによる影響",
       "leftOutLookup": "{{object}}：{{leftOut}} のレコードを必要とするレコードは書き込まれません（そのレコードをターゲットがすでに保持している場合を除きます）。",
+      "leftOutOptional": "{{object}}：{{leftOut}} のレコードなしで書き込まれます（そのレコードをターゲットがすでに保持している場合を除きます）。",
       "leftOutStatus": "{{object}}：ドラフトより先の状態のレコードはドラフトとして書き込まれ、ドラフトのまま残ります。プラットフォームは、配下に {{leftOut}} のレコードがある場合にのみ状態を与えるためです。",
       "leftOutSellingModel": "{{object}}：販売モデルで販売される価格は書き込まれません。各価格には、そのモデル用の商品の {{leftOut}} が必要です。",
       "readsWhatTheRecordsReach": "クローンは、クエリが選ぶレコードから届くものだけを読み取ります。これらの数はソーステーブルのもので、書き込まれる件数ではありません。"

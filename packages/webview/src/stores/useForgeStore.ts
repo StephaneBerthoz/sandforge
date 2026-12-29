@@ -457,6 +457,18 @@ export interface ForgeHandedOverTable {
 }
 
 /**
+ * The choices a template, or a past run put back in the form, set for the runs
+ * started after it: what the form has no control for (`carriedChoices`), and
+ * who set them. Those made on the graph of a run are not among them.
+ */
+export interface ForgeKeptChoices {
+  choices: Partial<ForgeConfig>;
+  by: 'template' | 'run';
+  /** The template's name; '' for a past run. */
+  name: string;
+}
+
+/**
  * The choices of the input form as they stood when it started a run, for it to
  * come back to: what the run's config does not say, or says otherwise — the
  * tab, the text typed under the others, a record limit of Smart, the AI draft.
@@ -478,6 +490,8 @@ export interface ForgeFormLeft {
   expandOrphanParents: boolean;
   /** The file copy a template was saved with. */
   carriedFiles: { maxFileSizeMB: number } | null;
+  /** Those a template or a past run set; absent or null for none. */
+  keptChoices?: ForgeKeptChoices | null;
   ai: ForgeAIDraft;
   /** The records per object the run was sent with: Review may set another. */
   sentCap: number | undefined;

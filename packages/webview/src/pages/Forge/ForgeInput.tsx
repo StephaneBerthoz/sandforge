@@ -35,6 +35,7 @@ import { ForgeDepthChips } from './ForgeDepthChips';
 import { ForgeOptionToggles } from './ForgeOptionToggles';
 import { starterTemplateKeys } from './forgeUtils';
 import { TemplateChoiceNote } from './TemplateChoiceNote';
+import { CarriedChoicesNote } from './CarriedChoicesNote';
 import { extractRecordId } from '../../utils/recordId';
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -692,6 +693,17 @@ export const ForgeInput: React.FC = () => {
             />
           )}
 
+          {/* Above every way to start. The note of a clone of the whole org
+              lists what narrows it: only the rest is said here. */}
+          <CarriedChoicesNote
+            lines={
+              form.wholeOrg
+                ? form.carriedLines.filter((line) => line.kind === 'writing')
+                : form.carriedLines
+            }
+            takeBack={form.takeBack}
+          />
+
           {/* CTA -- gradient Discover button */}
           <button
             type="button"
@@ -817,6 +829,14 @@ export const ForgeInput: React.FC = () => {
                   <RefreshCw size={12} />
                   {t('forge.reuseLastGraph', 'Reuse last graph (skip discovery)')}
                 </button>
+              )}
+              {form.canReuseLastGraph && form.leftOutOfLastGraph.length > 0 && (
+                <p
+                  data-testid="forge-reuse-last-graph-left-out"
+                  className="mt-0.5 text-[10px] text-text-secondary text-center"
+                >
+                  {t('forge.carried.lastGraph', { objects: form.leftOutOfLastGraph.join(', ') })}
+                </p>
               )}
 
               {/* Quick start (skip-when-template) — synthetic graph, instant Review */}

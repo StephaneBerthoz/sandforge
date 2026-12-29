@@ -5819,6 +5819,16 @@
       "still": "Die Vorlage „{{name}}“ bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
       "drop": "Diese Auswahl entfernen"
     },
+    "carried": {
+      "title": "Vor diesem Durchlauf gewählt und weiterhin gültig:",
+      "by": {
+        "template": "Auswahl der Vorlage „{{name}}“",
+        "run": "Auswahl des früheren Durchlaufs, der ins Formular übernommen wurde",
+        "review": "beim vorherigen Durchlauf gewählt"
+      },
+      "writing": "Wie Zeilen geschrieben werden: Zuordnungen, Eigentümer, Standardwerte, so gelassene Abweichungen",
+      "lastGraph": "Der letzte Graph lässt nach Ihrer Auswahl {{objects}} aus."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Die Ermittlung listet jedes Objekt von {{source}} auf, das {{target}} erstellen kann, und zählt seine Datensätze.",
     "allPreviewBodyNoTarget": "Die Ermittlung listet jedes Objekt von {{source}} auf, das die Ziel-Org erstellen kann, und zählt seine Datensätze.",
@@ -6189,6 +6199,7 @@
       "willClone": "Wird geklont",
       "willMap": "Wird zugeordnet",
       "skippedExcluded": "Übersprungen (ausgeschlossen)",
+      "leftOutByYou": "Von Ihnen ausgelassen",
       "skippedEmpty": "Übersprungen (leer)",
       "recordsNotCounted": "Datensätze nicht gezählt",
       "recordsInSourceTables_one": "{{formatted}} Datensatz in den Quelltabellen",
@@ -6199,6 +6210,7 @@
       "cycleCount_other": "{{count}} Zyklen (UPDATE in 2 Durchläufen)",
       "leftOutCost": "Was die ausgelassenen Objekte kosten",
       "leftOutLookup": "{{object}}: Datensätze, die einen Datensatz von {{leftOut}} benötigen, werden nicht geschrieben, es sei denn, das Ziel enthält ihn bereits.",
+      "leftOutOptional": "{{object}}: Datensätze kommen ohne ihren Datensatz von {{leftOut}} an, es sei denn, das Ziel enthält ihn bereits.",
       "leftOutStatus": "{{object}}: Datensätze jenseits von Entwurf werden als Entwürfe geschrieben und bleiben es: Die Plattform gibt ihnen ihren Status nur mit {{leftOut}}-Datensätzen darunter.",
       "leftOutSellingModel": "{{object}}: Preise, die nach einem Verkaufsmodell verkauft werden, werden nicht geschrieben: Jeder benötigt das Objekt {{leftOut}} seines Produkts für dieses Modell.",
       "readsWhatTheRecordsReach": "Der Klon liest nur, was die von seiner Abfrage ausgewählten Datensätze erreichen: Diese Zahlen sind die der Quelltabellen, nicht die dessen, was er schreiben wird."

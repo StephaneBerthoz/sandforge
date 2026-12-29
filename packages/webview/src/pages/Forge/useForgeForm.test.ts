@@ -1362,7 +1362,6 @@ describe('applying a saved template', () => {
       const { result } = renderHook(() => useForgeForm());
       act(() => result.current.setSourceOrgId('org-src'));
       act(() => result.current.setTargetOrgId('org-tgt'));
-      act(() => result.current.handleRecordIdChange('001AB00000ABCDEFGH'));
       act(() => result.current.handleDiscover());
 
       const { config } = lastPayload<{ config: Record<string, unknown> }>('forge:discover');

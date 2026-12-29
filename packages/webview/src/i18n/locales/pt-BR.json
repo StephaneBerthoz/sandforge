@@ -5819,6 +5819,16 @@
       "still": "O modelo “{{name}}” ainda escolhe os campos pessoais que a próxima execução anonimiza: os que ele deixou de fora vão para o destino como a origem os mantém.",
       "drop": "Remover esta escolha"
     },
+    "carried": {
+      "title": "Escolhido antes desta execução e ainda em vigor:",
+      "by": {
+        "template": "escolha do modelo “{{name}}”",
+        "run": "escolha da execução anterior trazida de volta ao formulário",
+        "review": "escolhido na execução anterior"
+      },
+      "writing": "Como as linhas são gravadas: mapeamentos, proprietários, valores padrão, divergências deixadas como estão",
+      "lastGraph": "O último grafo deixa de fora {{objects}}, por escolha sua."
+    },
     "depthAll": "ALL",
     "allPreviewBody": "A descoberta lista cada objeto de {{source}} que {{target}} pode criar, e conta seus registros.",
     "allPreviewBodyNoTarget": "A descoberta lista cada objeto de {{source}} que a org de destino pode criar, e conta seus registros.",
@@ -6189,6 +6199,7 @@
       "willClone": "Será clonado",
       "willMap": "Será mapeado",
       "skippedExcluded": "Ignorado (excluído)",
+      "leftOutByYou": "Deixado de fora por você",
       "skippedEmpty": "Ignorado (vazio)",
       "recordsNotCounted": "registros não contados",
       "recordsInSourceTables_one": "{{formatted}} registro nas tabelas de origem",
@@ -6199,6 +6210,7 @@
       "cycleCount_other": "{{count}} ciclos (UPDATE em 2 passagens)",
       "leftOutCost": "O que custam os objetos deixados de fora",
       "leftOutLookup": "{{object}}: os registros que precisam de um registro de {{leftOut}} não são gravados, a menos que o destino já o tenha.",
+      "leftOutOptional": "{{object}}: os registros chegam sem o seu {{leftOut}}, a menos que o destino já o tenha.",
       "leftOutStatus": "{{object}}: os registros além de Rascunho são gravados como rascunhos e continuam assim: a plataforma só lhes dá o status com registros de {{leftOut}} sob eles.",
       "leftOutSellingModel": "{{object}}: os preços vendidos sob um modelo de venda não são gravados: cada um precisa do objeto {{leftOut}} do seu produto para esse modelo.",
       "readsWhatTheRecordsReach": "A clonagem lê apenas o que os registros que sua consulta escolhe alcançam: estes números são os das tabelas de origem, não os do que ela vai gravar."

@@ -178,14 +178,6 @@ export interface CarriedNarrowing {
   fields: string[];
 }
 
-/** The keys of {@link CarriedNarrowing}'s choices, which "Remove these choices" drops. */
-const NARROWING_KEYS = [
-  'objectSoqlFilters',
-  'excludedObjects',
-  'skippedRows',
-  'fieldExclusions',
-] as const satisfies ReadonlyArray<(typeof CARRIED_KEYS)[number]>;
-
 /** See {@link CarriedNarrowing}. */
 export function carriedNarrowing(carried: CarriedRunChoices): CarriedNarrowing | null {
   const narrowing: CarriedNarrowing = {
@@ -198,13 +190,6 @@ export function carriedNarrowing(carried: CarriedRunChoices): CarriedNarrowing |
       .map(([object]) => object),
   };
   return Object.values(narrowing).some((objects) => objects.length > 0) ? narrowing : null;
-}
-
-/** `carried` without the choices {@link carriedNarrowing} lists; the others are kept. */
-export function withoutNarrowing(carried: CarriedRunChoices): CarriedRunChoices {
-  const kept: CarriedRunChoices = { ...carried };
-  for (const key of NARROWING_KEYS) delete kept[key];
-  return kept;
 }
 
 /**

@@ -1539,7 +1539,10 @@ describe('ForgeInput', () => {
 /* ---- ALL: a clone of the whole org ---- */
 describe('ForgeInput with ALL picked', () => {
   /** What the store holds as the form comes back to it, which the form carries. */
-  const storeState = useForgeStore.getState() as { config: Record<string, unknown> | null };
+  const storeState = useForgeStore.getState() as {
+    config: Record<string, unknown> | null;
+    formLeft: Record<string, unknown> | null;
+  };
 
   beforeEach(() => {
     mockSetConfig.mockClear();
@@ -1550,6 +1553,7 @@ describe('ForgeInput with ALL picked', () => {
 
   afterEach(() => {
     storeState.config = null;
+    storeState.formLeft = null;
   });
 
   /** The form with both orgs picked, apart, and ALL picked. */
@@ -1769,8 +1773,16 @@ describe('ForgeInput with ALL picked', () => {
       batchSize: 'auto',
       sourceOrgId: 'org-src',
       targetOrgId: 'org-tgt',
-      excludedObjects: ['Task', 'Event'],
-      objectSoqlFilters: { Case: "Status = 'Closed'" },
+    };
+    storeState.formLeft = {
+      keptChoices: {
+        by: 'run',
+        name: '',
+        choices: {
+          excludedObjects: ['Task', 'Event'],
+          objectSoqlFilters: { Case: "Status = 'Closed'" },
+        },
+      },
     };
     renderAll();
 
@@ -1787,6 +1799,33 @@ describe('ForgeInput with ALL picked', () => {
     const [discover] = sent<{ config: Record<string, unknown> }>('forge:discover');
     expect(discover.config.excludedObjects).toBeUndefined();
     expect(discover.config.objectSoqlFilters).toBeUndefined();
+  });
+
+  it('says above Discover the choices a run of a record takes from before it, and drops one on request', () => {
+    storeState.config = {
+      inputMode: 'record',
+      recordId: '500AB00000AAAAAAAA',
+      depth: 'direct',
+      anonymizePII: false,
+      skipEmpty: false,
+      batchSize: 'auto',
+      sourceOrgId: 'org-src',
+      targetOrgId: 'org-tgt',
+      excludedObjects: ['Contact'],
+      ignoredGaps: ['validation_rule|Task|||Needs_Subject'],
+    };
+    render(<ForgeInput />);
+
+    expect(screen.getByTestId('forge-carried-excluded-review').textContent).toBe(
+      'Objects left out: Contact (chosen on the run before)',
+    );
+    expect(screen.getByTestId('forge-carried-writing-review')).toBeDefined();
+    fireEvent.click(screen.getByTestId('forge-carried-drop-excluded-review'));
+    expect(screen.queryByTestId('forge-carried-excluded-review')).toBeNull();
+    fireEvent.click(screen.getByTestId('forge-discover-btn'));
+    const [discover] = sent<{ config: Record<string, unknown> }>('forge:discover');
+    expect(discover.config.excludedObjects).toBeUndefined();
+    expect(discover.config.ignoredGaps).toEqual(['validation_rule|Task|||Needs_Subject']);
   });
 
   it('gives the tabs back once another depth is picked', () => {

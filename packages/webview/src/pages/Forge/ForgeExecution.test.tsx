@@ -302,6 +302,19 @@ describe('ForgeExecution', () => {
       );
     });
 
+    it('names the objects a person left out, which no Review said', () => {
+      mockReviewSkipped = true;
+      mockConfig = { inputMode: 'record', depth: 'direct' };
+      const [first, ...others] = mockGraph.nodes;
+      const leftOut = { ...first!, included: false, leftOutByUser: true };
+      mockGraph = { ...mockGraph, nodes: [leftOut, ...others] };
+      render(<ForgeExecution />);
+
+      expect(screen.getByTestId('forge-left-out-by-you').textContent).toBe(
+        `Left out by you ${first!.objectApiName}`,
+      );
+    });
+
     it('says nothing of it for a run started from Review', () => {
       mockGraph = { ...mockGraph, classification: { requests: 1, refused: [] } };
       render(<ForgeExecution />);
