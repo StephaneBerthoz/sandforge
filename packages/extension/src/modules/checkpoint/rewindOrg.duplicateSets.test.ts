@@ -310,6 +310,8 @@ describe('a rewind and the duplicate record sets made since its checkpoint', () 
       planned: 1,
       deleted: 0,
       keptDependents: 1,
+      // Read through, and held by nothing: its reason alone says why.
+      heldUnread: 0,
       reasons: [
         'they report nothing any more, and no rewind takes an empty set: delete them in DEV-ED, ' +
           'from the Duplicate Record Sets tab',

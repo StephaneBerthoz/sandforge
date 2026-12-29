@@ -3336,6 +3336,7 @@ class Rewind {
       keptDependents: reporting + empty,
       refused,
       heldBy: [],
+      heldUnread: 0,
       unchecked: [],
       reasons: [
         ...(refused > 0
