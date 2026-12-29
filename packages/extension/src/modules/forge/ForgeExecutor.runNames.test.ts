@@ -601,6 +601,53 @@ describe('a clone in the mode everything, the names of its other records', () =>
   );
 
   it.each(WAYS)(
+    'writes the last name alone of the contact a case is about, and of anyone it copies after a title, read %s',
+    async (_way, how) => {
+      const source: Org = structuredClone(SOURCE);
+      const [first] = source.Case.rows;
+      const Subject = 'Mme Dupont signale un colis perdu';
+      const Description = 'Dupont a rappelé, comme M. Durand.';
+      source.Case.rows = [
+        { ...first, Subject, Description },
+        {
+          ...first,
+          Id: id('500', 2),
+          ContactId: null,
+          Subject: 'Dupont, puis Durand',
+          Description,
+        },
+      ];
+      const ran = await clone('everything', how, { source });
+
+      const [marie, paul] = [MARIE, id('003', 2)].map((of) =>
+        String(ran.copies.get(of)!['LastName']),
+      );
+      expect(marie).not.toBe('Dupont');
+      expect(paul).not.toBe('Durand');
+      expect(ran.copies.get(CASE)).toMatchObject({
+        Subject: `Mme ${marie} signale un colis perdu`,
+        Description: `${marie} a rappelé, comme M. ${paul}.`,
+      });
+      // Without a title, a case about neither says nothing of them.
+      expect(ran.copies.get(id('500', 2))).toMatchObject({
+        Subject: 'Dupont, puis Durand',
+        Description: `Dupont a rappelé, comme M. ${paul}.`,
+      });
+
+      // None of them is counted as left; the one written back on her case is.
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, { [CASE]: { Subject } });
+      expect(left.verdict).toBe('left');
+      expect(left.objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([
+        expect.objectContaining({ fieldApiName: 'Subject', as: 'name', records: 1 }),
+      ]);
+
+      const standard = await clone('standard', how, { source });
+      expect(standard.copies.get(CASE)).toMatchObject({ Subject, Description });
+    },
+  );
+
+  it.each(WAYS)(
     'writes in a text the first name a contact prefers as it writes it on the record, read %s',
     async (_way, how) => {
       const source: Org = structuredClone(SOURCE);

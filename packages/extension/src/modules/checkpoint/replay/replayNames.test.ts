@@ -63,6 +63,15 @@ describe('replayNamesOf', () => {
     );
   });
 
+  it('finds a last name alone in the text of a record that points at its person, and after a title in any', () => {
+    const found = (object: ReplayNamed, text: string): string[] =>
+      (namesOf(object)(0)?.foundIn(text, []) ?? []).map(({ start, end }) => text.slice(start, end));
+
+    expect(found(NOTE, 'Dupont rappelle demain')).toEqual(['Dupont']);
+    expect(found(ACCOUNT, 'Dupont rappelle demain')).toEqual([]);
+    expect(found(ACCOUNT, 'Mme Dupont rappelle demain')).toEqual(['Dupont']);
+  });
+
   it('gives a record the companies it points at, by the keys the replay links records with', () => {
     const companies = (object: ReplayNamed): string[] =>
       (namesOf(object)(0)?.companies ?? []).map(({ original }) => original);

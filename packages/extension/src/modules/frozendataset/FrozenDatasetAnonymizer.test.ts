@@ -579,6 +579,22 @@ describe('FrozenDatasetAnonymizer — free text under redact', () => {
     expect(JSON.stringify(frozen)).not.toContain('Dupontel');
   });
 
+  it("takes out of the text the last name alone of the record's own person, after a title or not", () => {
+    const objects = extracted();
+    const [record] = objects.objects[0].records;
+    record.fields.Description = 'Mme Dupontel rappelle, Dupontel est pressée. Mme Marchal aussi.';
+    const frozen = anonymizer.anonymize({
+      extracted: objects,
+      rules: redacting,
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+    });
+    const { Description } = frozen.objects[0].records[0].fields;
+
+    expect(Description).toMatch(/^Mme (\p{L}+) rappelle, \1 est pressée\. Mme Marchal aussi\.$/u);
+    expect(JSON.stringify(frozen)).not.toContain('Dupontel');
+  });
+
   it("takes out of the text the record's own address, each part as its field became, a part too short to be sure of left", () => {
     // Its Mailing fields cleared or generalized, a contact's description kept
     // "she lives at 3 rue des Lilas, 69003 Lyon".

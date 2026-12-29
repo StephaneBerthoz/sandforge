@@ -359,6 +359,25 @@ describe('SyncNames', () => {
     expect(read(names, 'Rappeler Marie demain')).toBe('Rappeler Marie demain');
   });
 
+  it('looks for a last name alone in the texts of the records that point at its person, and after a title in any', () => {
+    const names = new SyncNames(written);
+    names.of(object('Contact'), [FIRST, LAST], [person(1, 'Marie', 'Dupont')]);
+
+    const task = { Id: fakeId('00T', 1), WhoId: fakeId('003', 1) };
+    expect(read(names, 'Dupont rappelle demain', task)).toBe('<Dupont> rappelle demain');
+    expect(read(names, 'Dupont rappelle demain')).toBe('Dupont rappelle demain');
+    expect(read(names, 'Mme Dupont rappelle demain')).toBe('Mme <Dupont> rappelle demain');
+  });
+
+  it('looks for the last name of someone who holds no first name', () => {
+    const names = new SyncNames(written);
+    names.of(object('Contact'), [FIRST, LAST], [person(1, '', 'Dupont', { FirstName: null })]);
+
+    const task = { Id: fakeId('00T', 1), WhoId: fakeId('003', 1) };
+    expect(read(names, 'Dupont called', task)).toBe('<Dupont> called');
+    expect(read(names, 'Dupont called')).toBe('Dupont called');
+  });
+
   it('looks for someone whose first name is a verb in any text, however they are typed', () => {
     const names = new SyncNames(written);
     names.of(

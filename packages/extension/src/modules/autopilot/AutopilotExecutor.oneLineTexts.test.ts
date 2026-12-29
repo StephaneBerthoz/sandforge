@@ -334,6 +334,17 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(sentRow(ran, 'Case', 1)['Subject']).toBe('Call Jane back');
   });
 
+  it('gives the contact of a case named by their last name alone the one written on their own record, and anyone it copies after a title', async () => {
+    const Subject = 'Doe called with Mrs Martin';
+    const cases = ROWS['Case'].map((row) => ({ ...row, Subject }));
+    const ran = await run({ rows: { ...ROWS, Case: cases } });
+
+    const [doe, martin] = [0, 1].map((at) => String(sentRow(ran, 'Contact', at)['LastName']));
+    expect(sentRow(ran, 'Case', 0)['Subject']).toBe(`${doe} called with Mrs ${martin}`);
+    // A case of nobody: a last name without a title may be anyone's.
+    expect(sentRow(ran, 'Case', 1)['Subject']).toBe(`Doe called with Mrs ${martin}`);
+  });
+
   it('gives the address of someone in a text the one written on their own record, met before or after', async () => {
     const rows = {
       ...ROWS,
@@ -567,6 +578,15 @@ describe('AutopilotExecutor — the texts of one line under any other framework'
       },
     ],
   };
+
+  it('leaves a last name alone in a text as read under gdpr, whoever it is about', async () => {
+    const Subject = 'Mrs Doe called, Doe called again';
+    const cases = ROWS['Case'].map((row) => ({ ...row, Subject }));
+    const ran = await run({ framework: 'gdpr', rows: { ...ROWS, Case: cases } });
+
+    expect(sentRow(ran, 'Contact', 0)['LastName']).not.toBe('Doe');
+    expect(sentRow(ran, 'Case', 0)['Subject']).toBe(Subject);
+  });
 
   it.each([
     ['none', ROWS],
