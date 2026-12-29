@@ -25,6 +25,7 @@ import {
 } from '../../../test/sampleSource';
 import type { SampleField } from './sampleLinks';
 import type { SampleCut } from './sampleFit';
+import { idKey } from './sampleRank';
 
 const KB = 1024;
 const RUNS = { seed: 20261113, numRuns: 60 };
@@ -161,6 +162,55 @@ describe('a sample of the whole org, on orgs drawn at random', () => {
       }),
       RUNS,
     );
+  });
+
+  it('says of the records under those it went down from no fewer left than those of its roots it does not hold', async () => {
+    let bounded = 0;
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+        const objects = randomOrg(seed);
+        const options = optionsOf(seed);
+        const { source, links, cut } = await drawFakeSample(objects, options);
+        if (cut.kind !== 'sample') return;
+        const cap = options.closure!.children as number;
+        const relations = new Map(
+          [...links.carriersInto.values()]
+            .flat()
+            .filter((link) => !link.masterDetail)
+            .map((link) => [`${link.objectApiName}.${link.field}`, link] as const),
+        );
+        const roots = new Set(
+          [...cut.rootIds.values()].flatMap((ids) => [...ids].map((id) => idKey(id))),
+        );
+        for (const { objectApiName, field } of relations.values()) {
+          const kept = new Set(cut.ids.get(objectApiName) ?? []);
+          const under = new Map<string, FakeRecord[]>();
+          for (const record of source.recordsOf(objectApiName)) {
+            const parent = record.refs?.[field];
+            if (!parent || !roots.has(idKey(parent))) continue;
+            under.set(parent, [...(under.get(parent) ?? []), record]);
+          }
+          // Of each root with more than the cap, those the sample does not
+          // hold; those it dropped, within the cap, are said apart.
+          let outside = 0;
+          for (const records of under.values()) {
+            if (records.length > cap) outside += records.filter((r) => !kept.has(r.id)).length;
+          }
+          for (const entry of cut.dropped) {
+            if (entry.objectApiName === objectApiName) outside -= entry.rows;
+          }
+          if (outside <= 0) continue;
+          bounded++;
+          const said = cut.objects
+            .find((entry) => entry.objectApiName === objectApiName)
+            ?.childrenCut?.find((entry) => entry.field === field)?.rows;
+          // An object the sample holds no record of says nothing of its children.
+          if (kept.size > 0) expect(said ?? 0).toBeGreaterThanOrEqual(outside);
+        }
+      }),
+      RUNS,
+    );
+    expect(bounded).toBeGreaterThan(5);
   });
 
   it('never takes more than the bytes it may, nor more records than --max-total', async () => {

@@ -137,4 +137,54 @@ describe('the records the platform writes with a record of a sample', () => {
       ],
     });
   });
+
+  it.each([
+    { newest: 'those of its newest tasks', dayOf: (n: number) => n },
+    { newest: 'those of its oldest tasks', dayOf: (n: number) => 100 - n },
+    { newest: 'those of some of its newest tasks', dayOf: (n: number) => (n === 10 ? 1 : n) },
+  ])(
+    'says of the relations of an account to its tasks those the sample leaves out, its newest $newest',
+    async ({ dayOf }) => {
+      const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      const account = fakeId('001', 1);
+      const { cut } = await drawFakeSample(
+        [
+          { ...object('Account', '001', []), records: [{ id: account }] },
+          object('Contact', '003', []),
+          {
+            ...object('Task', '00T', [lookup('WhatId', ['Account'])]),
+            childRelationships: [cascadesTo('TaskRelation', 'TaskId')],
+            records: numbers.map((n) => ({
+              id: fakeId('00T', n),
+              refs: { WhatId: account },
+              createdAt: n,
+            })),
+          },
+          {
+            ...object('TaskRelation', '0RT', [
+              required('TaskId', 'Task'),
+              lookup('RelationId', ['Account', 'Contact']),
+            ]),
+            records: numbers.map((n) => ({
+              id: fakeId('0RT', n),
+              refs: { TaskId: fakeId('00T', n), RelationId: account },
+              writtenWith: 'TaskId',
+              createdAt: dayOf(n),
+            })),
+          },
+        ],
+        { bytes: 1_000 * 1024, closure: { children: 4 } },
+      );
+      if (cut.kind !== 'sample') throw new Error('no sample');
+      const said = (name: string) => {
+        const object = cut.objects.find((o) => o.objectApiName === name);
+        return object && { kept: object.kept, childrenCut: object.childrenCut };
+      };
+      expect(said('Task')).toEqual({ kept: 4, childrenCut: [{ field: 'WhatId', rows: 6 }] });
+      expect(said('TaskRelation')).toEqual({
+        kept: 4,
+        childrenCut: [{ field: 'RelationId', rows: 6 }],
+      });
+    },
+  );
 });

@@ -344,6 +344,8 @@ export class SampleClosure {
     number,
     Array<{ row: number; under: number; relation: string }>
   >();
+  /** Per relation `object.field` and record its cap cut, the ids of those it kept that wait on another so. */
+  private readonly followersWithin = new Map<string, string[]>();
 
   /** Per record, whether the draw went down from it; and those to go down from next. */
   private readonly descended: boolean[] = [];
@@ -383,6 +385,15 @@ export class SampleClosure {
   /** The records reached under `row` within its cap. */
   belowOf(row: number): ReadonlyArray<{ child: number; relation: string }> {
     return this.below.get(row) ?? [];
+  }
+
+  /**
+   * The ids of the records `relation` (`object.field`) kept under `row` within
+   * its cap that the platform writes with another record, and that enter with
+   * that one: no part of {@link belowOf}. Told of a record the cap cut alone.
+   */
+  followersOf(relation: string, row: number): readonly string[] {
+    return this.followersWithin.get(`${relation}\n${row}`) ?? [];
   }
 
   /**
@@ -635,9 +646,11 @@ export class SampleClosure {
         const last = [...list.values()].sort(newerFirst);
         const kept = cap === 'all' ? last : last.slice(0, cap);
         const children = this.below.get(parent) ?? [];
+        const followers: string[] = [];
         for (const child of kept) {
           const own = this.writtenWithDrawn(relation, child);
           if (own) {
+            followers.push(child.id);
             this.follow(own, {
               objectApiName: relation.objectApiName,
               row: child,
@@ -652,7 +665,9 @@ export class SampleClosure {
         }
         this.below.set(parent, children);
         const has = counts.get(idKey(this.rows[parent].id)) ?? list.size;
-        if (has > kept.length) cuts.set(parent, has - kept.length);
+        if (has <= kept.length) continue;
+        cuts.set(parent, has - kept.length);
+        if (followers.length > 0) this.followersWithin.set(`${key}\n${parent}`, followers);
       }
       if (cuts.size > 0) this.cuts.set(key, cuts);
       this.told();
