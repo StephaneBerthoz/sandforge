@@ -114,6 +114,9 @@ export function textsFirst<T>(
   );
 }
 
+/** Thrown out of a read the run was stopped in, some of what it asked for not read. */
+class StoppedShort extends Error {}
+
 /** Whether two API names name one object: Salesforce reads them whatever their case. */
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -144,12 +147,14 @@ export class PeopleOfTheRows {
    * masks no person's name.
    *
    * @param rulesOf - The rules a row is masked by.
+   * @returns Undefined when the run was stopped as it read them: the rows are
+   *   not to be masked, nor counted, which their resume does.
    */
   async of(
     objectApiName: string,
     rows: readonly Row[],
     rulesOf: (row: Row) => readonly DataOpsAnonymizationRule[],
-  ): Promise<(row: Row) => NamesAround | undefined> {
+  ): Promise<((row: Row) => NamesAround | undefined) | undefined> {
     const texts = rows.filter((row) =>
       rulesOf(row).some(
         ({ method, fieldApiName }) => method === 'redact' && isFilledValue(row[fieldApiName]),
@@ -164,11 +169,18 @@ export class PeopleOfTheRows {
     // Of an object that is people itself, those of the rows, as they are read.
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
     if (own) this.take(own, rows);
-    const lookups = await this.lookupsOf(objectApiName, texts, people);
-    await this.read(
-      people,
-      [...lookups.values()].flatMap((row) => Object.values(row)),
-    );
+    let lookups: Map<string, Row>;
+    try {
+      lookups = await this.lookupsOf(objectApiName, texts, people);
+      await this.read(
+        people,
+        [...lookups.values()].flatMap((row) => Object.values(row)),
+      );
+    } catch (err: unknown) {
+      if (err instanceof StoppedShort) return undefined;
+      throw err;
+    }
+    if (this.reads.halted?.() === true) return undefined;
     const { names } = this;
     return (row) =>
       names.empty ? undefined : names.around({ ...lookups.get(idKey(String(row['Id']))), ...row });
@@ -280,7 +292,11 @@ export class PeopleOfTheRows {
     }
   }
 
-  /** The rows of ids, a statement's worth at a time, until the run is to make no call more. */
+  /**
+   * The rows of ids, a statement's worth at a time.
+   *
+   * @throws StoppedShort when the run is to make no call more before the last.
+   */
   private async inParts(
     objectApiName: string,
     ids: readonly string[],
@@ -288,7 +304,8 @@ export class PeopleOfTheRows {
   ): Promise<Row[]> {
     const { conn, asked, halted } = this.reads;
     const rows: Row[] = [];
-    for (let at = 0; at < ids.length && halted?.() !== true; at += IDS_PER_READ) {
+    for (let at = 0; at < ids.length; at += IDS_PER_READ) {
+      if (halted?.() === true) throw new StoppedShort();
       const soql = statement(ids.slice(at, at + IDS_PER_READ));
       const read = await this.asked(objectApiName, () => rowsById(conn, objectApiName, soql));
       asked?.(`${this.reads.about} query ${objectApiName}`);

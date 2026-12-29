@@ -1,0 +1,288 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { BaseMessage } from '@sandforge/shared';
+import { DataOpsHandler } from './DataOpsHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+/*
+ * A masking of cases and of the contacts they are about: what reads the
+ * people of the cases, between the read of a page and its first update, does
+ * to the run. The org answers each object as Salesforce does (`SlicedOrg`).
+ */
+
+const caseId = (n: number): string => `500${String(n).padStart(12, '0')}AAA`;
+const contactId = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
+
+/** `count` contacts, each of a name no other holds. */
+const contactsOf = (count: number): SlicedRow[] =>
+  Array.from({ length: count }, (_, i) => ({
+    Id: contactId(i + 1),
+    FirstName: `Ottoline${lettersOf(i)}`,
+    LastName: `Quenneville${lettersOf(i)}`,
+    CreatedDate: '2020-01-01T00:00:00.000Z',
+  }));
+
+/** A number in letters: a name holds no digit. */
+const lettersOf = (n: number): string =>
+  [...String(n)].map((digit) => 'abcdefghij'[Number(digit)]).join('');
+
+/** The rows a page of a sandbox holds. */
+const PAGE = 2_000;
+
+/**
+ * Cases whose subject names their contact by the first name: one of each
+ * contact, or, with `pages`, that many full pages of cases about the first
+ * contact before those of the others.
+ */
+const casesOf = (contacts: readonly SlicedRow[], pages = 0): SlicedRow[] =>
+  [...Array.from({ length: pages * PAGE }, () => contacts[0]!), ...contacts.slice(pages && 1)].map(
+    (contact, i) => ({
+      Id: caseId(i + 1),
+      Subject: `${String(contact.FirstName)} called back about the invoice`,
+      ContactId: contact.Id,
+      CreatedDate: '2020-01-01T00:00:00.000Z',
+    }),
+  );
+
+type Posted = BaseMessage & { payload: Record<string, unknown> };
+type Usage = { apiUsage: { used: number; limit: number } };
+
+/** The two objects as one org, and every statement it was sent. */
+class CasesAndContacts {
+  readonly cases: SlicedOrg;
+  readonly contacts: SlicedOrg;
+  readonly soql: string[] = [];
+  /** Called with each statement before the org answers it. */
+  before: (soql: string) => void = () => undefined;
+  /** What the org last said of its API requests of the day. */
+  usage: Usage | undefined;
+
+  constructor(contacts: readonly SlicedRow[], cases: readonly SlicedRow[]) {
+    this.cases = new SlicedOrg(cases, { objectApiName: 'Case' });
+    this.contacts = new SlicedOrg(contacts, { objectApiName: 'Contact' });
+  }
+
+  /** The requests that read or write a record, their pages included. */
+  get requests(): number {
+    return this.cases.journal.length + this.contacts.journal.length;
+  }
+
+  get subjects(): string[] {
+    return this.cases.rows.map((row) => String(row.Subject));
+  }
+
+  get connection(): Record<string, unknown> {
+    const cases = this.cases.connection as Record<string, (...args: unknown[]) => unknown>;
+    const contacts = this.contacts.connection as typeof cases;
+    const of = (name: string): typeof cases => (name === 'Case' ? cases : contacts);
+    const connection = {
+      ...contacts,
+      query: async (soql: string, options?: unknown) => {
+        this.soql.push(soql);
+        this.before(soql);
+        return of(/ FROM (\w+)/.exec(soql)?.[1] ?? '')['query'](soql, options);
+      },
+      describe: async (name: string) => {
+        const described = (await of(name)['describe'](name)) as { fields: Array<{ name: string }> };
+        return {
+          ...described,
+          keyPrefix: name === 'Case' ? '500' : '003',
+          fields: described.fields.map((field) =>
+            field.name === 'ContactId'
+              ? { ...field, type: 'reference', referenceTo: ['Contact'] }
+              : field,
+          ),
+        };
+      },
+      sobject: (name: string) => of(name)['sobject'](name),
+    };
+    Object.defineProperty(connection, 'limitInfo', { get: () => this.usage });
+    return connection;
+  }
+}
+
+describe('DataOpsHandler — the people of the texts it masks', () => {
+  let folder: string;
+  let deps: HandlerDeps;
+  let handler: DataOpsHandler;
+  let registry: BackgroundOperationRegistry;
+  let settings: Record<string, unknown>;
+  let templateId: string;
+
+  /** A window over the same store, as another command line opens one. */
+  function newHandler(config: ConfigStore, keys: Map<string, string>): DataOpsHandler {
+    let ids = 0;
+    deps = {
+      log: vi.fn(),
+      broker: { postToWebview: vi.fn() },
+      stateSync: {},
+      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+      orgRegistry: {},
+      configStore: config,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      services: {
+        getSandforgeSetting: (key: string, fallback: unknown) => settings[key] ?? fallback,
+      },
+      infraServices: {
+        productionGuard: new ProductionGuard({ requestConfirmation: vi.fn(async () => false) }),
+        backgroundRegistry: registry,
+      },
+      nextId: () => String(++ids),
+    } as unknown as HandlerDeps;
+    const made = new DataOpsHandler(deps);
+    made.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(folder)));
+    made.setRunKeyStore({
+      save: async (id, key) => void keys.set(id, key),
+      load: async (id) => keys.get(id),
+      delete: async (id) => void keys.delete(id),
+    });
+    made.setDuplicatesSettle(0);
+    made.setTargetAutomation({
+      read: async (_orgId: string, objects: readonly string[]) => ({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      }),
+    } as never);
+    return made;
+  }
+
+  let config: ConfigStore;
+  let keys: Map<string, string>;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    folder = mkdtempSync(path.join(tmpdir(), 'sandforge-people-of-texts-'));
+    config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    keys = new Map();
+    registry = new BackgroundOperationRegistry();
+    settings = {};
+    handler = newHandler(config, keys);
+    await send('dataops:anonymization-template:save', {
+      name: 'mine',
+      rules: [
+        { fieldPattern: 'Case.Subject', ruleType: 'redact', config: {} },
+        { fieldPattern: 'Contact.FirstName', ruleType: 'fake', config: {} },
+        { fieldPattern: 'Contact.LastName', ruleType: 'fake', config: {} },
+      ],
+    });
+    const saved = last('dataops:anonymization-template:save:response')?.template;
+    templateId = (saved as { id: string }).id;
+  });
+
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  function orgOf(count: number, pages = 0): CasesAndContacts {
+    const contacts = contactsOf(count);
+    const org = new CasesAndContacts(contacts, casesOf(contacts, pages));
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    return org;
+  }
+
+  async function send(type: string, payload: Record<string, unknown>, id = 'run-1') {
+    await handler.handle(
+      inboundRequest({ id, type, timestamp: Date.now(), payload } as BaseMessage),
+    );
+  }
+
+  function last(type: string): Record<string, unknown> | undefined {
+    return vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map((c) => c[0] as unknown as Posted)
+      .filter((m) => m.type === type)
+      .at(-1)?.payload;
+  }
+
+  const OBJECTS = ['Case', 'Contact'];
+
+  /** Mask the cases and the contacts, and give what the run answers. */
+  async function mask(more: Record<string, unknown> = {}, id = 'run-1') {
+    await send('dataops:anonymize', { orgId: 'org-1', templateId, objects: OBJECTS, ...more }, id);
+    return last('dataops:anonymize:response');
+  }
+
+  /** The checkpoint a resume names. */
+  async function checkpoint(): Promise<string> {
+    await send('dataops:anonymize:coverage', { orgId: 'org-1', templateId, objects: OBJECTS });
+    const { checkpoint: kept } = last('dataops:anonymize:coverage:response') ?? {};
+    return (kept as { id: string }).id;
+  }
+
+  /** What the cases say, their contacts under the first names the org now holds. */
+  const subjectsOf = (org: CasesAndContacts): string[] => {
+    const names = new Map(org.contacts.rows.map(({ Id, FirstName }) => [Id, String(FirstName)]));
+    return org.cases.rows.map(
+      ({ ContactId }) => `${names.get(String(ContactId))} called back about the invoice`,
+    );
+  };
+
+  describe('stopped while it reads them', () => {
+    // Of the second page: the first one is masked.
+    const LOOKUPS = new RegExp(`ContactId FROM Case WHERE Id IN \\('${caseId(PAGE + 1)}'`);
+    const PEOPLE = new RegExp(`FROM Contact WHERE Id IN \\('${contactId(2)}'`);
+    const lineReached = (org: CasesAndContacts): void => {
+      org.usage = { apiUsage: { used: 14_900, limit: 15_000 } };
+    };
+    const cancel = (): void => {
+      registry.abort('run-1');
+    };
+
+    it.each([
+      ['the line of the org’s API requests', 'the lookups of the cases', LOOKUPS, lineReached],
+      ['the line of the org’s API requests', 'the contacts', PEOPLE, lineReached],
+      ['a cancel', 'the lookups of the cases', LOOKUPS, cancel],
+      ['a cancel', 'the contacts', PEOPLE, cancel],
+    ])(
+      'by %s, on %s: counts no row it did not read them for, and its resume masks those',
+      async (_why, _what, statement, stop) => {
+        const org = orgOf(3, 1);
+        const before = org.subjects;
+        org.before = (soql) => {
+          if (statement.test(soql)) stop(org);
+        };
+
+        const stopped = await mask();
+
+        expect(stopped).toMatchObject({
+          status: 'partial',
+          recordsProcessed: PAGE,
+          // The two cases of the second page, and the three contacts.
+          recordsNotMasked: 5,
+        });
+        expect(org.subjects.slice(PAGE)).toEqual(before.slice(PAGE));
+
+        org.usage = undefined;
+        org.before = () => undefined;
+        const resumed = await mask({ resumeFrom: await checkpoint() }, 'run-2');
+
+        expect(resumed).toMatchObject({ status: 'success', recordsProcessed: 5 });
+        expect(org.subjects.slice(PAGE)).toEqual(subjectsOf(org).slice(PAGE));
+        expect(org.subjects.at(-1)).not.toBe(before.at(-1));
+      },
+    );
+  });
+});

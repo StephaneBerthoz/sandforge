@@ -7401,6 +7401,11 @@ export class DataOpsHandler implements DomainHandler {
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
           const around = await people.of(safeObj, records, rulesOf);
+          if (!around) {
+            // Stopped as it read whom their texts are about: no row is counted, a resume masks them.
+            cancelled = stop.signal.aborted;
+            return true;
+          }
           const anonymized = records.map(
             (record, index) =>
               engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
@@ -8523,7 +8528,7 @@ export class DataOpsHandler implements DomainHandler {
           const around = await people.of(objectApiName, page.records, rulesOf);
           const masked = page.records.map(
             (record, index) =>
-              engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
+              engine.anonymize([record], rulesOfEach[index], lengths, around?.(record))[0],
           );
           const fields = rules
             .map((r) => r.fieldApiName)

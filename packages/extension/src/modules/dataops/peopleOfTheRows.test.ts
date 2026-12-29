@@ -97,7 +97,7 @@ function peopleOf(
     const around = await people.of(object, rows, () => rules);
     return rows.map(
       (row) =>
-        engine.anonymize([row], rules, undefined, around(row))[0]![rules.at(-1)!.fieldApiName],
+        engine.anonymize([row], rules, undefined, around!(row))[0]![rules.at(-1)!.fieldApiName],
     );
   };
   const nameOf = (id: string, FirstName: string, LastName: string): Row =>
@@ -169,7 +169,7 @@ describe('PeopleOfTheRows', () => {
     // No text to redact: nothing is read at all.
     const mask = [rule('Case', 'Subject', 'mask')];
     const around = await people.of('Case', readOf(cases), () => mask);
-    expect(around(cases[0]!)).toBeUndefined();
+    expect(around!(cases[0]!)).toBeUndefined();
     expect(org.soql).toHaveLength(3);
   });
 
@@ -236,12 +236,15 @@ describe('PeopleOfTheRows', () => {
     expect(log.mock.calls[0]![0]).not.toContain('Rémi');
   });
 
-  it('sends nothing once the run is to stop', async () => {
+  it('gives nothing once the run is to stop, before a read or after the last, and still answers rows without a text', async () => {
     const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
-    const org = orgOf(cases);
-    const { subjects } = peopleOf(org, CASES, () => true);
-    await subjects(readOf(cases));
-    expect(org.soql).toEqual([]);
+    for (const statements of [0, 1, 2]) {
+      const org = orgOf(cases);
+      const { people } = peopleOf(org, CASES, () => org.soql.length >= statements);
+      expect(await people.of('Case', readOf(cases), () => TEXT)).toBeUndefined();
+      expect(org.soql).toHaveLength(statements);
+      expect(await people.of('Case', [{ Id: cases[0]!.Id }], () => TEXT)).toBeDefined();
+    }
   });
 });
 
