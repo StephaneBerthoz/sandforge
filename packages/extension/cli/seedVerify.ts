@@ -8,8 +8,9 @@
  * read and checked before any org is contacted; the target must be the org
  * the run wrote to. A seed has no source: its lookups are checked by what
  * they point at, as its file declares them. It exits 0 when verified, 3 when
- * partial — a record not there, a lookup that does not hold, a part not
- * checked, a contact point someone can be reached at, fewer articles online
+ * partial — a record not there, a lookup that does not hold, a part that could
+ * not be checked, more records created by the run's user during the run than the
+ * run wrote, a contact point someone can be reached at, fewer articles online
  * or linked than the run said —, 4 when unstable, 2 on a bad command line or
  * a summary or a file it cannot read, 1 when the verification could not run:
  * the exit codes of `sandforge sync --verify`.

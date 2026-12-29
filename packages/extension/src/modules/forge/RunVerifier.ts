@@ -54,6 +54,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { articleStatusFilters } from '../seed/articleRemoval.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { evenlyKept } from './fitBudget.js';
+import { leavesPartial } from './partialReasons.js';
 import { ownValueReplaced } from './stages/mappedNames.js';
 import { OPPORTUNITY_OBJECT, SYNCED_QUOTE_FIELD } from './stages/SyncedQuoteLines.js';
 
@@ -1453,7 +1454,7 @@ function objectResult(reading: ObjectReading): ForgeVerificationObject {
  * when a record is not there, a lookup does not hold, a part could not be
  * checked, or the run's user created more records of an object in the run's
  * window than the run's read back, with what the platform wrote with them;
- * `verified` otherwise. A record changed since the run is there, and
+ * `verified` otherwise (`PARTIAL_REASONS`). A record changed since the run is there, and
  * listed: it lowers nothing on its own, a lookup it changed being checked. A
  * lookup the target explains — left empty by its lookup filter, set by its
  * automation — holds as the target took it, and one the run left empty on
@@ -1465,16 +1466,7 @@ function verdictOf(
   linksUnchecked: string | undefined,
 ): ForgeVerificationVerdict {
   if (!stable) return 'unstable';
-  const short = objects.some(
-    (o) =>
-      o.error !== undefined ||
-      o.linksUnchecked !== undefined ||
-      o.deleted > 0 ||
-      o.notVisible > 0 ||
-      o.linksBroken > 0 ||
-      (o.moreInTheWindow ?? 0) > 0,
-  );
-  return short || linksUnchecked !== undefined ? 'partial' : 'verified';
+  return objects.some(leavesPartial) || linksUnchecked !== undefined ? 'partial' : 'verified';
 }
 
 /**

@@ -726,10 +726,12 @@ Verify what a run wrote:
                          at; and the Knowledge articles it published and the
                          cases it linked to them. Its values are not compared.
                          Writes nothing. Exit 0 verified, 3 partial — a record
-                         not there, a lookup that does not hold, a part not
-                         checked, a contact point someone can be reached at,
-                         fewer articles online or linked than the run said —,
-                         4 unstable: no two readings agreed
+                         not there, a lookup that does not hold, a part that
+                         could not be checked, more records created by the
+                         run's user during the run than the run wrote, a
+                         contact point someone can be reached at, fewer
+                         articles online or linked than the run said —, 4
+                         unstable: no two readings agreed
   --target <alias>       the org the run wrote to, and no other
   --keep-contact-points  the records hold emails and phone numbers as read:
                          those someone can be reached at are expected

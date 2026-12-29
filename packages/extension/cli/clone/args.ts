@@ -1183,13 +1183,18 @@ Verify what a run created:
                          recycle bin, those neither, out of the user's sight;
                          checks on twenty records of each object that the
                          lookups the run set point at the ids their parents got,
-                         reading the source records in --source; and lists the
+                         reading the source records in --source; lists the
                          records changed since the run, which --remove keeps
-                         unless --include-changed. Only reads, from either org.
+                         unless --include-changed; and counts, per object, what
+                         the run's user created during the run beside what it
+                         wrote. Only reads, from either org.
                          Exits 0 when VERIFIED, 3 when PARTIAL (a record not
-                         there, a lookup that does not hold, or a part that could
-                         not be checked) and 4 when UNSTABLE (no two readings
-                         agreed: something still writes to the records).
+                         there, a lookup that does not hold, a part that could
+                         not be checked, or more records created by the run's
+                         user during the run than the run wrote: a flow of the
+                         target's, another session of that user, a call written
+                         twice) and 4 when UNSTABLE (no two readings agreed:
+                         something still writes to the records).
   --source <alias>       the org the run read from      (default: the summary's)
                          A lookup the clone left out with --exclude reads as
                          one left empty.
@@ -1305,7 +1310,8 @@ Exit codes:
      which the removal names, its preview included: run the line again once
      the job has ended, or from the time it says, and it deletes what they
      wrote; or the sweep was refused, or did not delete all it was asked to (a
-     --sweep-untied refused included)
+     --sweep-untied refused included); or --verify found the run partial
+  4  --verify found no two readings that agreed
   130  Ctrl-C stopped the clone: the summary says what it created by then
   143  a SIGTERM stopped it — a CI job cancelled or timed out —, 129 a SIGHUP:
        as Ctrl-C does, the summary and the journal say what it created.

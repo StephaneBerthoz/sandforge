@@ -831,12 +831,15 @@ Verify what a run wrote:
                          transformations and add-ons, which names, with how
                          many records, each field the target holds otherwise —
                          rewritten by its automation as the run wrote it; the
-                         records changed since the run; and, in every record,
+                         records changed since the run; what the run's user
+                         created besides in its window; and, in every record,
                          the email addresses and phone numbers someone can be
                          reached at. Writes nothing. Exit 0 verified, 3
                          partial — a record not there, a lookup that does not
-                         hold, a part not checked, a contact point someone can
-                         be reached at —, 4 unstable: no two readings agreed
+                         hold, a part that could not be checked, more records
+                         created by the run's user during the run than the run
+                         wrote, a contact point someone can be reached at —, 4
+                         unstable: no two readings agreed
   --target <alias>       the org the run wrote to, and no other
   --source <alias>       the org it read from, when not the one it names
   --store <dir>          for a run of a saved configuration: its store, which

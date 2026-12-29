@@ -7,8 +7,9 @@
  * It reads only: neither org is written to. The summary, or the file, is read
  * and checked before any org is contacted; the target must be the org the run
  * wrote to. It exits 0 when verified, 3 when partial — a record not there, a
- * lookup that does not hold, a part not checked, an email address or a phone
- * number someone can be reached at that the run should have written
+ * lookup that does not hold, a part that could not be checked, more records
+ * created by the run's user during the run than the run wrote, an email address
+ * or a phone number someone can be reached at that the run should have written
  * unreachable —, 4 when unstable, 2 on a bad command line or a summary or a
  * file it cannot read, 1 when the verification could not run: the exit codes
  * of `sandforge clone --verify`.
