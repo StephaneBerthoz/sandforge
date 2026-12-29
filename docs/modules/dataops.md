@@ -151,7 +151,9 @@ and **Delete**:
   not on this host, by object or by slice. With none of it here, **Restore…**
   and **Export** are off: a window on the host where it was taken restores it.
   Deleted from another host, it leaves the list of them all, its records stay
-  where they are, and the question says so. A folder that cannot be read says
+  where they are, and the question says so. The retention of a window takes it
+  off that list too: its records then go the next time a window opens on the
+  host that holds them, within 90 days. A folder that cannot be read says
   nothing: not known is not gone
 - A backup that reached the cap on an object says so on the Backups tab and
   in Apply's restore check, per object: the records it read,
