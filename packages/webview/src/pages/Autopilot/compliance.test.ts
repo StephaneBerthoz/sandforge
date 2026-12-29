@@ -4,12 +4,15 @@ import i18n from '../../i18n';
 import { FRAMEWORK_LABEL_KEYS, anonymizationCounts } from './compliance';
 
 /** A graph whose objects have as many fields to anonymize, and records written, as given. */
-function graphOf(objects: Record<string, { fields: number; written: number }>): AutopilotGraph {
+function graphOf(
+  objects: Record<string, { fields: number; written: number; mayHaveWritten?: true }>,
+): AutopilotGraph {
   return {
-    nodes: Object.entries(objects).map(([objectApiName, { fields, written }]) => ({
+    nodes: Object.entries(objects).map(([objectApiName, { fields, written, mayHaveWritten }]) => ({
       objectApiName,
       anonymizationRules: Array.from({ length: fields }, (_, i) => ({ fieldApiName: `F${i}__c` })),
       successCount: written,
+      ...(mayHaveWritten ? { mayHaveWritten } : {}),
     })),
   } as unknown as AutopilotGraph;
 }
@@ -35,6 +38,7 @@ describe('the compliance figures of an Autopilot run', () => {
       anonymized: 7,
       objects: 2,
       ofObjects: 3,
+      mayHold: [],
     });
   });
 
@@ -44,6 +48,20 @@ describe('the compliance figures of an Autopilot run', () => {
       anonymized: 2,
       objects: 1,
       ofObjects: 3,
+      mayHold: [],
+    });
+  });
+
+  it('name the objects of a call that lost its answer, those with a field to anonymize alone', () => {
+    const broken = graphOf({
+      Account: { fields: 2, written: 40 },
+      Contact: { fields: 5, written: 0, mayHaveWritten: true },
+      Product2: { fields: 0, written: 0, mayHaveWritten: true },
+    });
+
+    expect(anonymizationCounts(PLAN, broken, true)).toMatchObject({
+      anonymized: 2,
+      mayHold: ['Contact'],
     });
   });
 

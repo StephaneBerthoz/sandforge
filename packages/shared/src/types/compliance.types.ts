@@ -82,6 +82,12 @@ export interface ComplianceReport {
   readonly piiFieldsDetected: number;
   /** PII fields that were anonymized */
   readonly piiFieldsAnonymized: number;
+  /**
+   * Objects of the entries an insert call of which lost its answer once sent:
+   * the target may hold records of them that `recordsAnonymized` does not
+   * count. Absent when there are none.
+   */
+  readonly mayHaveWritten?: readonly ApiName[];
   /** Detailed per-field entries */
   readonly entries: ComplianceReportEntry[];
   /** Per-object summaries */

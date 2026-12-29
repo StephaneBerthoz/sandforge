@@ -27,6 +27,7 @@ export type NodeOutcome = Partial<
     AutopilotNode,
     | 'failureCount'
     | 'linkedCount'
+    | 'mayHaveWritten'
     | 'refusals'
     | 'statusesApplied'
     | 'statusRefusals'
@@ -463,6 +464,7 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       const carried: NodeOutcome = {};
       if (outcome.failureCount !== undefined) carried.failureCount = outcome.failureCount;
       if (outcome.linkedCount !== undefined) carried.linkedCount = outcome.linkedCount;
+      if (outcome.mayHaveWritten !== undefined) carried.mayHaveWritten = outcome.mayHaveWritten;
       if (outcome.refusals !== undefined) carried.refusals = outcome.refusals;
       if (outcome.statusesApplied !== undefined) carried.statusesApplied = outcome.statusesApplied;
       if (outcome.statusRefusals !== undefined) carried.statusRefusals = outcome.statusRefusals;

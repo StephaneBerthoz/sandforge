@@ -188,6 +188,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
   store.updateNodeOutcome(msg.payload.objectName, {
     failureCount: msg.payload.failureCount,
     linkedCount: msg.payload.linkedCount,
+    mayHaveWritten: msg.payload.mayHaveWritten,
     refusals: msg.payload.refusals,
     statusesApplied: msg.payload.statusesApplied,
     statusRefusals: msg.payload.statusRefusals,

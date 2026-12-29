@@ -211,6 +211,7 @@ describe('AutopilotExecutor — an object whose trigger passes a Salesforce limi
     expect(org.written).toHaveLength(1);
     // Without it, the checkpoint taken first was deleted as a run's that wrote nothing.
     expect(result).toMatchObject({ stopped: true, totalSuccess: 0, mayHaveWritten: true });
+    expect(result.objectOutcomes?.['Account']).toMatchObject({ written: 0, mayHaveWritten: true });
   });
 
   it('says nothing of smaller calls when no limit refused one', async () => {

@@ -559,6 +559,20 @@ describe('AutopilotOrchestrator', () => {
 
       expect(report).toMatchObject({ piiFieldsDetected: 3, piiFieldsAnonymized: 2 });
       expect(report.entries.map((e) => e.recordsAnonymized)).toEqual([12, 12, 0]);
+      expect(report).not.toHaveProperty('mayHaveWritten');
+
+      // An insert of leads, and one of products, lost its answer: only the
+      // leads have a field the report counts.
+      const lost = reporting.generateReport(
+        profile,
+        engine.generateRules(profile),
+        written,
+        'src',
+        'tgt',
+        40,
+        ['Lead', 'Product2'],
+      );
+      expect(lost.mayHaveWritten).toEqual(['Lead']);
     });
   });
 

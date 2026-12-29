@@ -290,6 +290,8 @@ interface AutopilotOperation {
    * settled: what the compliance report counts, the plan's counts aside.
    */
   written?: ReadonlyMap<string, AuditObjectCounts>;
+  /** The objects of that run an insert call of which lost its answer: the target may hold more. */
+  mayHaveWritten?: readonly string[];
 }
 
 /** A plan fitted to the target's storage, what it runs with and what its fit came to. */
@@ -1701,6 +1703,7 @@ export class AutopilotHandler implements DomainHandler {
     const written = new Map<string, AuditObjectCounts>();
     // The compliance report counts what this run wrote, once it asks.
     operation.written = written;
+    operation.mayHaveWritten = undefined;
     /** A run is recorded once, whichever way it ends. */
     let recorded = false;
     /** What the run muted of the target's automation, once it ended. */
@@ -1922,6 +1925,9 @@ export class AutopilotHandler implements DomainHandler {
       // record refused.
       const wrote = result.totalSuccess > 0 || result.mayHaveWritten === true;
       if (taken) checkpoint = await this.settleCheckpoint(taken, wrote);
+      operation.mayHaveWritten = Object.entries(result.objectOutcomes ?? {}).flatMap(
+        ([name, outcome]) => (outcome.mayHaveWritten ? [name] : []),
+      );
 
       // Each node settled on the status the executor gave it: completed,
       // failed, skipped or stopped.
@@ -1967,6 +1973,7 @@ export class AutopilotHandler implements DomainHandler {
                   failureCount: outcome.failed,
                   linkedCount: outcome.linked,
                   refusals: outcome.refusals,
+                  ...(outcome.mayHaveWritten ? { mayHaveWritten: true as const } : {}),
                   ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
                   ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
                   // Said in the node's detail, as Forge's results say them.
@@ -2608,6 +2615,7 @@ export class AutopilotHandler implements DomainHandler {
         organizationIdOf(operation.sourceOrgId),
         organizationIdOf(operation.targetOrgId),
         fieldsScanned,
+        operation.mayHaveWritten,
       );
       const response = buildResponse(this.deps, msg, 'autopilot:compliance-report', { report });
       this.deps.broker.postToWebview(response);

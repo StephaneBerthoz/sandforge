@@ -236,6 +236,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     failureCount?: number;
     /** Records the target already held, linked to instead of written. */
     linkedCount?: number;
+    /** Set when an insert call lost its answer: the target may hold records no count here holds. */
+    mayHaveWritten?: true;
     /** Why records were refused, by status code and fields. */
     refusals?: AutopilotRefusal[];
     /** Records born a draft given back their status after their children. */

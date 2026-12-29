@@ -648,6 +648,7 @@ export class AutopilotOrchestrator {
    * @param sourceOrgId - Source Salesforce org ID.
    * @param targetOrgId - Target Salesforce org ID.
    * @param totalFieldsScanned - Fields of the plan's objects scanned for PII.
+   * @param mayHaveWritten - The objects an insert call of which lost its answer.
    * @returns The compliance report, with the SHA-256 of its entries: a checksum, not a signature.
    */
   generateReport(
@@ -657,6 +658,7 @@ export class AutopilotOrchestrator {
     sourceOrgId: string,
     targetOrgId: string,
     totalFieldsScanned: number,
+    mayHaveWritten: readonly string[] = [],
   ): ComplianceReport {
     const report = this.deps.complianceEngine.generateReport(
       profile,
@@ -669,7 +671,14 @@ export class AutopilotOrchestrator {
     // Anonymized in the target: a rule of an object the run wrote no record
     // of wrote nothing, and its field was counted among them.
     const piiFieldsAnonymized = report.entries.filter((e) => e.recordsAnonymized > 0).length;
-    return { ...report, piiFieldsAnonymized };
+    const uncounted = mayHaveWritten.filter((name) =>
+      report.entries.some((e) => e.objectApiName === name),
+    );
+    return {
+      ...report,
+      piiFieldsAnonymized,
+      ...(uncounted.length > 0 ? { mayHaveWritten: uncounted } : {}),
+    };
   }
 
   /** Most recently started execution still running ("latest wins" target). */

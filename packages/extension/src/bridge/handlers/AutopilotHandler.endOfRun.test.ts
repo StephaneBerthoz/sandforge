@@ -145,6 +145,7 @@ type NodeProgress = {
   error?: string;
   refusals?: Array<{ statusCode: string; count: number }>;
   elapsedMs?: number;
+  mayHaveWritten?: true;
 };
 
 describe('AutopilotHandler — the status each node of a run ends on', () => {
@@ -910,6 +911,51 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
         '00D000000000002AAA',
         5,
       ]);
+    });
+
+    it('names the object whose insert lost its answer: the org may hold its records, which the run counts none of', async () => {
+      const rows = {
+        Account: [{ Id: 'acc1', Name: 'Acme' }],
+        Contact: [{ Id: 'con1', LastName: 'Doe', AccountId: 'acc1' }],
+      };
+      const { running } = await startRun({
+        id: 'exec-lost',
+        plan: planOf(['Account'], ['Contact']),
+        rows,
+        edges: [lookup('Account', 'Contact', 'AccountId')],
+        batchSize: 200,
+        query: sourceOf(rows),
+        insert: (objectApiName, records) => {
+          if (objectApiName === 'Contact') {
+            throw Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+          }
+          return records.map(() => ({ id: '001T00000000001', success: true, errors: [] }));
+        },
+      });
+      await running;
+
+      expect(lastStatusOf()['Contact']).toMatchObject({
+        status: 'failed',
+        recordCount: 0,
+        mayHaveWritten: true,
+      });
+      expect(lastStatusOf()['Account']?.mayHaveWritten).toBeUndefined();
+
+      await handler.handle(
+        inboundRequest({
+          id: 'report',
+          type: 'autopilot:compliance-report',
+          timestamp: Date.now(),
+        } as BaseMessage),
+      );
+      const asked = reportSpy.mock.calls[0]!;
+      expect(asked[2]).toEqual(
+        new Map([
+          ['Account', 1],
+          ['Contact', 0],
+        ]),
+      );
+      expect(asked[6]).toEqual(['Contact']);
     });
   });
 });

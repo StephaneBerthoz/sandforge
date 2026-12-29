@@ -69,6 +69,8 @@ export interface AutopilotNode {
   apiCallsUsed: number;
   /** Records the target already held, linked to instead of written. */
   linkedCount?: number;
+  /** Set when an insert call lost its answer: the target may hold records no count here holds. */
+  mayHaveWritten?: true;
   /** Why the target refused records, by status code and fields. */
   refusals?: AutopilotRefusal[];
   /**

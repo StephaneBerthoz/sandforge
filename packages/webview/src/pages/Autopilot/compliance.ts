@@ -25,6 +25,8 @@ export interface AnonymizationCounts {
   readonly objects: number;
   /** All the objects of the plan. */
   readonly ofObjects: number;
+  /** Those with a field to anonymize an insert call of which lost its answer. */
+  readonly mayHold: readonly string[];
 }
 
 /**
@@ -44,9 +46,8 @@ export function anonymizationCounts(
 ): AnonymizationCounts | undefined {
   if (!plan || !graph) return undefined;
   const planned = plan.anonymizationSummary;
-  const written = graph.nodes.filter(
-    (node) => node.anonymizationRules.length > 0 && node.successCount > 0,
-  );
+  const anonymized = graph.nodes.filter((node) => node.anonymizationRules.length > 0);
+  const written = anonymized.filter((node) => node.successCount > 0);
   return {
     detected: planned.totalPiiFields,
     anonymized: ended
@@ -54,5 +55,6 @@ export function anonymizationCounts(
       : planned.totalFieldsToAnonymize,
     objects: ended ? written.length : planned.objectsWithPii.length,
     ofObjects: graph.nodes.length,
+    mayHold: anonymized.filter((node) => node.mayHaveWritten).map((node) => node.objectApiName),
   };
 }

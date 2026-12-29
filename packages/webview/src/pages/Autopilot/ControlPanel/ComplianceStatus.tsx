@@ -68,6 +68,14 @@ export const ComplianceStatus: React.FC = () => {
           {t('autopilot.report.fieldsNotWritten', { count: notWritten })}
         </p>
       )}
+      {counts && counts.mayHold.length > 0 && (
+        <p className="text-xs text-text-secondary" data-testid="compliance-may-hold">
+          {t('autopilot.report.mayHold', {
+            count: counts.mayHold.length,
+            objects: counts.mayHold.join(', '),
+          })}
+        </p>
+      )}
     </div>
   );
 };

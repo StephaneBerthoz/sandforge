@@ -138,7 +138,21 @@ describe('ComplianceReport', () => {
     rerender(<ComplianceReport />);
 
     expect(screen.getByTestId('report-not-written').textContent).toBe(
-      '1 of these fields is on an object the run wrote no record of: it copied nothing from it.',
+      '1 of these fields is on an object the run counted no record written of.',
+    );
+    expect(screen.queryByTestId('report-may-hold')).toBeNull();
+  });
+
+  it('says the org may hold records of the objects whose calls lost their answer', () => {
+    queryState = {
+      ...queryState,
+      data: { report: { ...REPORT, piiFieldsDetected: 4, mayHaveWritten: ['Contact', 'Lead'] } },
+    };
+    render(<ComplianceReport />);
+
+    expect(screen.getByTestId('report-may-hold').textContent).toBe(
+      'Calls that sent records of Contact, Lead broke once sent: the org may hold records the run ' +
+        'did not count. Look there for those created during the run.',
     );
   });
 

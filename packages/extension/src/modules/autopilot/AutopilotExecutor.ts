@@ -341,6 +341,11 @@ export interface ObjectOutcome {
    */
   threw?: string;
   /**
+   * Set when an insert call of the object lost its answer once it was out: the
+   * target may hold records of it that no count here holds.
+   */
+  mayHaveWritten?: true;
+  /**
    * Set when the run was stopped: records it wrote without a lookup its
    * second pass would have filled — the record pointed at is in the target,
    * or was in a wave the stop cut short — and never sent that pass. They keep
@@ -1136,8 +1141,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private skippedObjects = new Set<string>();
   /** The run's stop, when its caller gave one. */
   private signal: AbortSignal | undefined;
-  /** Whether an insert call lost its answer once it was out (`ExecutionResult.mayHaveWritten`). */
-  private lostAnInsert = false;
+  /** The objects an insert call of which lost its answer once it was out (`mayHaveWritten`). */
+  private readonly lostInserts = new Set<string>();
   /** What sends the run's writes, in smaller calls where a limit of the target asks for them. */
   private calls = new AutopilotCalls();
   /** The contacts the run created: what their direct relations hold is the platform's alone. */
@@ -3237,7 +3242,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     try {
       return await this.deps.insert(objectApiName, records);
     } catch (err: unknown) {
-      if (whatTheWriteLeft(err) === 'may-have-written') this.lostAnInsert = true;
+      if (whatTheWriteLeft(err) === 'may-have-written') this.lostInserts.add(objectApiName);
       throw err;
     }
   }
@@ -3290,7 +3295,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * its checkpoint was deleted while the target held a record.
    */
   private reportCalls(result: ExecutionResult): void {
-    if (this.lostAnInsert) result.mayHaveWritten = true;
+    if (this.lostInserts.size > 0) result.mayHaveWritten = true;
+    for (const objectApiName of this.lostInserts) {
+      const outcome = result.objectOutcomes?.[objectApiName];
+      if (outcome) outcome.mayHaveWritten = true;
+    }
     result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls;
     const smallerCalls = this.calls.smallerCalls();
     if (smallerCalls.length > 0) result.smallerCalls = smallerCalls;
@@ -4524,7 +4533,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   ): void {
     this.countEmailsTheStopHeld(result, stoppedObjects, outcomes);
     this.countWhatTheStopLeft(stoppedObjects, outcomes);
-    const lost = result.totalFailure > 0 || this.lostAnInsert;
+    const lost = result.totalFailure > 0 || this.lostInserts.size > 0;
     if (stoppedObjects.length === 0 && this.leftByStop.size === 0 && !lost) return;
     result.stopped = true;
     result.stoppedObjects = stoppedObjects;

@@ -84,6 +84,7 @@ export const ComplianceReport: React.FC = () => {
   }
 
   const notWritten = report.piiFieldsDetected - report.piiFieldsAnonymized;
+  const mayHold = report.mayHaveWritten ?? [];
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="compliance-report">
@@ -139,6 +140,11 @@ export const ComplianceReport: React.FC = () => {
       {notWritten > 0 && (
         <p className="text-xs text-text-secondary" data-testid="report-not-written">
           {t('autopilot.report.fieldsNotWritten', { count: notWritten })}
+        </p>
+      )}
+      {mayHold.length > 0 && (
+        <p className="text-xs text-text-secondary" data-testid="report-may-hold">
+          {t('autopilot.report.mayHold', { count: mayHold.length, objects: mayHold.join(', ') })}
         </p>
       )}
 

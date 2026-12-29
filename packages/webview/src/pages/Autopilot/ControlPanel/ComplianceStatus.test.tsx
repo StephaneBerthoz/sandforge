@@ -4,11 +4,13 @@ import type {
   AutopilotAnonymizationRule,
   AutopilotGraph,
   AutopilotNode,
+  AutopilotNodeProgress,
   ExecutionPlan,
 } from '@sandforge/shared';
 import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { applyNodeProgress } from '../autopilotRun';
 import { ComplianceStatus } from './ComplianceStatus';
 
 /** A rule of the plan, as the extension sends it on the node of its object. */
@@ -102,8 +104,43 @@ describe('ComplianceStatus', () => {
     expect(figure('detected')).toBe('5');
     expect(figure('objects')).toBe('1 / 3');
     expect(screen.getByTestId('compliance-not-written').textContent).toBe(
-      '3 of these fields are on objects the run wrote no record of: it copied nothing from them.',
+      '3 of these fields are on objects the run counted no record written of.',
     );
+    expect(screen.queryByTestId('compliance-may-hold')).toBeNull();
+  });
+
+  it('says the org may hold records of an object whose call lost its answer, and never that nothing was copied', () => {
+    render(<ComplianceStatus />);
+    act(() => {
+      const store = useAutopilotStore.getState();
+      store.setRun({ requestId: 'run-1', sentAt: Date.now() });
+      const settle = (
+        objectName: string,
+        status: AutopilotNodeProgress['payload']['status'],
+        rest: Partial<AutopilotNodeProgress['payload']>,
+      ): void =>
+        applyNodeProgress({
+          id: 'ext-1',
+          type: 'autopilot:node-progress',
+          timestamp: Date.now(),
+          correlationId: 'run-1',
+          payload: { nodeId: objectName, objectName, status, wave: 0, ...rest },
+        });
+      settle('Account', 'completed', { recordCount: 8 });
+      settle('Contact', 'failed', {
+        recordCount: 0,
+        error: 'read ECONNRESET',
+        mayHaveWritten: true,
+      });
+      store.setExecutionStatus('completed');
+    });
+
+    expect(figure('anonymized')).toBe('2');
+    expect(screen.getByTestId('compliance-may-hold').textContent).toBe(
+      'A call that sent records of Contact broke once sent: the org may hold records the run did ' +
+        'not count. Look there for those created during the run.',
+    );
+    expect(screen.getByTestId('compliance-status').textContent).not.toContain('copied nothing');
   });
 
   it('says nothing is known where no plan came, and counts no zero', () => {
