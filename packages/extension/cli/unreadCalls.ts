@@ -445,7 +445,11 @@ export function wordAloneEnd(
   const back = count(syncRestorePlan(run));
   const deleted = bringBackCounts(syncUndeletePlan(run));
   const bringBack = deleted.reduce((sum, { upTo }) => sum + upTo, 0);
-  const lost = deleted.reduce((sum, { notComingBack = 0 }) => sum + notComingBack, 0);
+  // What a removal would have made again among them: none is made there.
+  const lost = deleted.reduce(
+    (sum, { notComingBack = 0, madeAgain = 0 }) => sum + notComingBack + madeAgain,
+    0,
+  );
   const goneByCallWord = (args.acceptUnreadCalls?.length ?? 0) > 0 && jobs.length === 0;
   const created = goneByCallWord ? 0 : count(syncRemovalPlan(run));
   const named = [

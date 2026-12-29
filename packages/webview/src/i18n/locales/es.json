@@ -8930,6 +8930,7 @@
     },
     "automation": {
       "broughtBack": "tras recuperarlo, cuando la eliminación lo recupera de la papelera",
+      "madeAgain": "cuando la eliminación lo crea de nuevo, con un Id nuevo",
       "recreated": "cuando el retroceso lo crea de nuevo, con un Id nuevo"
     },
     "relations": {
@@ -9017,15 +9018,20 @@
       "deleted_other": "{{formatted}} registros de {{org}} eliminados por la ejecución, como el origen los había eliminado: quitarla los recupera de la papelera mientras sigan allí",
       "deletedNotComingBack_one": "No vuelve: {{formatted}} de ellos, eliminado antes que un registro del que cuelga o al que hace referencia, que la ejecución también eliminó",
       "deletedNotComingBack_other": "No vuelven: {{formatted}} de ellos, eliminados antes que un registro del que cuelgan o al que hacen referencia, que la ejecución también eliminó",
+      "deletedMadeAgain_one": "Por crear de nuevo: {{formatted}} de ellos, una relación de un contacto con otra cuenta que Salesforce no recupera. Al quitar la ejecución se crea de nuevo con un Id nuevo, con lo que la ejecución guardó de ella.",
+      "deletedMadeAgain_other": "Por crear de nuevo: {{formatted}} de ellos, relaciones de contactos con otras cuentas que Salesforce no recupera. Al quitar la ejecución se crea cada una de nuevo con un Id nuevo, con lo que la ejecución guardó de ella.",
       "writtenAgain_one": "{{formatted}} registro de esta ejecución lo volvió a escribir {{config}} el {{date}}: quite primero esa ejecución, o cuenta como modificado desde esta",
       "writtenAgain_other": "{{formatted}} registros de esta ejecución los volvió a escribir {{config}} el {{date}}: quite primero esa ejecución, o cuentan como modificados desde esta",
       "bringBack_one": "{{object}}: {{formatted}} registro a recuperar de la papelera",
       "bringBack_other": "{{object}}: {{formatted}} registros a recuperar de la papelera",
       "notComingBack_one": "{{object}}: {{formatted}} que no vuelve, eliminado antes que un registro del que cuelga o al que hace referencia",
       "notComingBack_other": "{{object}}: {{formatted}} que no vuelven, eliminados antes que un registro del que cuelgan o al que hacen referencia",
+      "toMakeAgain_one": "{{object}}: {{formatted}} por crear de nuevo con un Id nuevo, ya que Salesforce no lo recupera",
+      "toMakeAgain_other": "{{object}}: {{formatted}} por crear de nuevo con Id nuevos, ya que Salesforce no los recupera",
       "undeletedTitle": "Lo que esta ejecución eliminó en {{org}}",
       "undeleted": "{{object}}: {{undeleted}} de {{planned}} recuperados de la papelera",
       "undeletedAlreadyBack": "ya de vuelta en {{org}}: {{n}}",
+      "undeletedMadeAgain": "creados de nuevo con un Id nuevo: {{n}}",
       "undeletedGone": "perdidos para siempre, ya no están en la papelera o nunca se restauran desde ella: {{n}}",
       "undeletedUnderway": "aún se están eliminando en {{org}}, dejados para la próxima retirada: {{n}}",
       "undeletedUnderwayUntil": "aún se están eliminando en {{org}}, para recuperar con una retirada a partir de {{date}}: {{n}}",

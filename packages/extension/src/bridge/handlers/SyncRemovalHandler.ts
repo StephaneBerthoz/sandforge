@@ -79,6 +79,7 @@ import {
   SYNC_FILE_OBJECTS,
   syncRemovalPlan,
   syncRestorePlan,
+  madeAgainCount,
   notComingBackCount,
   syncUndeletePlan,
   writtenAgainBy,
@@ -87,6 +88,11 @@ import {
   type SyncRunOverwritten,
 } from '../../modules/sync/SyncRunCreations.js';
 import { heldBeforeTheRun, removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import {
+  bringBackSteps,
+  createCallOver,
+  withRelationsStillKept,
+} from '../../modules/sync/relationsMadeAgain.js';
 import { syncRemovalWords } from '../../modules/sync/syncRunWords.js';
 import { dataChangeOrgOfRegistry, keepDataChange } from '../../modules/dataops/dataChangesKept.js';
 import {
@@ -376,8 +382,10 @@ export class SyncRemovalHandler implements DomainHandler {
     const kept = this.keptBack(back);
     const overwritten = overwrittenCount(run);
     const deleted = deletedCount(run);
-    const lost = notComingBackCount(run);
-    const bringBack = syncUndeletePlan(run);
+    const asKept = withRelationsStillKept(run, this.backupMeta);
+    const lost = notComingBackCount(asKept);
+    const remade = madeAgainCount(asKept);
+    const bringBack = syncUndeletePlan(asKept);
     const info: SyncRunRemovalInfo = {
       runId: run.runId,
       configId: run.configId,
@@ -441,6 +449,7 @@ export class SyncRemovalHandler implements DomainHandler {
       ...(kept.notKept > 0 ? { putBackNotKept: kept.notKept } : {}),
       ...(deleted > 0 ? { deleted } : {}),
       ...(lost > 0 ? { deletedNotComingBack: lost } : {}),
+      ...(remade > 0 ? { deletedMadeAgain: remade } : {}),
       ...(run.unkept
         ? {
             notKeptEncrypted: run.unkept.flatMap(({ objectApiName, fields }) =>
@@ -451,11 +460,14 @@ export class SyncRemovalHandler implements DomainHandler {
         : {}),
       ...(bringBack.length > 0
         ? {
-            bringBack: bringBack.map(({ objectApiName, ids, notComingBack = 0 }) => ({
-              objectApiName,
-              count: ids.length - notComingBack,
-              ...(notComingBack > 0 ? { notComingBack } : {}),
-            })),
+            bringBack: bringBack.map(
+              ({ objectApiName, ids, notComingBack = 0, madeAgain = 0 }) => ({
+                objectApiName,
+                count: ids.length - notComingBack - madeAgain,
+                ...(notComingBack > 0 ? { notComingBack } : {}),
+                ...(madeAgain > 0 ? { madeAgain } : {}),
+              }),
+            ),
           }
         : {}),
       ...(run.removal?.undo ? { removed: run.removal.undo } : {}),
@@ -518,12 +530,12 @@ export class SyncRemovalHandler implements DomainHandler {
    * whatever the run's file says.
    */
   private keptBack(back: readonly SyncRunOverwritten[]): PutBackKept {
-    return putBackKept(
-      back,
-      (backup) => this.deps.configStore.get<BackupTaken>(`backup:${backup}`),
-      backupMaxAgeDays(this.deps.services),
-    );
+    return putBackKept(back, this.backupMeta, backupMaxAgeDays(this.deps.services));
   }
+
+  /** A backup's metadata, while the store keeps it. */
+  private readonly backupMeta = (backup: string): BackupTaken | undefined =>
+    this.deps.configStore.get<BackupTaken>(`backup:${backup}`);
 
   /**
    * The objects each step of a removal of the run writes, as the removal
@@ -545,7 +557,7 @@ export class SyncRemovalHandler implements DomainHandler {
     ];
     const deleted = names(syncRemovalPlan(run, again));
     return {
-      bringBack: names(syncUndeletePlan(run)),
+      ...bringBackSteps(syncUndeletePlan(withRelationsStillKept(run, this.backupMeta))),
       giveBack: names(this.keptBack(syncRestorePlan(run)).kept),
       setToDraft: setBackToDraftOf(deleted),
       delete: objectsRemovedWithSets(deleted, sets, { userKept: run.runUserId !== undefined }),
@@ -1650,6 +1662,7 @@ export class SyncRemovalHandler implements DomainHandler {
         earlierRuns,
         // What it deleted, as the source had deleted them, comes back from the recycle bin.
         undelete: (ids) => conn.soap.undelete(ids),
+        create: createCallOver(conn),
         ...(maskings ? { maskings } : {}),
         ...(sweepParts
           ? {

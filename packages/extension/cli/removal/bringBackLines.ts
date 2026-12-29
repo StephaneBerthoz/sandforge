@@ -13,6 +13,11 @@ export interface BringBackCounts {
    */
   notComingBack?: number;
   /**
+   * Those Salesforce brings back no more either, which the removal makes
+   * again under new Ids with what the run kept of them. Absent when none.
+   */
+  madeAgain?: number;
+  /**
    * Those the org may still be deleting for the run: the removal leaves them
    * for the next one, but for what a REST call has put in the recycle bin by
    * then. Absent when none.
@@ -33,10 +38,11 @@ export function bringBackCounts(
   plan: readonly SyncUndeleteObject[],
   running: ReadonlyMap<string, CallStillRunning> = new Map(),
 ): BringBackCounts[] {
-  return plan.map(({ objectApiName, ids, notComingBack = 0 }) => ({
+  return plan.map(({ objectApiName, ids, notComingBack = 0, madeAgain = 0 }) => ({
     objectApiName,
-    upTo: ids.length - notComingBack,
+    upTo: ids.length - notComingBack - madeAgain,
     ...(notComingBack > 0 ? { notComingBack } : {}),
+    ...(madeAgain > 0 ? { madeAgain } : {}),
     ...underwayOf(ids, running),
   }));
 }
@@ -46,15 +52,21 @@ export const BROUGHT_BACK_NO_MORE =
   'the run deleted that Salesforce brings back no more, deleted before a record they hang from ' +
   'or name';
 
+/** What is said of those a removal makes again, once the org has not brought them back. */
+const TO_MAKE_AGAIN =
+  'the run deleted that Salesforce brings back no more, to make again under new Ids with what ' +
+  'the run kept of them';
+
 /** The lines on what a removal brings back of each object, said by `words`, and what it cannot. */
 export function bringBackLines(
   objects: readonly BringBackCounts[],
   words: (upTo: number) => string,
 ): string[] {
-  return objects.flatMap(({ objectApiName, upTo, notComingBack = 0, underway }) => {
+  return objects.flatMap(({ objectApiName, upTo, notComingBack = 0, madeAgain = 0, underway }) => {
     const waits = deletesUnderwayWords({ underway });
     return [
       ...(upTo > 0 ? [`  ${objectApiName}: ${words(upTo)}${waits && `; ${waits}`}`] : []),
+      ...(madeAgain > 0 ? [`  ${objectApiName}: ${madeAgain} ${TO_MAKE_AGAIN}`] : []),
       ...(notComingBack > 0
         ? [`  ${objectApiName}: ${notComingBack} ${BROUGHT_BACK_NO_MORE}`]
         : []),

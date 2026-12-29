@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeId } from '../../test/sampleSource.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 import { untied, type RecordTies } from './deletionTies.js';
-import { relationsTaken, type RelationReads } from './relationsTaken.js';
+import { keepingRelations, relationsTaken, type RelationReads } from './relationsTaken.js';
 
 const RELATION = 'AccountContactRelation';
 const [A1, A2, A3] = [1, 2, 3].map((n) => fakeId('001', n));
@@ -70,6 +70,47 @@ const going = (...records: Array<readonly [string, string, ...string[]]>): Recor
     goesWith: new Set(parents.map(key)),
   }));
 
+describe('keepingRelations', () => {
+  const records = [{ Id: R1, ContactId: C1, AccountId: A3, Roles: 'Influencer' }];
+
+  it('keeps what they hold in the backup of the run first, then their ids in its file', async () => {
+    const told: string[] = [];
+    const { keepRelations } = keepingRelations(
+      {
+        id: 'sync-before-1',
+        keep: async (name, kept) => {
+          await Promise.resolve();
+          told.push(`backup ${name} ${JSON.stringify(kept)}`);
+        },
+      },
+      { relationsKept: (backup, ids) => void told.push(`file ${backup} ${ids.join()}`) },
+    );
+
+    await keepRelations?.(records);
+
+    expect(told).toEqual([
+      `backup ${RELATION} ${JSON.stringify(records)}`,
+      `file sync-before-1 ${R1}`,
+    ]);
+  });
+
+  it('names none in the file when the backup could not take them', async () => {
+    const named: string[] = [];
+    const { keepRelations } = keepingRelations(
+      { id: 'sync-before-1', keep: () => Promise.reject(new Error('ENOSPC')) },
+      { relationsKept: (_backup, ids) => void named.push(...ids) },
+    );
+
+    await expect(keepRelations?.(records)).rejects.toThrow('ENOSPC');
+    expect(named).toEqual([]);
+  });
+
+  it('is nothing of a run that keeps no backup, or no file', () => {
+    expect(keepingRelations(undefined, {})).toEqual({});
+    expect(keepingRelations({ id: 'b', keep: async () => undefined }, undefined)).toEqual({});
+  });
+});
+
 describe('relationsTaken', () => {
   it('reads the relations of the contacts that go, and at the accounts that go, with what a user may give them', async () => {
     const { asked, reads } = reading(target());
@@ -87,10 +128,11 @@ describe('relationsTaken', () => {
     // The first goes with its contact's own account, which the org refuses for it.
     expect(relations.map(({ ties }) => [ties.id, [...ties.goesWith], ties.mayRefuse])).toEqual([
       [R1, [C1, A3, A1].map(key), true],
-      [R3, [C3, A1].map(key), false],
+      // The other's account stays: named all the same, a session may delete it after.
+      [R3, [C3, A1, A2].map(key), false],
     ]);
     expect(relations.every(({ ties }) => ties.onlyWithAnother && ties.unnamed)).toBe(true);
-    expect(asked).toHaveLength(3);
+    expect(asked).toHaveLength(4);
   });
 
   it('takes a contact alone as leaving its account, which keeps nothing from it', async () => {
@@ -103,6 +145,29 @@ describe('relationsTaken', () => {
     ]);
     // No account goes: whose contacts go with it is not asked.
     expect(asked).toHaveLength(1);
+  });
+
+  it('knows of a contact the run does not name the account it goes with, when that one is to go too', async () => {
+    const { reads } = reading(target());
+
+    // Nothing else goes under the second account: its contact is named by its relations alone.
+    const { relations } = await relationsTaken(
+      [untied('Account', A2), untied('Account', A3)],
+      reads,
+    );
+
+    const [ofTheirs, ofAnother] = [R4, R1].map((id) =>
+      relations.find(({ ties }) => ties.id === id),
+    );
+    expect(ofTheirs?.ties).toMatchObject({
+      goesWith: new Set([C3, A3, A2].map(key)),
+      mayRefuse: true,
+    });
+    // The account of the other stays for now: a session may delete it later.
+    expect(ofAnother?.ties).toMatchObject({
+      goesWith: new Set([C1, A3, A1].map(key)),
+      mayRefuse: false,
+    });
   });
 
   it('asks nothing of an org without them, nor for a run that deletes neither contact nor account', async () => {

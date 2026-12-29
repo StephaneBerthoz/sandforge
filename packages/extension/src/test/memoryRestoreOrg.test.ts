@@ -170,4 +170,27 @@ describe('MemoryRestoreOrg', () => {
     expect(org.creates).toHaveLength(1);
     expect(org.requests).toBe(1);
   });
+
+  it('refuses a second relation of a contact to the same account, and makes one to another', async () => {
+    const org = new MemoryRestoreOrg({});
+    const contact = '003000000000001AAA';
+    org.add('Account', { Id: A1 });
+    org.add('Account', { Id: A2 });
+    org.add('Contact', { Id: contact, AccountId: A1 });
+    org.add('AccountContactRelation', {
+      Id: '07k000000000001AAA',
+      ContactId: contact,
+      AccountId: A1,
+      IsDirect: true,
+    });
+
+    const answer = (await org.create('AccountContactRelation', [
+      { ContactId: contact, AccountId: A1 },
+      { ContactId: contact, AccountId: A2, Roles: 'Influencer' },
+    ])) as Array<{ success: boolean; errors: unknown[] }>;
+
+    expect(answer.map(({ success }) => success)).toEqual([false, true]);
+    expect(answer[0].errors).toEqual([expect.objectContaining({ statusCode: 'DUPLICATE_VALUE' })]);
+    expect(org.all('AccountContactRelation')).toHaveLength(2);
+  });
 });

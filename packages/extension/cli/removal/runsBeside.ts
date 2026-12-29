@@ -263,6 +263,14 @@ export function notToldApartLines(
         `as changed since it: once you know no one changed them, ${option} includes them there.`,
     );
   }
+  const again = (result.undeleted ?? []).reduce((n, o) => n + (o.madeAgain ?? 0), 0);
+  if (again > 0) {
+    lines.push(
+      `The new Ids of the ${again} relation(s) this removal made again are not noted on the runs ` +
+        `of ${args.target} before it: ${beside.why}. If one of those runs wrote them, its ` +
+        'removal leaves them in the org.',
+    );
+  }
   const left = [...result.objects, ...(result.restored ?? [])];
   const during = left.reduce((n, o) => n + (o.keptChangedDuring ?? 0), 0);
   const kept = left.reduce((n, o) => n + o.keptChanged, 0) - during;

@@ -3,12 +3,14 @@ import type { RunCallsNow } from '../../src/modules/sync/unansweredCalls.js';
 
 /**
  * What a removal brought back from the recycle bin of what the run deleted,
- * as the source had deleted them, per object, and what it left deleted, or
+ * as the source had deleted them, per object, what it made again of those
+ * the recycle bin gives back no more, and what it left deleted, or
  * the org may still be deleting, with why.
  */
 export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): string[] {
   return undeleted.flatMap((o) => {
     const left = [
+      (o.madeAgain ?? 0) > 0 ? `${o.madeAgain} made again under new Ids` : '',
       o.alreadyBack > 0 ? `${o.alreadyBack} back in the org already` : '',
       o.goneForGood > 0
         ? `${o.goneForGood} gone for good, no longer in the recycle bin or never restored from it`

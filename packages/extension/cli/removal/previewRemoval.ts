@@ -74,6 +74,7 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
+import { bringBackSteps } from '../../src/modules/sync/relationsMadeAgain.js';
 import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
 import { givenBackHere } from './givenBackHere.js';
@@ -610,7 +611,7 @@ export async function previewRemoval(
   ];
   const steps: ForgeRemovalSteps = removalStepsWithSweep(
     {
-      ...(back ? { bringBack: names(back.bringBack), giveBack: names(back.giveBack) } : {}),
+      ...(back ? { ...bringBackSteps(back.bringBack), giveBack: names(back.giveBack) } : {}),
       setToDraft: setBackToDraftOf(removed),
       delete: objectsRemovedWithSets(removed, sets, { userKept: subject.runUserId !== undefined }),
     },

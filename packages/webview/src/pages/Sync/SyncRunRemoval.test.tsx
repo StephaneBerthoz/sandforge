@@ -1732,6 +1732,36 @@ describe('SyncRunRemoval', () => {
       expect(screen.getByRole('button', { name: 'Bring back 2 records' })).toBeTruthy();
     });
 
+    it('says those it makes again under new Ids apart, and counts them with those it brings back', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...DELETED,
+          deleted: 4,
+          deletedMadeAgain: 2,
+          bringBack: [
+            { objectApiName: 'Contact', count: 2 },
+            { objectApiName: 'AccountContactRelation', count: 0, madeAgain: 2 },
+          ],
+        },
+      });
+
+      expect(screen.getByTestId('sync-removal-deleted-made-again').textContent).toBe(
+        'To make again: 2 of them, relations of contacts to other accounts that Salesforce does ' +
+          'not bring back. The removal makes each again under a new Id, with what the run kept of it.',
+      );
+      expect(screen.queryByTestId('sync-removal-deleted-not-coming-back')).toBeNull();
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      expect(screen.queryByTestId('sync-removal-bring-back-AccountContactRelation')).toBeNull();
+      expect(
+        screen.getByTestId('sync-removal-to-make-again-AccountContactRelation').textContent,
+      ).toBe(
+        'AccountContactRelation: 2 to be made again under new Ids, as Salesforce does not bring ' +
+          'them back',
+      );
+      expect(screen.getByRole('button', { name: 'Bring back 4 records' })).toBeTruthy();
+    });
+
     it('names no count to bring back where none comes back', () => {
       render(<SyncRunRemoval runId="run-1" />);
       answer('sync:removal:info', 'sync:removal:info:response', {
@@ -1771,6 +1801,16 @@ describe('SyncRunRemoval', () => {
               refused: 0,
               reasons: [],
             },
+            {
+              objectApiName: 'AccountContactRelation',
+              planned: 1,
+              undeleted: 0,
+              madeAgain: 1,
+              alreadyBack: 0,
+              goneForGood: 0,
+              refused: 0,
+              reasons: [],
+            },
           ],
         },
         operationId: 'req-1',
@@ -1780,6 +1820,10 @@ describe('SyncRunRemoval', () => {
       expect(screen.getByTestId('sync-removal-undeleted-Contact').textContent).toBe(
         'Contact: 1 of 2 brought back from the recycle bin · gone for good, no longer in the ' +
           'recycle bin or never restored from it: 1',
+      );
+      expect(screen.getByTestId('sync-removal-undeleted-AccountContactRelation').textContent).toBe(
+        'AccountContactRelation: 0 of 1 brought back from the recycle bin · made again under a ' +
+          'new Id: 1',
       );
     });
   });

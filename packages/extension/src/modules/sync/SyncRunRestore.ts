@@ -1089,15 +1089,16 @@ export function withRestoreAudit(
 ): AuditObjectCounts[] {
   const merged = deleted.map((object) => ({ ...object }));
   for (const object of undeleted) {
-    if (object.undeleted + object.refused === 0) continue;
+    const created = object.undeleted + (object.madeAgain ?? 0);
+    if (created + object.refused === 0) continue;
     const entry = merged.find((counts) => counts.objectApiName === object.objectApiName);
     if (entry) {
-      entry.created += object.undeleted;
+      entry.created += created;
       entry.failed += object.refused;
     } else {
       merged.push({
         objectApiName: object.objectApiName,
-        created: object.undeleted,
+        created,
         updated: 0,
         deleted: 0,
         failed: object.refused,

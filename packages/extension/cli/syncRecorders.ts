@@ -10,6 +10,7 @@ import {
   OverwritesRead,
   pausesKept,
   type SyncCreationRecorder,
+  type SyncRunKept,
   type SyncRunOverwritten,
 } from '../src/modules/sync/SyncRunCreations.js';
 import { WritingTimes, type WritingPause } from '../src/modules/sync/writingTimes.js';
@@ -45,6 +46,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
    * the run's file reads them back (`SyncRunKept.notComingBack`).
    */
   broughtBackNoMore(): Array<{ objectApiName: string; ids: string[] }>;
+  /** The relations it kept what they hold of, as the run's file reads them back (`SyncRunKept.relationsKept`). */
+  keptRelations(): SyncRunKept['relationsKept'];
   /**
    * How many of its calls the org answered, or broke once they were out: a
    * call that may have written, whatever its answer said.
@@ -59,6 +62,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   const deletedByObject = new Map<string, Map<string, string>>();
   /** Of those, the ones Salesforce brings back no more, kept the same way. */
   const lostByObject = new Map<string, Map<string, string>>();
+  let keptRelations: SyncRunKept['relationsKept'];
   /** Keep `ids` in `among`, each once. */
   const keepOnce = (
     among: Map<string, Map<string, string>>,
@@ -188,6 +192,10 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     notComingBack: (objectApiName, ids) => {
       if (ids.length > 0) keepOnce(lostByObject, objectApiName, ids);
     },
+    relationsKept: (backup, ids) => {
+      if (ids.length === 0) return;
+      keptRelations = { backup, ids: [...new Set([...(keptRelations?.ids ?? []), ...ids])] };
+    },
     overwrittenCount: () => overwrites.count,
     createdOfNoRow: () => createdOfNoRow,
     flush: async () => undefined,
@@ -199,6 +207,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     overwritten: () => overwrites.read(),
     deletions: () => read(deletedByObject),
     broughtBackNoMore: () => read(lostByObject),
+    keptRelations: () => keptRelations,
     callsSettled: () => settled,
     callsBroken: () => broke,
   };
@@ -298,6 +307,10 @@ export function bothRecorders(
     notComingBack: (objectApiName, ids) => {
       summary.notComingBack?.(objectApiName, ids);
       file.notComingBack?.(objectApiName, ids);
+    },
+    relationsKept: (backup, ids) => {
+      summary.relationsKept?.(backup, ids);
+      file.relationsKept?.(backup, ids);
     },
     // Which source record each record written came from: in the run's file,
     // which --verify reads them from.

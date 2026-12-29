@@ -16,6 +16,7 @@ import {
   createdCount,
   deletedCount,
   earlierRunsOf,
+  madeAgainCount,
   notComingBackCount,
   overwrittenCount,
   readRunFile,
@@ -1465,6 +1466,72 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
       { objectApiName: 'Contact', ids: [back, lostToo], notComingBack: 1 },
       { objectApiName: 'Account', ids: [G1] },
     ]);
+  });
+
+  it('keeps which relations it kept what they hold of, told before its first delete, and in which backup', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const many = Array.from({ length: IDS_PER_LINE + 10 }, (_, n) => fakeId('07k', 1_000 + n));
+
+    // Before any line of the file: it is begun by the first delete alone.
+    recorder.relationsKept?.('sync-before-1', [...many, 'no id']);
+    expect(await store.get('run-1')).toBeUndefined();
+    recorder.toDelete?.('Account', [G1]);
+    await recorder.deleting?.('Account', [G1]);
+    recorder.deleteAnswered?.('Account', []);
+    // Told again as an object after it takes some of them.
+    recorder.relationsKept?.('sync-before-1', [many[0], fakeId('07k', 5)]);
+    await recorder.flush();
+
+    expect((await store.get('run-1'))?.relationsKept).toEqual({
+      backup: 'sync-before-1',
+      ids: [...many, fakeId('07k', 5)],
+    });
+  });
+
+  it('counts those it kept what they hold of as made again by its removal, and none of them gone for good', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const [made, lost, back] = [fakeId('07k', 1), fakeId('07k', 2), fakeId('07k', 3)];
+    recorder.relationsKept?.('sync-before-1', [made, back]);
+    recorder.deleted?.('AccountContactRelation', [made, lost, back]);
+    recorder.notComingBack?.('AccountContactRelation', [made, lost]);
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+    if (!run) throw new Error('kept no run');
+    expect(syncUndeletePlan(run)).toEqual([
+      {
+        objectApiName: 'AccountContactRelation',
+        ids: [made, lost, back],
+        notComingBack: 1,
+        madeAgain: 1,
+      },
+    ]);
+    expect(notComingBackCount(run)).toBe(1);
+    expect(madeAgainCount(run)).toBe(1);
+  });
+
+  it('reads a run whose record the removal of a later one made again under the id it has now', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const [was, now, other] = [fakeId('07k', 1), fakeId('07k', 9), fakeId('07k', 2)];
+    recorder.note('AccountContactRelation', [was, other]);
+    await recorder.end({ status: 'success' });
+
+    await store.updateRemoval('run-1', (state) => ({
+      ...state,
+      madeAgain: { [was]: now },
+      removalLeft: [was],
+    }));
+
+    const run = await store.get('run-1');
+    expect(run?.created).toEqual([{ objectApiName: 'AccountContactRelation', ids: [now, other] }]);
+    expect(run?.removal?.removalLeft).toEqual([now]);
+    expect((await store.list())[0].created).toEqual(run?.created);
   });
 
   it('keeps named the records of a call it never read the answer of, killed or broken once out', async () => {

@@ -424,6 +424,16 @@ describe('the word alone, where the removal it rides on is refused', () => {
       'record they hang from or name';
     expect(end.lines).toContain(lost);
 
+    // Nor is one its removal would have made again elsewhere brought back by hand.
+    const kept = wordAloneEnd('PROD', {
+      created: [],
+      end: { at: '2026-10-14T08:00:06.000Z', status: 'partial' },
+      deleted: [{ objectApiName: 'AccountContactRelation', ids: [fakeId('07k', 9)] }],
+      notComingBack: [{ objectApiName: 'AccountContactRelation', ids: [fakeId('07k', 9)] }],
+      relationsKept: { backup: 'sync-before-1', ids: [fakeId('07k', 9)] },
+    } as unknown as SyncRunKept);
+    expect(kept.lines).toContain(lost);
+
     // Nothing of those is left to do by hand.
     const alone = wordAloneEnd('PROD', {
       created: [],

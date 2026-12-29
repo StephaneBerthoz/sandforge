@@ -45,6 +45,8 @@ export interface RestoredResultWords {
 export interface UndeletedResultWords {
   title: string;
   undeleted: string;
+  /** Records the recycle bin gives back no more, made again: a run's removal's alone. */
+  madeAgain?: string;
   alreadyBack: string;
   goneForGood: string;
   refused: string;
@@ -223,8 +225,8 @@ export interface UndeletedResultProps {
 
 /**
  * What a removal or a rewind brought back from the recycle bin, per object:
- * the records back in the org, and those it left deleted, with why — back
- * already, gone for good, refused, not reached, still being deleted. The
+ * the records back in the org, those made again under a new Id, and those it
+ * left deleted, with why — back already, gone for good, refused, not reached, still being deleted. The
  * words are the caller's, as for {@link RestoredResult}.
  */
 export const UndeletedResult: React.FC<UndeletedResultProps> = ({
@@ -242,6 +244,7 @@ export const UndeletedResult: React.FC<UndeletedResultProps> = ({
       planned: formatNumber(object.planned),
     }),
     left: leftSaid(t, org, [
+      ...(words.madeAgain ? [[object.madeAgain ?? 0, words.madeAgain] as const] : []),
       [object.alreadyBack, words.alreadyBack],
       [object.goneForGood, words.goneForGood],
       [object.refused, words.refused],

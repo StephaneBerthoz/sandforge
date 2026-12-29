@@ -71,6 +71,12 @@ import {
   type SyncRestoreOutcome,
 } from './SyncRunRestore.js';
 import {
+  backupsAsMadeAgain,
+  relationsMadeAgain,
+  tellMadeAgain,
+  type CreateCall,
+} from './relationsMadeAgain.js';
+import {
   undeleteLeftOver,
   undeleteRunDeletions,
   type SyncUndeleteOutcome,
@@ -194,6 +200,12 @@ export interface SyncRunRemovalInput {
    * brought back, and the records stay offered.
    */
   undelete?: UndeleteCall;
+  /**
+   * Creates records of the target: what makes again the relations of contacts
+   * the run deleted for good, with what `backups` kept of them
+   * (`relationsMadeAgain`). Absent, they stay to make.
+   */
+  create?: CreateCall;
   /**
    * The DataOps maskings left stopped on the target, told of each record just
    * before the removal gives it its values back or brings it back: their
@@ -469,12 +481,14 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   const bringBack = syncUndeletePlan(run);
   const plannedUndelete = bringBack.reduce((sum, object) => sum + object.ids.length, 0);
   const notes: string[] = [];
-  const backups = input.backups;
+  const backups = backupsAsMadeAgain(input.backups, run.removal?.madeAgain);
   // The values it gives back were read as the run wrote over them, and what it
   // brings back was deleted by it: both after the run started.
+  const org = Object.create(input.org) as RemovalOrg & { create?: CreateCall };
+  if (input.create) org.create = input.create;
   const told = tellingMaskings(
     input.maskings,
-    input.org,
+    org,
     input.undelete ?? (() => Promise.reject(new Error('The recycle bin is not reached here.'))),
     { heldAt: run.startedAt },
   );
@@ -575,6 +589,16 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               settleNotInBin: true,
               ...(deleting.length > 0 ? { stillRunning: deleting } : {}),
               ...datedAfter,
+              ...(input.signal ? { signal: input.signal } : {}),
+            });
+            undeleted = await relationsMadeAgain({
+              org: input.org,
+              undeleted,
+              kept: run.relationsKept,
+              ...(backups ? { backups } : {}),
+              ...(told.org.create ? { create: told.org.create } : {}),
+              stillRunning: deleting,
+              ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
             notes.push(...along.notes());
@@ -736,6 +760,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   // modified before this run first wrote or deleted it, and by whom
   // (`SyncRunKept.heldBefore`): a colleague's edit between two runs of one
   // configuration was stamped as the later run's, and lost.
+  const remade = await tellMadeAgain(input.store, earlier, undeleted?.madeAgain);
+  notes.push(...remade.notes);
   const givenBackStamps = { ...undeleted?.stamps, ...restored?.stamps };
   await input.org.dates?.gaveBack(
     Object.entries(givenBackStamps).flatMap(([id, now]) => {
@@ -755,9 +781,10 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   for (const { runId, keys } of earlier) {
     const { theirs, asItWrote } = changedBetween.get(runId) ?? {};
     const picked = Object.fromEntries(
-      Object.entries(givenBackStamps).filter(
-        ([id]) => keys.has(id.slice(0, 15)) && !theirs?.has(id.slice(0, 15)),
-      ),
+      Object.entries(givenBackStamps).filter(([id]) => {
+        const key = id.slice(0, 15);
+        return keys.has(key) && !theirs?.has(remade.was.get(key) ?? key);
+      }),
     );
     const records = Object.keys(picked).length;
     if (records === 0) continue;
@@ -1337,7 +1364,9 @@ export function withUndelete(
   const did =
     deleted.some((object) => object.deleted > 0) ||
     (restored?.objects ?? []).some((object) => object.restored > 0) ||
-    undeleted.objects.some((object) => object.undeleted + (object.underway ?? 0) > 0);
+    undeleted.objects.some(
+      (object) => object.undeleted + (object.madeAgain ?? 0) + (object.underway ?? 0) > 0,
+    );
   if (status === 'partial') return 'partial';
   return did ? 'partial' : 'failure';
 }

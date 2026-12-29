@@ -13,6 +13,7 @@ import { fakeId } from '../../test/sampleSource';
 import { SeedRunCreations } from '../seed/SeedRunCreations';
 import { DeletionsCarried } from './deletionsCarried';
 import { earlierRunsOfTarget } from './earlierRunsOfTarget';
+import { keepingRelations } from './relationsTaken';
 import { stampsBeforeDelete } from './syncOverwrites';
 import {
   SYNC_RUNS_DIR,
@@ -74,6 +75,8 @@ interface Dataset {
   deletes: ReadonlyArray<readonly [objectApiName: string, ns: readonly number[]]>;
   /** Of those, how many Salesforce brings back no more. */
   lost?: number;
+  /** The relations it brings back no more, which the removal makes again. */
+  madeAgain?: number;
 }
 
 const WON = { IsWon: true, IsClosed: true, StageName: 'Closed Won' };
@@ -140,7 +143,7 @@ const DATASETS: Readonly<Record<string, Dataset>> = {
       ['Contact', [1, 2]],
     ],
     // The relation: both its ends are deleted.
-    lost: 1,
+    madeAgain: 1,
   },
   'a parent account and all that hangs from both': {
     made: [
@@ -155,7 +158,11 @@ const DATASETS: Readonly<Record<string, Dataset>> = {
           ...(n === 2 || n === 3 ? { ReportsToId: contact(1) } : {}),
         },
       ]),
-      ['AccountContactRelation', 1, { AccountId: account(2), ContactId: contact(5) }],
+      [
+        'AccountContactRelation',
+        1,
+        { AccountId: account(2), ContactId: contact(5), IsDirect: false, Roles: 'Evaluator' },
+      ],
       ['Opportunity', 1, { AccountId: account(1), StageName: 'Prospecting' }],
       ['Case', 1, { AccountId: account(2), ContactId: contact(3) }],
       ['Order', 1, { AccountId: account(2), Status: 'Draft' }],
@@ -176,7 +183,9 @@ const DATASETS: Readonly<Record<string, Dataset>> = {
       ['Case', [1]],
       ['Order', [1]],
     ],
-    lost: 2,
+    lost: 1,
+    // The first run made it: its own removal takes it under its new id.
+    madeAgain: 1,
   },
 };
 
@@ -291,18 +300,25 @@ async function seeded(runId: string, { made: rows }: Dataset): Promise<void> {
   });
 }
 
-/** A sync that writes over every record of a dataset. */
-async function wroteOver(runId: string, { made: rows }: Dataset): Promise<void> {
+/** A sync that writes over a field of every record of a dataset. */
+async function wroteOver(
+  runId: string,
+  { made: rows }: Dataset,
+  field = 'Description',
+): Promise<void> {
   const recorder = store.recorder(start(runId));
   const query = async (soql: string) => (await org.query(soql)).records;
   for (const name of new Set(rows.map(([of]) => of))) {
     const ids = rows.filter(([of]) => of === name).map(([, n]) => idOf(name, n));
     before = new Map(before).set(
       name,
-      ids.map((Id) => ({ Id, Description: null })),
+      ids.map((Id) => ({
+        Id,
+        [field]: org.all(name).find((row) => row.Id === Id)?.[field] ?? null,
+      })),
     );
     recorder.overwriting?.(name, 'sync-before', ids, await stampsBeforeDelete(query, name, ids));
-    for (const id of ids) org.edit(name, id, { Description: 'Of the source' }, MEMORY_ORG_USER);
+    for (const id of ids) org.edit(name, id, { [field]: 'Of the source' }, MEMORY_ORG_USER);
     recorder.overwrote?.(name, []);
   }
   await recorder.end({ status: 'success' });
@@ -326,6 +342,16 @@ const describeTarget = async (name: string) => {
             queryable: true,
             createable: field === 'AccountId',
             isReference: field === 'AccountId',
+          })),
+        }
+      : {}),
+    ...(name === 'AccountContactRelation'
+      ? {
+          fields: ['ContactId', 'AccountId', 'Roles'].map((field) => ({
+            name: field,
+            queryable: true,
+            createable: true,
+            isReference: field.endsWith('Id'),
           })),
         }
       : {}),
@@ -361,6 +387,14 @@ async function deleted(runId: string, { deletes }: Dataset): Promise<void> {
     },
     creations: recorder,
     onDeleted: (name, ids, held) => recorder.deleted?.(name, ids, held),
+    ...keepingRelations(
+      {
+        id: `sync-before-${runId}`,
+        keep: async (name, records) =>
+          void (before = new Map(before).set(name, [...(before.get(name) ?? []), ...records])),
+      },
+      recorder,
+    ),
   });
   for (const [name, ns] of [...deletes].reverse()) {
     await carried.take(
@@ -406,6 +440,7 @@ async function takenBack(runId: string, read: (run: SyncRunKept) => SyncRunKept 
       }),
     },
     undelete: (ids) => org.undelete(ids),
+    create: (name, records) => org.create(name, records),
     earlierRuns,
   });
   return result;
@@ -436,8 +471,11 @@ describe('a run, then a delta that deleted some of its records, taken back last 
       await deleted('delta', dataset);
       at(60);
       const back = await takenBack('delta', read);
-      const gone = back.undeleted?.reduce((sum, { goneForGood }) => sum + goneForGood, 0);
-      expect(gone).toBe(dataset.lost ?? 0);
+      const count = (of: 'goneForGood' | 'madeAgain'): number =>
+        (back.undeleted ?? []).reduce((sum, object) => sum + (object[of] ?? 0), 0);
+      expect(count('goneForGood')).toBe(dataset.lost ?? 0);
+      expect(count('madeAgain')).toBe(dataset.madeAgain ?? 0);
+      expect(back.status).toBe(dataset.lost ? 'partial' : 'success');
 
       at(90);
       const removal = await takenBack('first');
@@ -495,5 +533,54 @@ describe('a run, then a delta that deleted some of its records, taken back last 
     expect(keptChanged(seed)).toEqual({});
     expect(seed.status).toBe('success');
     expect(left(DATASET)).toEqual([]);
+  });
+
+  it('gives back and deletes the relation runs before the delta wrote, under the id it was made again with', async () => {
+    const RELATION: Dataset = {
+      made: [
+        [
+          'AccountContactRelation',
+          1,
+          { AccountId: account(3), ContactId: contact(1), IsDirect: false, Roles: 'Evaluator' },
+        ],
+      ],
+      beside: [
+        ['Account', 1],
+        ['Account', 3],
+        ['Contact', 1, { AccountId: account(1) }],
+      ],
+      deletes: [
+        ['Account', [1]],
+        ['Contact', [1]],
+      ],
+    };
+    const relations = () => org.all('AccountContactRelation');
+    await made('first', RELATION);
+    at(15);
+    await wroteOver('sync', RELATION, 'Roles');
+    at(30);
+    await deleted('delta', RELATION);
+    expect(relations()).toEqual([]);
+    at(60);
+
+    const delta = await takenBack('delta');
+
+    expect(delta.status).toBe('success');
+    const again = { ContactId: contact(1), AccountId: account(3) };
+    expect(relations()).toEqual([expect.objectContaining({ ...again, Roles: 'Of the source' })]);
+    expect(relations()[0].Id).not.toBe(idOf('AccountContactRelation', 1));
+    at(75);
+
+    const sync = await takenBack('sync');
+
+    expect(sync).toMatchObject({ status: 'success', restored: [{ restored: 1, keptChanged: 0 }] });
+    expect(relations()).toEqual([expect.objectContaining({ ...again, Roles: 'Evaluator' })]);
+    at(90);
+
+    const first = await takenBack('first');
+
+    expect(first.status).toBe('success');
+    expect(relations()).toEqual([]);
+    expect(org.all('Contact')).toHaveLength(1);
   });
 });

@@ -8200,6 +8200,7 @@
     },
     "automation": {
       "broughtBack": "ごみ箱から復元した後",
+      "madeAgain": "新しい Id で作り直すとき",
       "recreated": "巻き戻しで新しい Id で再作成するとき"
     },
     "relations": {
@@ -8273,12 +8274,15 @@
       "putBackNotKept": "以前の値が保持されていないもの (sandforge.backup.maxAgeDays を過ぎたか、バックアップタブで削除された): {{n}} 件。これらのレコードは実行が書き込んだ値のまま残ります。",
       "deleted_other": "ソースで削除されていたためにこの実行が {{org}} で削除したレコード: {{formatted}} 件 (実行を削除すると、ごみ箱にある間は復元されます)",
       "deletedNotComingBack_other": "そのうち戻らないレコード: {{formatted}} 件 (属しているか参照しているレコードより先に削除され、そのレコードもこの実行が削除しました)",
+      "deletedMadeAgain_other": "そのうち作り直すもの: {{formatted}} 件 (Salesforce が復元しない、取引先責任者と他の取引先とのリレーション)。実行を削除すると、この実行が保存した内容で、それぞれを新しい ID で作り直します。",
       "writtenAgain_other": "この実行のレコード {{formatted}} 件は、{{date}} に {{config}} が再び書き込みました。先にその実行を削除してください。削除しないと、この実行の後に変更されたものとして扱われます",
       "bringBack_other": "{{object}}: ごみ箱から復元するレコード {{formatted}} 件",
       "notComingBack_other": "{{object}}: 戻らないレコード {{formatted}} 件 (属しているか参照しているレコードより先に削除)",
+      "toMakeAgain_other": "{{object}}: 新しい ID で作り直すレコード {{formatted}} 件 (Salesforce が復元しないため)",
       "undeletedTitle": "この実行が {{org}} で削除したもの",
       "undeleted": "{{object}}: {{planned}} 件中 {{undeleted}} 件をごみ箱から復元",
       "undeletedAlreadyBack": "すでに {{org}} に戻っているもの: {{n}} 件",
+      "undeletedMadeAgain": "新しい ID で作り直したもの: {{n}} 件",
       "undeletedGone": "ごみ箱にもうないか、ごみ箱から復元されることがなく、完全に失われたもの: {{n}} 件",
       "undeletedUnderway": "{{org}} でまだ削除中のため、次回の削除に残したもの: {{n}} 件",
       "undeletedUnderwayUntil": "{{org}} でまだ削除中のため、{{date}} 以降の削除で復元するもの: {{n}} 件",

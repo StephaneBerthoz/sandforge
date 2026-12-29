@@ -182,6 +182,30 @@ describe('bothRecorders, of a delete', () => {
   });
 });
 
+describe('the relations a run kept what they hold of', () => {
+  const [RELATION, OTHER] = ['07k000000000001AAA', '07k000000000002AAA'];
+
+  it('are told the summary and the file, each id once', () => {
+    const summary = memoryCreations('run-1');
+    const file: string[] = [];
+    const both = bothRecorders(summary, {
+      ...memoryCreations('run-1'),
+      relationsKept: (backup, ids) => void file.push(`${backup} ${ids.join(',')}`),
+    });
+    expect(summary.keptRelations()).toBeUndefined();
+
+    both.relationsKept?.('sync-before-1', [RELATION]);
+    both.relationsKept?.('sync-before-1', [RELATION, OTHER]);
+    both.relationsKept?.('sync-before-1', []);
+
+    expect(file[0]).toBe(`sync-before-1 ${RELATION}`);
+    expect(summary.keptRelations()).toEqual({
+      backup: 'sync-before-1',
+      ids: [RELATION, OTHER],
+    });
+  });
+});
+
 describe('watchingCalls', () => {
   it('says a call was refused once the line a call awaits was', async () => {
     const calls = watchingCalls(

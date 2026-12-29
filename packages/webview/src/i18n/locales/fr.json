@@ -8930,6 +8930,7 @@
     },
     "automation": {
       "broughtBack": "après restauration, quand le retrait le rétablit depuis la corbeille",
+      "madeAgain": "quand le retrait le recrée, avec un nouvel Id",
       "recreated": "quand le retour arrière le recrée, avec un nouvel Id"
     },
     "relations": {
@@ -9017,15 +9018,20 @@
       "deleted_other": "{{formatted}} enregistrements de {{org}} supprimés par l'exécution, comme la source les avait supprimés : son retrait les rétablit depuis la corbeille tant qu'ils y sont",
       "deletedNotComingBack_one": "Ne reviendra pas : {{formatted}} d'entre eux, supprimé avant un enregistrement auquel il est rattaché ou qu'il référence, que l'exécution a supprimé aussi",
       "deletedNotComingBack_other": "Ne reviendront pas : {{formatted}} d'entre eux, supprimés avant un enregistrement auquel ils sont rattachés ou qu'ils référencent, que l'exécution a supprimé aussi",
+      "deletedMadeAgain_one": "À recréer : {{formatted}} d'entre eux, une relation d'un contact à un autre compte que Salesforce ne rétablit pas. Le retrait la recrée sous un nouvel Id, avec ce que l'exécution en a gardé.",
+      "deletedMadeAgain_other": "À recréer : {{formatted}} d'entre eux, des relations de contacts à d'autres comptes que Salesforce ne rétablit pas. Le retrait recrée chacune sous un nouvel Id, avec ce que l'exécution en a gardé.",
       "writtenAgain_one": "{{formatted}} enregistrement de cette exécution a été réécrit par {{config}} le {{date}} : retirez d'abord cette exécution-là, sinon il compte comme modifié depuis celle-ci",
       "writtenAgain_other": "{{formatted}} enregistrements de cette exécution ont été réécrits par {{config}} le {{date}} : retirez d'abord cette exécution-là, sinon ils comptent comme modifiés depuis celle-ci",
       "bringBack_one": "{{object}} : {{formatted}} enregistrement à rétablir depuis la corbeille",
       "bringBack_other": "{{object}} : {{formatted}} enregistrements à rétablir depuis la corbeille",
       "notComingBack_one": "{{object}} : {{formatted}} qui ne reviendra pas, supprimé avant un enregistrement auquel il est rattaché ou qu'il référence",
       "notComingBack_other": "{{object}} : {{formatted}} qui ne reviendront pas, supprimés avant un enregistrement auquel ils sont rattachés ou qu'ils référencent",
+      "toMakeAgain_one": "{{object}} : {{formatted}} à recréer sous un nouvel Id, car Salesforce ne le rétablit pas",
+      "toMakeAgain_other": "{{object}} : {{formatted}} à recréer sous de nouveaux Id, car Salesforce ne les rétablit pas",
       "undeletedTitle": "Ce que cette exécution a supprimé dans {{org}}",
       "undeleted": "{{object}} : {{undeleted}} sur {{planned}} rétablis depuis la corbeille",
       "undeletedAlreadyBack": "déjà de retour dans {{org}} : {{n}}",
+      "undeletedMadeAgain": "recréés sous un nouvel Id : {{n}}",
       "undeletedGone": "perdus définitivement, plus dans la corbeille ou jamais rendus par elle : {{n}}",
       "undeletedUnderway": "encore en cours de suppression dans {{org}}, laissés au prochain retrait : {{n}}",
       "undeletedUnderwayUntil": "encore en cours de suppression dans {{org}}, à rétablir par un retrait à partir de {{date}} : {{n}}",

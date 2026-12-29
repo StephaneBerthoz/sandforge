@@ -287,6 +287,23 @@ describe('notToldApartLines', () => {
     );
   });
 
+  it('says the new Ids of the relations it made again are noted on none of them', () => {
+    const undeleted = [{ ...counts, objectApiName: 'AccountContactRelation', undeleted: 0 }];
+    const made = { objects: [], undeleted: undeleted.map((o) => ({ ...o, madeAgain: 2 })) };
+
+    const lines = notToldApartLines(
+      { beside: { why: 'gone' } },
+      made as unknown as Parameters<typeof notToldApartLines>[1],
+      args,
+      argv,
+    );
+
+    expect(lines).toEqual([
+      'The new Ids of the 2 relation(s) this removal made again are not noted on the runs of TGT ' +
+        'before it: gone. If one of those runs wrote them, its removal leaves them in the org.',
+    ]);
+  });
+
   it('leaves out of what cannot be told apart the records someone else changed while the run wrote, and says the line takes them too', () => {
     const during = (keptChanged: number, keptChangedDuring: number) =>
       notToldApartLines(

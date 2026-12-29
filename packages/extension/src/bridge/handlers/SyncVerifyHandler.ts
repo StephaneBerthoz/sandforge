@@ -11,6 +11,7 @@ import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
 import {
   deletedCount,
+  madeAgainCount,
   notComingBackCount,
   type SyncRunCreations,
 } from '../../modules/sync/SyncRunCreations.js';
@@ -96,10 +97,12 @@ export class SyncVerifyHandler implements DomainHandler {
     if (run.created.length === 0 && (run.overwritten ?? []).length === 0) {
       const deleted = deletedCount(run);
       const lost = notComingBackCount(run);
+      const madeAgain = madeAgainCount(run);
       refuse(
         deleted > 0
           ? `The run created and wrote over no record: it deleted ${deleted} record(s) as the ` +
               'source had deleted them, which its removal brings back from the recycle bin' +
+              (madeAgain > 0 ? `, ${madeAgain} of them made again under new Ids` : '') +
               (lost > 0
                 ? `, but for ${lost} deleted before a record they hang from or name. `
                 : '. ') +

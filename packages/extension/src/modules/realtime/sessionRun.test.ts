@@ -414,6 +414,41 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     expect(kept?.notComingBack).toEqual([{ objectApiName: 'Lead', ids: [GONE] }]);
   });
 
+  it('keeps what the relations its deletions take hold, in its backup and its file, and nothing without a backup store', async () => {
+    const { store, run, backups } = session();
+    const relation = fakeId('07k', 1);
+    const { record } = run.deletions(async () => ({ outcomes: [], notes: [] }));
+
+    await record.keepRelations?.([
+      {
+        Id: relation,
+        ContactId: fakeId('003', 1),
+        AccountId: fakeId('001', 1),
+        Roles: 'Evaluator',
+      },
+    ]);
+    record.onDeleted('AccountContactRelation', [relation], []);
+    await run.end({ status: 'success' });
+
+    const kept = await store.get(SESSION);
+    expect(kept?.relationsKept).toEqual({
+      backup: overwriteBackupIdOf(SESSION),
+      ids: [relation],
+    });
+    expect(backups.kept).toEqual([
+      {
+        backup: overwriteBackupIdOf(SESSION),
+        objectApiName: 'AccountContactRelation',
+        records: [expect.objectContaining({ Id: relation, Roles: 'Evaluator' })],
+      },
+    ]);
+    const without = session({ withBackups: false }).run.deletions(async () => ({
+      outcomes: [],
+      notes: [],
+    }));
+    expect(without.record.keepRelations).toBeUndefined();
+  });
+
   it('goes on writing after a write that threw', async () => {
     const disk = memoryDisk();
     const run = openSessionRun({

@@ -401,8 +401,8 @@ export interface RunRemovalAutomationAnswer {
 /** Why a step of the removal other than its delete writes the record it fires on. */
 const STEP_KEYS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, string>> = {
   bringBack: 'runRemoval.automation.broughtBack',
-  // A Sync run's removal makes nothing again: only a rewind to a checkpoint does.
-  recreate: 'runRemoval.automation.recreated',
+  // Relations of contacts to other accounts alone: a rewind makes again more, in words of its own.
+  recreate: 'runRemoval.automation.madeAgain',
   giveBack: 'orgAutomation.removal.givenBack',
   setToDraft: 'orgAutomation.removal.drafted',
 };
@@ -605,6 +605,7 @@ const RESTORED_WORDS: RestoredResultWords = {
 const UNDELETED_WORDS: UndeletedResultWords = {
   title: 'runRemoval.sync.undeletedTitle',
   undeleted: 'runRemoval.sync.undeleted',
+  madeAgain: 'runRemoval.sync.undeletedMadeAgain',
   alreadyBack: 'runRemoval.sync.undeletedAlreadyBack',
   goneForGood: 'runRemoval.sync.undeletedGone',
   refused: 'runRemoval.sync.restoredRefused',
@@ -725,11 +726,11 @@ function confirmLabelOf(
   t: TFunction,
   removing: ReadonlyArray<{ objectApiName: string; count: number }>,
   putBack: ReadonlyArray<{ count: number }>,
-  bringBack: ReadonlyArray<{ count: number }>,
+  bringBack: ReadonlyArray<{ count: number; madeAgain?: number }>,
   sweep: boolean,
 ): string {
-  const total = (objects: ReadonlyArray<{ count: number }>): number =>
-    objects.reduce((sum, object) => sum + object.count, 0);
+  const total = (objects: ReadonlyArray<{ count: number; madeAgain?: number }>): number =>
+    objects.reduce((sum, { count, madeAgain = 0 }) => sum + count + madeAgain, 0);
   const back = total(putBack) + total(bringBack);
   // Of records none of which may come back, no count to bring back.
   if (back === 0 && removing.length === 0 && bringBack.length > 0 && !sweep) {
@@ -1036,6 +1037,14 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           })}
         </p>
       )}
+      {(kept.deletedMadeAgain ?? 0) > 0 && (
+        <p className="text-[11px] text-text-primary" data-testid="sync-removal-deleted-made-again">
+          {t('runRemoval.sync.deletedMadeAgain', {
+            count: kept.deletedMadeAgain ?? 0,
+            formatted: formatNumber(kept.deletedMadeAgain ?? 0),
+          })}
+        </p>
+      )}
       {(kept.deletedNotComingBack ?? 0) > 0 && (
         <p
           className="text-[11px] text-text-primary"
@@ -1203,34 +1212,49 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               </p>
             )}
             <ul className="flex flex-col gap-0.5" data-testid="sync-removal-bring-back">
-              {bringBack.flatMap(({ objectApiName: object, count, notComingBack = 0 }) => [
-                count > 0 && (
-                  <li
-                    key={object}
-                    data-testid={`sync-removal-bring-back-${object}`}
-                    className="font-mono"
-                  >
-                    {t('runRemoval.sync.bringBack', {
-                      count,
-                      formatted: formatNumber(count),
-                      object,
-                    })}
-                  </li>
-                ),
-                notComingBack > 0 && (
-                  <li
-                    key={`${object}-lost`}
-                    data-testid={`sync-removal-not-coming-back-${object}`}
-                    className="font-mono"
-                  >
-                    {t('runRemoval.sync.notComingBack', {
-                      count: notComingBack,
-                      formatted: formatNumber(notComingBack),
-                      object,
-                    })}
-                  </li>
-                ),
-              ])}
+              {bringBack.flatMap(
+                ({ objectApiName: object, count, notComingBack = 0, madeAgain = 0 }) => [
+                  count > 0 && (
+                    <li
+                      key={object}
+                      data-testid={`sync-removal-bring-back-${object}`}
+                      className="font-mono"
+                    >
+                      {t('runRemoval.sync.bringBack', {
+                        count,
+                        formatted: formatNumber(count),
+                        object,
+                      })}
+                    </li>
+                  ),
+                  madeAgain > 0 && (
+                    <li
+                      key={`${object}-again`}
+                      data-testid={`sync-removal-to-make-again-${object}`}
+                      className="font-mono"
+                    >
+                      {t('runRemoval.sync.toMakeAgain', {
+                        count: madeAgain,
+                        formatted: formatNumber(madeAgain),
+                        object,
+                      })}
+                    </li>
+                  ),
+                  notComingBack > 0 && (
+                    <li
+                      key={`${object}-lost`}
+                      data-testid={`sync-removal-not-coming-back-${object}`}
+                      className="font-mono"
+                    >
+                      {t('runRemoval.sync.notComingBack', {
+                        count: notComingBack,
+                        formatted: formatNumber(notComingBack),
+                        object,
+                      })}
+                    </li>
+                  ),
+                ],
+              )}
             </ul>
           </>
         )}

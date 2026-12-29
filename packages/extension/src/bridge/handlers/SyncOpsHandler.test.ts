@@ -68,6 +68,7 @@ import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncIdMapStore } from '../../modules/sync/SyncIdMap.js';
 import { panelWayOut, type EarlierRuns } from '../../modules/sync/earlierRunOpen.js';
 import type { TargetByKeyFn } from '../../modules/sync/targetByKey.js';
+import type { SyncOrchestratorDeps } from '../../modules/sync/SyncOrchestrator.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import {
   nodeSyncRunCreations,
@@ -2231,6 +2232,49 @@ describe('SyncOpsHandler', () => {
       expect((await creations.get('sync-over-1'))?.overwritten).toEqual([
         { objectApiName: 'Account', backup: 'sync-before-sync-over-1', ids: [HELD] },
       ]);
+    });
+
+    it('keeps in that backup what the relations its deletions take hold, and names them in the run', async () => {
+      handler.setRunCreations(creations);
+      const RELATION = '07k000000000001AAA';
+      const files: unknown[] = [];
+      handler.setBackupRecordStore({
+        begin: async () => undefined,
+        append: async (_operationId, objectApiName, records) =>
+          void files.push([objectApiName, ...records]),
+      });
+      const held = { Id: RELATION, ContactId: '003000000000001AAA', Roles: 'Influencer' };
+      deps.services = {
+        getSandforgeSetting: vi.fn(function () {
+          return 200;
+        }),
+        syncOrchestrator: vi.fn(function (
+          d: Pick<SyncOrchestratorDeps, 'creations' | 'keepRelations'>,
+        ) {
+          return {
+            execute: vi.fn(async () => {
+              await d.keepRelations?.([held]);
+              d.creations?.deleted?.('AccountContactRelation', [RELATION]);
+              return { status: 'success', objectResults: [] };
+            }),
+          };
+        }),
+      } as unknown as HandlerDeps['services'];
+
+      await handler.handle(
+        inboundRequest({
+          id: 'sync-relations-1',
+          type: 'sync:execute',
+          timestamp: Date.now(),
+          payload: { config: validSyncConfig() },
+        } as BaseMessage),
+      );
+
+      expect(files).toEqual([['AccountContactRelation', held]]);
+      expect((await creations.get('sync-relations-1'))?.relationsKept).toEqual({
+        backup: 'sync-before-sync-relations-1',
+        ids: [RELATION],
+      });
     });
 
     it('keeps the id of a Bulk API job once the org has opened it, and whether it upserts', async () => {

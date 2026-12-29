@@ -8930,6 +8930,7 @@
     },
     "automation": {
       "broughtBack": "nach dem Wiederherstellen, wenn das Entfernen ihn aus dem Papierkorb zurückholt",
+      "madeAgain": "wenn das Entfernen ihn mit einer neuen Id neu anlegt",
       "recreated": "wenn das Zurücksetzen ihn mit einer neuen Id neu anlegt"
     },
     "relations": {
@@ -9017,15 +9018,20 @@
       "deleted_other": "{{formatted}} Datensätze in {{org}} vom Lauf gelöscht, wie die Quelle sie gelöscht hatte: Sein Entfernen stellt sie aus dem Papierkorb wieder her, solange sie dort sind",
       "deletedNotComingBack_one": "Kommt nicht zurück: {{formatted}} davon, gelöscht vor einem Datensatz, an dem er hängt oder auf den er verweist und den der Lauf ebenfalls gelöscht hat",
       "deletedNotComingBack_other": "Kommen nicht zurück: {{formatted}} davon, gelöscht vor einem Datensatz, an dem sie hängen oder auf den sie verweisen und den der Lauf ebenfalls gelöscht hat",
+      "deletedMadeAgain_one": "Neu anzulegen: {{formatted}} davon, eine Beziehung eines Kontakts zu einem anderen Account, die Salesforce nicht zurückholt. Das Entfernen legt sie unter einer neuen Id neu an, mit dem, was der Lauf von ihr aufbewahrt hat.",
+      "deletedMadeAgain_other": "Neu anzulegen: {{formatted}} davon, Beziehungen von Kontakten zu anderen Accounts, die Salesforce nicht zurückholt. Das Entfernen legt jede unter einer neuen Id neu an, mit dem, was der Lauf von ihr aufbewahrt hat.",
       "writtenAgain_one": "{{formatted}} Datensatz dieses Laufs wurde am {{date}} von {{config}} erneut geschrieben: Entfernen Sie zuerst jenen Lauf, sonst gilt er als seit diesem geändert",
       "writtenAgain_other": "{{formatted}} Datensätze dieses Laufs wurden am {{date}} von {{config}} erneut geschrieben: Entfernen Sie zuerst jenen Lauf, sonst gelten sie als seit diesem geändert",
       "bringBack_one": "{{object}}: {{formatted}} Datensatz, der aus dem Papierkorb wiederhergestellt wird",
       "bringBack_other": "{{object}}: {{formatted}} Datensätze, die aus dem Papierkorb wiederhergestellt werden",
       "notComingBack_one": "{{object}}: {{formatted}} kommt nicht zurück, gelöscht vor einem Datensatz, an dem er hängt oder auf den er verweist",
       "notComingBack_other": "{{object}}: {{formatted}} kommen nicht zurück, gelöscht vor einem Datensatz, an dem sie hängen oder auf den sie verweisen",
+      "toMakeAgain_one": "{{object}}: {{formatted}} wird unter einer neuen Id neu angelegt, da Salesforce ihn nicht zurückholt",
+      "toMakeAgain_other": "{{object}}: {{formatted}} werden unter neuen Ids neu angelegt, da Salesforce sie nicht zurückholt",
       "undeletedTitle": "Was dieser Lauf in {{org}} gelöscht hat",
       "undeleted": "{{object}}: {{undeleted}} von {{planned}} aus dem Papierkorb wiederhergestellt",
       "undeletedAlreadyBack": "bereits wieder in {{org}}: {{n}}",
+      "undeletedMadeAgain": "unter einer neuen Id neu angelegt: {{n}}",
       "undeletedGone": "endgültig weg, nicht mehr im Papierkorb oder nie daraus wiederhergestellt: {{n}}",
       "undeletedUnderway": "werden in {{org}} noch gelöscht, der nächsten Entfernung überlassen: {{n}}",
       "undeletedUnderwayUntil": "werden in {{org}} noch gelöscht, von einer Entfernung ab {{date}} wiederherzustellen: {{n}}",

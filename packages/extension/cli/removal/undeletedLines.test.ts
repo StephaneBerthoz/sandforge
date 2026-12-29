@@ -22,6 +22,26 @@ describe('undeletedLines', () => {
     ]);
   });
 
+  it('says how many it made again of those the recycle bin gives back no more', () => {
+    expect(
+      undeletedLines([
+        {
+          objectApiName: 'AccountContactRelation',
+          planned: 3,
+          undeleted: 0,
+          madeAgain: 2,
+          alreadyBack: 1,
+          goneForGood: 0,
+          refused: 0,
+          reasons: [],
+        },
+      ]),
+    ).toEqual([
+      '  AccountContactRelation: 0 of 3 the run deleted brought back from the recycle bin; 2 made ' +
+        'again under new Ids, 1 back in the org already',
+    ]);
+  });
+
   it('says how many the org may still be deleting, and by which call', () => {
     expect(
       undeletedLines([

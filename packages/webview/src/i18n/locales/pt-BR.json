@@ -8930,6 +8930,7 @@
     },
     "automation": {
       "broughtBack": "depois da restauração, quando a remoção o recupera da lixeira",
+      "madeAgain": "quando a remoção o recria, com um Id novo",
       "recreated": "quando o retrocesso o recria, com um Id novo"
     },
     "relations": {
@@ -9017,15 +9018,20 @@
       "deleted_other": "{{formatted}} registros de {{org}} excluídos pela execução, como a origem os tinha excluído: removê-la os recupera da lixeira enquanto estiverem lá",
       "deletedNotComingBack_one": "Não volta: {{formatted}} deles, excluído antes de um registro ao qual está ligado ou que referencia, que a execução também excluiu",
       "deletedNotComingBack_other": "Não voltam: {{formatted}} deles, excluídos antes de um registro ao qual estão ligados ou que referenciam, que a execução também excluiu",
+      "deletedMadeAgain_one": "A criar de novo: {{formatted}} deles, uma relação de um contato com outra conta que o Salesforce não recupera. Remover a execução a cria de novo com um novo Id, com o que a execução guardou dela.",
+      "deletedMadeAgain_other": "A criar de novo: {{formatted}} deles, relações de contatos com outras contas que o Salesforce não recupera. Remover a execução cria cada uma de novo com um novo Id, com o que a execução guardou dela.",
       "writtenAgain_one": "{{formatted}} registro desta execução foi gravado de novo por {{config}} em {{date}}: remova primeiro aquela execução, ou ele conta como alterado desde esta",
       "writtenAgain_other": "{{formatted}} registros desta execução foram gravados de novo por {{config}} em {{date}}: remova primeiro aquela execução, ou eles contam como alterados desde esta",
       "bringBack_one": "{{object}}: {{formatted}} registro a recuperar da lixeira",
       "bringBack_other": "{{object}}: {{formatted}} registros a recuperar da lixeira",
       "notComingBack_one": "{{object}}: {{formatted}} que não volta, excluído antes de um registro ao qual está ligado ou que referencia",
       "notComingBack_other": "{{object}}: {{formatted}} que não voltam, excluídos antes de um registro ao qual estão ligados ou que referenciam",
+      "toMakeAgain_one": "{{object}}: {{formatted}} a criar de novo com um novo Id, pois o Salesforce não o recupera",
+      "toMakeAgain_other": "{{object}}: {{formatted}} a criar de novo com novos Ids, pois o Salesforce não os recupera",
       "undeletedTitle": "O que esta execução excluiu em {{org}}",
       "undeleted": "{{object}}: {{undeleted}} de {{planned}} recuperados da lixeira",
       "undeletedAlreadyBack": "já de volta em {{org}}: {{n}}",
+      "undeletedMadeAgain": "criados de novo com um novo Id: {{n}}",
       "undeletedGone": "perdidos de vez, não estão mais na lixeira ou nunca são restaurados dela: {{n}}",
       "undeletedUnderway": "ainda sendo excluídos em {{org}}, deixados para a próxima remoção: {{n}}",
       "undeletedUnderwayUntil": "ainda sendo excluídos em {{org}}, a recuperar por uma remoção a partir de {{date}}: {{n}}",

@@ -163,7 +163,9 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
           ],
         };
       }
-      const real = this.realWriteRefusal(objectApiName, 'create', record);
+      const real =
+        this.realWriteRefusal(objectApiName, 'create', record) ??
+        this.relationRefusal(objectApiName, record);
       if (real) return { success: false, errors: [real] };
       const id = `${prefix}N${String(++this.made).padStart(11, '0')}AAA`;
       this.add(objectApiName, {
@@ -200,6 +202,23 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
     if (typeof orderId !== 'string' || orderId === '') return ORDER_ITEM_WITHOUT_ORDER;
     const order = this.liveRow('Order', orderId);
     return order && pastDraft(order.Status) ? ORDER_ITEM_UNDER_ACTIVATED : undefined;
+  }
+
+  /** A contact has one relation to an account at most: the org refuses a second, in its words. */
+  private relationRefusal(
+    objectApiName: string,
+    { ContactId: contact, AccountId: account }: Readonly<Record<string, unknown>>,
+  ): { statusCode: string; message: string } | undefined {
+    if (objectApiName !== 'AccountContactRelation') return undefined;
+    const held = this.all(objectApiName).some(
+      (relation) => relation.ContactId === contact && relation.AccountId === account,
+    );
+    return held
+      ? {
+          statusCode: 'DUPLICATE_VALUE',
+          message: 'This contact already has a relationship with this account.',
+        }
+      : undefined;
   }
 
   /** The key prefix of an object's records, from one it holds or held. */

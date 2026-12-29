@@ -79,6 +79,11 @@ export interface SyncUndeleteOutcome {
    * back, as those it brought back are, but not in the org as they are.
    */
   gone?: string[];
+  /**
+   * The new id of each relation of a contact made again in place of one it
+   * could not bring back, by the id that one had (`relationsMadeAgain`).
+   */
+  madeAgain?: Record<string, string>;
   /** Whether it wrote to the org. */
   wrote: boolean;
   /** Whether a stop ended it before it was through. */

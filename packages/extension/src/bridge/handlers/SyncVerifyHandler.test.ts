@@ -465,6 +465,28 @@ describe('SyncVerifyHandler — sync:verify', () => {
     );
   });
 
+  it('counts among them the relations its removal makes again under new Ids', async () => {
+    const recorder = creations.recorder({
+      runId: 'run-relations',
+      configId: 'cfg-1',
+      configName: 'Accounts',
+      sourceOrgId: SOURCE,
+      targetOrgId: TARGET,
+    });
+    const relation = fakeId('07k', 7);
+    recorder.relationsKept?.('sync-before-1', [relation]);
+    recorder.deleted?.('Account', [fakeId('001', 8)]);
+    recorder.deleted?.('AccountContactRelation', [relation]);
+    recorder.notComingBack?.('AccountContactRelation', [relation]);
+    await recorder.end({ status: 'success' });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-relations' }));
+
+    expect(errors()[0]?.payload.message).toContain(
+      'which its removal brings back from the recycle bin, 1 of them made again under new Ids. ',
+    );
+  });
+
   it('says a verification that failed, retryable, and records it as failed', async () => {
     verifierAnswer = undefined as unknown as SyncRunVerification;
     vi.spyOn(SyncConfigStore.prototype, 'load').mockImplementation(() => {

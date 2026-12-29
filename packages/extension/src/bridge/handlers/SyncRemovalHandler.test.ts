@@ -1316,6 +1316,100 @@ describe('SyncRemovalHandler', () => {
       expect(info()?.bringBack).toEqual([{ objectApiName: 'Contact', count: 2 }]);
     });
 
+    describe('a relation of a contact to another account a person had made', () => {
+      const [A1, A2] = [fakeId('001', 61), fakeId('001', 62)];
+      const RELATION = fakeId('07k', 61);
+      const BACKUP = 'sync-before-run-relations';
+      let target: MemoryRestoreOrg;
+
+      beforeEach(async () => {
+        const held = { Id: RELATION, ContactId: C1, AccountId: A2, Roles: 'Influencer' };
+        const backups = new BackupRecordStore(nodeBackupFiles(dir));
+        await backups.begin(BACKUP, 'AccountContactRelation');
+        await backups.append(BACKUP, 'AccountContactRelation', [held]);
+        store.set(
+          `backup:${BACKUP}`,
+          { operationId: BACKUP, timestamp: new Date().toISOString() },
+          'backups',
+        );
+        handler.setBackupRecordStore(backups);
+        const recorder = creations.recorder({
+          runId: 'run-relations',
+          configId: 'cfg-1',
+          configName: 'Accounts',
+          sourceOrgId: 'org-source',
+          targetOrgId: TARGET,
+          startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+        });
+        recorder.relationsKept?.(BACKUP, [RELATION]);
+        recorder.deleted?.('Contact', [C1]);
+        recorder.deleted?.('Account', [A1, A2]);
+        recorder.deleted?.('AccountContactRelation', [RELATION]);
+        recorder.notComingBack?.('AccountContactRelation', [RELATION]);
+        await recorder.end({ status: 'success' });
+        target = new MemoryRestoreOrg();
+        const long = new Date(Date.now() - 400 * 24 * 60 * 60_000).toISOString();
+        for (const Id of [A1, A2]) target.add('Account', { Id }, long);
+        target.add('Contact', { Id: C1, AccountId: A1 }, long);
+        target.add('AccountContactRelation', { ...held, IsDirect: false }, long);
+        // Both its ends gone: the bin gives it back with neither.
+        target.trash('AccountContactRelation', RELATION);
+        target.purge(RELATION);
+        target.trash('Contact', C1);
+        for (const Id of [A1, A2]) target.trash('Account', Id);
+        vi.mocked(removalOrg).mockReturnValue(target);
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          soap: { undelete: (ids: string[]) => target.undelete(ids) },
+          sobject: (name: string) => ({
+            create: (records: Array<Record<string, unknown>>) => target.create(name, records),
+          }),
+        } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+      });
+
+      it('is counted to make again, and its removal makes it with its role, ending on a success', async () => {
+        await handler.handle(buildMsg('sync:removal:info', { runId: 'run-relations' }));
+        expect(info()).toMatchObject({ deleted: 4, deletedMadeAgain: 1 });
+        expect(info()).not.toHaveProperty('deletedNotComingBack');
+        expect(info()?.bringBack).toContainEqual({
+          objectApiName: 'AccountContactRelation',
+          count: 0,
+          madeAgain: 1,
+        });
+
+        await handler.handle(buildMsg('sync:remove', { runId: 'run-relations' }));
+
+        expect(errors()).toEqual([]);
+        expect(answer()).toMatchObject({ status: 'success' });
+        expect(answer()?.undeleted).toContainEqual(
+          expect.objectContaining({
+            objectApiName: 'AccountContactRelation',
+            undeleted: 0,
+            madeAgain: 1,
+            goneForGood: 0,
+          }),
+        );
+        expect(target.all('AccountContactRelation')).toEqual([
+          expect.objectContaining({ ContactId: C1, AccountId: A2, Roles: 'Influencer' }),
+        ]);
+      });
+
+      it('lists the insert among what fires in the target, before the removal is confirmed', async () => {
+        await handler.handle(buildMsg('sync:remove:automation', { runId: 'run-relations' }));
+
+        const [response] = posted<BaseMessage & { payload: { steps: { recreate?: string[] } } }>(
+          'sync:remove:automation:response',
+        );
+        expect(response.payload.steps.recreate).toEqual(['AccountContactRelation']);
+      });
+
+      it('is counted gone for good once the backup that kept what it held was deleted, and says why', async () => {
+        store.delete(`backup:${BACKUP}`);
+        await handler.handle(buildMsg('sync:removal:info', { runId: 'run-relations' }));
+        expect(info()).toMatchObject({ deletedNotComingBack: 1 });
+        expect(info()).not.toHaveProperty('deletedMadeAgain');
+      });
+    });
+
     it('lists a removal that could not bring everything back as partial in Live Operations', async () => {
       const tracker = new LiveOperationTracker();
       handler.setLiveOperationTracker(tracker);

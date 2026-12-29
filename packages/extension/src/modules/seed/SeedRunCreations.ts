@@ -53,6 +53,7 @@
 
 import type { ApiName, RunCheckpointTaken, SeedRunDropped } from '@sandforge/shared';
 import {
+  asMadeAgain,
   IDS_PER_LINE,
   nodeSyncRunCreations,
   PIPELINE_NAME_KEPT,
@@ -187,7 +188,7 @@ export interface SeedRunEnded {
  */
 export function seedRunKept(run: SeedRunEnded, removal?: SyncRunRemovalState): SyncRunKept {
   const finishedAt = run.finishedAt ?? new Date().toISOString();
-  return {
+  return asMadeAgain({
     runId: run.runId,
     configId: SEED_CONFIGURATION,
     configName: SEED_CONFIGURATION,
@@ -203,7 +204,7 @@ export function seedRunKept(run: SeedRunEnded, removal?: SyncRunRemovalState): S
       ? { runUserId: run.runUserId }
       : {}),
     ...(removal ? { removal } : {}),
-  };
+  });
 }
 
 /** Records, as one Seed run of the panel writes, what it creates: see the module's comment. */

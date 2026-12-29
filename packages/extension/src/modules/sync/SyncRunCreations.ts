@@ -720,6 +720,19 @@ const notComingBackSchema = z.object({
 });
 
 /**
+ * A line before the run deletes relations of contacts to other accounts:
+ * which, and the backup of the DataOps store what each holds is kept in
+ * (`relationsKeptIn`). Named before the call that takes them, never what
+ * they hold.
+ */
+const relationsKeptSchema = z.object({
+  relationsKept: z.object({
+    backup: backupIdSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+  }),
+});
+
+/**
  * A line once the run's user was read after its first write had begun the
  * file (`SyncCreationRecorder.runUser`): the read is never waited for, so a
  * target slow to say who the session is holds no write back, and what it says
@@ -857,6 +870,7 @@ const removalSchema = z.object({
   undeleteLeft: z.array(idSchema).optional(),
   undeletedAt: dateSchema.optional(),
   undeleteGone: z.array(idSchema).optional().catch(undefined),
+  madeAgain: z.record(idSchema, idSchema).optional().catch(undefined),
   /**
    * A list that reads as anything else is left out on its own: the rest of
    * the file is what the next removal sets out from, and read as nothing, it
@@ -893,6 +907,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     undeleteLeft,
     undeletedAt,
     undeleteGone,
+    madeAgain,
     madeEarlier,
     lateEarlier,
     countedEarlier,
@@ -907,6 +922,7 @@ export function readRemovalState(raw: unknown): SyncRunRemovalState | undefined 
     ...(undeleteLeft ? { undeleteLeft } : {}),
     ...(undeletedAt !== undefined ? { undeletedAt } : {}),
     ...(undeleteGone ? { undeleteGone } : {}),
+    ...(madeAgain ? { madeAgain } : {}),
     ...(madeEarlier ? { madeEarlier } : {}),
     ...(lateEarlier ? { lateEarlier } : {}),
     ...(countedEarlier ? { countedEarlier } : {}),
@@ -945,6 +961,13 @@ export interface SyncRunRemovalState {
    * list does not tell the two apart.
    */
   undeleteGone?: string[];
+  /**
+   * Of the records the run wrote, those the removal of a later run made again
+   * once that run had deleted them, their new id by the one the run knows
+   * (`relationsMadeAgain`): what the run is read as having written since
+   * ({@link asMadeAgain}).
+   */
+  madeAgain?: Record<string, string>;
   /**
    * What the sweeps of its removals found made for the run, by id, as they
    * read it before their first delete (`SweepParts.made`): the only word left
@@ -1102,6 +1125,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   notComingBack?: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * The relations of contacts to other accounts whose values the run kept
+   * before it deleted anything they hang from (`relationsTaken`), by id, and
+   * the backup of the DataOps store they are in: of those the org brings back
+   * no more, what its removal makes again. Absent when it kept none.
+   */
+  relationsKept?: { backup: string; ids: string[] };
+  /**
    * Of the calls that delete {@link deleted}, those no line answers — the run
    * was killed during it, or it broke once out —, with the Bulk API job each
    * is when the org opened one: what the org may still be deleting as the run
@@ -1255,6 +1285,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const deletions = new OverwritesRead();
   /** Of those, the ones the org brings back no more, per object. */
   const notComingBack = new Map<string, string[]>();
+  let relationsKept: SyncRunKept['relationsKept'];
   /** Of its deletes, those no line answers. */
   const openDeletes = new UnansweredCalls();
   /** Of its calls that write records over, those no line answers. */
@@ -1398,6 +1429,12 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (gone.success) {
       const { object, ids } = gone.data.notComingBack;
       notComingBack.set(object, [...(notComingBack.get(object) ?? []), ...ids]);
+      continue;
+    }
+    const kept = relationsKeptSchema.safeParse(value);
+    if (kept.success) {
+      const { backup, ids } = kept.data.relationsKept;
+      relationsKept = { backup, ids: [...new Set([...(relationsKept?.ids ?? []), ...ids])] };
       continue;
     }
     const sending = sendingSchema.safeParse(value);
@@ -1565,6 +1602,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
           notComingBack: [...notComingBack].map(([objectApiName, ids]) => ({ objectApiName, ids })),
         }
       : {}),
+    ...(relationsKept ? { relationsKept } : {}),
     ...(deletesOpen.length > 0 ? { deletesOpen } : {}),
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
@@ -1739,9 +1777,70 @@ export function deletedCount(run: Pick<SyncRunKept, 'deleted'>): number {
   return (run.deleted ?? []).reduce((sum, object) => sum + object.ids.length, 0);
 }
 
-/** Of the records a run deleted, how many Salesforce brings back no more ({@link SyncRunKept.notComingBack}). */
-export function notComingBackCount(run: Pick<SyncRunKept, 'notComingBack'>): number {
-  return (run.notComingBack ?? []).reduce((sum, object) => sum + object.ids.length, 0);
+/** The records a removal of a run makes again when the org brings them back no more, by key. */
+function keptKeys(run: Pick<SyncRunKept, 'relationsKept'>): Set<string> {
+  return new Set((run.relationsKept?.ids ?? []).map((id) => id.slice(0, 15)));
+}
+
+/**
+ * Of the records a run deleted, how many are gone for good: Salesforce brings
+ * them back no more ({@link SyncRunKept.notComingBack}), and the run kept
+ * nothing to make them again from.
+ */
+export function notComingBackCount(
+  run: Pick<SyncRunKept, 'notComingBack' | 'relationsKept'>,
+): number {
+  const kept = keptKeys(run);
+  return (run.notComingBack ?? []).reduce(
+    (sum, { ids }) => sum + ids.filter((id) => !kept.has(id.slice(0, 15))).length,
+    0,
+  );
+}
+
+/**
+ * Of the records a run deleted, how many Salesforce brings back no more and
+ * its removal makes again, under new ids ({@link SyncRunKept.relationsKept}).
+ */
+export function madeAgainCount(run: Pick<SyncRunKept, 'notComingBack' | 'relationsKept'>): number {
+  const lost = (run.notComingBack ?? []).reduce((sum, { ids }) => sum + ids.length, 0);
+  return lost - notComingBackCount(run);
+}
+
+/**
+ * A run once the removals of later runs made again some of the records it
+ * wrote ({@link SyncRunRemovalState.madeAgain}): each under the id it has now,
+ * by which its own removal, its check and an earlier run's find it.
+ */
+export function asMadeAgain(run: SyncRunKept): SyncRunKept {
+  const made = new Map(
+    Object.entries(run.removal?.madeAgain ?? {}).map(([was, id]) => [was.slice(0, 15), id]),
+  );
+  if (made.size === 0) return run;
+  const now = (id: string): string => made.get(id.slice(0, 15)) ?? id;
+  const { overwritten, copies, heldBefore, removal } = run;
+  const { removalLeft, restoreLeft } = removal ?? {};
+  return {
+    ...run,
+    created: run.created.map((object) => ({ ...object, ids: object.ids.map(now) })),
+    ...(overwritten
+      ? { overwritten: overwritten.map((object) => ({ ...object, ids: object.ids.map(now) })) }
+      : {}),
+    ...(copies
+      ? { copies: Object.fromEntries(Object.entries(copies).map(([from, to]) => [from, now(to)])) }
+      : {}),
+    ...(heldBefore
+      ? {
+          heldBefore: Object.fromEntries(
+            Object.entries(heldBefore).map(([key, held]) => [now(key).slice(0, 15), held]),
+          ),
+        }
+      : {}),
+    removal: {
+      ...removal,
+      ...(removalLeft ? { removalLeft: removalLeft.map(now) } : {}),
+      ...(restoreLeft ? { restoreLeft: restoreLeft.map(now) } : {}),
+    },
+  };
 }
 
 /** The records of one object a removal asks the org to bring back from the recycle bin. */
@@ -1754,6 +1853,12 @@ export interface SyncUndeleteObject {
    * being the one that counts. Absent when none.
    */
   notComingBack?: number;
+  /**
+   * Of {@link ids}, how many the removal makes again, under new ids, once the
+   * org has not brought them back ({@link SyncRunKept.relationsKept}): none
+   * of {@link notComingBack}. Absent when none.
+   */
+  madeAgain?: number;
 }
 
 /**
@@ -1762,22 +1867,26 @@ export interface SyncUndeleteObject {
  * earlier removals brought back or found gone for good.
  */
 export function syncUndeletePlan(
-  run: Pick<SyncRunKept, 'deleted' | 'notComingBack' | 'removal'>,
+  run: Pick<SyncRunKept, 'deleted' | 'notComingBack' | 'relationsKept' | 'removal'>,
 ): SyncUndeleteObject[] {
   const left = run.removal?.undeleteLeft;
   const keys = left ? new Set(left.map((id) => id.slice(0, 15))) : undefined;
   const lost = new Set(
     (run.notComingBack ?? []).flatMap((object) => object.ids.map((id) => id.slice(0, 15))),
   );
+  const kept = keptKeys(run);
   return (run.deleted ?? []).flatMap((object) => {
     const ids = keys ? object.ids.filter((id) => keys.has(id.slice(0, 15))) : [...object.ids];
     if (ids.length === 0) return [];
-    const notComingBack = ids.filter((id) => lost.has(id.slice(0, 15))).length;
+    const gone = ids.map((id) => id.slice(0, 15)).filter((key) => lost.has(key));
+    const madeAgain = gone.filter((key) => kept.has(key)).length;
+    const notComingBack = gone.length - madeAgain;
     return [
       {
         objectApiName: object.objectApiName,
         ids,
         ...(notComingBack > 0 ? { notComingBack } : {}),
+        ...(madeAgain > 0 ? { madeAgain } : {}),
       },
     ];
   });
@@ -2066,6 +2175,13 @@ export interface SyncCreationRecorder {
    * back no more, a record they hang from or name being deleted after them.
    */
   notComingBack?(objectApiName: string, ids: readonly string[]): void;
+  /**
+   * Relations of contacts to other accounts are about to go with what the run
+   * deletes, what each holds kept in `backup` first: what its removal makes
+   * again of those the org brings back no more. Said before the first delete
+   * of a run that wrote nothing else, it waits for the line of that call.
+   */
+  relationsKept?(backup: string, ids: readonly string[]): void;
   /**
    * A write of an insert or an upsert of `objectApiName` answered: of the
    * records it wrote, created or found, each source record's id and its
@@ -2595,6 +2711,14 @@ export class SyncRunCreations {
           });
         }
       },
+      relationsKept: (backup, ids) => {
+        const valid = ids.filter((id) => idSchema.safeParse(id).success);
+        for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
+          const line = { relationsKept: { backup, ids: valid.slice(from, from + IDS_PER_LINE) } };
+          if (queued) append(line);
+          else saidBefore.push(line);
+        }
+      },
       copies: (objectApiName, pairs) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
         // Of a write the file names: never the line that begins it.
@@ -2711,7 +2835,7 @@ export class SyncRunCreations {
     const run = readRunFile(text);
     if (!run || run.runId !== runId) return undefined;
     const removal = await this.readRemoval(runId);
-    return removal ? { ...run, removal } : run;
+    return removal ? asMadeAgain({ ...run, removal }) : run;
   }
 
   /** Every run kept, newest first. A file that names no run is left out. */
@@ -2728,7 +2852,7 @@ export class SyncRunCreations {
       const run = readRunFile(text);
       if (!run) continue;
       const removal = await this.readRemoval(run.runId);
-      runs.push(removal ? { ...run, removal } : run);
+      runs.push(removal ? asMadeAgain({ ...run, removal }) : run);
     }
     return runs.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0);
   }

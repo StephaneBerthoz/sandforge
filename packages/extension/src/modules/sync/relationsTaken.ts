@@ -21,6 +21,9 @@ import { ACCOUNT, ACCOUNT_CONTACT_RELATION, CONTACT } from '../../core/common/pl
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { RecordTies } from './deletionTies.js';
+import type { DeletionsCarriedDeps } from './deletionsCarried.js';
+import type { SyncCreationRecorder } from './SyncRunCreations.js';
+import type { OverwriteBackup } from './syncOverwrites.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 /** A relation of a contact to an account that is not its own, before it goes. */
@@ -46,6 +49,35 @@ export interface RelationsRead {
 const keyOf = (id: string): string => id.slice(0, 15);
 
 /**
+ * What keeps what the relations a run takes hold (`DeletionsCarriedDeps.keepRelations`):
+ * in the backup its removal gives back what it wrote over from, on disk, then
+ * their ids in the run's file, both before the call that takes them.
+ */
+function relationsKeptIn(
+  backup: OverwriteBackup,
+  recorder: Pick<SyncCreationRecorder, 'relationsKept'>,
+): NonNullable<DeletionsCarriedDeps['keepRelations']> {
+  return async (records) => {
+    await backup.keep(ACCOUNT_CONTACT_RELATION, records);
+    recorder.relationsKept?.(
+      backup.id,
+      records.flatMap(({ Id: id }) => (typeof id === 'string' ? [id] : [])),
+    );
+  };
+}
+
+/**
+ * What a run's deletions keep relations with, to spread among their deps:
+ * nothing for a run that keeps neither a file nor a backup.
+ */
+export function keepingRelations(
+  backup: OverwriteBackup | undefined,
+  recorder: Pick<SyncCreationRecorder, 'relationsKept'> | undefined,
+): Pick<DeletionsCarriedDeps, 'keepRelations'> {
+  return backup && recorder ? { keepRelations: relationsKeptIn(backup, recorder) } : {};
+}
+
+/**
  * The relations to other accounts that go with `going`, the records a run is
  * to delete: those of its contacts, those of the contacts that go with an
  * account it deletes something else under, and those at its accounts. None in
@@ -69,7 +101,7 @@ export async function relationsTaken(
     if (!deletedWith?.has(`${ACCOUNT_CONTACT_RELATION}.AccountId`)) return { relations: [] };
     const holds = new Set(going.flatMap((record) => [...record.goesWith]));
     const holding = accounts.filter((id) => holds.has(keyOf(id)));
-    /** The account of each contact that goes with it. */
+    /** The account of each contact: what takes the contact along. */
     const own = new Map<string, string>();
     const leaving = new Map(contacts.map((id) => [keyOf(id), id]));
     for (const list of idLists(holding)) {
@@ -97,13 +129,34 @@ export async function relationsTaken(
       ...idLists([...leaving.values()]).map((list) => `ContactId IN (${list})`),
       ...idLists(accounts).map((list) => `AccountId IN (${list})`),
     ];
+    const leavingAccounts = new Set(accounts.map(keyOf));
+    /** The contacts that go, or whose own account was read. */
+    const read = new Set(leaving.keys());
     for (const where of asked) {
       if (signal?.aborted) break;
-      for (const row of (await query(`${select} ${where}`)) as Array<Record<string, unknown>>) {
-        const { Id: id, ContactId: contact, AccountId: account } = row;
-        if (typeof id !== 'string' || typeof contact !== 'string' || typeof account !== 'string') {
-          continue;
+      const rows = ((await query(`${select} ${where}`)) as Array<Record<string, unknown>>).flatMap(
+        (row) => {
+          const { Id: id, ContactId: contact, AccountId: account } = row;
+          return typeof id === 'string' &&
+            typeof contact === 'string' &&
+            typeof account === 'string'
+            ? [{ id, contact, account, row }]
+            : [];
+        },
+      );
+      // A contact nothing names goes with its own account, in this delete or a
+      // later one of the session: neither end is left then, and the relation
+      // was lost without a word.
+      const unnamed = rows.flatMap(({ contact }) => (read.has(keyOf(contact)) ? [] : [contact]));
+      for (const list of idLists([...new Set(unnamed)])) {
+        const held = await query(`SELECT Id, AccountId FROM ${CONTACT} WHERE Id IN (${list})`);
+        for (const { Id: id, AccountId: account } of held as Array<Record<string, unknown>>) {
+          if (typeof id !== 'string') continue;
+          read.add(keyOf(id));
+          if (typeof account === 'string') own.set(keyOf(id), account);
         }
+      }
+      for (const { id, contact, account, row } of rows) {
         const theirs = own.get(keyOf(contact));
         relations.set(keyOf(id), {
           ties: {
@@ -113,7 +166,7 @@ export async function relationsTaken(
               [contact, account, ...(theirs === undefined ? [] : [theirs])].map(keyOf),
             ),
             keeps: new Set(),
-            mayRefuse: theirs !== undefined,
+            mayRefuse: theirs !== undefined && leavingAccounts.has(keyOf(theirs)),
             onlyWithAnother: true,
             unnamed: true,
           },

@@ -796,6 +796,12 @@ export interface SyncRunRemovalInfo {
    */
   deletedNotComingBack?: number;
   /**
+   * Of {@link deleted}, the relations of contacts to other accounts Salesforce
+   * brings back no more and a removal makes again, under new ids, with what
+   * the run kept of them: none of {@link deletedNotComingBack}. Absent when none.
+   */
+  deletedMadeAgain?: number;
+  /**
    * The classic encrypted fields, `Object.Field`, it wrote to records the
    * target held whose values from before were not kept: the run's user read
    * them masked. A removal leaves them as the run wrote them. Absent when none.
@@ -809,10 +815,16 @@ export interface SyncRunRemovalInfo {
   /**
    * What a removal brings back from the recycle bin now, per object: the
    * records it deleted that no removal has brought back, `count` those that
-   * may come back and `notComingBack` those that do not, absent when none.
+   * may come back, `madeAgain` those it makes again under new ids and
+   * `notComingBack` those that are gone for good, each absent when none.
    * Absent when none was left deleted.
    */
-  bringBack?: Array<{ objectApiName: string; count: number; notComingBack?: number }>;
+  bringBack?: Array<{
+    objectApiName: string;
+    count: number;
+    notComingBack?: number;
+    madeAgain?: number;
+  }>;
   /** What the removals of it did, once one took some. */
   removed?: ForgeUndoMark;
   /**
@@ -994,6 +1006,12 @@ export interface SyncUndeleteObjectResult {
   undeleted: number;
   /** Records in the org already: brought back since by someone else, or with a record they hang from. */
   alreadyBack: number;
+  /**
+   * Relations of contacts to other accounts the recycle bin gives back no
+   * more, made again under new ids with what the run kept of them: none of
+   * {@link undeleted}, nor of {@link goneForGood}. Absent when none.
+   */
+  madeAgain?: number;
   /**
    * Records no longer in the recycle bin either: emptied, or purged since,
    * those Salesforce still lists as deleted and answers are not in it

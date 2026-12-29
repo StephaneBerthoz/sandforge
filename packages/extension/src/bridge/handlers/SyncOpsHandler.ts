@@ -75,6 +75,7 @@ import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLook
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
+import { keepingRelations } from '../../modules/sync/relationsTaken.js';
 import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudit.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import type { SyncExecutionLogger } from '../../modules/sync/SyncExecutionLogger.js';
@@ -3175,6 +3176,7 @@ export class SyncOpsHandler implements DomainHandler {
           },
         },
         ...(creations ? { creations } : {}),
+        ...keepingRelations(overwrites, creations),
         // Which record of the target each record of a saved configuration's
         // runs became: an earlier run's copy is what a lookup at it names. A
         // run of it that stopped part way refuses the run (`earlierRunOpen`).

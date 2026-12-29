@@ -1,0 +1,312 @@
+/**
+ * A delta `sandforge-sync` run that deletes two accounts as the source had,
+ * a contact of the first being related to the second by hand: the relation is
+ * gone for good, Salesforce bringing it back with neither. The run keeps what
+ * it held before its first delete, its summary and its file name it, and its
+ * removal makes it again.
+ */
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+// Nothing of the target's automation runs on what the run and its removal write.
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({
+    read: async (_org: string, objects: readonly string[]) => ({
+      objectsRead: [...objects],
+      objects: objects.map((objectApiName) => ({ objectApiName, flows: [], triggers: [] })),
+      bypassGrants: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  }),
+}));
+
+import { DONE_EXIT, PARTIAL_EXIT } from './exitCodes.js';
+import { main } from './sandforge-sync.js';
+import { loadOrg, makeConn } from './sfSession.js';
+import { runInProcess } from './testing/envWorld.js';
+import { MEMORY_ORG_USER } from '../src/test/memoryRemovalOrg.js';
+import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
+import { fakeId } from '../src/test/sampleSource.js';
+
+const RELATION = 'AccountContactRelation';
+const [A1, A2] = [1, 2].map((n) => fakeId('001', n));
+const CONTACT = fakeId('003', 1);
+const BY_HAND = fakeId('07k', 1);
+
+const field = (name: string, type = 'string', over: Record<string, unknown> = {}) => ({
+  name,
+  type,
+  createable: name !== 'Id',
+  updateable: name !== 'Id',
+  queryable: true,
+  nillable: true,
+  defaultedOnCreate: false,
+  length: 80,
+  referenceTo: [],
+  picklistValues: [],
+  ...over,
+});
+const describedAs = (name: string) => ({
+  name,
+  createable: true,
+  updateable: true,
+  deletable: true,
+  recordTypeInfos: [],
+  childRelationships:
+    name === 'Account'
+      ? ['Contact', RELATION].map((childSObject) => ({
+          childSObject,
+          field: 'AccountId',
+          cascadeDelete: true,
+          restrictedDelete: false,
+          deprecatedAndHidden: false,
+        }))
+      : [],
+  fields:
+    name === RELATION
+      ? [field('Id', 'id'), field('ContactId'), field('AccountId'), field('Roles')]
+      : [
+          field('Id', 'id'),
+          field('Name'),
+          field('Ext_Id__c', 'string', { externalId: true, idLookup: true, unique: true }),
+        ],
+});
+const page = (records: unknown[]) => ({ records, totalSize: records.length, done: true });
+
+let dir: string;
+let target: MemoryRestoreOrg;
+
+/** A source that deleted both accounts since the run before, and the target that holds them. */
+function orgs(): void {
+  target = new MemoryRestoreOrg({
+    Account: [
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+    ],
+    Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
+  });
+  target.add('User', { Id: MEMORY_ORG_USER, UserType: 'Standard' });
+  target.add('Account', { Id: A1, Name: 'One', Ext_Id__c: 'K1' });
+  target.add('Account', { Id: A2, Name: 'Two', Ext_Id__c: 'K2' });
+  target.add('Contact', { Id: CONTACT, AccountId: A1 });
+  target.add(RELATION, {
+    Id: BY_HAND,
+    ContactId: CONTACT,
+    AccountId: A2,
+    IsDirect: false,
+    Roles: 'Influencer',
+  });
+  const organization = (Id: string) => page([{ Id, IsSandbox: true }]);
+  const shared = {
+    version: '66.0',
+    describe: async (name: string) => describedAs(name),
+    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    request: async () => ({
+      DataStorageMB: { Max: 200, Remaining: 150 },
+      FileStorageMB: { Max: 200, Remaining: 150 },
+      DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+      SingleEmail: { Max: 5_000, Remaining: 5_000 },
+    }),
+    identity: async () => ({ user_id: MEMORY_ORG_USER }),
+  };
+  const source = {
+    ...shared,
+    queryMore: async () => page([]),
+    query: async (soql: string) => {
+      if (soql.includes('FROM Organization')) return organization('00D000000000001AAA');
+      if (/COUNT\(\)/.test(soql)) return { records: [], totalSize: 0, done: true };
+      if (soql.includes('IsDeleted = true')) {
+        return page(
+          ['K2', 'K1'].map((key, n) => ({
+            Id: fakeId('001', 800 + n),
+            Ext_Id__c: key,
+            Name: key,
+            SystemModstamp: '2026-10-14T09:00:00.000Z',
+          })),
+        );
+      }
+      if (soql.includes('ORDER BY SystemModstamp')) {
+        return page([{ SystemModstamp: '2026-10-14T08:00:00.000Z' }]);
+      }
+      return page([]);
+    },
+    soap: { getServerTimestamp: async () => ({ timestamp: '2026-10-14T10:00:00.000Z' }) },
+    sobject: (name: string) => ({ describe: async () => describedAs(name) }),
+  };
+  const destination = {
+    ...shared,
+    query: async (soql: string, options?: { scanAll?: boolean }) => {
+      if (soql.includes('FROM Organization')) return organization('00D000000000002AAA');
+      if (/COUNT\(\)/.test(soql)) return { records: [], totalSize: 2, done: true };
+      return target.query(soql, options);
+    },
+    queryMore: async (url: string) => target.queryMore(url),
+    soap: {
+      getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
+      getUserInfo: async () => ({ userId: MEMORY_ORG_USER }),
+      undelete: async (ids: string[]) => target.undelete(ids),
+    },
+    sobject: (name: string) => ({
+      describe: async () => describedAs(name),
+      destroy: async (ids: string[]) => target.destroy(name, ids),
+      create: async (records: Array<Record<string, unknown>>) => target.create(name, records),
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias: string) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? source : destination) as unknown as Connection,
+  );
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-relations-'));
+  vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+  // No sf on the PATH: a test that reached it would fail, never run it.
+  vi.stubEnv('PATH', dir);
+  orgs();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The delta of a saved configuration of accounts, matched by their key. */
+const sync = (...more: string[]) => {
+  const file = join(dir, 'accounts.sandforge-sync.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      id: 'accounts',
+      name: 'Accounts',
+      description: '',
+      direction: 'source_to_target',
+      mode: 'delta',
+      propagateDeletes: true,
+      objects: [
+        {
+          objectApiName: 'Account',
+          operation: 'upsert',
+          externalIdField: 'Ext_Id__c',
+          fieldMappings: [],
+          transformRules: [],
+          excludedFields: [],
+          addOnFields: [],
+          batchSize: 200,
+          insertOrder: 0,
+        },
+      ],
+      conflictStrategy: 'source_wins',
+      enableRollback: false,
+    }),
+  );
+  const store = join(dir, 'store');
+  const orgsOf = ['--source', 'SRC', '--target', 'TGT'];
+  return runInProcess(() =>
+    main([
+      'node',
+      'sandforge-sync.ts',
+      '--config-file',
+      file,
+      '--store',
+      store,
+      ...orgsOf,
+      ...more,
+    ]),
+  );
+};
+const remove = (path: string, ...more: string[]) =>
+  runInProcess(() =>
+    main(['node', 'sandforge-sync.ts', '--remove', path, '--target', 'TGT', ...more]),
+  );
+
+interface Summary {
+  created: { runId: string; relationsKept?: { backup: string; ids: string[] } };
+}
+
+/** The delta run, after the one it looks for deletions from, and its summary beside its file. */
+async function deletedBoth(): Promise<{ summary: string; printed: Summary }> {
+  const before = await sync('--json');
+  expect(before.code, before.stderr).toBe(DONE_EXIT);
+  const ran = await sync('--json');
+  expect(ran.code, ran.stderr).toBe(DONE_EXIT);
+  for (const name of ['Account', 'Contact', RELATION]) expect(target.all(name), name).toEqual([]);
+  const summary = join(dir, 'run.json');
+  writeFileSync(summary, ran.stdout);
+  return { summary, printed: JSON.parse(ran.stdout) as Summary };
+}
+
+describe('sandforge-sync, a relation a person made with a contact of an account it deletes', () => {
+  it('is named in the summary and the run file, what it held kept in the backup store alone', async () => {
+    const { printed } = await deletedBoth();
+
+    expect(printed.created.relationsKept?.ids).toEqual([BY_HAND]);
+    const runs = join(dir, 'sync-runs');
+    const lines = readdirSync(runs)
+      .filter((name) => name.endsWith('.ndjson'))
+      .map((name) => readFileSync(join(runs, name), 'utf8'))
+      .join('');
+    // Before the line of the first delete, and without its role.
+    expect(lines).toContain('"relationsKept"');
+    expect(lines.indexOf('"relationsKept"')).toBeLessThan(lines.indexOf('"deleted"'));
+    expect(lines + JSON.stringify(printed)).not.toContain('Influencer');
+  });
+
+  it('is made again by the removal from the summary alone, after the preview said so', async () => {
+    const { summary } = await deletedBoth();
+    rmSync(join(dir, 'sync-runs'), { recursive: true, force: true });
+
+    const preview = await remove(summary, '--preview', '--json');
+    expect(JSON.parse(preview.stdout), preview.stderr).toMatchObject({
+      preview: {
+        bringBack: expect.arrayContaining([{ objectApiName: RELATION, upTo: 0, madeAgain: 1 }]),
+      },
+    });
+
+    const removed = await remove(summary);
+
+    expect(removed.code, removed.stderr).toBe(DONE_EXIT);
+    expect(removed.stdout).toContain(
+      `  ${RELATION}: 1 the run deleted that Salesforce brings back no more, to make again under ` +
+        'new Ids with what the run kept of them',
+    );
+    expect(removed.stdout).toContain('1 made again under new Ids');
+    expect(target.all('Account')).toHaveLength(2);
+    expect(target.all(RELATION)).toEqual([
+      expect.objectContaining({ ContactId: CONTACT, AccountId: A2, Roles: 'Influencer' }),
+    ]);
+  });
+
+  it('is said gone for good, the removal ending partial, once what it held is kept no more', async () => {
+    const { summary } = await deletedBoth();
+    rmSync(join(dir, 'backups'), { recursive: true });
+
+    const removed = await remove(summary);
+
+    expect(removed.code, removed.stderr).toBe(PARTIAL_EXIT);
+    expect(removed.stdout).toContain(
+      `  ${RELATION}: 1 the run deleted that Salesforce brings back no more, deleted before`,
+    );
+    expect(target.all(RELATION)).toEqual([]);
+  });
+});

@@ -20,6 +20,7 @@ import type { OperationOutcome } from '../sync/DataSync.js';
 import { viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 import { keepOrgClock, type ClockedConnection } from '../sync/clockReadings.js';
 import { keepRunUser, type RunIdentity } from '../sync/runUser.js';
+import { keepingRelations } from '../sync/relationsTaken.js';
 import type { HeldStamp, SyncRunCreations } from '../sync/SyncRunCreations.js';
 import {
   storeOverwriteBackup,
@@ -230,6 +231,7 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
           const deleted = notCreated(ids);
           if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted, held);
         },
+        ...keepingRelations(backup, recorder),
       },
     }),
     get ended() {

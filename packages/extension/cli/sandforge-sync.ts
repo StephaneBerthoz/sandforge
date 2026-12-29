@@ -166,11 +166,18 @@ import { listSweep, sweepParts, type SweepInput } from '../src/modules/forge/For
 import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
+import { keepingRelations } from '../src/modules/sync/relationsTaken.js';
+import {
+  bringBackSteps,
+  createCallOver,
+  withRelationsStillKept,
+} from '../src/modules/sync/relationsMadeAgain.js';
 import { countRequests, IDENTITY_REQUESTS } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
 import {
   nodeSyncRunCreations,
   backupIdSchema,
+  asMadeAgain,
   LINE_RUN,
   SYNC_FILE_OBJECTS,
   SYNC_RUNS_DIR,
@@ -181,6 +188,7 @@ import {
   type SyncCreationRecorder,
   type SyncRunKept,
   type SyncRunRemovalState,
+  type SyncUndeleteObject,
 } from '../src/modules/sync/SyncRunCreations.js';
 import {
   madeForTheRunBy,
@@ -3059,6 +3067,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
 
   const orchestrator = new SyncOrchestrator({
     ...(args.dryRun ? {} : { creations: recorder }),
+    // What it deletes of the relations of contacts goes for good: kept for its removal to make again.
+    ...keepingRelations(overwrites, recorder),
     // The personal data of the rows anonymized in the mode everything, or as
     // the configuration says: keyed by the salt read above, or one of the
     // run's own, the source's classification read for the objects it writes.
@@ -3443,6 +3453,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const overwritten = kept.overwritten();
   const deleted = kept.deletions();
   const lost = kept.broughtBackNoMore();
+  const relationsKept = kept.keptRelations();
   // The org's own id, so --remove takes the run back from it and no other,
   // whatever alias names it then.
   const targetOrgId =
@@ -3549,6 +3560,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
             // back from the recycle bin, and which of those it no longer can.
             ...(deleted.length > 0 ? { deleted } : {}),
             ...(lost.length > 0 ? { notComingBack: lost } : {}),
+            // Of relations of contacts among them, those it can make again.
+            ...(relationsKept ? { relationsKept } : {}),
           },
           elapsedMs,
         },
@@ -3846,6 +3859,9 @@ const runSummarySchema = z
           .optional(),
         deleted: deletedIdsSchema.optional(),
         notComingBack: deletedIdsSchema.optional(),
+        relationsKept: z
+          .object({ backup: backupIdSchema, ids: z.array(z.string().regex(ID)) })
+          .optional(),
       })
       .optional(),
   })
@@ -3893,7 +3909,7 @@ export function readRunSummary(text: string): { summary: RunSummary } | { refusa
 export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState): SyncRunKept {
   const created = summary.created;
   const finishedAt = summary.finishedAt ?? created?.lastWrittenAt ?? new Date().toISOString();
-  return {
+  return asMadeAgain({
     runId: created?.runId ?? 'sandforge-sync',
     configId: summary.configId ?? 'sandforge-sync',
     configName: summary.configId ?? 'sandforge-sync',
@@ -3914,8 +3930,9 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
       ? { deleted: (created?.deleted ?? []).filter((object) => object.ids.length > 0) }
       : {}),
     ...(created?.notComingBack ? { notComingBack: created.notComingBack } : {}),
+    ...(created?.relationsKept ? { relationsKept: created.relationsKept } : {}),
     ...(removal ? { removal } : {}),
-  };
+  });
 }
 
 /** The exit code of a removal that left records of the run in the org. */
@@ -4054,21 +4071,23 @@ async function syncRemovalSweepInput(
  */
 function backupsOfRun(run: SyncRunKept): {
   kept: PutBackKept;
+  /** What the run deleted, to bring back or to make again with what the store still keeps. */
+  bringBack: SyncUndeleteObject[];
   backups?: BackupRecordStore;
   refused?: string;
 } {
   const back = syncRestorePlan(run);
-  if (back.length === 0) return { kept: { kept: [], notKept: 0 } };
+  const bringBack = syncUndeletePlan(run);
+  if (back.length === 0 && !run.relationsKept) return { kept: { kept: [], notKept: 0 }, bringBack };
   const backupDir = defaultBackupStoreOf();
   const refused = openBackupStore(backupDir);
-  if (refused !== undefined) return { kept: { kept: [...back], notKept: 0 }, refused };
+  if (refused !== undefined) return { kept: { kept: [...back], notKept: 0 }, bringBack, refused };
   const listed = fileConfigStore(join(backupDir, 'snapshots.json'));
+  const metaOf = (backup: string): BackupTaken | undefined =>
+    listed.get<BackupTaken>(`backup:${backup}`);
   return {
-    kept: putBackKept(
-      back,
-      (backup) => listed.get<BackupTaken>(`backup:${backup}`),
-      BACKUP_MAX_AGE_DAYS_DEFAULT,
-    ),
+    kept: putBackKept(back, metaOf, BACKUP_MAX_AGE_DAYS_DEFAULT),
+    bringBack: syncUndeletePlan(withRelationsStillKept(run, metaOf)),
     backups: new BackupRecordStore(nodeBackupFiles(backupDir)),
   };
 }
@@ -4153,7 +4172,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   });
   // What it would give back, bring back and delete, read and said; nothing written.
   if (args.preview) {
-    const { kept, backups, refused } = backupsOfRun(run);
+    const { kept, backups, bringBack, refused } = backupsOfRun(run);
     const again = await writtenAgainLines({ ...subject, run }, args);
     return previewRemoval(
       {
@@ -4166,7 +4185,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           giveBack: kept.kept,
           notKept: kept.notKept,
           ...(kept.keptUntil !== undefined ? { keptUntil: kept.keptUntil } : {}),
-          bringBack: syncUndeletePlan(run),
+          bringBack,
           ...(refused !== undefined ? { unread: refused } : {}),
         },
         maskings: (organizationId, target) =>
@@ -4382,7 +4401,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // What the run wrote over, given back before anything is deleted, from
   // the backup store it was kept in.
   const back = syncRestorePlan(run);
-  const { kept, backups, refused: backupsRefused } = backupsOfRun(run);
+  const { kept, bringBack, backups, refused: backupsRefused } = backupsOfRun(run);
   if (backupsRefused !== undefined) say(backupsRefused);
   say(`sandforge sync --remove  ${args.summaryPath}  from ${args.target}`);
   for (const { objectApiName, ids } of kept.kept) {
@@ -4399,7 +4418,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (kept.keptUntil !== undefined && kept.kept.length > 0) {
     say(`  values from before kept until ${kept.keptUntil}, at the default retention`);
   }
-  const bringBack = syncUndeletePlan(run);
   for (const line of bringBackLines(
     bringBackCounts(bringBack),
     (n) => `${n} the run deleted, as the source had, to bring back from the recycle bin`,
@@ -4492,7 +4510,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created);
   const steps: ForgeRemovalSteps = removalStepsWithSweep(
     {
-      bringBack: names(bringBack),
+      ...bringBackSteps(bringBack),
       giveBack: names(kept.kept),
       setToDraft: setBackToDraftOf(names(plan)),
       // With the duplicate record sets it takes with the records of a run
@@ -4613,6 +4631,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(backups ? { backups } : {}),
       // What it deleted, as the source had deleted them, comes back from the recycle bin.
       undelete: (ids) => conn.soap.undelete(ids),
+      create: createCallOver(conn),
       ...(maskings ? { maskings } : {}),
       // The earlier runs of the target kept beside the run's file: what this
       // removal gives back of the records they wrote too is theirs again.

@@ -10,10 +10,12 @@ describe('bringBackCounts', () => {
       bringBackCounts([
         { objectApiName: 'Case', ids, notComingBack: 2 },
         { objectApiName: 'Account', ids },
+        { objectApiName: 'AccountContactRelation', ids, notComingBack: 1, madeAgain: 2 },
       ]),
     ).toEqual([
       { objectApiName: 'Case', upTo: 1, notComingBack: 2 },
       { objectApiName: 'Account', upTo: 3 },
+      { objectApiName: 'AccountContactRelation', upTo: 0, notComingBack: 1, madeAgain: 2 },
     ]);
   });
 
@@ -62,6 +64,21 @@ describe('bringBackLines', () => {
       `  Case: 2 ${lost}`,
       `  Contact: 1 ${lost}`,
       '  Account: up to 3 to bring back',
+    ]);
+  });
+
+  it('says those the removal makes again apart from those it brings back and those gone for good', () => {
+    expect(
+      bringBackLines(
+        [{ objectApiName: 'AccountContactRelation', upTo: 1, notComingBack: 1, madeAgain: 2 }],
+        (upTo) => `up to ${upTo} to bring back`,
+      ),
+    ).toEqual([
+      '  AccountContactRelation: up to 1 to bring back',
+      '  AccountContactRelation: 2 the run deleted that Salesforce brings back no more, to make ' +
+        'again under new Ids with what the run kept of them',
+      '  AccountContactRelation: 1 the run deleted that Salesforce brings back no more, deleted ' +
+        'before a record they hang from or name',
     ]);
   });
 
