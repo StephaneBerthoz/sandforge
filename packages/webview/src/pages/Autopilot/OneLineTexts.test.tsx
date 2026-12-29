@@ -39,6 +39,9 @@ describe('OneLineTextsReview', () => {
       'The first or last name alone of someone the record is not about stays, but for a last ' +
         'name after a title such as Mrs',
     );
+    expect(textOf('step4-one-line-texts')).toContain(
+      'An External ID, or a field either org holds unique, keeps its value too',
+    );
     expect(textOf('step4-one-line-texts-fields')).toContain('Account: AccountNumber, Site');
     expect(screen.queryByTestId('step4-one-line-texts-unread')).toBeNull();
     expect(screen.queryByTestId('step4-one-line-texts-past')).toBeNull();
@@ -119,6 +122,13 @@ describe('OneLineTextsResult', () => {
 
     expect(textOf('names-in-texts-unread')).toContain('Contact (INVALID_FIELD)');
     expect(screen.queryByTestId('control-one-line-texts-fields')).toBeNull();
+  });
+
+  it('names the keys written as read that hold personal data, where no text field was read', () => {
+    render(<OneLineTextsResult heldInKeys={{ Case: { Ticket_Key__c: 2 } }} />);
+
+    expect(textOf('control-one-line-texts')).toContain('Keys kept as read');
+    expect(textOf('held-in-keys-fields')).toBe('Case.Ticket_Key__c: personal data on 2 records');
   });
 
   it('says nothing of a run that read none, as one under another framework', () => {

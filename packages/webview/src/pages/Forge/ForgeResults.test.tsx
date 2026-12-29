@@ -3293,6 +3293,19 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('names-in-texts')).toBeNull();
   });
 
+  it('names the keys written as read that hold personal data, and says nothing of a run that kept none', () => {
+    mockResult = Object.assign(makeMockResult(), { heldInKeys: { Contact: { Legacy_Key__c: 3 } } });
+    const { unmount } = render(<ForgeResults />);
+    expect(screen.getByTestId('held-in-keys-fields').textContent).toBe(
+      'Contact.Legacy_Key__c: personal data on 3 records',
+    );
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('held-in-keys')).toBeNull();
+  });
+
   it('says nothing of contact points for a run recorded before they were reported', () => {
     mockResult = makeMockResult();
     render(<ForgeResults />);

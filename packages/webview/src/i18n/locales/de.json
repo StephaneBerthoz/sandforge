@@ -7741,7 +7741,7 @@
       "planned_other": "Der Lauf liest {{formatted}} einzeilige Textfelder auf darin enthaltene personenbezogene Daten hin: E-Mails, Telefonnummern, die Namen des Datensatzes selbst, die vollständigen Namen der Personen, die er kopiert, und die Firma, mit der der Datensatz verknüpft ist.",
       "names_one": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfrage an die Quell-Org, zusätzlich zu denen der Datensätze.",
       "names_other": "Er liest diese Namen vor seinem ersten Schreibvorgang, aus {{objects}}: {{formatted}} Anfragen an die Quell-Org, zusätzlich zu denen der Datensätze.",
-      "stays": "Stehen bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht, mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“, und der Name einer Person, die der Lauf nicht kopiert.",
+      "stays": "Stehen bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht, mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“, und der Name einer Person, die der Lauf nicht kopiert. Auch eine externe ID oder ein Feld, das eine der beiden Orgs eindeutig hält, behält seinen Wert, und der Lauf nennt die Felder, die personenbezogene Daten enthalten.",
       "past": "Der Lauf behält die Namen von {{formatted}} Personen und ebenso vielen Firmen, und dieser Plan kopiert mehr: Ein Text kann noch eine der übrigen nennen.",
       "unread": "Der Vor- oder Nachname von {{objects}} ist für Sie verborgen: Ein Text kann noch einen davon nennen, und der Lauf endet nur teilweise erfolgreich. Geben Sie Lesezugriff auf beide Felder (Sicherheit auf Feldebene), damit nach diesen Namen gesucht wird.",
       "read_one": "{{formatted}} einzeiliges Textfeld wurde auf darin enthaltene personenbezogene Daten hin gelesen.",
@@ -9508,6 +9508,12 @@
       "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
       "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
       "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
+    },
+    "heldInKeys": {
+      "title": "Unverändert übernommene Schlüssel",
+      "line_one": "{{object}}.{{field}}: personenbezogene Daten auf {{formatted}} Datensatz",
+      "line_other": "{{object}}.{{field}}: personenbezogene Daten auf {{formatted}} Datensätzen",
+      "why": "Eine externe ID oder ein Feld, das eine der beiden Orgs eindeutig hält, ist ein Schlüssel, über den ein Schreibvorgang Datensätze findet: Es behält den Wert der Quelle. Damit es ersetzt wird, klassifizieren Sie es in der Quellorg als personenbezogen (Setup, Compliance Categorization) und starten Sie erneut."
     },
     "namesInTexts": {
       "title": "Namen in den Texten",

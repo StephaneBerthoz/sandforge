@@ -401,6 +401,29 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
     expect(first['Description']).toBe('[REDACTED]');
   });
 
+  it('names the keys it wrote as read that hold personal data, with their records, the keys of the target alone among them', async () => {
+    // Of the two cases, one holds "Jane Doe" in its keys, the other a code.
+    expect((await run()).result.heldInKeys).toEqual({ Case: { Badge__c: 1, Ticket_Key__c: 1 } });
+
+    const target = {
+      Case: inTarget(FIELDS['Case']).map((each) =>
+        each.name === 'Subject' ? { ...each, unique: true as const } : each,
+      ),
+    };
+    const { result } = await run({ target });
+    expect(result.heldInKeys?.['Case']).toMatchObject({ Subject: 1 });
+    expect(JSON.stringify(result.heldInKeys)).not.toMatch(/Doe|Jane/);
+  });
+
+  it('says nothing of keys that hold codes alone, nor under another framework', async () => {
+    const rows = {
+      ...ROWS,
+      Case: ROWS['Case'].map((row, at) => ({ ...row, Ticket_Key__c: `K-${at}`, Badge__c: null })),
+    };
+    expect((await run({ rows })).result).not.toHaveProperty('heldInKeys');
+    expect((await run({ framework: 'gdpr' })).result).not.toHaveProperty('heldInKeys');
+  });
+
   it('leaves as read a text the target alone holds unique', async () => {
     const target = {
       Case: inTarget(FIELDS['Case']).map((each) =>

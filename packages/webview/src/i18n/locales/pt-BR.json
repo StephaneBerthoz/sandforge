@@ -7741,7 +7741,7 @@
       "planned_other": "A execução lerá {{formatted}} campos de texto de uma linha em busca dos dados pessoais que eles contêm: e-mails, telefones, os nomes do próprio registro, os nomes completos das pessoas que ela copia e a empresa à qual o registro está ligado.",
       "names_one": "Ela lê esses nomes antes da primeira gravação, em {{objects}}: {{formatted}} requisição à org de origem, além das dos registros.",
       "names_other": "Ela lê esses nomes antes da primeira gravação, em {{objects}}: {{formatted}} requisições à org de origem, além das dos registros.",
-      "stays": "Ficam o primeiro nome ou o sobrenome sozinho de alguém de quem o registro não trata, exceto um sobrenome depois de um tratamento como “Sra.”, e o nome de alguém que a execução não copia.",
+      "stays": "Ficam o primeiro nome ou o sobrenome sozinho de alguém de quem o registro não trata, exceto um sobrenome depois de um tratamento como “Sra.”, e o nome de alguém que a execução não copia. Um ID externo, ou um campo que uma das duas orgs mantém único, também mantém o valor, e a execução nomeia os que contêm dados pessoais.",
       "past": "A execução guarda os nomes de {{formatted}} pessoas e de outras tantas empresas, e este plano copia mais: um texto ainda pode citar uma das demais.",
       "unread": "O nome ou o sobrenome de {{objects}} está oculto para você: um texto ainda pode citar um deles, e a execução terminará parcial. Dê acesso de leitura aos dois campos (segurança em nível de campo) para que esses nomes sejam procurados.",
       "read_one": "{{formatted}} campo de texto de uma linha foi lido em busca dos dados pessoais que ele contém.",
@@ -9508,6 +9508,12 @@
       "refusedOtherForm_other": "{{count}} registros em outra forma",
       "refusedWithoutField_one": "{{count}} registro sem o campo",
       "refusedWithoutField_other": "{{count}} registros sem o campo"
+    },
+    "heldInKeys": {
+      "title": "Chaves mantidas como foram lidas",
+      "line_one": "{{object}}.{{field}}: dados pessoais em {{formatted}} registro",
+      "line_other": "{{object}}.{{field}}: dados pessoais em {{formatted}} registros",
+      "why": "Um ID externo, ou um campo que uma das duas orgs mantém único, é uma chave pela qual uma gravação encontra registros: ele mantém o valor da origem. Para que seja substituído, classifique-o como pessoal na org de origem (Setup, Compliance Categorization) e execute de novo."
     },
     "namesInTexts": {
       "title": "Nomes nos textos",

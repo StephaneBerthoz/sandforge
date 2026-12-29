@@ -198,7 +198,8 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       requests: 2,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     };
-    const handed = executor({ shortTexts, namesInTexts });
+    const heldInKeys = { Case: { Ticket_Key__c: 2 } };
+    const handed = executor({ shortTexts, heldInKeys, namesInTexts });
 
     await planned('every_personal_field');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
@@ -208,7 +209,11 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       'Case',
       'Contact',
     ]);
-    expect(posted('autopilot:completed')[0]).toMatchObject({ shortTexts, namesInTexts });
+    expect(posted('autopilot:completed')[0]).toMatchObject({
+      shortTexts,
+      heldInKeys,
+      namesInTexts,
+    });
   });
 
   describe('into a target that lacks a field of the source, and holds another unique', () => {

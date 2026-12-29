@@ -9,6 +9,7 @@ import type {
   AutopilotStopLeftover,
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  HeldInKeys,
   FrozenSmallerCalls,
   MutedAutomation,
   NamesInTexts,
@@ -78,6 +79,8 @@ export interface ControlPanelProps {
   shortTexts?: readonly ForgeFieldsAnonymized[];
   /** And the names it read them for, with those it could not read. */
   namesInTexts?: NamesInTexts;
+  /** The keys it wrote as read that hold personal data. */
+  heldInKeys?: HeldInKeys;
   /** Once the run ended, per object, the records it wrote that keep a lookup empty, and why. */
   lookupsNotFilled?: readonly AutopilotLookupsNotFilled[];
   /** Once the run ended, per object, the records it wrote that stay drafts, and why. */
@@ -108,6 +111,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   failureCount = 0,
   shortTexts,
   namesInTexts,
+  heldInKeys,
   lookupsNotFilled = [],
   statusesNotApplied = [],
   statusesGivenShort = [],
@@ -396,6 +400,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       <OneLineTextsResult
         {...(shortTexts ? { shortTexts } : {})}
         {...(namesInTexts ? { names: namesInTexts } : {})}
+        {...(heldInKeys ? { heldInKeys } : {})}
       />
 
       {/* The plan the run copied was fitted to the target's storage: what it

@@ -8,6 +8,7 @@ import type {
   ForgeFieldExclusionUnmatched,
   ForgeFieldNotWritten,
   ForgeFieldsAnonymized,
+  HeldInKeys,
   NamesInTexts,
   ForgeFieldsLeftOut,
   ForgeFileObject,
@@ -2085,6 +2086,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * (`ForgeRunAnonymization.shortTextsOf`). Absent when it read none.
    */
   shortTexts?: ForgeFieldsAnonymized[];
+  /** In that mode, the keys it wrote as read that hold personal data (`keysHolding.ts`). */
+  heldInKeys?: HeldInKeys;
   /** The names of its other records the mode `everything` read its texts for. */
   namesInTexts?: NamesInTexts;
   /**
@@ -5707,7 +5710,10 @@ export class ForgeExecutor {
     // In the mode everything, the short texts no rule names (`shortTextsOf`).
     const texts =
       anonymization.shortTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
-    if (selected.length === 0 && texts.length === 0) return rows;
+    // And those it leaves as read since a write finds records by them.
+    const keys =
+      anonymization.keyTextsOf?.(objectApiName, fieldInfos, rename, write.targetFields) ?? [];
+    if (selected.length + texts.length + keys.length === 0) return rows;
     state.anonymizedAsWritten.note(objectApiName, selected, texts, rename, rows, write);
     const as = anonymizedAs(anonymization, objectApiName, selected, fieldInfos, rename, write);
     const names = state.names?.of(as, sources);
@@ -5723,6 +5729,9 @@ export class ForgeExecutor {
       sourceIds: sources.map((source) => String(source['Id'] ?? '')),
       ...(anonymization.everything ? { everything: true } : {}),
       ...(texts.length > 0 ? { texts } : {}),
+      ...(keys.length > 0
+        ? { keys: state.anonymizedAsWritten.keys.of(objectApiName, keys, rename) }
+        : {}),
       ...(names ? { names } : {}),
       choiceOf: requiredChoicesOf(write, fieldInfos, sources),
     });

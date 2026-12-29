@@ -20,6 +20,7 @@ import type {
   AutopilotPlanScope,
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  HeldInKeys,
   FrozenSmallerCalls,
   NamesInTexts,
   RecordTypeGiven,
@@ -596,6 +597,8 @@ export interface ExecutionResult {
    * them. Absent when it read none.
    */
   shortTexts?: ForgeFieldsAnonymized[];
+  /** And the keys it wrote as read that hold personal data. Absent when none did. */
+  heldInKeys?: HeldInKeys;
   /**
    * Under the same framework, the names of the run's other records it read
    * them for: how many, and the objects whose names it could not read, which

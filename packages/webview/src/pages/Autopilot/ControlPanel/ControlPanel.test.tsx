@@ -449,6 +449,14 @@ describe('ControlPanel', () => {
       expect(screen.getByTestId('control-one-line-texts')).toBeDefined();
     });
 
+    it('names the keys the run wrote as read that hold personal data', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(<ControlPanel runStatus="success" heldInKeys={{ Case: { Ticket_Key__c: 2 } }} />);
+      expect(screen.getByTestId('control-one-line-texts').textContent).toContain(
+        'Case.Ticket_Key__c: personal data on 2 records',
+      );
+    });
+
     it('says a run that wrote nothing', () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="failure" />);

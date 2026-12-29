@@ -7741,7 +7741,7 @@
       "planned_other": "The run will read {{formatted}} one-line text fields for the personal data in them: emails, phones, the record's own names, the full names of the people it copies and the company the record is tied to.",
       "names_one": "It reads these names before its first write, from {{objects}}: {{formatted}} request to the source, besides those of the records.",
       "names_other": "It reads these names before its first write, from {{objects}}: {{formatted}} requests to the source, besides those of the records.",
-      "stays": "The first or last name alone of someone the record is not about stays, but for a last name after a title such as Mrs, and so does the name of someone the run does not copy.",
+      "stays": "The first or last name alone of someone the record is not about stays, but for a last name after a title such as Mrs, and so does the name of someone the run does not copy. An External ID, or a field either org holds unique, keeps its value too, and the run names those that hold personal data.",
       "past": "The run keeps the names of {{formatted}} people and as many companies, and this plan copies more: a text may still name one of the others.",
       "unread": "The first or the last name of {{objects}} is hidden from you: a text may still name one of them, and the run will end partial. Give Read access to both fields (field-level security) to have these names looked for.",
       "read_one": "{{formatted}} one-line text field was read for the personal data in it.",
@@ -9508,6 +9508,12 @@
       "refusedOtherForm_other": "{{count}} records under another form",
       "refusedWithoutField_one": "{{count}} record without the field",
       "refusedWithoutField_other": "{{count}} records without the field"
+    },
+    "heldInKeys": {
+      "title": "Keys kept as read",
+      "line_one": "{{object}}.{{field}}: personal data on {{formatted}} record",
+      "line_other": "{{object}}.{{field}}: personal data on {{formatted}} records",
+      "why": "An External ID, or a field either org holds unique, is a key a write finds records by: it keeps the value of the source. To have one replaced, classify it as personal in the source org (Setup, Compliance Categorization) and run again."
     },
     "namesInTexts": {
       "title": "Names in the texts",

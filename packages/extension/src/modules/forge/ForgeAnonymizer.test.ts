@@ -1656,6 +1656,18 @@ describe('ForgeAnonymizer', () => {
           ])
           .map((field) => field.name),
       ).toEqual(['Title']);
+      // The keys it leaves out, of either org, are listed apart: an External
+      // ID, a field held unique, and none a rule names or nobody writes.
+      expect(runAnonymization(true, graph, {}, () => [])?.keyTextsOf).toBeUndefined();
+      expect(
+        everything?.keyTextsOf?.('Contact', described, { Reference__c: 'Ref__c' }, [
+          { name: 'Ref__c', type: 'string', unique: true },
+        ]),
+      ).toEqual([
+        { name: 'Ref__c', type: 'string', length: 255 },
+        { name: 'Legacy_Key__c', type: 'string', length: 20 },
+        { name: 'Badge__c', type: 'string', length: 20 },
+      ]);
     });
 
     it('reads what the detector names on an object read from outside the graph, once', () => {

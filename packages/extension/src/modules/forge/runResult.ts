@@ -277,6 +277,8 @@ export function forgeRunResult(
     // compares as the run wrote them: the command line's summary named them,
     // and the panel refused a run that had read short texts alone.
     ...(summary.shortTexts ? { shortTexts: summary.shortTexts } : {}),
+    // The keys it wrote as read that hold personal data.
+    ...(summary.heldInKeys ? { heldInKeys: summary.heldInKeys } : {}),
     // The names of its other records those texts were read for, and what of
     // them it did not hold.
     ...(summary.namesInTexts ? { namesInTexts: summary.namesInTexts } : {}),

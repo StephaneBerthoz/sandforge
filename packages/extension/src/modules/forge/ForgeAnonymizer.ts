@@ -50,6 +50,7 @@ import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValue
 import { ValuesApart } from '../dataops/valuesApart.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
+import { readKeys, type KeysToRead } from '../dataops/keysHolding.js';
 import { redactShortTexts, valuesOfTheRow } from '../dataops/valuesOfTheRow.js';
 import type { RequiredChoice } from './stages/requiredPicklists.js';
 import { DistinctPseudonyms, keyedFieldOf } from './uniquePersonalFields.js';
@@ -141,6 +142,12 @@ export interface ForgeRunAnonymization {
     rename?: Readonly<Record<string, string>>,
     target?: readonly ShortTextField[],
   ) => PIIFieldInfo[];
+  /**
+   * Beside them, those they leave out for what finds records by them, an
+   * External ID or a field either org holds unique: read, and written as read
+   * (`keysHolding.ts`). Asked, and named, as they are.
+   */
+  keyTextsOf?: ForgeRunAnonymization['shortTextsOf'];
 }
 
 /**
@@ -166,7 +173,10 @@ export function shortTextsLine(ofWholeTables: boolean): string {
     'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
     'is no common word; any other code or number stays as read. Every text is read as well for ' +
     `the full name of ${people}, their last name after a title such as Mrs, the first or last ` +
-    `name alone of those its record points at, and the company it is tied to; ${stays}: --verify --values looks for the names of the run in the copies`
+    `name alone of those its record points at, and the company it is tied to; ${stays}: ` +
+    '--verify --values looks for the names of the run in the copies. An External ID, or a field ' +
+    'either org holds unique, is a key a write finds records by: written as read, and named at ' +
+    'the end when it holds personal data'
   );
 }
 
@@ -225,6 +235,8 @@ export interface ForgeAnonymizeRequest {
    * does not hold one is left without it.
    */
   texts?: readonly PIIFieldInfo[];
+  /** Keys written as read, read for the personal data they hold (`keyTextsOf`). */
+  keys?: KeysToRead;
   /** The names of the run's other records a row's texts are read for (`NamesOfTheRun`). */
   names?: (row: number) => NamesAround | undefined;
   /**
@@ -302,9 +314,7 @@ export function runAnonymization(
     methods: { ...methods },
     ...(Object.keys(classes).length > 0 ? { classes } : {}),
     ...(ofAnObject ? { personalFieldsOf: ofAnObject } : {}),
-    ...(everything
-      ? { everything: true as const, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
-      : {}),
+    ...(everything ? { everything: true as const, ...textsOfRun(graph, ofAnObject) } : {}),
   };
 }
 
@@ -366,40 +376,48 @@ export function fieldsAnonymizedOn(
  * the run's detector names in its describe, once per object: a field the node
  * did not name is anonymized whole ({@link fieldsAnonymizedOn}). A field the
  * target holds unique, or as an External ID, under the name it is written by,
- * is none either.
+ * is none either: with the source's own keys, it is one of `keyTextsOf`.
  */
-function shortTextsOfRun(
+function textsOfRun(
   graph: ForgeGraph,
   personalFieldsOf: ((fields: PIIFieldInfo[], objectApiName?: string) => string[]) | undefined,
-): NonNullable<ForgeRunAnonymization['shortTextsOf']> {
+): Required<Pick<ForgeRunAnonymization, 'shortTextsOf' | 'keyTextsOf'>> {
   const onNodes = new Map(graph.nodes.map((node) => [node.objectApiName, fieldsNamedOn(node)]));
   const named = new Map<string, string[]>();
-  return (objectApiName, described, rename = {}, target = []) => {
-    const typed = described.map((field) => ({ ...field, type: field.type ?? '' }));
-    let ruled = named.get(objectApiName);
-    if (!ruled) {
-      ruled = [
-        ...(onNodes.get(objectApiName) ?? []),
-        ...(personalFieldsOf?.(typed.map(keyedFieldOf), objectApiName) ?? []),
-      ];
-      named.set(objectApiName, ruled);
-    }
-    // A key of the target under the name the field is written by: the
-    // target refuses a value twice, or matches its records on it.
-    const keys = new Set(
-      target
-        .filter((field) => field.unique === true || field.externalId === true)
-        .map((field) => field.name.toLowerCase()),
-    );
-    return shortTextsOf(objectApiName, typed, ruled)
-      .map((field) => ({
-        name: rename[field.name] ?? field.name,
-        type: field.type,
-        ...(field.length !== undefined ? { length: field.length } : {}),
-      }))
-      .filter((field) => !keys.has(field.name.toLowerCase()));
-  };
+  const textsOf =
+    (keysAlone: boolean): NonNullable<ForgeRunAnonymization['shortTextsOf']> =>
+    (objectApiName, described, rename = {}, target = []) => {
+      const typed = described.map((field) => ({ ...field, type: field.type ?? '' }));
+      let ruled = named.get(objectApiName);
+      if (!ruled) {
+        ruled = [
+          ...(onNodes.get(objectApiName) ?? []),
+          ...(personalFieldsOf?.(typed.map(keyedFieldOf), objectApiName) ?? []),
+        ];
+        named.set(objectApiName, ruled);
+      }
+      // A key of the target under the name the field is written by: the
+      // target refuses a value twice, or matches its records on it.
+      const inTarget = new Set(target.filter(isKey).map((field) => field.name.toLowerCase()));
+      const inSource = new Set(typed.filter(isKey).map((field) => field.name));
+      return shortTextsOf(
+        objectApiName,
+        typed.map((field) => ({ ...field, unique: false, externalId: false })),
+        ruled,
+      ).flatMap(({ name, type, length }) => {
+        const written = rename[name] ?? name;
+        const key = inSource.has(name) || inTarget.has(written.toLowerCase());
+        return key === keysAlone
+          ? [{ name: written, type, ...(length !== undefined ? { length } : {}) }]
+          : [];
+      });
+    };
+  return { shortTextsOf: textsOf(false), keyTextsOf: textsOf(true) };
 }
+
+/** Whether a write finds records by a field: an External ID, or one its org holds unique. */
+const isKey = (field: ShortTextField): boolean =>
+  field.unique === true || field.externalId === true;
 
 /** Whether a field held a value: an empty one stays empty. */
 const isHeld = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
@@ -735,7 +753,8 @@ export class ForgeAnonymizer {
     const short = (request.texts ?? []).filter(
       (field) => !texts.includes(field.name) && typeof original[field.name] === 'string',
     );
-    if (texts.length === 0 && short.length === 0) return;
+    const { keys } = request;
+    if (texts.length === 0 && short.length === 0 && keys === undefined) return;
     const values = valuesOfTheRow({
       original,
       written,
@@ -769,6 +788,7 @@ export class ForgeAnonymizer {
           : held;
     }
     redactShortTexts(short, original, written, { values, names, digest, addressOf });
+    if (keys) readKeys(keys, original, { values, names, digest, addressOf });
   }
 
   /**
