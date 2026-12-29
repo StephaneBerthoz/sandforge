@@ -1187,6 +1187,34 @@ describe('SfdmuImporter', () => {
       expect(notes).toContainEqual({ code: 'whereRefused', object: 'Account' });
     });
 
+    // An object only matched has no row on the page: told to rewrite its
+    // filter there, one could neither do it nor save the configuration.
+    it('leaves out the filter Sync would refuse of an object only read, and the save takes the rest', async () => {
+      const { config, notes } = await new SfdmuImporter({
+        readFile: async () =>
+          JSON.stringify({
+            objects: [
+              {
+                query: 'SELECT Id, Name FROM Account WHERE Id IN (SELECT AccountId FROM Contact)',
+                operation: 'Readonly',
+                externalId: 'Name',
+              },
+              { query: 'SELECT Id, LastName, AccountId FROM Contact', operation: 'Insert' },
+            ],
+          }),
+      }).import('/exports/export.json');
+
+      expect(config.matched).toEqual([{ objectApiName: 'Account', matchKey: ['Name'] }]);
+      expect(notes.filter(({ object }) => object === 'Account')).toEqual([
+        { code: 'readonlyMatched', object: 'Account', detail: 'Name' },
+        { code: 'readonlyWhereLeft', object: 'Account' },
+      ]);
+      expect(
+        syncConfigPayloadSchema.safeParse({ ...config, sourceOrgId: 'src', targetOrgId: 'tgt' })
+          .error?.issues,
+      ).toBeUndefined();
+    });
+
     it('says, and drops, an order Sync would refuse, as no box on the page could change it', async () => {
       const { config, notes } = await importingObject({
         operation: 'Insert',

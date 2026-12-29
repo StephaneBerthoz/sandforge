@@ -983,7 +983,11 @@ function matchedObjectOf(entry: WithMappings<ReadEntry>): {
   const transformRules = valueRulesOf(entry.valuesMapping, fieldMappings).filter((rule) =>
     inKey(rule.field ?? ''),
   );
-  const where = whereOf(entry);
+  // One Sync cannot run is left out rather than kept to rewrite, as an object
+  // written keeps its own: this one has no row on the page. The run reads the
+  // records the lookups name, whatever the filter selects.
+  const asked = whereOf(entry);
+  const where = asked !== undefined && isSafeSoqlWhere(asked) ? asked : undefined;
   const rowsLeft = entry.valueRowsLeft.filter((row) => inKey(row.split(' ')[0]));
   return {
     object: {
@@ -996,7 +1000,7 @@ function matchedObjectOf(entry: WithMappings<ReadEntry>): {
     },
     notes: [
       note('readonlyMatched', matchKey.join(', ')),
-      ...(where !== undefined && !isSafeSoqlWhere(where) ? [note('whereRefused')] : []),
+      ...(where !== asked ? [note('readonlyWhereLeft')] : []),
       ...(rowsLeft.length > 0 ? [note('valueRows', rowsLeft.join(', '))] : []),
     ],
   };

@@ -184,6 +184,7 @@ describe('docs/modules/migration.md', () => {
     for (const code of [
       'excluded',
       'readonly',
+      'readonlyWhereLeft',
       'readonlyNoKey',
       'noQuery',
       'unknownOperation',

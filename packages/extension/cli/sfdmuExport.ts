@@ -181,6 +181,10 @@ const NOTE_WORDS: Readonly<
     "its operation is Readonly, SFDMU's own when the file names none, and its key is Id: " +
     "nothing is written to it, and the lookups at its records go with the source's ids, which " +
     'only an org copied from the source holds. Key it on another field to have them found.',
+  readonlyWhereLeft: () =>
+    'its WHERE does more than filter, with a subquery for instance, so it is left out: the run ' +
+    "looks in the target for every record of it that the other objects' lookups name, whether " +
+    'that WHERE selects it or not.',
   readonlyNoKey: (detail) =>
     `left out: it is only read, and Sync cannot find its records in the target by ${detail}. ` +
     'A key is one to five fields of the object, or of a parent one relationship away. Until ' +

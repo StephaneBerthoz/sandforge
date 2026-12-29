@@ -134,8 +134,26 @@ describe('matchParents', () => {
 
     expect(statements.slice(1)).toHaveLength(3);
     for (const soql of statements.slice(1)) {
-      expect(soql).toContain("WHERE (Active__c = true OR Code__c = 'X') AND Id IN (");
+      expect(soql).toMatch(/ WHERE Id IN \([^)]*\) AND \(Active__c = true OR Code__c = 'X'\)$/);
     }
+  });
+
+  // One that closes the parenthesis it is put in read past the ids asked for.
+  it('refuses a filter that does more than filter, before it reads anything by it', async () => {
+    const statements: string[] = [];
+
+    await expect(
+      matchParents(
+        input({
+          matched: [{ ...REGION, where: 'Active__c = true) OR (Id != null' }],
+          readSource: async (soql) => {
+            statements.push(soql);
+            return soql.includes('FROM Site__c') ? [{ Region__c: S(1) }] : [];
+          },
+        }),
+      ),
+    ).rejects.toThrow(/Region__c records .*Invalid SOQL WHERE clause.*nothing was written/);
+    expect(statements.filter((soql) => soql.includes('FROM Region__c'))).toEqual([]);
   });
 
   it('reads the key through the renames and the rules of the object', async () => {

@@ -364,6 +364,7 @@ describe('MigrationPage — what the import did not carry over', () => {
     ['excluded', undefined],
     ['readonly', undefined],
     ['readonlyMatched', 'ProductCode'],
+    ['readonlyWhereLeft', undefined],
     ['readonlyNoKey', 'A__r.B__r.Name'],
     ['noQuery', undefined],
     ['unknownOperation', 'Merge'],

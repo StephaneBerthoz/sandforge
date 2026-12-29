@@ -360,6 +360,7 @@ export type MigrationImportRefusal =
  *
  * An object read and never written: `readonlyMatched`, its records found in
  * the target by the fields its detail names, for the lookups of the others;
+ * `readonlyWhereLeft`, beside it, its filter one Sync cannot run, left out;
  * `readonly`, keyed on Id, its lookups left with the ids the source holds;
  * `readonlyNoKey`, its key, as the file writes it, one Sync cannot find by.
  *
@@ -391,6 +392,7 @@ export type MigrationImportNoteCode =
   | 'excluded'
   | 'readonly'
   | 'readonlyMatched'
+  | 'readonlyWhereLeft'
   | 'readonlyNoKey'
   | 'noQuery'
   | 'unknownOperation'

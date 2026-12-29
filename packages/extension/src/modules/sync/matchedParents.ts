@@ -33,6 +33,7 @@ import {
   sourceLookupsOf,
   type SourceRowsFn,
 } from './sourceLookups.js';
+import { sourceReadWhere } from './SyncDelta.js';
 import { MatchKeyReadCancelled, keyPartOf, resolveMatchKeys } from './syncMatchKeys.js';
 import type { WriteLookup } from './syncWriteOrder.js';
 import { matchKeyKindOf, type MatchKeyField, type TargetWriteFields } from './targetWriteFields.js';
@@ -174,10 +175,9 @@ async function namedRows(
   };
   for (const list of idLists(ids, IDS_PER_STATEMENT)) {
     if (cancelled?.()) break;
-    const filter = object.where?.trim() ? `(${object.where}) AND ` : '';
     const rows = await readSource(
       `SELECT ${select} FROM ${assertSoqlIdentifier(object.objectApiName)} ` +
-        `WHERE ${filter}Id IN (${list})`,
+        `WHERE ${sourceReadWhere(object.where, undefined, list)}`,
     );
     for (const row of rows) {
       if (typeof row.Id !== 'string') continue;

@@ -2868,6 +2868,7 @@
       "excluded": "Left out, as the export marks it excluded.",
       "readonly": "Its operation is Readonly, SFDMU's own when the file names none, and its key is Id: nothing is written to it, and the lookups at its records go with the source's ids, which only an org copied from the source holds. Set its externalId to another field in the export, and import it again, to have them found in the target.",
       "readonlyMatched": "Its operation is Readonly, SFDMU's own when the file names none: nothing is written to it. A run finds its records in the target by {{detail}}, and the lookups of the other objects name those. One the target holds none of, or several, leaves its lookups with the source's ids: the results count them.",
+      "readonlyWhereLeft": "Its WHERE does more than filter, with a subquery for instance, and Sync cannot run it: it is left out. A run looks in the target for every record of it that the other objects' lookups name, whether that WHERE selects it or not.",
       "readonlyNoKey": "Left out: it is only read, and Sync cannot find its records in the target by {{detail}}. A key is one to five fields of the object, or of a parent one relationship away. Until the export's externalId is one, the lookups at its records go with the source's ids.",
       "noQuery": "Left out: it has no query, and SFDMU leaves such an object out.",
       "unknownOperation": "Left out: “{{detail}}” is no operation of SFDMU's, which reads it as Readonly.",
