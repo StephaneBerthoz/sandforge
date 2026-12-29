@@ -1026,7 +1026,7 @@ Delete what a run created:
                          summary per part, it is kept beside the journal too:
                          the removal of any part, or of the journal, reads what
                          the others wrote, and once a part's own records are
-                         gone, takes what an earlier removal of another part
+                         gone, deletes what an earlier removal of another part
                          left. What the run wrote to a record of another part
                          is no change since the run. The journal's removal
                          deletes the parts in one go, a part's records

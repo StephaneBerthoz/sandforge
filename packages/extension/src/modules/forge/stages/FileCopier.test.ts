@@ -424,7 +424,7 @@ describe('copyFiles', () => {
       expect.arrayContaining([{ objectApiName: 'ContentVersion', sourceIds: [DOC_A] }]),
     );
     expect(errors[0]?.samples[0]?.messages[0]).toContain(
-      'the run keeps the version, which a removal of the run takes with its document',
+      'the run keeps the version, which a removal of the run deletes with its document',
     );
   });
 

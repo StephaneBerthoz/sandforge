@@ -167,7 +167,8 @@ const SAYS_IT_BESIDE = [
   /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.,;:]+){0,3}\s+(?:back|along)\b(?!\s+past\s+Draft)/gi,
   /\bswept\b/gi,
   /\b(?:take|takes|took|taken)\s+(?:what|everything|all)\s+(?:it|they|the\s+\S+)\s+(?:had\s+)?(?:wrote|written|created)\b/gi,
-  /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b(?!\s+no\b)/gi,
+  /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:of\s+(?:a|an|the|any)\s+\w+\s+)?(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b(?!\s+(?:no|it\s+up|them\s+up)\b)/gi,
+  /--include-changed`?\s+(?:would\s+)?(?:take|takes|took)\b/gi,
   /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b(?!\s+the\s+source)/gi,
 ];
 
@@ -539,6 +540,8 @@ test('the words RULE 2 refuses are read as a reader meets them', () => {
     '4 records swept',
     'the removal again once it has ended, which takes what the job wrote',
     'their changes go with the records',
+    'the version, which a removal of the run takes with its document',
+    'kept as changed since, and `--include-changed` takes it',
   ]) {
     assert.notDeepEqual(saysItBeside(text), [], text);
   }
@@ -549,6 +552,7 @@ test('the words RULE 2 refuses are read as a reader meets them', () => {
     'Undo brings them back while the bin holds them',
     'a sweep: the records it lists',
     'A removal takes no --dry-run',
+    'the next removal of the run takes it up',
     'an order the target will not take back past Draft',
   ]) {
     assert.deepEqual(saysItBeside(text), [], text);

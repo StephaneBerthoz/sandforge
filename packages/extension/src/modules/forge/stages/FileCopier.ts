@@ -1089,7 +1089,7 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
         'query',
         `${file.name} (${formatFileSize(file.bytes)})`,
         `Copied as ContentVersion ${written.id}, but its document could not be read back: ` +
-          'the run keeps the version, which a removal of the run takes with its document, and ' +
+          'the run keeps the version, which a removal of the run deletes with its document, and ' +
           'links it to no other record.',
         true,
       );

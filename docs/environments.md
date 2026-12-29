@@ -1165,7 +1165,7 @@ $ echo $?
 3
 ```
 
-The account changed since is kept, the destroy exits `3`, and the state stays with what is left, for the next destroy. `--include-changed` takes it too:
+The account changed since is kept, the destroy exits `3`, and the state stays with what is left, for the next destroy. `--include-changed` deletes it too:
 
 <!-- replay: then -->
 
@@ -1347,7 +1347,7 @@ A `destroy` then deletes that account with the others, with no `--include-change
 
 - a record someone changes after the reset is kept, as any record changed since the apply;
 - so is one that held someone's change when the checkpoint was taken: the reset gave that change back.
-- so is one that holds another value in a field the reset does not compare: one `ignoreFields` names, or one DataOps masked since the apply. A file given a new version is kept too, since a reset cannot delete a version. An automation that sets such a field counts the same as a person: `--include-changed` takes these records.
+- so is one that holds another value in a field the reset does not compare: one `ignoreFields` names, or one DataOps masked since the apply. A file given a new version is kept too, since a reset cannot delete a version. An automation that sets such a field counts the same as a person: `--include-changed` deletes these records too.
 
 One change is not seen: one made only in a field the checkpoint holds no value of, because the field was added since, or because the user cannot read or edit it. Such a record is deleted with the others.
 
@@ -2425,7 +2425,7 @@ Once every resource is destroyed, the environment's checkpoints are deleted from
 
 Ctrl-C, a SIGTERM -- a CI job cancelled or timed out -- or a SIGHUP stops the run under way before its next call to the org, and the command exits `130`, `143` or `129`. The state named the run before it started, and the seed's run file names what it wrote, a clone's summary what it created, a Frozen load's sas what it loaded, so the next plan says `replaced: its last run was stopped part way: what its run file says it wrote is deleted, then it runs again`, and `apply` takes up from there.
 
-A stop that comes once the verb has nothing left to do cuts nothing: the command says `the stop cut nothing of the destroy short: it ends as it would have without it`, and exits with the code of its work. A `destroy` that had just deleted the last record exits `0`, not `143`, and a job that reads the code does not run it again. What the stop kept from the verb makes it a stopped one: a resource not reached, a verification not made, the checkpoint an `apply` takes last, the snapshots and accesses a `destroy` ends with. A removal the stop cut keeps its resource under `destroying`, and the next `destroy` or `apply` takes what is left of it.
+A stop that comes once the verb has nothing left to do cuts nothing: the command says `the stop cut nothing of the destroy short: it ends as it would have without it`, and exits with the code of its work. A `destroy` that had just deleted the last record exits `0`, not `143`, and a job that reads the code does not run it again. What the stop kept from the verb makes it a stopped one: a resource not reached, a verification not made, the checkpoint an `apply` takes last, the snapshots and accesses a `destroy` ends with. A removal the stop cut keeps its resource under `destroying`, and the next `destroy` or `apply` deletes what is left of it.
 
 ## Exit codes
 
