@@ -3562,6 +3562,9 @@
       "fieldLeft_other": "{{object}}.{{field}} : {{formatted}} valeurs restantes sur {{compared}} comparées",
       "elsewhere_one": "{{object}}.{{field}} contient {{as}} sur {{formatted}} enregistrement",
       "elsewhere_other": "{{object}}.{{field}} contient {{as}} sur {{formatted}} enregistrements",
+      "mayBeName_one": "À relire : {{object}}.{{field}} contient des mots qui sont peut-être le nom d'une personne anonymisée, sur {{formatted}} enregistrement",
+      "mayBeName_other": "À relire : {{object}}.{{field}} contient des mots qui sont peut-être le nom d'une personne anonymisée, sur {{formatted}} enregistrements",
+      "mayBeNameNote": "Ces mots sont peut-être un nom, ou disent autre chose : « la pierre blanche est livrée » quand un contact s'appelle Pierre Blanche. Le verdict n'en tient pas compte. Ouvrez ces enregistrements et changez à la main ce qui est un nom.",
       "as": {
         "email": "une adresse e-mail",
         "phone": "un numéro de téléphone (ses 8 derniers chiffres)",

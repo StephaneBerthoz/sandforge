@@ -7,6 +7,7 @@ import {
   type DataOpsAnonymizeVerifyExportResponse,
   type DataOpsAnonymizeVerifyOpenResponse,
   type MaskingAttestationFormat,
+  type MaskingToReadAs,
   type MaskingVerification,
   type MaskingVerdict,
 } from '@sandforge/shared';
@@ -44,6 +45,12 @@ const NOT_READ_KEYS: Readonly<Record<string, string>> = {
 const REFUSED_KEYS: Readonly<Record<string, string>> = {
   BACKUP_NOT_FOUND: 'dataops.verify.refused.valuesGone',
   MASKING_NOT_VERIFIABLE: 'dataops.verify.refused.notAMasking',
+};
+
+/** What a text to read again holds. */
+const TO_READ_KEYS: Readonly<Record<MaskingToReadAs, string>> = {
+  sender: 'dataops.verify.clone.toReadAgain',
+  words: 'dataops.verify.mayBeName',
 };
 
 /** The color each verdict is said in. */
@@ -118,6 +125,8 @@ export const VerificationResult: React.FC<{
   const clone = found.from === 'clone';
   /** Whether a resume left fields personal in the org since its run began: said beside the verdict. */
   const resumeLeft = found.recognizedSince !== undefined || found.recognizedSinceUnread === true;
+  const holdsToRead = (as: MaskingToReadAs): boolean =>
+    found.objects.some(({ toReadAgain = [] }) => toReadAgain.some((again) => again.as === as));
   const sourceApart = (totals.sourceGone ?? 0) + (totals.changedInSource ?? 0);
   return (
     <div
@@ -339,10 +348,13 @@ export const VerificationResult: React.FC<{
           {(object.toReadAgain ?? []).map((again) => (
             <div
               key={`${again.fieldApiName}-${again.as}`}
-              data-testid={`masking-verify-to-read-again-${object.objectApiName}-${again.fieldApiName}`}
+              data-testid={
+                `masking-verify-to-read-again-${object.objectApiName}-${again.fieldApiName}` +
+                (again.as === 'words' ? '-words' : '')
+              }
             >
               <p className="text-text-secondary">
-                {t('dataops.verify.clone.toReadAgain', {
+                {t(TO_READ_KEYS[again.as], {
                   count: again.records,
                   formatted: formatNumber(again.records),
                   object: object.objectApiName,
@@ -419,9 +431,14 @@ export const VerificationResult: React.FC<{
           )}
         </div>
       ))}
-      {(totals.toReadAgain ?? 0) > 0 && (
+      {holdsToRead('sender') && (
         <p className="text-text-secondary" data-testid="masking-verify-to-read-again-note">
           {t('dataops.verify.clone.toReadAgainNote')}
+        </p>
+      )}
+      {holdsToRead('words') && (
+        <p className="text-text-secondary" data-testid="masking-verify-may-be-name-note">
+          {t('dataops.verify.mayBeNameNote')}
         </p>
       )}
     </div>

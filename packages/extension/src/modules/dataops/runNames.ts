@@ -55,6 +55,8 @@ import { shortNameOf } from './companyShortNames.js';
 import {
   hasItsSubject,
   isSomeoneBeside,
+  mayNameThem,
+  namesNoOther,
   namesThemAgain,
   namesThemAlone,
 } from './firstNameAlone.js';
@@ -607,13 +609,12 @@ export class RunNames {
    *   source's ids.
    */
   around(record: Readonly<Record<string, unknown>>): NamesAround {
-    const about = new Set<string>();
+    const about = pointedAtBy(record);
     const direct = new Set<KnownValue>();
     const through = new Set<KnownValue>();
     for (const [field, value] of Object.entries(record)) {
       if (!mayBeAnId(value)) continue;
       const key = idKey(value);
-      about.add(key);
       const company = this.companies.get(key);
       if (company) direct.add(company);
       if (field === 'Id') continue;
@@ -673,7 +674,7 @@ export class RunNames {
           read.calledAt(at, called, namesThemAlone),
       );
     }
-    if (named.length > 0) this.takeAgain(read, named, found, take);
+    if (named.length > 0) this.takeAgain(read, named, called, found, take);
     if (found.length > 0) return found;
     const whole = this.wholeText(read, text, about);
     if (!whole || whole.replacement === text.slice(whole.start, whole.end)) return found;
@@ -681,23 +682,65 @@ export class RunNames {
   }
 
   /**
+   * What a text holds that may be a name of the people it holds and is left
+   * there, since the words say something else as well: "please mark stone",
+   * "Rose waters the garden", a first name alone its text says nothing beside,
+   * "Livraison à Nancy" on Nancy's own record. For a verification, which says
+   * them apart from the names it finds.
+   *
+   * @param text - The text, its addresses and its links out of it.
+   * @param record - The record it is of, as {@link around} takes it.
+   */
+  doubtsIn(text: string, record: Readonly<Record<string, unknown>> = {}): NameFound[] {
+    if (this.kept === 0) return [];
+    const read = new WordsOfText(text);
+    const about = pointedAtBy(record);
+    const wrote = this.sendersOf(about);
+    const called = this.calledAbout(about);
+    const wide: NameFound[] = [];
+    for (let at = 0; at < read.count; at++) {
+      const match =
+        this.matchAt(this.everywhere, read, at, about, true) ??
+        (wrote && this.matchAt(wrote, read, at, about, true)) ??
+        read.calledAt(at, called, mayNameThem);
+      if (!match) continue;
+      const { end, replacement, alone } = match;
+      const [start, past] = [read.starts[at], read.ends[end - 1]];
+      wide.push({ start, end: past, replacement, ...(alone ? { alone } : {}) });
+      at = end - 1;
+    }
+    if (wide.length === 0) return wide;
+    const sure = this.foundIn(text, [], about);
+    return wide.filter(({ start, end }) => !sure.some((it) => it.start < end && start < it.end));
+  }
+
+  /**
    * The first names of those a text has named, where it names them again: in
    * lower case too, "Spoke with Rémi. Close the rémi file."
    *
+   * @param called - Those the text's record is about; of another, a first
+   *   name before another last name is not theirs.
    * @param found - What was found already, first to last; those are put among it.
    */
   private takeAgain(
     read: WordsOfText,
     named: readonly NamedInText[],
+    called: readonly NamedInText[],
     found: NameFound[],
     take: (at: number, match: Match | undefined) => number,
   ): void {
     const held = [...found];
+    const firsts = new Set(called.map(({ words }) => words.join(' ')));
+    const theirs = named.filter(({ words }) => firsts.has(words.join(' ')));
+    const others = named.filter((one) => !theirs.includes(one));
     let next = 0;
     for (let at = 0; at < read.count; at++) {
       while (next < held.length && held[next].end <= read.starts[at]) next++;
       if (next < held.length && held[next].start < read.ends[at]) continue;
-      at = take(at, read.calledAt(at, named, namesThemAgain));
+      at = take(
+        at,
+        read.calledAt(at, theirs, namesThemAgain) ?? read.calledAt(at, others, namesNoOther),
+      );
     }
     if (found.length > held.length) found.sort((a, b) => a.start - b.start);
   }
@@ -732,12 +775,17 @@ export class RunNames {
     return undefined;
   }
 
-  /** The longest name that starts at the word `at`, the word past its end, and what replaces it. */
+  /**
+   * The longest name that starts at the word `at`, the word past its end, and what replaces it.
+   *
+   * @param doubtful - Whether words that may be a name or not are taken for one.
+   */
   private matchAt(
     looked: Looked,
     read: WordsOfText,
     at: number,
     about: ReadonlySet<string>,
+    doubtful = false,
   ): Match | undefined {
     const bits = looked.begins.get(read.words[at]) ?? 0;
     if (bits === 0) return undefined;
@@ -749,6 +797,10 @@ export class RunNames {
     // Whoever wrote in is looked for apart in the texts about their message.
     const isAbout = ({ id }: Kept): boolean =>
       looked !== this.everywhere || (id !== '' && about.has(idKey(id)));
+    const isName = (first: number, length: number, from: number, end: number, kept: Kept) => {
+      const reading = read.reads(first, length, from, end, isAbout(kept));
+      return reading === 'name' || (doubtful && reading === 'doubt');
+    };
     const take = (end: number, kept: Kept, first: string, replacement: () => string): void => {
       if (read.joinAfter(end - 1) === 'hyphen') return;
       if (best !== undefined && end <= best.end) return;
@@ -777,7 +829,7 @@ export class RunNames {
         if (between?.length === 1 && !read.isInitial(from)) continue;
         eachLast(looked, read, last, (name, end) => {
           const kept = person(looked, `${first}|${name}`, about, between);
-          if (!kept || read.reads(at, length, at, end, isAbout(kept)) !== 'name') return;
+          if (!kept || !isName(at, length, at, end, kept)) return;
           take(end, kept, first, () => composed(kept.first, read.between(last - 1), kept.last, kept));
         });
       }
@@ -790,9 +842,10 @@ export class RunNames {
         if ((firstBits & (1 << (length - 1))) === 0) continue;
         const first = read.name(from, length);
         const kept = first === undefined ? undefined : person(looked, `${first}|${last}`, about);
-        if (!kept || read.reads(from, length, at, from + length, isAbout(kept)) !== 'name') continue;
+        if (!kept || !isName(from, length, at, from + length, kept)) continue;
         let end = from + length;
-        if (join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end)) continue;
+        const aList = join === 'comma' && isFirstNameToo(last) && read.goesOnAsAList(end);
+        if (aList && !doubtful) continue;
         // Their middle name after it goes with it: "DUPONT Marie Anne".
         const middle = kept.middle?.split(' ') ?? [];
         if (
@@ -807,6 +860,11 @@ export class RunNames {
     });
     return best;
   }
+}
+
+/** The records a record points at, and itself, by the first fifteen characters of their ids. */
+function pointedAtBy(record: Readonly<Record<string, unknown>>): Set<string> {
+  return new Set(Object.values(record).filter(mayBeAnId).map(idKey));
 }
 
 /** Each last name of those looked for that starts at a word, with the word past its end. */
@@ -932,7 +990,7 @@ class WordsOfText {
       const end = at + words.length;
       if (this.name(at, words.length) !== alone) continue;
       // Copied as read, it is written as the text has it.
-      if (written && wordsOfName(written).join(' ') === alone) continue;
+      if (written && folded(written).replace(/[\s'\u2019-]+/g, ' ') === alone) continue;
       if (!namesThem(this.plain, this.starts[at], this.ends[end - 1])) continue;
       best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone, called: one };
     }

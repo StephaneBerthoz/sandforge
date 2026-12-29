@@ -248,4 +248,35 @@ describe('a verification read back', () => {
       { fieldApiName: 'Subject', as: 'sender', records: 2 },
     ]);
   });
+
+  it('says the words that may be a name, of a masking too, and why the verdict does not count them', () => {
+    const RECORD = '00T000000000001AAA';
+    const masking: MaskingVerification = {
+      ...VERIFICATION,
+      objects: [
+        {
+          ...VERIFICATION.objects[0]!,
+          objectApiName: 'Task',
+          fields: [],
+          elsewhere: [],
+          toReadAgain: [{ fieldApiName: 'Description', as: 'words', records: 1, ids: [RECORD] }],
+        },
+      ],
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, toReadAgain: 1 },
+      verdict: 'clean',
+    };
+
+    const lines = verificationLines(masking);
+    expect(lines).toContain(
+      '    to read again: Description holds words that may be the name of someone anonymized, on ' +
+        `1 record(s) — ${RECORD}`,
+    );
+    expect(lines).toContain(
+      '  to read again: these words may be the name of someone anonymized, or say something ' +
+        'else, "please mark stone as delivered" where a contact is named Mark Stone. The verdict ' +
+        'does not count them. Open these records, and change by hand what is a name',
+    );
+    expect(lines.join('\n')).not.toContain('web form');
+    expect(JSON.stringify(withoutRecordIds(masking))).not.toContain(RECORD);
+  });
 });

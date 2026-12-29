@@ -352,6 +352,36 @@ describe('verifyMasking', () => {
     expect(org.soql[1]).not.toContain('OwnerId');
   });
 
+  it('says the words that may be a name for someone to read, and the verdict does not count them', async () => {
+    const kept: BackupRecord[] = [
+      { ...KEPT[0]!, FirstName: 'Mark', LastName: 'Stone' },
+      { ...KEPT[1]!, FirstName: 'Will', LastName: 'Müller' },
+    ];
+    const rows = maskedRows();
+    // Mark's name typed in haste, or a stone to mark: on another's record.
+    rows[ID_2]!.Description = 'please mark stone as delivered';
+    const org = orgOf(rows, { 'run-1-snapshot': kept });
+
+    const verified = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+
+    expect(verified.objects[0]!.elsewhere).toEqual([]);
+    expect(verified.objects[0]!.toReadAgain).toEqual([
+      { fieldApiName: 'Description', as: 'words', records: 1, ids: [ID_2] },
+    ]);
+    expect(verified.totals.toReadAgain).toBe(1);
+    expect(verified.verdict).toBe('clean');
+    expect(JSON.stringify(verified)).not.toMatch(/stone/i);
+
+    // A name for sure is a value left, however it is typed, and is listed once.
+    rows[ID_1]!.Description = 'will müller called, then mark stone';
+    const left = await verifyMasking(org, snapshotOf(kept), OPTIONS);
+    expect(left.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_1] },
+    ]);
+    expect(left.totals.toReadAgain).toBe(1);
+    expect(left.verdict).toBe('left');
+  });
+
   it('counts no name the second masking of a sandbox wrote, and still counts one it left', async () => {
     const CASE_1 = '500000000000001AAA';
     const CASE_2 = '500000000000002AAA';

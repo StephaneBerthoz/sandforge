@@ -451,6 +451,34 @@ describe('the attestation of a clone', () => {
     expect(attestationMarkdown(clone)).not.toContain('To read again');
   });
 
+  it('gives the words that may be a name in a table of their own', async () => {
+    const clone = await ofAClone();
+    const said: MaskingVerification = {
+      ...clone,
+      objects: clone.objects.map((o) => ({
+        ...o,
+        toReadAgain: [
+          { fieldApiName: 'Subject', as: 'sender' as const, records: 2, ids: [ID_2] },
+          { fieldApiName: 'Description', as: 'words' as const, records: 3, ids: [ID_2] },
+        ],
+      })),
+      totals: { ...clone.totals, toReadAgain: 5 },
+    };
+
+    expect(attestationOf(said).objects[0]?.toReadAgain).toEqual([
+      { fieldApiName: 'Subject', as: 'sender', records: 2 },
+      { fieldApiName: 'Description', as: 'words', records: 3 },
+    ]);
+    const markdown = attestationMarkdown(said);
+    const words = markdown.indexOf(
+      'To read again, not counted in the verdict: words that may be the name of someone ' +
+        'anonymized, or say something else, "please mark stone as delivered".',
+    );
+    expect(words).toBeGreaterThan(markdown.indexOf('| Subject | 2 |'));
+    expect(markdown.indexOf('| Description | 3 |')).toBeGreaterThan(words);
+    expect(markdown).not.toContain(ID_2);
+  });
+
   it('names the fields the target does not show, which the run wrote to no copy, in JSON and in Markdown', async () => {
     const clone = await ofAClone();
     const said = {

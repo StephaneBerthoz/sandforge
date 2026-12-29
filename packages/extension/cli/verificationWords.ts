@@ -13,6 +13,7 @@ import { z } from 'zod';
 import {
   FIELDS_NOT_RECORDED,
   NOT_ON_THIS_MACHINE,
+  type MaskingToReadAs,
   type MaskingVerification,
 } from '@sandforge/shared';
 
@@ -27,6 +28,12 @@ const FOUND_AS: Readonly<Record<string, string>> = {
   phone: 'phone number',
   name: "person's name",
   company: 'company name',
+};
+
+/** What a text to read again holds, in a line. */
+const TO_READ_AS: Readonly<Record<MaskingToReadAs, string>> = {
+  sender: "holds a name given on a web form or by an email's sender",
+  words: 'holds words that may be the name of someone anonymized',
 };
 
 /** The Ids a line shows, the first ones: the page shows them to open, the line to find. */
@@ -107,8 +114,8 @@ export function verificationLines(verification: MaskingVerification): string[] {
     }
     for (const again of object.toReadAgain ?? []) {
       lines.push(
-        `    to read again: ${again.fieldApiName} holds a name given on a web form or by an ` +
-          `email's sender, on ${again.records} record(s)${idsWords(again.ids, again.records)}`,
+        `    to read again: ${again.fieldApiName} ${TO_READ_AS[again.as]}, on ` +
+          `${again.records} record(s)${idsWords(again.ids, again.records)}`,
       );
     }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
@@ -133,7 +140,17 @@ export function verificationLines(verification: MaskingVerification): string[] {
   if (verification.sendersApart) {
     lines.push(`  ${sendersApartWords(verification.sendersApart)}`);
   }
-  if ((verification.totals.toReadAgain ?? 0) > 0) {
+  const toRead = new Set(
+    verification.objects.flatMap((object) => (object.toReadAgain ?? []).map(({ as }) => as)),
+  );
+  if (toRead.has('words')) {
+    lines.push(
+      '  to read again: these words may be the name of someone anonymized, or say something ' +
+        'else, "please mark stone as delivered" where a contact is named Mark Stone. The verdict ' +
+        'does not count them. Open these records, and change by hand what is a name',
+    );
+  }
+  if (toRead.has('sender')) {
     lines.push(
       '  to read again: no address given with such a name says it is theirs, so the run looks for ' +
         'it in the texts about its own message alone; ' +

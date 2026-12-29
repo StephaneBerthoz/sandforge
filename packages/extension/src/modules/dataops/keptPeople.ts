@@ -16,6 +16,8 @@
  * - a first name alone in the texts of its own record, and of those that
  *   point at it, the case of a contact: anyone else named so is nobody of the
  *   masking's.
+ * The words that may be one of their names or a sentence's are said apart, for
+ * someone to read ({@link KeptPeople.doubtsIn}).
  *
  * A sandbox masked before holds made-up names, and the masking verified gives
  * those one record held to another: "Robin Hale" in the subject of a case read
@@ -100,7 +102,7 @@ export class KeptPeople {
   /** What the people read back are named since the masking, by the first fifteen characters of their ids. */
   private readonly now = new Map<string, ReadonlySet<string>>();
 
-  /** Every full name it wrote on a record read back. */
+  /** Every full name it wrote on a record read back, and the first name of each. */
   private readonly given = new Set<string>();
 
   /** The objects whose records are people it holds the names of, in lower case. */
@@ -171,14 +173,21 @@ export class KeptPeople {
       const names = namesOf(row);
       this.now.set(idKey(String(valueOf(row, 'Id') ?? '')), names);
       const full = fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName'));
-      if (full !== undefined) this.given.add(full);
+      if (full !== undefined) this.give(full);
     }
     for (const field of written) {
       const whole = namesSomeoneWhole(objectApiName, field)
         ? nameKeyOf(valueOf(row, field))
         : undefined;
-      if (whole !== undefined) this.given.add(whole);
+      if (whole !== undefined) this.give(whole);
     }
+  }
+
+  /** Note a full name it wrote, and its first name: a text that names someone calls them by it after. */
+  private give(full: string): void {
+    this.given.add(full);
+    const alone = aloneKeyOf(full.split(' ')[0]);
+    if (alone !== undefined) this.given.add(alone);
   }
 
   /**
@@ -190,7 +199,21 @@ export class KeptPeople {
    * @param record - The record as read back, its Id and its lookups among it.
    */
   foundIn(text: string, record: Row, read: TextRead = {}): NamesFound | undefined {
-    const found = this.people.foundIn(withoutAddresses(text), record);
+    return this.namesIn(this.people.foundIn(withoutAddresses(text), record), record, read);
+  }
+
+  /**
+   * The names of theirs a text of a record may hold, where its words say
+   * something else as well: "please mark stone". Read as {@link foundIn}
+   * reads those it holds, and left as those are: for someone to look at, and
+   * no value left.
+   */
+  doubtsIn(text: string, record: Row, read: TextRead = {}): NamesFound | undefined {
+    return this.namesIn(this.people.doubtsIn(withoutAddresses(text), record), record, read);
+  }
+
+  /** What tells whether the names found in a text were left there, those set aside that it holds now. */
+  private namesIn(found: Set<string>, record: Row, read: TextRead): NamesFound | undefined {
     if (found.size === 0) return undefined;
     for (const key of namesOf(record)) found.delete(key);
     const { asWritten } = read;
@@ -204,8 +227,12 @@ export class KeptPeople {
     }
     if (found.size === 0) return undefined;
     const wrote = typeof read.before === 'string';
+    const before = wrote ? withoutAddresses(read.before as string) : '';
     const held = wrote
-      ? this.people.foundIn(withoutAddresses(read.before as string), record)
+      ? new Set([
+          ...this.people.foundIn(before, record),
+          ...this.people.doubtsIn(before, record),
+        ])
       : new Set<string>();
     return {
       since: [...found].filter((key) => !held.has(key)),

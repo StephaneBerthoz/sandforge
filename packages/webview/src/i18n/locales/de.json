@@ -3562,6 +3562,9 @@
       "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} Werte übrig von {{compared}} verglichenen",
       "elsewhere_one": "{{object}}.{{field}} enthält {{as}} in {{formatted}} Datensatz",
       "elsewhere_other": "{{object}}.{{field}} enthält {{as}} in {{formatted}} Datensätzen",
+      "mayBeName_one": "Noch einmal lesen: {{object}}.{{field}} enthält Wörter, die der Name einer anonymisierten Person sein können, in {{formatted}} Datensatz",
+      "mayBeName_other": "Noch einmal lesen: {{object}}.{{field}} enthält Wörter, die der Name einer anonymisierten Person sein können, in {{formatted}} Datensätzen",
+      "mayBeNameNote": "Diese Wörter können ein Name sein oder etwas anderes sagen: „please mark stone as delivered“, wenn ein Kontakt Mark Stone heißt. Das Ergebnis zählt sie nicht. Öffnen Sie diese Datensätze und ändern Sie von Hand, was ein Name ist.",
       "as": {
         "email": "eine E-Mail-Adresse",
         "phone": "eine Telefonnummer (ihre letzten 8 Ziffern)",

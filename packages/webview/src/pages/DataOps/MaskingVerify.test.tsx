@@ -127,6 +127,38 @@ describe('MaskingVerify', () => {
     expect(verify.mutate).toHaveBeenCalledWith({ orgId: 'org-1', backupId: 'run-1-snapshot' });
   });
 
+  it('lists the words that may be a name under a clean verdict, why, and opens the records', () => {
+    const task = '00T000000000001AAA';
+    verify = {
+      ...idle(),
+      data: found({
+        verdict: 'clean',
+        objects: [
+          {
+            ...found().objects[0]!,
+            objectApiName: 'Task',
+            fields: [],
+            elsewhere: [],
+            toReadAgain: [{ fieldApiName: 'Description', as: 'words', records: 1, ids: [task] }],
+          },
+        ],
+      }),
+    };
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+    expect(
+      screen.getByTestId('masking-verify-to-read-again-Task-Description-words').textContent,
+    ).toContain(
+      'To read again: Task.Description holds words that may be the name of someone anonymized, on 1 record',
+    );
+    expect(screen.getByTestId('masking-verify-may-be-name-note').textContent).toContain(
+      'The verdict does not count them. Open these records',
+    );
+    expect(screen.queryByTestId('masking-verify-to-read-again-note')).toBeNull();
+    fireEvent.click(screen.getByTestId('masking-verify-open'));
+    expect(opener.mutate).toHaveBeenCalledWith({ verificationId: 'v-1', recordId: task });
+  });
+
   it('names the fields a resume left beside a verdict held to those it masked', () => {
     const clean = {
       verdict: 'clean' as const,

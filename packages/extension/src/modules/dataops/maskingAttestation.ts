@@ -265,6 +265,16 @@ const REACHABLE_AS_WORDS: Readonly<Record<MaskingReachableAs, string>> = {
   phone: 'phone number',
 };
 
+/** What the texts to read again hold, before their table. */
+const TO_READ_AS_WORDS: Readonly<Record<MaskingToReadAs, string>> = {
+  sender:
+    "To read again, not counted in the verdict: a name given on a web form or by an email's " +
+    'sender, in a text about another message. It may be a person or a tool.',
+  words:
+    'To read again, not counted in the verdict: words that may be the name of someone ' +
+    'anonymized, or say something else, "please mark stone as delivered".',
+};
+
 /**
  * A cell of a Markdown table: its backslashes, then its pipes escaped, on one
  * line. A backslash left as it is would escape the pipe escaped after it, and
@@ -529,14 +539,15 @@ export function attestationMarkdown(verification: MaskingVerification): string {
         '',
       );
     }
-    if (object.toReadAgain && object.toReadAgain.length > 0) {
+    for (const as of ['sender', 'words'] as const) {
+      const again = (object.toReadAgain ?? []).filter((text) => text.as === as);
+      if (again.length === 0) continue;
       lines.push(
-        "To read again, not counted in the verdict: a name given on a web form or by an email's " +
-          'sender, in a text about another message. It may be a person or a tool.',
+        TO_READ_AS_WORDS[as],
         '',
         ...table(
           ['Field', 'Records'],
-          object.toReadAgain.map((a) => [a.fieldApiName, a.records]),
+          again.map((a) => [a.fieldApiName, a.records]),
         ),
         '',
       );

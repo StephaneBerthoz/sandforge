@@ -138,6 +138,48 @@ describe('KeptPeople.heldIn', () => {
   });
 });
 
+describe('KeptPeople.doubtsIn', () => {
+  /** Whether a text holds words that may be a name left there. */
+  function mayHold(held: KeptPeople, ...read: Parameters<KeptPeople['doubtsIn']>): boolean {
+    const found = held.doubtsIn(...read);
+    return found !== undefined && held.isLeft(found);
+  }
+
+  it('finds the words that may be a name, and no name for sure, "please mark stone"', () => {
+    const held = people([CONTACT, 'Mark', 'Stone'], [OTHER, 'Rémi', 'Roy']);
+    const text = 'please mark stone as delivered';
+    expect(held.heldIn(text, { Id: CASE })).toBe(false);
+    expect(mayHold(held, text, { Id: CASE })).toBe(true);
+    // A first name alone, on a record about its person.
+    expect(mayHold(held, 'saw rémi yesterday', { Id: CASE, ContactId: OTHER })).toBe(true);
+    expect(mayHold(held, 'saw rémi yesterday', { Id: CASE })).toBe(false);
+    for (const none of ['Mark Stone called', 'the stone is marked', 'mark.stone@corp.test']) {
+      expect(mayHold(held, none, { Id: CASE }), none).toBe(false);
+    }
+  });
+
+  it('sets aside those a record holds now, and those the masking wrote where it wrote the text', () => {
+    const held = people([CONTACT, 'Mark', 'Stone'], [OTHER, 'Robin', 'Hale']);
+    held.readBack('Contact', { Id: OTHER, FirstName: 'Mark', LastName: 'Stone' }, NAMES);
+    const text = 'please mark stone as delivered';
+    expect(mayHold(held, text, { Id: OTHER, FirstName: 'Mark', LastName: 'Stone' })).toBe(false);
+    expect(mayHold(held, text, { Id: CASE, ContactId: OTHER })).toBe(false);
+    expect(mayHold(held, text, { Id: CASE }, { before: 'please see Robin Hale' })).toBe(false);
+    // Held before the masking, it was left there, whoever has the name now.
+    expect(mayHold(held, text, { Id: CASE }, { before: text })).toBe(true);
+  });
+
+  it('sets aside the first name of a name the masking wrote, called by it in the same text', () => {
+    const held = people([CONTACT, 'Avery', 'Lane'], [OTHER, 'Paul', 'Okafor']);
+    held.readBack('Contact', { Id: OTHER, FirstName: 'Avery', LastName: 'Lane' }, NAMES);
+    const wrote = { before: 'Paul Okafor called, Paul is late' };
+    expect(held.heldIn('Avery Lane called, Avery is late', { Id: CASE }, wrote)).toBe(false);
+    expect(
+      held.heldIn('Avery Lane called, Avery is late', { Id: CASE }, { before: 'Avery Lane' }),
+    ).toBe(true);
+  });
+});
+
 describe('KeptPeople.takeFrom', () => {
   it('takes a full name when both its names are masked, and each name whole', () => {
     const held = new KeptPeople();

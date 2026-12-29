@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesThemAlone, saysTheWord } from './firstNameAlone.js';
+import { mayNameThem, namesThemAlone, saysTheWord } from './firstNameAlone.js';
 
 /** Whether the first name, where it stands in the text, names its person. */
 function named(text: string, first: string): boolean {
@@ -244,5 +244,52 @@ describe('saysTheWord', () => {
     ['the rose-marie file', 'rose'],
   ])('leaves in doubt what may name someone: %s', (text, first) => {
     expect(isTheWord(text, first)).toBe(false);
+  });
+});
+
+describe('mayNameThem', () => {
+  /** Whether the first name, where it stands in the text, may name its person. */
+  function may(text: string, first: string): boolean {
+    const start = text.toLowerCase().indexOf(first.toLowerCase());
+    expect(start, `${first} in ${text}`).toBeGreaterThanOrEqual(0);
+    return mayNameThem(text, start, start + first.length);
+  }
+
+  it.each([
+    ['Livraison à Nancy', 'Nancy'],
+    ['Rose is late', 'Rose'],
+    ['Invoice for Max', 'Max'],
+    ['saw rémi yesterday', 'rémi'],
+    ['the marie file', 'marie'],
+    ['call hope tomorrow', 'hope'],
+    ['mark called about the bill', 'mark'],
+  ])('takes what may be someone, where nothing beside it says so: %s', (text, first) => {
+    expect(namesThemAlone(text, text.indexOf(first), text.indexOf(first) + first.length)).toBe(
+      false,
+    );
+    expect(may(text, first)).toBe(true);
+  });
+
+  it('takes what names its person for sure', () => {
+    expect(may('Rappeler Marie demain', 'Marie')).toBe(true);
+  });
+
+  it.each([
+    ['Dean of Students', 'Dean'],
+    ['Will call back', 'Will'],
+    ['she will call back', 'will'],
+    ['call mark as done', 'mark'],
+    ['12 Victoria Street', 'Victoria'],
+    ['Place Victor Hugo', 'Victor'],
+    ['Thomas Cook trip', 'Thomas'],
+    ['Saint-Pierre office', 'Pierre'],
+    ['Vu Jean-Marie', 'Marie'],
+    ['Due May 5', 'May'],
+    ['the rose garden', 'rose'],
+    ['the dean called', 'dean'],
+    ['Thanks, will call back', 'will'],
+    ['we hope to hear from you', 'hope'],
+  ])('leaves what is no one’s, whoever reads it: %s', (text, first) => {
+    expect(may(text, first)).toBe(false);
   });
 });

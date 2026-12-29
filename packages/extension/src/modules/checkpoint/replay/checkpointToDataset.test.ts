@@ -1330,7 +1330,8 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     const other = recordOf(dataset, 'Contact', C2)!.fields;
     expect(other.LastName).not.toBe('Marchand');
     expect(recordOf(dataset, 'Contact', C1)!.fields.Description).toBe(
-      `${String(account.Name)} pays, says ${String(other.LastName)} ${String(other.FirstName)}, not Odile.`,
+      `${String(account.Name)} pays, says ${String(other.LastName)} ${String(other.FirstName)}, ` +
+        `not ${String(other.FirstName)}.`,
     );
 
     // The mode standard keeps the account's name, and its text with it.

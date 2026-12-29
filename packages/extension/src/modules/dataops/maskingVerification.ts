@@ -23,6 +23,8 @@
  *   name a record holds now is not one, nor is a field nobody writes read:
  *   a sandbox masked before holds names drawn from the names a masking
  *   writes, and a contact's composed `Name` read as another record's.
+ * The words that may be such a name or a sentence's, "please mark stone", are
+ * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
  * apart, never as verified.
  *
@@ -41,6 +43,7 @@ import type {
   MaskingFoundAs,
   MaskingFoundElsewhere,
   MaskingHistoryLeft,
+  MaskingToReadAgain,
   MaskingVerdict,
   MaskingVerification,
   MaskingVerifiedField,
@@ -482,6 +485,7 @@ interface ObjectTally {
   out: MaskingVerifiedObject;
   fields: Map<string, MaskingVerifiedField>;
   elsewhere: Map<string, MaskingFoundElsewhere>;
+  toReadAgain: Map<string, MaskingToReadAgain>;
 }
 
 /** What a text of a record holds of the values kept, the names of others apart. */
@@ -491,6 +495,8 @@ interface TextHolding {
   id: string;
   found: MaskingFoundAs[];
   names?: NamesFound;
+  /** The words that may be one of their names, in a text that holds none for sure. */
+  doubts?: NamesFound;
 }
 
 /**
@@ -563,15 +569,21 @@ export async function verifyMasking(
     ...objectNames.filter((name) => people?.holds(name)),
     ...objectNames.filter((name) => !people?.holds(name)),
   ];
-  const sayElsewhere = ({ tally, fieldApiName, id, found, names }: TextHolding): void => {
-    const { elsewhere } = tally;
-    for (const as of names && people?.isLeft(names) ? [...found, 'name' as const] : found) {
+  const sayElsewhere = (text: TextHolding): void => {
+    const { tally, fieldApiName, id, found, names, doubts } = text;
+    const say = <As extends string>(
+      counts: Map<string, { fieldApiName: string; as: As; records: number; ids?: string[] }>,
+      as: As,
+    ): void => {
       const key = `${fieldApiName}\u0000${as}`;
-      const said = elsewhere.get(key) ?? { fieldApiName, as, records: 0 };
+      const said = counts.get(key) ?? { fieldApiName, as, records: 0 };
       said.records += 1;
       if ((said.ids ??= []).length < idsShown) said.ids.push(id);
-      elsewhere.set(key, said);
-    }
+      counts.set(key, said);
+    };
+    const isLeft = names !== undefined && people?.isLeft(names) === true;
+    for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, as);
+    if (!isLeft && doubts && people?.isLeft(doubts)) say(tally.toReadAgain, 'words');
   };
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
@@ -595,6 +607,7 @@ export async function verifyMasking(
       },
       fields: new Map(),
       elsewhere: new Map(),
+      toReadAgain: new Map(),
     };
     objects.set(objectApiName, tally);
     const notRead = (records: number, code?: string): void => {
@@ -816,24 +829,23 @@ export async function verifyMasking(
             const found = foundIn(value, needles);
             // The full name of a person of the masking, or the first name of
             // one the record is about.
-            const names =
-              named && !found.includes('name') && written.has(field.name.toLowerCase())
-                ? people.foundIn(
-                    value,
-                    { ...current, Id: id },
-                    {
-                      ...(asKept ? { asWritten: asKept } : {}),
-                      ...(tally.fields.has(field.name) ? { before: valueOf(row, field.name) } : {}),
-                    },
-                  )
-                : undefined;
-            if (found.length === 0 && !names) continue;
+            const looked =
+              named && !found.includes('name') && written.has(field.name.toLowerCase());
+            const beside = {
+              ...(asKept ? { asWritten: asKept } : {}),
+              ...(tally.fields.has(field.name) ? { before: valueOf(row, field.name) } : {}),
+            };
+            const record = { ...current, Id: id };
+            const names = looked ? people.foundIn(value, record, beside) : undefined;
+            const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
+            if (found.length === 0 && !names && !doubts) continue;
             const said = {
               tally,
               fieldApiName: field.name,
               id,
               found,
               ...(names ? { names } : {}),
+              ...(doubts ? { doubts } : {}),
             };
             if (people?.holds(objectApiName)) later.push(said);
             else sayElsewhere(said);
@@ -868,7 +880,12 @@ export async function verifyMasking(
       ...tally.out,
       fields: [...tally.fields.values()],
       elsewhere: [...tally.elsewhere.values()],
+      ...(tally.toReadAgain.size > 0 ? { toReadAgain: [...tally.toReadAgain.values()] } : {}),
     }));
+  const toReadAgain = said.reduce(
+    (sum, o) => sum + (o.toReadAgain ?? []).reduce((n, again) => n + again.records, 0),
+    0,
+  );
   const totals: MaskingVerifiedTotals = {
     kept: said.reduce((sum, o) => sum + o.kept, 0),
     verified: said.reduce((sum, o) => sum + o.verified, 0),
@@ -881,6 +898,7 @@ export async function verifyMasking(
     notRead: said.reduce((sum, o) => sum + o.notRead, 0),
     notKept: toVerify.slices?.notKept ?? said.reduce((sum, o) => sum + (o.notKept ?? 0), 0),
     historyLeft: history.reduce((sum, h) => sum + (h.left ?? 0), 0),
+    ...(toReadAgain > 0 ? { toReadAgain } : {}),
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
   if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;

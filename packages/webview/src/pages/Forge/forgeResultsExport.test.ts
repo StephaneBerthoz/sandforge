@@ -891,24 +891,31 @@ describe('what the run anonymized and its verifications, in the copied report', 
       maskingVerification: {
         ...values,
         verdict: 'clean',
-        totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 2 },
+        totals: { ...values.totals, foundElsewhere: 0, toReadAgain: 3 },
         objects: [
           {
             objectApiName: 'Case',
             fields: [],
             elsewhere: [],
-            toReadAgain: [{ fieldApiName: 'Subject', as: 'sender', records: 2, ids: [COPY] }],
+            toReadAgain: [
+              { fieldApiName: 'Subject', as: 'sender', records: 2, ids: [COPY] },
+              { fieldApiName: 'Description', as: 'words', records: 1, ids: [COPY] },
+            ],
           },
         ],
       } as unknown as MaskingVerification,
     });
 
     expect(lines.find((line) => line.startsWith('- Values: '))).toMatch(
-      /^- Values: CLEAN — .*, not read 0, to read again 2$/,
+      /^- Values: CLEAN — .*, not read 0, to read again 3$/,
     );
     expect(lines).toContain(
       "  - Case.Subject, to read again: holds a name given on a web form or by an email's sender " +
         'on 2 record(s), not counted in the verdict',
+    );
+    expect(lines).toContain(
+      '  - Case.Description, to read again: holds words that may be the name of someone ' +
+        'anonymized on 1 record(s), not counted in the verdict',
     );
     expect(lines.join('\n')).not.toContain(COPY);
   });

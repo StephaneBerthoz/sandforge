@@ -639,15 +639,51 @@ describe('a clone in the mode everything, the names of its other records', () =>
   it('leaves two words any sentence says, which the verification of its values does not count', async () => {
     const source: Org = structuredClone(SOURCE);
     source.Contact.rows[0] = { ...source.Contact.rows[0], FirstName: 'Luz', LastName: 'Roja' };
-    source.Case.rows[0] = { ...source.Case.rows[0], Subject: 'La luz roja parpadea' };
+    // A case about someone else: on her own, they are her name.
+    source.Case.rows[0] = {
+      ...source.Case.rows[0],
+      ContactId: id('003', 2),
+      Subject: 'La luz roja parpadea',
+    };
     const ran = await clone('everything', {}, { source });
 
     expect(ran.copies.get(CASE)!['Subject']).toBe('La luz roja parpadea');
-    const { objects } = await verified(ran, source);
+    const { objects, verdict } = await verified(ran, source);
     expect(objects.flatMap(({ elsewhere }) => elsewhere)).toEqual([]);
+    // Said to read again: they may be hers, typed in haste.
+    const ofTheCase = objects.find(({ objectApiName }) => objectApiName === 'Case');
+    expect(ofTheCase?.toReadAgain).toMatchObject([
+      { fieldApiName: 'Subject', as: 'words', records: 1 },
+    ]);
+    expect(verdict).toBe('clean');
     const planted = await verified(ran, source, { [CASE]: { Subject: 'Seen with Luz Roja' } });
     expect(planted.verdict).toBe('left');
   });
+
+  it.each([
+    ['Will', 'Müller', 'will müller called back', '{first} {last} called back'],
+    ['Hope', 'de la Tour', 'seen with Hope de la Tour', 'seen with {first} {last}'],
+    ['Mark', 'van Dyke', 'mark van dyke: refund', '{first} {last}: refund'],
+    ['Will', 'Müller', 'MÜLLER, will', '{last}, {first}'],
+  ])(
+    'replaces the name of %s %s in the text of another’s record, however it is typed, and the verification finds one left: %s',
+    async (FirstName, LastName, text, expected) => {
+      const source: Org = structuredClone(SOURCE);
+      source.Contact.rows[1] = { ...source.Contact.rows[1], FirstName, LastName };
+      source.Case.rows[0] = { ...source.Case.rows[0], Subject: text, Description: text };
+      const ran = await clone('everything', {}, { source });
+
+      const copy = ran.copies.get(id('003', 2))!;
+      const written = expected
+        .replace('{first}', String(copy['FirstName']))
+        .replace('{last}', String(copy['LastName']));
+      expect(ran.copies.get(CASE)!['Subject']).toBe(written);
+      expect(ran.copies.get(CASE)!['Description']).toBe(written);
+      expect((await verified(ran, source)).verdict).toBe('clean');
+      const left = await verified(ran, source, { [CASE]: { Subject: text } });
+      expect(left.verdict).toBe('left');
+    },
+  );
 
   it('reads the names before it writes the first record, their Id and name fields alone', async () => {
     const { timeline } = await clone('everything', { stream: { pageSize: 1 } });

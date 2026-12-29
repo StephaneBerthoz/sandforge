@@ -73,6 +73,7 @@ import {
   type MaskingReachable,
   type MaskingReachableAs,
   type MaskingToReadAgain,
+  type MaskingToReadAs,
   type MaskingVerification,
   type MaskingVerifiedObject,
   type RunAnonymizationMode,
@@ -964,17 +965,22 @@ async function verifyValues(
     }
   };
   /**
-   * Count a copy's text that holds the name whoever wrote in gave, which no
-   * address they gave says is theirs, on a record that is not about their
-   * message: the run leaves it there, "Install Microsoft Teams", and it may be
-   * a person's. The name the copy holds now is not one, nor is a name the
+   * Count a copy's text the run may have left a person's name in, for someone
+   * to read again:
+   * - `sender`: the name whoever wrote in gave, which no address they gave
+   *   says is theirs, on a record that is not about their message, "Install
+   *   Microsoft Teams";
+   * - `words`: words that may be the name of a person of the run or a
+   *   sentence's, "please mark stone", in a text that holds none for sure.
+   * The name the copy holds now is not one, nor is a name the
    * source's text did not hold and a copy holds, which the run wrote there;
    * nor, in a run that took up another ({@link CloneToVerify.takenUp}), any the
    * source's text did not hold.
    *
    * @param read - The source's text, when it is known.
    */
-  const sendersIn = (
+  const mayBeIn = (
+    as: MaskingToReadAs,
     plan: ObjectPlan,
     id: string,
     field: string,
@@ -982,15 +988,17 @@ async function verifyValues(
     read: string | undefined,
   ): void => {
     const record = recordsRead.get(keyOf(id));
-    const apart = names.sendersApartIn(value, record);
+    const inText = (text: string): Set<string> =>
+      as === 'sender' ? names.sendersApartIn(text, record) : names.doubtsIn(text, record);
+    const apart = inText(value);
     for (const name of pseudonymOf.get(keyOf(id)) ?? []) apart.delete(name);
     if (apart.size === 0) return;
-    const held = read === undefined ? apart : names.sendersApartIn(read, record);
-    if ([...apart].some((name) => held.has(name))) countText(plan.toReadAgain, id, field, 'sender');
+    const held = read === undefined ? apart : inText(read);
+    if ([...apart].some((name) => held.has(name))) countText(plan.toReadAgain, id, field, as);
     else if (!clone.takenUp) {
       doubts.push(() => {
         if (![...apart].every((name) => carried.has(name))) {
-          countText(plan.toReadAgain, id, field, 'sender');
+          countText(plan.toReadAgain, id, field, as);
         }
       });
     }
@@ -1022,9 +1030,10 @@ async function verifyValues(
           });
         } else if (left) countName(plan, id, field, 'company');
       }
-      sendersIn(plan, id, field, value, read);
+      mayBeIn('sender', plan, id, field, value, read);
       const found = names.foundIn(value, record);
       for (const name of pseudonym) found.delete(name);
+      if (found.size === 0) mayBeIn('words', plan, id, field, value, read);
       if (found.size === 0 || (own !== undefined && found.has(own) && holdsFullName(value, own))) {
         continue;
       }

@@ -100,17 +100,22 @@ export interface MaskingFoundElsewhere {
 }
 
 /**
- * What a text of a clone to read again holds: `sender`, the name whoever wrote
- * in gave, on a web form or as an email's sender.
+ * What a text to read again holds: `sender`, the name whoever wrote in gave,
+ * on a web form or as an email's sender; `words`, words that may be the name of
+ * someone anonymized and say something else as well.
  */
-export type MaskingToReadAs = 'sender';
+export type MaskingToReadAs = 'sender' | 'words';
 
 /**
- * A text field of a clone's copies that holds the name whoever wrote in gave,
- * on records that are not about their message, when no address given with it
- * says it is theirs. The run leaves it there on purpose — "Microsoft Teams" is
- * a tool in the other texts —, and it may be a person's: for someone to read
- * again, no value left, and nothing the verdict counts.
+ * A text field that may hold a person's name, for someone to read again: no
+ * value left, and nothing the verdict counts.
+ * - `sender`: in a clone's copies that are not about their message, the name
+ *   whoever wrote in gave, when no address given with it says it is theirs.
+ *   The run leaves it there on purpose, "Microsoft Teams" is a tool in the
+ *   other texts.
+ * - `words`: a first and a last name that a sentence may say too, "please mark
+ *   stone", or a first name alone that is a word or a town as well, on a
+ *   record about its person.
  */
 export interface MaskingToReadAgain {
   fieldApiName: string;
@@ -196,8 +201,8 @@ export interface MaskingVerifiedObject {
   /** Of a clone, the contact points of its copies that still reach someone. */
   reachable?: MaskingReachable[];
   /**
-   * Of a clone that anonymized everything, the text fields of its copies for
-   * someone to read again; absent for none.
+   * Of a masking and of a clone that anonymized everything, the text fields
+   * for someone to read again; absent for none.
    */
   toReadAgain?: MaskingToReadAgain[];
 }
@@ -226,7 +231,7 @@ export interface MaskingVerifiedTotals {
   sourceGone?: number;
   /** Of a clone: contact points that still reach someone, a record and a field counted once each. */
   reachable?: number;
-  /** Of a clone: texts to read again, a record and a field counted once each; absent for none. */
+  /** Texts to read again, once per record, field and kind; absent for none. */
   toReadAgain?: number;
   /** Of a clone: numbers already fictional in the source, copied as they are; absent for none. */
   alreadyFictional?: number;

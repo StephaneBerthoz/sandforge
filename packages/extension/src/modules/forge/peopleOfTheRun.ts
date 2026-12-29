@@ -13,9 +13,11 @@
  * by its words in their order (`RunFullNames`), as is any name of a run in the
  * mode `standard`, which reads no text for the names of its other records.
  *
- * The names whoever wrote in gave are held apart too, for the texts the run
- * leaves them in: a person's now and then, and someone's to read again
- * ({@link PeopleOfTheRun.sendersApartIn}).
+ * Two other things are read apart, for someone to look at: the names whoever
+ * wrote in gave, in the texts the run leaves them in, a person's now and then
+ * ({@link PeopleOfTheRun.sendersApartIn}); and the words that may be a name of
+ * the run or a sentence's, which the run leaves too, "please mark stone"
+ * ({@link PeopleOfTheRun.doubtsIn}).
  *
  * Held for the time of a verification, never written, said nor logged.
  */
@@ -27,6 +29,7 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { fullNameOf, nameKeyOf, RunFullNames } from '../dataops/runFullNames.js';
 import { idKey, RunNames, wordsOfAFirstName } from '../dataops/runNames.js';
+import type { NameFound } from '../dataops/textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
@@ -41,6 +44,13 @@ export function aloneKeyOf(first: unknown): string | undefined {
   const words = wordsOfAFirstName(first);
   return words && aloneKey(words.join(' '));
 }
+
+/** The keys of the names the index found. */
+const keysOf = (found: readonly NameFound[]): string[] =>
+  found.flatMap(({ replacement, alone }) => {
+    if (alone !== undefined) return [aloneKey(alone)];
+    return replacement.startsWith(MARK) ? [replacement.slice(MARK.length)] : [];
+  });
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
 export class PeopleOfTheRun {
@@ -154,13 +164,22 @@ export class PeopleOfTheRun {
   foundIn(text: string, record: Row = {}): Set<string> {
     const found = this.inOrder.foundIn(text);
     if (!this.everything) return found;
-    for (const { replacement, alone } of this.index.around(record).foundIn(text, [])) {
-      if (alone !== undefined) found.add(aloneKey(alone));
-      else if (replacement.startsWith(MARK)) found.add(replacement.slice(MARK.length));
-    }
+    for (const key of keysOf(this.index.around(record).foundIn(text, []))) found.add(key);
     const own = this.inTheirMessage.get(idKey(String(record['Id'] ?? '')));
     for (const key of own?.foundIn(text) ?? []) found.add(key);
     return found;
+  }
+
+  /**
+   * The names a text may hold, by their keys, where the words say something
+   * else as well and the run leaves them (`RunNames.doubtsIn`). None of a run
+   * that read no text for the names of its other records: each full name is
+   * looked for there as it is written, whatever its words say.
+   *
+   * @param record - As {@link foundIn} takes it.
+   */
+  doubtsIn(text: string, record: Row = {}): Set<string> {
+    return new Set(this.everything ? keysOf(this.index.doubtsIn(text, record)) : []);
   }
 
   /**

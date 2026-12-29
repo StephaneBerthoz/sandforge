@@ -4,6 +4,7 @@ import type {
   ForgeNodeStatus,
   ForgeSampleDraw,
   ForgeSampleWindow,
+  MaskingToReadAs,
   WholeOrgSampleDrawnAgain,
   WholeOrgSampleResult,
 } from '@sandforge/shared';
@@ -687,6 +688,12 @@ const FOUND_AS_REPORT: Readonly<Record<string, string>> = {
   name: "a person's name",
 };
 
+/** What a text to read again holds, in the copied report. */
+const TO_READ_AS_REPORT: Readonly<Record<MaskingToReadAs, string>> = {
+  sender: "a name given on a web form or by an email's sender",
+  words: 'words that may be the name of someone anonymized',
+};
+
 /**
  * The copied report's Anonymization and Verification sections: whether the
  * run anonymized, in which mode, the fields it anonymized per object; then
@@ -783,8 +790,8 @@ export function verificationReportLines(
     }
     for (const again of object.toReadAgain ?? []) {
       lines.push(
-        `  - ${named(again.fieldApiName)}, to read again: holds a name given on a web form or by ` +
-          `an email's sender on ${String(again.records)} record(s), not counted in the verdict`,
+        `  - ${named(again.fieldApiName)}, to read again: holds ${TO_READ_AS_REPORT[again.as]} on ` +
+          `${String(again.records)} record(s), not counted in the verdict`,
       );
     }
   }

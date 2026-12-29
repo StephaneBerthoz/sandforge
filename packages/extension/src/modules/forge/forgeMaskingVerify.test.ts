@@ -1758,6 +1758,24 @@ describe('verifyCloneMasking', () => {
       expect(toRead(await verify(added, { takenUp: true }))).toEqual({});
     });
 
+    it('lists the words that may be the name of a person of the run or a sentence’s, and counts a name for sure', async () => {
+      const said: Said = {
+        person: { FirstName: 'Mark', LastName: 'Stone' },
+        supplied: [],
+        subjects: ['Refund', 'please mark stone as delivered'],
+      };
+      const verified = await verify(said);
+      expect(toRead(verified)).toEqual({
+        Case: [{ fieldApiName: 'Subject', as: 'words', records: 1, ids: [CASES[1]!.target] }],
+      });
+      expect(verified.totals.foundElsewhere).toBe(0);
+      expect(verified.verdict).toBe('clean');
+
+      const left = await verify({ ...said, subjects: ['Refund', 'with mark stone, by phone'] });
+      expect(toRead(left)).toEqual({});
+      expect(left.verdict).toBe('left');
+    });
+
     it('counts every text it lists, and names the first records alone', async () => {
       const verified = await verify(
         { supplied: [null, null, 'Zoe Bell'], bodies: ['Zoe Bell agrees', 'Zoe Bell, again'] },

@@ -3178,6 +3178,8 @@
       "stoppedAtBound": "上限の {{max}} リクエストで停止しました。コマンドラインで verify に大きい --max-requests を指定すると続きを読みます。",
       "fieldLeft_other": "{{object}}.{{field}}: 比較した {{compared}} 件のうち {{formatted}} 件の値が残っています",
       "elsewhere_other": "{{object}}.{{field}}: {{formatted}} 件のレコードに{{as}}があります",
+      "mayBeName_other": "再確認：{{object}}.{{field}} に、匿名化した人の名前かもしれない語があります（{{formatted}} 件のレコード）",
+      "mayBeNameNote": "これらの語は、人の名前の場合も、別の意味の場合もあります。たとえば、Mark Stone という取引先責任者がいるときの「please mark stone as delivered」です。判定には数えません。レコードを開き、人の名前であれば手動で変更してください。",
       "as": {
         "email": "メールアドレス",
         "phone": "電話番号 (末尾 8 桁)",

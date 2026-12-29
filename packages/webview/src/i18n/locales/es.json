@@ -3562,6 +3562,9 @@
       "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} valores restantes de {{compared}} comparados",
       "elsewhere_one": "{{object}}.{{field}} contiene {{as}} en {{formatted}} registro",
       "elsewhere_other": "{{object}}.{{field}} contiene {{as}} en {{formatted}} registros",
+      "mayBeName_one": "Para releer: {{object}}.{{field}} contiene palabras que pueden ser el nombre de una persona anonimizada, en {{formatted}} registro",
+      "mayBeName_other": "Para releer: {{object}}.{{field}} contiene palabras que pueden ser el nombre de una persona anonimizada, en {{formatted}} registros",
+      "mayBeNameNote": "Estas palabras pueden ser un nombre o decir otra cosa: «la luz roja sigue encendida» cuando un contacto se llama Luz Roja. El veredicto no las cuenta. Abra estos registros y cambie a mano lo que sea un nombre.",
       "as": {
         "email": "una dirección de correo electrónico",
         "phone": "un número de teléfono (sus 8 últimos dígitos)",

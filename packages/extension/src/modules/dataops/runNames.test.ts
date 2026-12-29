@@ -611,3 +611,59 @@ describe('a name of the run within the length of its field', () => {
     expect(redactText('With Al Li', options).length).toBeLessThanOrEqual(12);
   });
 });
+
+describe('RunNames.doubtsIn', () => {
+  /** The words of a text that may be a name the run leaves there. */
+  function doubts(names: RunNames, text: string, record: Record<string, unknown> = {}): string[] {
+    return names.doubtsIn(text, record).map(({ start, end }) => text.slice(start, end));
+  }
+
+  it.each([
+    ['Mark', 'Stone', 'please mark stone as delivered', 'mark stone'],
+    ['Will', 'Power', 'it needs will power', 'will power'],
+    ['Rose', 'Waters', 'Rose waters the garden', 'Rose waters'],
+    ['Luz', 'Roja', 'la luz roja sigue encendida', 'luz roja'],
+    ['Pierre', 'Blanche', 'la pierre blanche est livrée', 'pierre blanche'],
+    ['Rose', 'Martin', 'Invite Martin, Rose and Paul', 'Martin, Rose'],
+  ])(
+    'gives the words that may be %s %s and that the run leaves: %s',
+    (first, last, text, expected) => {
+      const names = naming(first, last);
+      expect(read(names, text)).toBe(text);
+      expect(doubts(names, text)).toEqual([expected]);
+    },
+  );
+
+  it('gives a first name alone that may be someone’s on a record about them, and nowhere else', () => {
+    const names = naming('Nancy', 'Dupont');
+    const text = 'Livraison à Nancy';
+    expect(read(names, text, { ContactId: CONTACT })).toBe(text);
+    expect(doubts(names, text, { ContactId: CONTACT })).toEqual(['Nancy']);
+    expect(doubts(names, text, { ContactId: OTHER })).toEqual([]);
+    expect(doubts(names, text)).toEqual([]);
+  });
+
+  it.each([
+    ['Will', 'Price', 'she will price it on Monday'],
+    ['Will', 'Smith', 'Smith will call back'],
+    ['Mark', 'Stone', 'The stone is marked'],
+    ['Marie', 'Dupont', 'Anne-Marie Dupont called'],
+  ])('gives nothing where the words say no one: %s %s, %s', (first, last, text) => {
+    const names = naming(first, last);
+    expect(read(names, text)).toBe(text);
+    expect(doubts(names, text)).toEqual([]);
+  });
+
+  it('gives nothing of what the run replaces, whatever may be read beside it', () => {
+    const names = naming('Mark', 'Stone');
+    expect(doubts(names, 'Mark Stone called, then mark stone was paid')).toEqual(['mark stone']);
+    expect(doubts(names, 'Mark Stone called')).toEqual([]);
+    expect(doubts(new RunNames(), 'please mark stone')).toEqual([]);
+  });
+
+  it('reads whoever wrote in, in the texts about their message alone', () => {
+    const names = new RunNames();
+    names.addSender([CASE], 'Mark Stone', () => 'Alex Ashbury');
+    expect(doubts(names, 'please mark stone as delivered', { ParentId: OTHER })).toEqual([]);
+  });
+});
