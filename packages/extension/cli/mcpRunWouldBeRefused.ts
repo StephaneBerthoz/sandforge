@@ -30,8 +30,12 @@ const reportSchema = z.union([
   z.object({ ...NOT_THROUGH, mode: z.string(), refusal: z.object({ code: z.string() }) }),
 ]);
 
-/** A pipeline's plan: its refusals, beside the pipeline its file holds. A file that does not read holds none. */
-const planSchema = z.object({ ...NOT_THROUGH, pipeline: z.object({}), refusals: said });
+/**
+ * A pipeline's plan that checked its steps, and its refusals. A file that does
+ * not read, or an org it names that is not reached, leaves them unchecked:
+ * the plan could not be made, and its call has failed.
+ */
+const planSchema = z.object({ ...NOT_THROUGH, steps: said, refusals: said });
 
 /** What the exit line of such a call says, in the place of a failure's. */
 export const WOULD_BE_REFUSED_WORDS =

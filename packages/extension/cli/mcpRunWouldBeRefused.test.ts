@@ -31,7 +31,7 @@ describe('a call whose run would be refused', () => {
     [
       'the plan of a pipeline',
       { script: 'sandforge-pipeline', args: ['plan', '--file', 'nightly.json', '--json'] },
-      { pipeline: { id: 'p1' }, steps: [], refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
+      { steps: [{ name: 'Load' }], refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
     ],
   ])('is read through: %s', (_what, run, answer) => {
     expect(runWouldBeRefused(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer)).toBe(true);
@@ -63,9 +63,14 @@ describe('a call whose run would be refused', () => {
       { refusals: [{ code: 'FILE_UNREADABLE', message: 'no' }], exit: 2 },
     ],
     [
+      'the plan of a pipeline an org of which was not reached',
+      { script: 'sandforge-pipeline', args: ['plan', '--file', 'nightly.json', '--json'] },
+      { pipeline: { id: 'p1' }, steps: [], refusals: [{ code: 'ORG_NOT_CONNECTED' }], exit: 2 },
+    ],
+    [
       'the run of a pipeline',
       { script: 'sandforge-pipeline', args: ['run', '--file', 'nightly.json', '--json'] },
-      { pipeline: { id: 'p1' }, refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
+      { steps: [{ name: 'Load' }], refusals: [{ code: 'PRODUCTION_TARGET' }], exit: 2 },
     ],
   ])('is not said of %s', (_what, run, answer) => {
     expect(runWouldBeRefused(run, run.script === 'sandforge-pipeline' ? 2 : 1, answer)).toBe(false);

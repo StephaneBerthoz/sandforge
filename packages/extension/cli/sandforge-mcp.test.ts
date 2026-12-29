@@ -5213,7 +5213,10 @@ describe('sandforge-mcp: the plan of a pipeline', () => {
       pipeline: { id: 'pipe-1', name: 'Nightly' },
       plan: true,
       orgs: [],
-      steps: [],
+      steps: [
+        { name: 'Go?', type: 'approval', fate: 'refused' },
+        { name: 'Load', type: 'seed', fate: 'refused' },
+      ],
       refusals: [
         {
           code: 'APPROVAL_NO_TERMINAL',
