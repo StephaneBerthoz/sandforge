@@ -985,7 +985,10 @@ mask:
   keeps its rules with where it stopped: a resume, or a new run on the same
   objects, masks with them until a run ends. It is listed by
   `sandforge dataops templates`, run with `--template tpl-auto-personal` or
-  `--anonymize-everything`, and has no file to export; a mask resource of
+  `--anonymize-everything`, and has no file to export. The command line takes
+  it too when `SANDFORGE_ANONYMIZATION=everything` is set and the line names no
+  rules: `--template` or `--rules` goes first, only the fields its rules name
+  are masked, and the command says so. A mask resource of
   `sandforge.yaml` does not take it, its rules being the org's of the day. In
   the mode `everything` of `sandforge.anonymization.mode` ([Anonymize
   everything by default](../faq.md#anonymize-everything-by-default)) it is the

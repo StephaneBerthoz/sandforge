@@ -184,7 +184,8 @@ Required:
   --anonymize-everything the same as --template tpl-auto-personal: what the
                          sandforge.anonymization.mode setting calls everything.
                          ${ANONYMIZATION_ENV}=everything does the same when
-                         neither --template nor --rules is given; a value other
+                         neither --template nor --rules is given: one of them
+                         goes first, and the command says so; a value other
                          than everything and standard is refused, exit 2
   --rules <file>         or a JSON file of rules, saved in the store as a template:
                          {"name": "...", "rules": [{"fieldPattern": "Contact.Email",
@@ -555,6 +556,22 @@ function readRulesFile(file: string): FileRules {
   return checked.data as FileRules;
 }
 
+/**
+ * What a run says when its line names its rules and the environment asks for
+ * everything. A resume masks with the rules of the run it carries on: it is
+ * not told to change them.
+ */
+function rulesBeforeTheVariable(rules: string, resume: boolean): string {
+  return (
+    `${ANONYMIZATION_ENV}=everything is set, and ${rules} on the line goes first: only the ` +
+    'fields its rules name are masked.' +
+    (resume
+      ? ''
+      : ` Give ${ANONYMIZE_EVERYTHING_FLAG} in its place to mask the personal fields SandForge ` +
+        'recognizes.')
+  );
+}
+
 /** Read the command line, or explain why it cannot be read. */
 /**
  * @param env - The environment, for {@link ANONYMIZATION_ENV}: what a run
@@ -768,6 +785,13 @@ export function parseArgs(
       'Give one of --template or --rules: the rules a run masks with ' +
         `(or ${ANONYMIZE_EVERYTHING_FLAG}, the personal fields SandForge recognizes).`,
     );
+  }
+
+  // Set for a whole job to mask everything, the variable gives way to a line
+  // that names its rules: said, or the job is thought to mask everything.
+  if (mode === 'everything' && templateId !== AUTO_PERSONAL_TEMPLATE_ID && !abandon) {
+    const rules = named !== undefined ? `--template ${named}` : `--rules ${rulesFile}`;
+    process.stderr.write(`${saidLine(rulesBeforeTheVariable(rules, resume))}\n`);
   }
 
   const where = get('--where')?.trim();

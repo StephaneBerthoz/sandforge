@@ -445,6 +445,47 @@ describe('sandforge-dataops', () => {
       ).toMatchObject({ templateId: 'tpl-gdpr-standard' });
     });
 
+    describe('a line that names its rules where the environment asks for everything', () => {
+      const EVERYTHING = { SANDFORGE_ANONYMIZATION: ' Everything ' };
+      const FIRST = 'SANDFORGE_ANONYMIZATION=everything is set, and';
+      const said = (env: Record<string, string>, ...line: string[]): string => {
+        const written = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        try {
+          parseArgs(argv('anonymize', '--org', 'O', ...line), env);
+          return written.mock.calls.map(([chunk]) => String(chunk)).join('');
+        } finally {
+          written.mockRestore();
+        }
+      };
+
+      it('says that it goes first, and that only the fields its rules name are masked', () => {
+        expect(said(EVERYTHING, '--template', 'tpl-gdpr-standard')).toBe(
+          `${FIRST} --template tpl-gdpr-standard on the line goes first: only the fields its ` +
+            'rules name are masked. Give --anonymize-everything in its place to mask the ' +
+            'personal fields SandForge recognizes.\n',
+        );
+        const file = join(store, 'mine.json');
+        writeFileSync(file, JSON.stringify([{ fieldPattern: 'Contact.Email', ruleType: 'hash' }]));
+        expect(said(EVERYTHING, '--rules', file)).toContain('mine.json on the line goes first');
+      });
+
+      it('does not tell a resume to change the rules it carries on with', () => {
+        const line = said(EVERYTHING, '--template', 'tpl-gdpr-standard', '--resume');
+
+        expect(line).toContain('only the fields its rules name are masked.');
+        expect(line).not.toContain('--anonymize-everything');
+      });
+
+      it('says nothing of a line that masks everything, that masks nothing, or of a variable that asks for nothing', () => {
+        expect(said(EVERYTHING)).toBe('');
+        expect(said(EVERYTHING, '--anonymize-everything')).toBe('');
+        expect(said(EVERYTHING, '--template', 'tpl-auto-personal')).toBe('');
+        expect(said(EVERYTHING, '--template', 'tpl-gdpr-standard', '--abandon')).toBe('');
+        const standard = { SANDFORGE_ANONYMIZATION: 'standard' };
+        expect(said(standard, '--template', 'tpl-gdpr-standard')).toBe('');
+      });
+    });
+
     it('refuses --anonymize-everything with a template of its own, with exit 2', () => {
       const { code, message } = refuse(
         'anonymize',
