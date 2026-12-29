@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
+import {
+  beginningsOf,
+  isInJapanese,
+  isNoOneInJapanese,
+  lastNamesInJapanese,
+} from './japaneseNames.js';
 
 /** The names found in a text, each with a given name after it. */
 const found = (
@@ -46,5 +51,38 @@ describe('lastNamesInJapanese', () => {
   it('tells a text of Japan by its letters', () => {
     expect(isInJapanese('Lindqvist様')).toBe(true);
     expect(isInJapanese('Lindqvist')).toBe(false);
+  });
+});
+
+describe('beginningsOf', () => {
+  it('gives a name of one word whole, then what its last name may be, the longest first', () => {
+    expect(beginningsOf('佐藤健')).toEqual(['佐藤健', '佐藤', '佐']);
+    expect(beginningsOf('王伟')).toEqual(['王伟', '王']);
+    expect(beginningsOf('佐々木さくら')).toEqual(['佐々木さくら', '佐々木', '佐々', '佐']);
+  });
+
+  it('gives none for a company, a sentence, a name in two words or in other letters', () => {
+    for (const name of [
+      '株式会社山田',
+      '営業部',
+      '王',
+      '佐藤 健',
+      'スミス',
+      'Lindqvist',
+      '商品が届いていませんので確認してください',
+    ]) {
+      expect(beginningsOf(name), name).toEqual([]);
+    }
+  });
+});
+
+describe('isNoOneInJapanese', () => {
+  it('tells a company, a service and a desk from a last name', () => {
+    for (const name of ['株式会社山田', 'センター', 'サポート', '営業部', '北京公司']) {
+      expect(isNoOneInJapanese(name), name).toBe(true);
+    }
+    for (const name of ['長谷部', '服部', '佐藤', '王', 'スミス', 'lindqvist']) {
+      expect(isNoOneInJapanese(name), name).toBe(false);
+    }
   });
 });

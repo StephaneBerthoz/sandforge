@@ -4,7 +4,7 @@ import {
   aloneKeyOf,
   isALastKey,
   lastKeyOf,
-  lastKeyOfWhole,
+  lastKeysOfWhole,
   PeopleOfTheRun,
 } from './peopleOfTheRun.js';
 
@@ -177,11 +177,34 @@ describe('PeopleOfTheRun, a last name alone', () => {
     for (const text of ['J. Young-Durand signe', 'M. Young-Durand', 'young durand']) {
       expect([...held.foundIn(text, message)], text).toEqual([lastKeyOf('Young-Durand')]);
     }
-    expect([...held.foundIn('Müller signe', about(CONTACT))]).toEqual([lastKeyOf('Müller')]);
+    for (const text of ['Müller signe', 'müller signe']) {
+      expect([...held.foundIn(text, about(CONTACT))], text).toEqual([lastKeyOf('Müller')]);
+    }
+    held.addWhole(OTHER, 'Zyra Lindqvist');
+    expect([...held.foundIn('rappeler zyra', about(OTHER))]).toEqual([aloneKeyOf('Zyra')]);
     expect([...held.foundIn('vu Müller-Dupont', about(CONTACT))]).toEqual([lastKeyOf('Müller')]);
     // The word it also is, and what another record says.
     expect(held.foundIn('A young man signe', message).size).toBe(0);
     expect(held.foundIn('young durand, müller', { Id: '500000000000002AAA' }).size).toBe(0);
+  });
+
+  it('finds that of whoever a field names by a title alone, or in one word', () => {
+    for (const [name, last, text] of [
+      ['M. Dupont', 'Dupont', 'dupont rappellera'],
+      ['佐藤 健', '佐藤', '佐藤様より連絡'],
+      ['佐藤健', '佐藤', '佐藤様より連絡'],
+    ]) {
+      const message = { ...CASE, SuppliedName: name, SuppliedEmail: '' };
+      const held = new PeopleOfTheRun(true);
+      held.addWholeOf(message, 'SuppliedName');
+      held.addWhole(CONTACT, name);
+      expect([...held.foundIn(text, message)], text).toEqual([lastKeyOf(last)]);
+      expect([...held.foundIn(text, about(CONTACT))], text).toEqual([lastKeyOf(last)]);
+      expect(held.has(lastKeyOf(last) ?? ''), name).toBe(true);
+      const standard = new PeopleOfTheRun(false);
+      standard.addWhole(CONTACT, name);
+      expect(standard.foundIn(text, about(CONTACT)).size, name).toBe(0);
+    }
   });
 
   it('looks for none in a run of the mode standard', () => {
@@ -195,8 +218,9 @@ describe('lastKeyOf', () => {
   it('is that of a last name however it is written, of a whole name its last words, and no other key', () => {
     expect(lastKeyOf('LINDQVIST')).toBe(lastKeyOf('Lindqvist'));
     expect(lastKeyOf('Garcia-López')).toBe(lastKeyOf('garcia lopez'));
-    expect(lastKeyOfWhole('Astrid Lindqvist')).toBe(lastKeyOf('Lindqvist'));
-    expect(lastKeyOfWhole('Lindqvist, Astrid')).toBe(lastKeyOf('Lindqvist'));
+    for (const name of ['Astrid Lindqvist', 'Lindqvist, Astrid', 'Mme Lindqvist']) {
+      expect(lastKeysOfWhole(name), name).toEqual([lastKeyOf('Lindqvist')]);
+    }
     expect(isALastKey(lastKeyOf('Lindqvist') ?? '')).toBe(true);
     for (const key of [aloneKeyOf('Lindqvist'), nameKeyOf('Astrid Lindqvist')]) {
       expect(isALastKey(key ?? '')).toBe(false);
@@ -205,6 +229,6 @@ describe('lastKeyOf', () => {
 
   it('is none for a value that is no last name', () => {
     for (const value of [null, '', 'N/A', 'B', 12]) expect(lastKeyOf(value)).toBeUndefined();
-    expect(lastKeyOfWhole('Astrid')).toBeUndefined();
+    expect(lastKeysOfWhole('Astrid')).toEqual([]);
   });
 });

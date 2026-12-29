@@ -41,8 +41,14 @@ import { asItsLinesRead, type NameFound } from '../dataops/textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** What the index writes for a name: its key, after a sign no text has, so that none reads as written already. */
+/**
+ * What the index writes for a name: its key after a sign no text has, in one
+ * word, so that no name of a text, nor one of its two alone, reads as written
+ * already.
+ */
 const MARK = '\u0001';
+const BETWEEN = '\u0004';
+const marked = (key: string): string => MARK + key.replaceAll(' ', BETWEEN);
 
 /** The key of a first name found alone, by its folded words: no full name's (`nameKeyOf`). */
 const aloneKey = (words: string): string => `\u0002${words}`;
@@ -62,10 +68,9 @@ export function lastKeyOf(last: unknown): string | undefined {
   return words && LAST + words;
 }
 
-/** The same, of a name one field holds whole. */
-export function lastKeyOfWhole(name: unknown): string | undefined {
-  const words = lastWordsOfAWhole(name);
-  return words && LAST + words;
+/** The keys of the last names a name one field holds whole is found by: "Li Wei" is Mr Li as well as Mr Wei. */
+export function lastKeysOfWhole(name: unknown): string[] {
+  return lastWordsOfAWhole(name).map((words) => LAST + words);
 }
 
 /** Whether a key is that of a last name found alone. */
@@ -80,7 +85,9 @@ const keysOf = (found: readonly NameFound[], text: string): string[] =>
   found.flatMap(({ replacement, alone, last, beside, start, end }) => {
     if (alone !== undefined) return [aloneKey(alone)];
     if (last !== undefined) return [LAST + nameWordsOf(text.slice(start, end))];
-    return !beside && replacement.startsWith(MARK) ? [replacement.slice(MARK.length)] : [];
+    return !beside && replacement.startsWith(MARK)
+      ? [replacement.slice(MARK.length).replaceAll(BETWEEN, ' ')]
+      : [];
   });
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
@@ -126,9 +133,9 @@ export class PeopleOfTheRun {
     return this.keys.has(key);
   }
 
-  /** Note the first and the last name of someone, by which they are found alone. */
-  private called(first: string | undefined, last: string | undefined): void {
-    for (const key of [first, last]) if (key !== undefined) this.keys.add(key);
+  /** Note the first and the last names of someone, by which they are found alone. */
+  private called(...keys: ReadonlyArray<string | undefined>): void {
+    for (const key of keys) if (key !== undefined) this.keys.add(key);
   }
 
   /** Take a name by its key, where the index does not take it. */
@@ -137,7 +144,7 @@ export class PeopleOfTheRun {
     if (this.everything) {
       index(() => {
         this.indexed.add(key);
-        return `${MARK}${key}`;
+        return marked(key);
       });
     }
   }
@@ -162,11 +169,18 @@ export class PeopleOfTheRun {
     return key;
   }
 
+  /** The key of a name one field holds whole; of one word, "佐藤健", where the run reads its texts for it. */
+  private keyOfWhole(name: unknown): string | undefined {
+    const key = nameKeyOf(name);
+    if (key !== undefined || !this.everything || lastKeysOfWhole(name).length === 0) return key;
+    return String(name).trim();
+  }
+
   /** Take a name one field holds whole. */
   addWhole(id: string, name: unknown): void {
-    const key = nameKeyOf(name);
+    const key = this.keyOfWhole(name);
     if (key === undefined) return;
-    this.called(aloneKeyOf(key.split(' ')[0]), lastKeyOfWhole(name));
+    this.called(aloneKeyOf(key.split(' ')[0]), ...lastKeysOfWhole(name));
     this.keep(key, (written) => this.index.addWhole(id, name, written));
     if (!this.indexed.has(key)) this.inOrder.add(key);
   }
@@ -179,13 +193,13 @@ export class PeopleOfTheRun {
     const name = record[field];
     const id = String(record['Id'] ?? '');
     if (!this.everything || !isTypedByASender(field)) return this.addWhole(id, name);
-    const key = nameKeyOf(name);
+    const key = this.keyOfWhole(name);
     if (key === undefined) return;
     const address = record[addressOfASender(field) ?? ''];
     this.keep(key, (written) =>
       this.index.addSender(recordsOfTheMessage(record), name, written, address),
     );
-    this.senders.addWhole(id, name, () => `${MARK}${key}`);
+    this.senders.addWhole(id, name, () => marked(key));
     if (this.indexed.has(key)) return;
     // One the index does not take is replaced in its own record's texts, as its other values are.
     const own = this.inTheirMessage.get(idKey(id)) ?? new RunFullNames();

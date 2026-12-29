@@ -34,7 +34,7 @@ import {
   aloneKeyOf,
   isALastKey,
   lastKeyOf,
-  lastKeyOfWhole,
+  lastKeysOfWhole,
   PeopleOfTheRun,
 } from '../forge/peopleOfTheRun.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
@@ -191,13 +191,13 @@ export class KeptPeople {
     for (const field of written) {
       if (!namesSomeoneWhole(objectApiName, field)) continue;
       const value = valueOf(row, field);
-      this.give(nameKeyOf(value), lastKeyOfWhole(value));
+      this.give(nameKeyOf(value), ...lastKeysOfWhole(value));
     }
   }
 
   /** Note a name it wrote, and each of the two alone: a text that names someone calls them by it after. */
-  private give(full: string | undefined, last: string | undefined): void {
-    for (const key of [full, full && aloneKeyOf(full.split(' ')[0]), last]) {
+  private give(full: string | undefined, ...lasts: ReadonlyArray<string | undefined>): void {
+    for (const key of [full, full && aloneKeyOf(full.split(' ')[0]), ...lasts]) {
       if (key) this.given.add(key);
     }
   }

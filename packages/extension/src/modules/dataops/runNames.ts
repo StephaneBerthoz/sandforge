@@ -21,7 +21,8 @@
  *   (`namesThemAlone`): "Rappeler Marie demain" on a task about Marie Dupont.
  *   The field names someone where the name is one people bear, or where the
  *   address given beside it bears it out: "Microsoft Teams" as the web name of
- *   a case is no one (`saysAPerson`).
+ *   a case is no one (`saysAPerson`). A title and a last name are someone,
+ *   "Mme Dupont", and so is a name of one word in letters of Japan or China.
  * - The last name alone of the same people, "lindqvist a rappelé", and after
  *   a civility that of anyone the run copies, "vu avec Mme Lindqvist"
  *   (`LastNamesOfTheRun`). The initial of their first name goes with it, "J.
@@ -62,13 +63,14 @@ import {
   joinsAList,
   maySayTheVerb,
 } from './commonWordNames.js';
-import { mayBeAnHonorific } from './civilities.js';
+import { civilityBefore, mayBeAnHonorific } from './civilities.js';
 import { shortNameOf } from './companyShortNames.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
-import { isNoOnesName } from './commonLastNames.js';
+import { isAParticle, isNoOnesName } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { firstNamesBeside } from './firstNameBeside.js';
-import { isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
+import { isAFirstName } from './firstNamesKnown.js';
+import { beginningsOf, isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
 import { initialBeside, initialsOf, namesJoinedTo, type PartBeside } from './lastNameParts.js';
 import {
   lastNameAgainAt,
@@ -81,7 +83,7 @@ import {
   type LastNameFound,
 } from './lastNamesOfTheRun.js';
 import { saysAPerson } from './nameOfAPerson.js';
-import { isNamedByTheirAddress } from './senderNames.js';
+import { isAWordOfNobody, isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
   withPlainSeparators,
@@ -329,9 +331,14 @@ export function wordsOfALastName(value: unknown): string | undefined {
   return lastNameWords(value)?.join(' ');
 }
 
-/** The last of the two names of a value that holds a person's whole, likewise. */
-export const lastWordsOfAWhole = (name: unknown): string | undefined =>
-  wholeName(name)?.lasts.join(' ');
+/** The last names of a value that holds a person's whole, likewise: each one a text may call them by. */
+export function lastWordsOfAWhole(name: unknown): string[] {
+  const read = wholeName(name);
+  return [
+    ...(read ? [read.lasts.join(' ')] : []),
+    ...otherLastsOf(name, read).map(({ last }) => last),
+  ];
+}
 
 /** The words of a value a last name is looked for by: one letter is an initial, "Plan B". */
 function lastNameWords(value: string): string[] | undefined {
@@ -357,19 +364,77 @@ export function mayBeAnId(value: unknown): value is string {
   return typeof value === 'string' && (value.length === 18 || value.length === 15);
 }
 
+/** Whether a part of a name is a title, "M.", "Herr", "Sra.", and no first name as well, "Don". */
+function isATitle(part: string): boolean {
+  const word = wordsOfName(part).join(' ');
+  return TITLE.test(word) || (civilityBefore(`${part} `) !== undefined && !isAFirstName(word));
+}
+
+/** A name whose last name comes first with no comma: "佐藤 健", "김 민수". */
+const LAST_NAME_FIRST = /^[\p{Script=Han}\p{Script=Hangul}]/u;
+
 /**
  * The two names of a value that holds a person's whole: split at its first
  * space, "Jean-Pierre Martin" is Jean-Pierre and Martin; or at its comma,
- * "Martin, Jean-Pierre". One word is no full name.
+ * "Martin, Jean-Pierre". One word is no full name, nor a last name after its
+ * title, "Mme Dupont" ({@link otherLastsOf}).
  */
 function wholeName(name: unknown): Whole | undefined {
   if (typeof name !== 'string' || isPlaceholder(name)) return undefined;
   const parts = withPlainSeparators(name).trim().split(/\s+/);
-  while (parts.length > 2 && TITLE.test(wordsOfName(parts[0]).join(' '))) parts.shift();
+  while (parts.length > 2 && isATitle(parts[0])) parts.shift();
+  if (parts.length === 2 && parts.some(isATitle)) return undefined;
   const [last, first] = parts.join(' ').split(/\s*,\s*/);
-  const firsts = firstNameWords(first ?? parts[0]);
-  const lasts = lastNameWords(first === undefined ? parts.slice(1).join(' ') : last);
+  const rest = parts.slice(1).join(' ');
+  const isLastFirst = first === undefined && LAST_NAME_FIRST.test(last);
+  const firsts = firstNameWords(first ?? (isLastFirst ? rest : parts[0]));
+  const lasts = lastNameWords(first !== undefined ? last : isLastFirst ? parts[0] : rest);
   return firsts && lasts ? { firsts, lasts } : undefined;
+}
+
+/** A last name whoever a value names is called by, besides that of the two names it holds. */
+interface OtherLast {
+  last: string;
+  /** Whether a text says them by it after a civility alone. */
+  titled?: true;
+  /** Whether it is their whole name, in one word. */
+  isWhole?: true;
+}
+
+/**
+ * The other last names of whoever a value names:
+ *
+ * - after a title and with no first name, "Mme Dupont", "Herr Dr. Weber"; or
+ *   by itself, where its first word says so, "Le Goff";
+ * - what may be the last name of one written in one word, "佐藤健"
+ *   (`beginningsOf`);
+ * - the first of two names where it has two letters: "Li Wei" is Mr Li as
+ *   often as Mr Wei, after a civility, and "li" a word everywhere else.
+ */
+function otherLastsOf(name: unknown, read: Whole | undefined): readonly OtherLast[] {
+  if (typeof name !== 'string' || isPlaceholder(name)) return [];
+  if (read) {
+    const [first, ...more] = read.firsts;
+    const isShort = more.length === 0 && /^[a-z]{2}$/.test(first) && !isAParticle(first);
+    return isShort ? [{ last: first, titled: true }] : [];
+  }
+  const plain = withPlainSeparators(name).trim();
+  const inOneWord = beginningsOf(plain);
+  if (inOneWord.length > 0) {
+    return inOneWord.map((last, at) => ({
+      last: folded(last),
+      // "王" alone is a king as well: before an honorific only.
+      ...(last.length === 1 ? { titled: true } : {}),
+      ...(at === 0 ? { isWhole: true } : {}),
+    }));
+  }
+  const parts = plain.split(/[\s,]+/).filter((part) => part !== '');
+  const { length } = parts;
+  while (parts.length > 1 && isATitle(parts[0])) parts.shift();
+  while (parts.length > 1 && isATitle(parts[parts.length - 1])) parts.pop();
+  const words = lastNameWords(parts.join(' '));
+  if (!words || (parts.length === length && !(length > 1 && isAParticle(words[0])))) return [];
+  return isNoOnesName(words) || words.some(isAWordOfNobody) ? [] : [{ last: words.join(' ') }];
 }
 
 /**
@@ -406,6 +471,12 @@ export class RunNames {
 
   /** The names senders gave, each as written: undefined for one the run writes as read. */
   private readonly senders = new Map<string, Sender | undefined>();
+
+  /** The other last names of senders, by the name each gave ({@link otherLastsOf}). */
+  private readonly sendersOthers = new Map<string, readonly LastName[]>();
+
+  /** How many of them gave no first name, "Mme Dupont". */
+  private sendersByLast = 0;
 
   /** The senders of the messages about a record, by its id. */
   private readonly wroteIn = new Map<string, Sender[]>();
@@ -497,7 +568,12 @@ export class RunNames {
    * record are about them as well: each of their names is looked for alone there.
    */
   addWhole(id: string, name: unknown, written: () => string | null): void {
+    const about = idKey(id);
     const read = wholeName(name);
+    for (const one of this.othersOf(name, read, written)) {
+      this.lasts.addByField(about, one);
+      if (!read && !one.titled) this.lasts.add(undefined, one.last.split(' '), one.written);
+    }
     if (!read) return;
     const key = keyOf(read.firsts, read.lasts);
     if (!this.everywhere.people.has(key)) {
@@ -509,12 +585,37 @@ export class RunNames {
         return { id, first: null, last: null, whole, ...(titled ? { isNoOne: true } : {}) };
       });
     }
-    const about = idKey(id);
     const kept = person(this.everywhere, key, new Set([about]));
     const alone = kept && aloneOf(read, kept);
     if (!alone || alone.last.titled) return;
     this.lasts.addByField(about, alone.last);
     if (alone.called) this.callToo(about, alone.called);
+  }
+
+  /**
+   * The other last names of someone named whole, as the run writes them. One
+   * with no two names, "Mme Dupont", counts as a person taken, whom any text
+   * may name after a civility.
+   */
+  private othersOf(
+    name: unknown,
+    read: Whole | undefined,
+    written: () => string | null,
+  ): readonly LastName[] {
+    const others = otherLastsOf(name, read);
+    if (others.length === 0) return [];
+    if (this.kept >= this.most) {
+      this.past.people = true;
+      return [];
+    }
+    const whole = written();
+    if (whole === name) return [];
+    if (!read && !this.lasts.named(others[0].last)) this.kept++;
+    return others.map(({ last, titled, isWhole }) => ({
+      last,
+      written: isWhole ? whole : lastOfWhole(whole),
+      ...(titled ? { titled } : {}),
+    }));
   }
 
   /** Look for one more first name in the texts about a record, after its own. */
@@ -565,19 +666,34 @@ export class RunNames {
     address?: unknown,
   ): void {
     const sender = this.senderOf(name, written);
-    if (!sender) return;
-    if (isTheirs(sender, String(name), address)) {
+    const others = this.othersOfASender(name, written);
+    if (!sender && others.length === 0) return;
+    if (sender && isTheirs(sender, String(name), address)) {
       sender.theirs = true;
       this.lookEverywhereFor(sender);
     }
     for (const id of about) {
       if (!mayBeAnId(id)) continue;
+      for (const one of others) this.lasts.addByField(idKey(id), one);
+      if (!sender) continue;
       const wrote = this.wroteIn.get(idKey(id));
       if (wrote) {
         if (!wrote.includes(sender)) wrote.push(sender);
       } else if (this.wroteIn.size < this.most) this.wroteIn.set(idKey(id), [sender]);
       else this.past.people = true;
     }
+  }
+
+  /** The other last names of a sender, each name read once. */
+  private othersOfASender(name: unknown, written: () => string | null): readonly LastName[] {
+    if (typeof name !== 'string') return [];
+    const held = this.sendersOthers.get(name);
+    if (held) return held;
+    const read = wholeName(name);
+    const others = this.othersOf(name, read, written);
+    if (!read && others.length > 0) this.sendersByLast++;
+    if (this.sendersOthers.size < this.most) this.sendersOthers.set(name, others);
+    return others;
   }
 
   /** A sender by the name they gave, each name kept once: every email of one holds it again. */
@@ -608,7 +724,7 @@ export class RunNames {
 
   /** How many names senders gave are looked for in the texts about their own message alone. */
   get sendersApart(): number {
-    let apart = 0;
+    let apart = this.sendersByLast;
     for (const sender of this.senders.values()) {
       if (sender && !this.everywhere.people.has(keyOf(sender.firsts, sender.lasts))) apart++;
     }
@@ -919,7 +1035,7 @@ export class RunNames {
     if (!isInJapanese(text)) return;
     const held = [...found];
     const names = lastNamesInJapanese(text, {
-      about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of })),
+      about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of, titled: of.titled })),
       isGiven: (given, { last }) => this.everywhere.people.has(`${folded(given)}|${last}`),
       held: (last) => this.lasts.named(folded(last)),
     });

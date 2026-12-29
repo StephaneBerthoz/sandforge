@@ -37,6 +37,37 @@ const LAST_MOST = 5;
 const GIVEN_MOST = 4;
 const REACH = LAST_MOST + GIVEN_MOST + 2;
 
+/** What a company, a service or a desk is called by in these letters: "株式会社", "サポート", "営業部". */
+const NO_ONE =
+  /会社|公司|法人|組合|銀行|大学|学校|病院|センター|サポート|デスク|システム|チーム|担当|窓口|受付|事務|営業|総務|経理|人事|客服|客户|售后|技术/u;
+
+/** A name written in one word, its last name first: longer, it is a sentence. */
+const ONE_WORD =
+  /^\p{Script=Han}[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々〆ヶ]{1,6}$/u;
+
+/** Letters a last name is written in, "々" of "佐々木" among them. */
+const LAST_NAME = /^[\p{Script=Han}々〆ヶ]+/u;
+
+/** Whether a name in these letters says a company, a service or a desk, and no one. */
+export function isNoOneInJapanese(name: string): boolean {
+  return NO_ONE.test(name);
+}
+
+/**
+ * What someone whose name is written in one word is called by, "佐藤健": it
+ * whole, then what may be its last name, the longest first, as nothing says
+ * where that one ends: "佐藤" before "様", "王" of 王小明 before "先生".
+ */
+export function beginningsOf(name: string): string[] {
+  if (!ONE_WORD.test(name) || isNoOneInJapanese(name)) return [];
+  const letters = LAST_NAME.exec(name)?.[0].length ?? 0;
+  const found = [name];
+  for (let most = Math.min(LAST_MOST, letters, name.length - 1); most > 0; most--) {
+    found.push(name.slice(0, most));
+  }
+  return found;
+}
+
 /** Whether a text holds a letter of Japan or China. */
 export function isInJapanese(text: string): boolean {
   return LETTER.test(text);
@@ -50,9 +81,9 @@ export interface JapaneseName<T> {
   given?: readonly [start: number, end: number];
 }
 
-/** What a text is read for: the last names of those it is about, any the run holds, and which given names go with one. */
+/** What a text is read for: the last names of those it is about, `titled` before an honorific alone, any the run holds, and which given names go with one. */
 export interface JapaneseNamesLooked<T> {
-  about: ReadonlyArray<{ last: string; of: T }>;
+  about: ReadonlyArray<{ last: string; of: T; titled?: boolean | undefined }>;
   held: (last: string) => T | undefined;
   isGiven: (given: string, of: T) => boolean;
 }
@@ -103,8 +134,8 @@ export function lastNamesInJapanese<T>(
     const name = calledBefore(text, index, looked);
     if (name) found.push(name);
   }
-  for (const { last, of } of looked.about) {
-    if ([...last].length < 2 || !LETTER.test(last)) continue;
+  for (const { last, of, titled } of looked.about) {
+    if (titled || [...last].length < 2 || !LETTER.test(last)) continue;
     for (let at = text.indexOf(last); at >= 0; at = text.indexOf(last, at + last.length)) {
       const end = at + last.length;
       const after = text.slice(end, end + GIVEN_MOST + 1);

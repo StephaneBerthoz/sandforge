@@ -12,7 +12,10 @@ describe('saysAPerson', () => {
     ['will', 'muller'],
     ['rose', 'marchand'],
     ['marie claire', 'petit'],
-  ])('is someone by a first name people bear: %s %s', (first, last) => {
+    ['zyra', 'lindqvist'],
+    ['zyra', 'young'],
+    ['zyra', 'van der berg'],
+  ])('is someone by a first name people bear, or that is no word: %s %s', (first, last) => {
     expect(says(first, last)).toBe('both');
   });
 
@@ -21,10 +24,12 @@ describe('saysAPerson', () => {
   });
 
   it.each([
-    ['zyra', 'lindqvist'],
-    ['zyra', 'young'],
-    ['zyra', 'van der berg'],
-  ])('is someone by their last name where no list knows the first: %s %s', (first, last) => {
+    ['long', 'lindqvist'],
+    ['j', 'lindqvist'],
+    ['j', 'long'],
+    ['j p', 'young'],
+    ['ed', 'white'],
+  ])('is someone by their last name beside an initial or a word: %s %s', (first, last) => {
     expect(says(first, last)).toBe('last');
   });
 
@@ -36,6 +41,8 @@ describe('saysAPerson', () => {
     ['service', 'commercial'],
     ['green', 'garden'],
     ['jean', 'test'],
+    ['j', 'support'],
+    ['my', 'order'],
   ])('is no one for a tool, a service or two words: %s %s', (first, last) => {
     expect(says(first, last)).toBeUndefined();
   });

@@ -396,6 +396,75 @@ describe('a name one field of a record holds whole, in the texts of that record'
     expect(read(wroteIn(name), text, OF_THE_CASE)).toBe(text);
   });
 
+  it.each([
+    ['M. Dupont', 'M. Dupont signe, dupont rappellera', 'M. Ashfield signe, Ashfield rappellera'],
+    ['Herr Dr. Weber', 'weber hat angerufen', 'Ashfield hat angerufen'],
+    ['Pr Petit', 'Vu avec Petit hier', 'Vu avec Ashfield hier'],
+    ['Dupont, Mme', 'dupont rappellera', 'Ashfield rappellera'],
+    ['Le Goff', 'Vu avec Mme Goff', 'Vu avec Mme Ashfield'],
+    ['M. Jean Dupont', 'dupont rappellera, dit Jean', 'Ashfield rappellera, dit Grace'],
+    ['J. Long', 'Vu avec Long hier', 'Vu avec Ashfield hier'],
+    ['Zyra Lindqvist', 'Rappeler Zyra demain', 'Rappeler Grace demain'],
+    ['Li Wei', 'Mr Li called, li did', 'Mr Ashfield called, li did'],
+    ['佐藤 健', '佐藤様より連絡。佐藤から電話', 'Ashfield様より連絡。Ashfieldから電話'],
+    ['佐藤健', '佐藤様より連絡。佐藤から電話', 'Ashfield様より連絡。Ashfieldから電話'],
+    ['王小明', '王先生来电', 'Ashfield先生来电'],
+    ['長谷部 誠', '長谷部様', 'Ashfield様'],
+  ])(
+    'has %s, whatever it leaves out of their two names, looked for: %s',
+    (name, text, expected) => {
+      expect(read(wroteIn(name), text, OF_THE_CASE)).toBe(expected);
+      const whole = new RunNames();
+      whole.addWhole(CASE, name, () => 'Grace Ashfield');
+      whole.addWhole('500000000000003AAA', name, () => 'Sam Birch');
+      expect(read(whole, text, OF_THE_CASE)).toBe(expected);
+      expect(whole.size).toBe(1);
+      // The word it is without a civility, in a text about something else.
+      const elsewhere = 'dupont, weber, petit, long, 佐藤から, 王';
+      expect(read(whole, elsewhere, { Id: '500000000000009AAA' })).toBe(elsewhere);
+    },
+  );
+
+  it('is that of anyone after a civility, and of a sender about their own message alone', () => {
+    const other = { Id: '500000000000009AAA' };
+    for (const [name, text, expected] of [
+      ['Mme Dupont', 'Vu avec Mme Dupont, dupont', 'Vu avec Mme Ashfield, Ashfield'],
+      ['佐藤健', '佐藤様', 'Ashfield様'],
+    ]) {
+      const whole = new RunNames();
+      whole.addWhole(CASE, name, () => 'Grace Ashfield');
+      expect(read(whole, text, other)).toBe(expected);
+      const sent = wroteIn(name);
+      expect(sent.size).toBe(1);
+      expect(sent.sendersApart).toBe(1);
+      expect(read(sent, text, other)).toBe(text);
+      // One the run writes as read is no one to look for.
+      const asRead = new RunNames();
+      asRead.addWhole(CASE, name, () => name);
+      expect(asRead.empty).toBe(true);
+    }
+  });
+
+  it('is left out past the most people a run keeps, and the run says so', () => {
+    const names = new RunNames(1);
+    names.addWhole(CASE, 'Mme Dupont', () => 'Grace Ashfield');
+    names.addWhole(ASTRID, 'Mme Weber', () => 'Sam Birch');
+    expect(names.past).toEqual({ people: true });
+    expect(read(names, 'Mme Weber', { WhoId: ASTRID })).toBe('Mme Weber');
+  });
+
+  it.each([
+    ['M. Support', 'Le Support rappellera'],
+    ['Mme Service Client', 'Le Service Client rappellera'],
+    ['佐藤健', '佐賀県の田中様'],
+    ['王小明', '王国の小明'],
+    ['株式会社山田', '山田様、株式の件'],
+    ['サポート センター', 'センターから電話、サポート終了'],
+    ['Li Wei', 'the li element'],
+  ])('leaves what %s does not say: %s', (name, text) => {
+    expect(read(wroteIn(name), text, OF_THE_CASE)).toBe(text);
+  });
+
   it('is written once for a name that is one word, with no initial of it', () => {
     expect(read(wroteIn('Jean Young-Durand', 'fake_1'), 'J. Young-Durand signe', OF_THE_CASE)).toBe(
       'fake_1 signe',

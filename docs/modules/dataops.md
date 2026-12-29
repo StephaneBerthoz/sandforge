@@ -1154,7 +1154,9 @@ mask:
   the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
   replaced where a title or the sentence says someone, "Mr Long" or "Long
   called"; a street's stays, "rue Dupont". So is that of whoever one of the
-  record's fields names, "Roy called" on the case whose web name is Jean Roy.
+  record's fields names, "Roy called" on the case whose web name is Jean Roy or
+  Mrs Roy; a name written in one word in Japanese or Chinese, 佐藤健, is looked
+  for by what it begins with, 佐藤様.
   The initial of their first name goes with it, "J. Roy", and so does the other
   half of a name a hyphen joins, "Dupont-Martin". A first name the run does not know
   beside a last name replaced so, a relative's, becomes `[REDACTED]`: "Tor
