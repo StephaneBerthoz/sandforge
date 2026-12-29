@@ -45,6 +45,7 @@ import type { GivenAnswer } from '../../core/precheck/ProductionGuard.js';
 import { grantRefusalWords, type GrantRefusal } from '../../modules/automation/RewindGrants.js';
 import { mutedOfError, muteLines } from '../../modules/forge/AutomationMuteLease.js';
 import type { PipelineSyncSimulation } from '../../modules/sync/SyncRunGate.js';
+import { earlierCopiesWords } from '../../modules/sync/earlierRunCopies.js';
 import { runReadCutSaid } from '../../modules/sync/syncReadCap.js';
 import { textsOwedSaid } from '../../modules/sync/textsOwed.js';
 import { namesNotReadSaid } from '../../modules/dataops/namesInTexts.js';
@@ -1180,6 +1181,8 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
           success: object.success,
           failed: object.failed,
           skipped: object.skipped,
+          // Of those skipped, the records an earlier run of the configuration copied.
+          ...(object.alreadyCopied !== undefined ? { alreadyCopied: object.alreadyCopied } : {}),
           ...(refusals.length > 0 ? { refusals } : {}),
           ...(object.delta ? { delta: object.delta } : {}),
         };
@@ -1199,7 +1202,8 @@ function syncHandler(runners: PipelineStepRunners): StepHandler {
     const counts =
       `${counted(result.totalSuccess, 'record')} written, ${result.totalFailed} failed and ` +
       `${result.totalSkipped} skipped of ${result.totalProcessed} read${read}` +
-      syncModeWords(config, mode, result.anonymization);
+      syncModeWords(config, mode, result.anonymization) +
+      earlierCopiesWords(config, mode, result.objectResults);
     // A run that wrote some records and failed others is no success: the
     // steps after it would go on as if every record were there. Nor is one
     // whose read of an object the bound cut, or whose texts were written

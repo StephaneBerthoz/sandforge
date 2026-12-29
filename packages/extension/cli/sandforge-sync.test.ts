@@ -2056,6 +2056,11 @@ describe('what a run says before its first write', () => {
         },
       },
       'TRAP',
+      false,
+      undefined,
+      undefined,
+      undefined,
+      true,
     );
 
     expect(lines).toContain('  write order: Account, Contact');
@@ -2067,6 +2072,8 @@ describe('what a run says before its first write', () => {
     expect(lines).toContain(
       '      2 already copied by an earlier run of this configuration, left as they are',
     );
+    // The run anonymizes: it says those two are none of what it anonymized.
+    expect(lines.join('\n')).toContain('\n      not anonymized by this run: if that earlier run ');
     // A record the earlier run linked to one the target held is said linked:
     // live, a second run said "already copied" of an account the first linked.
     expect(lines).toContain(

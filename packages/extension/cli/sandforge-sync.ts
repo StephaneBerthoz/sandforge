@@ -113,6 +113,7 @@ import {
   refusedFormsLines,
 } from '../src/modules/forge/stages/contactPointForms.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { earlierCopiesLines } from '../src/modules/sync/earlierRunCopies.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
@@ -1975,6 +1976,7 @@ export function simulationLines(
   checkpointRefused?: string,
   emailsRefused?: string,
   source?: string,
+  anonymizes = false,
 ): string[] {
   const lines = [`\nsimulation: ${simulation.objects.length} object(s), nothing written`];
   if (simulation.runningNow) lines.push(`  ${runGoingOnLine(simulation.runningNow)}`);
@@ -2054,12 +2056,7 @@ export function simulationLines(
         `update ${o.update}, delete ${o.delete}, skip ${o.skipped}, refuse ${o.refused}` +
         (simulation.direction === 'bidirectional' ? `, ${o.conflicts} in conflict` : ''),
     );
-    if (o.alreadyCopied !== undefined) {
-      lines.push(
-        `      ${o.alreadyCopied} already copied by an earlier run of this configuration, ` +
-          'left as they are',
-      );
-    }
+    for (const line of earlierCopiesLines(o.alreadyCopied, anonymizes)) lines.push(`      ${line}`);
     if (o.alreadyLinked !== undefined) {
       lines.push(`      ${alreadyLinkedWords(o.alreadyLinked)}`);
     }
@@ -3317,6 +3314,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       checkpointRefused,
       emailsRefused?.message,
       args.source,
+      anonymizes,
     )) {
       log(line);
     }
@@ -3583,12 +3581,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const entry of objects as Array<Record<string, unknown>>) {
     log(`  ${objectCountsLine(entry as Partial<SyncObjectResult> & { objectApiName: string })}`);
     // Not inserted a second time: an earlier run of the configuration copied them.
-    if (typeof entry.alreadyCopied === 'number') {
-      log(
-        `      ${entry.alreadyCopied} already copied by an earlier run of this configuration, ` +
-          'left as they are',
-      );
-    }
+    const copiedBefore = entry.alreadyCopied as number | undefined;
+    for (const line of earlierCopiesLines(copiedBefore, anonymizes)) log(`      ${line}`);
     // Nor those an earlier run linked to records the target held: no run copied them.
     if (typeof entry.alreadyLinked === 'number') {
       log(`      ${alreadyLinkedWords(entry.alreadyLinked)}`);

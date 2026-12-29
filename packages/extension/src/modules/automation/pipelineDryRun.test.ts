@@ -444,6 +444,18 @@ describe('applyDryRun', () => {
         'not change. Nothing was written.',
     );
     expect(await copied({ syncMode: () => 'standard' })).not.toContain('personal data');
+
+    // The records an earlier run copied, which the run would read past.
+    const again = {
+      simulateSync: vi.fn(async () => {
+        const read = simulation();
+        return { ...read, objects: read.objects.map((o) => ({ ...o, alreadyCopied: 2 })) };
+      }),
+    };
+    expect(await copied(again)).toContain(
+      '; 2 records an earlier run copied left as they are, not anonymized by this run: ',
+    );
+    expect(await copied({ ...again, syncMode: () => 'standard' })).not.toContain('earlier run');
   });
 
   it('says how many of the tasks a masking would write over the org archived', async () => {

@@ -18,6 +18,7 @@ import {
   readSavedSync,
   type PipelineStepRunners,
 } from '../../bridge/handlers/pipelineSteps.js';
+import { earlierCopiesWords } from '../sync/earlierRunCopies.js';
 import { syncModeWords } from '../../bridge/handlers/pipelineSyncMode.js';
 import { historyPlanWords } from '../../bridge/handlers/anonymizePipeline.js';
 import { pipelineSeedAsked } from '../../bridge/handlers/seedPipeline.js';
@@ -314,6 +315,7 @@ function drySync(runners: PipelineStepRunners) {
         skipped: o.skipped,
         refused: o.refused,
         ...(o.refusedFor ? { refusedFor: o.refusedFor } : {}),
+        ...(o.alreadyCopied !== undefined ? { alreadyCopied: o.alreadyCopied } : {}),
         ...(o.delta ? { delta: o.delta } : {}),
       })),
       ...(result.readCap !== undefined ? { readCap: result.readCap } : {}),
@@ -329,7 +331,10 @@ function drySync(runners: PipelineStepRunners) {
       );
     }
     const counts = simulatedWords(result.objects);
-    const read = readingWords(result) + syncModeWords(config, mode, result.anonymization);
+    const read =
+      readingWords(result) +
+      syncModeWords(config, mode, result.anonymization) +
+      earlierCopiesWords(config, mode, result.objects);
     // A read the org refused stops a run at the same object; records the
     // target cannot take as sent fail a run, which then fails its step.
     if (result.error) {

@@ -623,6 +623,41 @@ describe('registerPipelineSteps', () => {
       expect(await line('standard', { anonymize: true }, { anonymization })).toBe(`${counts}.`);
     });
 
+    it('says, when it anonymizes, that the records an earlier run copied were left as they are, and what to do', async () => {
+      // Seen live: the pipeline run again with everything asked read past the
+      // two people the first run had copied, and said "2 skipped", no more.
+      const again = async (mode: 'standard' | 'everything') =>
+        withSync(
+          syncFlows(
+            { decision: 'allowed' },
+            {
+              syncMode: () => mode,
+              runSync: vi.fn(async () => {
+                const result = syncResult({
+                  totalProcessed: 0,
+                  totalSuccess: 0,
+                  totalSkipped: 2,
+                });
+                return {
+                  ...result,
+                  objectResults: [{ ...result.objectResults[0], skipped: 2, alreadyCopied: 2 }],
+                };
+              }),
+            },
+          ),
+        ).execute(sync, context());
+
+      const ran = await again('everything');
+      expect(ran.summary).toBe(
+        'Synced "Accounts to dev" into dev: 0 records written, 0 failed and 2 skipped of 0 read; ' +
+          '2 records an earlier run copied left as they are, not anonymized by this run: if that ' +
+          "earlier run did not anonymize, they keep the source's personal data; take that run " +
+          'back and run this again, or mask them in the target with Data operations.',
+      );
+      expect(ran.output?.['objects']).toEqual([expect.objectContaining({ alreadyCopied: 2 })]);
+      expect((await again('standard')).summary).toMatch(/2 skipped of 0 read\.$/);
+    });
+
     it('fails a run that wrote part of its records, with the counts', async () => {
       const own = withSync(
         syncFlows(

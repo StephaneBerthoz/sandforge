@@ -386,6 +386,34 @@ describe('sandforge-sync --config-file', () => {
     );
   });
 
+  it('says, of a run that anonymizes, that the records an earlier run copied were not', async () => {
+    const copied = {
+      objectApiName: 'Account',
+      operation: 'upsert' as const,
+      processed: 0,
+      success: 0,
+      failed: 0,
+      skipped: 2,
+      conflictCount: 0,
+      errors: [],
+      alreadyCopied: 2,
+    };
+    engine.run = async (_deps, config) => ({ ...answered(config), objectResults: [copied] });
+    const again = ['--config-file', file, '--store', store, '--source', 'SRC', '--target', 'TGT'];
+    const left =
+      '      2 already copied by an earlier run of this configuration, left as they are\n' +
+      '      not anonymized by this run: if that earlier run did not anonymize, they keep the ' +
+      "source's personal data; take that run back and run this again, or mask them in the " +
+      'target with Data operations\n';
+
+    await main(argv(...again));
+    expect(stdout).not.toContain('not anonymized by this run');
+
+    vi.stubEnv('SANDFORGE_FROZEN_SALT', 'a-salt-of-thirty-two-characters-or-more');
+    await main(argv(...again, '--anonymize-everything'));
+    expect(stdout).toContain(left);
+  });
+
   it('says the texts an earlier run left out and this one read past, with what writes them', async () => {
     engine.run = async (_deps, config) => ({
       ...answered(config),
