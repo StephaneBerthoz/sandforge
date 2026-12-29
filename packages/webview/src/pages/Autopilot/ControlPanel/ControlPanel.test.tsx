@@ -32,6 +32,12 @@ vi.mock('../../../hooks/useRewoundMarks', () => ({
   useRewoundMarks: () => mockMarkOf,
 }));
 
+/** Open the tab of the object picked on the graph, whose detail comes in a chunk of its own. */
+async function openSelectedObject(): Promise<void> {
+  fireEvent.click(screen.getByTestId('control-tab-node'));
+  await screen.findByTestId(/^node-detail(-empty)?$/);
+}
+
 describe('ControlPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -674,14 +680,14 @@ describe('ControlPanel', () => {
       errors: [],
     };
 
-    it('are two, the object picked on the graph named as an object, not a node', () => {
+    it('are two, the object picked on the graph named as an object, not a node', async () => {
       render(<ControlPanel />);
 
       expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
         'Progress',
         'Selected object',
       ]);
-      fireEvent.click(screen.getByTestId('control-tab-node'));
+      await openSelectedObject();
       expect(screen.getByTestId('node-detail-empty').textContent).toBe(
         en.autopilot.control.noNodeSelected,
       );
@@ -703,7 +709,7 @@ describe('ControlPanel', () => {
       expect(within(tabpanel).getByTestId('framework-badge').textContent).toBe('GDPR');
     });
 
-    it('say under Selected object how its fields are anonymized, beside its details', () => {
+    it('say under Selected object how its fields are anonymized, beside its details', async () => {
       mockStoreState = {
         ...mockStoreState,
         selectedNodeName: 'Account',
@@ -715,7 +721,7 @@ describe('ControlPanel', () => {
         }),
       };
       render(<ControlPanel />);
-      fireEvent.click(screen.getByTestId('control-tab-node'));
+      await openSelectedObject();
 
       const tabpanel = screen.getByRole('tabpanel', { name: 'Selected object' });
       expect(within(tabpanel).getByTestId('node-detail')).toBeDefined();
@@ -800,9 +806,9 @@ describe('ControlPanel progress bars', () => {
     expect(calls.textContent).not.toContain('/');
   });
 
-  it('names the selected node progress bar', () => {
+  it('names the selected node progress bar', async () => {
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
     const bar = screen.getByRole('progressbar', { name: 'Progress' });
     expect(bar.getAttribute('aria-valuenow')).toBe('60');
   });
@@ -890,9 +896,9 @@ describe('ControlPanel node detail — what the node came to', () => {
     };
   });
 
-  it('says why records were refused: the code, the fields, how many and the message', () => {
+  it('says why records were refused: the code, the fields, how many and the message', async () => {
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     const refusals = screen.getByTestId('node-refusals');
     expect(refusals.textContent).toContain('INVALID_CROSS_REFERENCE_KEY');
@@ -901,10 +907,10 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(refusals.textContent).toContain('invalid cross reference id');
   });
 
-  it('says under each refusal what it means and what to do, as Forge says it of the same code', () => {
+  it('says under each refusal what it means and what to do, as Forge says it of the same code', async () => {
     // The list printed the code and the org's words, with no next step.
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     const hint = within(screen.getByTestId('node-refusals')).getByTestId('error-hint');
     expect(hint.textContent).toContain(en.errors.invalidCrossReferenceKey.explanation);
@@ -914,9 +920,9 @@ describe('ControlPanel node detail — what the node came to', () => {
     );
   });
 
-  it('shows the records linked to what the target held, and the statuses given back', () => {
+  it('shows the records linked to what the target held, and the statuses given back', async () => {
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     expect(screen.getByTestId('node-linked').textContent).toContain('1');
     expect(screen.getByTestId('node-statuses').textContent).toContain('2');
@@ -925,7 +931,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(statusRefusals.textContent).toContain('1 record');
   });
 
-  it('shows the records left out because the platform writes them, or what they depend on, itself', () => {
+  it('shows the records left out because the platform writes them, or what they depend on, itself', async () => {
     // A tracked change is never sent — the platform refuses one from a copy —
     // and neither written nor refused, it would count nowhere else.
     mockStoreState.selectedNode = () =>
@@ -934,7 +940,7 @@ describe('ControlPanel node detail — what the node came to', () => {
         emailRelationsUntied: 2,
       });
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     const leftOut = screen.getByTestId('node-left-to-the-platform');
     expect(leftOut.textContent).toContain('the platform writes them');
@@ -958,7 +964,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     );
   });
 
-  it('says the records written in another currency, and what became of their amounts', () => {
+  it('says the records written in another currency, and what became of their amounts', async () => {
     // Said by the command line alone, the panel's node showed nothing of a
     // GBP opportunity written in USD, its amounts converted.
     mockStoreState.selectedNode = () =>
@@ -975,7 +981,7 @@ describe('ControlPanel node detail — what the node came to', () => {
         ],
       });
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     expect(screen.getByTestId('forge-results-currencies-row').textContent).toBe(
       "Order — 2 rows in GBP, written in USD, the target org's corporate currency — amounts " +
@@ -983,7 +989,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     );
   });
 
-  it('says the prices left out for their own in the currency written, and linked to it', () => {
+  it('says the prices left out for their own in the currency written, and linked to it', async () => {
     // Read with the source's own USD price of the same product, a GBP price
     // went in USD beside it, and the target refused one: DUPLICATE_VALUE.
     mockStoreState.selectedNode = () =>
@@ -991,7 +997,7 @@ describe('ControlPanel node detail — what the node came to', () => {
         pricesSettled: [{ from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 2 }],
       });
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     expect(screen.getByTestId('results-price-currencies-row').textContent).toBe(
       "2 prices in GBP, replaced by the source org's own price in USD for the same product and " +
@@ -1026,10 +1032,10 @@ describe('ControlPanel node detail — what the node came to', () => {
         statusRefusals: undefined,
       });
 
-    it('says on its line why the parent was not written, and what to do about each', () => {
+    it('says on its line why the parent was not written, and what to do about each', async () => {
       mockStoreState.selectedNode = heldLines;
       render(<ControlPanel />);
-      fireEvent.click(screen.getByTestId('control-tab-node'));
+      await openSelectedObject();
 
       const lines = within(screen.getByTestId('node-refusals')).getAllByRole('listitem');
       expect(lines.map((line) => line.textContent)).toEqual([
@@ -1053,7 +1059,7 @@ describe('ControlPanel node detail — what the node came to', () => {
       });
       try {
         render(<ControlPanel />);
-        fireEvent.click(screen.getByTestId('control-tab-node'));
+        await openSelectedObject();
 
         const hints = within(screen.getByTestId('node-refusals')).getAllByTestId('error-hint');
         expect(hints[0].textContent).toContain(fr.errors.parentNotWritten.skipped.explanation);
@@ -1098,12 +1104,12 @@ describe('ControlPanel node detail — what the node came to', () => {
         statusRefusals: undefined,
       });
 
-    it('says each record type on a line of its own, with its records and what to change', () => {
+    it('says each record type on a line of its own, with its records and what to change', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       mockStoreState.selectedNode = heldDeals;
       try {
         render(<ControlPanel />);
-        fireEvent.click(screen.getByTestId('control-tab-node'));
+        await openSelectedObject();
 
         const lines = within(screen.getByTestId('node-refusals')).getAllByRole('listitem');
         expect(lines.map((line) => line.textContent)).toEqual([
@@ -1120,12 +1126,12 @@ describe('ControlPanel node detail — what the node came to', () => {
       }
     });
 
-    it('says under them that the records on the type were held back, not the whole object', () => {
+    it('says under them that the records on the type were held back, not the whole object', async () => {
       // The node wrote three of six: the hint said the object was held back
       // before any of its records were written.
       mockStoreState.selectedNode = heldDeals;
       render(<ControlPanel />);
-      fireEvent.click(screen.getByTestId('control-tab-node'));
+      await openSelectedObject();
 
       const [hint] = within(screen.getByTestId('node-refusals')).getAllByTestId('error-hint');
       expect(hint.textContent).toContain(en.errors.recordTypeHeldBack.explanation);
@@ -1137,7 +1143,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     });
   });
 
-  it('shows none of it for a node that wrote everything', () => {
+  it('shows none of it for a node that wrote everything', async () => {
     mockStoreState.selectedNode = () =>
       settledOrder({
         failureCount: 0,
@@ -1147,7 +1153,7 @@ describe('ControlPanel node detail — what the node came to', () => {
         statusRefusals: undefined,
       });
     render(<ControlPanel />);
-    fireEvent.click(screen.getByTestId('control-tab-node'));
+    await openSelectedObject();
 
     expect(screen.queryByTestId('node-refusals')).toBeNull();
     expect(screen.queryByTestId('node-linked')).toBeNull();

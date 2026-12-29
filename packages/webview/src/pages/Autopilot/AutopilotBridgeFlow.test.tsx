@@ -543,7 +543,7 @@ describe('Autopilot bridge flow', () => {
     ]);
   });
 
-  it('shows on the node why the target refused its records, as the handler sends it', () => {
+  it('shows on the node why the target refused its records, as the handler sends it', async () => {
     render(<AutopilotPage />);
     driveToReview();
     fireEvent.click(screen.getByTestId('execute-button'));
@@ -577,13 +577,13 @@ describe('Autopilot bridge flow', () => {
     });
     fireEvent.click(screen.getByTestId('control-tab-node'));
 
-    const refusals = screen.getByTestId('node-refusals');
+    const refusals = await screen.findByTestId('node-refusals');
     expect(refusals.textContent).toContain('FIELD_INTEGRITY_EXCEPTION');
     expect(refusals.textContent).toContain('AccountId');
     expect(refusals.textContent).toContain('80 records');
   });
 
-  it("names on Review the target's rules the plan-ready carries, and on the node the one that refused its records", () => {
+  it("names on Review the target's rules the plan-ready carries, and on the node the one that refused its records", async () => {
     // Run for real, a plan of six records said nothing of the rule that
     // refused its three accounts, and its run wrote none.
     render(<AutopilotPage />);
@@ -659,12 +659,12 @@ describe('Autopilot bridge flow', () => {
     });
     fireEvent.click(screen.getByTestId('control-tab-node'));
 
-    expect(screen.getByTestId('node-refused-by-rule').textContent).toContain(
+    expect((await screen.findByTestId('node-refused-by-rule')).textContent).toContain(
       'Refused by Partner_Only, which the plan listed.',
     );
   });
 
-  it('says a run left partial by its second pass, on the result and on the node, as the host sends it', () => {
+  it('says a run left partial by its second pass, on the result and on the node, as the host sends it', async () => {
     render(<AutopilotPage />);
     driveToReview();
     fireEvent.click(screen.getByTestId('execute-button'));
@@ -717,7 +717,7 @@ describe('Autopilot bridge flow', () => {
       useAutopilotStore.getState().selectNode('Contact');
     });
     fireEvent.click(screen.getByTestId('control-tab-node'));
-    expect(screen.getByTestId('node-lookup-refusals').textContent).toContain('12 records');
+    expect((await screen.findByTestId('node-lookup-refusals')).textContent).toContain('12 records');
     expect(screen.getByTestId('node-lookups-filled').textContent).toContain('68');
   });
 
@@ -1020,7 +1020,7 @@ describe('Autopilot bridge flow', () => {
     expect(useAutopilotStore.getState().step).toBe('review');
   });
 
-  it('says Skipped of an object the user skipped once the run’s end settles it, and never Completed in the report', () => {
+  it('says Skipped of an object the user skipped once the run’s end settles it, and never Completed in the report', async () => {
     render(<AutopilotPage />);
     driveToReview();
     fireEvent.click(screen.getByTestId('execute-button'));
@@ -1088,7 +1088,7 @@ describe('Autopilot bridge flow', () => {
     expect(nodes.find((node) => node.objectApiName === 'Contact')?.status).toBe('skipped');
     expect(nodes.find((node) => node.objectApiName === 'Account')?.status).toBe('completed');
     fireEvent.click(screen.getByTestId('control-tab-node'));
-    expect(screen.getByTestId('node-status-badge').textContent).toBe('Skipped');
+    expect((await screen.findByTestId('node-status-badge')).textContent).toBe('Skipped');
 
     fireEvent.click(screen.getByTestId('view-compliance-report'));
     respondTo('autopilot:compliance-report', 'autopilot:compliance-report', { report: REPORT });

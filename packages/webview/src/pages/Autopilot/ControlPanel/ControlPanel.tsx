@@ -19,7 +19,7 @@ import { useSendMessage } from '../../../hooks/useMessageBus';
 import { buildMessage } from '../../../bridge/messageHelpers';
 import { handleTabListKeyDown } from '../../../components/ui/tabListKeys';
 import { LiveStats } from './LiveStats';
-import { NodeDetail } from './NodeDetail';
+import { NodeDetailPart } from './NodeDetailPart';
 import { AnonymizationPreview } from './AnonymizationPreview';
 import { ComplianceStatus } from './ComplianceStatus';
 import { RunRelationsPart } from './RunRelationsPart';
@@ -465,7 +465,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         )}
         {activeTab === 'node' && (
           <div className="flex flex-col gap-4">
-            <NodeDetail />
+            <NodeDetailPart />
             <AnonymizationPreview />
           </div>
         )}
