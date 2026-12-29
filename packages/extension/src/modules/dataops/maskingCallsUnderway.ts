@@ -1,12 +1,14 @@
 /**
- * The call a masking had under way as it stopped, and whether the org may
- * still be running it as the records it sent are put back from a backup.
+ * The call a masking, or a restore, had under way as it stopped, and whether
+ * the org may still be running it as the records it sent are put back from a
+ * backup.
  *
  * A process killed during an update, or a connection that broke, leaves the
  * org to go on with it, ten minutes at most (`callStillRunning`). The backup
  * of such a run, restored at once, found the values from before still there,
  * said the org held them already and ended on a success: the org then masked
- * the records.
+ * the records. A restore cut off the same way, then another one of an earlier
+ * backup, ended with the values of the first.
  *
  * What a masking keeps of where it stopped (`MaskingCheckpointStore`,
  * `maskingWriteAhead.ts`) names the rows of that call for its resume alone. It
@@ -29,8 +31,22 @@ import { unconfirmedRowOf, type MaskingCheckpointStore } from './MaskingCheckpoi
 import { heldInOrg } from './maskingResume.js';
 import type { MaskingJournals } from './maskingWriteAhead.js';
 
-/** A call of a masking no answer came of. */
+/** What wrote records a restore puts back, as it says why it waits; `run` when the note does not read. */
+const STOPPED = {
+  masking:
+    'A masking of this org stopped as it was writing over records this backup holds, and the ' +
+    'org may still be writing them, which would mask them again over the restored values.',
+  restore:
+    'A restore of this org stopped as it was putting back records this backup holds, and the ' +
+    'org may still be writing them, which would put the values of that restore over this one’s.',
+  run:
+    'A run stopped as it was writing to this org, which may still be writing what it was sent ' +
+    'over the restored values.',
+} as const;
+
+/** A call of a masking or of a restore no answer came of. */
 interface CallLeft {
+  by: keyof typeof STOPPED;
   objectApiName: string;
   /** When it went, or when its run stopped, on this machine's clock. */
   at: string;
@@ -39,12 +55,14 @@ interface CallLeft {
   unread?: string;
 }
 
-/** An update a masking is about to send. */
+/** An update a masking, or a restore, is about to send. */
 export interface MaskingCall {
   orgId: string;
   runId: string;
   objectApiName: string;
   rows: ReadonlyArray<Record<string, unknown>>;
+  /** `restore` for one that puts records back; a masking's when absent. */
+  by?: 'restore';
 }
 
 /** What the calls of the maskings are noted and read through. */
@@ -66,7 +84,7 @@ export interface RecordsToPutBack {
   ) => Promise<AsyncIterable<ReadonlyArray<Record<string, unknown>>>>;
 }
 
-/** The calls of the maskings of one handler, and those left by the runs before it. */
+/** The calls of the maskings and the restores of one handler, and those left by the runs before it. */
 export class MaskingCalls {
   /** The run whose calls are being noted: one that cannot be is said in the log once a run. */
   private noting?: { orgId: string; runId: string; calls: CallsOut };
@@ -77,37 +95,52 @@ export class MaskingCalls {
     return this.deps.filedUnder?.(orgId) ?? orgId;
   }
 
-  private callsOf(orgId: string, runId: string): CallsOut {
+  private callsOf(orgId: string, runId: string, by: 'masking' | 'restore' = 'masking'): CallsOut {
     if (this.noting?.runId !== runId || this.noting.orgId !== orgId) {
-      const run = { orgId: this.filedUnder(orgId), runId, by: 'masking' as const };
+      const run = { orgId: this.filedUnder(orgId), runId, by };
       this.noting = { orgId, runId, calls: new CallsOut(run, { log: this.deps.log }) };
     }
     return this.noting.calls;
   }
 
   /**
-   * Send an update of a masking, noted while it is out. The note stays when
-   * the process is killed, or when no answer says what the org did of it. One
-   * that cannot be written is said in the log, and the masking goes on.
+   * Send an update of a masking, or of a restore, noted while it is out. The
+   * note stays when the process is killed, or when no answer says what the org
+   * did of it. One that cannot be written is said in the log, and the run
+   * goes on.
    *
    * @param call - The operation of the run, which sends one call at a time,
-   *   and what this one sends: each row's Id and the masked values.
+   *   and what this one sends: each row's Id and the values it writes.
    */
   through<Answer>(
-    { orgId, runId, objectApiName, rows }: MaskingCall,
+    { orgId, runId, objectApiName, rows, by }: MaskingCall,
     send: () => Promise<Answer>,
   ): Promise<Answer> {
     const sent = rows.flatMap(unconfirmedRowOf);
-    return this.callsOf(orgId, runId).through(
+    return this.callsOf(orgId, runId, by).through(
       { doing: 'update', objectApiName, rows: rows.length, sent },
       send,
     );
   }
 
+  /** Send a call of a restore that brings `ids` back from the recycle bin, noted the same way. */
+  broughtBack<Answer>(
+    { orgId, runId, objectApiName }: Pick<MaskingCall, 'orgId' | 'runId' | 'objectApiName'>,
+    ids: readonly string[],
+    send: () => Promise<Answer>,
+  ): Promise<Answer> {
+    const sent = ids.map((id) => ({ id, fields: [], digest: '' }));
+    return this.callsOf(orgId, runId, 'restore').through(
+      { doing: 'undelete', objectApiName, rows: ids.length, sent },
+      send,
+    );
+  }
+
   /**
-   * Why a restore must wait, in words, for a call of a masking the org may
-   * still be running over records it puts back; undefined when nothing holds
-   * it. A call whose every row holds what it sent is over: the org ran it.
+   * Why a restore must wait, in words, for a call of a masking, or of another
+   * restore, the org may still be running over records it puts back; undefined
+   * when nothing holds it. A call whose every row holds what it sent is over:
+   * the org ran it.
    *
    * @param conn - The org the records are put back in: its clock, and its rows.
    */
@@ -128,9 +161,11 @@ export class MaskingCalls {
       serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     });
     const waits: string[] = [];
+    const stopped = new Set<string>();
     for (const { call, why } of running) {
-      const { objectApiName, unread, rows } = rowsOf.get(call) as CallLeft;
+      const { objectApiName, unread, rows, by } = rowsOf.get(call) as CallLeft;
       if (unread !== undefined) {
+        stopped.add(STOPPED[by]);
         waits.push(
           `Records not known, the note of the call that names them not read (${unread}): ${why}`,
         );
@@ -148,23 +183,23 @@ export class MaskingCalls {
       if (held === 0) continue;
       const read = (soql: string) => rowsById(conn, objectApiName, soql);
       if ((await heldInOrg(read, objectApiName, rows)) === rows.length) continue;
+      stopped.add(STOPPED[by]);
       waits.push(`${held} ${objectApiName} record(s): ${why}`);
     }
     if (waits.length === 0) return undefined;
-    return (
-      'A masking of this org stopped as it was writing over records this backup holds, and the ' +
-      'org may still be writing them, which would mask them again over the restored values. ' +
-      `Nothing was restored. ${waits.join('. ')}`
-    );
+    return `${[...stopped].join(' ')} Nothing was restored. ${waits.join('. ')}`;
   }
 
-  /** The calls of the maskings of an org no answer came of: those noted, then those a checkpoint alone names. */
+  /**
+   * The calls of the maskings and the restores of an org no answer came of:
+   * those noted, then those a masking's checkpoint alone names.
+   */
   private left(orgId: string): CallLeft[] {
     const noted = callsOutIn(this.filedUnder(orgId)).flatMap(
       ({ objectApiName, at, sent = [], unread, by }): CallLeft[] => {
         // Which records a call sent is not known of a note that does not read: it may be of any.
-        if (unread !== undefined) return [{ objectApiName, at, rows: [], unread }];
-        return by === 'masking' ? [{ objectApiName, at, rows: sent }] : [];
+        if (unread !== undefined) return [{ by: 'run', objectApiName, at, rows: [], unread }];
+        return by === 'masking' || by === 'restore' ? [{ by, objectApiName, at, rows: sent }] : [];
       },
     );
     const keyOf = ({ id, digest }: SentRow): string => `${idKey(id)} ${digest}`;
@@ -179,7 +214,9 @@ export class MaskingCalls {
     const stopped = points.flatMap(({ checkpoint }): CallLeft[] =>
       checkpoint.objects.flatMap(({ objectApiName, unconfirmed = [] }) => {
         const rows = unconfirmed.filter((row) => !known.has(keyOf(row)));
-        return rows.length > 0 ? [{ objectApiName, at: checkpoint.savedAt, rows }] : [];
+        return rows.length > 0
+          ? [{ by: 'masking' as const, objectApiName, at: checkpoint.savedAt, rows }]
+          : [];
       }),
     );
     return [...noted, ...stopped];

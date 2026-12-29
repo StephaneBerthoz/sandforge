@@ -4373,7 +4373,12 @@ export class DataOpsHandler implements DomainHandler {
       );
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
-      const writes = new RestoreWrites({ conn, since, watch: duplicatesWatch });
+      const restoring = { orgId: payload.orgId, runId: rollbackOpId, by: 'restore' as const };
+      const { calls } = this.journals;
+      const writes = new RestoreWrites({
+        ...{ conn, since, watch: duplicatesWatch },
+        through: (call, send) => calls.through({ ...restoring, ...call }, send),
+      });
       const orgRows = {
         query: async (soql: string, options?: { scanAll?: boolean }) => {
           const answer = await conn.query<Record<string, unknown>>(soql, options);
@@ -4444,6 +4449,8 @@ export class DataOpsHandler implements DomainHandler {
           stopped: () => stop.signal.aborted,
           log: (line) => this.deps.log(line),
           before: comingBack.before,
+          through: (objectApiName, ids, send) =>
+            this.journals.calls.broughtBack({ ...restoring, objectApiName }, ids, send),
           back: (safeObj, ids) => {
             fromTheBin.came(safeObj, ids);
             this.deps.log(

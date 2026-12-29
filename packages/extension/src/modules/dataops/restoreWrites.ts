@@ -42,6 +42,12 @@ type Row = Record<string, unknown>;
 /** A record by its first fifteen characters, as `restoreDiff` keys it. */
 const keyOf = (id: unknown): string => String(id).slice(0, 15);
 
+/** The rows of one call. */
+export interface SentRows {
+  objectApiName: string;
+  rows: ReadonlyArray<Row>;
+}
+
 /** What the rows go through. */
 export interface RestoreWritesInput {
   conn: Pick<Connection, 'query' | 'sobject' | 'identity' | 'soap'>;
@@ -49,6 +55,8 @@ export interface RestoreWritesInput {
   since?: Pick<ChangesSince, 'runEnd' | 'of'> | undefined;
   /** What reads the reports of the duplicate rules the writes set off. */
   watch: Pick<DuplicatesWatch, 'beforeWrite' | 'wrote'>;
+  /** Sends a call noted while it is out, for a restore after this one to wait for (`MaskingCalls`). */
+  through: <Answer>(call: SentRows, send: () => Promise<Answer>) => Promise<Answer>;
 }
 
 /** See the module's comment. */
@@ -130,18 +138,17 @@ export class RestoreWrites {
     verb: 'upsert' | 'update',
     condition: Parameters<typeof conditionHeaders>[0],
   ): Promise<RowAnswer[]> {
-    const { conn, watch } = this.input;
+    const { conn, watch, through } = this.input;
     const named = rows as Array<Row & { Id: string }>;
     const dated = conditionHeaders(condition);
     watch.beforeWrite(objectApiName);
     let results: RowAnswer | RowAnswer[];
     try {
       const sobject = conn.sobject(objectApiName);
-      results = (
-        verb === 'update'
-          ? await sobject.update(named, { headers: { ...recordWriteHeaders(), ...dated } })
-          : await sobject.upsert(named, 'Id', { headers: { ...recordWriteHeaders(), ...dated } })
-      ) as RowAnswer | RowAnswer[];
+      const options = { headers: { ...recordWriteHeaders(), ...dated } };
+      results = (await through({ objectApiName, rows }, async () =>
+        verb === 'update' ? sobject.update(named, options) : sobject.upsert(named, 'Id', options),
+      )) as RowAnswer | RowAnswer[];
     } catch (err: unknown) {
       // No answer came: the org may have put back any row of it, and a
       // duplicate rule reported it.

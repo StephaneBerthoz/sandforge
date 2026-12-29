@@ -58,6 +58,12 @@ export interface BinOfRestore<Part> {
    * each once: they come back with the values they were deleted with.
    */
   before(objectApiName: string, ids: readonly string[]): Promise<void>;
+  /** Send the call that brings `ids` back, for whoever keeps a note of it while it is out. */
+  through?<Answer>(
+    objectApiName: string,
+    ids: readonly string[],
+    send: () => Promise<Answer>,
+  ): Promise<Answer>;
   /** Told of the records of an object that came back, a call that fails after them included. */
   back(objectApiName: string, ids: readonly string[]): void;
   /** Told that others may have come back with them that could not be looked for. */
@@ -139,7 +145,8 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
         const call = deleted.slice(at, at + RECORDS_PER_CALL);
         const untold = call.filter((id) => !told.has(id));
         if (untold.length > 0) await this.bin.before(objectApiName, untold);
-        const answers = await this.conn.soap.undelete(call);
+        const send = () => this.conn.soap.undelete(call);
+        const answers = await (this.bin.through?.(objectApiName, call, send) ?? send());
         // One answer a record, in the order they were asked for.
         for (const [i, id] of call.entries()) {
           if (answers[i]?.success) back.add(id);

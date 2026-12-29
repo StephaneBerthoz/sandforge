@@ -26,6 +26,7 @@ import {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -84,6 +85,8 @@ class RestoreOrg {
   refuses?: string;
   /** What the org's automation sets on a row it saved, once it answered success. */
   automation: (row: Row) => void = () => undefined;
+  /** Set, a write reaches the org and is never answered: told what has the org run it. */
+  held?: (runs: () => void) => void;
   /** Set, a write is never answered: the connection is gone. */
   down = false;
   /** Set, the org refuses to be asked what its recycle bin holds. */
@@ -187,6 +190,14 @@ class RestoreOrg {
 
   private async write(of: RestoreObject, batch: Row[], condition?: WriteCondition) {
     if (this.down) throw new Error('ECONNRESET');
+    if (this.held) {
+      const { held } = this;
+      return new Promise<never>(() => held(() => void this.saved(of, batch)));
+    }
+    return this.saved(of, batch);
+  }
+
+  private saved(of: RestoreObject, batch: Row[]) {
     this.sent.push({ object: of.name, rows: batch.map((row) => ({ ...row })) });
     const answers = batch.map((sent) => {
       if (this.refuses !== undefined) {
@@ -283,6 +294,13 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       },
       nextId: () => String(++ids),
     } as unknown as HandlerDeps;
+    openHandler();
+  });
+
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  /** The handler of a window: of the next one, called again. */
+  function openHandler(): void {
     handler = new DataOpsHandler(deps);
     handler.setBackupRecordStore(new BackupRecordStore(nodeBackupFiles(dir)));
     handler.setDuplicatesSettle(0);
@@ -296,9 +314,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         requests: 0,
       }),
     });
-  });
-
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  }
 
   async function send(type: string, payload: Record<string, unknown>, id: string): Promise<void> {
     await handler.handle(
@@ -525,6 +541,27 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(contacts.rows.map((row) => row.Title)).toEqual(Array(4).fill('as backed up'));
       // The two that went with the account came back with it: only the one deleted alone is asked for.
       expect(org.undeleted).toEqual(['Account', 'Contact']);
+    });
+
+    it('are noted while the call that brings them back is out, and no longer once it answered', async () => {
+      const org = await backedUp(['Contact']);
+      org.delete('Contact', contactId(1));
+      let out: ReturnType<typeof callsOutIn> = [];
+      org.afterUndelete = () => {
+        out = callsOutIn('org-1');
+      };
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(out).toEqual([
+        expect.objectContaining({
+          by: 'restore',
+          doing: 'undelete',
+          objectApiName: 'Contact',
+          sent: [{ id: contactId(1), fields: [], digest: '' }],
+        }),
+      ]);
+      expect(callsOutIn('org-1')).toEqual([]);
     });
 
     it('are counted when bringing them back was all the restore had to do', async () => {
@@ -1249,6 +1286,42 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         totalUnchanged: 3,
       });
       expect(org.sent).toHaveLength(1);
+    });
+
+    it('are not restored while the org may still be putting back what a restore killed during a call sent, and are once it has', async () => {
+      const { org, tasks } = await backedUp();
+      for (const task of tasks) task.Subject = 'as backed up later';
+      await send('backup:execute', { objects: ['Task'] }, 'bk-2');
+      let landed: (() => void) | undefined;
+      const killed = new Promise<void>((reached) => {
+        org.held = (runs) => {
+          landed = runs;
+          reached();
+        };
+      });
+      void send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+      await killed;
+      org.held = undefined;
+      // The window that restored is gone: the next one knows what it noted.
+      openHandler();
+
+      await send('dataops:rollback', { operationId: 'bk-2' }, 'rb-2');
+      expect(last('dataops:error')).toMatchObject({
+        code: 'RESTORE_CALL_UNDERWAY',
+        message: expect.stringMatching(
+          /^A restore of this org stopped .* Nothing was restored\. 3 Task record\(s\): .*ask again from \S+, in about 10 minute\(s\)$/,
+        ),
+      });
+      expect(org.sent).toEqual([]);
+
+      landed?.();
+      expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
+      await send('dataops:rollback', { operationId: 'bk-2' }, 'rb-3');
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 3,
+      });
+      expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up later'));
     });
   });
 });

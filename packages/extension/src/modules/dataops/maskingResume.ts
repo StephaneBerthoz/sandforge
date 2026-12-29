@@ -64,13 +64,15 @@ export async function heldInOrg(
     for (let i = 0; i < rows.length; i += READ_BACK_BATCH) {
       const part = rows.slice(i, i + READ_BACK_BATCH);
       const found = await read(
-        `SELECT Id, ${fields.join(', ')} FROM ${objectApiName} ` +
+        `SELECT ${['Id', ...fields].join(', ')} FROM ${objectApiName} ` +
           `WHERE Id IN (${part.map((row) => `'${row.id}'`).join(', ')})`,
       );
       const byId = new Map(found.map((row) => [String(row.Id), row]));
       for (const sent of part) {
         const row = byId.get(sent.id);
-        if (row !== undefined && sentValuesDigest(row, sent.fields) === sent.digest) held++;
+        if (row === undefined) continue;
+        // Sent no field, it was brought back from the recycle bin: there, it is held.
+        if (sent.fields.length === 0 || sentValuesDigest(row, sent.fields) === sent.digest) held++;
       }
     }
   } catch {

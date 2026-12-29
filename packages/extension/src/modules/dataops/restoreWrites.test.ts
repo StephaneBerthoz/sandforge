@@ -49,14 +49,33 @@ function restoring(since: RestoreWritesInput['since'] | 'none' = { runEnd: RUN_E
     identity: async () => ({ user_id: RESTORING }),
     soap: { getServerTimestamp: async () => ({ timestamp: await org.serverTime() }) },
   } as unknown as RestoreWritesInput['conn'];
-  const writes = new RestoreWrites({ conn, ...(since === 'none' ? {} : { since }), watch });
+  /** The calls noted while they are out, and how each ended. */
+  const noted: Array<{ objectApiName: string; rows: number; ended?: 'answered' | 'broke' }> = [];
+  const through: RestoreWritesInput['through'] = async ({ objectApiName, rows }, go) => {
+    const note: (typeof noted)[number] = { objectApiName, rows: rows.length };
+    noted.push(note);
+    try {
+      const answer = await go();
+      note.ended = 'answered';
+      return answer;
+    } catch (err: unknown) {
+      note.ended = 'broke';
+      throw err;
+    }
+  };
+  const writes = new RestoreWrites({
+    conn,
+    ...(since === 'none' ? {} : { since }),
+    watch,
+    through,
+  });
   const send = (): ReturnType<RestoreWrites['send']> =>
     writes.send(
       'Account',
       [1, 2].map((n) => ({ Id: account(n), Name: 'Before the run' })),
     );
   const names = (): unknown[] => org.all('Account').map((row) => row.Name);
-  return { org, writes, send, names, meanwhile, verbs, held, watch };
+  return { org, writes, send, names, meanwhile, verbs, held, watch, noted };
 }
 
 describe('the rows of a Sync run’s backup written back', () => {
@@ -71,6 +90,22 @@ describe('the rows of a Sync run’s backup written back', () => {
     expect(held).toEqual([RUN_END]);
     expect(query).not.toHaveBeenCalled();
   });
+
+  it.each(['none', undefined] as const)(
+    'go in calls noted while they are out, for a restore after this one to wait for',
+    async (since) => {
+      const { send, noted, meanwhile } = restoring(since);
+
+      await send();
+      expect(noted).toEqual([{ objectApiName: 'Account', rows: 2, ended: 'answered' }]);
+
+      meanwhile.push(() => {
+        throw new Error('ECONNRESET');
+      });
+      await expect(send()).rejects.toThrow('ECONNRESET');
+      expect(noted[1]).toEqual({ objectApiName: 'Account', rows: 2, ended: 'broke' });
+    },
+  );
 
   it('leave the record someone changed since it was read, told apart from those the org refused', async () => {
     const { org, writes, send, names, meanwhile, watch } = restoring();

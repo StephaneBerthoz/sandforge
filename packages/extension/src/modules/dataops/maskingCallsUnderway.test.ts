@@ -275,4 +275,38 @@ describe('the calls of a masking', () => {
     expect(await calls.through(call(), async () => 'answered')).toBe('answered');
     expect(logged).toEqual([expect.stringContaining('its calls are not noted as they go')]);
   });
+
+  it('of a restore hold back the next one the same way, those that bring records back from the bin too', async () => {
+    const values = ORIGINAL.map((row) => ({ ...row }));
+    const restore = { orgId: ORG, runId: 'rb-1', objectApiName: 'Contact' };
+    const never = () => new Promise<never>(() => undefined);
+    void journalsOf().calls.through({ ...restore, rows: values, by: 'restore' }, never);
+    const { calls } = journalsOf();
+
+    expect(await calls.waitBefore(ORG, orgOf(MASKED).conn, backupOf([1, 2]))).toMatch(
+      /^A restore of this org stopped as it was putting back records this backup holds, .* Nothing was restored\. 2 Contact record\(s\): their update got no answer: /,
+    );
+    // The org put them back: nothing is left to wait for.
+    expect(await calls.waitBefore(ORG, orgOf(values).conn, backupOf([1, 2]))).toBeUndefined();
+
+    void calls.broughtBack({ ...restore, runId: 'rb-2' }, [contact(7), contact(8)], never);
+    const back = orgOf([...values, { Id: contact(7) }]);
+    expect(await calls.waitBefore(ORG, back.conn, backupOf([7, 8]))).toContain(
+      '2 Contact record(s): ',
+    );
+    const all = orgOf([...values, { Id: contact(7) }, { Id: contact(8) }]);
+    expect(await calls.waitBefore(ORG, all.conn, backupOf([7, 8]))).toBeUndefined();
+  });
+
+  it('of a masking and of a restore are each said, when both may still run', async () => {
+    killedDuring(journalsOf());
+    const restore = { orgId: ORG, runId: 'rb-1', objectApiName: 'Contact', by: 'restore' as const };
+    const never = () => new Promise<never>(() => undefined);
+    void journalsOf().calls.through({ ...restore, rows: ORIGINAL }, never);
+
+    const said = await journalsOf().calls.waitBefore(ORG, orgOf([]).conn, backupOf([1]));
+    expect(said).toContain('A masking of this org stopped');
+    expect(said).toContain('A restore of this org stopped');
+    expect(said?.split('Nothing was restored.')).toHaveLength(2);
+  });
 });
