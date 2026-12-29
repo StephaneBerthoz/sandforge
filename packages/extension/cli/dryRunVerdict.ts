@@ -90,7 +90,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
  * Records counted per object, `30 records in 1 object (Contact 30)`, or
  * nothing when every object is at 0, whose objects are not named.
  */
-function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
+export function countsOf(objects: readonly DryRunObjectCount[]): string | undefined {
   const written = objects.filter(({ count }) => count > 0);
   const total = written.reduce((sum, { count }) => sum + count, 0);
   if (total === 0) return undefined;

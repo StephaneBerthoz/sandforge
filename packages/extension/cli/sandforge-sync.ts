@@ -277,6 +277,7 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { realRunWords, sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
+import { sayPartialRun } from './partialRun.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { undeletableAnswer } from './undeletableAnswer.js';
 import {
@@ -3474,6 +3475,22 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const cutShort = result.cancelled === true || ended !== 'success';
   const cut = controller.signal.aborted && cutShort ? interrupted : undefined;
   const exit = cut ? stopExitCode(cut) : runExitCode(ended, args.failOnPartial);
+  /** Say, last, what a run that went to its end left out, and why. */
+  const sayWhatIsMissing = (): void => {
+    if (cut) return;
+    const leftOut = result.objectResults.map((object) => ({
+      objectApiName: object.objectApiName,
+      count: object.failed,
+      lines:
+        object.errors.length === 0
+          ? []
+          : [
+              `  ${objectCountsLine(object)}`,
+              ...objectErrorLines(object.errors).map((line) => `      ${line}`),
+            ],
+    }));
+    sayPartialRun({ status: ended, exit, leftOut });
+  };
   // What the target's automation did because of a run that created or wrote
   // over a record, read once its last write is through, its mute given back
   // and its checkpoint settled: said after its summary, kept in its entry and
@@ -3578,6 +3595,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     for (const line of refusedObjectLines(result.objectResults, words)) say(line);
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
     if (interrupted && !cut) say(stopCutNothingLine('the run'));
+    sayWhatIsMissing();
     endWith(exit);
     return;
   }
@@ -3669,6 +3687,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) log(line);
   log(`\ndone in ${elapsedMs}ms`);
   if (interrupted && !cut) say(stopCutNothingLine('the run'));
+  sayWhatIsMissing();
   // A run whose every record the target refused exited 0, as one that wrote
   // them all; and one that read part of an object, as one that read it whole.
   endWith(exit);

@@ -195,7 +195,8 @@ import {
 import { seedObjectAccess, templateTheOrgTakes } from '../src/modules/seed/seedObjectAccess.js';
 import { seedLocaleOf } from '../src/modules/seed/seedLocale.js';
 import { rolesOfADryRun, seedTargetOf } from '../src/modules/seed/seedPlatformRoles.js';
-import { seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
+import { sayPartialRun } from './partialRun.js';
+import { leftOutOfTheSeed, seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -3103,12 +3104,9 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   // may be what kept it from going again.
   const interrupted =
     stop.signal.aborted && (result.cancelled === true || result.status !== 'success');
-  endWith(
-    interrupted
-      ? stopExitCode(stoppedBy ?? 'SIGINT')
-      : // A seed whose every record the org refused exited 0, as one that wrote them all.
-        dryRunExit(gateRefusals, runExitCode(result.status, args.failOnPartial)),
-  );
+  // A seed whose every record the org refused exited 0, as one that wrote them all.
+  const ranExit = runExitCode(result.status, args.failOnPartial);
+  endWith(interrupted ? stopExitCode(stoppedBy ?? 'SIGINT') : dryRunExit(gateRefusals, ranExit));
   const created = result.objectResults.reduce((sum, o) => sum + o.createdIds.length, 0);
   // The org's own id, so --remove takes the run back from it and no other,
   // whatever alias names it then.
@@ -3185,6 +3183,12 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
         })
       : undefined;
 
+  /** Say, last, what the org refused of a seed that ran to its end. */
+  const sayWhatIsMissing = (): void => {
+    if (args.dryRun || interrupted) return;
+    const leftOut = leftOutOfTheSeed(result.objectResults);
+    sayPartialRun({ status: result.status, exit: ranExit, leftOut });
+  };
   /** Say, last, what a stop kept from the seed, or that it kept nothing. */
   const sayTheStop = (): void => {
     if (stoppedBy === undefined) return;
@@ -3268,6 +3272,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     }
     sayTheStop();
     if (verdict) sayDryRunVerdict(verdict, log);
+    sayWhatIsMissing();
     return;
   }
 
@@ -3298,6 +3303,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   if (interrupted) return;
   log(`\ndone in ${elapsedMs}ms`);
   if (verdict) sayDryRunVerdict(verdict, log);
+  sayWhatIsMissing();
 }
 
 /** A connection's Tooling API query and its next pages, as an agent's catalog is read through. */

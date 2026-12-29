@@ -15,7 +15,7 @@ import { directRelationsKept } from './stages/DirectRelations.js';
 import type { CloneToVerify } from './forgeMaskingVerify.js';
 
 /** The entry the second pass reports the lookups it left empty under. */
-const SECOND_PASS = '__pass2__';
+export const SECOND_PASS = '__pass2__';
 
 /** How a run ended, as its result says it. */
 export type ForgeRunStatus = ForgeExecutionResult['status'];

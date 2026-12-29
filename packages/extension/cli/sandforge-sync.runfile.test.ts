@@ -649,6 +649,43 @@ describe('the file a run of sandforge-sync keeps', () => {
     process.exitCode = undefined;
   });
 
+  it('says last on stderr what a partial run left out, why, and what makes it exit 3, --json or not', async () => {
+    // Partial, exit 0, its stderr said nothing of the order product it lost.
+    const refusal =
+      'FIELD_INTEGRITY_EXCEPTION: An Order Product must have the same List Price as the related ' +
+      'Price Book Entry. [ListPrice]';
+    const whole = {
+      operation: 'insert' as const,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+      conflictCount: 0,
+      errors: [],
+    };
+    engine.run = async (_deps, config) =>
+      answered(config, {
+        status: 'partial',
+        objectResults: [
+          { ...whole, objectApiName: 'Order', processed: 1, success: 1 },
+          { ...whole, objectApiName: 'OrderItem', processed: 1, failed: 1, errors: [refusal] },
+        ],
+      });
+    for (const extra of [[], ['--json']]) {
+      stderr = '';
+      await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account', ...extra));
+      expect(stderr.trimEnd().split('\n').slice(-4)).toEqual([
+        'Partial run: 1 record in 1 object (OrderItem 1) refused or held back:',
+        '  OrderItem: 1 processed, 0 succeeded, 1 failed, 0 skipped',
+        `      ${refusal}`,
+        'Exit 0: the run did part of its work. --fail-on-partial makes it exit 3.',
+      ]);
+    }
+    engine.run = async (_deps, config) => answered(config);
+    stderr = '';
+    await run();
+    expect(stderr).not.toContain('Partial run');
+  });
+
   it('refuses --dry-run=true, the way a pipeline writes --dry-run=$DRY_RUN, before any org is reached', async () => {
     // Dropped without a word, it ran for real.
     vi.mocked(makeConn).mockClear();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cloneErrorLines } from './errorLines.js';
+import { cloneErrorLines, leftOutOfTheClone } from './errorLines.js';
 
 describe('cloneErrorLines', () => {
   it('says each object refused with every sample kept, and what to do once under them', () => {
@@ -55,5 +55,46 @@ describe('cloneErrorLines', () => {
 
   it('says nothing of a run without a refusal', () => {
     expect(cloneErrorLines([])).toEqual([]);
+  });
+});
+
+describe('leftOutOfTheClone', () => {
+  const report = {
+    stage: 'insert' as const,
+    attemptedCount: 9,
+    samples: [
+      { recordSummary: 'Name=Kept Out', messages: ['REQUIRED_FIELD_MISSING: [Code__c]'] },
+      { recordSummary: 'Name=Again', messages: ['REQUIRED_FIELD_MISSING: [Code__c]'] },
+    ],
+  };
+
+  it('says each refusal once in the words of the org, and no value of a record', () => {
+    expect(leftOutOfTheClone([{ ...report, objectApiName: 'Contact', failedCount: 2 }])).toEqual([
+      {
+        objectApiName: 'Contact',
+        count: 2,
+        lines: ['  Contact: 2 not written', '      REQUIRED_FIELD_MISSING: [Code__c]'],
+      },
+    ]);
+  });
+
+  it('counts among the refused no record that went in: without a lookup, or as a draft', () => {
+    const [lookups, drafts] = leftOutOfTheClone([
+      { ...report, objectApiName: '__pass2__', failedCount: 3 },
+      { ...report, objectApiName: 'Order', failedCount: 1, leftDraft: true },
+    ]);
+    expect(lookups).toMatchObject({ count: 0 });
+    expect(lookups.lines[0]).toBe('  lookups set once every record is in: 3 left empty');
+    expect(drafts).toMatchObject({ count: 0 });
+    expect(drafts.lines[0]).toBe('  Order: 1 written, without their status');
+  });
+
+  it('names an object skipped whole, and no reference data the clone only matches', () => {
+    const left = leftOutOfTheClone([
+      { ...report, objectApiName: 'Case', failedCount: 0, skipped: true },
+      { ...report, objectApiName: 'BusinessHours', failedCount: 1, referenceData: true },
+      { ...report, objectApiName: 'Task', failedCount: 0 },
+    ]);
+    expect(left.map(({ objectApiName }) => objectApiName)).toEqual(['Case']);
   });
 });

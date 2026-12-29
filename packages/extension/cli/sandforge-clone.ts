@@ -592,8 +592,9 @@ import { windowToVerify } from './clone/windowToVerify.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
-import { cloneErrorLines } from './clone/errorLines.js';
+import { cloneErrorLines, leftOutOfTheClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
+import { sayPartialRun } from './partialRun.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -8589,6 +8590,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     runExitCode(status, args.failOnPartial || wholeOrg),
     say,
   );
+  if (!args.dryRun && interrupted === undefined) {
+    sayPartialRun({ status, exit: ran, leftOut: leftOutOfTheClone(summary.errors) });
+  }
   const code = args.dryRun ? dryRunExit(dryRunRefusals, ran) : ran;
   if (code !== 0) process.exit(code);
 }

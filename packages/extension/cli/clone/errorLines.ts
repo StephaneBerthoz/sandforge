@@ -3,6 +3,8 @@
  */
 
 import { refusalAdviceLines, type ForgeExecutionError } from '@sandforge/shared';
+import { SECOND_PASS } from '../../src/modules/forge/runResult.js';
+import type { LeftOutOfTheRun } from '../partialRun.js';
 
 /**
  * The rows the earlier parts of a run taken up lost, object by object, with
@@ -50,4 +52,33 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
     lines.push(...refusalAdviceLines(met).map((line) => `    ${line}`));
   }
   return lines;
+}
+
+/**
+ * What the last lines of a partial clone say of its refusals: per object, how
+ * many records and the target's words, without the values that name a record.
+ * Records written whose lookup or status the target would not take are in the
+ * org: said, and counted among no refused ones. Reference data matched by
+ * name is nothing the clone was to write.
+ */
+export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftOutOfTheRun[] {
+  return errors
+    .filter((e) => e.referenceData !== true && (e.failedCount > 0 || e.skipped === true))
+    .map((e) => {
+      const secondPass = e.objectApiName === SECOND_PASS;
+      const met = [...new Set(e.samples.flatMap((sample) => sample.messages))];
+      const what = secondPass
+        ? `lookups set once every record is in: ${e.failedCount} left empty`
+        : e.leftDraft === true
+          ? `${e.objectApiName}: ${e.failedCount} written, without their status`
+          : `${e.objectApiName}: ${e.failedCount} not written`;
+      return {
+        objectApiName: e.objectApiName,
+        count: secondPass || e.leftDraft === true ? 0 : e.failedCount,
+        lines: [
+          `  ${what}`,
+          ...[...met, ...refusalAdviceLines(met)].map((line) => `      ${line}`),
+        ],
+      };
+    });
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { refusalLines, seedDryRunVerdict, seedResultLines } from './seedRunLines.js';
+import {
+  leftOutOfTheSeed,
+  refusalLines,
+  seedDryRunVerdict,
+  seedResultLines,
+} from './seedRunLines.js';
 import { dryRunVerdictLines } from './dryRunVerdict.js';
 import { recordErrorText } from '../src/core/common/existingRecordMatch.js';
 
@@ -155,5 +160,29 @@ describe('the verdict of a seed’s dry run', () => {
     const failed = said('failure', [object('Account', 0, ['Data__c: no such field.'])]);
     expect(failed).toContain('Would create no record.');
     expect(failed.at(-1)).toContain('A real run would fail too');
+  });
+});
+
+describe('what a partial seed says last of the records refused', () => {
+  it('gives each object with a refusal its counts and its reasons, and no line to the others', () => {
+    const created = { objectApiName: 'Account', recordsCreated: 5, recordsFailed: 0, errors: [] };
+    const refused = {
+      objectApiName: 'Contact',
+      recordsCreated: 1,
+      recordsFailed: 2,
+      errors: ['REQUIRED_FIELD_MISSING: Email [Email]', 'REQUIRED_FIELD_MISSING: Email [Email]'],
+    };
+    expect(leftOutOfTheSeed([created, refused])).toEqual([
+      { objectApiName: 'Account', count: 0, lines: [] },
+      {
+        objectApiName: 'Contact',
+        count: 2,
+        lines: [
+          '  Contact: 1 created, 2 failed',
+          '      2 × REQUIRED_FIELD_MISSING (Email)',
+          expect.stringContaining('REQUIRED_FIELD_MISSING: Email [Email]'),
+        ],
+      },
+    ]);
   });
 });

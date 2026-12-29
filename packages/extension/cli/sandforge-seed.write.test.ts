@@ -664,8 +664,17 @@ describe('a seed from the command line', () => {
     fakeOrg(undefined, undefined, 2);
     await main(argv(4, '--json'));
     expect(process.exitCode).toBeUndefined();
+    // Said last on stderr too: its summary alone did, exit 0.
+    const said = stderr.join('').trimEnd().split('\n');
+    expect(said.at(-1)).toBe(
+      'Exit 0: the run did part of its work. --fail-on-partial makes it exit 3.',
+    );
+    expect(said).toContain('  Asset: 2 created, 2 failed');
     await main(argv(4, '--json', '--fail-on-partial'));
     expect(process.exitCode).toBe(3);
+    expect(stderr.join('').trimEnd()).toMatch(/Exit 3: the run did part of its work\.$/);
+    await main(argv(4, '--json', '--dry-run'));
+    expect(stderr.join('').trimEnd()).not.toMatch(/part of its work\.$/);
   });
 
   it('refuses --dry-run=true, the way a pipeline writes --dry-run=$DRY_RUN, before any org is reached', async () => {

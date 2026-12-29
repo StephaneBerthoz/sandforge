@@ -9,6 +9,7 @@ import type { SeedExecutionResult } from '@sandforge/shared';
 import { groupRecordErrors, refusalAdviceLines } from '@sandforge/shared';
 import { writtenByThePlatformLine } from '../src/modules/seed/seedPlatformRoles.js';
 import { realRunWords, type DryRunVerdict } from './dryRunVerdict.js';
+import type { LeftOutOfTheRun } from './partialRun.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** Reasons the summary names for one object; the others are counted. */
@@ -61,6 +62,28 @@ export function seedResultLines(
     for (const note of entry.notes ?? []) lines.push(`      ${note}`);
   }
   return lines;
+}
+
+/** What the last lines of a partial seed say: per object, how many were refused and why. */
+export function leftOutOfTheSeed(
+  objects: ReadonlyArray<
+    Pick<
+      SeedExecutionResult['objectResults'][number],
+      'objectApiName' | 'recordsCreated' | 'recordsFailed' | 'errors'
+    >
+  >,
+): LeftOutOfTheRun[] {
+  return objects.map(({ objectApiName, recordsCreated, recordsFailed, errors }) => ({
+    objectApiName,
+    count: recordsFailed,
+    lines:
+      errors.length === 0
+        ? []
+        : [
+            `  ${objectApiName}: ${recordsCreated} created, ${recordsFailed} failed`,
+            ...refusalLines(errors).map((line) => `      ${line}`),
+          ],
+  }));
 }
 
 /** What a seed's dry run ends on is said from. */
