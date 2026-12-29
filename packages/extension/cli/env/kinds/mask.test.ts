@@ -702,6 +702,42 @@ describe('what the script answers', () => {
     }
   });
 
+  it('says in how many slices a masking would go, and of how many records', () => {
+    const planned = (slices: number, asked: boolean, approximate = false): string[] | undefined => {
+      const answer = dryAnswer({});
+      answer.posted[0].payload = {
+        objects: [
+          {
+            objectApiName: 'Case',
+            count: approximate ? null : slices * 100,
+            slicePlan: {
+              objectApiName: 'Case',
+              size: 100,
+              slices,
+              ...(approximate ? { approximate: true } : {}),
+            },
+          },
+          { objectApiName: 'Contact', count: 0 },
+        ],
+      };
+      return maskDryRunCount({ ...answer, ...(asked ? { slices: true } : {}) }).notes;
+    };
+
+    expect(planned(3, true)).toEqual([
+      'Case: in 3 slices of up to 100 records, each backed up just before it is masked',
+    ]);
+    expect(planned(1, true)).toEqual([
+      'Case: in 1 slice of up to 100 records, each backed up just before it is masked',
+    ]);
+    // Planned on the org's own figure, when it would not count: about.
+    expect(planned(3, true, true)).toEqual([
+      'Case: in about 3 slices of up to 100 records, each backed up just before it is masked',
+    ]);
+    // Past what a set holds, the refusal says how many; a run in one go has none.
+    expect(planned(MAX_SLICES_PER_SET + 1, true)).toBeUndefined();
+    expect(planned(1, false)).toBeUndefined();
+  });
+
   it('reads the verification a run asked with --verify as its attestation: its verdict and counts, no value and no record Id', () => {
     const answer: MaskRunAnswer = readMaskRun(
       JSON.stringify({

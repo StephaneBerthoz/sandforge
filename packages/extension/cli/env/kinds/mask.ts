@@ -473,7 +473,12 @@ const coverageSchema = z.object({
         // How a run in slices cuts it: planned when asked, or when it holds
         // more than a snapshot does.
         slicePlan: z
-          .object({ size: z.number().int().positive(), slices: z.number().int().positive() })
+          .object({
+            size: z.number().int().positive(),
+            slices: z.number().int().positive(),
+            // Set when planned on the org's own figure of the records.
+            approximate: z.boolean().optional(),
+          })
           .loose()
           .optional(),
       })
@@ -693,6 +698,15 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refusalCodes,
     emails,
     notes: [
+      // In how many slices a run goes, which the plan gave as one count.
+      ...coverage.data.objects.flatMap(({ objectApiName, slicePlan: plan }) =>
+        answer.slices === true && plan !== undefined && plan.slices <= MAX_SLICES_PER_SET
+          ? [
+              `${objectApiName}: in ${plan.approximate ? 'about ' : ''}${plan.slices} ` +
+                `slice${plan.slices === 1 ? '' : 's'} of up to ${plan.size} records, each backed up just before it is masked`,
+            ]
+          : [],
+      ),
       ...coverage.data.objects.flatMap((object) => {
         const archived = archivedWords(object.archived);
         return archived ? [`${object.objectApiName}: ${archived}`] : [];
