@@ -59,7 +59,8 @@
 
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
-import { namesThemAgain, namesThemAlone } from './firstNameAlone.js';
+import { namesThemAgain } from './firstNameAgain.js';
+import { namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isMiddleNameField } from './firstNameFields.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { wordsOfAFirstName } from './runNames.js';

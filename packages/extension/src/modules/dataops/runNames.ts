@@ -54,14 +54,8 @@ import {
   maySayTheVerb,
 } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
-import {
-  isSomeoneBeside,
-  mayNameThem,
-  namesNoOther,
-  namesThemAgain,
-  namesThemAlone,
-  saysWillThere,
-} from './firstNameAlone.js';
+import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
+import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,

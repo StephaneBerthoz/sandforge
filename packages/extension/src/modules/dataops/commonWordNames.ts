@@ -257,20 +257,6 @@ const A_WORD_IN_ANY_SENTENCE: ReadonlySet<string> = setOf(`
   general you her him they any all
 `);
 
-/** Of these, a word of a language no text is read in: "ben" and "sam" are someone. */
-const NO_WORD_HERE: ReadonlySet<string> = setOf('ben dan dag sam');
-
-/**
- * First names that, typed in lower case, are a word a text about that very
- * person may say of a thing: "la situation est claire", "il aime le produit",
- * "this summer", without their accents.
- */
-const SAID_OF_A_THING: ReadonlySet<string> = setOf(`
-  claire clair clement clemente constant constante modeste aime aimee desire desiree blanche blanca
-  bianca honore prospere fidele celeste amado amada justo dolores remedios salvador kit dot don herb
-  basil april avril summer autumn cash art star
-`);
-
 /** What stands after one that says of what, or where: "Pierre de taille". */
 const OF_WHAT: ReadonlySet<string> = setOf('de du des d en');
 
@@ -397,26 +383,14 @@ export function isAWordInLowerCase(first: string): boolean {
   );
 }
 
-/**
- * Whether a first name typed in lower case stays a word in a text that has
- * named its person already: a verb, a month, "with", "claire".
- *
- * @param first - The first name, one word without its case nor its accents.
- * @param before - The word before it, so written; empty for none.
- * @param after - The word after it, likewise.
- */
-export function staysAWord(first: string, before: string, after: string): boolean {
-  if (ALSO_A_VERB.has(first) || WITH_A_CAPITAL.has(first) || SAID_OF_A_THING.has(first))
-    return true;
-  if (A_WORD_IN_ANY_SENTENCE.has(first) && !NO_WORD_HERE.has(first)) return true;
-  // "La pierre", "une rose": a language that gives a noun no capital.
-  const aThing = PAIRS.some((pairs) => pairs.capital !== true && pairs.first.has(first));
-  return (aThing && ARTICLE.has(before)) || bothAreWords(first, after);
-}
-
 /** Whether a first name, so written, is a word of French, Spanish, Italian or Portuguese as well: "pierre", "luz". */
 export function isAThingAsWell(first: string): boolean {
   return PAIRS.some((pairs) => pairs.first.has(first));
+}
+
+/** Whether a first name, so written, is a word of a language that gives it no capital: "pierre", "luz", and no "summer". */
+export function isAWordOfNoCapital(first: string): boolean {
+  return PAIRS.some((pairs) => pairs.capital !== true && pairs.first.has(first));
 }
 
 /**

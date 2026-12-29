@@ -46,6 +46,13 @@ const HANDS: ReadonlyArray<(person: Person) => string> = [
   ({ first, last }) => `${first} ${last}`.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''),
 ];
 
+/** What a text goes on to say of someone it has named, and nothing of the word a name is. */
+const OF_THEM: readonly string[] = [
+  ...['Close the * file.', 'parcel of *', '* prefers mail', '* is late', 'waiting on *'],
+  ...['colis de *', '* préfère le mail', 'chez *', 'puis * passera', "file for *'s order"],
+  ...['llamar a *', '* prefiere el correo', 'Rückruf von *', 'colis pour *, merci'],
+];
+
 /** What a text says around someone, in the same languages. */
 const AROUND_THEM: ReadonlyArray<readonly [string, string]> = [
   ['', ''],
@@ -139,6 +146,27 @@ describe('RunNames, property-based', () => {
             const written = redacted(text, { names, digest });
             expect(written.replace(/N0 M0|M0,? N0/, '*'), text).toBe(`${before}*${after}`);
           }
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it('leaves nothing unsaid of a first name a text about its person names again, word or not', async () => {
+    await fc.assert(
+      fc.property(
+        fc.constantFrom(...WORDS_TOO, ...FIRSTS, 'Sam', 'Clément', 'Marcel', 'June', 'Paris'),
+        fc.constantFrom(...OF_THEM),
+        fc.boolean(),
+        (first, frame, isCapital) => {
+          const names = namesOf([{ first, last: 'Nowak' }]);
+          const record = { WhoId: '003000000000000' };
+          const again = isCapital ? first : first.toLowerCase();
+          const text = `${first} Nowak called. ${frame.replace('*', again)}`;
+          const written = redactText(text, { names: names.around(record), digest });
+          const [left] = names.doubtsIn(written, record);
+          const said = left ? written.slice(left.start, left.end) : 'N0';
+          expect(written, text).toBe(`N0 M0 called. ${frame.replace('*', said)}`);
         },
       ),
       { numRuns: 2_000 },

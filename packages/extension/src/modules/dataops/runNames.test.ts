@@ -303,6 +303,53 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
+  it.each([
+    ['Hope', 'Spoke with Hope. Close the hope file, close the Hope file.'],
+    ['Claire', 'Vu avec Claire. claire préfère le mail, colis de claire'],
+    ['Clément', 'Vu avec Clément. clément préfère le mail'],
+    ['Sue', 'Spoke with Sue. sue prefers mail, sue is late'],
+    ['Mark', 'Spoke with Mark. mark prefers mail, the mark file'],
+    ['Drew', 'Spoke with Drew. parcel of drew'],
+    ['Rose', 'Spoke with Rose. Close the rose file.'],
+  ])(
+    'follows a first name that is a word too where nothing beside it says the word: %s',
+    (first, text) => {
+      const names = naming(first, 'Lefèvre');
+      const task = { Id: '00T000000000001AAA', WhoId: CONTACT };
+      expect(read(names, text, task)).toBe(text.replace(new RegExp(first, 'gi'), 'Alex'));
+    },
+  );
+
+  it.each([
+    ['Paris', 'Dupont', 'Livraison à paris lundi, livraison paris'],
+    ['France', 'Martin', 'livré en france demain, la france'],
+    ['Nancy', 'Durand', 'Livraison à Nancy, livraison à nancy'],
+    ['Max', 'Dupont', 'max amount 3000, 10 users max'],
+    ['Rich', 'Dupont', 'rich text field'],
+    ['Frank', 'Dupont', 'frank discussion'],
+    ['Faith', 'Dupont', 'in good faith'],
+    ['Pierre', 'Dupont', 'mur en pierre'],
+    ['Marine', 'Dupont', 'bleu marine'],
+    ['Rose', 'Dupont', 'papier rose'],
+    ['Luz', 'Gomez', 'la factura de luz'],
+    ['Ernst', 'Müller', 'Das ist ernst gemeint'],
+    ['Franco', 'Rossi', 'livraison franco de port'],
+  ])('leaves the town and the word %s also is on their own record', (first, last, text) => {
+    const names = naming(first, last);
+    const whole = `Vu avec ${first} ${last}. ${text}`;
+    const left = `Vu avec Alex Ashbury. ${text}`;
+    expect(read(names, whole, { WhoId: CONTACT })).toBe(left);
+  });
+
+  it('follows a town and a word beside what says someone, whoever the record is about', () => {
+    expect(read(naming('Nancy', 'Durand'), 'Nancy Durand: nancy called, rappeler nancy')).toBe(
+      'Alex Ashbury: Alex called, rappeler Alex',
+    );
+    expect(read(naming('Rose', 'Durand'), 'Rose Durand: vu avec rose, call rose back')).toBe(
+      'Alex Ashbury: vu avec Alex, call Alex back',
+    );
+  });
+
   it('follows it from one paragraph of a rich text to another', () => {
     const names = naming('Rémi', 'Lefèvre').around({ WhoId: CONTACT });
     expect(
@@ -642,6 +689,31 @@ describe('RunNames.doubtsIn', () => {
     expect(doubts(names, text, { ContactId: OTHER })).toEqual([]);
     expect(doubts(names, text)).toEqual([]);
   });
+
+  it.each([
+    // A text an earlier masking left so: the name it held is replaced there, and no longer says who.
+    ['Hope', 'Spoke with Alex. Close the hope file.', ['hope']],
+    ['Hope', 'Spoke with Alex. Close the Hope file.', ['Hope']],
+    ['Sue', 'Spoke with Alex. sue prefers mail', ['sue']],
+    ['Mark', 'Spoke with Alex. mark prefers mail', ['mark']],
+    ['Claire', 'Vu avec Alex. claire préfère le mail, colis de claire', ['claire', 'claire']],
+    ['Clément', 'Vu avec Alex. clément préfère le mail', ['clément']],
+    ['Nancy', 'Vu avec Alex. livraison à nancy', ['nancy']],
+    ['June', 'Alex called. Close the june file.', ['june']],
+    // What the sentence says is the word.
+    ['Hope', 'Spoke with Alex. We hope to hear from her, hope this helps', []],
+    ['Will', 'Alex called. She will call, the order will ship Monday', []],
+    ['Claire', 'Vu avec Alex. La situation est claire', []],
+    ['Max', 'Alex called. max amount 3000, 10 users max', []],
+  ])(
+    'gives what a text about %s leaves of the first name, but where the sentence says the word: %s',
+    (first, text, left) => {
+      const names = naming(first, 'Lefèvre');
+      expect(read(names, text, { WhoId: CONTACT })).toBe(text);
+      expect(doubts(names, text, { WhoId: CONTACT })).toEqual(left);
+      expect(doubts(names, text)).toEqual([]);
+    },
+  );
 
   it.each([
     ['Will', 'Price', 'she will price it on Monday'],

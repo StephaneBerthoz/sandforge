@@ -1062,8 +1062,17 @@ mask:
   someone else beside a last name the run does not know, "Marie Martin" on that
   task: a capital says a last name no better than "Marie Monday". A first name
   replaced once in a text, alone or in a full name, is followed through the rest
-  of it in any case, since 1.96.0, every paragraph of a rich text: "Spoke with
-  Rémi. Close the rémi file." keeps neither. A last name alone stays
+  of it, in lower case too, since 1.96.0, every paragraph of a rich text: "Spoke
+  with Rémi. Close the rémi file." keeps neither. One that is a word as well,
+  "Hope", "Mark" or "Claire", is followed so in the texts about the person, where
+  nothing beside it says the word, "the hope file" or "colis de claire"; in a
+  text about someone else, only beside a word that says someone, "call mark
+  back". What stays then: the word where the sentence says it, "we hope so",
+  "mark the case", "max amount" or "mur en pierre"; a town or a country in lower
+  case, "livraison à nancy", but beside a word that says someone; and a word
+  nothing tells from the name, "elle", "the june file" or "pay cash". The
+  verification lists the last two, on the records about that person, for someone
+  to read. A last name alone stays
   as written, and so do the first name alone of anyone else, "Call Marie" on
   another contact's task that does not say her full name, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
@@ -1813,7 +1822,10 @@ those values. It writes nothing.
 - **To read again.** The words that may be a name of someone the masking
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
-  roja" for Luz Roja, "Livraison à Nancy" on Nancy's own record. Each field is
+  roja" for Luz Roja, and, on the person's own record, "Livraison à Nancy" for
+  Nancy or "the june file" for June. A text masked before 1.96.0 may hold more of
+  them, "the hope file" on Hope's own task. Words the sentence plainly says,
+  "she will call" for Will, are not listed. Each field is
   listed with how many records and the Ids of the first fifty, never the words
   themselves, and `--json` gives it under `toReadAgain`, `as: "words"`. The
   verdict and the exit code do not count it. Open the records: where the words

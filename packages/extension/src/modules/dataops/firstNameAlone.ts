@@ -44,10 +44,9 @@ import {
   isKnownByBoth,
   maySayTheVerb,
   saysTheThing,
-  staysAWord,
 } from './commonWordNames.js';
 
-const CAPITAL = /^\p{Lu}/u;
+export const CAPITAL = /^\p{Lu}/u;
 
 /** A word with its capital joined by a hyphen before, or after: a compound name's other half. */
 const JOINED_BEFORE = /(?<![\p{L}\p{M}])\p{Lu}[\p{L}\p{M}]*-$/u;
@@ -58,7 +57,7 @@ const SAINT =
   /(?<![\p{L}\p{M}\p{N}])(?:saints?|saintes?|ste?|san|santa|santo|s[aã]o|sankt)[.\s-]+$/iu;
 
 /** What makes a title of the word before it, whichever the word: "Dean of Students". */
-const OF = /^\s+of\s/i;
+export const OF = /^\s+of\s/i;
 
 /** Words, whatever their case, none within another. */
 const words = (list: string, end: string): RegExp =>
@@ -76,7 +75,7 @@ const NAMED_AFTER = words(
     'h[ôo]pital clinique universit[ée] institut fondation via piazza plaza pra[çc]a',
   '\\s+$',
 );
-const CAPITAL_AFTER = /^\s+\p{Lu}/u;
+export const CAPITAL_AFTER = /^\s+\p{Lu}/u;
 
 /** What a street, an airport or a county is called by, after its name. */
 const STREET_AFTER =
@@ -147,10 +146,10 @@ const APART_BEFORE = /[,.!]\s+$/;
 const WORD_NEXT = /^\s+\p{L}/u;
 
 /** How far before and after a name the words beside it are read. */
-const BESIDE_REACH = 40;
+export const BESIDE_REACH = 40;
 
 /** A word without its case nor its accents, as the words it is looked up among are. */
-const folded = (word: string): string =>
+export const folded = (word: string): string =>
   word
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
@@ -163,8 +162,14 @@ const folded = (word: string): string =>
 const wordBefore = (before: string): string =>
   (WORD_BEFORE.exec(before)?.[1] ?? '').normalize('NFC').toLowerCase();
 
+/** Whether what stands before a name calls or greets them: "rappeler", "ask", "dear". */
+export const isCalledBefore = (before: string): boolean => CALLED_BEFORE.test(before);
+
+/** Whether what stands after a name is what someone does: "called", "a appelé". */
+export const isSomeoneAfter = (after: string): boolean => SOMEONE_AFTER.test(after);
+
 /** Whether what stands before a name, or after it, says someone. */
-const isSomeone = (before: string, after: string): boolean =>
+export const isSomeone = (before: string, after: string): boolean =>
   SOMEONE_BEFORE.test(before) || SOMEONE_AFTER.test(after);
 
 /** Whether a first name typed in lower case names its person: beside a word that says someone, and no word itself. */
@@ -174,7 +179,6 @@ function namesThemInLowerCase(
   after: string,
   previous: string,
 ): boolean {
-  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
   if (isAWordInLowerCase(first) || NUMBER_AFTER.test(after)) return false;
   if (isAThingAsWell(first)) {
     if (saysTheThing(first, previous, folded(WORD_AFTER.exec(after)?.[1] ?? ''))) return false;
@@ -264,6 +268,13 @@ const THING_AFTER: ReadonlyMap<string, RegExp> = new Map(
  */
 const THE_THING_ENDS = /^\s*(?:$|[.;:!?)])|^\s+(?:of|is|was|are|were)(?![\p{L}\p{M}])/u;
 
+/** Whether what stands after "the" and a word says the thing: what ends it or what it is, or a title that acts. */
+export const isWhatTheThingIs = (first: string, after: string): boolean =>
+  THE_THING_ENDS.test(after) || (isATitle(first) && SOMEONE_AFTER.test(after));
+
+/** Whether a first name, without its case nor its accents, is a title as well: "the dean". */
+export const isATitle = (first: string): boolean => A_TITLE.test(first);
+
 /** Titles, which call and sign as someone does: "the dean called". No other word does, and "the rose called" is hers. */
 const A_TITLE = /^(?:dean|guy|prince|duke|king|marshal|bishop|baron|major)$/;
 
@@ -297,10 +308,7 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
   const after = text.slice(end, end + BESIDE_REACH);
   if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
   const previous = wordBefore(before);
-  if (previous === 'the') {
-    if (THE_THING_ENDS.test(after)) return true;
-    if (A_TITLE.test(first) && SOMEONE_AFTER.test(after)) return true;
-  }
+  if (previous === 'the' && isWhatTheThingIs(first, after)) return true;
   if (isSomeone(before, after)) return false;
   if (isBeforeAVerb(first)) {
     const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
@@ -313,6 +321,24 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
 }
 
 /**
+ * Whether a first name is a part of what is no one's, whatever stands beside
+ * it: a saint, a street, a square or a brand, a compound name.
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ */
+export function isOfAnotherName(text: string, start: number, end: number): boolean {
+  const name = text.slice(start, end);
+  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
+  const after = text.slice(end, end + BESIDE_REACH);
+  if (SAINT.test(before) || STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return true;
+  if (!CAPITAL.test(name)) return HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after);
+  if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return true;
+  if (!CAPITAL_AFTER.test(after)) return false;
+  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
+  return NAMED_AFTER.test(before) || isKnownByBoth(folded(name), next);
+}
+
+/**
  * Whether a first name names its person where it stands alone: see the
  * module's comment.
  *
@@ -322,104 +348,15 @@ export function namesThemAlone(text: string, start: number, end: number): boolea
   const name = text.slice(start, end);
   const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
   const after = text.slice(end, end + BESIDE_REACH);
-  if (SAINT.test(before) || OF.test(after)) return false;
-  if (STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
+  if (OF.test(after) || isOfAnotherName(text, start, end)) return false;
   const first = folded(name);
   const previous = wordBefore(before);
   if (!CAPITAL.test(name)) return namesThemInLowerCase(first, before, after, previous);
-  if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return false;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
-  const isNext = CAPITAL_AFTER.test(after);
-  if (isNext && (NAMED_AFTER.test(before) || isKnownByBoth(first, next))) return false;
   if (isAPlaceToo(first)) return isSomeone(before, after);
   if (!isAWordAlone(first, previous, next)) return true;
   // The word it also is, unless what stands beside it says someone.
   if (NUMBER_AFTER.test(after) || saysTheThing(first, previous, next)) return false;
   if (APART_BEFORE.test(before) && WORD_NEXT.test(after)) return SOMEONE_AFTER.test(after);
   return isSomeone(before, after);
-}
-
-/** Another word once its accents are read: "il est marié", "un rosé". */
-const ANOTHER_WORD = /^(?:marié|rosé)$/iu;
-
-/** "Elle se marie": the verb of any "marie". */
-const A_VERB_OF_ONESELF = /(?<![\p{L}\p{M}])se\s+$/iu;
-
-/** "To be frank", "20 miles": before a first name that is a word, what says the word. */
-const THE_WORD_AFTER = /(?:(?<![\p{L}\p{M}])(?:be|most|more|very)\s+|\d\s*)$/iu;
-
-/**
- * Whether a first name names its person again in a text that has just named
- * them: "Spoke with Rémi. Close the rémi file." As {@link namesThemAlone}
- * tells it, and in lower case wherever nothing says it is a word.
- *
- * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
- */
-export function namesThemAgain(text: string, start: number, end: number): boolean {
-  if (namesThemAlone(text, start, end)) return true;
-  const name = text.slice(start, end);
-  if (CAPITAL.test(name) || ANOTHER_WORD.test(name.normalize('NFC'))) return false;
-  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
-  const after = text.slice(end, end + BESIDE_REACH);
-  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
-  if (SAINT.test(before) || STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
-  if (A_VERB_OF_ONESELF.test(before)) return false;
-  const first = folded(name);
-  const aWord = isAWordInLowerCase(first) || isAThingAsWell(first);
-  if (aWord && (NUMBER_AFTER.test(after) || THE_WORD_AFTER.test(before))) return false;
-  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
-  return !staysAWord(first, wordBefore(before), next) && !saysTheWord(text, start, end);
-}
-
-/** What a capital says after a first name besides a last name: a day, "Call Marie Monday". */
-const A_DAY =
-  /^\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch)(?![\p{L}\p{M}])/iu;
-
-/**
- * Whether a first name names again someone a text has named in full, on a
- * record that is not about them. As {@link namesThemAgain} tells it, but
- * before a word with its capital, which is the last name of another: "Marie
- * Dupont agrees. Marie Laforet lamp to send".
- *
- * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
- */
-export function namesNoOther(text: string, start: number, end: number): boolean {
-  const name = text.slice(start, end);
-  const after = text.slice(end, end + BESIDE_REACH);
-  // In a text in capitals, one more says nothing.
-  const says = CAPITAL.test(name) && name !== name.toUpperCase();
-  if (says && CAPITAL_AFTER.test(after) && !A_DAY.test(after)) return false;
-  return namesThemAgain(text, start, end);
-}
-
-/**
- * Whether a first name may name its person where it stands alone, and may be
- * the word or the place it also is: "Livraison à Nancy", "Rose is late",
- * "saw rémi yesterday", "call hope tomorrow". What {@link namesThemAlone} leaves, for someone to
- * read; a street, a saint, "Dean of Students" and "Will call back" are no
- * one's, whoever reads them.
- *
- * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
- */
-export function mayNameThem(text: string, start: number, end: number): boolean {
-  if (namesThemAgain(text, start, end)) return true;
-  const name = text.slice(start, end);
-  const isCapital = CAPITAL.test(name);
-  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
-  const after = text.slice(end, end + BESIDE_REACH);
-  if (SAINT.test(before) || OF.test(after)) return false;
-  if (STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
-  if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return false;
-  const first = folded(name);
-  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
-  if (CAPITAL_AFTER.test(after) && (NAMED_AFTER.test(before) || isKnownByBoth(first, next))) {
-    return false;
-  }
-  if (isCapital && isAPlaceToo(first)) return true;
-  if (NUMBER_AFTER.test(after) || maySayTheVerb(first, next)) return false;
-  if (saysTheThing(first, wordBefore(before), next)) return false;
-  if (isCapital) return true;
-  // In lower case, "call hope tomorrow": a word, but for what stands beside it.
-  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
-  return isSomeone(before, after) && !ANOTHER_WORD.test(name.normalize('NFC'));
 }
