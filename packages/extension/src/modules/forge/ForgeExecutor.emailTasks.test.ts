@@ -11,6 +11,7 @@ import type {
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import {
   CASE,
   EMAIL,
@@ -158,6 +159,8 @@ interface Over {
   options?: Partial<ExecuteOptions>;
   target?: EmailTarget;
   fields?: Record<string, FieldInfo[]>;
+  /** Told once the target answered an insert of an object: a cancel. */
+  stopsAfter?: string;
   /** Whether the run is given nothing to delete with. */
   keeps?: boolean;
 }
@@ -192,9 +195,11 @@ async function run(over: Over = {}) {
       yield read(soql);
     },
     countRecords: vi.fn(async (_org: string, soql: string) => read(soql).length),
-    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
-      target.insert(object, rows),
-    ),
+    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) => {
+      const answers = target.insert(object, rows);
+      if (object === over.stopsAfter) executor.abort();
+      return answers;
+    }),
     updateRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
       target.update(object, rows),
     ),
@@ -208,20 +213,15 @@ async function run(over: Over = {}) {
       ? {}
       : { deleteRecords: vi.fn(async (_org, _object, ids) => target.remove(ids)) }),
   } satisfies ForgeExecutorDeps;
-  const summary = await new ForgeExecutor(deps).execute(
-    drawn,
-    'src',
-    'tgt',
-    (event) => events.push(event),
-    {
-      ...(options.stream ? {} : { rootRecordId: CASE, rootObjectApiName: 'Case' }),
-      ...options,
-      beforeWrite: async (boundary) => {
-        asked.told = boundary;
-        return undefined;
-      },
+  const executor = new ForgeExecutor(deps);
+  const summary = await executor.execute(drawn, 'src', 'tgt', (event) => events.push(event), {
+    ...(options.stream ? {} : { rootRecordId: CASE, rootObjectApiName: 'Case' }),
+    ...options,
+    beforeWrite: async (boundary) => {
+      asked.told = boundary;
+      return undefined;
     },
-  );
+  });
   const line = (object: string): string =>
     events.filter((e) => e.objectName === object).at(-1)?.message ?? '';
   return { summary, target, line, asked };
@@ -308,6 +308,29 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     // At most: it counts the dates of the tasks the run may yet write itself.
     expect(asked.told?.writeReads).toBe(asked.after + 1 + 1);
   });
+
+  it.each(['EmailMessage', 'EmailMessageRelation'])(
+    'are two in a clone taken up that stopped as the target answered its %s',
+    async (stopsAfter) => {
+      const target = new EmailTarget();
+      const journal = memoryRunFile(
+        `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: new Date().toISOString() } })}\n`,
+      );
+      const whole = (): Partial<ExecuteOptions> => ({
+        stream: { everything: true, store: ForgeRunStore.open(journal) },
+      });
+      await expect(run({ target, options: whole(), stopsAfter })).rejects.toThrow(/aborted/);
+      expect(target.sent['Task']).toBeUndefined();
+
+      const { summary } = await run({ target, options: whole() });
+
+      expect(target.tied()).toHaveLength(2);
+      expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+      expect(target.sent['Task']).toBeUndefined();
+      expect(target.tables['EmailMessage']).toHaveLength(1);
+      expect(summary.failedCount).toBe(0);
+    },
+  );
 
   it('go in as any others when the relations are left out of the run', async () => {
     const { target, summary } = await run({ drawn: graph('EmailMessageRelation') });
