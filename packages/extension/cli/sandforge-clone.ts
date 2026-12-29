@@ -2587,6 +2587,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
       ...(e.perhapsDraft !== undefined ? { perhapsDraft: e.perhapsDraft } : {}),
       // The lookups the run still owes, by the records that lack them.
       ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
+      // Lost by an earlier part of a run taken up, and counted by this one in nothing.
+      ...(e.refusedEarlier ? { refusedEarlier: e.refusedEarlier } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).

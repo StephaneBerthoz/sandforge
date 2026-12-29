@@ -555,6 +555,27 @@ describe('sandforge-clone, its refusals and what they name', () => {
     });
   });
 
+  describe('the records an earlier part of a run taken up lost', () => {
+    it('are in the JSON, with how many and the codes, as the lines say them', () => {
+      const refusedEarlier = { rows: 3, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] };
+      const report = {
+        objectApiName: 'OrderItem',
+        stage: 'insert' as const,
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [],
+        refusedEarlier,
+      };
+      const [said] = jsonResult(summaryOf({ errors: [report] })).errors;
+
+      expect(said).toMatchObject({ objectApiName: 'OrderItem', refusedEarlier });
+      const own = { ...report, failedCount: 1, refusedEarlier: undefined };
+      expect(jsonResult(summaryOf({ errors: [own] })).errors[0]).not.toHaveProperty(
+        'refusedEarlier',
+      );
+    });
+  });
+
   describe('parents from outside the run past the most it copies', () => {
     it('are said with the cap and what raises it, in the lines and the JSON', () => {
       const capped = { cap: 20, notCopied: 7, objects: ['Account', 'Contact'] };
