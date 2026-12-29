@@ -333,12 +333,22 @@ describe('BatchWriter — writes sent as Bulk API jobs', () => {
     const deps = makeDeps(bulkWriteRecords);
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = await new BatchWriter(deps, undefined, noWait()).writeNode(
-      makeInput(rows(2_000)),
-    );
+    const writer = new BatchWriter(deps, undefined, noWait());
+    const result = await writer.writeNode(makeInput(rows(2_000)));
 
     expect(deps.insertRecords.mock.calls.map((c) => c[2].length)).toEqual([200, 100]);
     expect(result.successCount).toBe(2_000);
+    // The rows of the job the lock refused, and none of those it wrote.
+    expect(writer.lockedSends.summary().sentAgainForALock).toEqual([
+      {
+        objectApiName: 'Account',
+        write: 'insert',
+        rows: 300,
+        written: 300,
+        stillLocked: 0,
+        tries: 1,
+      },
+    ]);
   });
 
   it('never sends again a row the job may have written, and keeps what it wrote no row was matched to', async () => {
