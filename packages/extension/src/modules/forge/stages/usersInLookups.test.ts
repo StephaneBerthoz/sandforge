@@ -110,7 +110,7 @@ describe('rowsOfNobodyThere', () => {
       reason:
         'MemberId may not be left empty, and names a user the target has nobody for. Give the ' +
         'target an active user of the same username. In VS Code, Retry failed then writes it. ' +
-        'From the command line, take the run back with --remove, then run it again.',
+        'From the command line, delete what the run created with --remove, then run it again.',
     });
     // Never the contact, whose copy the run knows of.
     expect(users.learn).toHaveBeenCalledWith([ADA, BEN, CY], { absentById: false });
