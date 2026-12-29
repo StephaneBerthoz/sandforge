@@ -311,6 +311,7 @@ import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
+import { countedOnce } from '../dataops/peoplePointedAt.js';
 import {
   idsTheTargetLacks,
   inactiveOwnersOf,
@@ -412,6 +413,7 @@ import {
   namesStatement,
   type NamesOfTheRun,
   type NamesRead,
+  type PeopleOfTheRecords,
 } from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
@@ -3075,6 +3077,8 @@ interface ExecutionState {
    * belong to have gone in.
    */
   readsEverythingFirst: boolean;
+  /** Counts the people of the source's tables, each statement once a run: its gate asks before it does. */
+  peopleCounts?: (soql: string) => Promise<number>;
   /**
    * Of a clone from records, the objects the target does not have whose
    * turn came: whether the run holds records of them is the scope's to say
@@ -5769,7 +5773,41 @@ export class ForgeExecutor {
         (!config.objectSoqlFilters?.[name] || capOnEachObject(config) !== undefined),
       perRequest: (name, select) =>
         drawn(name) ? idsPerStatement(name, firstColumns(select)) : ROWS_PER_PAGE,
+      people: this.peopleOfTheRecords(state, anonymization, drawn),
       stopped: () => this.isAborted,
+    };
+  }
+
+  /** How the people the run's records point at are read: see `PeoplePointedAt`. */
+  private peopleOfTheRecords(
+    state: ExecutionState,
+    anonymization: ForgeRunAnonymization,
+    few: (objectApiName: string) => boolean,
+  ): PeopleOfTheRecords {
+    const { config, sourceOrgId, readsEverythingFirst: first } = state;
+    const { countRecords } = this.deps;
+    // Of a run that reads everything first, the names taken are those of its rows.
+    const inPart =
+      first && (capOnEachObject(config) !== undefined || config.writtenBefore.size > 0);
+    const whole = (name: string): boolean =>
+      state.writtenObjects.has(name) &&
+      !config.isScoped &&
+      !config.objectSoqlFilters?.[name] &&
+      !inPart &&
+      !few(name);
+    return {
+      // Kept by their name, the owners are in the target under it.
+      users: config.owners !== 'same',
+      whole,
+      held: whole,
+      few,
+      ...(countRecords
+        ? { count: (soql) => (state.peopleCounts ??= countedOnce(countRecords, sourceOrgId))(soql) }
+        : {}),
+      // Of a parent fetched as the run writes, nothing is held to the bound of its reads.
+      before: (name) =>
+        state.readRequests === undefined ? this.holdTheRootsReading(state, name, 1) : undefined,
+      as: (name, selected, described) => anonymizedAs(anonymization, name, selected, described, {}),
     };
   }
 
@@ -6998,6 +7036,8 @@ export class ForgeExecutor {
     if (twoPhase) {
       await sayWhatIsLeftOut(state, this.deps.countRecords);
       await sayWhatIsPastTheGraph(state, this.deps);
+      // Whom its texts may name: those it read, and those they point at.
+      await state.names?.takeRead(state.preread, this.namesRead(state));
     }
     // What the read of a clone from records sent, once every row is read:
     // what its bound on requests to the source weighed (`reads.source`).
@@ -7082,7 +7122,6 @@ export class ForgeExecutor {
     // writes nothing: stopped before it, a dry run said "would be inserted" of
     // rows the write stage holds back, cleans or changes.
     if (twoPhase) {
-      state.names?.takeRead(state.preread, this.namesRead(state));
       for (const node of this.writeOrderOf(state)) {
         if (this.isAborted) {
           throw new ForgeAbortedError(
@@ -19595,8 +19634,10 @@ export class ForgeExecutor {
         enabled: config.expandOrphanParents,
         maxExpansions: config.maxOrphanParentExpansions,
         anonymize: state.anonymize
-          ? (name, payload, source, fields, map, write) =>
-              this.anonymizeRows(state, name, [payload], [source], fields, map, write)[0]
+          ? async (name, payload, source, fields, map, write) => {
+              await state.names?.parentsOf(name, [source], fields);
+              return this.anonymizeRows(state, name, [payload], [source], fields, map, write)[0];
+            }
           : undefined,
         writtenByTheRun: (objectApiName) => state.anonymizedAsWritten.fieldsOf(objectApiName),
         contactPoints: state.contactPoints ?? undefined,
@@ -19947,7 +19988,7 @@ export class ForgeExecutor {
         ...(page?.tableKeys ? { table: page.tableKeys } : {}),
       });
       const sources = cleanedRecords.map((c) => c.source);
-      await state.names?.parentsOf(sources, fieldInfos);
+      await state.names?.parentsOf(node.objectApiName, sources, fieldInfos);
       recordsToInsert = this.anonymizeRows(
         state,
         node.objectApiName,

@@ -202,6 +202,15 @@ interface Ran {
   target: Map<string, Map<string, Row>>;
 }
 
+/** The contact roles every org has the object of: these have none. */
+const NO_ROLE_IN: ReadonlySet<string> = new Set(['CaseContactRole', 'OpportunityContactRole']);
+
+/** What an org answers of an object it does not have, or shows none of to the user. */
+const noSuchObject = (errorCode: string, object: string): Error =>
+  Object.assign(new Error(`${errorCode}: sObject type '${object}' is not supported.`), {
+    errorCode,
+  });
+
 /** Clone the org in `mode`, as `options` say. */
 async function clone(
   mode: 'standard' | 'everything',
@@ -214,6 +223,8 @@ async function clone(
     rowsPerPage = 1,
     onPage,
     graphReadIn = mode,
+    leftOut = [],
+    countsRequests = false,
   }: {
     refuse?: (soql: string) => boolean;
     /** Whether the connection drops on a statement. */
@@ -227,6 +238,10 @@ async function clone(
     onPage?: (soql: string) => void;
     /** The mode the graph names the personal fields of, when not the run's. */
     graphReadIn?: 'standard' | 'everything';
+    /** The objects of the source the graph leaves out. */
+    leftOut?: readonly string[];
+    /** Whether the deps say how many requests they sent. */
+    countsRequests?: boolean;
   } = {},
 ): Promise<Ran> {
   const target = new Map<string, Map<string, Row>>();
@@ -240,14 +255,19 @@ async function clone(
     }
     if (drop?.(soql)) throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     const statement = parseSoql(soql);
-    const rows = selectFrom(source[statement.object]?.rows ?? [], statement);
+    if (NO_ROLE_IN.has(statement.object)) return [];
+    if (!source[statement.object]) throw noSuchObject('INVALID_TYPE', statement.object);
+    const rows = selectFrom(source[statement.object].rows, statement);
     return rows.map((row) =>
       Object.fromEntries((statement.columns ?? []).map((name) => [name, row[name] ?? null])),
     );
   };
   let created = 0;
   const deps: ForgeExecutorDeps = {
-    describeFields: async (_org, object) => source[object].fields,
+    describeFields: async (_org, object) => {
+      if (!source[object]) throw noSuchObject('NOT_FOUND', object);
+      return source[object].fields;
+    },
     queryRecords: async (org, soql) => (org === 'src' ? read(soql) : []),
     queryPages: (org, soql) =>
       (async function* pages(): AsyncGenerator<Row[]> {
@@ -272,8 +292,15 @@ async function clone(
     updateRecords: async (_org, _object, rows) =>
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
     isObjectCreatable: async () => true,
+    ...(countsRequests
+      ? { requestsSent: () => timeline.filter((soql) => soql.startsWith('SELECT')).length }
+      : {}),
   };
-  const graph = graphOf(graphReadIn, source);
+  const graph = graphOf(
+    graphReadIn,
+    source,
+    Object.keys(source).filter((object) => !leftOut.includes(object)),
+  );
   for (const node of graph.nodes) {
     node.anonymizeFields = node.anonymizeFields?.filter((name) => !unticked.includes(name));
   }
@@ -1262,5 +1289,236 @@ describe('a clone in the mode everything, a one-line text that holds all it is r
     expect(await companiesLeft({ [tied]: { Name: 'Lumiere Fictive - renouvellement' } })).toEqual([
       { fieldApiName: 'Name', as: 'company', records: 1, ids: [ran.summary.remapTable[tied]] },
     ]);
+  });
+});
+
+/*
+ * Whom the records copied point at, and the run does not copy: a case cloned
+ * without its contacts went in with the full name of the one it is about.
+ */
+describe('a clone in the mode everything, the people its records point at', () => {
+  const ASTRID = id('003', 3);
+  const LEO = id('00Q', 2);
+  const OWNER = id('005', 1);
+  const ATLAS = id('001', 3);
+
+  /** The org, with someone a case names by its lookup and an account by a relation, and others. */
+  const pointing = (): Org => {
+    const source: Org = structuredClone(SOURCE);
+    source.Account.rows.push({
+      Id: ATLAS,
+      Name: 'Atlas Partners',
+      Description: 'Compte suivi par Astrid Lindqvist, avec Léo Marchetti.',
+    });
+    source.Contact.rows.push({
+      Id: ASTRID,
+      FirstName: 'Astrid',
+      LastName: 'Lindqvist',
+      AccountId: ORANGE,
+      Description: null,
+    });
+    source.Lead.rows.push({ Id: LEO, FirstName: 'Léo', LastName: 'Marchetti', Company: 'Initech' });
+    source.Case.fields.push(lookup('Parrain__c', 'Lead'), lookup('OwnerId', 'Group', 'User'));
+    source.Case.rows = [
+      {
+        Id: CASE,
+        Subject: 'Colis de Astrid Lindqvist pour Atlas Partners',
+        SuppliedName: null,
+        AccountId: ATLAS,
+        ContactId: ASTRID,
+        Parrain__c: LEO,
+        OwnerId: OWNER,
+        Description: 'Rappeler Astrid demain. Vu avec Léo Marchetti et Nadia Ferrand.',
+      },
+    ];
+    source.CaseComment.rows = [];
+    source.AccountContactRelation = {
+      fields: [text('Id', 'id'), lookup('AccountId', 'Account'), lookup('ContactId', 'Contact')],
+      rows: [{ Id: id('07k', 1), AccountId: ATLAS, ContactId: ASTRID }],
+    };
+    source.User = {
+      fields: [
+        text('Id', 'id'),
+        text('FirstName', 'string', 40),
+        text('LastName', 'string', 80),
+        text('UserType', 'picklist'),
+      ],
+      rows: [{ Id: OWNER, FirstName: 'Nadia', LastName: 'Ferrand', UserType: 'Standard' }],
+    };
+    return source;
+  };
+  const LEFT_OUT = ['Contact', 'Lead', 'AccountContactRelation', 'User'];
+
+  it.each(WAYS)(
+    'writes one made-up name for a contact and a lead left out, in every text, read %s',
+    async (_way, how) => {
+      const ran = await clone('everything', how, { source: pointing(), leftOut: LEFT_OUT });
+      const { copies, summary } = ran;
+      const subject = String(copies.get(CASE)!['Subject']);
+      const astrid = /^Colis de (\S+ \S+) pour /.exec(subject)?.[1];
+      const description = String(copies.get(CASE)!['Description']);
+
+      expect(astrid).toBeDefined();
+      expect(astrid).not.toMatch(/Astrid|Lindqvist/);
+      expect(copies.get(ATLAS)!['Description']).toMatch(
+        new RegExp(`^Compte suivi par ${astrid}, avec (?!Léo)\\S+ (?!Marchetti)\\S+\\.$`),
+      );
+      const leo = /avec (\S+ \S+)\.$/.exec(String(copies.get(ATLAS)!['Description']))![1];
+      // Whoever the case is about by the first name alone too, as a contact copied.
+      expect(description).toBe(
+        `Rappeler ${astrid!.split(' ')[0]} demain. Vu avec ${leo} et Nadia Ferrand.`,
+      );
+      // Nobody left out is written.
+      expect([...copies.keys()].some((of) => of.startsWith('003') || of.startsWith('00Q'))).toBe(
+        false,
+      );
+      expect(summary.namesInTexts?.unread).toBeUndefined();
+      expect(finishedRunStatus(summary)).toBe('success');
+    },
+  );
+
+  it('leaves out the owners it keeps by name, and reads the others for one it does not', async () => {
+    const source = pointing();
+    const kept = await clone('everything', { owners: 'same' }, { source, leftOut: LEFT_OUT });
+    const mine = await clone(
+      'everything',
+      { owners: 'me', beforeWrite: async () => undefined },
+      { source, leftOut: LEFT_OUT },
+    );
+
+    expect(kept.copies.get(CASE)!['Description']).toContain('Nadia Ferrand');
+    expect(kept.timeline.some((soql) => /LastName.* FROM User/.test(soql))).toBe(false);
+    expect(mine.copies.get(CASE)!['Description']).not.toMatch(/Nadia|Ferrand/);
+  });
+
+  it('reads whom the records point at by their ids, once each, and nobody else', async () => {
+    const { timeline } = await clone(
+      'everything',
+      { beforeWrite: async () => undefined },
+      { source: pointing(), leftOut: LEFT_OUT },
+    );
+    const asked = timeline.filter((soql) =>
+      /FROM (Contact|Lead|AccountContactRelation)\b/.test(soql),
+    );
+
+    const accounts = [ACME, ORANGE, ATLAS].map((each) => `'${each}'`).join(', ');
+    // Those of the accounts, by either way they are tied to them: Astrid is
+    // among them, and the case's lookup asks for no one more.
+    expect(asked).toEqual([
+      'SELECT Id, FirstName, LastName, AccountId FROM Contact ' +
+        `WHERE AccountId IN (${accounts})`,
+      `SELECT ContactId FROM AccountContactRelation WHERE AccountId IN (${accounts})`,
+      `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEO}')`,
+    ]);
+  });
+
+  it('changes nothing in the mode standard, and asks nothing of them', async () => {
+    const { copies, timeline, summary } = await clone(
+      'standard',
+      { beforeWrite: async () => undefined },
+      { source: pointing(), leftOut: LEFT_OUT },
+    );
+
+    expect(copies.get(CASE)!['Subject']).toBe('Colis de Astrid Lindqvist pour Atlas Partners');
+    expect(timeline.some((soql) => /LastName/.test(soql))).toBe(false);
+    expect(summary).not.toHaveProperty('namesInTexts');
+  });
+
+  it.each(WAYS)(
+    'says an object it may not read once, by its name, and goes on without it, read %s',
+    async (_way, how) => {
+      const { copies, summary } = await clone('everything', how, {
+        source: pointing(),
+        leftOut: LEFT_OUT,
+        refuse: (soql) => /FROM Contact\b/.test(soql),
+      });
+
+      expect(summary.namesInTexts?.unread).toEqual([
+        { objectApiName: 'Contact', code: 'INVALID_FIELD' },
+      ]);
+      expect(finishedRunStatus(summary)).toBe('partial');
+      expect(summary.failedCount).toBe(0);
+      // The lead is read all the same.
+      expect(copies.get(CASE)!['Description']).not.toContain('Marchetti');
+    },
+  );
+
+  it('reads those an account fetched from outside the graph is tied to, before it goes in', async () => {
+    const source = pointing();
+    const others = { ...source.Contact.rows[0], Id: id('003', 4), LastName: 'Ozanne' };
+    source.Contact.rows.push(others);
+    source.AccountContactRelation.rows[0]['ContactId'] = others.Id;
+    source.Account.rows[2]['Description'] = 'Suivi par Marie Ozanne.';
+    // The case cannot be written without its account.
+    source.Case.fields = source.Case.fields.map((each) =>
+      each.name === 'AccountId' ? { ...each, nillable: false } : each,
+    );
+    const { copies } = await clone(
+      'everything',
+      { beforeWrite: async () => undefined, expandOrphanParents: true },
+      { source, leftOut: [...LEFT_OUT, 'Account'] },
+    );
+
+    const written = String(copies.get(ATLAS)?.['Description']);
+    expect(written).toMatch(/^Suivi par \S+ \S+\.$/);
+    expect(written).not.toMatch(/Marie|Ozanne/);
+  });
+
+  it('holds their read to the requests a clone of records may send the source, nothing written', async () => {
+    const at = { source: pointing(), leftOut: LEFT_OUT, countsRequests: true };
+    const roots = (sourceRequestsLeft: number): ExecuteOptions => ({
+      roots: {
+        objectApiName: 'Case',
+        ids: [CASE],
+        cap: 10,
+        readTotal: 1_000,
+        sourceRequestsLeft,
+      },
+    });
+    const standard = await clone('standard', roots(10_000), at);
+    const sent = standard.summary.reads?.source ?? NaN;
+    const everything = await clone('everything', roots(10_000), at);
+
+    // One for the case's roles, and one each for its contact, its lead and its owner.
+    expect(everything.summary.reads?.source).toBeGreaterThanOrEqual(sent + 4);
+    expect(everything.copies.get(CASE)!['Subject']).not.toContain('Astrid');
+    // A tenth of what the source has left: enough for the records alone.
+    await expect(clone('standard', roots(sent * 10), at)).resolves.toBeDefined();
+    await expect(clone('everything', roots(sent * 10), at)).rejects.toMatchObject({
+      stop: { code: 'API_BUDGET_EXCEEDED' },
+    });
+  });
+
+  it('announces, at the gate of a whole org, the requests that read the people left out', async () => {
+    const source = pointing();
+    let read = 0;
+    const announced = async (mode: 'standard' | 'everything'): Promise<number> => {
+      const boundaries: ForgeWriteBoundary[] = [];
+      await clone(
+        mode,
+        {
+          dryRun: true,
+          stream: { everything: true },
+          beforeWrite: async (boundary) => {
+            boundaries.push(boundary);
+          },
+        },
+        {
+          source,
+          leftOut: LEFT_OUT,
+          refuse: (soql) => {
+            if (mode === 'everything' && /LastName|LIMIT 200001$/.test(soql)) read++;
+            return false;
+          },
+        },
+      );
+      return boundaries.at(-1)?.wholeOrg?.sourceReads ?? NaN;
+    };
+
+    const standard = await announced('standard');
+    const more = (await announced('everything')) - standard;
+    // The names of the accounts, and the tables of the contacts and the leads.
+    expect(read).toBe(3);
+    expect(more).toBe(read);
   });
 });

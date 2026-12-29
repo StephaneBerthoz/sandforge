@@ -1,0 +1,668 @@
+/**
+ * The people the records of a run point at, whether the run copies them or
+ * not: their names are read in the org the records come from, for the texts of
+ * the run to be read for them too (`RunNames`).
+ *
+ * A clone whose contacts were left out wrote a case whose `ContactId` named
+ * one of them with their full name in its subject: the names looked for were
+ * those of the records copied, and nobody read who the case was about.
+ *
+ * Who a record points at: the contact, the lead, the person account or the
+ * user one of its lookups names, its owner and who made or last changed it
+ * among them; the contacts of an account, by their own account and by the
+ * relations that tie them to it; the contacts of a case's and an
+ * opportunity's roles; the members of a campaign; who is invited to an event
+ * or named by a task; who an email was sent to. A contact the platform makes
+ * of a person account is read as that account, the person themselves. A user
+ * no one is, "Integration User", is no name to look for.
+ *
+ * They are read by their ids, each once, as many as a request takes, up to a
+ * bound; or, for a run that writes before it has read every record, the whole
+ * table of the object, when its names fit in the bound. Nothing of a name is
+ * kept here, logged or told: an object the org refuses is told with why and
+ * how many people it leaves unread, and the read goes on without it.
+ */
+
+import { askedAgain } from '../../core/common/passingFailure.js';
+import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { isOtherFirstNameField } from './firstNameFields.js';
+import { NAME_HIDDEN } from './hiddenNames.js';
+import { RECORD_NOT_VISIBLE } from './parentsOfTexts.js';
+import { idLists, isRecordId, RECORDS_PER_CALL } from './RecordRemoval.js';
+import { idKey, mayBeAnId, RUN_NAMES_MOST } from './runNames.js';
+
+type Row = Readonly<Record<string, unknown>>;
+
+const CONTACT = 'Contact';
+const LEAD = 'Lead';
+const ACCOUNT = 'Account';
+const USER = 'User';
+
+/** The objects whose records are people, by what the platform begins the ids of their records with. */
+const PEOPLE_BY_PREFIX: ReadonlyMap<string, string> = new Map([
+  ['001', ACCOUNT],
+  ['003', CONTACT],
+  ['00Q', LEAD],
+  ['005', USER],
+]);
+
+/** The objects whose records are people, or may be: an account is one in an org of person accounts. */
+export const PEOPLE_OBJECTS: readonly string[] = [ACCOUNT, CONTACT, LEAD, USER];
+
+/** How many rows a page of a table read whole holds: what one request answers. */
+export const PEOPLE_PER_PAGE = 2_000;
+
+/** A field, as far as it is read here. */
+export interface PointingField {
+  name: string;
+  queryable?: boolean;
+  referenceTo?: readonly string[] | null;
+}
+
+/** An object whose records tie people to those of another. */
+interface Relation {
+  /** The object whose records it ties people to. */
+  of: string;
+  objectApiName: string;
+  /** Its lookup at them. */
+  by: string;
+  /** Its lookups at the people; none where its records are the people. */
+  at: readonly string[];
+  /** The people it leads to. */
+  people: readonly string[];
+  /** An org may not have it: one that says so has no such record. */
+  mayBeAbsent?: true;
+}
+
+const RELATIONS: readonly Relation[] = [
+  { of: ACCOUNT, objectApiName: CONTACT, by: 'AccountId', at: [], people: [CONTACT] },
+  {
+    of: ACCOUNT,
+    objectApiName: 'AccountContactRelation',
+    by: 'AccountId',
+    at: ['ContactId'],
+    people: [CONTACT],
+    mayBeAbsent: true,
+  },
+  {
+    of: 'Case',
+    objectApiName: 'CaseContactRole',
+    by: 'CasesId',
+    at: ['ContactId'],
+    people: [CONTACT],
+  },
+  {
+    of: 'Opportunity',
+    objectApiName: 'OpportunityContactRole',
+    by: 'OpportunityId',
+    at: ['ContactId'],
+    people: [CONTACT],
+  },
+  {
+    of: 'Campaign',
+    objectApiName: 'CampaignMember',
+    by: 'CampaignId',
+    at: ['ContactId', 'LeadId'],
+    people: [CONTACT, LEAD],
+  },
+  {
+    of: 'Event',
+    objectApiName: 'EventRelation',
+    by: 'EventId',
+    at: ['RelationId'],
+    people: PEOPLE_OBJECTS,
+    mayBeAbsent: true,
+  },
+  {
+    of: 'Task',
+    objectApiName: 'TaskRelation',
+    by: 'TaskId',
+    at: ['RelationId'],
+    people: PEOPLE_OBJECTS,
+    mayBeAbsent: true,
+  },
+  {
+    of: 'EmailMessage',
+    objectApiName: 'EmailMessageRelation',
+    by: 'EmailMessageId',
+    at: ['RelationId'],
+    people: PEOPLE_OBJECTS,
+    mayBeAbsent: true,
+  },
+];
+
+/** The kinds of user the platform makes for itself, or for a site: none is someone. */
+const NO_ONE_USER_TYPES: ReadonlySet<string> = new Set([
+  'AutomatedProcess',
+  'CloudIntegrationUser',
+  'Guest',
+]);
+
+/**
+ * The words a user no one is goes by, in lower case: what they are for, the
+ * product they serve. A name every word of which is one of them is nobody's —
+ * "Integration User", "System Administrator", "Chatter Expert" —; one word
+ * that is not, "Grace Support", and it may be someone's.
+ */
+const NO_ONE_WORDS: ReadonlySet<string> = new Set(
+  (
+    'admin administrator administrateur administrador amministratore administratie analytics api ' +
+    'app automated automation b2bma backup batch bot chatter clean cloud crm data default demo ' +
+    'dev developer einstein etl expert external guest insights integration intégration job jobs ' +
+    'license marketing migration partner platform portal process profile queue release robot ' +
+    'sales salesforce sandbox security service services sfdc site support sync system système ' +
+    'team test tester user users utilisateur benutzer usuario usuário utente web'
+  ).split(' '),
+);
+
+/** Whether a user's first and last names say what they are for, and nobody. */
+export function isNoOne(first: unknown, last: unknown): boolean {
+  const words = `${typeof first === 'string' ? first : ''} ${typeof last === 'string' ? last : ''}`
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== '');
+  return words.length > 0 && words.every((word) => /^\d+$/.test(word) || NO_ONE_WORDS.has(word));
+}
+
+/** The fields the name of an object's people is read from. */
+export interface PersonFields<F extends PointingField = PointingField> {
+  objectApiName: string;
+  /** Their first name, their last name, and the other first names they go by. */
+  selected: string[];
+  /** Their middle name, which only helps find the others. */
+  unselected: string[];
+  /** The object's fields, as described. */
+  described: readonly F[];
+  /** The user does not see their first or their last name. */
+  hidden?: true;
+}
+
+/** How the people are read, and who is told of them. */
+export interface PeopleRead<F extends PointingField = PointingField> {
+  /** The fields of an object, in the org the records come from. */
+  describe: (objectApiName: string) => Promise<readonly F[]>;
+  /** The rows a statement answers, all of them. */
+  query: (soql: string) => Promise<readonly Row[]>;
+  /** How many rows a statement counts; undefined when no count answers. */
+  count?: (soql: string) => Promise<number | undefined>;
+  /** Whether the users are looked for: not by a run that keeps the owners by their name. */
+  users: boolean;
+  /**
+   * Whether the run holds itself every record of the object that is tied to
+   * those it copies: whom a relation ties is then read by its own lookups.
+   */
+  held?: (objectApiName: string) => boolean;
+  /** Told, before a request goes, the object it is about: one that throws stops the run. */
+  before?: (objectApiName: string) => void;
+  /** Take the names of people read. */
+  take: (person: PersonFields<F>, rows: readonly Row[]) => void;
+  /** How many more people are taken. */
+  room: () => number;
+  /** Told that people were left unread, the bound met. */
+  leftOut: () => void;
+  /**
+   * Told an object the org refused, or people of it whose name it did not
+   * give, how many more of them, and why.
+   */
+  refused: (objectApiName: string, err: unknown, people: number) => void;
+  /** Whether the run was cancelled. */
+  stopped: () => boolean;
+}
+
+/** The first or the last name of an object's people is hidden from the user, as a refusal says it. */
+const HIDDEN = Object.assign(new Error('The user does not see the first or the last name.'), {
+  errorCode: NAME_HIDDEN,
+});
+
+/** Whether an org answered that it has no such object, or shows none to the user. */
+function hasNoSuchObject(err: unknown): boolean {
+  const code = (err as { errorCode?: unknown } | null)?.errorCode;
+  return code === 'INVALID_TYPE' || code === 'NOT_FOUND';
+}
+
+/** The lookups of an object's records at people, by name. */
+function lookupsAtPeople(fields: readonly PointingField[], users: boolean): PointingField[] {
+  return fields.filter(
+    ({ queryable, referenceTo }) =>
+      queryable !== false &&
+      referenceTo?.some((name) => PEOPLE_OBJECTS.includes(name) && (users || name !== USER)),
+  );
+}
+
+/**
+ * The people an object's records may point at, by the objects they are
+ * records of: by its lookups, and by the relations that tie them to it.
+ *
+ * @param held - Whether the run holds a relation's records itself.
+ */
+export function peopleReachedFrom(
+  objectApiName: string,
+  fields: readonly PointingField[],
+  { users, held }: Pick<PeopleRead, 'users' | 'held'>,
+): Set<string> {
+  const reached = new Set<string>();
+  for (const { referenceTo } of lookupsAtPeople(fields, users)) {
+    for (const name of referenceTo ?? []) if (PEOPLE_OBJECTS.includes(name)) reached.add(name);
+  }
+  for (const relation of RELATIONS) {
+    if (relation.of !== objectApiName || held?.(relation.objectApiName) === true) continue;
+    for (const name of relation.people) reached.add(name);
+  }
+  if (!users) reached.delete(USER);
+  return reached;
+}
+
+/**
+ * The requests that read whom `rows` records of an object point at, at most:
+ * its relations', of as many records as a request takes, then the people of
+ * each object it reaches, one a record.
+ *
+ * @param known - The objects every one of whose people is known already.
+ */
+export function requestsForThePeopleOf(
+  objectApiName: string,
+  fields: readonly PointingField[],
+  rows: number,
+  read: Pick<PeopleRead, 'users' | 'held'>,
+  known: ReadonlySet<string> = new Set(),
+): number {
+  if (rows <= 0) return 0;
+  const lists = Math.ceil(Math.min(rows, RUN_NAMES_MOST) / RECORDS_PER_CALL);
+  const relations = RELATIONS.filter(
+    (relation) =>
+      relation.of === objectApiName &&
+      read.held?.(relation.objectApiName) !== true &&
+      relation.people.some((name) => !known.has(name) && (read.users || name !== USER)),
+  );
+  const people = [...peopleReachedFrom(objectApiName, fields, read)].filter(
+    (name) => !known.has(name),
+  );
+  return lists * (relations.length + people.length);
+}
+
+/** The people of one run: see the module's comment. */
+export class PeoplePointedAt<F extends PointingField = PointingField> {
+  /** The records whose names were asked for, or are those of the run. */
+  private readonly known = new Set<string>();
+
+  /** The objects every one of whose people is known, or none of whose records is one. */
+  private readonly whole = new Set<string>();
+
+  /** The records whose relations were read, as many as are kept. */
+  private readonly tied = new Set<string>();
+
+  /** The objects the org refused, with why. */
+  private readonly refusals = new Map<string, unknown>();
+
+  /** How the people of each object are read, once asked; undefined where none of its records is one. */
+  private readonly objects = new Map<string, PersonFields<F> | undefined>();
+
+  /** How many people were asked for. */
+  private asked = 0;
+
+  /** Whether it took the name of someone no record of the run was read to point at. */
+  beyond = false;
+
+  /** @param most - The most people it asks for. */
+  constructor(
+    private readonly org: PeopleRead<F>,
+    private readonly most: number = RUN_NAMES_MOST,
+  ) {}
+
+  /** Note the records the run holds of an object: their names are its own to take. */
+  hold(objectApiName: string, rows: readonly Row[]): void {
+    if (!PEOPLE_OBJECTS.includes(objectApiName)) return;
+    for (const { Id } of rows) if (typeof Id === 'string') this.known.add(idKey(Id));
+  }
+
+  /** Note an object whose every record had its names taken. */
+  holdWhole(objectApiName: string): void {
+    this.whole.add(objectApiName);
+  }
+
+  /** The objects every one of whose people is known. */
+  get knownWhole(): ReadonlySet<string> {
+    return this.whole;
+  }
+
+  /** Note an object the org refused already, and the run has told. */
+  gaveUp(objectApiName: string, err: unknown): void {
+    this.refusals.set(objectApiName, err);
+  }
+
+  /**
+   * Read who the records of an object point at, those not known yet.
+   *
+   * @param fields - The object's fields, in the org the records come from.
+   * @param rows - The records, as that org holds them.
+   */
+  async readFor(
+    objectApiName: string,
+    fields: readonly PointingField[],
+    rows: readonly Row[],
+  ): Promise<void> {
+    if (rows.length === 0 || this.org.stopped()) return;
+    const wanted = new Map<string, Map<string, string>>();
+    const lookups = lookupsAtPeople(fields, this.org.users).map(({ name }) => name);
+    this.collect(rows, lookups, wanted);
+    for (const relation of RELATIONS) {
+      if (relation.of === objectApiName) await this.throughARelation(relation, rows, wanted);
+    }
+    this.remember(objectApiName, rows);
+    for (const [people, ids] of wanted) await this.readByIds(people, [...ids.values()]);
+  }
+
+  /** Whose relations were read, no more of them than people are asked for. */
+  private remember(objectApiName: string, rows: readonly Row[]): void {
+    if (!RELATIONS.some(({ of }) => of === objectApiName)) return;
+    for (const { Id } of rows) {
+      if (this.tied.size >= this.most) return;
+      if (typeof Id === 'string') this.tied.add(idKey(Id));
+    }
+  }
+
+  /** The people `rows` name by `lookups`, by the object each is a record of. */
+  private collect(
+    rows: readonly Row[],
+    lookups: readonly string[],
+    wanted: Map<string, Map<string, string>>,
+  ): void {
+    for (const row of rows) {
+      for (const lookup of lookups) {
+        const id = row[lookup];
+        if (!mayBeAnId(id)) continue;
+        const people = PEOPLE_BY_PREFIX.get(id.slice(0, 3));
+        if (people === undefined || this.whole.has(people)) continue;
+        if (people === USER && !this.org.users) continue;
+        const key = idKey(id);
+        if (this.known.has(key)) continue;
+        const ids = wanted.get(people);
+        if (ids) ids.set(key, id);
+        else wanted.set(people, new Map([[key, id]]));
+      }
+    }
+  }
+
+  private async throughARelation(
+    relation: Relation,
+    rows: readonly Row[],
+    wanted: Map<string, Map<string, string>>,
+  ): Promise<void> {
+    const { objectApiName, by, at, people, mayBeAbsent } = relation;
+    if (this.org.held?.(objectApiName) === true || this.refusals.has(objectApiName)) return;
+    const sought = people.filter((name) => (this.org.users || name !== USER) && !this.isOver(name));
+    const parents = rows.flatMap(({ Id }) =>
+      isRecordId(Id) && !this.tied.has(idKey(Id)) ? [Id] : [],
+    );
+    if (sought.length === 0 || parents.length === 0) return;
+    const theyAre = at.length === 0;
+    const person = theyAre ? await this.open(objectApiName) : undefined;
+    if (theyAre && !person) {
+      // Whether the records have some is not known either.
+      this.org.refused(objectApiName, this.refusals.get(objectApiName), 0);
+      return;
+    }
+    // Of people whose names the user does not see, how many they are.
+    const columns = person ? (person.hidden ? ['Id'] : columnsOf(person)) : at;
+    const from = `SELECT ${columns.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)}`;
+    for (const list of idLists(parents)) {
+      if (this.org.stopped() || this.isFull()) return;
+      this.org.before?.(objectApiName);
+      try {
+        const read = await askedAgain(
+          () => this.org.query(`${from} WHERE ${by} IN (${list})`),
+          this.org.stopped,
+        );
+        if (person && !person.hidden) this.give(person, read);
+        else this.collect(read, person ? ['Id'] : at, wanted);
+      } catch (err: unknown) {
+        this.refusals.set(objectApiName, err);
+        if (!mayBeAbsent || !hasNoSuchObject(err)) this.org.refused(objectApiName, err, 0);
+        return;
+      }
+    }
+  }
+
+  /** Whether nothing more is to be read of an object's people. */
+  private isOver(objectApiName: string): boolean {
+    return this.whole.has(objectApiName) || this.refusals.has(objectApiName);
+  }
+
+  /** Whether no more people are taken: said once met. */
+  private isFull(): boolean {
+    if (this.org.room() > 0 && this.asked < this.most) return false;
+    this.org.leftOut();
+    return true;
+  }
+
+  /** How the people of an object are read; undefined where none of its records is one, or it refused. */
+  private async open(objectApiName: string): Promise<PersonFields<F> | undefined> {
+    if (this.objects.has(objectApiName)) return this.objects.get(objectApiName);
+    let person: PersonFields<F> | undefined;
+    try {
+      const described = await askedAgain(() => this.org.describe(objectApiName), this.org.stopped);
+      person = personFieldsOf(objectApiName, described);
+      if (!person) this.whole.add(objectApiName);
+    } catch (err: unknown) {
+      this.refusals.set(objectApiName, err);
+    }
+    this.objects.set(objectApiName, person);
+    return person;
+  }
+
+  private async readByIds(objectApiName: string, wanted: readonly string[]): Promise<void> {
+    const ids = wanted.filter((id) => !this.known.has(idKey(id)));
+    if (ids.length === 0) return;
+    const person = await this.open(objectApiName);
+    if (!person || this.refusals.has(objectApiName)) {
+      this.tellRefused(objectApiName, ids);
+      return;
+    }
+    // Any contact is someone; of accounts, which ones are is read.
+    if (person.hidden && objectApiName !== ACCOUNT) {
+      for (const id of ids) this.known.add(idKey(id));
+      this.org.refused(objectApiName, HIDDEN, ids.length);
+      return;
+    }
+    const from = `SELECT ${columnsOf(person).join(', ')} FROM ${objectApiName}`;
+    for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
+      if (this.org.stopped() || this.isFull()) return;
+      const asked = ids.slice(at, at + RECORDS_PER_CALL);
+      this.org.before?.(objectApiName);
+      let read: readonly Row[];
+      try {
+        read = await askedAgain(
+          () => this.org.query(`${from} WHERE Id IN (${idLists(asked)[0]})`),
+          this.org.stopped,
+        );
+      } catch (err: unknown) {
+        this.refusals.set(objectApiName, err);
+        this.tellRefused(objectApiName, ids.slice(at));
+        return;
+      }
+      this.asked += asked.length;
+      const given = new Set(read.flatMap(({ Id }) => (typeof Id === 'string' ? [idKey(Id)] : [])));
+      const missed = asked.filter((id) => !given.has(idKey(id))).length;
+      for (const id of asked) this.known.add(idKey(id));
+      if (person.hidden) {
+        const people = read.filter((row) => row['IsPersonAccount'] === true).length;
+        if (people > 0) this.org.refused(objectApiName, HIDDEN, people);
+      } else this.give(person, read);
+      if (missed > 0) this.org.refused(objectApiName, RECORD_NOT_VISIBLE, missed);
+    }
+  }
+
+  /** Tell people of an object the org refused, each once. */
+  private tellRefused(objectApiName: string, ids: readonly string[]): void {
+    if (!this.refusals.has(objectApiName)) return;
+    for (const id of ids) this.known.add(idKey(id));
+    this.org.refused(objectApiName, this.refusals.get(objectApiName), ids.length);
+  }
+
+  /** Take the names of the people among records read, those not known yet. */
+  private give(person: PersonFields<F>, read: readonly Row[]): boolean {
+    const { objectApiName } = person;
+    const people: Row[] = [];
+    const accounts: Row[] = [];
+    for (const row of read) {
+      const id = row['Id'];
+      if (typeof id !== 'string') continue;
+      if (objectApiName === CONTACT && row['IsPersonAccount'] === true) {
+        this.known.add(idKey(id));
+        const account = row['AccountId'];
+        // The account is the person: known by it, whichever of the two was read.
+        if (!mayBeAnId(account) || this.whole.has(ACCOUNT) || this.known.has(idKey(account))) {
+          continue;
+        }
+        this.known.add(idKey(account));
+        accounts.push({ ...row, Id: account });
+        continue;
+      }
+      this.known.add(idKey(id));
+      if (objectApiName === ACCOUNT && row['IsPersonAccount'] !== true) continue;
+      if (objectApiName === USER && isNoOnesUser(row)) continue;
+      people.push(row);
+    }
+    if (accounts.length > 0) this.org.take({ ...person, objectApiName: ACCOUNT }, accounts);
+    if (people.length > 0) this.org.take(person, people);
+    return people.length + accounts.length > 0;
+  }
+
+  /**
+   * How many people the whole table of an object holds, and the requests that
+   * read their names, past the one that counts them; undefined where nothing
+   * of it is to be read, and nothing said of either where they are too many
+   * to be read so.
+   */
+  async wholeTableOf(
+    objectApiName: string,
+  ): Promise<{ people?: number; requests?: number } | undefined> {
+    if (this.isOver(objectApiName)) return undefined;
+    const person = await this.open(objectApiName);
+    if (!person || person.hidden) return undefined;
+    let people: number | undefined;
+    if (this.org.count) {
+      const { count } = this.org;
+      const soql = `SELECT COUNT() FROM ${objectApiName}${whereTheyArePeople(objectApiName)}`;
+      people = await askedAgain(() => count(soql), this.org.stopped).catch(
+        (): undefined => undefined,
+      );
+    }
+    if (people !== undefined && people > this.org.room()) return {};
+    return {
+      people: people ?? this.org.room(),
+      requests: Math.max(1, Math.ceil((people ?? 0) / PEOPLE_PER_PAGE)),
+    };
+  }
+
+  /**
+   * Take the names of every person of an object, a page at a time in the order
+   * of their ids: what a run that writes as it reads knows before its first
+   * write. Those of an object of more people than are kept are left, which is
+   * told, for {@link readFor} to read those its records point at.
+   */
+  async readWhole(objectApiName: string): Promise<void> {
+    const table = await this.wholeTableOf(objectApiName);
+    const person = this.objects.get(objectApiName);
+    // Refused, or hidden from the user: told as someone is pointed at.
+    if (!table || !person) return;
+    if (table.people === undefined) {
+      this.org.leftOut();
+      return;
+    }
+    const people = whereTheyArePeople(objectApiName);
+    let after: string | undefined;
+    for (;;) {
+      if (this.org.stopped() || this.isFull()) return;
+      const where = [
+        ...(people ? [people.replace(' WHERE ', '')] : []),
+        ...(after ? [`Id > '${after}'`] : []),
+      ].join(' AND ');
+      const soql =
+        `SELECT ${columnsOf(person).join(', ')} FROM ${objectApiName}` +
+        `${where ? ` WHERE ${where}` : ''} ORDER BY Id LIMIT ${PEOPLE_PER_PAGE}`;
+      this.org.before?.(objectApiName);
+      let read: readonly Row[];
+      try {
+        read = await askedAgain(() => this.org.query(soql), this.org.stopped);
+      } catch (err: unknown) {
+        this.refusals.set(objectApiName, err);
+        this.org.refused(objectApiName, err, 0);
+        return;
+      }
+      const fresh = read.filter(({ Id }) => typeof Id === 'string' && !this.known.has(idKey(Id)));
+      if (this.give(person, fresh)) this.beyond = true;
+      const last = read[read.length - 1]?.['Id'];
+      if (read.length < PEOPLE_PER_PAGE || !isRecordId(last)) break;
+      after = last;
+    }
+    this.whole.add(objectApiName);
+  }
+}
+
+/** What keeps an object's records to its people: every record but an account's. */
+function whereTheyArePeople(objectApiName: string): string {
+  return objectApiName === ACCOUNT ? ' WHERE IsPersonAccount = true' : '';
+}
+
+/** A user the platform made for itself, or whose name says what they are for. */
+function isNoOnesUser(row: Row): boolean {
+  const type = row['UserType'];
+  if (typeof type === 'string' && NO_ONE_USER_TYPES.has(type)) return true;
+  return isNoOne(row['FirstName'], row['LastName']);
+}
+
+/** The columns the people of an object are read by. */
+function columnsOf({ objectApiName, selected, unselected, described }: PersonFields): string[] {
+  const shown = new Set(
+    described.flatMap(({ name, queryable }) => (queryable === false ? [] : [name])),
+  );
+  const beside =
+    objectApiName === CONTACT
+      ? ['IsPersonAccount', 'AccountId']
+      : objectApiName === ACCOUNT
+        ? ['IsPersonAccount']
+        : objectApiName === USER
+          ? ['UserType']
+          : [];
+  return [
+    ...new Set(['Id', ...selected, ...unselected, ...beside.filter((name) => shown.has(name))]),
+  ];
+}
+
+/** The fields an object's people are named by; undefined for an account of an org without person accounts. */
+function personFieldsOf<F extends PointingField>(
+  objectApiName: string,
+  described: readonly F[],
+): PersonFields<F> | undefined {
+  const shown = described.flatMap(({ name, queryable }) => (queryable === false ? [] : [name]));
+  if (objectApiName === ACCOUNT && !shown.includes('IsPersonAccount')) return undefined;
+  const hidden = !shown.includes('FirstName') || !shown.includes('LastName');
+  return {
+    objectApiName,
+    selected: hidden
+      ? []
+      : shown.filter(
+          (name) => name === 'FirstName' || name === 'LastName' || isOtherFirstNameField(name),
+        ),
+    unselected: hidden ? [] : shown.filter((name) => name === 'MiddleName'),
+    described,
+    ...(hidden ? { hidden } : {}),
+  };
+}
+
+/** What counts the rows of a statement in an org, each statement asked once while it answers. */
+export function countedOnce(
+  countRecords: (orgId: string, soql: string) => Promise<number>,
+  orgId: string,
+): (soql: string) => Promise<number> {
+  const counted = new Map<string, Promise<number>>();
+  return (soql) => {
+    const held = counted.get(soql);
+    if (held) return held;
+    const count = countRecords(orgId, soql);
+    counted.set(soql, count);
+    count.catch(() => counted.delete(soql));
+    return count;
+  };
+}

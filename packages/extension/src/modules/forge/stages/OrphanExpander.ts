@@ -194,7 +194,7 @@ export interface OrphanExpansionInput {
     fields: FieldInfo[],
     rename: Readonly<Record<string, string>>,
     write: Pick<AnonymizedWrite, 'shown' | 'recordTypes'>,
-  ) => Record<string, unknown>;
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * The fields of an object whose value the run writes itself on a parent,
    * whatever value they hold: those its anonymization writes, asked once the
@@ -825,7 +825,7 @@ export class OrphanExpander {
     if (typeof typed === 'string' && typed !== '') asRead['RecordTypeId'] = typed;
     else if (namesMasterRecordType(asRead['RecordTypeId'])) delete asRead['RecordTypeId'];
     const payload = anonymize
-      ? anonymize(objectName, mapped, { ...r, Id: sourceRecordId }, fields, rename, {
+      ? await anonymize(objectName, mapped, { ...r, Id: sourceRecordId }, fields, rename, {
           shown: targetSets?.fields,
           recordTypes,
         })

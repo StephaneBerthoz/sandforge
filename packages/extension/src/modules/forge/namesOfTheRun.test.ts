@@ -644,6 +644,82 @@ describe('the names read before the first write', () => {
   });
 });
 
+describe('the people the records of a sample point at', () => {
+  const CASES = 450;
+  const contactOf = (n: number): string => `003S${String(n).padStart(11, '0')}AAA`;
+  const FIELDS: Record<string, FieldInfo[]> = {
+    Case: [field('Id'), field('Subject'), field('ContactId', { referenceTo: ['Contact'] })],
+    Contact: [field('Id'), field('FirstName'), field('LastName')],
+  };
+
+  /** A sample of cases without their contacts; every request it sends is kept. */
+  function sampling(asked: string[], copied: readonly string[] = ['Case']): NamesRead {
+    return {
+      copied: (object) => copied.includes(object),
+      describe: async (object) => FIELDS[object],
+      as: (object) => of(object, object === 'Contact' ? ['FirstName', 'LastName'] : []),
+      pages: async function* pages(object, select) {
+        if (object === 'Contact') return;
+        for (let at = 0; at < CASES; at += 200) {
+          asked.push(`${select.join(', ')} of ${object}`);
+          yield Array.from({ length: Math.min(200, CASES - at) }, (_, n) => ({
+            Id: `500S${String(at + n).padStart(11, '0')}AAA`,
+            ContactId: contactOf(at + n),
+          }));
+        }
+      },
+      query: async (soql) => {
+        asked.push(soql);
+        if (!soql.includes('FROM Contact')) return [];
+        return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({ ...MARIE, Id }));
+      },
+      prefixOf: async () => undefined,
+      perRequest: () => 200,
+      people: {
+        users: false,
+        whole: () => false,
+        few: (object) => object === 'Case',
+        as: (object, selected) => of(object, [...selected]),
+      },
+      stopped: () => false,
+    };
+  }
+
+  it('reads them by the ids its records hold, before the first write, as many requests as announced', async () => {
+    const asked: string[] = [];
+    const names = new NamesOfTheRun(anonymize);
+    const run = sampling(asked);
+    const announced = await namesAheadRequests(new Map([['Case', CASES]]), run);
+    expect(asked).toEqual([]);
+    await names.readAhead([{ objectApiName: 'Case' }], run);
+
+    // Three pages of the cases, and for each the roles and the contacts.
+    expect(announced).toBe(9);
+    expect(asked).toHaveLength(9);
+    expect(asked[0]).toBe('Id, ContactId of Case');
+    // Of the records it copies alone: no whole table was read.
+    expect(names.report().namesInTexts).not.toHaveProperty('wholeTables');
+    expect(names.report().namesInTexts?.people).toBeGreaterThan(0);
+  });
+
+  it('reads nothing ahead of its records when it copies the people they point at', async () => {
+    const asked: string[] = [];
+    const run = sampling(asked, ['Case', 'Contact']);
+    const rows = new Map([
+      ['Case', CASES],
+      ['Contact', 0],
+    ]);
+    // The names of the contacts it draws: the cases are read once, as they are copied.
+    expect(await namesAheadRequests(rows, run)).toBe(1);
+    await new NamesOfTheRun(anonymize).readAhead(
+      ['Case', 'Contact'].map((objectApiName) => ({ objectApiName })),
+      run,
+    );
+
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('namesOf', () => {
   it('holds the names of a run in the mode everything alone', () => {
     expect(namesOf({ everything: true }, anonymize).names).toBeInstanceOf(NamesOfTheRun);

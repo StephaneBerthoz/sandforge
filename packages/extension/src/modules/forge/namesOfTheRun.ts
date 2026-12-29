@@ -14,6 +14,10 @@
  * with. Any other name held whole is taken as its record is read, and so are
  * those of a parent fetched from outside the graph.
  *
+ * And the people the records point at that the run does not copy, or copies
+ * otherwise: the contact of a case cloned without its contacts
+ * (`PeoplePointedAt`).
+ *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
 
@@ -36,6 +40,13 @@ import {
   type LookupOfTexts,
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
+import {
+  PEOPLE_OBJECTS,
+  PeoplePointedAt,
+  peopleReachedFrom,
+  requestsForThePeopleOf,
+  type PeopleRead,
+} from '../dataops/peoplePointedAt.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
@@ -275,7 +286,26 @@ export interface NamesRead {
   beyond?: (objectApiName: string) => boolean;
   /** The rows of the object a request of those columns gives. */
   perRequest: (objectApiName: string, select: readonly string[]) => number;
+  /** How the people the records point at are read, copied by the run or not. Absent, none of them is. */
+  people?: PeopleOfTheRecords;
   stopped: () => boolean;
+}
+
+/** How the people a run's records point at are read in its source. */
+export interface PeopleOfTheRecords extends Pick<
+  PeopleRead,
+  'users' | 'held' | 'count' | 'before'
+> {
+  /** Whether the names the run takes of the object's records are those of its whole table. */
+  whole: (objectApiName: string) => boolean;
+  /** Whether the run reads the object's records by their ids: the few of a sample. */
+  few?: (objectApiName: string) => boolean;
+  /** How the run writes the name of someone it does not copy: these fields, all anonymized. */
+  as: (
+    objectApiName: string,
+    selected: readonly string[],
+    described: readonly FieldInfo[],
+  ) => AnonymizedAs;
 }
 
 /**
@@ -405,6 +435,45 @@ function parentColumnsOf(
   return columns.length > 0 ? ['Id', ...new Set(columns)] : undefined;
 }
 
+/** The people the records of a run's objects may point at, by the objects they are records of. */
+function reachedFrom(
+  objects: ReadonlyMap<string, Pick<Known, 'fields'>>,
+  people: PeopleOfTheRecords,
+): Set<string> {
+  return new Set(
+    [...objects].flatMap(([objectApiName, { fields }]) => [
+      ...peopleReachedFrom(objectApiName, fields, people),
+    ]),
+  );
+}
+
+/** An object a sample draws records of, whose people are read before the first write. */
+interface SampledObject {
+  objectApiName: string;
+  fields: readonly FieldInfo[];
+  /** Its `Id` and its lookups at people. */
+  select: string[];
+}
+
+/**
+ * The objects a sample draws records of that point at people it copies none
+ * of, with the columns that name them; undefined for a run that is no sample.
+ * Of an object it copies, those its records point at are drawn with them.
+ */
+function sampledAtPeople(
+  objects: ReadonlyMap<string, Pick<Known, 'fields'>>,
+  people: PeopleOfTheRecords,
+): SampledObject[] | undefined {
+  const drawn = [...objects].filter(([objectApiName]) => people.few?.(objectApiName) === true);
+  if (drawn.length === 0) return undefined;
+  return drawn.flatMap(([objectApiName, { fields }]) => {
+    const reached = [...peopleReachedFrom(objectApiName, fields, people)];
+    if (reached.every((name) => objects.has(name))) return [];
+    const lookups = lookupsAt(fields, (name) => reached.includes(name));
+    return [{ objectApiName, fields, select: ['Id', ...lookups.map(({ field }) => field)] }];
+  });
+}
+
 /** The names of one run: see the module's comment. */
 export class NamesOfTheRun {
   private readonly names: RunNames;
@@ -417,6 +486,9 @@ export class NamesOfTheRun {
 
   /** Reads the records an earlier run wrote that the texts' rows point at. */
   private parents: ParentsOfTexts | undefined;
+
+  /** Reads the people the records point at, those the run copies aside. */
+  private people: PeoplePointedAt<FieldInfo> | undefined;
 
   /** Whether the names of the people and the accounts were read before the first write. */
   private ahead = false;
@@ -524,6 +596,7 @@ export class NamesOfTheRun {
 
   /** How the records an earlier run wrote are read, before any text is. */
   private begin(run: NamesRead): void {
+    this.people = this.peopleOf(run);
     const { writtenBefore } = run;
     if (!writtenBefore) return;
     this.parents = new ParentsOfTexts(
@@ -532,6 +605,37 @@ export class NamesOfTheRun {
       (objectApiName, err) => this.miss(objectApiName, err),
       run.stopped,
       writtenBefore.has,
+    );
+  }
+
+  /** How the people the records point at are read; undefined for a run that reads none of them. */
+  private peopleOf(run: NamesRead): PeoplePointedAt<FieldInfo> | undefined {
+    const { people, describe, query, stopped } = run;
+    if (!people) return undefined;
+    const { users, held, count, before, as } = people;
+    return new PeoplePointedAt<FieldInfo>(
+      {
+        users,
+        ...(held ? { held } : {}),
+        ...(count ? { count } : {}),
+        ...(before ? { before } : {}),
+        describe,
+        query,
+        stopped,
+        // Of an object the run copies, as it writes its records.
+        take: ({ objectApiName, selected, unselected, described }, rows) =>
+          this.take(
+            this.objects.get(objectApiName)?.as ?? {
+              ...as(objectApiName, selected, described),
+              unselected,
+            },
+            rows,
+          ),
+        room: () => this.names.room,
+        leftOut: () => this.names.leftOut({ whole: PEOPLE_OBJECTS }),
+        refused: (objectApiName, err) => this.miss(objectApiName, err),
+      },
+      this.most,
     );
   }
 
@@ -551,6 +655,12 @@ export class NamesOfTheRun {
     };
   }
 
+  /** Take an object of the run: of one whose people it writes as read, nobody is to look for. */
+  private know(objectApiName: string, object: Known): void {
+    this.objects.set(objectApiName, object);
+    if (!object.names.person) this.people?.holdWhole(objectApiName);
+  }
+
   /** Keep, for the run to say, an object the source refused a read of. */
   private miss(objectApiName: string, err: unknown): void {
     this.notRead(objectApiName, codeOf(err));
@@ -568,16 +678,22 @@ export class NamesOfTheRun {
   /**
    * Read, for the texts of an object's rows, the records they point at that
    * the run this one takes up or retries wrote, and this one did not read:
-   * the case of a comment it left to write. Nothing for any other run.
+   * the case of a comment it left to write; and the people they point at,
+   * those it knows aside.
    *
    * @param sources - The rows, as the source holds them.
    * @param fields - The object's fields in the source.
    */
-  async parentsOf(sources: readonly SourceRow[], fields: readonly FieldInfo[]): Promise<void> {
+  async parentsOf(
+    objectApiName: string,
+    sources: readonly SourceRow[],
+    fields: readonly FieldInfo[],
+  ): Promise<void> {
     await this.parents?.readFor(
       sources,
       lookupsAt(fields, (name) => this.objects.has(name)),
     );
+    await this.people?.readFor(objectApiName, fields, sources);
   }
 
   /** Take the rows of an object an earlier run wrote, read again to link to: no text of theirs is. */
@@ -590,26 +706,34 @@ export class NamesOfTheRun {
 
   /**
    * Take the names of a run that reads everything before it writes, from the
-   * rows it holds, and what each points at: no request more.
+   * rows it holds, and what each points at; and read those of the people they
+   * point at that are not among them.
    */
-  takeRead(
+  async takeRead(
     read: ReadonlyMap<string, { fieldInfos: FieldInfo[]; records: readonly SourceRow[] }>,
     run: NamesRead,
-  ): void {
+  ): Promise<void> {
     this.begin(run);
     for (const [objectApiName, { fieldInfos: fields, records }] of read) {
       if (!run.copied(objectApiName)) continue;
       const as = run.as(objectApiName, fields);
       const object = { as, names: nameFieldsOf(as), fields };
-      this.objects.set(objectApiName, object);
+      this.know(objectApiName, object);
       const people =
         objectApiName === 'Account'
           ? records.filter((record) => record['IsPersonAccount'] !== false)
           : records;
       if (people.length > 0 && hidesAName(object)) this.notRead(objectApiName, NAME_HIDDEN);
       this.take(as, records);
+      this.people?.hold(objectApiName, records);
+      if (holdsPeople(object) && run.people?.whole(objectApiName)) {
+        this.people?.holdWhole(objectApiName);
+      }
     }
     for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
+    for (const [objectApiName, { fields }] of this.objects) {
+      await this.people?.readFor(objectApiName, fields, read.get(objectApiName)!.records);
+    }
   }
 
   /**
@@ -628,13 +752,14 @@ export class NamesOfTheRun {
       try {
         const object = await askedAgain(() => knownOf(objectApiName, run), run.stopped);
         if (!object) continue;
-        this.objects.set(objectApiName, object);
+        this.know(objectApiName, object);
         await this.tellHidden(object, run);
         const select = readAheadOf(object);
         if (!select || this.full(object)) continue;
         // One past the bound: the run says it met it. A sample's pages go by
         // its ids, which no statement bounds.
         let rows = 0;
+        let allOfThem = true;
         const pages = pagesAskedAgain(
           (afterId) => run.pages(objectApiName, select, this.most + 1, afterId),
           run.stopped,
@@ -642,17 +767,60 @@ export class NamesOfTheRun {
         for await (const page of pages) {
           if (run.stopped()) return;
           this.take(object.as, page);
+          this.people?.hold(objectApiName, page);
           this.wholeTables ||= run.beyond?.(objectApiName) === true;
           if ((rows += page.length) > this.most) {
             this.names.leftOut(object.names);
+            allOfThem = false;
             break;
           }
-          if (this.full(object)) break;
+          if (this.full(object)) {
+            allOfThem = false;
+            break;
+          }
+        }
+        if (allOfThem && holdsPeople(object) && run.people?.whole(objectApiName)) {
+          this.people?.holdWhole(objectApiName);
         }
       } catch (err: unknown) {
         this.miss(objectApiName, err);
+        this.people?.gaveUp(objectApiName, err);
       }
     }
+    await this.readPeopleAhead(run);
+  }
+
+  /**
+   * Read, before the first write, the people the records of the run may point
+   * at and it does not copy: those of the whole table of each object that
+   * holds them, or, of a sample, those its records point at.
+   */
+  private async readPeopleAhead(run: NamesRead): Promise<void> {
+    const { people } = this;
+    if (!people || !run.people) return;
+    const sampled = sampledAtPeople(this.objects, run.people);
+    if (sampled) {
+      for (const { objectApiName, fields, select } of sampled) {
+        try {
+          const pages = pagesAskedAgain(
+            (afterId) => run.pages(objectApiName, select, this.most, afterId),
+            run.stopped,
+          );
+          for await (const page of pages) {
+            if (run.stopped()) return;
+            await people.readFor(objectApiName, fields, page);
+          }
+        } catch (err: unknown) {
+          this.miss(objectApiName, err);
+        }
+      }
+      return;
+    }
+    const reached = reachedFrom(this.objects, run.people);
+    for (const objectApiName of PEOPLE_OBJECTS) {
+      if (reached.has(objectApiName)) await people.readWhole(objectApiName);
+    }
+    this.wholeTables ||= people.beyond;
   }
 
   /**
@@ -715,7 +883,7 @@ type HeldNames = Readonly<Record<'people' | 'companies', number>>;
  * of its own.
  */
 class KeptAhead {
-  private readonly room = { people: RUN_NAMES_MOST, companies: RUN_NAMES_MOST };
+  readonly room = { people: RUN_NAMES_MOST, companies: RUN_NAMES_MOST };
   readonly past: { people?: true; companies?: true } = {};
 
   /** Of `count` records, those read before the names of a kind they hold are past the bound. */
@@ -749,6 +917,74 @@ class KeptAhead {
     }
     return records;
   }
+}
+
+/**
+ * The requests that read, before the first write, the people the records may
+ * point at and the run does not copy, as {@link NamesOfTheRun.readAhead} reads
+ * them: added to `from` where they are read in their whole table, told in
+ * `kept` where they are too many to be, read by the ids of the records then.
+ */
+async function peopleAhead(
+  rows: ReadonlyMap<string, number>,
+  run: NamesRead,
+  objects: ReadonlyMap<string, Known>,
+  kept: KeptAhead,
+  from: NamesAhead['from'],
+): Promise<number> {
+  const { people } = run;
+  if (!people) return 0;
+  const known = new Set(
+    [...objects].flatMap(([objectApiName, { names }]) =>
+      !names.person || (people.whole(objectApiName) && !kept.past.people) ? [objectApiName] : [],
+    ),
+  );
+  const rowsOf = (objectApiName: string): number => rows.get(objectApiName) ?? 0;
+  const byTheirRecords = (): number =>
+    [...objects].reduce(
+      (sum, [objectApiName, { fields }]) =>
+        sum + requestsForThePeopleOf(objectApiName, fields, rowsOf(objectApiName), people, known),
+      0,
+    );
+  const sampled = sampledAtPeople(objects, people);
+  if (sampled) {
+    return sampled.reduce((sum, { objectApiName, fields, select }) => {
+      const read = rowsOf(objectApiName);
+      const pages = Math.ceil(read / Math.max(1, run.perRequest(objectApiName, select)));
+      return sum + pages + requestsForThePeopleOf(objectApiName, fields, read, people, known);
+    }, 0);
+  }
+  const tables = new PeoplePointedAt<FieldInfo>({
+    ...people,
+    describe: run.describe,
+    query: run.query,
+    stopped: run.stopped,
+    room: () => kept.room.people,
+    take: () => undefined,
+    leftOut: () => undefined,
+    refused: () => undefined,
+  });
+  for (const objectApiName of known) tables.holdWhole(objectApiName);
+  const reached = reachedFrom(objects, people);
+  let requests = 0;
+  let tooMany = false;
+  for (const objectApiName of PEOPLE_OBJECTS) {
+    if (!reached.has(objectApiName)) continue;
+    const table = await tables.wholeTableOf(objectApiName);
+    if (!table) continue;
+    if (table.people === undefined) {
+      kept.past.people = true;
+      tooMany = true;
+      continue;
+    }
+    requests += table.requests ?? 0;
+    if (table.people > 0) {
+      from.push({ objectApiName, records: table.people });
+      kept.room.people -= table.people;
+    }
+    known.add(objectApiName);
+  }
+  return tooMany ? requests + byTheirRecords() : requests;
 }
 
 /** What reading the names ahead comes to, and the objects of the run. */
@@ -787,6 +1023,7 @@ async function aheadOf(
     const per = Math.max(1, run.perRequest(objectApiName, select));
     requests += Math.max(1, Math.ceil(Math.min(count, records + 1) / per));
   }
+  requests += await peopleAhead(rows, run, objects, kept, from);
   const { past } = kept;
   return {
     objects,

@@ -1,0 +1,450 @@
+import { describe, expect, it, vi } from 'vitest';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { NAME_HIDDEN } from './hiddenNames.js';
+import {
+  countedOnce,
+  isNoOne,
+  PeoplePointedAt,
+  peopleReachedFrom,
+  requestsForThePeopleOf,
+  type PeopleRead,
+  type PointingField,
+} from './peoplePointedAt.js';
+
+type Row = Record<string, unknown>;
+
+const id = (prefix: string, n: number): string => `${prefix}S${String(n).padStart(11, '0')}AAA`;
+const field = (name: string, ...referenceTo: string[]): PointingField => ({ name, referenceTo });
+
+const PERSON = [field('Id'), field('FirstName'), field('LastName')];
+const FIELDS: Record<string, PointingField[]> = {
+  Contact: [...PERSON, field('MiddleName'), field('AccountId', 'Account')],
+  Lead: PERSON,
+  User: [...PERSON, field('UserType')],
+  Account: [field('Id'), field('Name')],
+};
+/** An org of person accounts. */
+const WITH_PERSONS: Record<string, PointingField[]> = {
+  ...FIELDS,
+  Contact: [...FIELDS.Contact, field('IsPersonAccount')],
+  Account: [...FIELDS.Account, field('FirstName'), field('LastName'), field('IsPersonAccount')],
+};
+const CASE = [
+  field('Id'),
+  field('ContactId', 'Contact'),
+  field('AccountId', 'Account'),
+  field('OwnerId', 'Group', 'User'),
+  field('Lead__c', 'Lead'),
+];
+
+const refused = (errorCode: string): Error => Object.assign(new Error(errorCode), { errorCode });
+
+/** An org's people, read as `more` says, and what was taken, told and asked. */
+function org(
+  rows: Record<string, Row[]>,
+  more: Partial<PeopleRead> & { fields?: typeof FIELDS; most?: number } = {},
+) {
+  const { fields = FIELDS, most, ...read } = more;
+  const taken: Array<[string, string]> = [];
+  const told: Array<[string, string, number]> = [];
+  const asked: string[] = [];
+  const left = vi.fn();
+  const people = new PeoplePointedAt(
+    {
+      describe: async (object) => {
+        if (!fields[object]) throw refused('NOT_FOUND');
+        return fields[object];
+      },
+      query: async (soql) => {
+        asked.push(soql);
+        const statement = parseSoql(soql);
+        if (!rows[statement.object]) throw refused('INVALID_TYPE');
+        return selectFrom(rows[statement.object], statement);
+      },
+      users: true,
+      room: () => 1_000,
+      take: ({ objectApiName }, found) => {
+        for (const row of found) taken.push([objectApiName, `${row['Id']}: ${row['LastName']}`]);
+      },
+      leftOut: left,
+      refused: (object, err, count) =>
+        told.push([object, String((err as { errorCode?: string }).errorCode), count]),
+      stopped: () => false,
+      ...read,
+    },
+    most,
+  );
+  return { people, taken, told, asked, left };
+}
+
+const contact = (n: number, more: Row = {}): Row => ({
+  Id: id('003', n),
+  FirstName: 'Astrid',
+  LastName: `Lindqvist${n}`,
+  AccountId: null,
+  ...more,
+});
+
+describe('whom the lookups of records point at', () => {
+  it('reads the contact, the lead and the user a record names, each once, and no queue', async () => {
+    const { people, taken, asked, told } = org({
+      Contact: [contact(1), contact(2)],
+      Lead: [{ Id: id('00Q', 1), FirstName: 'Léo', LastName: 'Marchetti' }],
+      User: [{ Id: id('005', 1), FirstName: 'Nadia', LastName: 'Ferrand', UserType: 'Standard' }],
+      CaseContactRole: [],
+    });
+    const rows = [
+      { Id: id('500', 1), ContactId: id('003', 1), Lead__c: id('00Q', 1), OwnerId: id('005', 1) },
+      { Id: id('500', 2), ContactId: id('003', 1), OwnerId: id('00G', 1), AccountId: id('001', 1) },
+    ];
+    await people.readFor('Case', CASE, rows);
+    await people.readFor('Case', CASE, rows);
+
+    expect(taken).toEqual([
+      ['Contact', `${id('003', 1)}: Lindqvist1`],
+      ['User', `${id('005', 1)}: Ferrand`],
+      ['Lead', `${id('00Q', 1)}: Marchetti`],
+    ]);
+    expect(told).toEqual([]);
+    // An org without person accounts has no one among its accounts: none is read.
+    expect(asked.filter((soql) => soql.includes('FROM Account'))).toEqual([]);
+    expect(asked).toHaveLength(4);
+  });
+
+  it('reads no record the run holds, nor a user of a run that keeps the owners by name', async () => {
+    const { people, asked } = org({ CaseContactRole: [] }, { users: false });
+    people.hold('Contact', [contact(1)]);
+    people.holdWhole('Lead');
+    await people.readFor('Case', CASE, [
+      { Id: id('500', 1), ContactId: id('003', 1), Lead__c: id('00Q', 1), OwnerId: id('005', 1) },
+    ]);
+
+    expect(asked).toEqual([
+      `SELECT ContactId FROM CaseContactRole WHERE CasesId IN ('${id('500', 1)}')`,
+    ]);
+  });
+
+  it('reads two hundred by request', async () => {
+    const contacts = Array.from({ length: 450 }, (_, n) => contact(n + 1));
+    const { people, taken, asked } = org({ Contact: contacts });
+    await people.readFor(
+      'Asset',
+      [field('ContactId', 'Contact')],
+      contacts.map(({ Id }) => ({ Id: id('02i', 1), ContactId: Id })),
+    );
+
+    expect(taken).toHaveLength(450);
+    expect(asked).toHaveLength(3);
+  });
+
+  it('takes a person account by its account, whichever of its two records is pointed at', async () => {
+    const account = id('001', 7);
+    const rows = {
+      Account: [
+        { Id: account, Name: 'Astrid', FirstName: 'Astrid', LastName: 'L', IsPersonAccount: true },
+        {
+          Id: id('001', 8),
+          Name: 'Atlas',
+          FirstName: null,
+          LastName: null,
+          IsPersonAccount: false,
+        },
+      ],
+      Contact: [contact(1, { LastName: 'L', IsPersonAccount: true, AccountId: account })],
+      CaseContactRole: [],
+    };
+    const byContact = org(rows, { fields: WITH_PERSONS });
+    await byContact.people.readFor('Case', CASE, [{ Id: id('500', 1), ContactId: id('003', 1) }]);
+    expect(byContact.taken).toEqual([['Account', `${account}: L`]]);
+
+    const byAccount = org(rows, { fields: WITH_PERSONS });
+    await byAccount.people.readFor('Case', CASE, [
+      { Id: id('500', 1), AccountId: account, ContactId: id('003', 1) },
+      { Id: id('500', 2), AccountId: id('001', 8) },
+    ]);
+    // Once, and the company beside is nobody.
+    expect(byAccount.taken).toEqual([['Account', `${account}: L`]]);
+  });
+});
+
+describe('whom relations tie to records', () => {
+  const astrid = { Contact: [contact(1), contact(2, { AccountId: id('001', 1) })] };
+  it.each([
+    ['Account', 'AccountContactRelation', 'AccountId', 'ContactId', '001'],
+    ['Case', 'CaseContactRole', 'CasesId', 'ContactId', '500'],
+    ['Opportunity', 'OpportunityContactRole', 'OpportunityId', 'ContactId', '006'],
+    ['Campaign', 'CampaignMember', 'CampaignId', 'ContactId', '701'],
+    ['Event', 'EventRelation', 'EventId', 'RelationId', '00U'],
+    ['Task', 'TaskRelation', 'TaskId', 'RelationId', '00T'],
+    ['EmailMessage', 'EmailMessageRelation', 'EmailMessageId', 'RelationId', '02s'],
+  ])('reads those of an object %s, by %s', async (of, relation, by, at, prefix) => {
+    const { people, taken, told } = org({
+      ...astrid,
+      [relation]: [
+        { Id: id('07k', 1), [by]: id(prefix, 1), [at]: id('003', 1) },
+        { Id: id('07k', 2), [by]: id(prefix, 9), [at]: id('003', 9) },
+      ],
+    });
+    await people.readFor(of, [field('Id')], [{ Id: id(prefix, 1) }]);
+
+    expect(taken).toContainEqual(['Contact', `${id('003', 1)}: Lindqvist1`]);
+    expect(told).toEqual([]);
+  });
+
+  it('reads the contacts of an account by their own lookup at it', async () => {
+    const { people, taken } = org(astrid);
+    await people.readFor('Account', [field('Id')], [{ Id: id('001', 1) }]);
+
+    expect(taken).toEqual([['Contact', `${id('003', 2)}: Lindqvist2`]]);
+  });
+
+  it('asks nothing of a relation whose people are known, nor of one the run copies', async () => {
+    const { people, asked } = org(astrid, { held: (object) => object === 'CampaignMember' });
+    people.holdWhole('Contact');
+    await people.readFor('Account', [field('Id')], [{ Id: id('001', 1) }]);
+    await people.readFor('Campaign', [field('Id')], [{ Id: id('701', 1) }]);
+
+    expect(asked).toEqual([]);
+  });
+
+  it('says nothing of a relation the org does not have, and tells one it refuses', async () => {
+    const absent = org(astrid);
+    await absent.people.readFor('Account', [field('Id')], [{ Id: id('001', 1) }]);
+    expect(absent.told).toEqual([]);
+
+    const denied = org(astrid);
+    await denied.people.readFor('Case', CASE, [{ Id: id('500', 1) }]);
+    expect(denied.told).toEqual([['CaseContactRole', 'INVALID_TYPE', 0]]);
+  });
+});
+
+describe('users no one is', () => {
+  it.each([
+    ['Integration', 'User'],
+    ['System', 'Administrator'],
+    ['Chatter', 'Expert'],
+    ['API', 'User 2'],
+  ])('looks for no %s %s', (first, last) => {
+    expect(isNoOne(first, last)).toBe(true);
+  });
+
+  it.each([
+    ['Grace', 'Support'],
+    ['Dev', 'Patel'],
+    ['Rose', 'Sandbox'],
+    ['Guest', 'Lindqvist'],
+    [null, null],
+  ])('and still for %s %s', (first, last) => {
+    expect(isNoOne(first, last)).toBe(false);
+  });
+
+  it('takes none the platform made for itself, whatever its name', async () => {
+    const { people, taken } = org({
+      User: [
+        { Id: id('005', 1), FirstName: 'Astrid', LastName: 'Site', UserType: 'Guest' },
+        { Id: id('005', 2), FirstName: 'Integration', LastName: 'User', UserType: 'Standard' },
+        { Id: id('005', 3), FirstName: 'Nadia', LastName: 'Ferrand', UserType: 'Standard' },
+      ],
+    });
+    await people.readFor(
+      'Asset',
+      [field('OwnerId', 'User')],
+      [1, 2, 3].map((n) => ({ Id: id('02i', n), OwnerId: id('005', n) })),
+    );
+
+    expect(taken).toEqual([['User', `${id('005', 3)}: Ferrand`]]);
+  });
+});
+
+describe('people whose name cannot be read', () => {
+  const cases = [1, 2].map((n) => ({ Id: id('500', n), ContactId: id('003', n) }));
+
+  it('tells how many the org did not give, and takes the others', async () => {
+    const { people, told, taken } = org({ Contact: [contact(1)], CaseContactRole: [] });
+    await people.readFor('Case', CASE, cases);
+
+    expect(taken).toHaveLength(1);
+    expect(told).toEqual([['Contact', 'RECORD_NOT_VISIBLE', 1]]);
+  });
+
+  it('tells an object the user does not see, and asks for it once', async () => {
+    const describe = vi.fn(async () => {
+      throw refused('NOT_FOUND');
+    });
+    const { people, told, asked } = org({ CaseContactRole: [] }, { describe });
+    await people.readFor('Case', CASE, cases);
+    await people.readFor('Case', CASE, [{ Id: id('500', 3), ContactId: id('003', 3) }]);
+
+    expect(told).toEqual([
+      ['Contact', 'NOT_FOUND', 2],
+      ['Contact', 'NOT_FOUND', 1],
+    ]);
+    expect(describe).toHaveBeenCalledTimes(1);
+    expect(asked.some((soql) => soql.includes('FROM Contact '))).toBe(false);
+  });
+
+  it.each(['FirstName', 'LastName'])(
+    'tells how many have a %s the user does not see',
+    async (hidden) => {
+      const fields = {
+        ...FIELDS,
+        Contact: FIELDS.Contact.filter(({ name }) => name !== hidden),
+      };
+      const { people, told, taken } = org({ CaseContactRole: [] }, { fields });
+      await people.readFor('Case', CASE, cases);
+
+      expect(taken).toEqual([]);
+      expect(told).toEqual([['Contact', NAME_HIDDEN, 2]]);
+    },
+  );
+
+  it('counts the person accounts alone, of accounts whose last name the user does not see', async () => {
+    const { people, told } = org(
+      {
+        Account: [
+          { Id: id('001', 1), IsPersonAccount: true },
+          { Id: id('001', 2), IsPersonAccount: false },
+        ],
+      },
+      {
+        fields: {
+          ...WITH_PERSONS,
+          Account: WITH_PERSONS.Account.filter(({ name }) => name !== 'LastName'),
+        },
+      },
+    );
+    await people.readFor(
+      'Asset',
+      [field('AccountId', 'Account')],
+      [1, 2].map((n) => ({ Id: id('02i', n), AccountId: id('001', n) })),
+    );
+
+    expect(told).toEqual([['Account', NAME_HIDDEN, 1]]);
+  });
+
+  it('stops at its bound, and says so', async () => {
+    const contacts = Array.from({ length: 500 }, (_, n) => contact(n + 1));
+    const { people, taken, left } = org({ Contact: contacts }, { most: 200 });
+    await people.readFor(
+      'Asset',
+      [field('ContactId', 'Contact')],
+      contacts.map(({ Id }) => ({ Id: id('02i', 1), ContactId: Id })),
+    );
+
+    expect(taken).toHaveLength(200);
+    expect(left).toHaveBeenCalled();
+  });
+
+  it('lets through what stops the run before a request goes', async () => {
+    const { people, asked } = org(
+      { CaseContactRole: [] },
+      {
+        before: () => {
+          throw new Error('past the bound');
+        },
+      },
+    );
+
+    await expect(people.readFor('Case', CASE, cases)).rejects.toThrow('past the bound');
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('a table of people read whole', () => {
+  const contacts = Array.from({ length: 4_500 }, (_, n) => contact(n + 1));
+  const counting = (people: number) => ({ count: async () => people });
+
+  it('reads it a page at a time, past those the run holds, and asks for none of them again', async () => {
+    const { people, taken, asked } = org(
+      { Contact: contacts, CaseContactRole: [] },
+      { ...counting(4_500), room: () => 10_000 },
+    );
+    people.hold('Contact', contacts.slice(0, 10));
+    expect(await people.wholeTableOf('Contact')).toEqual({ people: 4_500, requests: 3 });
+    await people.readWhole('Contact');
+    await people.readFor('Case', CASE, [{ Id: id('500', 1), ContactId: id('003', 4_400) }]);
+
+    expect(asked).toHaveLength(3);
+    expect(taken).toHaveLength(4_490);
+    expect(people.beyond).toBe(true);
+  });
+
+  it('says no name of someone else was read when the run holds them all', async () => {
+    const { people } = org({ Contact: contacts.slice(0, 5) }, counting(5));
+    people.hold('Contact', contacts.slice(0, 5));
+    await people.readWhole('Contact');
+
+    expect(people.beyond).toBe(false);
+  });
+
+  it('leaves one of more people than it takes, and still reads those a record points at', async () => {
+    const { people, taken, asked, left } = org(
+      { Contact: contacts, CaseContactRole: [] },
+      counting(4_500),
+    );
+    await people.readWhole('Contact');
+    expect(asked).toEqual([]);
+    expect(left).toHaveBeenCalledTimes(1);
+
+    await people.readFor('Case', CASE, [{ Id: id('500', 1), ContactId: id('003', 4_400) }]);
+    expect(taken).toEqual([['Contact', `${id('003', 4_400)}: Lindqvist4400`]]);
+  });
+
+  it('counts and reads the person accounts alone among the accounts', async () => {
+    const counted: string[] = [];
+    const { people, asked } = org(
+      { Account: [] },
+      {
+        fields: WITH_PERSONS,
+        count: async (soql) => {
+          counted.push(soql);
+          return 0;
+        },
+      },
+    );
+    await people.readWhole('Account');
+
+    expect(counted).toEqual(['SELECT COUNT() FROM Account WHERE IsPersonAccount = true']);
+    expect(asked).toEqual([
+      'SELECT Id, FirstName, LastName, IsPersonAccount FROM Account ' +
+        'WHERE IsPersonAccount = true ORDER BY Id LIMIT 2000',
+    ]);
+  });
+});
+
+describe('what reading them takes', () => {
+  it('names the objects a record may lead to', () => {
+    expect([...peopleReachedFrom('Case', CASE, { users: true })].sort()).toEqual([
+      'Account',
+      'Contact',
+      'Lead',
+      'User',
+    ]);
+    expect([...peopleReachedFrom('Account', [field('OwnerId', 'User')], { users: false })]).toEqual(
+      ['Contact'],
+    );
+    expect(peopleReachedFrom('Product2', [field('Id')], { users: true }).size).toBe(0);
+  });
+
+  it('counts a request per two hundred records, of each relation and each object they lead to', () => {
+    // Its roles, then its contacts, its accounts, its leads and its users.
+    expect(requestsForThePeopleOf('Case', CASE, 201, { users: true })).toBe(2 * 5);
+    expect(requestsForThePeopleOf('Case', CASE, 201, { users: false }, new Set(['Account']))).toBe(
+      2 * 3,
+    );
+    expect(requestsForThePeopleOf('Case', CASE, 0, { users: true })).toBe(0);
+  });
+
+  it('asks a count once, and again one that failed', async () => {
+    const count = vi
+      .fn<(orgId: string, soql: string) => Promise<number>>()
+      .mockRejectedValueOnce(new Error('dropped'))
+      .mockResolvedValue(3);
+    const counted = countedOnce(count, 'src');
+
+    await expect(counted('SELECT COUNT() FROM User')).rejects.toThrow('dropped');
+    expect(await counted('SELECT COUNT() FROM User')).toBe(3);
+    expect(await counted('SELECT COUNT() FROM User')).toBe(3);
+    expect(count).toHaveBeenCalledTimes(2);
+  });
+});
