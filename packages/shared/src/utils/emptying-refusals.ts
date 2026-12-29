@@ -8,6 +8,7 @@
  * reads both.
  */
 
+import { CALLS_RUNNING } from './calls-running.js';
 import {
   wording,
   wordsIn,
@@ -118,14 +119,23 @@ const REFUSALS: readonly Wording[] = [
   ...(
     [
       ['dataopsEmpty.refused.noUndoAtLeast', 'at least {{number}}'],
+      ['dataopsEmpty.refused.noUndoAbout', 'about {{number}}'],
+      ['dataopsEmpty.refused.noUndoUpTo', 'up to {{number}}'],
       ['dataopsEmpty.refused.noUndo', '{{number}}'],
     ] as const
-  ).map(([key, records]) =>
-    wording(
-      key,
-      `${records} record(s) would stay gone after Undo ({{_}})[|: some go before a record they ` +
-        'name, as Salesforce requires, and once both have gone, Undo cannot bring them back]. ' +
-        'Accept it to empty all the same, or leave those objects out.',
+  ).flatMap(([key, records]) =>
+    (
+      [
+        [[key], ''],
+        [[key, 'dataopsEmpty.refused.noUndoAccount'], ', and Account,'],
+      ] as const
+    ).map(([keys, account]) =>
+      wording(
+        keys,
+        `${records} record(s) would stay gone after Undo ({{_}})[|: some go before a record they ` +
+          'name, as Salesforce requires, and once both have gone, Undo cannot bring them back]. ' +
+          `Accept it to empty all the same, or leave those objects${account} out.`,
+      ),
     ),
   ),
   wording(
@@ -203,6 +213,12 @@ const REFUSALS: readonly Wording[] = [
 
   // An undo.
   wording(
+    'dataopsEmpty.refused.undoWaits',
+    'The emptying {{runId}} was cut off as it deleted, and the org may not be through: ' +
+      '{{calls:calls}}. Undone now, it would end as undone, and they would go to the recycle bin ' +
+      'after it.',
+  ),
+  wording(
     'dataopsEmpty.refused.notLast',
     '{{runId}} is not the last emptying of {{name}}: Undo reaches the last one alone, as what a ' +
       'later emptying deleted may hang from what this one did.',
@@ -232,27 +248,25 @@ const REFUSALS: readonly Wording[] = [
 ];
 
 /** What the org holds more of than the simulation showed, change by change. */
-const LISTS: WordingLists = {
-  changed: [
-    wording('dataopsEmpty.refused.changedAdded', '{{apiName}} is now emptied too'),
-    wording(
-      'dataopsEmpty.refused.changedUncounted',
-      '{{apiName}} could not be counted again ({{why}})',
-    ),
-    wording(
-      'dataopsEmpty.refused.changedAlongUncounted',
-      'what goes along of {{apiName}} could not be counted again',
-    ),
-    wording(
-      'dataopsEmpty.refused.changedAlong',
-      '{{number}} {{apiName}} record(s) now go along, where the simulation counted {{max}}',
-    ),
-    wording(
-      'dataopsEmpty.refused.changedUndo',
-      'more records would go beyond what Undo brings back',
-    ),
-  ],
-};
+const CHANGED: readonly Wording[] = [
+  wording('dataopsEmpty.refused.changedAdded', '{{apiName}} is now emptied too'),
+  wording(
+    'dataopsEmpty.refused.changedUncounted',
+    '{{apiName}} could not be counted again ({{why}})',
+  ),
+  wording(
+    'dataopsEmpty.refused.changedAlongUncounted',
+    'what goes along of {{apiName}} could not be counted again',
+  ),
+  wording(
+    'dataopsEmpty.refused.changedAlong',
+    '{{number}} {{apiName}} record(s) now go along, where the simulation counted {{max}}',
+  ),
+  wording('dataopsEmpty.refused.changedUndo', 'more records would go beyond what Undo brings back'),
+];
+
+/** What changed, and the deletes an undo waits for. */
+const LISTS: WordingLists = { changed: CHANGED, calls: CALLS_RUNNING };
 
 /**
  * What a refusal of an emptying says, for a panel to say it in its own
@@ -265,7 +279,10 @@ export function emptyingRefusalWords(text: string): SyncNoteWords[] | undefined 
   return wordsIn(text, REFUSALS, LISTS);
 }
 
-/** Each sentence the panel holds words for, as the extension writes it, with its keys. */
+/**
+ * Each sentence the panel holds words for, as the extension writes it, with its
+ * keys, the calls an undo waits for aside (`callsRunningKeys`).
+ */
 export function emptyingRefusalWordings(): readonly Wording[] {
-  return [...REFUSALS, ...Object.values(LISTS).flat()];
+  return [...REFUSALS, ...CHANGED];
 }

@@ -494,7 +494,7 @@ export function undoLostTotal(preview: Pick<EmptyPreview, 'undoLost' | 'undoLost
 }
 
 /** The refusal of records no undo would bring back, not accepted. */
-function noUndoRefusal(preview: EmptyPreview): DataOpsEmptyRefusal | undefined {
+export function noUndoRefusal(preview: EmptyPreview): DataOpsEmptyRefusal | undefined {
   if (preview.deleteMode !== 'recycle') return undefined;
   const lost = preview.undoLost.filter(
     (entry) => entry.records.records === undefined || entry.records.records > 0,

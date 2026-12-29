@@ -8,6 +8,7 @@ const NONE = {
   shortfall: [],
   leftRecords: false,
   maskingCounts: false,
+  landedLate: [],
   notices: [],
 };
 const STARTS_OVER = { code: 'MASKING_STARTS_OVER', params: {} };
@@ -55,6 +56,15 @@ describe('restoreEndedOf', () => {
     expect(restoreEndedOf('uat', TOTALS, { ...NONE, leftMasked })).toMatchObject({ leftMasked });
   });
 
+  it('carries how many records it took for what an update of the Sync run wrote late', () => {
+    const landedLate = [{ objectApiName: 'Contact', count: 12 }];
+    const none = { ...TOTALS, totalFailed: 0 };
+    const said = restoreEndedOf('uat', none, { ...NONE, landedLate });
+    expect(said).toMatchObject({ landedLate });
+    // Its page lists nothing of it.
+    expect(said).not.toHaveProperty('listed');
+  });
+
   it('says that a Stop ended it, and names no refusal when there was none', () => {
     const said = restoreEndedOf('uat', { ...TOTALS, totalFailed: 0 }, { ...NONE, cancelled: true });
     expect(said).toMatchObject({ cancelled: true, failed: 0 });
@@ -62,6 +72,7 @@ describe('restoreEndedOf', () => {
     expect(said).not.toHaveProperty('shortfall');
     expect(said).not.toHaveProperty('maskingCounts');
     expect(said).not.toHaveProperty('leftMasked');
+    expect(said).not.toHaveProperty('landedLate');
     expect(said).not.toHaveProperty('notices');
   });
 

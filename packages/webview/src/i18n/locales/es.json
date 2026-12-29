@@ -330,6 +330,7 @@
       "shortUnsaid": "{{object}}, {{held}} de {{of}}",
       "shortUnsaidUncounted": "{{object}}, los primeros {{held}}",
       "leftMasked": "En las cuentas personales, lo que devolvió de {{second}} (tramos: {{slices}}) sigue enmascarado: ese respaldo se hizo cuando {{first}} ya estaba enmascarado. Restaure después {{first}} (tramos: {{missing}}): su respaldo contiene los nombres, correos, teléfonos y direcciones de antes.",
+      "landedLate": "Una actualización de la ejecución de Sync quedó sin respuesta. Los registros que su usuario modificó por última vez mientras la org aún podía ejecutarla se tomaron por lo que escribió esa actualización, no por cambios hechos después: {{objects}}.",
       "maskingCounts": "El enmascaramiento para el que se hizo el respaldo sigue contando: un retroceso, una anulación y una reproducción siguen preguntando por él.",
       "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué."
     },
@@ -4602,8 +4603,6 @@
       "templateNameTaken": "Ya existe una plantilla llamada «{{name}}». Elija otro nombre.",
       "templateShips": "Esta plantilla viene con SandForge y no se puede eliminar.",
       "templateInUse": "«{{name}}» no se eliminó: su enmascaramiento por tramos sigue abierto en {{type}}. Llévelo hasta el final («{{resume}}») o renuncie a él («{{abandon}}»), lo que conserva sus tramos enmascarados para restaurar. Después elimine la plantilla.",
-      "keepsNoMasking": "Este respaldo no guarda ningún enmascaramiento: solo los valores que un enmascaramiento conservó antes de escribir dicen qué enmascaró. Deje «{{keepValues}}» marcada en el próximo enmascaramiento y verifique después el respaldo que toma.",
-      "verifyBackupGone": "Este respaldo de la org ya no se conserva en este equipo, o se tomó de otra org: no hay nada con qué comparar el enmascaramiento.",
       "verifyRunning": "El enmascaramiento de este respaldo sigue en curso: verifíquelo cuando haya terminado.",
       "verificationGoneExport": "Esta ventana ya no guarda esta verificación: verifique de nuevo el enmascaramiento y exporte después su certificación.",
       "verificationGoneOpen": "Esta ventana ya no guarda esta verificación: verifique de nuevo el enmascaramiento y abra después sus registros.",
@@ -13060,7 +13059,10 @@
       "untypedRefused": "{{name}} no quiso mostrar su registro Organization ({{why}}): dé al usuario con el que SandForge se conecta el permiso «Ver parámetros y configuración» (View Setup and Configuration), o conéctese como un usuario que lo tenga.",
       "untyped": "SandForge no vacía ninguna org que no pueda distinguir de una de producción.",
       "noUndoAtLeast": "Al menos {{number}} de los registros seguirían perdidos después de Deshacer. Marque la casilla que lo acepta, bajo su lista, para vaciar de todos modos, o deje fuera sus objetos.",
+      "noUndoAbout": "Unos {{number}} de los registros seguirían perdidos después de Deshacer. Marque la casilla que lo acepta, bajo su lista, para vaciar de todos modos, o deje fuera sus objetos.",
+      "noUndoUpTo": "Hasta {{number}} de los registros seguirían perdidos después de Deshacer. Marque la casilla que lo acepta, bajo su lista, para vaciar de todos modos, o deje fuera sus objetos.",
       "noUndo": "De los registros, {{number}} seguirían perdidos después de Deshacer. Marque la casilla que lo acepta, bajo su lista, para vaciar de todos modos, o deje fuera sus objetos.",
+      "noUndoAccount": "Deje fuera también Account: las relaciones de los contactos con otras cuentas se van con él.",
       "apiBudget": "El vaciado necesita unas {{number}} solicitudes de API, y a {{name}} le quedan {{max}} hoy. Vacíe menos objetos, o mañana.",
       "bulkBatches": "Los trabajos de Bulk API del vaciado necesitan unos {{number}} lotes, y a {{name}} le quedan {{max}} hoy. Vacíe menos registros, o mañana.",
       "hardDeleteUnread": "Eliminar para siempre requiere Bulk API Hard Delete, y la org no dijo si el usuario con el que SandForge elimina lo tiene ({{why}}). Dé al usuario un conjunto de permisos con Bulk API Hard Delete, o vacíe a la papelera, que Deshacer recupera.",
@@ -13090,6 +13092,7 @@
       "journalEmpty": "El diario de este vaciado no nombra nada de lo que debía hacer.",
       "journalLine": "La línea {{at}} del diario de este vaciado no se puede leer: el diario no se usa.",
       "journalGone": "El diario de este vaciado no está en este equipo, así que no se puede deshacer desde aquí. Si otro equipo vació la org, deshágalo desde ese. Si no, la papelera de la org quizá conserve aún lo eliminado, que guarda 15 días como máximo: restáurelo desde la papelera, en Salesforce.",
+      "undoWaits": "El vaciado {{runId}} se interrumpió mientras eliminaba, y puede que la org todavía esté eliminando: {{calls}}. Si se deshace ahora, terminaría como deshecho, y lo que aún se está eliminando iría después a la papelera.",
       "checkpoint": "Se rechazó el punto de control que había que tomar primero. {{reason}}"
     },
     "confirm": {

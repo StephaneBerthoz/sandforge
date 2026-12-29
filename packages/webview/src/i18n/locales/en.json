@@ -330,6 +330,7 @@
       "shortUnsaid": "{{object}}, {{held}} of {{of}}",
       "shortUnsaidUncounted": "{{object}}, the first {{held}}",
       "leftMasked": "On person accounts, what it put back of {{second}} (slices: {{slices}}) is still masked: that backup was taken once {{first}} was masked. Restore {{first}} (slices: {{missing}}) after it: its backup holds the names, emails, phones and addresses from before.",
+      "landedLate": "An update of the Sync run got no answer. The records its user last changed while the org could still be running it were taken for what that update wrote, not for changes made since: {{objects}}.",
       "maskingCounts": "The masking its backup was taken for still counts: a rewind, an undo and a replay still ask about it.",
       "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why."
     },
@@ -4602,8 +4603,6 @@
       "templateNameTaken": "A template named “{{name}}” already exists. Pick another name.",
       "templateShips": "This template ships with SandForge and cannot be deleted.",
       "templateInUse": "“{{name}}” was not deleted: its masking in slices is still open on {{type}}. Take it to its end (“{{resume}}”), or give it up (“{{abandon}}”), which keeps its masked slices to restore. Then delete the template.",
-      "keepsNoMasking": "This backup keeps no masking: only the values a masking kept before it wrote say what it masked. Leave “{{keepValues}}” ticked on the next masking, then verify the backup it takes.",
-      "verifyBackupGone": "This backup of the org is no longer kept on this machine, or it was taken from another org: there is nothing to verify the masking against.",
       "verifyRunning": "The masking of this backup is still under way: verify it once it has ended.",
       "verificationGoneExport": "This window no longer holds this verification: verify the masking again, then export its attestation.",
       "verificationGoneOpen": "This window no longer holds this verification: verify the masking again, then open its records.",
@@ -13060,7 +13059,10 @@
       "untypedRefused": "{{name}} would not show its Organization record ({{why}}): give the user SandForge connects as the View Setup and Configuration permission, or connect as a user who has it.",
       "untyped": "SandForge empties no org it cannot tell from a production one.",
       "noUndoAtLeast": "At least {{number}} of the records would stay gone after Undo. Tick the box that accepts it, under the list of them, to empty all the same, or leave their objects out.",
+      "noUndoAbout": "About {{number}} of the records would stay gone after Undo. Tick the box that accepts it, under the list of them, to empty all the same, or leave their objects out.",
+      "noUndoUpTo": "Up to {{number}} of the records would stay gone after Undo. Tick the box that accepts it, under the list of them, to empty all the same, or leave their objects out.",
       "noUndo": "Of the records, {{number}} would stay gone after Undo. Tick the box that accepts it, under the list of them, to empty all the same, or leave their objects out.",
+      "noUndoAccount": "Leave Account out as well: the relations of contacts to other accounts go along with it.",
       "apiBudget": "The emptying takes about {{number}} API requests, and {{name}} has {{max}} left today. Empty fewer objects, or tomorrow.",
       "bulkBatches": "The emptying's Bulk API jobs take about {{number}} batches, and {{name}} has {{max}} left today. Empty fewer records, or tomorrow.",
       "hardDeleteUnread": "Deleting for good needs Bulk API Hard Delete, and the org would not say whether the user SandForge deletes as has it ({{why}}). Give the user a permission set with Bulk API Hard Delete, or empty to the recycle bin, which Undo brings back.",
@@ -13090,6 +13092,7 @@
       "journalEmpty": "The journal of this emptying names nothing it was to do.",
       "journalLine": "Line {{at}} of the journal of this emptying does not read: the journal is not used.",
       "journalGone": "The journal of this emptying is not on this machine, so it cannot be undone from here. If another machine emptied the org, undo it there. Otherwise, the org's recycle bin may still hold what was deleted, which it keeps for 15 days at most: restore it from there, in Salesforce.",
+      "undoWaits": "The emptying {{runId}} was cut off as it deleted, and the org may still be deleting: {{calls}}. Undone now, it would end as undone, and what is still being deleted would go to the recycle bin after it.",
       "checkpoint": "The checkpoint to take first was refused. {{reason}}"
     },
     "confirm": {

@@ -282,15 +282,15 @@ const REFUSALS: readonly Wording[] = [
 
   // A verification.
   wording(
-    'dataops.refused.keepsNoMasking',
+    'dataops.verify.refused.notAMasking',
     '[Backup|Set] {{_}} keeps no masking: only the values a masking run kept before it wrote — ' +
       'Keep the values first, ticked in its confirmation, or its slices — say what it masked. ' +
       'Leave Keep the values first ticked on the next run, then verify the backup it takes.',
   ),
   wording(
-    'dataops.refused.verifyBackupGone',
-    'No backup or set of slices "{{_}}" of this org is kept on this machine: the retention may ' +
-      'have removed it, or it was taken from another org.',
+    'dataops.verify.refused.valuesGone',
+    'No backup or set of slices "{{_}}" of this org is kept on this machine: [the run may have ' +
+      'kept no value, |]the retention may have removed it, or it was taken from another org.',
   ),
   wording(
     'dataops.refused.verifyRunning',

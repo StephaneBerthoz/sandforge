@@ -1,4 +1,5 @@
 import type { SyncNoteValue, SyncNoteWords } from '@sandforge/shared';
+import { callRunningText } from './callsRunning';
 import { formatNumber, localInstant } from './formatters';
 
 /** Translates a key in the interface language. */
@@ -9,7 +10,12 @@ const COUNTS: ReadonlySet<string> = new Set(['number', 'max', 'of', 'at']);
 
 /** What a sentence holds under a name, as the language writes it. */
 function written(name: string, value: SyncNoteValue, t: Translate): string {
-  if (typeof value === 'object') return value.map((item) => sentence(item, t, {})).join('; ');
+  if (typeof value === 'object') {
+    // A call the org may still be running, with when to ask again, is a sentence of its own.
+    return name === 'calls'
+      ? value.map((call) => callRunningText(call, t)).join('. ')
+      : value.map((item) => sentence(item, t, {})).join('; ');
+  }
   const text = String(value);
   if (COUNTS.has(name)) return formatNumber(Number(text.replace(/,/g, '')));
   // When something began, or was last seen to move, is kept in UTC.

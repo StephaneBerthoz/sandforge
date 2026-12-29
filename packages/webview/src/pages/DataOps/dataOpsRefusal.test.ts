@@ -11,6 +11,7 @@ import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import { handlerErrorWords } from '../../hooks/useMessageResponse';
 import { sayErrorsOf } from '../../utils/channelWords';
+import { localInstant } from '../../utils/formatters';
 import {
   DATAOPS_ERRORS,
   dataOpsErrorWords,
@@ -61,6 +62,25 @@ describe('what the DataOps page is refused, in the interface language', () => {
         }
       }
     }
+  });
+
+  it('says in French that a restore waits for a call the org may still be running, and until when', async () => {
+    await i18n.changeLanguage('fr');
+    const until = '2026-10-05T10:20:30Z';
+    const said = shown({
+      code: 'RESTORE_CALL_UNDERWAY',
+      message:
+        'A masking of this org stopped as it was writing over records this backup holds, and the ' +
+        'org may still be writing them, which would mask them again over the restored values. ' +
+        'Nothing was restored. 200 Contact record(s): their update got no answer: the org may ' +
+        'still be running it, which Salesforce lets last ten minutes at most, and what it writes ' +
+        `would come after this read: ask again from ${until}, in about 8 minute(s)`,
+    });
+    expect(said).toMatch(
+      /^Un masquage de cette org s'est arrêté .* Rien n'a été restauré\. Contact \(200\) : l'appel /,
+    );
+    expect(said).toContain(`réessayez à partir du ${localInstant(until, 'medium')}`);
+    expect(said).not.toMatch(/\{\{|ask again|2026-10-05T/);
   });
 
   it('says a restore of an open set in French, by the labels of the French buttons', async () => {

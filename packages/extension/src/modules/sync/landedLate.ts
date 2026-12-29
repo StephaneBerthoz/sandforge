@@ -23,7 +23,9 @@ import { wroteOnOrgClock } from './writtenOverChanges.js';
 export interface LandedLate {
   /** The date the org gave each record, by Id: the run's own write, as a removal's stamps are its own. */
   stamps: Record<string, string>;
-  /** How many of each object were taken so, or kept for a job not read back, in words. */
+  /** How many of each object were taken so. */
+  counts: Array<{ objectApiName: string; count: number }>;
+  /** The same in words, and how many were kept for a job not read back. */
   notes: string[];
 }
 
@@ -56,7 +58,7 @@ export async function landedLate(
   },
 ): Promise<LandedLate> {
   const stamps: Record<string, string> = {};
-  if (overwrote.length === 0) return { stamps, notes: [] };
+  if (overwrote.length === 0) return { stamps, counts: [], notes: [] };
   const writerOf = runUserId ? async () => runUserId.slice(0, 15) : writerOnce(org);
   const { end, pauses } = await wroteOnOrgClock(run, lastWriteAt, () => orgAheadOf(org));
   const counts = new Map<string, number>();
@@ -83,11 +85,13 @@ export async function landedLate(
     for (const [id, dated] of late) stamps[id] = dated;
     counts.set(object, (counts.get(object) ?? 0) + late.length);
   }
+  const taken = [...counts].map(([objectApiName, count]) => ({ objectApiName, count }));
   return {
     stamps,
+    counts: taken,
     notes: [
-      ...[...counts].map(
-        ([objectApiName, count]) =>
+      ...taken.map(
+        ({ objectApiName, count }) =>
           `${count} ${objectApiName} record(s) the run's user last changed after an update of the ` +
           'run that got no answer, while the org could still run it, were taken for what that ' +
           'update wrote, not for a change made since.',

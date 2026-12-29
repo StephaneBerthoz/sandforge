@@ -330,6 +330,7 @@
       "shortUnsaid": "{{object}}, {{held}} sur {{of}}",
       "shortUnsaidUncounted": "{{object}}, les {{held}} premiers",
       "leftMasked": "Sur les comptes personnels, ce qu'elle a remis de {{second}} (tranches : {{slices}}) est encore masqué : cette sauvegarde a été prise une fois {{first}} masqué. Restaurez ensuite {{first}} (tranches : {{missing}}) : sa sauvegarde contient les noms, les e-mails, les téléphones et les adresses d'avant.",
+      "landedLate": "Une mise à jour de l'exécution Sync est restée sans réponse. Les enregistrements que son utilisateur a modifiés en dernier pendant que l'org pouvait encore la traiter ont été pris pour ce que cette mise à jour a écrit, et non pour des modifications faites depuis : {{objects}}.",
       "maskingCounts": "Le masquage pour lequel la sauvegarde a été prise compte encore : un retour arrière, une annulation et un rejeu posent toujours la question.",
       "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi."
     },
@@ -4602,8 +4603,6 @@
       "templateNameTaken": "Un modèle nommé « {{name}} » existe déjà. Choisissez un autre nom.",
       "templateShips": "Ce modèle est fourni avec SandForge et ne peut pas être supprimé.",
       "templateInUse": "« {{name}} » n'a pas été supprimé : son masquage par tranches est encore ouvert sur {{type}}. Menez-le à son terme (« {{resume}} »), ou renoncez-y (« {{abandon}} »), ce qui garde ses tranches masquées à restaurer. Supprimez ensuite le modèle.",
-      "keepsNoMasking": "Cette sauvegarde ne garde aucun masquage : seules les valeurs qu'un masquage a conservées avant d'écrire disent ce qu'il a masqué. Laissez « {{keepValues}} » coché au prochain masquage, puis vérifiez la sauvegarde qu'il prend.",
-      "verifyBackupGone": "Cette sauvegarde de l'org n'est plus conservée sur cette machine, ou elle a été prise d'une autre org : il n'y a rien à quoi comparer le masquage.",
       "verifyRunning": "Le masquage de cette sauvegarde est encore en cours : vérifiez-le une fois terminé.",
       "verificationGoneExport": "Cette fenêtre ne garde plus cette vérification : vérifiez de nouveau le masquage, puis exportez son attestation.",
       "verificationGoneOpen": "Cette fenêtre ne garde plus cette vérification : vérifiez de nouveau le masquage, puis ouvrez ses enregistrements.",
@@ -13060,7 +13059,10 @@
       "untypedRefused": "{{name}} n'a pas voulu montrer son enregistrement Organization ({{why}}) : donnez à l'utilisateur avec lequel SandForge se connecte l'autorisation « Afficher la configuration » (View Setup and Configuration), ou connectez-vous avec un utilisateur qui l'a.",
       "untyped": "SandForge ne vide aucune org qu'il ne peut pas distinguer d'une org de production.",
       "noUndoAtLeast": "Au moins {{number}} des enregistrements resteraient perdus après Annuler. Cochez la case qui l'accepte, sous leur liste, pour vider quand même, ou laissez leurs objets de côté.",
+      "noUndoAbout": "Environ {{number}} des enregistrements resteraient perdus après Annuler. Cochez la case qui l'accepte, sous leur liste, pour vider quand même, ou laissez leurs objets de côté.",
+      "noUndoUpTo": "Jusqu'à {{number}} des enregistrements resteraient perdus après Annuler. Cochez la case qui l'accepte, sous leur liste, pour vider quand même, ou laissez leurs objets de côté.",
       "noUndo": "Parmi les enregistrements, {{number}} resteraient perdus après Annuler. Cochez la case qui l'accepte, sous leur liste, pour vider quand même, ou laissez leurs objets de côté.",
+      "noUndoAccount": "Laissez aussi Account de côté : les relations des contacts avec d'autres comptes partent avec lui.",
       "apiBudget": "Le vidage prend environ {{number}} requêtes API, et il en reste {{max}} à {{name}} aujourd'hui. Videz moins d'objets, ou demain.",
       "bulkBatches": "Les jobs Bulk API du vidage prennent environ {{number}} lots, et il en reste {{max}} à {{name}} aujourd'hui. Videz moins d'enregistrements, ou demain.",
       "hardDeleteUnread": "Supprimer définitivement demande l'autorisation Bulk API Hard Delete, et l'org n'a pas dit si l'utilisateur avec lequel SandForge supprime l'a ({{why}}). Donnez à l'utilisateur un ensemble d'autorisations avec Bulk API Hard Delete, ou videz dans la corbeille, qu'Annuler rend.",
@@ -13090,6 +13092,7 @@
       "journalEmpty": "Le journal de ce vidage ne nomme rien de ce qu'il devait faire.",
       "journalLine": "La ligne {{at}} du journal de ce vidage ne se lit pas : le journal n'est pas utilisé.",
       "journalGone": "Le journal de ce vidage n'est pas sur cette machine : il ne peut pas être annulé d'ici. Si une autre machine a vidé l'org, annulez-le depuis celle-là. Sinon, la corbeille de l'org contient peut-être encore ce qui a été supprimé, qu'elle garde 15 jours au plus : restaurez-le depuis la corbeille, dans Salesforce.",
+      "undoWaits": "Le vidage {{runId}} a été interrompu pendant qu'il supprimait, et l'org supprime peut-être encore : {{calls}}. Annulé maintenant, il se terminerait comme annulé, et ce qui est encore en cours de suppression irait ensuite à la corbeille.",
       "checkpoint": "Le point de contrôle à prendre d'abord a été refusé. {{reason}}"
     },
     "confirm": {

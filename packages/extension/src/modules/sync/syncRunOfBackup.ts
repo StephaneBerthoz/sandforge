@@ -106,7 +106,9 @@ export interface ChangesSince {
   runNotKept: boolean;
   /** What tells the run's own writes from someone's changes. */
   of: { late?: LandedLate['stamps']; wroteOver?: WrittenOverChanges };
-  /** What is said of the updates of the run that landed after it; empty when none did. */
+  /** Of each object, the records an update of the run wrote after it; empty when none did. */
+  landedLate: LandedLate['counts'];
+  /** What is said of them. */
   notes: readonly string[];
 }
 
@@ -130,6 +132,7 @@ export async function changesSince(
     ),
     runNotKept: lastWriteAt === undefined,
     of: { ...(late ? { late: late.stamps } : {}), ...(wroteOver ? { wroteOver } : {}) },
+    landedLate: late?.counts ?? [],
     notes: late?.notes ?? [],
   };
 }

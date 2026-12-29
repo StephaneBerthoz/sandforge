@@ -74,6 +74,21 @@ describe('restoreEndedWords', () => {
     );
   });
 
+  it('says how many records it took for what an update of the Sync run wrote late', async () => {
+    const late = {
+      ...ENDED,
+      landedLate: [
+        { objectApiName: 'Contact', count: 1200 },
+        { objectApiName: 'Lead', count: 3 },
+      ],
+    };
+    expect(words(late)).toMatch(/not for changes made since: Contact \(1,200\), Lead \(3\)\.$/);
+    await i18n.changeLanguage('fr');
+    expect(words(late)).toMatch(
+      /Une mise à jour de l'exécution Sync est restée sans réponse.* : Contact \(1\s200\), Lead \(3\)\.$/u,
+    );
+  });
+
   it('says of which objects the backup had only part, of how many records, and why', async () => {
     const short = {
       ...ENDED,

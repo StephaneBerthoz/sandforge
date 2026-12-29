@@ -165,10 +165,12 @@ describe('changesSince', () => {
 
     const late = {
       stamps: { [C1]: ago(26) },
+      counts: [{ objectApiName: 'Contact', count: 1 }],
       notes: ['One record of an update that landed late.'],
     };
     expect(await changesSince({ run, late }, connection())).toMatchObject({
       of: { late: late.stamps },
+      landedLate: late.counts,
       notes: late.notes,
     });
 
@@ -176,6 +178,7 @@ describe('changesSince', () => {
       runEnd: Number.NEGATIVE_INFINITY,
       runNotKept: true,
       of: {},
+      landedLate: [],
       notes: [],
     });
   });

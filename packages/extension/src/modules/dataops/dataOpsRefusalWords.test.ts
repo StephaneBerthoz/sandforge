@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
@@ -7,14 +8,20 @@ import {
   dataOpsRefusalWords,
   emptyingRefusalWordings,
   emptyingRefusalWords,
+  restoreHeldWords,
   type DataOpsAct,
+  type SyncNoteWords,
 } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
 import { countGaveUp } from './countRefusal.js';
 import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
+import { noUndoRefusal } from './empty/emptyAct.js';
+import { deletesUnderway } from './empty/emptyCalls.js';
 import { guardEmpty, hardDeleteRefusal, peopleActiveRefusal } from './empty/emptyGuard.js';
 import { encryptedNotKept } from './encryptedMasked.js';
+import { MaskingCalls } from './maskingCallsUnderway.js';
 import { maskingUnderWay } from './maskingElsewhere.js';
 import { recordsGoneRefusal, type GoneAsked, type SnapshotFiles } from './recordsGone.js';
 import type { BackupSet } from './slices/backupSet.js';
@@ -91,6 +98,122 @@ async function encryptedSaid(view: () => Promise<Array<Record<string, unknown>>>
   return refusal?.message ?? '';
 }
 
+const CONTACT = '003000000000001AAA';
+const minutesAgo = (minutes: number): string =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+const soap = { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) };
+
+/** What the restore of a Sync run's backup waits with, each update a REST call or a job in its state. */
+async function syncWaits(
+  states: ReadonlyArray<string | undefined>,
+  sentAt = minutesAgo(1),
+): Promise<string> {
+  const job = (_kind: string, { id }: { id: string }) => ({
+    check: async () => {
+      const state = states[Number(id)];
+      if (state === 'unread') throw new Error('socket hang up');
+      return { id, state, createdDate: minutesAgo(1) };
+    },
+  });
+  const kept = {
+    runId: 'run-1',
+    startedAt: minutesAgo(6),
+    lastWriteAt: minutesAgo(5),
+    created: [],
+    overwritesOpen: states.map((state, at) => ({
+      objectApiName: 'Contact',
+      ids: [CONTACT],
+      at: sentAt,
+      ...(state === undefined ? {} : { job: String(at) }),
+    })),
+  };
+  const { wait } = await syncRunOfBackup(
+    { get: async () => kept } as unknown as Parameters<typeof syncRunOfBackup>[0],
+    { origin: 'sync', runId: 'run-1' },
+    { soap, bulk2: { job } } as unknown as Parameters<typeof syncRunOfBackup>[2],
+    () => undefined,
+  );
+  return wait ?? '';
+}
+
+/**
+ * What the restore of a record a masking stopped as it wrote waits with, the
+ * call named by its checkpoint, or by a note that does not read.
+ */
+async function maskingWaits(noted = false): Promise<string> {
+  const unconfirmed = [{ id: CONTACT, digest: 'a'.repeat(64) }];
+  const folder = noted ? mkdtempSync(path.join(tmpdir(), 'sandforge-waits-')) : undefined;
+  const calls = new MaskingCalls({
+    backups: () => folder && path.join(folder, 'backups'),
+    checkpoints: () => ({ templatesOf: () => (noted ? [] : ['tpl-1']) }),
+    journals: {
+      adopted: () => ({
+        points: () => [
+          {
+            checkpoint: {
+              savedAt: minutesAgo(1),
+              objects: [{ objectApiName: 'Contact', unconfirmed }],
+            },
+          },
+        ],
+      }),
+    },
+    log: () => undefined,
+  } as unknown as ConstructorParameters<typeof MaskingCalls>[0]);
+  if (folder !== undefined) {
+    // Killed during the call, its note cut short.
+    const call = { orgId: 'org-1', runId: 'run-1', objectApiName: 'Contact', rows: [] };
+    void calls.through(call, () => new Promise<never>(() => undefined));
+    for (const name of readdirSync(path.join(folder, 'masking-calls'))) {
+      writeFileSync(path.join(folder, 'masking-calls', name), '{"at":');
+    }
+  }
+  const none = async () => ({ records: [], done: true, totalSize: 0 });
+  const conn = { soap, query: none, queryMore: none };
+  const wait = await calls.waitBefore(
+    'org-1',
+    conn as unknown as Parameters<typeof calls.waitBefore>[1],
+    {
+      parts: [PART],
+      batches: async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield [{ Id: CONTACT }];
+        },
+      }),
+    },
+  );
+  if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
+  return wait ?? '';
+}
+
+/** What the undo of an emptying cut off as it deleted waits with. */
+async function undoWaits(): Promise<string> {
+  const lines = async function* (): AsyncGenerator<unknown> {
+    yield {
+      kind: 'settled',
+      objectApiName: 'Contact',
+      call: { at: minutesAgo(1), ids: [CONTACT] },
+    };
+  };
+  const refusal = await deletesUnderway(
+    { head: { runId: 'e-1' }, lines } as unknown as Parameters<typeof deletesUnderway>[0],
+    { serverTime: async () => new Date().toISOString() },
+    () => new Date(),
+  );
+  return refusal?.message ?? '';
+}
+
+/** What an emptying whose Undo would not bring all of it back is refused with. */
+const noUndoSaid = (
+  undoLostRecords: { records: number; atLeast?: true; atMost?: true },
+  reason: 'notRestorable' | 'relatedToOtherAccounts' = 'notRestorable',
+): string =>
+  noUndoRefusal({
+    deleteMode: 'recycle',
+    undoLost: [{ objectApiName: 'Case', records: { records: 3 }, reason }],
+    undoLostRecords,
+  } as unknown as Parameters<typeof noUndoRefusal>[0])?.message ?? '';
+
 /** What the emptying of an org whose kind could not be read is refused with. */
 async function untypedSaid(failure: Error): Promise<string> {
   const conn = {
@@ -101,6 +224,18 @@ async function untypedSaid(failure: Error): Promise<string> {
   const answer = await guardEmpty(conn, {
     orgName: 'Acme UAT',
     registered: { orgType: 'Sandbox' },
+    mode: 'org',
+  });
+  return answer.allowed ? '' : answer.refusal.message;
+}
+
+/** What the emptying of the whole of a sandbox marked Staging is refused with on the page. */
+async function stagingSaid(): Promise<string> {
+  const org = { Id: '00D000000000001AAA', IsSandbox: true, OrganizationType: 'Enterprise Edition' };
+  const conn = { query: async () => ({ records: [org], done: true, totalSize: 1 }) };
+  const answer = await guardEmpty(conn as unknown as Pick<Connection, 'query'>, {
+    orgName: 'Acme UAT',
+    registered: { orgType: 'Sandbox', staging: true },
     mode: 'org',
   });
   return answer.allowed ? '' : answer.refusal.message;
@@ -154,7 +289,9 @@ const emailsSaid = (act: DataOpsAct, mute?: DataOpsEmailsMute): string =>
 
 /** The keys a refusal is said by, in their order. */
 const keysOf = (words: readonly { key: string }[] | undefined): string[] | undefined =>
-  words?.map(({ key }) => key.replace(/^dataops(?:Empty)?\.refused\./, ''));
+  words?.map(({ key }) =>
+    key.replace(/^(?:dataops(?:Empty)?\.refused|common\.callsRunning)\./, ''),
+  );
 
 /** Each refusal a function of the extension writes, with the keys the panel says it by. */
 type Written = readonly [string, () => string | Promise<string>, readonly string[]];
@@ -186,6 +323,45 @@ const WRITTEN: readonly Written[] = [
     () => goneSaid({ act: 'restore', parts: [PART], set: setOf('closed') }, ['set-1-s0002']),
     ['slicesElsewhere'],
   ],
+  [
+    'a call of the Sync run without its answer',
+    () => syncWaits([undefined]),
+    ['restoreSync', 'noAnswer'],
+  ],
+  [
+    'the Bulk API jobs of the Sync run, one still writing, one never closed, one not read, and a call',
+    () => syncWaits(['InProgress', 'Open', 'unread', undefined]),
+    ['restoreSync', 'jobWorking', 'jobOpen', 'jobUnreadUntil', 'noAnswer'],
+  ],
+  [
+    'a job not read whose run does not say when it began',
+    () => syncWaits(['unread'], 'undated'),
+    ['restoreSync', 'jobUnread'],
+  ],
+  ['a call of a masking without its answer', () => maskingWaits(), ['restoreMasking', 'noAnswer']],
+  [
+    'a call of a masking whose note does not read',
+    () => maskingWaits(true),
+    ['restoreMasking', 'noteUnread'],
+  ],
+  ['an undo the org may still be deleting under', undoWaits, ['undoWaits', 'nothingBack']],
+  ['records no undo brings back', () => noUndoSaid({ records: 3 }), ['noUndo', 'nothingDeleted']],
+  [
+    'as many of them at least',
+    () => noUndoSaid({ records: 1200, atLeast: true }),
+    ['noUndoAtLeast', 'nothingDeleted'],
+  ],
+  [
+    'as many of them at most, among them the relations of contacts',
+    () => noUndoSaid({ records: 3, atMost: true }, 'relatedToOtherAccounts'),
+    ['noUndoUpTo', 'noUndoAccount', 'nothingDeleted'],
+  ],
+  [
+    'about as many of them',
+    () => noUndoSaid({ records: 3, atLeast: true, atMost: true }),
+    ['noUndoAbout', 'nothingDeleted'],
+  ],
+  ['a sandbox marked Staging', stagingSaid, ['staging', 'nothingRead']],
   [
     'a count the org gave up',
     () =>
@@ -428,6 +604,7 @@ function sources(): string {
   const files = [
     ...under('modules/dataops', true),
     ...under('core', true),
+    'modules/sync/unansweredCalls.ts',
     ...under('bridge/handlers', false).filter((f) =>
       /^(?:DataOps|HandlerTypes|guardedRemoval|Checkpoint)/.test(path.basename(f)),
     ),
@@ -458,30 +635,42 @@ function sources(): string {
 /** What stands for a name or an id in a sentence. */
 const HOLE = '\u0000';
 
-/**
- * What the handler of a restore refuses it with before its first write, in
- * its own words: each sentence it writes, its names and ids left out.
- */
-function restoreRefusals(): string[] {
+/** What the handler of a restore does before its first write, as its source has it. */
+function beforeRestoring(): string {
   const handler = readFileSync(path.join(SRC, 'bridge/handlers/DataOpsHandler.ts'), 'utf8');
   const from = handler.indexOf('private async handleRollback(');
   const to = handler.indexOf('sendOperationStarted(this.deps, rollbackOpId', from);
   expect(from).toBeGreaterThan(0);
   expect(to).toBeGreaterThan(from);
-  const code = handler
-    .slice(from, to)
-    .replace(/^\s*(?:\/\/|\/?\*).*$/gm, '')
-    .replace(/\\(['"`])/g, '$1')
-    .replace(/['"`]\s*\+\s*['"`]/g, '')
-    // What goes to the log is not told to the page.
-    .replace(/this\.deps\.log\([^;]*;/g, '');
-  return [...code.matchAll(/(['`])((?:(?!\1).)*)\1/gs)]
+  return (
+    handler
+      .slice(from, to)
+      .replace(/^\s*(?:\/\/|\/?\*).*$/gm, '')
+      .replace(/\\(['"`])/g, '$1')
+      .replace(/['"`]\s*\+\s*['"`]/g, '')
+      // What goes to the log is not told to the page.
+      .replace(/this\.deps\.log\([^;]*;/g, '')
+  );
+}
+
+/** Each sentence it refuses the restore with in its own words, the names and ids left out. */
+function restoreRefusals(): string[] {
+  return [...beforeRestoring().matchAll(/(['`])((?:(?!\1).)*)\1/gs)]
     .map(([, , said]) => said.replace(/\$\{[^}]*\}/g, HOLE))
     .filter((said) => said.split(HOLE).join('').trim().split(/\s+/).length > 3);
 }
 
-const words = (text: string): string[] | undefined =>
-  keysOf(dataOpsRefusalWords(text)) ?? keysOf(emptyingRefusalWords(text));
+/** As the page reads it: by its own words, then by those of a call the org may still be running. */
+const wordsOf = (text: string) =>
+  dataOpsRefusalWords(text) ?? emptyingRefusalWords(text) ?? restoreHeldWords(text);
+const words = (text: string): string[] | undefined => keysOf(wordsOf(text));
+
+/** The keys of a refusal, those of the lists it holds among them. */
+const everyKey = (said: readonly SyncNoteWords[]): string[] =>
+  said.flatMap(({ key, params }) => [
+    key,
+    ...Object.values(params).flatMap((held) => (typeof held === 'object' ? everyKey(held) : [])),
+  ]);
 
 describe('what the DataOps page is refused, as the page is told it', () => {
   it.each(WRITTEN)('recognizes %s', async (_what, write, keys) => {
@@ -515,14 +704,26 @@ describe('what the DataOps page is refused, as the page is told it', () => {
     expect(unworded).toEqual([]);
   });
 
+  it('is refused a restore by no other part than those read above', () => {
+    // Their sentences are not in the handler: one more is to be written there too.
+    const asked = [...beforeRestoring().matchAll(/refuseBeforeWrite\(([\w.]+),/g)];
+    expect(asked.map(([, code]) => code)).toEqual([
+      'RESTORE_CALL_UNDERWAY',
+      'gateRefused.code',
+      'holding.refused.code',
+    ]);
+  });
+
   it('knows no sentence that nothing writes', async () => {
     const met = new Set<string>();
-    for (const [, write] of WRITTEN) for (const key of words(await write()) ?? []) met.add(key);
-    for (const [, keys] of IN_PLACE) for (const key of keys) met.add(key);
+    for (const [, write] of WRITTEN) {
+      for (const key of everyKey(wordsOf(await write()) ?? [])) met.add(key);
+    }
+    for (const [said] of IN_PLACE) for (const key of everyKey(wordsOf(said) ?? [])) met.add(key);
     const written = sources();
     const unwritten = [...dataOpsRefusalWordings(), ...emptyingRefusalWordings()].filter(
       ({ keys, said }) =>
-        !(keysOf(keys.map((key) => ({ key }))) ?? []).every((key) => met.has(key)) &&
+        !keys.every((key) => met.has(key)) &&
         said
           .split(/\{\{\w+\??(?::\w+)?\}\}|\[[^\]]*\]/)
           .some((piece) => piece.trim().length > 3 && !written.includes(piece)),

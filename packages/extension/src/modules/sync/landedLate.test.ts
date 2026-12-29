@@ -35,6 +35,9 @@ function holding(changes: ReadonlyArray<{ at: number; by?: string }>) {
   return org;
 }
 
+/** What it finds of a run that nothing landed late of. */
+const NONE = { stamps: {}, counts: [], notes: [] };
+
 describe('landedLate', () => {
   it('takes what the call wrote in a pause of the run for its own, and says how many', async () => {
     const org = holding([{ at: 4 }, { at: 9 }]);
@@ -55,13 +58,14 @@ describe('landedLate', () => {
   it('leaves out what someone else changed, what the user did once the call was over, and what reads as the run already', async () => {
     const org = holding([{ at: 4, by: COLLEAGUE }, { at: 14 }, { at: 0.5 }, { at: 30 }]);
     const ids = [1, 2, 3, 4].map(idOf);
-    expect(await landedLate(org, RUN, [ended(1, ids)], TIMES)).toEqual({ stamps: {}, notes: [] });
+    expect(await landedLate(org, RUN, [ended(1, ids)], TIMES)).toEqual(NONE);
   });
 
   it('counts a record two of its calls name once', async () => {
     const org = holding([{ at: 9 }]);
     const calls = [ended(1, [idOf(1)]), ended(3, [idOf(1)])];
-    const { notes } = await landedLate(org, RUN, calls, TIMES);
+    const { counts, notes } = await landedLate(org, RUN, calls, TIMES);
+    expect(counts).toEqual([{ objectApiName: 'Contact', count: 1 }]);
     expect(notes).toEqual([expect.stringMatching(/^1 Contact/)]);
   });
 
@@ -92,10 +96,10 @@ describe('landedLate', () => {
   it('asks the org nothing of a run whose every update was answered, and takes nothing it cannot read', async () => {
     const org = holding([{ at: 4 }]);
     const query = vi.spyOn(org, 'query');
-    expect(await landedLate(org, RUN, [], TIMES)).toEqual({ stamps: {}, notes: [] });
+    expect(await landedLate(org, RUN, [], TIMES)).toEqual(NONE);
     expect(query).not.toHaveBeenCalled();
     query.mockRejectedValue(new Error('socket hang up'));
     const unread = await landedLate(org, RUN, [ended(1, [idOf(1)])], TIMES);
-    expect(unread).toEqual({ stamps: {}, notes: [] });
+    expect(unread).toEqual(NONE);
   });
 });

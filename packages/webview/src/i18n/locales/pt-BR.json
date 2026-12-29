@@ -330,6 +330,7 @@
       "shortUnsaid": "{{object}}, {{held}} de {{of}}",
       "shortUnsaidUncounted": "{{object}}, os primeiros {{held}}",
       "leftMasked": "Nas contas pessoais, o que ela devolveu de {{second}} (partes: {{slices}}) ainda está mascarado: esse backup foi feito quando {{first}} já estava mascarado. Restaure depois {{first}} (partes: {{missing}}): o backup dele contém os nomes, e-mails, telefones e endereços de antes.",
+      "landedLate": "Uma atualização da execução do Sync ficou sem resposta. Os registros que o usuário dela alterou por último enquanto a org ainda podia executá-la foram tomados pelo que essa atualização gravou, não por alterações feitas depois: {{objects}}.",
       "maskingCounts": "O mascaramento para o qual o backup foi feito ainda conta: um retrocesso, um desfazer e uma reprodução ainda perguntam sobre ele.",
       "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê."
     },
@@ -4602,8 +4603,6 @@
       "templateNameTaken": "Já existe um modelo chamado “{{name}}”. Escolha outro nome.",
       "templateShips": "Este modelo vem com o SandForge e não pode ser excluído.",
       "templateInUse": "“{{name}}” não foi excluído: seu mascaramento em partes ainda está aberto em {{type}}. Leve-o até o fim (“{{resume}}”), ou desista dele (“{{abandon}}”), o que mantém suas partes mascaradas para restaurar. Depois exclua o modelo.",
-      "keepsNoMasking": "Este backup não guarda nenhum mascaramento: só os valores que um mascaramento guardou antes de gravar dizem o que ele mascarou. Deixe “{{keepValues}}” marcada no próximo mascaramento e depois verifique o backup que ele faz.",
-      "verifyBackupGone": "Este backup da org não é mais mantido nesta máquina, ou foi feito de outra org: não há com o que comparar o mascaramento.",
       "verifyRunning": "O mascaramento deste backup ainda está em andamento: verifique-o quando terminar.",
       "verificationGoneExport": "Esta janela não guarda mais esta verificação: verifique o mascaramento de novo e depois exporte o atestado.",
       "verificationGoneOpen": "Esta janela não guarda mais esta verificação: verifique o mascaramento de novo e depois abra os registros dela.",
@@ -13060,7 +13059,10 @@
       "untypedRefused": "{{name}} não quis mostrar seu registro Organization ({{why}}): dê ao usuário com que o SandForge se conecta a permissão “Exibir configuração” (View Setup and Configuration), ou conecte-se como um usuário que a tenha.",
       "untyped": "O SandForge não esvazia nenhuma org que não consiga distinguir de uma de produção.",
       "noUndoAtLeast": "Ao menos {{number}} dos registros continuariam perdidos depois do Desfazer. Marque a caixa que aceita isso, abaixo da lista deles, para esvaziar mesmo assim, ou deixe os objetos deles de fora.",
+      "noUndoAbout": "Cerca de {{number}} dos registros continuariam perdidos depois do Desfazer. Marque a caixa que aceita isso, abaixo da lista deles, para esvaziar mesmo assim, ou deixe os objetos deles de fora.",
+      "noUndoUpTo": "Até {{number}} dos registros continuariam perdidos depois do Desfazer. Marque a caixa que aceita isso, abaixo da lista deles, para esvaziar mesmo assim, ou deixe os objetos deles de fora.",
       "noUndo": "Dos registros, {{number}} continuariam perdidos depois do Desfazer. Marque a caixa que aceita isso, abaixo da lista deles, para esvaziar mesmo assim, ou deixe os objetos deles de fora.",
+      "noUndoAccount": "Deixe Account de fora também: as relações dos contatos com outras contas vão junto com ele.",
       "apiBudget": "O esvaziamento usa cerca de {{number}} solicitações de API, e {{name}} tem {{max}} restantes hoje. Esvazie menos objetos, ou amanhã.",
       "bulkBatches": "Os jobs de Bulk API do esvaziamento usam cerca de {{number}} lotes, e {{name}} tem {{max}} restantes hoje. Esvazie menos registros, ou amanhã.",
       "hardDeleteUnread": "Excluir de vez exige Bulk API Hard Delete, e a org não disse se o usuário com que o SandForge exclui o tem ({{why}}). Dê ao usuário um conjunto de permissões com Bulk API Hard Delete, ou esvazie para a lixeira, que o Desfazer traz de volta.",
@@ -13090,6 +13092,7 @@
       "journalEmpty": "O diário deste esvaziamento não nomeia nada do que ele devia fazer.",
       "journalLine": "A linha {{at}} do diário deste esvaziamento não pode ser lida: o diário não é usado.",
       "journalGone": "O diário deste esvaziamento não está nesta máquina, então ele não pode ser desfeito daqui. Se outra máquina esvaziou a org, desfaça-o por lá. Caso contrário, a lixeira da org talvez ainda guarde o que foi excluído, que ela mantém por 15 dias no máximo: restaure-o pela lixeira, no Salesforce.",
+      "undoWaits": "O esvaziamento {{runId}} foi interrompido enquanto excluía, e a org talvez ainda esteja excluindo: {{calls}}. Desfeito agora, ele terminaria como desfeito, e o que ainda está sendo excluído iria depois para a lixeira.",
       "checkpoint": "O ponto de verificação a tirar primeiro foi recusado. {{reason}}"
     },
     "confirm": {

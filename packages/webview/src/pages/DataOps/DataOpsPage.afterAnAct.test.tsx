@@ -398,6 +398,7 @@ describe('DataOpsPage once a masking had records refused', () => {
       refusals: [{ objectApiName: 'Contact', records: refused, groups: [reason(refused)] }],
       ...(refused === 5 ? { wroteNothing: true } : {}),
       snapshot: { operationId: `${id}-snapshot`, totalRecords: 5 },
+      valuesKeptIn: `${id}-snapshot`,
       ...more,
     });
     await answerAll();

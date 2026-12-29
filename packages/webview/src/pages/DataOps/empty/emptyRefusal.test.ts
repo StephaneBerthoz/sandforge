@@ -9,6 +9,7 @@ import ja from '../../../i18n/locales/ja.json';
 import ptBR from '../../../i18n/locales/pt-BR.json';
 import { handlerErrorWords } from '../../../hooks/useMessageResponse';
 import { sayErrorsOf } from '../../../utils/channelWords';
+import { localInstant } from '../../../utils/formatters';
 import { DATAOPS_ERRORS, dataOpsErrorWords } from '../dataOpsRefusal';
 import { emptyErrorWords, emptyRefusedWords } from './emptyRefusal';
 
@@ -102,6 +103,45 @@ describe('what an emptying is refused for, in the interface language', () => {
     const said = shown({ code: 'EMPTY_UNDO_REFUSED', message });
     expect(said).toMatch(/Si une autre machine .* Sinon, la corbeille .* 15 jours au plus/);
     expect(said).toContain(fr.dataopsEmpty.refused.nothingBack);
+  });
+
+  it('says in French which deletes an undo waits for, and until when', async () => {
+    await i18n.changeLanguage('fr');
+    const until = '2026-10-05T10:20:30Z';
+    const said = shown({
+      code: 'RUN_WRITING',
+      message:
+        'The emptying e-1 was cut off as it deleted, and the org may not be through: 1,200 Lead ' +
+        'record(s): Bulk API job 750A is still deleting them in the org: ask again once it has ' +
+        'ended; 3 Case record(s): their delete got no answer: the org may still be running it, ' +
+        'which Salesforce lets last ten minutes at most, and what it writes would come after this ' +
+        `read: ask again from ${until}, in about 8 minute(s). Undone now, it would end as undone, ` +
+        'and they would go to the recycle bin after it. Nothing was brought back.',
+    }).replace(/[\u00a0\u202f]/g, ' ');
+    expect(said).toMatch(
+      /^Le vidage e-1 a été interrompu .* : Lead \(1 200\) : le job Bulk API 750A, qui les porte, .*\. Case \(3\) : l'appel .* corbeille\./,
+    );
+    expect(said).toContain(
+      `à partir du ${localInstant(until, 'medium')}, dans 8 min environ. `.replace(
+        /[\u00a0\u202f]/g,
+        ' ',
+      ),
+    );
+    expect(said).toContain(fr.dataopsEmpty.refused.nothingBack);
+  });
+
+  it('names Account among what to leave out, whose relations no undo brings back', () => {
+    const said = shown({
+      code: 'NO_UNDO',
+      message:
+        'up to 12 record(s) would stay gone after Undo (AccountContactRelation of contacts to ' +
+        'other accounts, which Salesforce does not bring back once the contact and that account ' +
+        'have both gone). Accept it to empty all the same, or leave those objects, and Account, ' +
+        'out. Nothing was deleted.',
+    });
+    expect(said).toMatch(
+      /^Up to 12 of the records .* Leave Account out as well: .* Nothing was deleted\.$/,
+    );
   });
 
   it('leaves what it does not know to the page', () => {

@@ -6,7 +6,7 @@ import { formatNumber, localInstant } from './formatters';
 type Say = (key: string, options?: Record<string, unknown>) => string;
 
 /** One call the org may still be running, or whose calls they are, in the interface language. */
-function said({ key, params }: SyncNoteWords, t: Say): string {
+export function callRunningText({ key, params }: SyncNoteWords, t: Say): string {
   const { count, apiName, until, ...held } = params;
   return t(key, {
     ...held,
@@ -27,7 +27,9 @@ export function restoreHeldText(code: string | null, message: string, t: Say): s
   if (code !== 'RESTORE_CALL_UNDERWAY') return undefined;
   const [whose, ...calls] = restoreHeldWords(message) ?? [];
   if (whose === undefined) return undefined;
-  return [said(whose, t), ...calls.map((call) => `${said(call, t)}.`)].join(' ');
+  return [callRunningText(whose, t), ...calls.map((call) => `${callRunningText(call, t)}.`)].join(
+    ' ',
+  );
 }
 
 /** The calls of one object, as one: their rows, when the last one went, and when it is over. */

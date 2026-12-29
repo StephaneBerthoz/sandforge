@@ -4721,6 +4721,7 @@ export class DataOpsHandler implements DomainHandler {
               leftRecords: totalKeptChanged > 0 || notHeld.sentence() !== '',
               maskingCounts: (left?.fields.length ?? 0) > 0,
               leftMasked,
+              landedLate: since?.landedLate ?? [],
               notices: [...putBack.notices(), duplicatesNotice(duplicates)],
             }),
           },

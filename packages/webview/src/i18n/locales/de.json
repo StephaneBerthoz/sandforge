@@ -330,6 +330,7 @@
       "shortUnsaid": "{{object}}, {{held}} von {{of}}",
       "shortUnsaidUncounted": "{{object}}, die ersten {{held}}",
       "leftMasked": "Bei Personenaccounts ist noch maskiert, was von {{second}} zurückgeschrieben wurde (Abschnitte: {{slices}}): Diese Sicherung wurde erstellt, als {{first}} schon maskiert war. Stellen Sie danach {{first}} wieder her (Abschnitte: {{missing}}): Diese Sicherung enthält die Namen, E-Mails, Telefonnummern und Adressen von vorher.",
+      "landedLate": "Eine Aktualisierung des Sync-Laufs blieb ohne Antwort. Die Datensätze, die dessen Benutzer zuletzt geändert hat, während die Org sie noch ausführen konnte, galten als das, was diese Aktualisierung geschrieben hat, nicht als spätere Änderungen: {{objects}}.",
       "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
       "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
     },
@@ -4602,8 +4603,6 @@
       "templateNameTaken": "Eine Vorlage namens „{{name}}“ gibt es bereits. Wählen Sie einen anderen Namen.",
       "templateShips": "Diese Vorlage wird mit SandForge ausgeliefert und kann nicht gelöscht werden.",
       "templateInUse": "„{{name}}“ wurde nicht gelöscht: Ihre Maskierung in Abschnitten ist auf {{type}} noch offen. Führen Sie sie zu Ende („{{resume}}“), oder geben Sie sie auf („{{abandon}}“), was ihre maskierten Abschnitte zum Wiederherstellen behält. Löschen Sie die Vorlage danach.",
-      "keepsNoMasking": "Diese Sicherung enthält keine Maskierung: Nur die Werte, die eine Maskierung vor dem Schreiben aufbewahrt hat, sagen, was sie maskiert hat. Lassen Sie „{{keepValues}}“ bei der nächsten Maskierung angehakt, und prüfen Sie dann die Sicherung, die sie erstellt.",
-      "verifyBackupGone": "Diese Sicherung der Org wird auf diesem Rechner nicht mehr aufbewahrt oder stammt aus einer anderen Org: Es gibt nichts, womit die Maskierung verglichen werden könnte.",
       "verifyRunning": "Die Maskierung dieser Sicherung läuft noch: Prüfen Sie sie, sobald sie beendet ist.",
       "verificationGoneExport": "Dieses Fenster enthält diese Prüfung nicht mehr: Prüfen Sie die Maskierung erneut, und exportieren Sie dann ihre Bescheinigung.",
       "verificationGoneOpen": "Dieses Fenster enthält diese Prüfung nicht mehr: Prüfen Sie die Maskierung erneut, und öffnen Sie dann ihre Datensätze.",
@@ -13060,7 +13059,10 @@
       "untypedRefused": "{{name}} wollte seinen Organization-Datensatz nicht zeigen ({{why}}): Geben Sie dem Benutzer, mit dem SandForge sich verbindet, die Berechtigung „Setup und Konfiguration anzeigen“ (View Setup and Configuration), oder verbinden Sie sich als ein Benutzer, der sie hat.",
       "untyped": "SandForge leert keine Org, die es nicht von einer Produktions-Org unterscheiden kann.",
       "noUndoAtLeast": "Mindestens {{number}} der Datensätze blieben nach Rückgängig weg. Haken Sie unter ihrer Liste das Kästchen an, das dies akzeptiert, um trotzdem zu leeren, oder lassen Sie ihre Objekte aus.",
+      "noUndoAbout": "Etwa {{number}} der Datensätze blieben nach Rückgängig weg. Haken Sie unter ihrer Liste das Kästchen an, das dies akzeptiert, um trotzdem zu leeren, oder lassen Sie ihre Objekte aus.",
+      "noUndoUpTo": "Bis zu {{number}} der Datensätze blieben nach Rückgängig weg. Haken Sie unter ihrer Liste das Kästchen an, das dies akzeptiert, um trotzdem zu leeren, oder lassen Sie ihre Objekte aus.",
       "noUndo": "Von den Datensätzen blieben {{number}} nach Rückgängig weg. Haken Sie unter ihrer Liste das Kästchen an, das dies akzeptiert, um trotzdem zu leeren, oder lassen Sie ihre Objekte aus.",
+      "noUndoAccount": "Lassen Sie auch Account aus: Die Beziehungen von Kontakten zu anderen Accounts gehen mit ihm verloren.",
       "apiBudget": "Das Leeren braucht etwa {{number}} API-Anfragen, und {{name}} hat heute noch {{max}} übrig. Leeren Sie weniger Objekte, oder leeren Sie morgen.",
       "bulkBatches": "Die Bulk-API-Aufträge des Leerens brauchen etwa {{number}} Batches, und {{name}} hat heute noch {{max}} übrig. Leeren Sie weniger Datensätze, oder leeren Sie morgen.",
       "hardDeleteUnread": "Endgültiges Löschen braucht Bulk API Hard Delete, und die Org hat nicht gesagt, ob der Benutzer, mit dem SandForge löscht, es hat ({{why}}). Geben Sie dem Benutzer einen Berechtigungssatz mit Bulk API Hard Delete, oder leeren Sie in den Papierkorb, den Rückgängig zurückholt.",
@@ -13090,6 +13092,7 @@
       "journalEmpty": "Das Journal dieses Leerens nennt nichts, was es tun sollte.",
       "journalLine": "Zeile {{at}} des Journals dieses Leerens ist nicht lesbar: Das Journal wird nicht verwendet.",
       "journalGone": "Das Journal dieses Leerens ist nicht auf diesem Rechner, daher lässt es sich von hier aus nicht rückgängig machen. Hat ein anderer Rechner die Org geleert, machen Sie es dort rückgängig. Andernfalls enthält der Papierkorb der Org vielleicht noch, was gelöscht wurde, er behält es höchstens 15 Tage: Stellen Sie es in Salesforce aus dem Papierkorb wieder her.",
+      "undoWaits": "Das Leeren {{runId}} wurde beim Löschen unterbrochen, und die Org löscht vielleicht noch: {{calls}}. Jetzt rückgängig gemacht, gälte es als rückgängig gemacht, und was noch gelöscht wird, käme danach in den Papierkorb.",
       "checkpoint": "Der zuerst zu erstellende Prüfpunkt wurde abgelehnt. {{reason}}"
     },
     "confirm": {

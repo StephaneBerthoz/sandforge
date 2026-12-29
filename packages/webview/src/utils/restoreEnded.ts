@@ -58,6 +58,9 @@ export function restoreEndedWords(
   told: readonly string[] = [],
 ): string {
   const { org, written, broughtBack, unchanged, failed, refusal, shortfall, leftMasked } = ended;
+  const landedLate = ended.landedLate?.map(
+    (of) => `${of.objectApiName} (${formatNumber(of.count)})`,
+  );
   const counted = (count: number) => ({ count, formatted: formatNumber(count) });
   return [
     t(ended.cancelled ? 'common.restoreEnded.cancelled' : 'common.restoreEnded.ended', { org }),
@@ -85,6 +88,9 @@ export function restoreEndedWords(
             missing: numbersOf(leftMasked.after.slices),
           }),
         ]
+      : []),
+    ...(landedLate
+      ? [t('common.restoreEnded.landedLate', { objects: landedLate.join(', ') })]
       : []),
     ...told,
   ].join(' ');

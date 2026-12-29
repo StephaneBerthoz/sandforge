@@ -27,6 +27,8 @@ export interface RestoreEnding {
   maskingCounts: boolean;
   /** What it put back that stays masked until other slices follow. */
   leftMasked?: RestoreLeftMasked;
+  /** Of each object, the records it took for what an update of the Sync run wrote late. */
+  landedLate: NonNullable<RestoreEndedShort['landedLate']>;
   /** What else it says, by the codes of the notifications that say it alone; none for nothing. */
   notices: ReadonlyArray<{ code?: string; params?: Record<string, string | number> }>;
 }
@@ -41,7 +43,8 @@ export function restoreEndedOf(
   totals: RestoreTotals,
   ending: RestoreEnding,
 ): RestoreEndedShort {
-  const { cancelled, errors, shortfall, leftRecords, maskingCounts, leftMasked } = ending;
+  const { cancelled, errors, shortfall, leftRecords, maskingCounts, leftMasked, landedLate } =
+    ending;
   const [refusal] = errors;
   const notices = ending.notices.flatMap(({ code, params = {} }) =>
     code === undefined ? [] : [{ code, params }],
@@ -61,6 +64,7 @@ export function restoreEndedOf(
     ...(maskingCounts ? { maskingCounts: true as const } : {}),
     ...(listed ? { listed: true as const } : {}),
     ...(leftMasked ? { leftMasked } : {}),
+    ...(landedLate.length > 0 ? { landedLate } : {}),
     ...(notices.length > 0 ? { notices } : {}),
   };
 }

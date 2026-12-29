@@ -58,6 +58,12 @@ export interface RestoreEndedShort {
   /** What it put back that stays masked until other slices follow; absent when nothing does. */
   leftMasked?: RestoreLeftMasked;
   /**
+   * Of a Sync run's backup, the records of each object it took for what an
+   * update of the run that got no answer wrote, not for changed since; absent
+   * when there is none.
+   */
+  landedLate?: Array<{ objectApiName: string; count: number }>;
+  /**
    * What the maskings left stopped were told of the records put back, and
    * what the duplicate rules wrote, as the notifications that say it alone
    * carry it.
