@@ -24,11 +24,10 @@
  *   mkdtempSync(…)`, `file: join(…)`), not through what it imports, and a
  *   name that says it holds one by a word of its own (`journal`, `datasetDir`,
  *   `RUN_FILE`, `lockfile`, not `profile`) is taken at its word, unless the
- *   file gives it a bare file name such as `'case.json'`. Two words in one are
- *   read in lowercase, whole or after `_` (`lockfile`, `run_lockfile`), not in
- *   camelCase nor in capitals (`runLockfile`, `RUN_LOCKFILE`), and a word that
- *   only ends like one is read as a path too (`scaffolder`, `xpath`). No test
- *   of the package declares a name of either kind today;
+ *   file gives it a bare file name such as `'case.json'`. Two words in one say
+ *   it too, in lowercase, in camelCase and in capitals (`lockfile`,
+ *   `runLockfile`, `RUN_LOCKFILE`), a word that only ends like one left out
+ *   (`scaffolder`, `xpath`: `PLAIN_WORDS`);
  * - a path after a flag counts as a line to type unless the sentence goes on
  *   to say something of it (`--plan <file> is not JSON`, `could not be
  *   read`), which a message prints as it is, or the line is split into words
@@ -121,15 +120,41 @@ const PATH_NAME =
   /(?:^|_)(?:dir|file|path|folder|store|journal)$|[a-z0-9](?:Dir|File|Path|Folder|Store|Journal)$|(?:^|_)(?:DIR|FILE|PATH|FOLDER|STORE|JOURNAL)$/;
 
 /**
- * A name of one lowercase word made of two, the second a folder, a file or a
- * path (`lockfile`, `writepath`, `subfolder`), whole or after `_`: bounded to
- * the word, PATH_NAME read none of them. Not a store nor a journal, whose
- * compounds hold no path in these tests (`restore`, `datastore`), nor the
- * words that only end in the letters of one (`profile`) and Node's calls on a
- * folder (`mkdir`, `readdir`).
+ * The last word of a name: in lowercase or in capitals, whole or after `_`
+ * (`lockfile`, `RUN_LOCKFILE`), or in camelCase (`runLockfile`).
  */
-const COMPOUND_PATH_NAME =
-  /(?:^|_)(?!(?:pro|mk|read|rm|open)(?:file|dir)$)[a-z][a-z0-9]*(?:dir|file|path|folder)$/;
+const LAST_WORD = /(?:(?:^|_)([a-z][a-z0-9]*|[A-Z][A-Z0-9]*)|(?<=[a-z0-9])([A-Z][a-z][a-z0-9]*))$/;
+
+/**
+ * A word made of two, the second a folder, a file or a path (`lockfile`,
+ * `writepath`, `subfolder`): bounded to the word, PATH_NAME reads none of
+ * them. Not a store nor a journal, whose compounds hold no path in these
+ * tests (`restore`, `datastore`).
+ */
+const COMPOUND_PATH_WORD = /^[a-z][a-z0-9]*(?:dir|file|path|folder)$/;
+
+/**
+ * Words that end in the letters of a folder, a file or a path and hold none:
+ * plain ones, Node's calls on files and folders, the errors they answer and
+ * the expressions that query a document.
+ */
+const PLAIN_WORDS = new Set(
+  (
+    'profile defile misfile refile nadir scaffolder manifolder unfolder blindfolder ' +
+    'empath telepath psychopath sociopath osteopath homeopath naturopath footpath towpath warpath ' +
+    'mkdir readdir rmdir opendir chdir scandir readfile writefile copyfile appendfile openfile ' +
+    'mkfile rmfile eisdir enotdir emfile enfile xpath jsonpath'
+  ).split(' '),
+);
+
+/** Whether a name says it holds a path, by its last word: see PATH_NAME and COMPOUND_PATH_WORD. */
+function saysPath(name: string): boolean {
+  if (PLAIN_WORDS.has(name.toLowerCase())) return false;
+  if (PATH_NAME.test(name)) return true;
+  const said = LAST_WORD.exec(name);
+  const word = (said?.[1] ?? said?.[2] ?? '').toLowerCase();
+  return COMPOUND_PATH_WORD.test(word) && !PLAIN_WORDS.has(word);
+}
 
 /** A flag at the end of a line's text, its value to follow: `--store ` or `--store=`. */
 const FLAG_BEFORE = /(?:^|[\s(])--[a-z][\w-]*[ =]$/;
@@ -276,10 +301,7 @@ function isPath(node: ts.Expression, facts: FileFacts): boolean {
     // A name that says it is a path is one, unless the file gives it a bare
     // file name, which a line prints as it is on every system.
     const bareName = (value: ts.Node): boolean => !/[\\/]/.test(stringText(value) ?? '/');
-    return (
-      (PATH_NAME.test(name) || COMPOUND_PATH_NAME.test(name)) &&
-      !(facts.declared.get(name) ?? []).some(bareName)
-    );
+    return saysPath(name) && !(facts.declared.get(name) ?? []).some(bareName);
   }
   if (ts.isPropertyAccessExpression(expression)) return facts.pathKeys.has(expression.name.text);
   if (ts.isTemplateExpression(expression)) {
@@ -903,12 +925,38 @@ describe('tests that hold on Linux and fail on Windows', () => {
     for (const name of ['profile', 'restore', 'datastore', 'mockRestore']) {
       expect(into(name), name).toEqual([]);
     }
-    // Two words in one, lowercase: a folder's, a file's or a path's last;
-    // not a store's, nor Node's calls on a folder.
-    for (const name of ['lockfile', 'writepath', 'subfolder', 'run_lockfile']) {
+    // Two words in one, a folder's, a file's or a path's last, in lowercase,
+    // in camelCase and in capitals; not a store's.
+    for (const name of [
+      'lockfile',
+      'writepath',
+      'subfolder',
+      'run_lockfile',
+      'runLockfile',
+      'targetSubfolder',
+      'RUN_LOCKFILE',
+      'LOCKFILE',
+    ]) {
       expect(into(name), name).toEqual(['typedPath']);
     }
-    for (const name of ['mkdir', 'readdir', 'run_profile']) {
+    // A word that only ends like one, however it is written: a plain word, a
+    // call of Node's on a folder, an error, an expression.
+    for (const name of [
+      'mkdir',
+      'readdir',
+      'mockMkdir',
+      'EISDIR',
+      'run_profile',
+      'userProfile',
+      'STANDARD_PROFILE',
+      'scaffolder',
+      'newScaffolder',
+      'xpath',
+      'xPath',
+      'rowXpath',
+      'ROW_XPATH',
+      'telepath',
+    ]) {
       expect(into(name), name).toEqual([]);
     }
     const profile = 'expect(out).toContain(`--profile ${profile} --dry-run`);';
