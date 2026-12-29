@@ -667,6 +667,37 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
     },
     STARTS_WITHIN,
   );
+
+  it(
+    'sandforge users answers under the code of a seed for an org it cannot tell from a production one, its session refused',
+    async () => {
+      const users = join(folder, 'ending-users.json');
+      writeFileSync(users, '{"users":[{"username":"qa@example.invalid","email":"keep"}]}');
+      ends = 'DEV';
+      taken = 0;
+      const refusedOf = async (tool: string, args: string[]) => {
+        calls = {};
+        const ran = await run(tool, [...args, '--json'], bin);
+        expect(ran.code, ran.stderr).toBe(1);
+        return (JSON.parse(ran.stdout) as { refused: { code: string; message: string } }).refused;
+      };
+
+      const answers = [
+        await refusedOf('users', ['plan', '--org', 'DEV', '--config', users]),
+        await refusedOf('seed', ['--target', 'DEV', '--template', 'prebuilt-minimal-demo']),
+      ];
+
+      for (const answer of answers) {
+        expect(answer).toEqual({
+          code: 'ORG_UNTYPED',
+          message: expect.stringMatching(
+            /^DEV refused the session sf gave for it .* "sf org login web --alias DEV/,
+          ),
+        });
+      }
+    },
+    2 * STARTS_WITHIN,
+  );
 });
 
 /** A field as the stand-in org below describes it. */

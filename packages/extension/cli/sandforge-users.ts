@@ -97,6 +97,7 @@ import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, dryRunExit, endWith } from './exitCodes.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, nameOf } from './invocation.js';
+import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { usersVerdict } from './moduleVerdicts.js';
 import { confirm } from './prompt.js';
@@ -113,7 +114,7 @@ import {
   type StagingArgs,
   type StagingAsk,
 } from './stagingGate.js';
-import { untypedTargetRefusal, type TypedTarget } from './targetKind.js';
+import { untypedTargetCode, untypedTargetRefusal, type TypedTarget } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 
 const TOOL = 'sandforge-users';
@@ -577,13 +578,19 @@ async function reachOrg(alias: string): Promise<Reached> {
   const conn = makeConn(sfOrg);
   const reached = await reachUsersOrg(conn, { alias, scratch: sfOrg.scratch === true });
   if (reached.kind === 'untyped') {
-    process.stderr.write(
-      `${saidLine(untypedTargetRefusal(alias, reached.err, { tool: nameOf(TOOL), action: 'write', readOnly: 'plan' }))}\n`,
-    );
+    const untyped = untypedTargetRefusal(alias, reached.err, {
+      tool: nameOf(TOOL),
+      action: 'write',
+      readOnly: 'plan',
+    });
+    noteRefusal(untypedTargetCode(reached.err), untyped);
+    process.stderr.write(`${saidLine(untyped)}\n`);
     process.exit(FAILED_EXIT);
   }
   if (reached.kind === 'production') {
-    process.stderr.write(`${saidLine(usersProductionRefusal(alias, reached.typed))}\n`);
+    const production = usersProductionRefusal(alias, reached.typed);
+    noteRefusal(PRODUCTION_TARGET, production);
+    process.stderr.write(`${saidLine(production)}\n`);
     process.exit(FAILED_EXIT);
   }
   if (reached.kind === 'otherSession') {

@@ -75,6 +75,7 @@ import {
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { UsersRunStore } from '../src/modules/users/usersRunStore.js';
 import { commandOf } from './invocation.js';
+import { failureAnswer } from './jsonFailure.js';
 import { confirm } from './prompt.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { HELP, main } from './sandforge-users.js';
@@ -397,6 +398,23 @@ describe('the org', () => {
     expect(org.queries).toEqual([]);
     expect(identity).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['ORG_UNTYPED', 'would not show its Organization record', { unreadable: true }],
+    ['PRODUCTION_TARGET', 'uat is a production org', { IsSandbox: false }],
+  ] as const)(
+    'answers %s in its JSON for an org it sets up no users of, as a seed and a Sync do',
+    async (code, words, kind) => {
+      reach(acmeSetup(), { IsSandbox: true, ...kind });
+
+      expect(await run('plan', '--org', 'uat', '--config', configFile(), '--json')).toBe(1);
+
+      expect(failureAnswer({ tool: 'sandforge-users', exitCode: 1, stderr }).refused).toEqual({
+        code,
+        message: expect.stringContaining(words),
+      });
+    },
+  );
 
   it('says why sf gave no session, exit 1', async () => {
     vi.mocked(loadOrg).mockRejectedValue(
