@@ -12,9 +12,7 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
       o.alreadyBack > 0 ? `${o.alreadyBack} back in the org already` : '',
       o.goneForGood > 0 ? `${o.goneForGood} no longer in the recycle bin, gone for good` : '',
       o.refused > 0 ? `${o.refused} refused` : '',
-      (o.underway ?? 0) > 0
-        ? `${o.underway} the org may still be deleting, left for the next removal to bring back`
-        : '',
+      deletesUnderwayWords(o),
       (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',
     ].filter(Boolean);
     return [
@@ -23,6 +21,13 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });
+}
+
+/** Of what the run deleted, those the org may still be deleting, said; empty when none. */
+export function deletesUnderwayWords(object: Pick<SyncUndeleteObjectResult, 'underway'>): string {
+  return (object.underway ?? 0) > 0
+    ? `${object.underway} the org may still be deleting, left for the next removal to bring back`
+    : '';
 }
 
 /** Of what the run wrote over, those the org may still be writing, said; empty when none. */

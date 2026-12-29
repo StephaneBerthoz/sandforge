@@ -1253,6 +1253,10 @@ describe('sandforge-clone --remove', () => {
     });
 
     describe('of a run killed while the job of all its rows still runs', () => {
+      afterEach(() => {
+        process.exitCode = undefined;
+      });
+
       // Run for real: 2 100 products in a job, the clone killed 3 s after it
       // opened it. The removal named the job, then said the run had created no
       // record, removal: SUCCESS, exit 0, and nothing of the job under --json.
@@ -1372,7 +1376,7 @@ describe('sandforge-clone --remove', () => {
         expect(kept()).not.toHaveProperty('jobsUnderway');
       });
 
-      it('says the same in its preview', async () => {
+      it('says the same in its preview, on exit 3 as the removal', async () => {
         const { journal } = killedInItsJob();
 
         await run(['--remove', journal, '--target', 'TGT', '--preview', '--json']);
@@ -1389,6 +1393,7 @@ describe('sandforge-clone --remove', () => {
         });
         expect(notes).toContain(STILL.replace('run this line', 'run the removal'));
         expect(notes.join('\n')).not.toContain('created no record');
+        expect(process.exitCode).toBe(3);
       });
     });
 

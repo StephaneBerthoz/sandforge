@@ -1,4 +1,6 @@
 import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
+import { underwayOf, type CallStillRunning } from '../../src/modules/sync/unansweredCalls.js';
+import { deletesUnderwayWords } from './undeletedLines.js';
 
 /** How many records of an object a removal may bring back, and how many it cannot. */
 export interface BringBackCounts {
@@ -10,14 +12,32 @@ export interface BringBackCounts {
    * hang from or name after them. Absent when none.
    */
   notComingBack?: number;
+  /**
+   * Those the org may still be deleting for the run: the removal leaves them
+   * for the next one, but for what a REST call has put in the recycle bin by
+   * then. Absent when none.
+   */
+  underway?: number;
+  /** When to ask again for `underway`, when that can be told. */
+  retryAt?: string;
 }
 
-/** What a removal would bring back of each object, counted apart from what it cannot. */
-export function bringBackCounts(plan: readonly SyncUndeleteObject[]): BringBackCounts[] {
+/**
+ * What a removal would bring back of each object, counted apart from what it
+ * cannot.
+ *
+ * @param running - The delete each record is of, of those the org may still
+ *   be running (`callOfRecord`).
+ */
+export function bringBackCounts(
+  plan: readonly SyncUndeleteObject[],
+  running: ReadonlyMap<string, CallStillRunning> = new Map(),
+): BringBackCounts[] {
   return plan.map(({ objectApiName, ids, notComingBack = 0 }) => ({
     objectApiName,
     upTo: ids.length - notComingBack,
     ...(notComingBack > 0 ? { notComingBack } : {}),
+    ...underwayOf(ids, running),
   }));
 }
 
@@ -31,8 +51,13 @@ export function bringBackLines(
   objects: readonly BringBackCounts[],
   words: (upTo: number) => string,
 ): string[] {
-  return objects.flatMap(({ objectApiName, upTo, notComingBack = 0 }) => [
-    ...(upTo > 0 ? [`  ${objectApiName}: ${words(upTo)}`] : []),
-    ...(notComingBack > 0 ? [`  ${objectApiName}: ${notComingBack} ${BROUGHT_BACK_NO_MORE}`] : []),
-  ]);
+  return objects.flatMap(({ objectApiName, upTo, notComingBack = 0, underway }) => {
+    const waits = deletesUnderwayWords({ underway });
+    return [
+      ...(upTo > 0 ? [`  ${objectApiName}: ${words(upTo)}${waits && `; ${waits}`}`] : []),
+      ...(notComingBack > 0
+        ? [`  ${objectApiName}: ${notComingBack} ${BROUGHT_BACK_NO_MORE}`]
+        : []),
+    ];
+  });
 }

@@ -688,7 +688,10 @@ Remove what a run created:
                          target runs as it writes, and what a removal would
                          be refused for (refusalCodes with --json). It writes
                          nothing and asks nothing; exit 1 as soon as the
-                         removal would be refused, 0 when it would go
+                         removal would be refused, 3 while the org may still
+                         delete or write records for the run, which it would
+                         leave to the next ("underway" and "retryAt" with
+                         --json), 0 when it would go
   --include-changed      remove also the records changed since the run, or by
                          someone else while it was still writing, which are
                          kept otherwise, and give back their values from
@@ -891,7 +894,8 @@ an External ID, say), or a summary or a file --remove or --verify cannot read a
 run from; 3 the removal left records of the run in the target, or a call it
 stopped during unsettled or a Bulk API job of it unanswered, or its sweep was
 refused or did not take all it was asked to (a --sweep-untied refused
-included), or the run was partial — records refused, or an object read up to
+included), or its preview says the org may still be running a call of the
+run, or the run was partial — records refused, or an object read up to
 --max-records-per-object, a dry run's read among them — and --fail-on-partial
 was given, or --verify found the run partial; 4 --verify found no two readings
 that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or

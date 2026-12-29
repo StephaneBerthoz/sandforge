@@ -1085,8 +1085,11 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          hangs from them, as the removal reads them, and
                          writes nothing: not to the org, not beside the
                          summary. It exits 1 as soon as the removal would be
-                         refused, and 0 when it would go. With --sweep, it lists what the sweep would
-                         take, and reads what fires on it with the run's own.
+                         refused, 3 while the target may still be running a
+                         call of the run ("underway", "callsUnderway" with
+                         --json), and 0 when it would go. With --sweep, it
+                         lists what the sweep would take, and reads what fires
+                         on it with the run's own.
                          Not with --sweep-list or --audit.
                          A removal takes no --dry-run: one that did not read
                          it would delete for real.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { callOfRecord } from '../../src/modules/sync/unansweredCalls.js';
 import { bringBackCounts, bringBackLines } from './bringBackLines.js';
 
 const ids = ['500000000000001AAA', '500000000000002AAA', '500000000000003AAA'];
@@ -13,6 +14,30 @@ describe('bringBackCounts', () => {
     ).toEqual([
       { objectApiName: 'Case', upTo: 1, notComingBack: 2 },
       { objectApiName: 'Account', upTo: 3 },
+    ]);
+  });
+
+  it('counts apart those of a call the org may still be running, with when to ask again', () => {
+    const [first, second, third] = ids;
+    const running = callOfRecord([
+      {
+        call: { objectApiName: 'Case', ids: [first, second], at: '2026-12-01T08:00:00Z' },
+        retryAt: '2026-12-01T08:10:00Z',
+        why: 'ask again from 2026-12-01T08:10:00Z',
+      },
+    ]);
+
+    expect(
+      bringBackCounts(
+        [
+          { objectApiName: 'Case', ids },
+          { objectApiName: 'Account', ids: [third] },
+        ],
+        running,
+      ),
+    ).toEqual([
+      { objectApiName: 'Case', upTo: 3, underway: 2, retryAt: '2026-12-01T08:10:00Z' },
+      { objectApiName: 'Account', upTo: 1 },
     ]);
   });
 });
@@ -37,6 +62,18 @@ describe('bringBackLines', () => {
       `  Case: 2 ${lost}`,
       `  Contact: 1 ${lost}`,
       '  Account: up to 3 to bring back',
+    ]);
+  });
+
+  it('says beside them those the org may still be deleting', () => {
+    expect(
+      bringBackLines(
+        [{ objectApiName: 'Contact', upTo: 3, underway: 2 }],
+        (upTo) => `up to ${upTo} to bring back`,
+      ),
+    ).toEqual([
+      '  Contact: up to 3 to bring back; 2 the org may still be deleting, left for the next ' +
+        'removal to bring back',
     ]);
   });
 });

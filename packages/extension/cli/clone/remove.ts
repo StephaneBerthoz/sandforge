@@ -2485,7 +2485,8 @@ export interface CloneRemovalPreview {
   alreadyHeld?: number;
   /**
    * The Bulk API jobs of the run the org has not ended: a removal run now
-   * ends partial, and one run once they have ended takes what they wrote.
+   * ends partial, as this preview does, and one run once they have ended
+   * takes what they wrote.
    */
   underway?: ForgeJobUnderway[];
   /**
@@ -2601,7 +2602,8 @@ async function previewRemoval(
     left = true,
   ) => {
     // The removal's dry run: its code is the removal's own, 1 once refused.
-    endWith(dryRunExit(refusals, itsCalls ? RECORDS_LEFT_EXIT : DONE_EXIT));
+    const leaves = itsCalls !== undefined || underway.length > 0;
+    endWith(dryRunExit(refusals, leaves ? RECORDS_LEFT_EXIT : DONE_EXIT));
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
       process.stdout.write(

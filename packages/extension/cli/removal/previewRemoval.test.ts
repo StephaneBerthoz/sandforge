@@ -113,6 +113,26 @@ describe('removalPreviewLines', () => {
     ]);
   });
 
+  it('says of what it gives back how many the org may still be writing over', () => {
+    const lines = removalPreviewLines(
+      {
+        ...SYNC_PREVIEW,
+        giveBack: {
+          objects: [{ objectApiName: 'Account', upTo: 5, toGiveBack: 3, underway: 2 }],
+          notKept: 0,
+        },
+      },
+      [],
+      [],
+      false,
+    );
+
+    expect(lines[2]).toBe(
+      '  Account: 3 of 5 to give back their values from before the run; 2 the org may still be ' +
+        'writing, left for the next removal to give back',
+    );
+  });
+
   it('says nothing of giving back for a seed, which only creates', () => {
     const lines = removalPreviewLines(
       { planned: 1, objects: [object('Contact', 1)], userNames: {} },

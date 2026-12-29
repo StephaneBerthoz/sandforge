@@ -315,6 +315,19 @@ export function callOfRecord(
   );
 }
 
+/** Of `ids`, how many are of a call of `running`, and when to ask again, as a removal counts them. */
+export function underwayOf(
+  ids: readonly string[],
+  running: ReadonlyMap<string, CallStillRunning>,
+): { underway?: number; retryAt?: string } {
+  const counted: { underway?: number; retryAt?: string } = {};
+  for (const id of ids) {
+    const one = running.get(id.slice(0, 15));
+    if (one) countUnderway(counted, one);
+  }
+  return counted;
+}
+
 /**
  * What the org still runs of a run being taken back, asked before anything of
  * the run is read. A call found running here is left alone, though it ended

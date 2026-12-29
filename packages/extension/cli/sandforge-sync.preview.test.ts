@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
@@ -66,6 +73,11 @@ const ORG_ID = '00D000000000002AAA';
 const HELD = fakeId('001', 7);
 /** The account the run created: none held its key. */
 const MADE = fakeId('001', 8);
+/** Contacts of the target a run deletes, as the source had. */
+const CONTACTS = [fakeId('003', 1), fakeId('003', 2)];
+
+/** Of one object, what a removal leaves for the next one, and what its preview says of it. */
+type Waiting = { objectApiName: string; underway?: number; retryAt?: string };
 
 const argv = (...args: string[]): string[] => ['node', 'sandforge-sync.ts', ...args];
 const journal = (): string => process.env['SANDFORGE_JOURNAL_DIR'] ?? '';
@@ -123,6 +135,7 @@ describe('sandforge-sync --remove --preview', () => {
               : { id: MADE, success: true, created: true },
           ),
       })),
+      soap: { undelete: (ids: string[]) => target.undelete(ids) },
     } as unknown as Connection);
     stdout = '';
     stderr = '';
@@ -276,17 +289,31 @@ describe('sandforge-sync --remove --preview', () => {
     await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
 
     const answer = JSON.parse(stdout) as {
-      preview: { giveBack: { objects: unknown[]; notKept: number } };
+      preview: { giveBack: { objects: Waiting[]; notKept: number } };
       notes: string[];
     };
-    expect(answer.preview.giveBack).toEqual({
-      ...answer.preview.giveBack,
-      objects: [],
-      notKept: 0,
-    });
+    // The account waits for the call, and is counted: left out, the JSON said
+    // there was nothing to give back, on exit 0.
+    expect(answer.preview.giveBack.objects).toEqual([
+      {
+        objectApiName: 'Account',
+        upTo: 1,
+        toGiveBack: 0,
+        changedSince: 0,
+        keptChanged: 0,
+        changedBy: {},
+        alreadyGone: 0,
+        unread: 0,
+        reasons: [],
+        underway: 1,
+        retryAt: expect.any(String),
+      },
+    ]);
+    expect(answer.preview.giveBack.notKept).toBe(0);
     expect(answer.notes[0]).toMatch(
       /^1 Account record\(s\) the run was writing over as it stopped would not be given back now, and stay for the next removal: their update got no answer: .*ask again from /,
     );
+    expect(process.exitCode).toBe(3);
 
     stdout = '';
     await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
@@ -294,13 +321,93 @@ describe('sandforge-sync --remove --preview', () => {
     );
 
     const { result } = JSON.parse(stdout) as {
-      result: { status: string; restored: Array<Record<string, unknown>> };
+      result: { status: string; restored: Waiting[] };
     };
     expect(result.status).toBe('partial');
     expect(result.restored).toEqual([
       expect.objectContaining({ objectApiName: 'Account', restored: 0, underway: 1 }),
     ]);
+    expect(
+      Math.abs(
+        Date.parse(result.restored[0].retryAt ?? '') -
+          Date.parse(answer.preview.giveBack.objects[0].retryAt ?? ''),
+      ),
+    ).toBeLessThan(5_000);
     expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
+  });
+
+  /** The run above, killed as it deleted two contacts: the org never answered that call. */
+  async function killedAsItDeleted(): Promise<string> {
+    const runId = await runThatWroteOver();
+    for (const id of CONTACTS) target.add('Contact', { Id: id, LastName: 'Deleted' });
+    const deleting = { object: 'Contact', ids: CONTACTS, at: new Date().toISOString() };
+    appendFileSync(join(runsDir(), `${runId}.ndjson`), `${JSON.stringify({ deleting })}\n`);
+    return runId;
+  }
+
+  it('ends on 3 while the org may still be deleting what the run had it delete, counted per object, as the removal ends', async () => {
+    const runId = await killedAsItDeleted();
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const { preview, refusals } = JSON.parse(stdout) as {
+      preview: { bringBack: Waiting[] };
+      refusals: string[];
+    };
+    expect(preview.bringBack).toEqual([
+      { objectApiName: 'Contact', upTo: 2, underway: 2, retryAt: expect.any(String) },
+    ]);
+    expect(refusals).toEqual([]);
+    expect(process.exitCode).toBe(3);
+
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview'));
+    expect(stdout).toContain(
+      '  Contact: up to 2 the run deleted to bring back from the bin; 2 the org may still be ' +
+        'deleting, left for the next removal to bring back\n',
+    );
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(JSON.parse(stdout).result.undeleted).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', undeleted: 0, underway: 2 }),
+    ]);
+  });
+
+  it('ends on 1 rather than 3 when the removal would be refused as well', async () => {
+    const runId = await killedAsItDeleted();
+    edition = 'Enterprise Edition';
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('ends on 0 once what that call deleted is back, though ten minutes have not gone by', async () => {
+    const runId = await killedAsItDeleted();
+    for (const id of CONTACTS) target.trash('Contact', id);
+    // Someone changed the account the run made: a removal leaves it, and has
+    // something to do again.
+    target.edit('Account', MADE, { Name: 'Theirs' }, fakeId('005', 77));
+    target.touch('Account', MADE, new Date(Date.now() + 60_000).toISOString());
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    expect(target.all('Contact')).toHaveLength(2);
+
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const { preview, notes } = JSON.parse(stdout) as {
+      preview: { planned: number; bringBack?: unknown };
+      notes: string[];
+    };
+    expect(preview.planned).toBe(1);
+    expect(preview).not.toHaveProperty('bringBack');
+    expect(notes.join('\n')).not.toContain('the run was deleting as it stopped');
+    expect(process.exitCode).toBeUndefined();
   });
 
   it('counts to give back what an update of the run that got no answer wrote once the run had ended, and says so', async () => {
@@ -335,6 +442,7 @@ describe('sandforge-sync --remove --preview', () => {
       expect.objectContaining({ objectApiName: 'Account', upTo: 1, toGiveBack: 1, keptChanged: 0 }),
     ]);
     expect(notes[0]).toMatch(/^1 Account record\(s\) the run's user last changed after an update/);
+    expect(process.exitCode).toBeUndefined();
   });
 
   it('says it on lines without --json, giving back before deleting', async () => {
