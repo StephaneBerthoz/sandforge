@@ -458,7 +458,13 @@ mask:
   listed by the `Object.Field` it masks and its method
 - Apply a template to replace PII with realistic but fake data
 - At the end of a run, the tab says how many records of which org it went
-  through, and how many of them keep their original values, if any
+  through, and how many of them keep their original values, if any. The
+  records the org refused are counted apart, and under each object their
+  reasons, each once with how many records it refused, an example in the org's
+  words and what to do about it (`refusals` in `--json`). When the org refused
+  every record, the tab says that nothing was written, and offers no
+  restore and no verification: there is nothing to put back or to check
+  (`wroteNothing` in `--json`)
 - **Every record.** A run counts each object's records first
   (`SELECT COUNT()`), then masks them a page at a time, in `Id` order: 2,000
   records a page on a sandbox, 500 on production, each page written back in
@@ -712,7 +718,8 @@ mask:
   this machine, where it got: per object, whether it was read to the end, the
   last record it handled, and the records the org refused. The Masking tab
   opens on the template of that run until you pick another, and offers
-  **Resume where it stopped** beside Apply: the resume first tries
+  **Resume where it stopped** beside Apply, and says whether the run stopped
+  before its end or read every record and had some refused. The resume first tries
   the refused records again, by `Id`, then reads each object on from where the
   run stopped, so no record the first run masked is masked again. The records
   of a write whose answer never came are read back first: those holding what

@@ -3623,10 +3623,18 @@
       "notMasked_one": "{{formatted}} keeps its original values.",
       "notMasked_other": "{{formatted}} keep their original values.",
       "nothingToMask_one": "{{formatted}} of them held nothing to mask.",
-      "nothingToMask_other": "{{formatted}} of them held nothing to mask."
+      "nothingToMask_other": "{{formatted}} of them held nothing to mask.",
+      "nothingWritten_one": "Masking of {{org}} wrote nothing: the org refused {{formatted}} record, which keeps its original values.",
+      "nothingWritten_other": "Masking of {{org}} wrote nothing: the org refused {{formatted}} records, which keep their original values.",
+      "refused_one": "The org refused {{formatted}} record, which keeps its original values.",
+      "refused_other": "The org refused {{formatted}} records, which keep their original values.",
+      "othersKept_one": "{{formatted}} other record keeps its own too.",
+      "othersKept_other": "{{formatted}} other records keep theirs too."
     },
     "resumeAnonymization": "Resume where it stopped",
     "resumeHint": "The run of {{date}} stopped before the end. Resume masks only what it left; Apply masks every record again.",
+    "resumeRefusedRecords_one": "The run of {{date}} read every record and left {{formatted}} as it was: the org refused it, or it came while the run went on. Once what refuses it is corrected, Resume masks only that one; Apply masks every record again.",
+    "resumeRefusedRecords_other": "The run of {{date}} read every record and left {{formatted}} as they were: the org refused them, or they came while the run went on. Once what refuses them is corrected, Resume masks only those; Apply masks every record again.",
     "resumeMadeAgain": "The run of {{date}} stopped before the end, and what it kept does not say whole where. Resume goes on from what this machine still holds of it: a record it may have masked past there is masked again. Apply masks every record again.",
     "resumeRefusedAgain_one": "The org refused {{formatted}} of the records it left for what the record holds or what a rule writes, and would refuse it again: change in the org what refuses it first, or mask it with a rule the org takes.",
     "resumeRefusedAgain_other": "The org refused {{formatted}} of the records it left for what they hold or what a rule writes, and would refuse them again: change in the org what refuses them first, or mask them with a rule the org takes.",
@@ -4048,7 +4056,9 @@
       "openRestore": "Open in Backups",
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”.",
       "refusedEncrypted": "No backup could be kept, so nothing was masked. {{fields}}: encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data, so a backup would keep the masks, not the values. Give that user View Encrypted Data, then Apply again. To mask without a way back, untick “Keep the values first”.",
-      "refusedEncryptedUnread": "No backup could be kept, so nothing was masked. SandForge could not read whether the user it connects as sees the encrypted fields {{fields}} in clear ({{reason}}): a backup might keep the masks, not the values. Apply again once the org answers. To mask without a way back, untick “Keep the values first”."
+      "refusedEncryptedUnread": "No backup could be kept, so nothing was masked. SandForge could not read whether the user it connects as sees the encrypted fields {{fields}} in clear ({{reason}}): a backup might keep the masks, not the values. Apply again once the org answers. To mask without a way back, untick “Keep the values first”.",
+      "nothingToRestore_one": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} record, stays in Backups: Resume needs it.",
+      "nothingToRestore_other": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} records, stays in Backups: Resume needs it."
     },
     "copies": {
       "beforeMasking_one": "This machine keeps a copy of this org's records taken up to {{date}}, before this masking wrote over them: it holds their values unencrypted, and restoring or rewinding to it unmasks them.",

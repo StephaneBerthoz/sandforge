@@ -3623,10 +3623,18 @@
       "notMasked_one": "{{formatted}} garde ses valeurs d'origine.",
       "notMasked_other": "{{formatted}} gardent leurs valeurs d'origine.",
       "nothingToMask_one": "{{formatted}} d'entre eux n'avait rien à masquer.",
-      "nothingToMask_other": "{{formatted}} d'entre eux n'avaient rien à masquer."
+      "nothingToMask_other": "{{formatted}} d'entre eux n'avaient rien à masquer.",
+      "nothingWritten_one": "Le masquage de {{org}} n'a rien écrit : l'org a refusé {{formatted}} enregistrement, qui garde ses valeurs d'origine.",
+      "nothingWritten_other": "Le masquage de {{org}} n'a rien écrit : l'org a refusé {{formatted}} enregistrements, qui gardent leurs valeurs d'origine.",
+      "refused_one": "L'org a refusé {{formatted}} enregistrement, qui garde ses valeurs d'origine.",
+      "refused_other": "L'org a refusé {{formatted}} enregistrements, qui gardent leurs valeurs d'origine.",
+      "othersKept_one": "{{formatted}} autre enregistrement garde aussi les siennes.",
+      "othersKept_other": "{{formatted}} autres enregistrements gardent aussi les leurs."
     },
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",
+    "resumeRefusedRecords_one": "L’exécution du {{date}} a lu tous les enregistrements et en a laissé {{formatted}} tel quel : l’org l’a refusé, ou il est arrivé pendant l’exécution. Une fois corrigé ce qui le fait refuser, Reprendre ne masque que lui ; Appliquer masque de nouveau chaque enregistrement.",
+    "resumeRefusedRecords_other": "L’exécution du {{date}} a lu tous les enregistrements et en a laissé {{formatted}} tels quels : l’org les a refusés, ou ils sont arrivés pendant l’exécution. Une fois corrigé ce qui les fait refuser, Reprendre ne masque que ceux-là ; Appliquer masque de nouveau chaque enregistrement.",
     "resumeMadeAgain": "L’exécution du {{date}} s’est arrêtée avant la fin, et ce qu’elle a gardé ne dit pas entièrement où. Reprendre repart de ce que cette machine en conserve : un enregistrement qu’elle a pu masquer au-delà est masqué de nouveau. Appliquer masque de nouveau chaque enregistrement.",
     "resumeRefusedAgain_one": "L'org a refusé {{formatted}} des enregistrements laissés pour ce qu'il contient ou pour ce qu'une règle y écrit, et le refuserait encore : changez d'abord dans l'org ce qui le refuse, ou masquez-le avec une règle que l'org accepte.",
     "resumeRefusedAgain_other": "L'org a refusé {{formatted}} des enregistrements laissés pour ce qu'ils contiennent ou pour ce qu'une règle y écrit, et les refuserait encore : changez d'abord dans l'org ce qui les refuse, ou masquez-les avec une règle que l'org accepte.",
@@ -4048,7 +4056,9 @@
       "openRestore": "Ouvrir dans Sauvegardes",
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
       "refusedEncrypted": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. {{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data ; une sauvegarde garderait les masques, pas les valeurs. Donnez-lui View Encrypted Data, puis cliquez à nouveau sur Appliquer. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
-      "refusedEncryptedUnread": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. SandForge n'a pas pu lire si l'utilisateur avec lequel il se connecte voit en clair les champs chiffrés {{fields}} ({{reason}}) : une sauvegarde pourrait garder les masques, pas les valeurs. Cliquez à nouveau sur Appliquer quand l'org répondra. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs »."
+      "refusedEncryptedUnread": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. SandForge n'a pas pu lire si l'utilisateur avec lequel il se connecte voit en clair les champs chiffrés {{fields}} ({{reason}}) : une sauvegarde pourrait garder les masques, pas les valeurs. Cliquez à nouveau sur Appliquer quand l'org répondra. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
+      "nothingToRestore_one": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrement, reste dans Sauvegardes : Reprendre en a besoin.",
+      "nothingToRestore_other": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrements, reste dans Sauvegardes : Reprendre en a besoin."
     },
     "copies": {
       "beforeMasking_one": "Cette machine conserve une copie des enregistrements de cette org prise jusqu'au {{date}}, avant que ce masquage ne les écrase : elle contient leurs valeurs en clair, et la restaurer ou y revenir les démasque.",

@@ -258,4 +258,28 @@ describe('RecordErrorGroups', () => {
     );
     expect(container.innerHTML).toBe('');
   });
+
+  it('shows the groups a run counted itself, and says so when they leave refusals out', () => {
+    const group = {
+      code: 'UNABLE_TO_LOCK_ROW',
+      fields: [],
+      count: 1200,
+      example: 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access',
+    };
+    const counted = (recordsFailed: number) => (
+      <RecordErrorGroups
+        objectApiName="Contact"
+        errors={[]}
+        groups={[group]}
+        recordsFailed={recordsFailed}
+        testIdPrefix="run"
+      />
+    );
+    const { rerender } = render(counted(1200));
+    expect(screen.getByTestId('run-error-group-Contact-0').textContent).toContain('1200 × ');
+    expect(screen.queryByTestId('run-errors-listed-Contact')).toBeNull();
+
+    rerender(counted(1203));
+    expect(screen.getByTestId('run-errors-listed-Contact').textContent).toContain('1203');
+  });
 });

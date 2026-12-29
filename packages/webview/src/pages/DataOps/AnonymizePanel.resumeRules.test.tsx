@@ -95,7 +95,7 @@ describe('the records a resume tries again', () => {
   it('says nothing of it when each may be taken this time', () => {
     shown({ coverage: refused([{ toRetry: 3 }]) });
 
-    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('refuse');
+    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('would refuse');
     expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('but for a field');
   });
 

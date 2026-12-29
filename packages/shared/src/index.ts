@@ -282,8 +282,10 @@ export {
 export {
   groupRecordErrors,
   parseRecordError,
+  RecordErrorTally,
   type ParsedRecordError,
   type RecordErrorGroup,
+  type RefusedRows,
 } from './utils/record-error-groups.js';
 export { refusalAdviceLines } from './utils/refusal-advice.js';
 export {

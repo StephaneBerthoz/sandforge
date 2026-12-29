@@ -30,6 +30,14 @@ export interface RecordErrorGroup {
   example: string;
 }
 
+/** The rows of one object the org refused of a run: how many, and why. */
+export interface RefusedRows {
+  objectApiName: string;
+  /** All of them, those of a reason `groups` leaves out included. */
+  records: number;
+  groups: RecordErrorGroup[];
+}
+
 /** What one refusal says: its code, its message and the fields it named. */
 export interface ParsedRecordError {
   code: string | null;
@@ -80,6 +88,19 @@ export function parseRecordError(text: string): ParsedRecordError {
   };
 }
 
+/** The group a refusal is of, by what tells it from the others, with the code and the fields it says. */
+function groupOf(error: string): { key: string } & Pick<RecordErrorGroup, 'code' | 'fields'> {
+  const { code, fields, message } = parseRecordError(error);
+  return {
+    key:
+      code === null
+        ? `text:${message}`
+        : `code:${code}:${[...fields].sort().join(',')}:${hintVariantOf(code, error.trim()) ?? ''}`,
+    code,
+    fields,
+  };
+}
+
 /**
  * The refusals of a run grouped by code and fields, the group of the most
  * refusals first; two of as many in the order their first refusal came. A
@@ -88,21 +109,32 @@ export function parseRecordError(text: string): ParsedRecordError {
  * trigger failing, came as one group, under the hint of whichever came first.
  */
 export function groupRecordErrors(errors: readonly string[]): RecordErrorGroup[] {
-  const groups = new Map<string, RecordErrorGroup>();
-  for (const error of errors) {
-    const parsed = parseRecordError(error);
-    const key =
-      parsed.code === null
-        ? `text:${parsed.message}`
-        : `code:${parsed.code}:${[...parsed.fields].sort().join(',')}:` +
-          (hintVariantOf(parsed.code, error.trim()) ?? '');
-    const group = groups.get(key);
-    if (group) {
-      group.count++;
-    } else {
-      groups.set(key, { code: parsed.code, fields: parsed.fields, count: 1, example: error });
+  const tally = new RecordErrorTally(Number.POSITIVE_INFINITY);
+  for (const error of errors) tally.add(error);
+  return tally.groups();
+}
+
+/**
+ * The same groups, counted as the refusals come: a run of 200,000 rows keeps
+ * one example of each reason, and no other. Past `most` reasons a refusal of
+ * a new one is counted by the run alone, not here.
+ */
+export class RecordErrorTally {
+  private readonly byKey = new Map<string, RecordErrorGroup>();
+
+  constructor(private readonly most: number) {}
+
+  add(error: string): void {
+    const { key, code, fields } = groupOf(error);
+    const group = this.byKey.get(key);
+    if (group) group.count++;
+    else if (this.byKey.size < this.most) {
+      this.byKey.set(key, { code, fields, count: 1, example: error });
     }
   }
-  // Array.prototype.sort is stable: groups of equal counts keep their order.
-  return [...groups.values()].sort((a, b) => b.count - a.count);
+
+  groups(): RecordErrorGroup[] {
+    // Array.prototype.sort is stable: groups of equal counts keep their order.
+    return [...this.byKey.values()].sort((a, b) => b.count - a.count);
+  }
 }

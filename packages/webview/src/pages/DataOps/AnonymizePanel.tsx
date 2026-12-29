@@ -40,12 +40,13 @@ import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser'
 import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
-import { MaskingEnded, type MaskingEndedSaid } from './MaskingEnded';
+import { leftTheOrgAsItWas, MaskingEnded, type MaskingEndedSaid } from './MaskingEnded';
 import { MaskingsWaiting, type ResumedScope } from './MaskingsWaiting';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
+import { resumeHintWords } from './resumeHint';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { resumeNotOfferedWords } from './resumeRefusal';
@@ -1029,11 +1030,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 />
                 {checkpoint && onResume && !openSet && (
                   <span className="text-xs text-text-primary" data-testid="resume-hint">
-                    {t(checkpoint.rebuilt ? 'dataops.resumeMadeAgain' : 'dataops.resumeHint', {
-                      date:
-                        formatStoredDate(checkpoint.savedAt, (d) => d.toLocaleString(uiLocale())) ??
-                        t('common.dateUnknown'),
-                    })}
+                    {resumeHintWords(checkpoint, t)}
                     {refusedToStay > 0 &&
                       ` ${t('dataops.resumeRefusedAgain', {
                         count: refusedToStay,
@@ -1248,12 +1245,17 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     data-testid="anonymize-snapshot-taken"
                   >
                     <span>
-                      {t('dataops.snapshot.taken', {
-                        count: snapshotTaken.totalRecords,
-                        formatted: formatNumber(snapshotTaken.totalRecords),
-                      })}
+                      {t(
+                        leftTheOrgAsItWas(ended)
+                          ? 'dataops.snapshot.nothingToRestore'
+                          : 'dataops.snapshot.taken',
+                        {
+                          count: snapshotTaken.totalRecords,
+                          formatted: formatNumber(snapshotTaken.totalRecords),
+                        },
+                      )}
                     </span>
-                    {onOpenRestore && (
+                    {onOpenRestore && !leftTheOrgAsItWas(ended) && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1269,8 +1271,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {!isApplying && createdDuringRun && <CreatedDuringRun said={createdDuringRun} />}
                 {!isApplying && createdByRunUser && <CreatedByRunUser said={createdByRunUser} />}
                 {!isApplying && objectNotes && <MaskingObjectNotes said={objectNotes} />}
-                {/* Whether the run left anything, read against what it kept. */}
+                {/* Whether the run left anything, read against what it kept:
+                    of one the org refused whole, the line above says it. */}
                 {verifyFrom !== undefined &&
+                  !leftTheOrgAsItWas(ended) &&
                   !isApplying &&
                   orgId &&
                   (verifyFrom === null ? (

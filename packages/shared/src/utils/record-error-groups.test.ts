@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupRecordErrors, parseRecordError } from './record-error-groups.js';
+import { groupRecordErrors, parseRecordError, RecordErrorTally } from './record-error-groups.js';
 
 /** Node's own, which this package has no types of. */
 declare const process: { cpuUsage: (from?: unknown) => { user: number } };
@@ -164,5 +164,35 @@ describe('groupRecordErrors', () => {
 
   it('answers no group for a run nothing refused', () => {
     expect(groupRecordErrors([])).toEqual([]);
+  });
+});
+
+describe('RecordErrorTally', () => {
+  it('counts every refusal by its reason and keeps the first of each, however many come', () => {
+    const tally = new RecordErrorTally(20);
+    for (let row = 0; row < 200_000; row++) {
+      tally.add(`FIELD_CUSTOM_VALIDATION_EXCEPTION: Contact ${row} must keep its email [Email]`);
+    }
+    tally.add('REQUIRED_FIELD_MISSING: Required fields are missing: [Name]');
+    expect(tally.groups()).toEqual([
+      {
+        code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        fields: ['Email'],
+        count: 200_000,
+        example: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Contact 0 must keep its email [Email]',
+      },
+      {
+        code: 'REQUIRED_FIELD_MISSING',
+        fields: ['Name'],
+        count: 1,
+        example: 'REQUIRED_FIELD_MISSING: Required fields are missing: [Name]',
+      },
+    ]);
+  });
+
+  it('keeps no more reasons than asked, and goes on counting those it keeps', () => {
+    const tally = new RecordErrorTally(1);
+    for (const said of ['no such row', 'the batch was lost', 'no such row']) tally.add(said);
+    expect(tally.groups()).toEqual([{ code: null, fields: [], count: 2, example: 'no such row' }]);
   });
 });

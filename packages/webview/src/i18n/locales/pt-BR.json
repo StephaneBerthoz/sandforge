@@ -3623,10 +3623,18 @@
       "notMasked_one": "{{formatted}} mantém seus valores originais.",
       "notMasked_other": "{{formatted}} mantêm seus valores originais.",
       "nothingToMask_one": "{{formatted}} deles não tinha nada a mascarar.",
-      "nothingToMask_other": "{{formatted}} deles não tinham nada a mascarar."
+      "nothingToMask_other": "{{formatted}} deles não tinham nada a mascarar.",
+      "nothingWritten_one": "O mascaramento de {{org}} não gravou nada: a org recusou {{formatted}} registro, que mantém seus valores originais.",
+      "nothingWritten_other": "O mascaramento de {{org}} não gravou nada: a org recusou {{formatted}} registros, que mantêm seus valores originais.",
+      "refused_one": "A org recusou {{formatted}} registro, que mantém seus valores originais.",
+      "refused_other": "A org recusou {{formatted}} registros, que mantêm seus valores originais.",
+      "othersKept_one": "Outro {{formatted}} registro também mantém os seus.",
+      "othersKept_other": "Outros {{formatted}} registros também mantêm os seus."
     },
     "resumeAnonymization": "Retomar de onde parou",
     "resumeHint": "A execução de {{date}} parou antes do fim. Retomar mascara apenas o que ela deixou; Aplicar mascara de novo cada registro.",
+    "resumeRefusedRecords_one": "A execução de {{date}} leu todos os registros e deixou {{formatted}} como estava: a org o recusou, ou ele chegou durante a execução. Corrigido o que o faz ser recusado, Retomar mascara apenas esse; Aplicar mascara de novo cada registro.",
+    "resumeRefusedRecords_other": "A execução de {{date}} leu todos os registros e deixou {{formatted}} como estavam: a org os recusou, ou eles chegaram durante a execução. Corrigido o que os faz ser recusados, Retomar mascara apenas esses; Aplicar mascara de novo cada registro.",
     "resumeMadeAgain": "A execução de {{date}} parou antes do fim, e o que ela guardou não diz por completo onde. Retomar parte do que esta máquina ainda tem dela: um registro que ela talvez tenha mascarado além desse ponto é mascarado de novo. Aplicar mascara de novo cada registro.",
     "resumeRefusedAgain_one": "A org recusou {{formatted}} dos registros que ela deixou pelo que ele contém ou pelo que uma regra escreve, e o recusaria de novo: mude antes na org o que o recusa, ou mascare-o com uma regra que a org aceite.",
     "resumeRefusedAgain_other": "A org recusou {{formatted}} dos registros que ela deixou pelo que eles contêm ou pelo que uma regra escreve, e os recusaria de novo: mude antes na org o que os recusa, ou mascare-os com uma regra que a org aceite.",
@@ -4048,7 +4056,9 @@
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
-      "refusedEncryptedUnread": "Nenhum backup pôde ser guardado, então nada foi mascarado. O SandForge não conseguiu ler se o usuário com que se conecta vê sem máscara os campos criptografados {{fields}} ({{reason}}): um backup poderia guardar as máscaras, não os valores. Clique em Aplicar de novo quando a org responder. Para mascarar sem volta, desmarque “Guardar os valores antes”."
+      "refusedEncryptedUnread": "Nenhum backup pôde ser guardado, então nada foi mascarado. O SandForge não conseguiu ler se o usuário com que se conecta vê sem máscara os campos criptografados {{fields}} ({{reason}}): um backup poderia guardar as máscaras, não os valores. Clique em Aplicar de novo quando a org responder. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
+      "nothingToRestore_one": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registro, continua em Backups: Retomar precisa dele.",
+      "nothingToRestore_other": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registros, continua em Backups: Retomar precisa dele."
     },
     "copies": {
       "beforeMasking_one": "Esta máquina guarda uma cópia dos registros desta org feita até {{date}}, antes que este mascaramento os sobrescrevesse: ela guarda os valores deles em claro, e restaurá-la ou retroceder a ela os desmascara.",

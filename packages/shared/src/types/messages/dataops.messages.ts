@@ -5,6 +5,7 @@ import type { MaskingStopped } from '../maskingStopped.types.js';
 import type { MaskingWaiting } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
+import type { RefusedRows } from '../../utils/record-error-groups.js';
 import type {
   AnonymizationTemplateRuleConfig,
   BackupObjectNotes,
@@ -947,6 +948,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * the records' Ids. The restore is partial. Absent when it took them all.
      */
     valuesRefused?: { total: number; nothingElse?: number; fields: ValueRefused[] };
+    /** Every row it refused, by object and by reason. Absent when it refused none. */
+    refusals?: RefusedRows[];
     /** Of a Sync run's backup, the restore was asked to include the records changed since the run. */
     includeChanged?: boolean;
     /** What the restore's mute assigned, kept quiet and left running, when it was asked to mute. */
@@ -1215,8 +1218,15 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       failedToStay?: number;
     }>;
     message: string;
-    /** Why the org refused them, per object. */
+    /** Why the org refused them, per object: the first ten, as it worded them. */
     errors: Array<{ objectApiName: string; message: string }>;
+    /** Every record it refused, by object and by reason. Absent when it refused none. */
+    refusals?: RefusedRows[];
+    /**
+     * Set when the run left the org as it was, the runs it carries on
+     * included: there is no value to restore and nothing to verify.
+     */
+    wroteNothing?: true;
     /** Present when a cancel stopped the run before every record was masked. */
     cancelled?: true;
     /**

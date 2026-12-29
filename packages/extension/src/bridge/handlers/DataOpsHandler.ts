@@ -79,7 +79,6 @@ import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { AutomaticMaskingPlans, MASKING_RULES_CHANGED } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
-import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   LIVE_ROWS,
@@ -330,6 +329,7 @@ import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { giveUpMasking } from './giveUpMasking.js';
+import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
   offerResume,
@@ -523,9 +523,6 @@ const DATAOPS_TYPES = new Set([
 /** How long the read of what the org runs may take before an act: Seed's and Forge's bound. */
 const AUTOMATION_TIMEOUT_MS = 60_000;
 
-/** How many rejected rows are echoed back: an org repeats a handful of reasons. */
-const DML_ERROR_SAMPLE_LIMIT = 10;
-
 /** A Salesforce org id, in its 15- or 18-character form. */
 const ORG_ID_PATTERN = /^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
 
@@ -698,18 +695,6 @@ function writeTier(
   org: { orgType?: string; metadata?: { edition?: unknown } } | undefined,
 ): SafetyTier {
   return guardTierOf(org);
-}
-
-/** Append a bounded sample of what the org said about a rejected row, and which it is. */
-function collectDmlError(
-  sink: Array<{ objectApiName: string; message: string; id?: string }>,
-  objectApiName: string,
-  errors: readonly unknown[] | undefined,
-  id?: unknown,
-): void {
-  if (sink.length >= DML_ERROR_SAMPLE_LIMIT) return;
-  const message = formatSaveError(errors?.[0] ?? 'Unknown DML error');
-  sink.push({ objectApiName, message, ...(typeof id === 'string' ? { id } : {}) });
 }
 
 /**
@@ -4293,7 +4278,7 @@ export class DataOpsHandler implements DomainHandler {
       const notHeld = new NotHeldTally();
       /** Values the org no longer takes: their records go back without them. */
       const notTaken = new ValuesNotPutBack(this.deps.log);
-      const restoreErrors: Array<{ objectApiName: string; message: string; id?: string }> = [];
+      const refusals = new RowRefusals();
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
       // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
@@ -4497,7 +4482,7 @@ export class DataOpsHandler implements DomainHandler {
           aloneCount += wrote.alone;
           for (const field of wrote.shortOf) shortOf.add(field);
           for (const { row, errors } of refused) {
-            collectDmlError(restoreErrors, safeObj, errors, row.Id);
+            refusals.add(safeObj, errors, row.Id);
           }
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
@@ -4714,7 +4699,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
         ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
         ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
-        errors: restoreErrors,
+        ...refusals.said(),
         ...(shortfall !== '' ? { partial: true } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(released ? { mutedAutomation: released } : {}),
@@ -4747,7 +4732,7 @@ export class DataOpsHandler implements DomainHandler {
           this.deps,
           status === 'failure' ? 'error' : 'warning',
           'Restore',
-          `${message}${restoreErrors[0] ? ` — e.g. ${restoreErrors[0].message}` : ''}`,
+          `${message}${refusals.example()}`,
         );
       } else if (totalBroughtBack > 0) {
         // Records deleted since are back in the org, whichever page is open:
@@ -5771,6 +5756,8 @@ export class DataOpsHandler implements DomainHandler {
      * snapshot its verification reads; the run's entry names it too.
      */
     let carriesOn: string | undefined;
+    /** Of a resume, where the run it carries on stopped, as the store kept it. */
+    let carried: MaskingCheckpoint | undefined;
     /** Of a run whose values are kept first, in no slice: the records its snapshot holds. */
     let copies: HeldBySnapshot | undefined;
     /**
@@ -5984,6 +5971,7 @@ export class DataOpsHandler implements DomainHandler {
           ...(sliceSet ? { setId: sliceSet.setId } : { snapshot: copies !== undefined }),
           ...historyKept(),
           ...rulesKept(),
+          ...wroteNothing(tallies, carried, sliceSet),
         };
         checkpoints.save(at);
         journal?.end();
@@ -6200,6 +6188,7 @@ export class DataOpsHandler implements DomainHandler {
           );
           return;
         }
+        carried = resumed;
         if (resumed.setId === undefined) carriesOn = resumed.id;
         else {
           // Its set masked by another program now, whatever this run accepts beside it.
@@ -6935,7 +6924,7 @@ export class DataOpsHandler implements DomainHandler {
             journal,
           );
 
-      const maskErrors: Array<{ objectApiName: string; message: string }> = [];
+      const refusals = new RowRefusals();
       let fictionalNumbers: FictionalNumbers | undefined;
       const readsRules = (): void => noteApiUsage('dataops:anonymize validation rules');
       const refusingRules = rulesOfRefusals(conn, (name) => described.describe(name), readsRules);
@@ -7545,7 +7534,7 @@ export class DataOpsHandler implements DomainHandler {
               const id = batch[i]?.Id;
               noteRefused(tally, id, r.errors);
               if (typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
-              collectDmlError(maskErrors, safeObj, r.errors);
+              refusals.add(safeObj, r.errors);
             });
             // Its lines of field history are deleted once this write is over.
             purge?.add(
@@ -7952,7 +7941,8 @@ export class DataOpsHandler implements DomainHandler {
         ...(told ? {} : { lateNotCounted }),
         ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
         message,
-        errors: maskErrors,
+        ...refusals.said(),
+        ...wroteNothing(tallies, carried, sliceSet),
         ...(cancelled ? { cancelled: true } : {}),
         ...(limitHit ? { stoppedAtApiLimit: true } : {}),
         ...(snapshot ? { snapshot } : {}),

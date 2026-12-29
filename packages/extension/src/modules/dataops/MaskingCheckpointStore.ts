@@ -321,6 +321,11 @@ export const checkpointSchema = z.object({
    */
   rebuilt: z.literal(true).optional(),
   /**
+   * Set when the run, and those it carries on, wrote no record: the org
+   * refused each one they sent. Absent when one was written, or may have been.
+   */
+  wroteNothing: z.literal(true).optional(),
+  /**
    * Of a run asked to delete the field history of what it masked: the
    * records it masked whose history it had not deleted when it stopped, per
    * object. A resume deletes it first, and deletes as it goes.

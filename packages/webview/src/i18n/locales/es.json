@@ -3623,10 +3623,18 @@
       "notMasked_one": "{{formatted}} conserva sus valores originales.",
       "notMasked_other": "{{formatted}} conservan sus valores originales.",
       "nothingToMask_one": "{{formatted}} de ellos no tenía nada que enmascarar.",
-      "nothingToMask_other": "{{formatted}} de ellos no tenían nada que enmascarar."
+      "nothingToMask_other": "{{formatted}} de ellos no tenían nada que enmascarar.",
+      "nothingWritten_one": "El enmascaramiento de {{org}} no escribió nada: la org rechazó {{formatted}} registro, que conserva sus valores originales.",
+      "nothingWritten_other": "El enmascaramiento de {{org}} no escribió nada: la org rechazó {{formatted}} registros, que conservan sus valores originales.",
+      "refused_one": "La org rechazó {{formatted}} registro, que conserva sus valores originales.",
+      "refused_other": "La org rechazó {{formatted}} registros, que conservan sus valores originales.",
+      "othersKept_one": "{{formatted}} registro más conserva también los suyos.",
+      "othersKept_other": "{{formatted}} registros más conservan también los suyos."
     },
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",
+    "resumeRefusedRecords_one": "La ejecución del {{date}} leyó todos los registros y dejó {{formatted}} como estaba: la org lo rechazó, o llegó durante la ejecución. Una vez corregido lo que lo hace rechazar, Reanudar enmascara solo ese; Aplicar vuelve a enmascarar cada registro.",
+    "resumeRefusedRecords_other": "La ejecución del {{date}} leyó todos los registros y dejó {{formatted}} como estaban: la org los rechazó, o llegaron durante la ejecución. Una vez corregido lo que los hace rechazar, Reanudar enmascara solo esos; Aplicar vuelve a enmascarar cada registro.",
     "resumeMadeAgain": "La ejecución del {{date}} se detuvo antes del final, y lo que guardó no dice por completo dónde. Reanudar parte de lo que esta máquina aún conserva de ella: un registro que quizá enmascaró más allá se enmascara de nuevo. Aplicar vuelve a enmascarar cada registro.",
     "resumeRefusedAgain_one": "La org rechazó {{formatted}} de los registros que dejó por lo que contiene o por lo que escribe una regla, y lo rechazaría de nuevo: cambie primero en la org lo que lo rechaza, o enmascárelo con una regla que la org acepte.",
     "resumeRefusedAgain_other": "La org rechazó {{formatted}} de los registros que dejó por lo que contienen o por lo que escribe una regla, y los rechazaría de nuevo: cambie primero en la org lo que los rechaza, o enmascárelos con una regla que la org acepte.",
@@ -4048,7 +4056,9 @@
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
       "refusedEncrypted": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. {{fields}}: campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data; un respaldo conservaría las máscaras, no los valores. Dé a ese usuario View Encrypted Data y pulse Aplicar de nuevo. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
-      "refusedEncryptedUnread": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. SandForge no pudo leer si el usuario con el que se conecta ve sin enmascarar los campos cifrados {{fields}} ({{reason}}): un respaldo podría conservar las máscaras, no los valores. Pulse Aplicar de nuevo cuando la org responda. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores»."
+      "refusedEncryptedUnread": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. SandForge no pudo leer si el usuario con el que se conecta ve sin enmascarar los campos cifrados {{fields}} ({{reason}}): un respaldo podría conservar las máscaras, no los valores. Pulse Aplicar de nuevo cuando la org responda. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
+      "nothingToRestore_one": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registro, sigue en Respaldos: Reanudar lo necesita.",
+      "nothingToRestore_other": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registros, sigue en Respaldos: Reanudar lo necesita."
     },
     "copies": {
       "beforeMasking_one": "Este equipo guarda una copia de los registros de esta org hecha hasta el {{date}}, antes de que este enmascaramiento los sobrescribiera: guarda sus valores en claro, y restaurarla o retroceder a ella los desenmascara.",

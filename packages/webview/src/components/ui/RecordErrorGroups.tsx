@@ -1,6 +1,11 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { groupRecordErrors, translateError, type ErrorHintModule } from '@sandforge/shared';
+import {
+  groupRecordErrors,
+  translateError,
+  type ErrorHintModule,
+  type RecordErrorGroup,
+} from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
 import { rowNoteText } from '../../utils/rowNote';
 import { ErrorExplanation } from './ErrorExplanation';
@@ -14,12 +19,14 @@ export interface RecordErrorGroupsProps {
   objectApiName: string;
   /** The refusals the run posted for it, one per record: at most the first ones. */
   errors: readonly string[];
+  /** The same, grouped by the run itself, which counted every one of them: read in place of `errors`. */
+  groups?: readonly RecordErrorGroup[];
   /** How many of its records the org refused, all of them, when the run counted them. */
   recordsFailed?: number;
   /**
    * Of those, how many `errors` says the refusals of, when the list holds
    * more than refusals — a Sync run's notes come after them. The list's own
-   * length by default.
+   * length by default, or what `groups` counts.
    */
   recordsListed?: number;
   /** The module the results are of, whose wording of a hint differs. */
@@ -41,19 +48,20 @@ export interface RecordErrorGroupsProps {
 export const RecordErrorGroups: React.FC<RecordErrorGroupsProps> = ({
   objectApiName,
   errors,
+  groups: counted,
   recordsFailed,
-  recordsListed = errors.length,
+  recordsListed = counted?.reduce((sum, group) => sum + group.count, 0) ?? errors.length,
   module,
   testIdPrefix,
 }) => {
   const { t } = useTranslation();
   const groups = useMemo(
     () =>
-      groupRecordErrors(errors).map((group) => ({
+      (counted ?? groupRecordErrors(errors)).map((group) => ({
         ...group,
         hint: translateError(group.example, { code: group.code, module }),
       })),
-    [errors, module],
+    [counted, errors, module],
   );
   if (groups.length === 0) return null;
 

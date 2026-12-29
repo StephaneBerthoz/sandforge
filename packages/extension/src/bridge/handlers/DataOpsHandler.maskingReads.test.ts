@@ -2067,4 +2067,77 @@ describe('DataOpsHandler — what a masking reads', () => {
       });
     });
   });
+
+  describe('whose update the org refuses', () => {
+    const DESCRIPTION = [
+      {
+        fieldPattern: 'Task.Description',
+        ruleType: 'constant',
+        config: { constantValue: 'masked' },
+      },
+    ];
+    const RULE = 'A task keeps its description';
+    /** Three tasks, all refused; `letGo` lifts the rule off the first ones. */
+    function refusingOrg(): { letGo: (count: number) => void } {
+      const org = orgOf(tasksOf(3, 3), { objectApiName: 'Task' });
+      for (const row of org.rows) org.refuse.set(String(row.Id), RULE);
+      return {
+        letGo: (count) => {
+          for (let n = 1; n <= count; n++) org.refuse.delete(idOf('00T', n));
+        },
+      };
+    }
+    const answer = () => last('dataops:anonymize:response') ?? {};
+    const mask = (templateId: string, id: string, more: Record<string, unknown> = {}) =>
+      send('dataops:anonymize', { templateId, objects: ['Task'], snapshot: true, ...more }, id);
+
+    it('answers that nothing was written, and every refusal by object and reason', async () => {
+      refusingOrg();
+      await mask(await template(DESCRIPTION), 'm1');
+
+      expect(answer()).toMatchObject({ status: 'failure', recordsFailed: 3, wroteNothing: true });
+      expect(answer().refusals).toEqual([
+        {
+          objectApiName: 'Task',
+          records: 3,
+          groups: [
+            {
+              code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              fields: [],
+              count: 3,
+              example: `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE}`,
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('says it of a resume refused again whole, and no more once a row of the run is written', async () => {
+      const org = refusingOrg();
+      const templateId = await template(DESCRIPTION);
+      await mask(templateId, 'm1');
+
+      await mask(templateId, 'm2', { snapshot: false, resumeFrom: 'm1' });
+      expect(answer()).toMatchObject({ recordsFailed: 3, wroteNothing: true });
+
+      org.letGo(1);
+      await mask(templateId, 'm3', { snapshot: false, resumeFrom: 'm1' });
+      expect(answer()).toMatchObject({ recordsProcessed: 1, recordsFailed: 2 });
+      expect(answer()).not.toHaveProperty('wroteNothing');
+
+      // The row written before stays written, whatever this one is refused.
+      await mask(templateId, 'm4', { snapshot: false, resumeFrom: 'm1' });
+      expect(answer()).toMatchObject({ recordsProcessed: 0, recordsFailed: 2 });
+      expect(answer()).not.toHaveProperty('wroteNothing');
+    });
+
+    it('says it of a run in slices by what its slices hold', async () => {
+      settings['backup.maxRecordsPerObject'] = 100;
+      const org = orgOf(tasksOf(150, 150), { objectApiName: 'Task' });
+      for (const row of org.rows) org.refuse.set(String(row.Id), RULE);
+      await mask(await template(DESCRIPTION), 'm1', { slices: true });
+      expect(answer()).toMatchObject({ recordsFailed: 150, wroteNothing: true });
+      expect(answer().refusals).toMatchObject([{ records: 150, groups: [{ count: 150 }] }]);
+    });
+  });
 });
