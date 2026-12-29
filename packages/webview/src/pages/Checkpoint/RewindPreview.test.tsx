@@ -2396,7 +2396,7 @@ describe('RewindPreview, limited to some objects', () => {
 
   it('asks for its boxes afresh once an object is unticked: what the rewind it takes up was accepted was of every object', () => {
     renderPreview();
-    const { diff } = threeObjects();
+    const { diff } = previewAnswer(threeObjects());
     answerPreview({
       diff: {
         ...diff,

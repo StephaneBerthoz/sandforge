@@ -1031,7 +1031,9 @@ describe('docs/modules/checkpoint.md', () => {
     expect(replayPredates).toContain('const erasedInTarget = erasedOf(target);');
     expect(replayPredates).toContain("if (mark.kind !== 'erased') continue;");
     // What went along outside the checkpoint, which the journal names by its object alone.
-    expect(undo).toContain('It says the undo **may** bring back the others');
+    // What the box cannot tell, the undo asks the recycle bin about; the rest stays in doubt.
+    expect(undo).toContain('the undo asks the recycle bin about before it writes');
+    expect(undo).toContain('say the undo **may** bring those back');
     expect(undoPredates).toContain("its undo ${may ? 'may' : 'would'} bring back");
   });
 
@@ -1152,7 +1154,7 @@ describe('docs/modules/checkpoint.md', () => {
     expect(DIFF).toContain(
       "undoCannot.push({ objectApiName, count: beforeParent.length, reason: 'deletedBeforeParent' });",
     );
-    expect(REWIND).toMatch(
+    expect(source(`${MODULE_DIR}/rewindRefusals.ts`)).toMatch(
       /const NO_UNDO_LEFT[^;]*'noUndoNotAccepted',\s*'beforeParentNotAccepted',/,
     );
     expect(label('checkpoint.preview.undoCannot.beforeParent_other')).toContain(

@@ -23,7 +23,7 @@
 import { appendFile, open, rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   blindedBy,
   firedOnRemovalStepsOf,
