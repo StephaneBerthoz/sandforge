@@ -643,7 +643,12 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           deps.recorder.overwriting?.(objectName, deps.backup.id, named, stamps);
         else deps.recorder.overwriting?.(objectName, deps.backup.id, named);
         const unkept = await deps.recorder.flush();
-        if (unkept !== undefined) throw new Error(`the run's file could not be written: ${unkept}`);
+        if (unkept !== undefined) {
+          // The call does not go: left counted, a run that sent nothing said
+          // it wrote over the records it names.
+          deps.recorder.overwrote?.(objectName, named);
+          throw new Error(`the run's file could not be written: ${unkept}`);
+        }
         for (const [key, adding] of fieldsOf) {
           const known = ofObject.get(key) ?? new Set<string>();
           for (const field of adding) known.add(field);

@@ -1088,15 +1088,17 @@ export class BulkDataWriter {
         named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
       },
     };
-    await calls?.sending(objectName, operation, records.length);
-    const streamResult = await chunkedExecutor.executeChunked(
-      bulkDeps,
-      objectName,
-      operation,
-      chunkedExecutor.createChunkGenerator(records),
-      records.length,
-      externalIdField,
-    );
+    const streamResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
+      await calls?.sending(objectName, operation, records.length);
+      return chunkedExecutor.executeChunked(
+        bulkDeps,
+        objectName,
+        operation,
+        chunkedExecutor.createChunkGenerator(records),
+        records.length,
+        externalIdField,
+      );
+    });
     // The cancel aborted the job before it was closed: none of its records
     // was written. Answered as an empty list, it read as an object with
     // nothing to write, and a run cancelled on its last object succeeded.
@@ -1167,14 +1169,16 @@ export class BulkDataWriter {
       externalIdField,
     );
     if (refused) return refused;
-    await calls?.sending(objectName, operation, records.length, deletedIds(operation, records));
-    const bulkResult = await this.deps.bulkExecutor.executeBulk(
-      bulkDeps,
-      objectName,
-      operation,
-      records,
-      externalIdField,
-    );
+    const bulkResult = await this.toldWhenUnsent(calls, objectName, operation, async () => {
+      await calls?.sending(objectName, operation, records.length, deletedIds(operation, records));
+      return this.deps.bulkExecutor.executeBulk(
+        bulkDeps,
+        objectName,
+        operation,
+        records,
+        externalIdField,
+      );
+    });
     // The cancel aborted the job before it was closed: none of its records
     // was written, as on the streaming path.
     if (bulkResult.aborted) {
@@ -1199,6 +1203,25 @@ export class BulkDataWriter {
     if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
     else calls?.answered(objectName, operation, outcomes);
     return outcomes;
+  }
+
+  /**
+   * What `job` answers. One whose line the run's file refused was not sent, or
+   * was aborted before it was closed: its hooks are told it wrote nothing,
+   * before the refusal goes on.
+   */
+  private async toldWhenUnsent<T>(
+    calls: WriterCalls | undefined,
+    objectName: string,
+    operation: BulkOperation,
+    job: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await job();
+    } catch (err: unknown) {
+      if (err instanceof RunFileLineError) calls?.answered(objectName, operation, []);
+      throw err;
+    }
   }
 
   /**
@@ -1715,9 +1738,13 @@ export class BulkDataWriter {
         await calls?.sending(objectName, operation, batch.length, deletedIds(operation, batch));
         return call(batch);
       });
-      // Its line refused, the try was not sent: no call goes after it.
+      // Its line refused, the try was not sent: no call goes after it, and
+      // the hooks told of it before are told it wrote nothing — left counted,
+      // the records it was to write over were said written over.
       if (retryResult.error instanceof RunFileLineError) {
         this.lineRefused ??= retryResult.error;
+        const places = placesOf(part);
+        calls?.answered(objectName, operation, [], places && []);
         return 'stop';
       }
       // The call failed and the cancel came before it was tried again:

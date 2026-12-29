@@ -31,6 +31,7 @@ import {
   SyncRunCreations,
   type SyncRunCreationsDeps,
 } from './SyncRunCreations.js';
+import { syncOverwriteKeeper, type SyncOverwriteKeeper } from './syncOverwrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 
 const PROBE = resolve(__dirname, '..', '..', '..', 'cli', 'testing', 'writeAheadProbe.ts');
@@ -252,6 +253,7 @@ function writerOver(
   disk: ReturnType<typeof heldDisk>,
   threshold = 10_000,
   recorder = recorderOver(disk),
+  overwrites?: SyncOverwriteKeeper,
 ) {
   return new BulkDataWriter({
     connection: org.connection,
@@ -260,7 +262,7 @@ function writerOver(
     retryConfig: { maxRetries: 1, initialDelay: 0, jitter: false },
     onProgress: () => undefined,
     log: () => undefined,
-    calls: syncWriterCalls(recorder),
+    calls: syncWriterCalls(recorder, overwrites),
   });
 }
 
@@ -370,6 +372,75 @@ describe('a Sync run whose file refuses the line of a call', () => {
     ).rejects.toThrow("The run's file could not take the line of a call of Contact");
 
     expect(org.gestures).toEqual(['create 1']);
+  });
+
+  it.each([
+    ['a REST call whose line is refused', '"writing"', 10_000],
+    ['a REST call whose records could not be named', '"overwriting"', 10_000],
+    ['a Bulk API job whose line is refused', '"writing"', 1],
+  ])('counts no record written over by %s: none was sent', async (_what, refuses, threshold) => {
+    const disk = refusingDisk((line) => line.includes(refuses));
+    const org = orgAnswering();
+    const recorder = recorderOver(disk);
+    const ids = ['003000000000001AAA', '003000000000002AAA'];
+    const writer = writerOver(
+      org,
+      disk,
+      threshold,
+      recorder,
+      syncOverwriteKeeper({
+        query: async () => ids.map((Id) => ({ Id, LastName: 'Before' })),
+        backup: { id: 'sync-before-run-1', keep: async () => undefined },
+        recorder,
+      }),
+    );
+    // Begins the file, or the first line that writes over a record does.
+    recorder.note('Account', ['001000000000001AAA']);
+
+    await writer
+      .update(
+        'Contact',
+        ids.map((Id) => ({ Id, LastName: 'After' })),
+        200,
+      )
+      .catch(() => undefined);
+
+    expect(org.gestures).toEqual([]);
+    expect(recorder.overwrittenCount?.()).toBe(0);
+  });
+
+  it('counts no record written over by a job aborted because its line naming it by its id was refused', async () => {
+    const disk = refusingDisk((line) => line.includes(JOB));
+    const org = orgAnswering();
+    const recorder = recorderOver(disk);
+    const held = [1, 2, 3].map((n) => ({
+      Id: `003${String(n).padStart(12, '0')}AAA`,
+      Ext__c: `k-${n}`,
+      LastName: 'Before',
+    }));
+    const writer = writerOver(
+      org,
+      disk,
+      2,
+      recorder,
+      syncOverwriteKeeper({
+        query: async () => held.map((row) => ({ ...row })),
+        backup: { id: 'sync-before-run-1', keep: async () => undefined },
+        recorder,
+      }),
+    );
+
+    await writer
+      .upsert(
+        'Contact',
+        'Ext__c',
+        held.map(({ Ext__c }) => ({ Ext__c, LastName: 'After' })),
+        200,
+      )
+      .catch(() => undefined);
+
+    expect(org.gestures).toEqual(['createJob', 'open', 'upload', 'abort']);
+    expect(recorder.overwrittenCount?.()).toBe(0);
   });
 
   it('creates no Bulk API job whose line the disk refused', async () => {
