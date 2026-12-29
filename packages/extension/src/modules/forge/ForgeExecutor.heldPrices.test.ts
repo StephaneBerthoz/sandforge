@@ -1,0 +1,227 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type {
+  ExecutionSummary,
+  FieldInfo,
+  ForgeExecutorDeps,
+  ForgeProgressEvent,
+  InsertResult,
+} from './ForgeExecutor.js';
+import { finishedRunStatus } from './runResult.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * An opportunity cloned a second time into the org that holds its products and
+ * their prices. Run on a scratch org, the products were linked to the first
+ * clone's by the code the org keeps unique; their prices were refused "This
+ * price definition already exists in this price book", which names no price;
+ * and every line then lacked the price it points at. The clone ended partial,
+ * four failures counted, while the platform had given each line the right
+ * price from its product. The target here does what that org did.
+ */
+
+/** A fake id: the object's prefix, then a counter. */
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const OPPORTUNITY = id('006', 1);
+const SOURCE_BOOK = id('01s', 1);
+const TARGET_BOOK = id('01s', 2);
+
+const field = (name: string, overrides: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: name !== 'Id',
+  isReference: false,
+  ...overrides,
+});
+const lookup = (name: string, to: string, nillable: boolean): FieldInfo =>
+  field(name, { isReference: true, referenceTo: [to], nillable });
+
+const FIELDS: Record<string, FieldInfo[]> = {
+  Opportunity: [field('Id'), field('Name'), lookup('Pricebook2Id', 'Pricebook2', true)],
+  Pricebook2: [field('Id'), field('Name'), field('IsStandard', { createable: false })],
+  Product2: [field('Id'), field('Name'), field('Code__c', { unique: true })],
+  PricebookEntry: [
+    field('Id'),
+    lookup('Pricebook2Id', 'Pricebook2', false),
+    lookup('Product2Id', 'Product2', false),
+    field('CurrencyIsoCode', { type: 'picklist' }),
+    field('UnitPrice', { type: 'currency' }),
+  ],
+  OpportunityLineItem: [
+    field('Id'),
+    lookup('OpportunityId', 'Opportunity', false),
+    lookup('PricebookEntryId', 'PricebookEntry', true),
+    lookup('Product2Id', 'Product2', true),
+    field('Quantity'),
+  ],
+};
+
+const PREFIX: Record<string, string> = {
+  Opportunity: '006',
+  Product2: '01t',
+  PricebookEntry: '01u',
+  OpportunityLineItem: '00k',
+};
+
+/** An opportunity of two products, each sold at a price of the standard price book. */
+const SOURCE: Record<string, FakeRow[]> = {
+  Opportunity: [{ Id: OPPORTUNITY, Name: 'Deal', Pricebook2Id: SOURCE_BOOK }],
+  Pricebook2: [{ Id: SOURCE_BOOK, Name: 'Standard Price Book', IsStandard: true }],
+  Product2: [1, 2].map((n) => ({ Id: id('01t', n), Name: `Product ${n}`, Code__c: `C-${n}` })),
+  PricebookEntry: [1, 2].map((n) => ({
+    Id: id('01u', n),
+    Pricebook2Id: SOURCE_BOOK,
+    Product2Id: id('01t', n),
+    CurrencyIsoCode: 'USD',
+    UnitPrice: 100 * n,
+  })),
+  OpportunityLineItem: [1, 2].map((n) => ({
+    Id: id('00k', n),
+    OpportunityId: OPPORTUNITY,
+    PricebookEntryId: id('01u', n),
+    Product2Id: id('01t', n),
+    Quantity: n,
+  })),
+};
+
+const node = (objectApiName: string, level: number): ForgeGraphNode => ({
+  objectApiName,
+  recordCount: 2,
+  fieldCount: 4,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: [],
+  anonymizeFields: [],
+  level,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: 3,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 1,
+  batchStrategy: 'rest',
+});
+
+const edge = (parent: string, child: string, relationshipName: string): ForgeGraphEdge => ({
+  sourceObject: parent,
+  targetObject: child,
+  relationshipName,
+  type: 'lookup',
+});
+
+const GRAPH: ForgeGraph = {
+  nodes: ['Opportunity', 'Pricebook2', 'Product2', 'PricebookEntry', 'OpportunityLineItem'].map(
+    node,
+  ),
+  edges: [
+    edge('Pricebook2', 'Opportunity', 'Pricebook2Id'),
+    edge('Pricebook2', 'PricebookEntry', 'Pricebook2Id'),
+    edge('Product2', 'PricebookEntry', 'Product2Id'),
+    edge('Opportunity', 'OpportunityLineItem', 'OpportunityLineItems'),
+    edge('PricebookEntry', 'OpportunityLineItem', 'PricebookEntryId'),
+    edge('Product2', 'OpportunityLineItem', 'Product2Id'),
+  ],
+  totalRecords: 0,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+};
+
+/**
+ * The target: it keeps a product's code unique and names the one it holds, and
+ * keeps one price per product, price book and currency, naming none.
+ */
+function target() {
+  const held: Record<string, FakeRow[]> = {
+    Pricebook2: [{ Id: TARGET_BOOK, Name: 'Standard Price Book', IsStandard: true }],
+  };
+  let next = 900;
+  const refusal = (object: string, row: Record<string, unknown>): string | undefined => {
+    if (object === 'Product2') {
+      const same = held.Product2?.find((product) => product.Code__c === row.Code__c);
+      return same
+        ? `DUPLICATE_VALUE: duplicate value found: Code__c duplicates value on record with id: ${same.Id}`
+        : undefined;
+    }
+    if (object !== 'PricebookEntry') return undefined;
+    const key = ['Pricebook2Id', 'Product2Id', 'CurrencyIsoCode'];
+    return held.PricebookEntry?.some((price) => key.every((name) => price[name] === row[name]))
+      ? 'DUPLICATE_VALUE: This price definition already exists in this price book'
+      : undefined;
+  };
+  const deps = {
+    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [field('Id')]),
+    queryRecords: vi.fn(async (org: string, soql: string) => {
+      try {
+        return selectRows(org === 'src' ? SOURCE : held, soql);
+      } catch {
+        return [];
+      }
+    }),
+    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+      rows.map((row): InsertResult => {
+        const refused = refusal(object, row);
+        if (refused !== undefined) return { id: '', success: false, errors: [refused] };
+        const newId = id(PREFIX[object] ?? '000', ++next);
+        (held[object] ??= []).push({ ...(row as FakeRow), Id: newId });
+        return { id: newId, success: true, errors: [] };
+      }),
+    ),
+    updateRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+      rows.map((row) => {
+        Object.assign(held[object]?.find((r) => r.Id === row.Id) ?? {}, row);
+        return { id: String(row.Id), success: true, errors: [] };
+      }),
+    ),
+  } satisfies ForgeExecutorDeps;
+  return { deps, held };
+}
+
+async function clone(
+  deps: ForgeExecutorDeps,
+): Promise<{ summary: ExecutionSummary; events: ForgeProgressEvent[] }> {
+  const events: ForgeProgressEvent[] = [];
+  const summary = await new ForgeExecutor(deps).execute(
+    GRAPH,
+    'src',
+    'tgt',
+    (event) => events.push(event),
+    { rootRecordId: OPPORTUNITY, rootObjectApiName: 'Opportunity' },
+  );
+  return { summary, events };
+}
+
+describe('ForgeExecutor, an opportunity cloned again into the org that holds its prices', () => {
+  it('links the prices the org refuses without naming them, and its lines go with their price', async () => {
+    const { deps, held } = target();
+    const first = await clone(deps);
+    expect(finishedRunStatus(first.summary)).toBe('success');
+    const prices = (held.PricebookEntry ?? []).map((price) => price.Id);
+    expect(prices).toHaveLength(2);
+
+    const again = await clone(deps);
+
+    expect(again.summary.errors).toEqual([]);
+    expect(finishedRunStatus(again.summary)).toBe('success');
+    // The run's lines are at the prices the org held, and no price is written over.
+    expect(held.PricebookEntry).toHaveLength(2);
+    expect(held.OpportunityLineItem?.slice(2).map((line) => line.PricebookEntryId)).toEqual(prices);
+    expect(deps.updateRecords.mock.calls.map(([, object]) => object)).not.toContain(
+      'PricebookEntry',
+    );
+    // Said linked, and none of the run's: a removal of it leaves them.
+    expect(again.summary.existingRecords).toContainEqual(
+      expect.objectContaining({ objectApiName: 'PricebookEntry', linked: 2, unidentified: 0 }),
+    );
+    expect(again.summary.createdByObject?.map((entry) => entry.objectApiName)).not.toContain(
+      'PricebookEntry',
+    );
+  });
+});

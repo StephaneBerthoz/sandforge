@@ -1284,6 +1284,95 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
     expect(result.objectOutcomes?.['Pricebook2']).toMatchObject({ written: 1, linked: 1 });
   });
 
+  it('links a price the target refuses without naming it, found by its product, price book and currency', async () => {
+    // A second run into the org that holds the products links them, and each
+    // price is refused as one the price book has, named nowhere.
+    const PRICE = '01u000000000001AAA';
+    const rows = {
+      PricebookEntry: [{ Id: 'pbeStd', Pricebook2Id: SOURCE_STANDARD, Product2Id: 'p1' }],
+      OpportunityLineItem: [{ Id: 'line1', PricebookEntryId: 'pbeStd' }],
+    };
+    const queryTarget = vi.fn<SoqlQuery>(async (soql) =>
+      soql.includes('IsStandard')
+        ? [{ Id: TARGET_STANDARD }]
+        : [{ Id: PRICE, Product2Id: 'p1', ProductSellingModelId: null }],
+    );
+    const deps = makeDeps({
+      query: sourceOf(rows),
+      remapper: new RecordIdRemapper(),
+      ...books,
+      queryTarget,
+      describeCreateableFields: vi.fn(
+        async () =>
+          new Set([
+            'Pricebook2Id',
+            'Product2Id',
+            'ProductSellingModelId',
+            'PricebookEntryId',
+            'UnitPrice',
+          ]),
+      ),
+      batchSize: 200,
+    });
+    vi.mocked(deps.insert)
+      .mockResolvedValueOnce([
+        refused('DUPLICATE_VALUE', 'This price definition already exists in this price book'),
+      ])
+      .mockResolvedValueOnce(written('00kT1'));
+
+    const result = await new AutopilotExecutor(deps).execute(
+      wavesOf('PricebookEntry', 'OpportunityLineItem'),
+      [
+        bookEdge,
+        makeEdge({
+          from: 'PricebookEntry' as ApiName,
+          to: 'OpportunityLineItem' as ApiName,
+          fieldApiName: 'PricebookEntryId',
+        }),
+      ],
+      [],
+      countsOf(rows),
+    );
+
+    expect(queryTarget).toHaveBeenCalledWith(
+      'SELECT Id, Product2Id, ProductSellingModelId FROM PricebookEntry ' +
+        `WHERE Pricebook2Id = '${TARGET_STANDARD}' AND Product2Id IN ('p1')`,
+    );
+    expect(result.objectOutcomes?.['PricebookEntry']).toMatchObject({ linked: 1, failed: 0 });
+    expect(vi.mocked(deps.insert).mock.calls[1][1][0]['PricebookEntryId']).toBe(PRICE);
+  });
+
+  it('keeps a price refused as held a refusal, and goes on, when the target cannot be asked for it', async () => {
+    const rows = {
+      PricebookEntry: [{ Id: 'pbeStd', Pricebook2Id: SOURCE_STANDARD, Product2Id: 'p1' }],
+    };
+    const deps = makeDeps({
+      query: sourceOf(rows),
+      remapper: new RecordIdRemapper(),
+      ...books,
+      queryTarget: vi.fn<SoqlQuery>(async (soql) => {
+        if (soql.includes('FROM PricebookEntry')) throw new Error('REQUEST_LIMIT_EXCEEDED');
+        return soql.includes('IsStandard') ? [{ Id: TARGET_STANDARD }] : [];
+      }),
+      batchSize: 200,
+    });
+    vi.mocked(deps.insert).mockResolvedValueOnce([
+      refused('DUPLICATE_VALUE', 'This price definition already exists in this price book'),
+    ]);
+
+    const result = await new AutopilotExecutor(deps).execute(
+      wavesOf('PricebookEntry'),
+      [bookEdge],
+      [],
+      countsOf(rows),
+    );
+
+    expect(result.objectOutcomes?.['PricebookEntry']).toMatchObject({ linked: 0, failed: 1 });
+    expect(result.objectOutcomes?.['PricebookEntry']?.refusals[0].statusCode).toBe(
+      'DUPLICATE_VALUE',
+    );
+  });
+
   it('writes the standard prices before the custom ones, even read a page later', async () => {
     // A custom price is refused for a product with no standard one.
     const rows = {

@@ -98,15 +98,14 @@ import {
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
   FLAGS_THE_PLATFORM_LEAVES,
-  NATURAL_KEYS,
   directAccountContactRelations,
   existingActivityRelations,
   existingSellingModelOptions,
-  recordsByNaturalKey,
   relationsLeftWithoutTheirFlags,
   withFlagsNotKept,
   type FlagsNotKept,
 } from '../../../core/common/platformRecords.js';
+import { isHeldByAKey, recordsHeldByKey } from '../../../core/common/recordsHeldByKey.js';
 import { logger } from '../../../logger.js';
 import {
   FORGE_BULK_MIN_ROWS,
@@ -1521,15 +1520,13 @@ export class BatchWriter {
       throw err;
     }
 
-    const keyFields = NATURAL_KEYS[node.objectApiName];
-    if (keyFields && byNaturalKey.length > 0) {
+    if (byNaturalKey.length > 0) {
       let found: Array<string | undefined>;
       let lookupFailed: string | undefined;
       try {
-        found = await this.recordsByNaturalKey(
+        found = await this.recordsHeldByKey(
           targetOrgId,
           node.objectApiName,
-          keyFields,
           byNaturalKey.map((d) => d.payload),
         );
       } catch (err) {
@@ -2602,7 +2599,7 @@ export class BatchWriter {
       if (typeof oldId === 'string') remapper.addExisting(oldId, existing.id, objectApiName);
       return;
     }
-    if (existing.kind === 'unidentified' && NATURAL_KEYS[objectApiName]) {
+    if (existing.kind === 'unidentified' && isHeldByAKey(objectApiName)) {
       // Settled after the calls: the record may be found by its key.
       lockAnswer('refused');
       write.byNaturalKey.push({ payload, sourceId: built?.source['Id'], errors: result.errors });
@@ -3219,21 +3216,24 @@ export class BatchWriter {
 
   /**
    * The one target record holding each payload's natural key, by payload
-   * index — or nothing where none, or more than one, does.
+   * index — or nothing where none, or more than one, does. A target whose
+   * describe cannot be read is asked by the fields the payloads carry.
    */
-  private async recordsByNaturalKey(
+  private async recordsHeldByKey(
     targetOrgId: string,
     objectApiName: string,
-    keyFields: readonly string[],
     payloads: readonly Record<string, unknown>[],
   ): Promise<Array<string | undefined>> {
     const query = this.deps.queryRecords;
     if (!query) return payloads.map(() => undefined);
-    return recordsByNaturalKey(
+    const described = await this.deps
+      .describeFields?.(targetOrgId, objectApiName)
+      .catch(() => undefined);
+    return recordsHeldByKey(
       (soql) => query(targetOrgId, soql),
       objectApiName,
-      keyFields,
       payloads,
+      described?.length ? new Set(described.map((field) => field.name)) : undefined,
     );
   }
 

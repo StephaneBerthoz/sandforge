@@ -98,7 +98,6 @@ import {
   CONTACT,
   EMAIL_MESSAGE,
   FLAGS_THE_PLATFORM_LEAVES,
-  NATURAL_KEYS,
   PERSON_CONTACT_FIELD,
   RowsLeftToThePlatform,
   STATUS_LIFECYCLES,
@@ -112,7 +111,6 @@ import {
   leftOutForAccountKind,
   lookupsThePlatformFills,
   personContactsOfAccounts,
-  recordsByNaturalKey,
   statusCategories,
   tasksWrittenWithEmails,
   waitsForItsTask,
@@ -120,6 +118,7 @@ import {
   type SoqlQuery,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import {
   RECORD_TYPE_UNAVAILABLE,
   parseRecordTypeCountsWithMaster,
@@ -3013,7 +3012,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     );
 
     const keyPrefix = await this.keyPrefixOf(objectApiName);
-    const keyFields = NATURAL_KEYS[objectApiName];
+    const heldByAKey = isHeldByAKey(objectApiName);
     const ofOthers = await this.duplicatesOfOthers.among({
       objectApiName,
       rows,
@@ -3090,7 +3089,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         if (sourceId) mappings.push([sourceId, existing.id]);
         return;
       }
-      if (existing.kind === 'unidentified' && keyFields && queryTarget) {
+      if (existing.kind === 'unidentified' && heldByAKey && queryTarget) {
         // Settled below: the record may be found by its key.
         byNaturalKey.push({ payload: record, sourceId, outcome });
         return;
@@ -3098,13 +3097,21 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       this.refuse(objectApiName, sourceId, state, outcome);
     });
 
-    if (keyFields && queryTarget && byNaturalKey.length > 0) {
-      const found = await recordsByNaturalKey(
+    if (queryTarget && byNaturalKey.length > 0) {
+      // Not read, the duplicates stay refused with the target's words, and
+      // what the call wrote stays the run's.
+      const found = await recordsHeldByKey(
         queryTarget,
         objectApiName,
-        keyFields,
         byNaturalKey.map((d) => d.payload),
-      );
+        (await this.creatableFieldsOf(objectApiName)) ?? undefined,
+      ).catch((err: unknown): undefined[] => {
+        logger.warn('Autopilot could not look up the records the target holds under a key', {
+          objectApiName,
+          error: extractErrorMessage(err),
+        });
+        return [];
+      });
       byNaturalKey.forEach((duplicate, index) => {
         const id = found[index];
         if (id && duplicate.sourceId) {
