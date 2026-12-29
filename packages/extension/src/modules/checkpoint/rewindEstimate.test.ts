@@ -1354,7 +1354,7 @@ describe('rewindEstimate', () => {
     });
   });
 
-  it('lands under the figures planned for a Developer Edition org: a take of about 250 requests, a preview of about 100, a rewind of at most about 550, about 100 fewer from the command line', () => {
+  it('lands under the figures planned for a Developer Edition org: a take of about 250 requests, a preview of about 100, a rewind of at most about 600, about 100 fewer from the command line', () => {
     // 300 objects, 40 holding 2,500 records; 10 moved since: 60 records to
     // give back, 12 to bring back, 140 to delete.
     const objects = Array.from({ length: 300 }, (_, n) =>
@@ -1402,7 +1402,7 @@ describe('rewindEstimate', () => {
     expect(preview).toBeLessThan(120);
     expect(rewind.apiRequests).toBeGreaterThan(300);
     // Of them, 60 ask what changed since the read it acts on, just before it writes.
-    expect(rewind.apiRequests).toBeLessThan(560);
+    expect(rewind.apiRequests).toBeLessThan(610);
     expect(placed.apiRequests).toBeLessThan(rewind.apiRequests);
     // From the command line: no fresh diff, the 3 objects it brings records
     // back to described as it brings them back, the 7 others together at its

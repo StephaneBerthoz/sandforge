@@ -219,6 +219,7 @@ describe.each([
             objectApiName: 'Account',
             reason: 'changedDuringRewind',
             by: MEMORY_ORG_USER,
+            byName: 'Ada Admin',
             count: 1,
             ids: [account(3)],
           },
