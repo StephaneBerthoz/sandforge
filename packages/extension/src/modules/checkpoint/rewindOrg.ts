@@ -199,7 +199,6 @@ import {
   type ForgeAutomationWrite,
   type MutedAutomation,
   type MutePlan,
-  type CheckpointObject,
   type CheckpointRefusal,
   type CheckpointRefusalCode,
   type ForgeRemovalSpan,
@@ -368,6 +367,7 @@ import {
   otherRewindOf,
   removeEarlierJournals,
   takenUpNext,
+  undoCannotOfJournal,
   type EarlierJournalRemoved,
   type RewindJournal,
   type RewindJournalRead,
@@ -1844,35 +1844,6 @@ export function addedStorageMB(
   );
 }
 
-/**
- * What a rewind's journal says it deleted that Undo couldn't bring back, per
- * object and reason: of an object Salesforce undeletes only with its parent,
- * what it deleted on its own; and what it deleted before a record it points
- * at that went too, which Salesforce keeps in the recycle bin for good. What
- * it brought back since is not among it.
- */
-export function undoCannotOfJournal(
-  read: Pick<RewindJournalRead, 'did'>,
-  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'undeletable'>>,
-): RewindUndoCannot[] {
-  const alone = new Set(
-    objects.filter((object) => !object.undeletable).map((object) => object.objectApiName),
-  );
-  const back = new Set(read.did.broughtBack.flatMap(({ ids }) => ids.map(keyOf)));
-  const before = new Set((read.did.deletedBeforeParent ?? []).flatMap(({ ids }) => ids.map(keyOf)));
-  const cannot: RewindUndoCannot[] = [];
-  for (const { objectApiName, ids } of read.did.deleted) {
-    const gone = ids.map(keyOf).filter((key) => !back.has(key));
-    const beforeParent = gone.filter((key) => before.has(key)).length;
-    const withParent = alone.has(objectApiName) ? gone.length - beforeParent : 0;
-    if (withParent > 0) cannot.push({ objectApiName, count: withParent });
-    if (beforeParent > 0) {
-      cannot.push({ objectApiName, count: beforeParent, reason: 'deletedBeforeParent' });
-    }
-  }
-  return cannot;
-}
-
 /** The reasons a plan keeps a record it would delete, for what hangs from it. */
 const KEPT_TO_DELETE: ReadonlySet<RewindPlanLeftReason> = new Set([
   'outsideNotAccepted',
@@ -2609,6 +2580,24 @@ class Rewind {
     // A rewind taken up after a stop between its passes deletes the carriers
     // its first pass brought back: what came back with them goes with them.
     for (const { ids } of prior.did.carried ?? []) for (const id of ids) this.carried.add(id);
+    // Before the checkpoint is told of this rewind: stopped or failed as it
+    // asks and plans again, nothing was written, and its last rewind stays
+    // the one Undo reaches.
+    const writing = writes(planned.plan);
+    let first = planned;
+    if (writing) {
+      const acted = { classes: ACTED, records: planned.acted };
+      const { reader } = this.kept;
+      try {
+        this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
+        this.notes.push(...(this.early?.notes() ?? []));
+        const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
+        if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
+      } catch (err: unknown) {
+        // Stopped: the pass below ends at once, having sent nothing.
+        if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
+      }
+    }
     const undoUntil = new Date(Date.parse(prior.head.startedAt) + UNDO_WINDOW_MS).toISOString();
     let expiresAt = checkpoint.expiresAt;
     // What the checkpoint said of its last rewind before this one, given back
@@ -2620,16 +2609,6 @@ class Rewind {
       return { ...held, lastRewind: { rewindId: journal.rewindId, undoUntil } };
     });
 
-    const writing = writes(planned.plan);
-    let first = planned;
-    if (writing) {
-      const acted = { classes: ACTED, records: planned.acted };
-      const { reader } = this.kept;
-      this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
-      this.notes.push(...(this.early?.notes() ?? []));
-      const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
-      if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
-    }
     const acting = writes(first.plan);
     const one = acting ? await this.pass(journal, first.plan, fresh.diff, 1) : new PassTally();
     const made: PlanMade[] = [first];

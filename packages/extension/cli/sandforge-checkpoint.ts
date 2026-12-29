@@ -133,16 +133,17 @@ import {
 import { DUPLICATE_SET_OBJECT } from '../src/modules/checkpoint/rewindDuplicateSets.js';
 import { sourceDataOf } from '../src/modules/checkpoint/replay/replaySourceGuard.js';
 import { rewindWriters } from '../src/modules/checkpoint/rewindPlan.js';
-import { readRewindJournal, undoPlansOf } from '../src/modules/checkpoint/rewindJournal.js';
+import {
+  readRewindJournal,
+  undoCannotOfJournal,
+  undoPlansOf,
+} from '../src/modules/checkpoint/rewindJournal.js';
 import {
   undoChangedSince,
   undoMaskedParts,
   undoPredatesRefusal,
 } from '../src/modules/checkpoint/undoPredates.js';
-import {
-  REWIND_AUTOMATION_LIFTED_BY,
-  undoCannotOfJournal,
-} from '../src/modules/checkpoint/rewindOrg.js';
+import { REWIND_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/rewindOrg.js';
 import { UNDO_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/undoCheckpoint.js';
 import { HELD_WHEN_PICKED } from '../src/modules/checkpoint/checkpointScope.js';
 import {

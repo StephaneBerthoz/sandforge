@@ -6,6 +6,8 @@
  * the panel does. What its own writes set off is taken all the same.
  */
 
+import { existsSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RewindDiff } from '@sandforge/shared';
 
@@ -35,7 +37,9 @@ import {
   undone,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { ChangedBefore } from './changedBeforeWriting.js';
 import { markDataChange } from './dataChangeMarks.js';
+import { rewindDirOf } from './OrgCheckpointStore.js';
 import type { RewindDeps } from './rewindOrg.js';
 
 beforeEach(() => {
@@ -59,6 +63,29 @@ async function oneRenamed(): Promise<Taken> {
   clock.now = SINCE;
   t.org.edit('Account', account(1), { Name: 'Renamed' }, COLLEAGUE);
   return t;
+}
+
+/**
+ * A checkpoint its org was rewound to once, whose undo is offered, and the
+ * preview of a second rewind that has another plan to make once it asked: of
+ * the two accounts it lists, one was changed meanwhile.
+ */
+async function oneRewoundBefore(): Promise<{
+  t: Taken;
+  diff: RewindDiff;
+  earlier: NonNullable<Taken['checkpoint']['lastRewind']>;
+}> {
+  const t = await oneRenamed();
+  resultOf(await rewound(t, (await previewed(t)).previewId));
+  const earlier = (await t.store.read(t.checkpoint.checkpointId))?.checkpoint?.lastRewind;
+  if (!earlier) throw new Error('No rewind to undo');
+  clock.now += 60_000;
+  for (const n of [2, 3]) t.org.edit('Account', account(n), { Industry: 'Retail' }, COLLEAGUE);
+  clock.now += 5_000;
+  const diff = await previewed(t);
+  clock.now += 20_000;
+  t.org.edit('Account', account(3), { Industry: 'Changed meanwhile' }, MEMORY_ORG_USER);
+  return { t, diff, earlier };
 }
 
 /** Runs `act` in the org a few seconds after the preview, while its question waits for an answer. */
@@ -477,6 +504,43 @@ describe('a rewind from the preview as read, of records changed again since', ()
     expect(stateOf(t.org)).toEqual(before);
     const kept = await t.store.read(t.checkpoint.checkpointId);
     expect(kept?.checkpoint?.lastRewind).toBeUndefined();
+  });
+
+  it('stopped once the org answered, as it plans again, writes nothing and keeps the undo of the rewind before it', async () => {
+    const { t, diff, earlier } = await oneRewoundBefore();
+    const before = stateOf(t.org);
+    const stop = new AbortController();
+    // Told of what it could not read, it has its answer and plans again.
+    vi.spyOn(ChangedBefore.prototype, 'notes').mockImplementationOnce(() => {
+      stop.abort();
+      return [];
+    });
+
+    const { result } = await rewind(t, diff, { signal: stop.signal });
+
+    expect(result.status).toBe('cancelled');
+    expect(result.undo).toBeUndefined();
+    expect(stateOf(t.org)).toEqual(before);
+    const kept = await t.store.read(t.checkpoint.checkpointId);
+    expect(kept?.checkpoint?.lastRewind).toEqual(earlier);
+    expect(existsSync(rewindDirOf(t.folder, result.rewindId))).toBe(false);
+
+    await undone(t, earlier.rewindId);
+    expect(row(t, 'Account', account(1)).Name).toBe('Renamed');
+  });
+
+  it('failed as it plans again, leaves the checkpoint its last rewind and the undo of it', async () => {
+    const { t, diff, earlier } = await oneRewoundBefore();
+    const before = stateOf(t.org);
+    vi.spyOn(ChangedBefore.prototype, 'notes').mockImplementationOnce(() => {
+      throw new Error('No space left on this machine');
+    });
+
+    await expect(rewind(t, diff)).rejects.toThrow('No space left on this machine');
+
+    expect(stateOf(t.org)).toEqual(before);
+    const kept = await t.store.read(t.checkpoint.checkpointId);
+    expect(kept?.checkpoint?.lastRewind).toEqual(earlier);
   });
 });
 
