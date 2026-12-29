@@ -14,8 +14,15 @@
  * - every form refused, with the field emptied, when it may be empty, so that
  *   the record's other fields are masked all the same.
  *
- * What the org takes at once is written as the template says. A refusal that
- * names other fields than a phone or an email is left as it is.
+ * A validation rule that names neither, its error at the top of the page or on
+ * another field, is read in the org by its words (`RefusingRules`): the phones
+ * and emails its formula reads are written so, and a rule that reads none of
+ * them leaves the record refused. Words of no rule the run could read have
+ * each of the record's phones and emails written so, emptied last: the record
+ * is in the org already, and left refused would keep its real values.
+ *
+ * What the org takes at once is written as the template says. A refusal about
+ * anything else is left as it is.
  */
 
 import { createHmac } from 'node:crypto';
@@ -30,6 +37,7 @@ import {
   isFictionalNumber,
 } from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointForms.js';
+import type { RefusingRules } from '../forge/stages/refusingRules.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingTally } from './maskingTally.js';
 
@@ -129,12 +137,16 @@ export class MaskedContactPoints {
    * @param key - What the run hashes with: one number or address gives the
    *   same fiction throughout the run, and through its resume.
    * @param numbers - Draws the fictional numbers, one for the run.
+   * @param validation - The object, and the validation rules of the org that
+   *   refuse its records, read when one names no field of theirs; absent, no
+   *   rule is read.
    */
   constructor(
     fields: readonly DescribedField[],
     masked: ReadonlySet<string>,
     private readonly key: string,
     private readonly numbers = new FictionalNumbers(key),
+    private readonly validation?: { objectApiName: string; rules: RefusingRules },
   ) {
     for (const { name, type, length, nillable } of fields) {
       if ((type !== 'phone' && type !== 'email') || !masked.has(name)) continue;
@@ -169,6 +181,8 @@ export class MaskedContactPoints {
     const tried = new Map<number, Tried>();
     try {
       for (let turn = 0; turn < MAX_TRIES && !halted(); turn++) {
+        await this.readRulesOf(rows, answers);
+        if (halted()) break;
         const at: number[] = [];
         answers.forEach((answer, index) => {
           if (answer.success || index >= rows.length) return;
@@ -247,22 +261,49 @@ export class MaskedContactPoints {
     return state.now && { ...row, ...state.now.values };
   }
 
+  /** Read the rules of the org that refused rows for none of their phones or emails by name. */
+  private async readRulesOf(rows: readonly Row[], answers: readonly UpdateAnswer[]): Promise<void> {
+    if (!this.validation) return;
+    const words = new Set<string>();
+    answers.forEach((answer, index) => {
+      if (answer.success || index >= rows.length) return;
+      const carried = this.carriedBy(rows[index]);
+      if (carried.length === 0) return;
+      for (const { statusCode, message, fields } of (answer.errors ?? []).map(saveErrorDetail)) {
+        if (statusCode === VALIDATION_REFUSAL && among(carried, fields).length === 0) {
+          words.add(message);
+        }
+      }
+    });
+    if (words.size > 0) await this.validation.rules.read(this.validation.objectApiName, words);
+  }
+
+  private carriedBy(row: Row): string[] {
+    return [...this.points.keys()].filter((name) => name in row);
+  }
+
   /**
    * The phones and emails of a row its refusal is about: those it names, or,
-   * of a rule that names no field, each one the row carries — a rule shows its
-   * error at the top of the page unless told otherwise. None when an error is
-   * about anything else, which no other form would cure.
+   * of a rule that names none of them, those its formula reads; of a refusal
+   * on no field in the words of no rule read, each one the row carries. None
+   * when an error is about anything else, which no other form would cure.
    */
   private refusedOn(details: readonly SaveErrorDetail[], row: Row): string[] {
-    const carried = [...this.points.keys()].filter((name) => name in row);
+    const carried = this.carriedBy(row);
     const named = new Set<string>();
     let unnamed = false;
-    for (const { statusCode, fields } of details) {
-      const wanted = new Set(fields.map((field) => field.toLowerCase()));
-      const ours = carried.filter((name) => wanted.has(name.toLowerCase()));
-      if (ours.length > 0) for (const name of ours) named.add(name);
-      else if (statusCode === VALIDATION_REFUSAL && fields.length === 0) unnamed = true;
-      else return [];
+    for (const { statusCode, message, fields } of details) {
+      let ours = among(carried, fields);
+      if (ours.length === 0 && statusCode === VALIDATION_REFUSAL) {
+        const reads = this.validation?.rules.of(this.validation.objectApiName, message)?.reads;
+        if (reads) ours = among(carried, reads);
+        else if (fields.length === 0) {
+          unnamed = true;
+          continue;
+        }
+      }
+      if (ours.length === 0) return [];
+      for (const name of ours) named.add(name);
     }
     if (named.size > 0) return carried.filter((name) => named.has(name));
     return unnamed ? carried : [];
@@ -407,6 +448,12 @@ export class MaskedContactPoints {
     }
     return written.fields.length > 0 ? written : undefined;
   }
+}
+
+/** Of `carried`, the fields `fields` names, whatever the case it writes them in. */
+function among(carried: readonly string[], fields: readonly string[]): string[] {
+  const wanted = new Set(fields.map((field) => field.toLowerCase()));
+  return carried.filter((name) => wanted.has(name.toLowerCase()));
 }
 
 /** A refusal by what it says and of which fields, a number its words quote left out. */

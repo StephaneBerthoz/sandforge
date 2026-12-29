@@ -127,15 +127,22 @@ export class RefusingRules {
       wanted.set(key, known);
     }
     await Promise.all(
-      [...wanted.values()].map(async ({ objectApiName, words }) => {
-        await this.list(objectApiName);
-        const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter((rule) =>
-          words.has(rule.words),
-        );
-        await Promise.all(met.map((rule) => (rule.reads ??= this.readFormula(rule))));
-      }),
+      [...wanted.values()].map(({ objectApiName, words }) => this.met(objectApiName, words)),
     );
     return wanted.size > 0;
+  }
+
+  /** Read the rules of an object one of `messages` is of: what {@link of} then tells. */
+  async read(objectApiName: string, messages: Iterable<string>): Promise<void> {
+    await this.met(objectApiName, new Set([...messages].map(wordsOf)));
+  }
+
+  private async met(objectApiName: string, words: ReadonlySet<string>): Promise<void> {
+    await this.list(objectApiName);
+    const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter((rule) =>
+      words.has(rule.words),
+    );
+    await Promise.all(met.map((rule) => (rule.reads ??= this.readFormula(rule))));
   }
 
   /** The rules read of an object whose message is `message`; nothing when none is. */

@@ -6,6 +6,8 @@ import {
   type UpdateAnswer,
 } from './maskedContactPoints.js';
 import type { MaskingTally } from './maskingTally.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 
 const KEY = 'k'.repeat(64);
 
@@ -168,6 +170,77 @@ describe('a masked record the org refuses for its phone or its email', () => {
     );
 
     expect(rows[0].Email).toMatch(written);
+  });
+
+  describe('by a rule that names neither, read in the org', () => {
+    const row = {
+      Id: contact(1),
+      Phone: '01 23 45 67 89',
+      Email: 'jane@acme.example',
+      LastName: 'Doe',
+    };
+    const masks = (): Row => ({
+      Phone: '**********6789',
+      Email: 'user-1@example.com',
+      LastName: 'Roe',
+    });
+    const WORDS = 'Write it the way we do';
+
+    /** The points of a run into an org that holds one rule, of this formula. */
+    const ruled = (formula: string) => {
+      const org = new ValidationRulesOrg([
+        { object: 'Contact', name: 'Our_Way', message: WORDS, formula },
+      ]);
+      const points = new MaskedContactPoints(FIELDS, MASKED, KEY, undefined, {
+        objectApiName: 'Contact',
+        rules: new RefusingRules(org.tooling),
+      });
+      return { points, org };
+    };
+
+    it('has only what the rule reads written another way, on whatever field it shows its error', async () => {
+      for (const shownOn of [[], ['LastName']]) {
+        const { points } = ruled('NOT(REGEX(Phone, "\\+33 .*"))');
+
+        const { rows, calls, tally } = await mask(
+          [row],
+          masks,
+          ({ Phone }) => (Phone === null ? undefined : refusal(WORDS, ...shownOn)),
+          { points },
+        );
+
+        expect(rows[0]).toEqual({ Id: contact(1), ...masks(), Phone: null });
+        for (const [sent] of calls) expect(sent.Email).toBe('user-1@example.com');
+        expect(tally.contactPoints?.fields).toEqual([
+          { field: 'Phone', kind: 'phone', otherForm: 0, emptied: 1 },
+        ]);
+      }
+    });
+
+    it('is not sent again for a rule that reads neither, and keeps its refusal', async () => {
+      const { points, org } = ruled('ISBLANK(LastName)');
+
+      const { calls, answers, tally } = await mask([row], masks, () => refusal(WORDS), { points });
+
+      expect(calls).toEqual([]);
+      expect(answers[0].success).toBe(false);
+      expect(tally.contactPoints).toBeUndefined();
+      expect(org.asked).toHaveLength(2);
+    });
+
+    it('has every phone and email written another way on words of no rule of the org', async () => {
+      const { points } = ruled('ISBLANK(LastName)');
+
+      const { rows } = await mask(
+        [row],
+        masks,
+        ({ Phone }) => (FRENCH.test(String(Phone)) ? undefined : refusal('A trigger said no')),
+        { points },
+      );
+
+      expect(rows[0].LastName).toBe('Roe');
+      expect(rows[0].Email).not.toBe('user-1@example.com');
+    });
   });
 
   it('is never given back what it held, a number already kept for fiction included', async () => {

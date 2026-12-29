@@ -267,6 +267,7 @@ import {
   FictionalNumbers,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';
+import { RefusingRules } from '../../modules/forge/stages/refusingRules.js';
 import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
@@ -6951,6 +6952,11 @@ export class DataOpsHandler implements DomainHandler {
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       let fictionalNumbers: FictionalNumbers | undefined;
+      const refusingRules = new RefusingRules(async (soql) => {
+        const { records } = await conn.tooling.query<Record<string, unknown>>(soql);
+        noteApiUsage('dataops:anonymize validation rules');
+        return records;
+      });
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
 
@@ -7381,6 +7387,7 @@ export class DataOpsHandler implements DomainHandler {
           new Set(maskedRules.map((rule) => rule.fieldApiName)),
           runKey,
           (fictionalNumbers ??= new FictionalNumbers(runKey)),
+          { objectApiName: safeObj, rules: refusingRules },
         );
         await copies?.of(tally);
         if (inSet) {
