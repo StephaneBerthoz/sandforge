@@ -177,7 +177,11 @@ import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refused
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import * as backupStops from '../../modules/dataops/slices/backupStopped.js';
-import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
+import {
+  leftMaskedByOrder,
+  leftMaskedSentence,
+  slicesLeftOut,
+} from '../../modules/dataops/slices/restoreOrder.js';
 import {
   maskingAnswerOf,
   refusedBefore,
@@ -395,6 +399,7 @@ import {
   addDuplicates,
   duplicateRulesOn,
   duplicatesLeft,
+  duplicatesNotice,
   maskingDuplicatesSentence,
   watchDuplicates,
   type DuplicatesWatch,
@@ -4618,7 +4623,7 @@ export class DataOpsHandler implements DomainHandler {
             'unless the restore includes them'
           : '') +
         putBack.sentence(dataOpsVoiceOf(payload), this.onCommandLine);
-      const leaves =
+      const leftMasked =
         restoreSet &&
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
           this.firstBackupRecord(id, object, backupMeta),
@@ -4636,7 +4641,9 @@ export class DataOpsHandler implements DomainHandler {
       );
       const duplicatesSaid = [
         ...notLookedFor,
-        leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
+        leftMasked
+          ? leftMaskedSentence(leftMasked)
+          : saidOfMasking(left, inParts, this.onCommandLine),
         ofTheRules,
         ...(since?.notes ?? []),
       ]
@@ -4692,7 +4699,7 @@ export class DataOpsHandler implements DomainHandler {
         totalKeptChanged > 0 ||
         notHeld.sentence() !== '' ||
         notTaken.total() > 0 ||
-        leaves !== undefined ||
+        leftMasked !== undefined ||
         (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||
         (since?.notes.length ?? 0) > 0 ||
@@ -4713,12 +4720,8 @@ export class DataOpsHandler implements DomainHandler {
               shortfall: short,
               leftRecords: totalKeptChanged > 0 || notHeld.sentence() !== '',
               maskingCounts: (left?.fields.length ?? 0) > 0,
-              rest: [
-                ...putBack.lines(dataOpsVoiceOf(payload), this.onCommandLine),
-                leaves ?? '',
-                ofTheRules,
-                ...(since?.notes ?? []),
-              ],
+              leftMasked,
+              notices: [...putBack.notices(), duplicatesNotice(duplicates)],
             }),
           },
         );

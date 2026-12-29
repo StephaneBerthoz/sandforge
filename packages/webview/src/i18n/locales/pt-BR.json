@@ -329,6 +329,7 @@
       "shortFailureUncounted": "{{object}}, os primeiros {{held}} (a leitura falhou durante o backup)",
       "shortUnsaid": "{{object}}, {{held}} de {{of}}",
       "shortUnsaidUncounted": "{{object}}, os primeiros {{held}}",
+      "leftMasked": "Nas contas pessoais, o que ela devolveu de {{second}} (partes: {{slices}}) ainda está mascarado: esse backup foi feito quando {{first}} já estava mascarado. Restaure depois {{first}} (partes: {{missing}}): o backup dele contém os nomes, e-mails, telefones e endereços de antes.",
       "maskingCounts": "O mascaramento para o qual o backup foi feito ainda conta: um retrocesso, um desfazer e uma reprodução ainda perguntam sobre ele.",
       "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê."
     },

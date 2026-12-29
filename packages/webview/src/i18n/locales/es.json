@@ -329,6 +329,7 @@
       "shortFailureUncounted": "{{object}}, los primeros {{held}} (la lectura falló al hacer el respaldo)",
       "shortUnsaid": "{{object}}, {{held}} de {{of}}",
       "shortUnsaidUncounted": "{{object}}, los primeros {{held}}",
+      "leftMasked": "En las cuentas personales, lo que devolvió de {{second}} (tramos: {{slices}}) sigue enmascarado: ese respaldo se hizo cuando {{first}} ya estaba enmascarado. Restaure después {{first}} (tramos: {{missing}}): su respaldo contiene los nombres, correos, teléfonos y direcciones de antes.",
       "maskingCounts": "El enmascaramiento para el que se hizo el respaldo sigue contando: un retroceso, una anulación y una reproducción siguen preguntando por él.",
       "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué."
     },

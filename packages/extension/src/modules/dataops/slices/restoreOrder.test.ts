@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { parentsAmong, PartsBroughtBack } from '../restoreBin.js';
 import type { BackupSet, BackupSlice } from './backupSet.js';
-import { leftMaskedByOrder, slicesLeftOut, slicesToRestore } from './restoreOrder.js';
+import {
+  leftMaskedByOrder,
+  leftMaskedSentence,
+  slicesLeftOut,
+  slicesToRestore,
+} from './restoreOrder.js';
 
 function slice(index: number, over: Partial<BackupSlice> = {}): BackupSlice {
   return {
@@ -128,23 +133,32 @@ describe('slicesLeftOut', () => {
 describe('leftMaskedByOrder', () => {
   const personAccount = async () => ({ Id: '001', IsPersonAccount: false });
 
+  /** What a restore of these slices says it left masked. */
+  const said = async (set: BackupSet, ...indexes: number[]): Promise<string | undefined> => {
+    const left = await leftMaskedByOrder(set, some(set, ...indexes), personAccount);
+    return left && leftMaskedSentence(left);
+  };
+
   it('names the slices to put back after an account slice restored without the contacts', async () => {
     const set = setOf();
-    expect(await leftMaskedByOrder(set, some(set, 3), personAccount)).toBe(
+    expect(await leftMaskedByOrder(set, some(set, 3), personAccount)).toEqual({
+      objectApiName: 'Account',
+      slices: [3],
+      after: { objectApiName: 'Contact', slices: [1, 2] },
+    });
+    expect(await said(set, 3)).toBe(
       'The backup of slice 3 of Account was taken once Contact was masked: on person accounts, ' +
         'it holds the masked names, emails, phones and addresses. Restore slices 1, 2 of Contact ' +
         'after it: they hold the values from before.',
     );
-    expect(await leftMaskedByOrder(set, some(set, 1, 3), personAccount)).toContain(
+    expect(await said(set, 1, 3)).toContain(
       'Restore slice 2 of Contact after it: it holds the values from before.',
     );
   });
 
   it('says it the other way round where the accounts were masked first', async () => {
     const set = setOf({ objects: [...setOf().objects].reverse() });
-    expect(await leftMaskedByOrder(set, some(set, 1), personAccount)).toContain(
-      'Restore slice 3 of Account after it',
-    );
+    expect(await said(set, 1)).toContain('Restore slice 3 of Account after it');
   });
 
   it('says nothing of a whole set, of the object masked first, of a backup, or in an org without person accounts', async () => {

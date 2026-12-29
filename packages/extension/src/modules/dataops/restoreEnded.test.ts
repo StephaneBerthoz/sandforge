@@ -8,11 +8,12 @@ const NONE = {
   shortfall: [],
   leftRecords: false,
   maskingCounts: false,
-  rest: [],
+  notices: [],
 };
+const STARTS_OVER = { code: 'MASKING_STARTS_OVER', params: {} };
 
 describe('restoreEndedOf', () => {
-  it('carries the counts, the first refusal in the org’s words, and what nothing else says', () => {
+  it('carries the counts, the first refusal in the org’s words, and the codes of what nothing else says', () => {
     expect(
       restoreEndedOf('uat', TOTALS, {
         ...NONE,
@@ -21,7 +22,8 @@ describe('restoreEndedOf', () => {
           { objectApiName: 'Contact', message: 'another' },
         ],
         maskingCounts: true,
-        rest: ['the masking in slices set-1 is still open', '', 'The rules of uat wrote nothing.'],
+        // The duplicate rules left nothing: no code.
+        notices: [STARTS_OVER, {}],
       }),
     ).toEqual({
       org: 'uat',
@@ -32,7 +34,7 @@ describe('restoreEndedOf', () => {
       refusal: { objectApiName: 'Contact', said: 'REQUIRED_FIELD_MISSING: Name is required' },
       maskingCounts: true,
       listed: true,
-      rest: ['The masking in slices set-1 is still open.', 'The rules of uat wrote nothing.'],
+      notices: [STARTS_OVER],
     });
   });
 
@@ -44,17 +46,28 @@ describe('restoreEndedOf', () => {
     expect(restoreEndedOf('uat', TOTALS, { ...NONE, shortfall })).toMatchObject({ shortfall });
   });
 
+  it('carries the slices of a masking to put back after those it did', () => {
+    const leftMasked = {
+      objectApiName: 'Account',
+      slices: [3],
+      after: { objectApiName: 'Contact', slices: [1, 2] },
+    };
+    expect(restoreEndedOf('uat', TOTALS, { ...NONE, leftMasked })).toMatchObject({ leftMasked });
+  });
+
   it('says that a Stop ended it, and names no refusal when there was none', () => {
     const said = restoreEndedOf('uat', { ...TOTALS, totalFailed: 0 }, { ...NONE, cancelled: true });
-    expect(said).toMatchObject({ cancelled: true, failed: 0, rest: [] });
+    expect(said).toMatchObject({ cancelled: true, failed: 0 });
     expect(said).not.toHaveProperty('refusal');
     expect(said).not.toHaveProperty('shortfall');
     expect(said).not.toHaveProperty('maskingCounts');
+    expect(said).not.toHaveProperty('leftMasked');
+    expect(said).not.toHaveProperty('notices');
   });
 
   it('sends to its page only for what the page lists', () => {
     const none = { ...TOTALS, totalFailed: 0 };
-    for (const said of [{ cancelled: true }, { rest: ['a rule wrote 3 sets'] }]) {
+    for (const said of [{ cancelled: true }, { notices: [STARTS_OVER] }]) {
       expect(restoreEndedOf('uat', none, { ...NONE, ...said })).not.toHaveProperty('listed');
     }
     for (const left of [

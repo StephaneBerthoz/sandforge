@@ -329,6 +329,7 @@
       "shortFailureUncounted": "{{object}}, the first {{held}} (the read failed as the backup was taken)",
       "shortUnsaid": "{{object}}, {{held}} of {{of}}",
       "shortUnsaidUncounted": "{{object}}, the first {{held}}",
+      "leftMasked": "On person accounts, what it put back of {{second}} (slices: {{slices}}) is still masked: that backup was taken once {{first}} was masked. Restore {{first}} (slices: {{missing}}) after it: its backup holds the names, emails, phones and addresses from before.",
       "maskingCounts": "The masking its backup was taken for still counts: a rewind, an undo and a replay still ask about it.",
       "more": "The Backups tab of DataOps says what is left as it was, or could not be read back, and why."
     },

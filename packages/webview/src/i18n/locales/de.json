@@ -329,6 +329,7 @@
       "shortFailureUncounted": "{{object}}, die ersten {{held}} (das Lesen schlug beim Erstellen der Sicherung fehl)",
       "shortUnsaid": "{{object}}, {{held}} von {{of}}",
       "shortUnsaidUncounted": "{{object}}, die ersten {{held}}",
+      "leftMasked": "Bei Personenaccounts ist noch maskiert, was von {{second}} zurückgeschrieben wurde (Abschnitte: {{slices}}): Diese Sicherung wurde erstellt, als {{first}} schon maskiert war. Stellen Sie danach {{first}} wieder her (Abschnitte: {{missing}}): Diese Sicherung enthält die Namen, E-Mails, Telefonnummern und Adressen von vorher.",
       "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
       "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
     },

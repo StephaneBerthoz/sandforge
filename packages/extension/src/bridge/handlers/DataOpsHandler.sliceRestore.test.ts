@@ -695,8 +695,9 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       // The panel says it in the language of the interface: no sentence of the log beside it.
       expect(last('notification')?.payload).toMatchObject({
         level: 'warning',
-        restoreEnded: { maskingCounts: true, rest: [] },
+        restoreEnded: { maskingCounts: true },
       });
+      expect(last('notification')?.payload.restoreEnded).not.toHaveProperty('notices');
       expect(await masked()).toContain('Contact.Email');
 
       await restore('rb-3', { rewriteAll: true });
@@ -907,7 +908,16 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(said).toContain('slice 2 of Account');
       expect(said).toContain('Restore slice 1 of Contact after it');
       // The page reads what a restore left only from a notification.
-      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      expect(last('notification')?.payload).toMatchObject({
+        level: 'warning',
+        restoreEnded: {
+          leftMasked: {
+            objectApiName: 'Account',
+            slices: [2],
+            after: { objectApiName: 'Contact', slices: [1] },
+          },
+        },
+      });
       expect(last('dataops:rollback:response')?.payload).toMatchObject({ maskingLifted: false });
 
       await send(

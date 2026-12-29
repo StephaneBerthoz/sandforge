@@ -329,6 +329,7 @@
       "shortFailureUncounted": "{{object}}, les {{held}} premiers (la lecture a échoué pendant la sauvegarde)",
       "shortUnsaid": "{{object}}, {{held}} sur {{of}}",
       "shortUnsaidUncounted": "{{object}}, les {{held}} premiers",
+      "leftMasked": "Sur les comptes personnels, ce qu'elle a remis de {{second}} (tranches : {{slices}}) est encore masqué : cette sauvegarde a été prise une fois {{first}} masqué. Restaurez ensuite {{first}} (tranches : {{missing}}) : sa sauvegarde contient les noms, les e-mails, les téléphones et les adresses d'avant.",
       "maskingCounts": "Le masquage pour lequel la sauvegarde a été prise compte encore : un retour arrière, une annulation et un rejeu posent toujours la question.",
       "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, ou n'a pas pu être relu, et pourquoi."
     },

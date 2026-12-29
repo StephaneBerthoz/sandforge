@@ -9,10 +9,9 @@ const ENDED = {
   broughtBack: 0,
   unchanged: 0,
   failed: 0,
-  rest: [] as string[],
 };
-const words = (ended: Parameters<typeof restoreEndedWords>[0]) =>
-  restoreEndedWords(ended, i18n.t.bind(i18n));
+const words = (ended: Parameters<typeof restoreEndedWords>[0], told: string[] = []) =>
+  restoreEndedWords(ended, i18n.t.bind(i18n), told);
 
 beforeAll(() => {
   i18n.addResourceBundle('fr', 'translation', fr);
@@ -22,24 +21,26 @@ afterEach(async () => {
 });
 
 describe('restoreEndedWords', () => {
-  it('says each count it has, the org’s refusal, and what only the extension says', () => {
+  it('says each count it has, the org’s refusal, and what its caller words of the rest', () => {
     expect(
-      words({
-        ...ENDED,
-        broughtBack: 2,
-        unchanged: 1,
-        failed: 3,
-        refusal: { objectApiName: 'Contact', said: 'Name is required.' },
-        maskingCounts: true,
-        listed: true,
-        rest: ['The duplicate rules of uat wrote nothing.'],
-      }),
+      words(
+        {
+          ...ENDED,
+          broughtBack: 2,
+          unchanged: 1,
+          failed: 3,
+          refusal: { objectApiName: 'Contact', said: 'Name is required.' },
+          maskingCounts: true,
+          listed: true,
+        },
+        ['A duplicate rule wrote 3 sets.'],
+      ),
     ).toBe(
       'The restore of uat ended. 1,200 records written back. 2 brought back from the recycle ' +
         "bin. 1 already held the backup's values. The org refused 3, which stay as they are. " +
         'The org said, of Contact: Name is required. The masking its backup was taken for still ' +
         'counts: a rewind, an undo and a replay still ask about it. The Backups tab of DataOps ' +
-        'says what is left as it was, or could not be read back, and why. The duplicate rules of uat wrote nothing.',
+        'says what is left as it was, or could not be read back, and why. A duplicate rule wrote 3 sets.',
     );
   });
 
@@ -53,6 +54,24 @@ describe('restoreEndedWords', () => {
     expect(said).not.toContain('corbeille');
     // Its page lists nothing of it: it is not sent there.
     expect(said).not.toContain('Sauvegardes');
+  });
+
+  it('names the slices to put back after those of a masking it did', async () => {
+    const left = {
+      ...ENDED,
+      leftMasked: {
+        objectApiName: 'Account',
+        slices: [3],
+        after: { objectApiName: 'Contact', slices: [1, 2] },
+      },
+    };
+    expect(words(left)).toMatch(
+      /what it put back of Account \(slices: 3\) is still masked.* Restore Contact \(slices: 1, 2\) after it/,
+    );
+    await i18n.changeLanguage('fr');
+    expect(words(left)).toMatch(
+      /comptes personnels.* Account \(tranches : 3\).* Contact \(tranches : 1, 2\)/,
+    );
   });
 
   it('says of which objects the backup had only part, of how many records, and why', async () => {

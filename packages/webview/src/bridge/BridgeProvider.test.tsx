@@ -363,7 +363,10 @@ describe('BridgeProvider', () => {
           refusal: { objectApiName: 'Contact', said: 'Name is required' },
           shortfall: [{ objectApiName: 'Contact', held: 2, of: 452, why: 'not_found' }],
           listed: true,
-          rest: [],
+          notices: [
+            { code: 'MASKING_STARTS_OVER', params: {} },
+            { code: 'DUPLICATE_SETS_WRITTEN', params: { count: 1200, formatted: 1200 } },
+          ],
         },
       },
     });
@@ -375,7 +378,10 @@ describe('BridgeProvider', () => {
         'they are. The org said, of Contact: Name is required. The backup had only part of the ' +
         'records of these objects, and the others stay as they are: Contact, 2 of the 452 it ' +
         'lists (the others are no longer on this machine). The Backups tab of DataOps says ' +
-        'what is left as it was, or could not be read back, and why.',
+        'what is left as it was, or could not be read back, and why. A masking had stopped part ' +
+        'way through these records, and where it had stopped is forgotten: run it again, and it ' +
+        "masks every record. The org's duplicate rules wrote 1,200 duplicate record sets " +
+        'meanwhile: they stay.',
     });
   });
 

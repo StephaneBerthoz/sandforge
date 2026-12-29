@@ -9,6 +9,7 @@
  * done, that backup went last, over the values the first had just put back.
  */
 
+import type { RestoreLeftMasked } from '@sandforge/shared';
 import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
 import { lookedBackFrom } from '../createdMeanwhile.js';
 import type { LeftOutOfSet } from '../leftOutInBin.js';
@@ -111,7 +112,7 @@ export async function leftMaskedByOrder(
     snapshotId: string,
     objectApiName: string,
   ) => Promise<Record<string, unknown> | undefined>,
-): Promise<string | undefined> {
+): Promise<RestoreLeftMasked | undefined> {
   const twice = maskedTwice(set);
   if (!twice) return undefined;
   const { first, second } = twice;
@@ -125,12 +126,21 @@ export async function leftMaskedByOrder(
   const kept = accounts.slices.find((slice) => slice.state !== 'pending' && slice.rows > 0);
   const row = kept && (await firstAccount(kept.snapshotId, accounts.objectApiName));
   if (row === undefined || !(PERSON_ACCOUNT_FLAG in row)) return undefined;
-  const named = (slices: readonly BackupSlice[]): string =>
-    `slice${slices.length > 1 ? 's' : ''} ${slices.map((slice) => slice.index).join(', ')}`;
+  const of = ({ objectApiName }: BackupSetObject, slices: readonly BackupSlice[]) => ({
+    objectApiName,
+    slices: slices.map((slice) => slice.index),
+  });
+  return { ...of(second, ofSecond), after: of(first, missing) };
+}
+
+/** The same for the log and the restore's message: what stays masked, and the slices to restore. */
+export function leftMaskedSentence({ objectApiName, slices, after }: RestoreLeftMasked): string {
+  const named = (indexes: readonly number[]): string =>
+    `slice${indexes.length > 1 ? 's' : ''} ${indexes.join(', ')}`;
   return (
-    `The backup of ${named(ofSecond)} of ${second.objectApiName} was taken once ` +
-    `${first.objectApiName} was masked: on person accounts, it holds the masked names, emails, ` +
-    `phones and addresses. Restore ${named(missing)} of ${first.objectApiName} after it: ` +
-    `${missing.length > 1 ? 'they hold' : 'it holds'} the values from before.`
+    `The backup of ${named(slices)} of ${objectApiName} was taken once ` +
+    `${after.objectApiName} was masked: on person accounts, it holds the masked names, emails, ` +
+    `phones and addresses. Restore ${named(after.slices)} of ${after.objectApiName} after it: ` +
+    `${after.slices.length > 1 ? 'they hold' : 'it holds'} the values from before.`
   );
 }

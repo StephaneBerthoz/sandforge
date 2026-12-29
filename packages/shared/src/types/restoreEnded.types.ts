@@ -19,6 +19,18 @@ export interface RestoreShortObject {
 }
 
 /**
+ * What a restore of some slices of a masking left masked on person accounts:
+ * the backup of an object masked second holds what the first masking wrote.
+ */
+export interface RestoreLeftMasked {
+  /** The object masked second, and its slices the restore put back. */
+  objectApiName: string;
+  slices: number[];
+  /** The object masked first, and its slices to put back after them. */
+  after: { objectApiName: string; slices: number[] };
+}
+
+/**
  * What a restore that ended short of its backup, or told something of what it
  * brought back, did: for its notification to say in the interface language.
  */
@@ -43,10 +55,12 @@ export interface RestoreEndedShort {
   maskingCounts?: true;
   /** Its page lists what it left as it was, or could not read back, and why. */
   listed?: true;
+  /** What it put back that stays masked until other slices follow; absent when nothing does. */
+  leftMasked?: RestoreLeftMasked;
   /**
-   * What nothing else says of it, a sentence each, written for the log: a run
-   * whose records hold their values again, slices another one is to follow,
-   * what the duplicate rules wrote.
+   * What the maskings left stopped were told of the records put back, and
+   * what the duplicate rules wrote, as the notifications that say it alone
+   * carry it.
    */
-  rest: string[];
+  notices?: Array<{ code: string; params: Record<string, string | number> }>;
 }

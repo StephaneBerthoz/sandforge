@@ -161,6 +161,17 @@ function writtenParams(params: Record<string, string | number> = {}): Record<str
   );
 }
 
+/** What a notification adds to its own words, each in those of the notification that says it alone. */
+function noticesWords(
+  notices: RestoreEndedShort['notices'] = [],
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string[] {
+  return notices.flatMap(({ code, params }) => {
+    const words = NOTIFICATION_CODE_KEYS[code]?.message;
+    return words ? [t(words, writtenParams(params))] : [];
+  });
+}
+
 /** Props for BridgeProvider. */
 export interface BridgeProviderProps {
   children: React.ReactNode;
@@ -291,7 +302,7 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
     const { maskingEnded, restoreEnded } = msg.payload;
     const ended = maskingEnded
       ? maskingEndedShortWords(maskingEnded, t)
-      : restoreEnded && restoreEndedWords(restoreEnded, t);
+      : restoreEnded && restoreEndedWords(restoreEnded, t, noticesWords(restoreEnded.notices, t));
     const key =
       msg.payload.code !== undefined ? NOTIFICATION_CODE_KEYS[msg.payload.code] : undefined;
     useNotificationStore.getState().addNotification({

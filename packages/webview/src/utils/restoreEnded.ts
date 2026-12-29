@@ -4,13 +4,26 @@ import { formatNumber } from './formatters';
 /** Translates a key in the interface language. */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-/** How each reason a backup had only part of an object is said, with what it had it of and without. */
-const SHORT_KEYS: Readonly<Record<NonNullable<RestoreShortObject['why']> | 'unsaid', string>> = {
+/** `1, 2, 3`, as the page writes numbers. */
+const numbersOf = (indexes: readonly number[]): string =>
+  indexes.map((index) => formatNumber(index)).join(', ');
+
+type Short = NonNullable<RestoreShortObject['why']> | 'unsaid';
+
+/** How each reason a backup had only part of an object is said, of how many records it had. */
+const SHORT_KEYS: Readonly<Record<Short, string>> = {
   not_found: 'common.restoreEnded.shortNotFound',
   not_reached: 'common.restoreEnded.shortNotReached',
   cap: 'common.restoreEnded.shortCap',
   failure: 'common.restoreEnded.shortFailure',
   unsaid: 'common.restoreEnded.shortUnsaid',
+};
+/** The same where nothing counted how many there were. */
+const UNCOUNTED_KEYS: Readonly<Record<Short, string>> = {
+  ...SHORT_KEYS,
+  cap: 'common.restoreEnded.shortCapUncounted',
+  failure: 'common.restoreEnded.shortFailureUncounted',
+  unsaid: 'common.restoreEnded.shortUnsaidUncounted',
 };
 
 /**
@@ -22,9 +35,8 @@ export function restoreShortfallWords(
   t: Translate,
 ): string {
   const objects = shortfall.map(({ objectApiName, held, of, why }) => {
-    const key = SHORT_KEYS[why ?? 'unsaid'];
-    const counted = of !== undefined || why === 'not_reached' || why === 'not_found';
-    return t(counted ? key : `${key}Uncounted`, {
+    const keys = of === undefined ? UNCOUNTED_KEYS : SHORT_KEYS;
+    return t(keys[why ?? 'unsaid'], {
       object: objectApiName,
       held: formatNumber(held),
       ...(of !== undefined ? { of: formatNumber(of) } : {}),
@@ -35,12 +47,17 @@ export function restoreShortfallWords(
 
 /**
  * What a restore did, in the words of its notification: what it wrote, what
- * it brought back, what the org refused and why, what its backup had not, and
- * where the rest is said. What only the extension says of it follows, in its
- * own words.
+ * it brought back, what the org refused and why, what its backup had not,
+ * what stays masked, and where the rest is said.
+ *
+ * @param told - Its `notices`, in the words of the notifications that say each alone.
  */
-export function restoreEndedWords(ended: RestoreEndedShort, t: Translate): string {
-  const { org, written, broughtBack, unchanged, failed, refusal, shortfall, rest } = ended;
+export function restoreEndedWords(
+  ended: RestoreEndedShort,
+  t: Translate,
+  told: readonly string[] = [],
+): string {
+  const { org, written, broughtBack, unchanged, failed, refusal, shortfall, leftMasked } = ended;
   const counted = (count: number) => ({ count, formatted: formatNumber(count) });
   return [
     t(ended.cancelled ? 'common.restoreEnded.cancelled' : 'common.restoreEnded.ended', { org }),
@@ -59,6 +76,16 @@ export function restoreEndedWords(ended: RestoreEndedShort, t: Translate): strin
     ...(shortfall ? [restoreShortfallWords(shortfall, t)] : []),
     ...(ended.maskingCounts ? [t('common.restoreEnded.maskingCounts')] : []),
     ...(ended.listed ? [t('common.restoreEnded.more')] : []),
-    ...rest,
+    ...(leftMasked
+      ? [
+          t('common.restoreEnded.leftMasked', {
+            second: leftMasked.objectApiName,
+            slices: numbersOf(leftMasked.slices),
+            first: leftMasked.after.objectApiName,
+            missing: numbersOf(leftMasked.after.slices),
+          }),
+        ]
+      : []),
+    ...told,
   ].join(' ');
 }

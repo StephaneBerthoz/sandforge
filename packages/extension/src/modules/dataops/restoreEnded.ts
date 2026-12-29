@@ -1,6 +1,7 @@
 import type {
   DataOpsRollbackResponse,
   RestoreEndedShort,
+  RestoreLeftMasked,
   RestoreShortObject,
 } from '@sandforge/shared';
 
@@ -24,8 +25,10 @@ export interface RestoreEnding {
   leftRecords: boolean;
   /** Whether the masking the backup is of still counts. */
   maskingCounts: boolean;
-  /** What the page has nowhere else, each a sentence or empty. */
-  rest: readonly string[];
+  /** What it put back that stays masked until other slices follow. */
+  leftMasked?: RestoreLeftMasked;
+  /** What else it says, by the codes of the notifications that say it alone; none for nothing. */
+  notices: ReadonlyArray<{ code?: string; params?: Record<string, string | number> }>;
 }
 
 /**
@@ -36,9 +39,13 @@ export interface RestoreEnding {
 export function restoreEndedOf(
   org: string,
   totals: RestoreTotals,
-  { cancelled, errors, shortfall, leftRecords, maskingCounts, rest }: RestoreEnding,
+  ending: RestoreEnding,
 ): RestoreEndedShort {
+  const { cancelled, errors, shortfall, leftRecords, maskingCounts, leftMasked } = ending;
   const [refusal] = errors;
+  const notices = ending.notices.flatMap(({ code, params = {} }) =>
+    code === undefined ? [] : [{ code, params }],
+  );
   const listed = totals.totalFailed > 0 || shortfall.length > 0 || leftRecords || maskingCounts;
   return {
     org,
@@ -53,12 +60,7 @@ export function restoreEndedOf(
     ...(shortfall.length > 0 ? { shortfall: [...shortfall] } : {}),
     ...(maskingCounts ? { maskingCounts: true as const } : {}),
     ...(listed ? { listed: true as const } : {}),
-    rest: rest.filter((said) => said !== '').map(asSentence),
+    ...(leftMasked ? { leftMasked } : {}),
+    ...(notices.length > 0 ? { notices } : {}),
   };
-}
-
-/** What the log joins with semicolons, as a sentence of its own. */
-function asSentence(said: string): string {
-  const text = said.charAt(0).toUpperCase() + said.slice(1);
-  return /[.!?]$/u.test(text) ? text : `${text}.`;
 }
