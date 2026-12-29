@@ -4176,6 +4176,7 @@
       "confirmed": "承認: {{list}}",
       "confirmation": {
         "automation": "挿入時と更新時に起動するもの",
+        "emails": "送信される可能性のあるメール",
         "volume": "書き込むレコード"
       },
       "decisions": "決定: {{list}}",

@@ -4617,6 +4617,7 @@
       "confirmed": "Bestätigt: {{list}}",
       "confirmation": {
         "automation": "was beim Einfügen und Aktualisieren ausgelöst wird",
+        "emails": "die E-Mails, die verschickt werden können",
         "volume": "die zu schreibenden Datensätze"
       },
       "decisions": "Entscheidungen: {{list}}",

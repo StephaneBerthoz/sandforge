@@ -670,7 +670,7 @@ describe('AuditTrailViewer', () => {
         rehearsedMinutesBefore: 2,
         firedOnInsert: { flow: 2, trigger: 1, process: 0, workflowRule: 0, unread: ['processes'] },
         firedOnUpdate: { flow: 1, trigger: 0, process: 0, workflowRule: 0 },
-        confirmed: ['automation', 'volume'],
+        confirmed: ['automation', 'emails', 'volume'],
         decisions: [
           { kind: 'map_value', count: 2, rows: 9 },
           { kind: 'ignore', count: 1 },
@@ -690,7 +690,7 @@ describe('AuditTrailViewer', () => {
         'Fires on insert: 2 flows, 1 Apex trigger',
         'automation partly unread',
         'Fires on update: 1 flow',
-        'Confirmed: what fires on insert and update, the records to write',
+        'Confirmed: what fires on insert and update, the emails that may go out, the records to write',
         'Decisions: values mapped: 2 (9 rows), gaps ignored: 1',
         'User sha256:0123456789ab',
       ].join(' · '),

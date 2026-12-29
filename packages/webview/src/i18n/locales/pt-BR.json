@@ -4617,6 +4617,7 @@
       "confirmed": "Confirmado: {{list}}",
       "confirmation": {
         "automation": "o que dispara na inserção e na atualização",
+        "emails": "os e-mails que podem ser enviados",
         "volume": "os registros a gravar"
       },
       "decisions": "Decisões: {{list}}",

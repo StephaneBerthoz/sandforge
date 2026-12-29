@@ -28,14 +28,15 @@
  *    never a bare string. `sync.history.status_${status}` resolved to the
  *    *string* `sync.history.status` ("Status"), and `sync.schedules.result_…`
  *    to nothing at all: a finished run showed "sync.history.status_failure" in
- *    its own history table. Flat families (`common.orgStatus_`, `…triggered`) are
- *    read as sibling keys sharing the stem, which is how they are written.
+ *    its own history table. Flat families (`common.orgStatus_`) are read as
+ *    sibling keys sharing the stem, which is how they are written.
  *
  * What neither rule can do is notice a family that is missing ONE member —
  * `autopilot.graph` had seven of `AutopilotNodeStatus`'s eight, so a queued
- * node showed `autopilot.graph.queued`. RULE 3 pins the families whose members
- * come from a union in the TypeScript source, and reads that union rather than
- * trusting a list copied here.
+ * node showed `autopilot.graph.queued`. RULE 3 asks the compiler which values
+ * each template may take, and wants the key of every one of them. It read a list
+ * of thirteen families kept by hand, and the panel of an Autopilot run drew
+ * "autopilot.step3.every_personal_field", from a fourteenth nobody had added.
  *
  * Run: node --test scripts/i18n-key-literals.test.mjs
  */
@@ -44,6 +45,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCALES_DIR = join('packages', 'webview', 'src', 'i18n', 'locales');
@@ -110,9 +112,9 @@ export function resolvesToText(catalogue, path) {
  * The members a family prefix has in `catalogue`.
  *
  * `syncParts.operations.` is a nested object, and its members are its keys.
- * `common.orgStatus_` and `sync.history.triggered` are flat: the head's last segment
- * is the stem of sibling keys (`orgStatus_connected`, `triggeredManual`), and the
- * stem itself, where it exists as a key of its own, is not a member.
+ * `common.orgStatus_` is flat: the head's last segment is the stem of sibling keys
+ * (`orgStatus_connected`), and the stem itself, where it exists as a key of its
+ * own, is not a member.
  */
 export function familyMembers(catalogue, head) {
   const trimmed = head.replace(/\.$/, '');
@@ -216,163 +218,137 @@ test('every key family the code builds is filled, in every language', () => {
 });
 
 /**
- * RULE 3 — the families whose members are a union in the source.
- *
- * `union` names an exported `type X = 'a' | 'b'`; `field` names a property of
- * an interface, for the unions written inline. `guarded` lists members the
- * component never renders, each with the line that stops it — without that the
- * only honest options are an entry nobody reads or no check at all.
+ * RULE 3 — keys a type allows and the page never builds, each with what stops
+ * it. An entry whose key resolves, or that no template can build, is refused.
  */
-const UNION_BACKED = [
-  {
-    prefix: 'autopilot.graph.',
-    from: { file: 'packages/shared/src/types/autopilot.types.ts', union: 'AutopilotNodeStatus' },
-  },
-  {
-    prefix: 'sync.history.status_',
-    from: {
-      file: 'packages/shared/src/types/sync.types.ts',
-      field: 'status',
-      in: 'SyncExecutionResult',
-    },
-  },
-  {
-    prefix: 'syncParts.schedules.result_',
-    from: {
-      file: 'packages/shared/src/types/sync.types.ts',
-      field: 'lastResult',
-      in: 'SyncScheduleEntry',
-    },
-  },
-  {
-    prefix: 'sync.history.triggered',
-    from: {
-      file: 'packages/shared/src/types/sync.types.ts',
-      field: 'triggeredBy',
-      in: 'SyncHistoryEntry',
-    },
-    // The code capitalises the value: `triggered${v[0].toUpperCase()}${v.slice(1)}`.
-    member: (value) => `triggered${value[0].toUpperCase()}${value.slice(1)}`,
-  },
-  {
-    prefix: 'automation.triggerIdle.',
-    from: {
-      file: 'packages/shared/src/types/automation.types.ts',
-      union: 'PipelineTriggerIdleReason',
-    },
-  },
-  {
-    prefix: 'automation.triggerLast.',
-    from: {
-      file: 'packages/shared/src/types/automation.types.ts',
-      field: 'lastOutcome',
-      in: 'PipelineTriggerStatus',
-    },
-  },
-  {
-    prefix: 'compare.riskReason.',
-    from: { file: 'packages/shared/src/types/compare.types.ts', union: 'CompareRiskReason' },
-  },
-  {
-    prefix: 'forgeRun.nodeStatus.',
-    from: { file: 'packages/shared/src/types/forge.types.ts', union: 'ForgeNodeStatus' },
-  },
-  // A sample's draw and the bound that held it, said by the simulation and the
-  // history: `oldest` and `draw` came to the unions with no word on the page.
-  {
-    prefix: 'forgeRun.wholeOrgDryRun.sample.draw.',
-    from: { file: 'packages/shared/src/types/forge.types.ts', union: 'ForgeSampleDraw' },
-  },
-  {
-    prefix: 'forge.history.sampleDraw.',
-    from: { file: 'packages/shared/src/types/forge.types.ts', union: 'ForgeSampleDraw' },
-  },
-  {
-    prefix: 'forgeRun.wholeOrgDryRun.sample.limitedBy.',
-    from: { file: 'packages/shared/src/types/forge.types.ts', union: 'WholeOrgSampleLimit' },
-  },
-  {
-    prefix: 'frozen.loadPhase.',
-    from: { file: 'packages/shared/src/types/frozen.types.ts', union: 'FrozenLoadPhase' },
-  },
-  {
-    prefix: 'seed.objectStatus.',
-    from: {
-      file: 'packages/webview/src/pages/Seed/Step7_Execute.tsx',
-      field: 'status',
-      in: 'ObjectProgress',
-    },
-  },
-];
+const NEVER_BUILT = {
+  'a route kept for the state an older version saved: no list holds it': ['nav.welcome'],
+  'the two lists of modules hold none of these pages': [
+    'moduleSummary.home',
+    'moduleSummary.orgs',
+    'moduleSummary.settings',
+    'moduleSummary.help',
+    'moduleSummary.welcome',
+  ],
+  'METHODS, the methods the review offers, leaves it out': ['forgeRun.anonMethod.constant'],
+  'a line that was not compared cannot be deployed': ['compare.change.not_compared'],
+  'takesThreshold() draws the field for the conditions that have one': [
+    'automation.conditionThreshold.previousSucceeded',
+    'automation.conditionThreshold.previousFailed',
+  ],
+  'said only of a trigger its page calls idle, which these never are': [
+    'automation.triggerSoon.schedule',
+    'automation.triggerSoon.sandbox_refresh',
+  ],
+  'each is said alone, and never beside another reason': [
+    'sync.delta.also.unreadable',
+    'sync.delta.also.reset',
+    'sync.delta.also.first_run',
+    'sync.delta.also.no_modstamp',
+    'sync.delta.also.not_saved',
+  ],
+};
 
-/** The string literals of a named union, or of one interface field. */
-export function unionLiterals(source, { union, field, in: container }) {
-  let text = source;
-  if (container) {
-    const start = new RegExp(`(?:interface|type)\\s+${container}\\b`).exec(source);
-    assert.ok(start, `no declaration of ${container}`);
-    text = source.slice(start.index);
-    const open = text.indexOf('{');
-    let depth = 0;
-    let end = text.length;
-    for (let i = open; i < text.length; i++) {
-      if (text[i] === '{') depth++;
-      else if (text[i] === '}' && --depth === 0) {
-        end = i;
-        break;
-      }
-    }
-    text = text.slice(open, end);
-    const declaration = new RegExp(
-      `\\b${field}\\??\\s*:\\s*([^;\\n]*(?:\\n\\s*\\|[^;\\n]*)*);`,
-    ).exec(text);
-    assert.ok(declaration, `no field ${field} in ${container}`);
-    text = declaration[1];
-  } else {
-    const declaration = new RegExp(`type\\s+${union}\\s*=([\\s\\S]*?);`).exec(source);
-    assert.ok(declaration, `no union ${union}`);
-    text = declaration[1];
-  }
-  return [...text.matchAll(/'([^']+)'/g)].map((match) => match[1]).sort();
+/**
+ * Templates given a value typed as any text, with what holds it to a key that
+ * exists. One that has a `defaultValue` needs none: it is shown instead.
+ */
+const HELD_ELSEWHERE = {
+  '`common.transformTypes.${type}`': 'asked of i18n.exists() first',
+  '`seed.persona.builtIn.${persona.id}.${part}`': 'asked of i18n.exists() first',
+  '`forgeRun.review.gapsRead.part.${part}`': 'asked of i18n.exists() first',
+  '`forgeRun.gaps.detail.${DETAIL_LABEL_OF[key] ?? key}`': 'ReviewGapsTab.locales.test.tsx',
+  '`forgeRun.gaps.detailValue.${key}.${value}`': 'ReviewGapsTab.locales.test.tsx',
+  '`forgeRun.gaps.detailSentence.${key}.${String(value)}`': 'ReviewGapsTab.locales.test.tsx',
+  '`seed.clone.error.${code}`': 'CLONE_ERROR_CODES and REFUSAL_CODES',
+  '`sync.transformConfig.${key}`': 'CONFIG_FIELDS',
+  '`automation.${labels}.${key}`': 'REWIND_ACCEPTANCES and MASKING_ACCEPTANCES',
+  '`compare.deployment.progress.${progress.currentStep}`': 'the steps of MetadataDeployer.ts',
+};
+
+/** The values a type allows, as a template writes them; undefined when it may be anything. */
+function valuesOf(type) {
+  const values = (type.isUnion() ? type.types : [type]).map((part) =>
+    part.isStringLiteral() || part.isNumberLiteral() ? String(part.value) : undefined,
+  );
+  return values.includes(undefined) ? undefined : values;
 }
 
-test('a union is read out of the source, not copied', () => {
-  const source = [
-    'export type Colour =',
-    "  | 'red'",
-    "  | 'blue';",
-    'export interface Run {',
-    "  status: 'success' | 'failure';",
-    '  note?: string;',
-    '}',
-  ].join('\n');
-  assert.deepEqual(unionLiterals(source, { union: 'Colour' }), ['blue', 'red']);
-  assert.deepEqual(unionLiterals(source, { field: 'status', in: 'Run' }), ['failure', 'success']);
-});
+/** Each template of the webview that builds a catalogue key, with the keys its types allow. */
+function builtKeys(namespaces) {
+  const webview = join(repoRoot, 'packages', 'webview');
+  const config = join(webview, 'tsconfig.json');
+  const { fileNames, options } = ts.parseJsonConfigFileContent(
+    ts.readConfigFile(config, ts.sys.readFile).config,
+    ts.sys,
+    webview,
+    undefined,
+    config,
+  );
+  // The shared types from their source: a build is another day's, or none.
+  const paths = { '@sandforge/shared': [join(repoRoot, 'packages', 'shared', 'src', 'index.ts')] };
+  const program = ts.createProgram(fileNames, { ...options, noEmit: true, paths });
+  const checker = program.getTypeChecker();
+  const built = [];
+  for (const file of program.getSourceFiles()) {
+    if (!file.fileName.includes('/packages/webview/src/')) continue;
+    const visit = (node) => {
+      ts.forEachChild(node, visit);
+      if (!ts.isTemplateExpression(node)) return;
+      const [namespace, ...rest] = node.head.text.split('.');
+      if (rest.length === 0 || !namespaces.has(namespace)) return;
+      let keys = [node.head.text];
+      for (const { expression, literal } of node.templateSpans) {
+        const values = valuesOf(checker.getTypeAtLocation(expression));
+        keys = values && keys?.flatMap((key) => values.map((v) => `${key}${v}${literal.text}`));
+      }
+      const fallback = ts.isCallExpression(node.parent) ? node.parent.arguments[1] : undefined;
+      built.push({
+        file: relative(webview, file.fileName).replace(/\\/g, '/'),
+        template: node.getText(file),
+        keys,
+        hasDefault:
+          fallback !== undefined &&
+          (!ts.isObjectLiteralExpression(fallback) || /defaultValue/.test(fallback.getText(file))),
+      });
+    };
+    visit(file);
+  }
+  return built;
+}
 
-test('a family backed by a union has an entry for every member of it', () => {
+test('every key a template builds resolves, for each value its types allow', () => {
+  const catalogues = localeNames().map((name) => [name, locale(name)]);
+  const built = builtKeys(new Set(Object.keys(locale('en.json'))));
+  assert.ok(built.length > 150, `only ${built.length} templates read — has the matcher broken?`);
+  const graph = built.filter(({ template }) => template.startsWith('`autopilot.graph.'));
+  assert.ok(
+    graph.some(({ keys }) => keys?.includes('autopilot.graph.queued')),
+    'a union of the shared types no longer reaches the templates',
+  );
+
+  const never = new Set(Object.values(NEVER_BUILT).flat());
+  const unused = new Set([...never, ...Object.keys(HELD_ELSEWHERE)]);
   const offenders = [];
-  for (const name of localeNames()) {
-    const catalogue = locale(name);
-    for (const { prefix, from, member, guarded = {} } of UNION_BACKED) {
-      const values = unionLiterals(read(from.file), from);
-      assert.ok(values.length > 1, `${from.union ?? from.field} yielded ${values.length} value(s)`);
-      for (const value of values) {
-        if (value in guarded) continue;
-        const key = prefix.endsWith('.')
-          ? `${prefix}${value}`
-          : `${prefix.split('.').slice(0, -1).join('.')}.${(member ?? ((v) => v))(value)}`;
-        const full = member && !prefix.endsWith('.') ? key : `${prefix}${value}`;
-        const target = member ? key : full;
-        if (!resolvesToText(catalogue, target)) {
-          offenders.push(
-            `${name}: ${target} — ${from.union ?? `${from.in}.${from.field}`} has "${value}"`,
-          );
-        }
+  for (const { file, template, keys, hasDefault } of built) {
+    if (!keys) {
+      unused.delete(template);
+      if (!hasDefault && !(template in HELD_ELSEWHERE)) {
+        offenders.push(`${file}: ${template} is given any text — type its value, or name it`);
+      }
+      continue;
+    }
+    for (const key of keys) {
+      const missing = catalogues.filter(([, catalogue]) => !resolvesToText(catalogue, key));
+      if (missing.length === 0) continue;
+      unused.delete(key);
+      if (!never.has(key)) {
+        offenders.push(`${file}: ${key} — in no ${missing.map(([name]) => name).join(', ')}`);
       }
     }
   }
   assert.deepEqual(offenders, []);
+  assert.deepEqual([...unused], [], 'exempted, and no longer missing or no longer built');
 });
 
 /** The tails a builder appends: every `` t(`${x}.tail`) `` in its source. */

@@ -29,13 +29,21 @@ import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
-import type { RewoundMark as RewoundMarkOf } from '@sandforge/shared';
+import type { RewoundMark as RewoundMarkOf, SyncHistoryEntry } from '@sandforge/shared';
 
 /** Map sync status to badge variant. */
 const statusVariant: Record<string, BadgeVariant> = {
   success: 'success',
   partial: 'warning',
   failure: 'error',
+};
+
+/** What started the run, in words. */
+const TRIGGERED_BY_KEYS: Record<SyncHistoryEntry['triggeredBy'], string> = {
+  manual: 'sync.history.triggeredManual',
+  schedule: 'sync.history.triggeredSchedule',
+  rerun: 'sync.history.triggeredRerun',
+  pipeline: 'sync.history.triggeredPipeline',
 };
 
 /** Props for {@link SyncHistoryDetail}. */
@@ -95,8 +103,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
       <div className="flex gap-(--sf-space-3) text-xs text-text-secondary">
         <span>{formatStoredDate(startTime, 'yyyy-MM-dd HH:mm:ss') ?? t('common.dateUnknown')}</span>
         <span>
-          {t('sync.history.triggeredBy')}:{' '}
-          {t(`sync.history.triggered${triggeredBy.charAt(0).toUpperCase()}${triggeredBy.slice(1)}`)}
+          {t('sync.history.triggeredBy')}: {t(TRIGGERED_BY_KEYS[triggeredBy])}
         </span>
         {endTime && (
           <span>

@@ -4617,6 +4617,7 @@
       "confirmed": "Confirmé : {{list}}",
       "confirmation": {
         "automation": "ce qui se déclenche à l'insertion et à la mise à jour",
+        "emails": "les e-mails qui peuvent partir",
         "volume": "les enregistrements à écrire"
       },
       "decisions": "Décisions : {{list}}",

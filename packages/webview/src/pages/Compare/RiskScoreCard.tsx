@@ -201,13 +201,10 @@ export const RiskScoreCard: React.FC<RiskScoreCardProps> = ({ report, className 
               }}
               data-testid="risk-breakdown"
             >
-              {Object.entries(summary.byRisk)
+              {(Object.entries(summary.byRisk) as Array<[DiffRiskLevel, number]>)
                 .filter(([, count]) => count > 0)
                 .map(([level, count]) => (
-                  <Badge
-                    key={level}
-                    variant={riskBadgeVariant[level as DiffRiskLevel] ?? 'default'}
-                  >
+                  <Badge key={level} variant={riskBadgeVariant[level] ?? 'default'}>
                     {/* It wrote the level's own code after the count: "3 high"
                         in every language, and "1 critical" agreed with nothing. */}
                     {t(`compare.riskCount.${level}`, { count })}
