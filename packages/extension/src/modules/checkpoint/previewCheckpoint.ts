@@ -677,9 +677,6 @@ export async function previewCheckpoint(
     relationships,
     ...(request.reusesPreview === true ? { reusesPreview: true } : {}),
     ...(plan !== undefined ? { kept: keptOfSelection(plan) } : {}),
-    ...(unpicked.length > 0
-      ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
-      : {}),
   });
   const estimate: CheckpointEstimate = { ...cost, apiRequestsLeft: budget.remaining };
   const records = writtenByDiff(acted.objects, acted.withParentDeleted, deletedOutsideOf(acted));

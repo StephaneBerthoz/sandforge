@@ -2316,9 +2316,6 @@ class Rewind {
     const unpicked = this.unpickedWrites(fresh.diff, first.plan);
     const rest = rewindWritesCost({
       objects: checkpoint.objects,
-      ...(unpicked.length > 0
-        ? { unpicked: unpicked.map(({ objectApiName }) => objectApiName) }
-        : {}),
       diff: {
         ...pickedDiff,
         objects: [...pickedDiff.objects, ...unpicked],

@@ -335,13 +335,6 @@ describe('what a rewind of some objects is estimated to send, for what it writes
     return { sent: result.apiRequests.used, estimated: preview.estimate.apiRequests };
   }
 
-  /**
-   * Requests an estimate keeps beside what it names, per object not picked a
-   * rewind writes to (`UNPICKED_WRITE_MARGIN`): what the org was seen to send
-   * there that no part counts (gate A3).
-   */
-  const MARGIN = 3;
-
   /** A price book made since, an account, and a deal of it at that price book, its object one that 30 hang from. */
   async function dealAtABook(): Promise<Taken> {
     const notes = hanging('Opportunity', 'Deal__c', 30);
@@ -382,17 +375,6 @@ describe('what a rewind of some objects is estimated to send, for what it writes
     );
 
     expect(estimated, `sent ${sent}`).toBeGreaterThanOrEqual(sent);
-  });
-
-  it('keeps, beside what it names, a margin of requests for that deal, which the org was seen to send past every part it counts', async () => {
-    // Run for real three times, it sent 3 requests more than every part counted.
-    const { sent, estimated } = await sentAndEstimated(
-      await dealAtABook(),
-      ['Account', 'Pricebook2'],
-      { acceptNoUndo: true },
-    );
-
-    expect(estimated - sent).toBeGreaterThanOrEqual(MARGIN);
   });
 
   /** An account made since, and an order activated under it, its object one that 30 hang from. */
@@ -443,23 +425,22 @@ describe('what a rewind of some objects is estimated to send, for what it writes
     expect(estimated, `sent ${sent}`).toBeGreaterThanOrEqual(sent);
   });
 
-  it('counts the describe of the order it never sends and the read back of its status: its estimate holds what it sends but for its margin', async () => {
+  it('counts the describe of the order it never sends and the read back of its status: its estimate says what it sends', async () => {
     // Uncounted, the describe that reads what holds the order, and the read
     // back of its status once the account went, live: 83 for 88.
     const { sent, estimated } = await sentAndEstimated(await orderUnderAccount(), ['Account']);
 
-    expect(estimated - MARGIN, `sent ${sent}`).toBeGreaterThanOrEqual(sent);
+    expect(estimated).toBe(sent);
   });
 
-  it('keeps no margin where it writes to no object not picked', async () => {
+  it('says what it sends where it writes to no object not picked', async () => {
     const t = await orderUnderAccount();
     t.org.trash('Order', order(7));
     t.org.hardDelete('Order', order(7));
 
     const { sent, estimated } = await sentAndEstimated(t, ['Account']);
 
-    expect(estimated - sent).toBeLessThan(MARGIN);
-    expect(estimated).toBeGreaterThanOrEqual(sent);
+    expect(estimated).toBe(sent);
   });
 
   it('refuses before its first write, as its own gate counts that order, a rewind past what the org has left today', async () => {

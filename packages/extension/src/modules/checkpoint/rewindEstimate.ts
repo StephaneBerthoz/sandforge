@@ -249,20 +249,6 @@ const REWIND_UNDELETE_STAMPS_PER_BATCH = 1;
 const REWIND_USER_REQUESTS = 1;
 
 /**
- * Requests, per object not picked that a rewind of some objects sends records
- * of on their own or sets back to Draft, that the parts of its estimate do
- * not name. Run for real three times each, a
- * rewind of an account whose order went with it, the order set back to
- * Draft, and one of an account and a price book that sent their deal on its
- * own, each sent 3 requests more than every part counted once the describe
- * and the status read back of the order were (gate A3), whatever their
- * records: kept as a margin, so its estimate never says less than it sends
- * there. A rewind of every object writes to no such object, and pays none;
- * nor does one whose records of the others only go with what it deletes.
- */
-const UNPICKED_WRITE_MARGIN = 3;
-
-/**
  * SOAP calls one call of `restoreOverwrites` sends for one object, whatever
  * it gives back: the org's clock as its writes begin, and the user it writes
  * as, read once for the stamps it says back.
@@ -1560,11 +1546,49 @@ export function diffEstimate(input: DiffEstimateInput): Cost {
 }
 
 /**
+ * What a rewind limited to some objects leaves of `found`, an object not
+ * picked as the read found it, once it deleted what `act` counts of it.
+ */
+function leftOf(found: RewindDiffObject, act: RewindDiffObject): RewindDiffObject {
+  const less = (all: number, taken: number): number => Math.max(0, all - taken);
+  return {
+    ...found,
+    toDelete: {
+      createdSince: less(deletedFirst(found), deletedFirst(act)),
+      broughtBackSince: 0,
+      comesBackWithParent: less(
+        found.toDelete.comesBackWithParent,
+        act.toDelete.comesBackWithParent,
+      ),
+    },
+  };
+}
+
+/** One object read in two parts: what the rewind did to some of its records, and what it left of them. */
+function readTogether(done: ObjectRead, left: ObjectRead): ObjectRead {
+  return {
+    ...done,
+    live: done.live + left.live,
+    deleted: done.deleted + left.deleted,
+    valued: done.valued + left.valued,
+    backTo: done.backTo || left.backTo,
+    deletes: done.deletes + left.deletes,
+    scans: done.scans || left.scans,
+  };
+}
+
+/**
  * What a read of the org costs once a pass of the rewind went through, as the
  * last read found it (`readAfterPass`): the read after the first pass, which
  * plans the second, or the verify, once the second deleted what came back
  * with a parent. Before the second, the records that came back with a parent
  * are to delete, and the users who last changed them named.
+ *
+ * A rewind limited to some objects reads every object again. It finds as
+ * before those it writes nothing to and, of an object not picked it deletes
+ * records of, the records it leaves. It reads the files of a checkpoint that
+ * holds some, whichever objects are picked: left out with the files, which it
+ * does not write, that read was two requests short of what was sent, live.
  */
 function readAfterPassCost(
   input: DiffEstimateInput & Pick<RewindEstimateInput, 'readDiff' | 'kept'>,
@@ -1584,29 +1608,41 @@ function readAfterPassCost(
   // What a pass made again in an object nothing moved in moved it: its
   // describe goes with the others', before the change reads.
   const described = input.diff.described;
-  // A rewind limited to some objects reads every object again, those it
-  // leaves found as before.
-  const acted = new Set(input.diff.objects.map((object) => object.objectApiName));
+  const read = input.readDiff ?? input.diff;
+  const acts = new Map(input.diff.objects.map((object) => [object.objectApiName, object]));
+  /** Who last changed what it finds as before, whose names it reads as the last read did. */
+  const users = new Set<string>();
+  let accountsLeft = false;
+  const foundBefore = (object: RewindDiffObject, held: EstimatedObject): ObjectRead => {
+    const before = readOf(object, held, input.relationships);
+    if (before.deletes > 0 || before.valued > 0 || deletedNext(object) > 0) {
+      for (const user of Object.keys(object.lastChangedBy)) users.add(user);
+    }
+    if (object.objectApiName === ACCOUNT && before.deletes > 0) accountsLeft = true;
+    return before;
+  };
+  const reads = readsOf({ ...input, diff: read }, (object, held) => {
+    const act = acts.get(object.objectApiName);
+    if (act === undefined) return foundBefore(object, held);
+    const done = readAfterPass(
+      act,
+      held,
+      input.relationships,
+      secondPassThrough,
+      kept.get(object.objectApiName),
+    );
+    return act === object ? done : readTogether(done, foundBefore(leftOf(object, act), held));
+  });
   return readCost(
     input.objects,
-    readsOf({ ...input, diff: input.readDiff ?? input.diff }, (object, held) =>
-      acted.has(object.objectApiName)
-        ? readAfterPass(
-            object,
-            held,
-            input.relationships,
-            secondPassThrough,
-            kept.get(object.objectApiName),
-          )
-        : readOf(object, held, input.relationships),
-    ),
-    new Set(input.diff.unread.map((object) => object.objectApiName)),
-    names ? 1 : 0,
+    reads,
+    new Set(read.unread.map((object) => object.objectApiName)),
+    Math.max(names ? 1 : 0, users.size),
     described === undefined ? undefined : { first: described.first + described.later, later: 0 },
     (input.diff.parentsOutsideRequests ?? 0) +
-      // Read again of the accounts it kept, still to delete.
-      (kept.has(ACCOUNT) ? (input.diff.relationsRequests ?? 0) : 0),
-    filesReadOf(input.diff),
+      // Read again of the accounts it kept or left, still to delete.
+      (kept.has(ACCOUNT) || accountsLeft ? (input.diff.relationsRequests ?? 0) : 0),
+    filesReadOf(read),
     input.diff.fieldsRequests ?? 0,
   );
 }
@@ -1667,13 +1703,6 @@ export interface RewindEstimateInput extends DiffEstimateInput {
    * Absent, none.
    */
   kept?: ReadonlyArray<{ objectApiName: string; count: number }>;
-  /**
-   * Of a rewind limited to some objects, the objects not picked it writes
-   * to, among {@link diff}'s objects: those it sends records of on their own,
-   * or sets back to Draft, are priced with a margin
-   * (`UNPICKED_WRITE_MARGIN`). Absent, none.
-   */
-  unpicked?: readonly string[];
 }
 
 /**
@@ -1959,23 +1988,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
       ? sum(drafted, calls(1, SECONDS_PER_DESCRIBE_CALL))
       : drafted;
   });
-  // What the parts above do not name of what a rewind of some objects sends
-  // to the others on their own, or sets back to Draft, counted per such
-  // object (`UNPICKED_WRITE_MARGIN`). What only goes with a parent it deletes
-  // is counted whole: a rewind of contacts alone, their relations going with
-  // them, sent 91 requests for 91 estimated, live.
-  const unpickedNames = new Set(input.unpicked ?? []);
-  const unpickedMargin = calls(
-    UNPICKED_WRITE_MARGIN *
-      objects.filter(
-        (object, at) =>
-          unpickedNames.has(object.objectApiName) &&
-          (sentFirst(object) > 0 || draftedAlong[at].apiRequests > 0),
-      ).length,
-    SECONDS_PER_SMALL_CALL,
-  );
   const passOne = sum(
-    unpickedMargin,
     ...draftedAlong,
     calls(backWithChildren && !describedBefore ? 1 : 0, SECONDS_PER_DESCRIBE_CALL),
     bringBackCost(
