@@ -157,7 +157,7 @@ describe('undoEmpty', () => {
       reasons: [NOT_UNDELETABLE_WORDS],
     });
     expect(outcome.status).toBe('partial');
-    expect(outcome.notes).toEqual([]);
+    expect(outcome.notices).toEqual([]);
     expect(org.live(RELATION)).toEqual([direct]);
   });
 
@@ -262,9 +262,14 @@ describe('undoEmpty', () => {
       expect(statusOf(org)).toBe('Activated');
       expect(outcome).toMatchObject({
         status: 'success',
-        notes: [
-          'Order: 1 record(s) set back to Draft for the delete have the status they had before ' +
-            'it again.',
+        notices: [
+          {
+            code: 'UNDO_STATUSES_GIVEN_BACK',
+            params: { object: 'Order', count: 1, formatted: 1 },
+            message:
+              'Order: 1 record(s) set back to Draft for the delete have the status they had ' +
+              'before it again.',
+          },
         ],
       });
     });
@@ -294,7 +299,7 @@ describe('undoEmpty', () => {
 
       expect(statusOf(org)).toBe('Draft');
       expect(outcome.status).toBe('partial');
-      expect(outcome.notes).toEqual([
+      expect(outcome.notices.map(({ message }) => message)).toEqual([
         `Order ${SALES.activatedOrder}: Status set to Draft for the delete, and left there: the ` +
           `org refused Activated back — FAILED_ACTIVATION: ${message}`,
       ]);
@@ -310,7 +315,9 @@ describe('undoEmpty', () => {
 
       const stopped = await undoEmpty({ org, undelete, journal, signal: stop.signal });
       expect(statusOf(org)).toBe('Draft');
-      expect(stopped.notes.join()).toContain('get their status back once this undo is through');
+      expect(stopped.notices.map(({ message }) => message).join()).toContain(
+        'get their status back once this undo is through',
+      );
 
       const again = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
       expect(again.status).toBe('success');
@@ -369,7 +376,7 @@ describe('undoEmpty', () => {
 
         expect(statusOf(org)).toBe('Draft');
         expect(outcome.status).toBe('partial');
-        expect(outcome.notes).toEqual([
+        expect(outcome.notices.map(({ message }) => message)).toEqual([
           `Order: 2 record(s) came back as Draft: ${SALES.activatedOrder}, ${SALES.draftOrder}. ` +
             'The emptying was run by a version of SandForge that set records past Draft back ' +
             'to Draft for the delete without keeping the status each had: one that was ' +
@@ -388,7 +395,7 @@ describe('undoEmpty', () => {
 
         expect(statusOf(org)).toBe('Draft');
         expect(outcome.status).toBe('partial');
-        expect(outcome.notes.join()).toContain(
+        expect(outcome.notices.map(({ message }) => message).join()).toContain(
           `Order: 2 record(s) came back as Draft: ${SALES.activatedOrder}, ${SALES.draftOrder}.`,
         );
       });
@@ -404,7 +411,7 @@ describe('undoEmpty', () => {
 
         expect(org.live('Order')).toHaveLength(2);
         expect(outcome.status).toBe('partial');
-        expect(outcome.notes.join()).toContain(
+        expect(outcome.notices.map(({ message }) => message).join()).toContain(
           'Order: whether the records brought back are in Draft could not be read',
         );
       });
@@ -419,7 +426,7 @@ describe('undoEmpty', () => {
 
         expect(org.live('Order')).toHaveLength(2);
         expect(statusOf(org)).toBe('Activated');
-        expect(outcome).toMatchObject({ status: 'success', notes: [] });
+        expect(outcome).toMatchObject({ status: 'success', notices: [] });
       });
     });
   });

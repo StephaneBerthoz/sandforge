@@ -752,6 +752,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
           state={actRequest}
           run={run.data?.result ?? null}
           undo={undo.data?.result ?? null}
+          notices={(shown === 'run' ? run : undo).data?.notices}
           stopRequested={actStop.requested}
           onStop={actStop.stop}
           onUndo={(runId) => openAct('undo', runId)}

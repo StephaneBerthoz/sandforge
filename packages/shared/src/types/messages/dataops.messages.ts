@@ -4,7 +4,7 @@ import type { ReadAs } from '../common.types.js';
 import type { MaskingStopped } from '../maskingStopped.types.js';
 import type { MaskingWaiting } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
-import type { RestoreShortObject } from '../restoreEnded.types.js';
+import type { RestoreShortObject, RunNotice } from '../restoreEnded.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type { RefusedRows } from '../../utils/record-error-groups.js';
 import type {
@@ -1568,7 +1568,12 @@ export interface DataOpsEmptyRunRequest extends BaseMessage {
 /** Result of `dataops:empty:run`. */
 export interface DataOpsEmptyRunResponse extends BaseMessage {
   type: 'dataops:empty:run:response';
-  payload: { operationId: string; result: DataOpsEmptyRunResult };
+  payload: {
+    operationId: string;
+    result: DataOpsEmptyRunResult;
+    /** Its notes for the page to word; the mute's aside, which `mutedAutomation` says. */
+    notices: RunNotice[];
+  };
 }
 
 /** Stop an emptying, a dry run or an undo under way, before its next call or job. */
@@ -1592,7 +1597,12 @@ export interface DataOpsEmptyUndoRequest extends BaseMessage {
 /** Result of `dataops:empty:undo`. */
 export interface DataOpsEmptyUndoResponse extends BaseMessage {
   type: 'dataops:empty:undo:response';
-  payload: { operationId: string; result: DataOpsEmptyUndoResult };
+  payload: {
+    operationId: string;
+    result: DataOpsEmptyUndoResult;
+    /** Its notes for the page to word; the mute's aside, which `mutedAutomation` says. */
+    notices: RunNotice[];
+  };
 }
 
 /** What `dataops:empty:undo` would bring back, and do to the maskings left stopped on the org. Read only. */

@@ -39,6 +39,16 @@ export interface RestoreNotice {
 }
 
 /**
+ * What a run notes beside its counts: its code, for the page to word it by, and
+ * its sentence, for the log and the command line.
+ */
+export interface RunNotice {
+  code: string;
+  params?: Record<string, string | number>;
+  message: string;
+}
+
+/**
  * What a restore that broke part way says, for its page to word it: the
  * `message` of its error says both, in English.
  */

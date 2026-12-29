@@ -567,6 +567,11 @@ export {
 export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
 export { linkedPastCopies } from './utils/sync-linked-copies.js';
 export { dataOpsRefusalWordings, dataOpsRefusalWords } from './utils/dataops-refusals.js';
+export {
+  emptyingReasonKeys,
+  emptyingReasonWords,
+  type EmptyingReasonWords,
+} from './utils/emptying-reasons.js';
 export { emptyingRefusalWordings, emptyingRefusalWords } from './utils/emptying-refusals.js';
 export {
   resumeRefusalKeys,

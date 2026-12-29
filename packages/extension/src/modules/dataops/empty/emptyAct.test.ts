@@ -607,6 +607,18 @@ describe('a run, and its undo', () => {
     expect(answer.result.notes).toContain(
       `Order ${SALES.activatedOrder}: Status set to Draft for the delete, then back to Activated.`,
     );
+    // The page words the same notes by their codes.
+    expect(answer.notices.map(({ message }) => message)).toEqual(answer.result.notes);
+    expect(answer.notices).toContainEqual(
+      expect.objectContaining({
+        code: 'EMPTY_RECORD_SAID',
+        params: {
+          object: 'Order',
+          record: SALES.activatedOrder,
+          reason: 'Status set to Draft for the delete, then back to Activated.',
+        },
+      }),
+    );
   });
 
   it('leaves what was made after the preview read the org, and says how many', async () => {
@@ -641,6 +653,7 @@ describe('a run, and its undo', () => {
           told.push(`${orgId} ${heldAt}`, ...ids);
         },
         lines: () => ['the masking in slices set-1 masks them again'],
+        notices: () => [{ code: 'MASKING_SET_MASKS_AGAIN', params: { set: 'set-1' } }],
       }) as unknown as MaskingsTold;
 
     const undone = await undoEmptyAct(
@@ -653,6 +666,11 @@ describe('a run, and its undo', () => {
     expect(undone.ran && undone.result.notes).toContain(
       'The masking in slices set-1 masks them again.',
     );
+    expect(undone.ran && undone.notices).toContainEqual({
+      code: 'MASKING_SET_MASKS_AGAIN',
+      params: { set: 'set-1' },
+      message: 'The masking in slices set-1 masks them again.',
+    });
   });
 
   it('empties an object with no creation date by its last change, and one nothing dates not at all, said before the first delete', async () => {
@@ -714,6 +732,7 @@ describe('a run, and its undo', () => {
         },
         beforeUndelete: async () => undefined,
         lines: () => [],
+        notices: () => [],
       }) as unknown as MaskingsTold;
 
     const undone = await undoEmptyAct(

@@ -59,6 +59,7 @@ import type {
   OrgTypeAndEdition,
   RunCheckpointEstimate,
   RunCheckpointInfo,
+  RunNotice,
 } from '@sandforge/shared';
 import { removalStepsWrites, stillRunningOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
@@ -92,7 +93,7 @@ import {
   type DataOpsVoice,
 } from '../dataOpsAutomation.js';
 import { alongRequestsOf, tellingWhatComesAlong } from '../comesAlong.js';
-import { maskingsSaid, tellingMaskings, type MaskingsTold } from '../maskingsTold.js';
+import { maskingsNotified, tellingMaskings, type MaskingsTold } from '../maskingsTold.js';
 import { accessNarrowedSince, emptyAccessOf } from './emptyAccess.js';
 import {
   ACTIVE_WINDOW_MS,
@@ -115,6 +116,7 @@ import {
   type EmptyJournalStore,
   type EmptyRunState,
 } from './emptyJournal.js';
+import { jobsStillRunning, nothingLeft } from './emptyNotices.js';
 import { deletesUnderway } from './emptyCalls.js';
 import type { EmptyOrg } from './emptyOrg.js';
 import {
@@ -244,7 +246,13 @@ export interface EmptyRunAsk {
 
 /** What a run answers. */
 export type EmptyRunAnswer =
-  | { ran: true; result: DataOpsEmptyRunResult; guard?: GuardDecision }
+  | {
+      ran: true;
+      result: DataOpsEmptyRunResult;
+      /** Its notes but the mute's, which its result says apart, as the page words them. */
+      notices: RunNotice[];
+      guard?: GuardDecision;
+    }
   | {
       ran: false;
       refusal: DataOpsEmptyRefusal;
@@ -261,7 +269,12 @@ export interface EmptyUndoAsk {
 
 /** What an undo answers. */
 export type EmptyUndoAnswer =
-  | { ran: true; result: DataOpsEmptyUndoResult }
+  | {
+      ran: true;
+      result: DataOpsEmptyUndoResult;
+      /** As a run's. */
+      notices: RunNotice[];
+    }
   | {
       ran: false;
       refusal: DataOpsEmptyRefusal;
@@ -897,7 +910,7 @@ function nothingToDelete(now: Date): DataOpsEmptyRunResult {
     passes: [],
     totals: { deleted: 0, gone: 0, refused: 0, notReached: 0 },
     undo: { offered: false, why: 'nothingDeleted' },
-    notes: ['The org holds nothing the simulation would delete any more: nothing was sent.'],
+    notes: [nothingLeft().message],
     startedAt: at,
     finishedAt: at,
   };
@@ -1090,7 +1103,7 @@ export async function runEmptyAct(
       read.preview.total.uncounted.length === 0 &&
       changes.length === 0
     ) {
-      return { ran: true, result: nothingToDelete(now()) };
+      return { ran: true, result: nothingToDelete(now()), notices: [nothingLeft()] };
     }
     answer = await readDataOpsAct({
       act: 'empty',
@@ -1318,7 +1331,8 @@ export async function runEmptyAct(
         : undefined;
     let outcome: Awaited<ReturnType<typeof emptyPasses>> | undefined;
     let mutedAutomation: MutedAutomation | undefined;
-    const notes: string[] = [];
+    const muteNotes: string[] = [];
+    const jobs: RunNotice[] = [];
     context.onWriting?.([]);
     try {
       outcome = await emptyPasses({
@@ -1339,17 +1353,11 @@ export async function runEmptyAct(
       const lost = org.lostJobs?.() ?? [];
       if (lost.length > 0 && org.stillRunning) {
         const still = await org.stillRunning(lost);
-        if (still.length > 0) {
-          notes.push(
-            `${still.length} Bulk API job(s) the org was still running after ten minutes: the ` +
-              'mute was given back all the same, and what they delete from now on runs the ' +
-              "org's automation.",
-          );
-        }
+        if (still.length > 0) jobs.push(jobsStillRunning(still.length));
       }
       if (held) {
         mutedAutomation = await held.release();
-        notes.push(...muteLines(mutedAutomation, orgName).map((line) => line.trim()));
+        muteNotes.push(...muteLines(mutedAutomation, orgName).map((line) => line.trim()));
       }
     }
     const passes = outcome.passes;
@@ -1368,6 +1376,13 @@ export async function runEmptyAct(
       }
     }
     const state = await journal.state();
+    const notices: RunNotice[] = [
+      ...outcome.notices,
+      ...(outcome.changed
+        ? [{ code: outcome.changed.code, message: outcome.changed.message }]
+        : []),
+      ...jobs,
+    ];
     const result: DataOpsEmptyRunResult = {
       runId: journal.head.runId,
       status: outcome.status,
@@ -1381,7 +1396,7 @@ export async function runEmptyAct(
           ? { offered: true }
           : { offered: false, why: 'nothingDeleted' },
       ...(resumed ? { resumed: true as const } : {}),
-      notes: [...outcome.notes, ...(outcome.changed ? [outcome.changed.message] : []), ...notes],
+      notes: [...notices.map(({ message }) => message), ...muteNotes],
       ...(mutedAutomation ? { mutedAutomation } : {}),
       ...(info ? { checkpoint: info } : {}),
       ...(removedRuns.length > 0 ? { removedRuns } : {}),
@@ -1392,7 +1407,7 @@ export async function runEmptyAct(
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
     };
-    return { ran: true, result, guard: guardDecision };
+    return { ran: true, result, notices, guard: guardDecision };
   } finally {
     locked.lock.release();
   }
@@ -1470,7 +1485,7 @@ export async function undoEmptyAct(
     const { startedAt } = journal.head;
     const told = tellingMaskings(maskings, org, (ids) => org.undelete(ids), { heldAt: startedAt });
     // What went along with a parent comes back with it, named by no pass.
-    const { undelete, notes: alongNotes } = tellingWhatComesAlong(maskings, org, told.undelete, {
+    const { undelete, notices: along } = tellingWhatComesAlong(maskings, org, told.undelete, {
       heldAt: startedAt,
       aheadMs: async () => (await orgAheadOf(org)) - CLOCK_LEEWAY_MS,
     });
@@ -1493,19 +1508,21 @@ export async function undoEmptyAct(
     }
     const finishedAt = now();
     if (outcome.status !== 'cancelled') await journal.undone(outcome.status, finishedAt);
+    const notices = [...outcome.notices, ...along()];
+    const toldMaskings = maskingsNotified(maskings, context.voice);
     return {
       ran: true,
+      notices: [...notices, ...toldMaskings],
       result: {
         runId: ask.runId,
         status: outcome.status,
         objects: outcome.objects,
         notes: [
-          ...outcome.notes,
-          ...alongNotes(),
+          ...notices.map(({ message }) => message),
           ...(mutedAutomation
             ? muteLines(mutedAutomation, orgName).map((line) => line.trim())
             : []),
-          ...maskingsSaid(maskings, context.voice, false),
+          ...toldMaskings.map(({ message }) => message),
         ],
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(context.requestsSent !== undefined

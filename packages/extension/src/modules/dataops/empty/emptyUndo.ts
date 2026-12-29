@@ -64,6 +64,7 @@ import type {
   DataOpsEmptyStatus,
   DataOpsEmptyUndoLost,
   DataOpsEmptyUndoObject,
+  RunNotice,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../../core/common/onOneLine.js';
@@ -80,7 +81,6 @@ import {
   NOT_UNDELETABLE_WORDS,
 } from '../../../core/removal/recycleBin.js';
 import {
-  namedDraftNote,
   putBackStatuses,
   setBackToDraftOf,
   type Drafted,
@@ -92,6 +92,15 @@ import type { UnansweredCall } from '../../sync/unansweredCalls.js';
 import { JournaledCalls } from './emptyCalls.js';
 import { UNDO_CALLS_PER_BATCH } from './emptyCost.js';
 import type { EmptyJournal } from './emptyJournal.js';
+import {
+  backInDraft,
+  backWithParentUnread,
+  draftsUnread,
+  notReadAgain,
+  saidOfDrafts,
+  statusesGivenBack,
+  statusesToGiveBack,
+} from './emptyNotices.js';
 
 /** What an undo reads the org through — queries, and queries of its recycle bin too —, and gives statuses back. */
 export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> & TellsTime;
@@ -114,7 +123,8 @@ export interface EmptyUndoDeps {
 export interface EmptyUndoOutcome {
   status: DataOpsEmptyStatus;
   objects: DataOpsEmptyUndoObject[];
-  notes: string[];
+  /** What it says beside its counts. */
+  notices: RunNotice[];
   /** What the preview said no undo would bring back, once the run went through: see the module's comment. */
   previewedLost?: DataOpsEmptyUndoLost[];
 }
@@ -139,11 +149,8 @@ const KEPT_WORDS =
   'recycle bin, or kept there for good — deleted on its own before a record it ' +
   "hangs from was deleted after it (the org answers 'Entity is not in the recycle bin')";
 
-/** What the notes call the records of each of the two answers read again at the end. */
-const READ_AGAIN = [
-  { counted: 'notInBin', called: 'were not in the recycle bin' },
-  { counted: 'refused', called: 'are never restored on their own' },
-] as const;
+/** The counts of the two answers whose records are read again at the end. */
+const READ_AGAIN = ['notInBin', 'refused'] as const;
 
 /** Records in Draft named by their id, per object, of a run whose journal kept no status. */
 const DRAFTS_NAMED = 50;
@@ -445,15 +452,12 @@ async function giveStatusesBack(
   org: StatusesBackOrg,
   drafted: readonly Drafted[],
   cancelled: boolean,
-  notes: string[],
+  notices: RunNotice[],
 ): Promise<number> {
   if (drafted.length === 0) return 0;
   if (cancelled) {
     for (const { objectApiName, records } of countsOf(drafted)) {
-      notes.push(
-        `${objectApiName}: ${records.toLocaleString('en-US')} record(s) set back to Draft for ` +
-          'the delete get their status back once this undo is through: run it again.',
-      );
+      notices.push(statusesToGiveBack(objectApiName, records));
     }
     return 0;
   }
@@ -463,15 +467,12 @@ async function giveStatusesBack(
     note: (objectApiName, reason, failed, record) => {
       if (failed) {
         left++;
-        notes.push(namedDraftNote(objectApiName, reason, record, drafted));
+        notices.push(saidOfDrafts(objectApiName, reason, record, drafted));
       } else back.set(objectApiName, (back.get(objectApiName) ?? 0) + 1);
     },
   });
   for (const [objectApiName, records] of back) {
-    notes.push(
-      `${objectApiName}: ${records.toLocaleString('en-US')} record(s) set back to Draft for the ` +
-        'delete have the status they had before it again.',
-    );
+    notices.push(statusesGivenBack(objectApiName, records));
   }
   return left;
 }
@@ -507,7 +508,7 @@ function alongToRead(
 async function draftsOfAnEarlierRun(
   { journal, org }: EmptyUndoDeps,
   start: UndoStart,
-  notes: string[],
+  notices: RunNotice[],
 ): Promise<number> {
   const read: Array<{ objectApiName: string; pages: () => AsyncIterable<readonly string[]> }> = [
     ...setBackToDraftOf(journal.head.passes.map((pass) => pass.objectApiName)).map(
@@ -540,25 +541,12 @@ async function draftsOfAnEarlierRun(
       }
     } catch (err: unknown) {
       named++;
-      notes.push(
-        `${objectApiName}: whether the records brought back are in Draft could not be read ` +
-          `(${extractErrorMessage(err)}). The emptying was run by a version of SandForge that ` +
-          'set records past Draft back to Draft for the delete without keeping the status each ' +
-          'had: one that was activated before it may be a draft now.',
-      );
+      notices.push(draftsUnread(objectApiName, extractErrorMessage(err)));
       continue;
     }
     if (drafts === 0) continue;
     named += drafts;
-    const more = drafts - inDraft.length;
-    notes.push(
-      `${objectApiName}: ${drafts.toLocaleString('en-US')} record(s) came back as Draft: ` +
-        inDraft.join(', ') +
-        `${more > 0 ? `, and ${more.toLocaleString('en-US')} more` : ''}. The emptying was run ` +
-        'by a version of SandForge that set records past Draft back to Draft for the delete ' +
-        'without keeping the status each had: one that was activated before the emptying is to ' +
-        'be activated again.',
-    );
+    notices.push(backInDraft(objectApiName, drafts, inDraft));
   }
   return named;
 }
@@ -568,7 +556,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   const { journal, org } = deps;
   const noted: NotedCall = deps.noted ?? ((_call, send) => send());
   const head = journal.head;
-  const notes: string[] = [];
+  const notices: RunNotice[] = [];
   const stopped = (): boolean => deps.signal?.aborted === true;
   const start = await undoStartOf(journal);
 
@@ -677,20 +665,16 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   // parent brought back after them took back with it: in the org now.
   if (!cancelled) {
     const again = objects.flatMap((tally) =>
-      READ_AGAIN.map((each) => ({
-        ...each,
+      READ_AGAIN.map((counted) => ({
+        counted,
         tally,
-        ids: (each.counted === 'refused' ? neverAlone : notInBin).get(tally.objectApiName) ?? [],
+        ids: (counted === 'refused' ? neverAlone : notInBin).get(tally.objectApiName) ?? [],
       })),
     );
-    for (const { tally, ids, counted, called } of again) {
+    for (const { tally, ids, counted } of again) {
       if (ids.length === 0) continue;
       if (ids.length >= NOT_IN_BIN_READ_AGAIN && tally[counted] > ids.length) {
-        notes.push(
-          `${tally.objectApiName}: past ${NOT_IN_BIN_READ_AGAIN.toLocaleString('en-US')} records ` +
-            `the org answered ${called}, whether a parent brought back later returned them ` +
-            'was not read: they are counted as not back.',
-        );
+        notices.push(notReadAgain(tally.objectApiName, counted, NOT_IN_BIN_READ_AGAIN));
       }
       const object = assertSoqlIdentifier(tally.objectApiName);
       try {
@@ -707,11 +691,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
           tally.reasons = tally.reasons.filter((reason) => reason !== said);
         }
       } catch (err: unknown) {
-        notes.push(
-          `Whether the ${tally.objectApiName} records the org answered ${called} ` +
-            `came back with their parent could not be read (${extractErrorMessage(err)}): ` +
-            'they are counted as not back.',
-        );
+        notices.push(backWithParentUnread(tally.objectApiName, counted, extractErrorMessage(err)));
       }
     }
   }
@@ -729,10 +709,10 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   if (drafted.length > 0 && stopped()) cancelled = true;
   const leftInDraft =
     head.keepsStatuses === true
-      ? await giveStatusesBack(givingBack, drafted, cancelled, notes)
+      ? await giveStatusesBack(givingBack, drafted, cancelled, notices)
       : cancelled
         ? 0
-        : await draftsOfAnEarlierRun(deps, start, notes);
+        : await draftsOfAnEarlierRun(deps, start, notices);
 
   // What the preview said would not come back, the run having gone through:
   // no undelete names it, and it is not back all the same.
@@ -755,7 +735,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
   return {
     status,
     objects: objects.filter((o) => o.planned > 0),
-    notes,
+    notices,
     ...(previewedLost.length > 0 ? { previewedLost } : {}),
   };
 }

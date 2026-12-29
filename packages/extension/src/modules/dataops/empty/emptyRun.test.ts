@@ -59,7 +59,9 @@ describe('emptyPasses', () => {
     });
 
     expect(outcome.status).toBe('failure');
-    expect(outcome.notes.join()).toContain('could not be written (ENOSPC)');
+    expect(outcome.notices.map(({ message }) => message).join()).toContain(
+      'could not be written (ENOSPC)',
+    );
     expect(org.memory.updates).toEqual([]);
     expect(org.live('Order')).toHaveLength(2);
   });
@@ -210,7 +212,7 @@ describe('emptyPasses', () => {
         datedBy: 'SystemModstamp',
       });
       expect(org.live('Contact').sort()).toEqual([changed, '003000000000009AAA'].sort());
-      expect(outcome.notes).toEqual([]);
+      expect(outcome.notices.map(({ message }) => message)).toEqual([]);
     });
 
     it('is read before the first delete: a record the run itself changes on its way still goes, and is not counted as changed by someone', async () => {
@@ -358,7 +360,7 @@ describe('emptyPasses', () => {
       resumed: false,
     });
 
-    expect(outcome.notes.join(' ')).toContain('ENOSPC');
+    expect(outcome.notices.map(({ message }) => message).join(' ')).toContain('ENOSPC');
     expect(org.live('Opportunity')).toHaveLength(2);
   });
 

@@ -67,6 +67,7 @@ import type {
   DataOpsEmptyPassResult,
   DataOpsEmptyRefusal,
   DataOpsEmptyStatus,
+  RunNotice,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
@@ -76,7 +77,6 @@ import { deletePass, type PassObject, type PassRecords } from '../../../core/rem
 import type { DeleteOutcome, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import {
   backToDraft,
-  namedDraftNote,
   putBackStatuses,
   type Drafted,
 } from '../../../core/removal/recordsToDraft.js';
@@ -98,6 +98,7 @@ import { CallsOut } from '../../sync/callsOut.js';
 import { deletedRowsOf } from './emptyRelations.js';
 import { namedDeletes } from './emptyCalls.js';
 import type { EmptyJournal } from './emptyJournal.js';
+import { journalNotWritten, madeSinceUnread, refusedAgain, saidOfDrafts } from './emptyNotices.js';
 
 /** What the deletes of an emptying need of the org: its deletes, and its ids read a page at a time. */
 export interface EmptyRunOrg {
@@ -140,7 +141,8 @@ export interface EmptyRunOutcome {
   changed?: DataOpsEmptyRefusal;
   /** Whether this attempt deleted a record, or may have: a delete of it got no answer. */
   deletedAny: boolean;
-  notes: string[];
+  /** What it says beside its counts. */
+  notices: RunNotice[];
 }
 
 /** One pass's ids, once read. */
@@ -227,7 +229,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   const now = deps.now ?? (() => new Date());
   const state = await journal.state();
   await journal.attempt(deps.resumed, now());
-  const notes: string[] = [];
+  const notices: RunNotice[] = [];
 
   // What earlier attempts settled, by key: a resume does not send it again.
   const settled = new RecordKeySet();
@@ -322,10 +324,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       );
       return answer.totalSize;
     } catch (err: unknown) {
-      notes.push(
-        `Whether ${objectApiName} records were made after the simulation could not be read: ` +
-          extractErrorMessage(err),
-      );
+      notices.push(madeSinceUnread(objectApiName, extractErrorMessage(err)));
       return undefined;
     }
   };
@@ -514,16 +513,11 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     // from refused all the same — is named by its id, and the status it had.
     await putBackStatuses(deletion, draftedAlong, {
       note: (objectApiName, reason, _failed, record) =>
-        notes.push(namedDraftNote(objectApiName, reason, record, draftedAlong)),
+        notices.push(saidOfDrafts(objectApiName, reason, record, draftedAlong)),
     });
   });
 
-  if (journalFailed !== undefined) {
-    notes.push(
-      `The journal of this emptying could not be written (${journalFailed}): it stopped there, so ` +
-        'that its Undo misses nothing it deleted.',
-    );
-  }
+  if (journalFailed !== undefined) notices.push(journalNotWritten(journalFailed));
 
   const readOf = new Map<string, ReadPass | undefined>();
   for (const [name, reading] of reads) readOf.set(name, await reading.catch(() => undefined));
@@ -563,11 +557,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       : emptyStatusOf(passes, cancelled, outcome.hardRefused, deps.resumed && state.deletedAny);
   const refused = passes.reduce((sum, pass) => sum + pass.refused, 0);
   if (deps.resumed && status === 'partial' && !deletedAny && refused > 0) {
-    notes.push(
-      `The org refused again the ${refused.toLocaleString('en-US')} record(s) this emptying had ` +
-        'left, each said with its words above: they stay, and the emptying is closed. Undo ' +
-        'brings back what it deleted.',
-    );
+    notices.push(refusedAgain(refused));
   }
   return {
     status,
@@ -576,6 +566,6 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     ...(outcome.hardRefused !== undefined ? { hardRefused: outcome.hardRefused } : {}),
     ...(changed !== undefined ? { changed } : {}),
     deletedAny,
-    notes,
+    notices,
   };
 }

@@ -151,9 +151,17 @@ describe('DataOpsPage once the tab of a run is left', () => {
     await go('emptying');
     expect(onScreen(screen.getByTestId('empty-outcome-stop'))).toBe(true);
 
-    host.answerLast('dataops:empty:run', 'dataops:empty:run:response', { result: runResultOf() });
+    host.answerLast('dataops:empty:run', 'dataops:empty:run:response', {
+      result: runResultOf(),
+      notices: [
+        { code: 'EMPTY_REFUSED_AGAIN', params: { count: 2, formatted: 2 }, message: 'Host.' },
+      ],
+    });
     await settle();
     expect(onScreen(screen.getByTestId('empty-result'))).toBe(true);
+    expect(screen.getByTestId('empty-result-notes')).toHaveTextContent(
+      'The org refused again the 2 records this emptying had left',
+    );
   });
 
   it('keeps the result of an emptying that ended under another tab until it was seen', async () => {

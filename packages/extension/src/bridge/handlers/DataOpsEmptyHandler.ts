@@ -9,6 +9,7 @@ import type {
   GuardDecision,
   MutedAutomation,
   PayloadOf,
+  RunNotice,
 } from '@sandforge/shared';
 import { BYTES_PER_MB, auditMutedOf, guardTierOf, orgDisplayName } from '@sandforge/shared';
 import { join } from 'node:path';
@@ -619,7 +620,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
     orgId: string,
     description: string,
     act: (context: EmptyActContext) => Promise<
-      | { ran: true; result: T; guard?: GuardDecision }
+      | { ran: true; result: T; notices: RunNotice[]; guard?: GuardDecision }
       | {
           ran: false;
           refusal: DataOpsEmptyRefusal;
@@ -632,7 +633,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
       outcome: AuditOutcome,
       extra: { result?: T; code?: string; guard?: GuardDecision },
     ) => void,
-    respond: (result: T) => void | Promise<void>,
+    respond: (result: T, notices: RunNotice[]) => void | Promise<void>,
     objectsOf: (result: T) => AuditObjectCounts[],
     asked: { fromPage?: boolean },
   ): Promise<void> {
@@ -675,7 +676,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
         result,
         ...(answer.guard ? { guard: answer.guard } : {}),
       });
-      await respond(result);
+      await respond(result, answer.notices);
       const went = wentThrough(objectsOf(result));
       if (result.status === 'cancelled') {
         registry?.abort(operationId);
@@ -781,10 +782,14 @@ export class DataOpsEmptyHandler implements DomainHandler {
               : {}),
             details: details(extra.result),
           }),
-        async (result) => {
+        async (result, notices) => {
           // A preview acted on is not acted on twice.
           if (parsed.previewId !== undefined) await this.letGo(parsed.previewId);
-          this.respond(msg, 'dataops:empty:run:response', { operationId: msg.id, result });
+          this.respond(msg, 'dataops:empty:run:response', {
+            operationId: msg.id,
+            result,
+            notices,
+          });
         },
         runAuditObjects,
         parsed,
@@ -844,8 +849,12 @@ export class DataOpsEmptyHandler implements DomainHandler {
               : {}),
             details: { empty: 'undo', runId: parsed.runId },
           }),
-        (result) =>
-          this.respond(msg, 'dataops:empty:undo:response', { operationId: msg.id, result }),
+        (result, notices) =>
+          this.respond(msg, 'dataops:empty:undo:response', {
+            operationId: msg.id,
+            result,
+            notices,
+          }),
         undoAuditObjects,
         parsed,
       );

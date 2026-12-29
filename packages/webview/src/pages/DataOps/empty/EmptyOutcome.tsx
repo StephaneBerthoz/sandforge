@@ -4,6 +4,7 @@ import type {
   DataOpsEmptyRunResult,
   DataOpsEmptyStatus,
   DataOpsEmptyUndoResult,
+  RunNotice,
 } from '@sandforge/shared';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
@@ -17,7 +18,7 @@ import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { formatNumber } from '../../../utils/formatters';
 import { holdsRecords } from './emptyFacts';
 import { countWords, UNDO_LOST_KEYS } from './EmptyPreview';
-import { emptyRefusedWords } from './emptyRefusal';
+import { emptyNotesWords, emptyReasonText } from './emptyNotes';
 
 /** The code a run or an undo stopped before its first delete or undelete comes back with. */
 const CANCELLED = 'CANCELLED';
@@ -56,6 +57,8 @@ export interface EmptyOutcomeProps {
   state: EmptyActState;
   run: DataOpsEmptyRunResult | null;
   undo: DataOpsEmptyUndoResult | null;
+  /** What it notes beside its counts, for the page to word. */
+  notices?: readonly RunNotice[];
   stopRequested: boolean;
   onStop: () => void;
   /** Open the confirmation of the undo of `runId`. */
@@ -81,6 +84,7 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   state,
   run,
   undo,
+  notices,
   stopRequested,
   onStop,
   onUndo,
@@ -159,9 +163,11 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
       </div>
     );
   } else if (kind === 'run' && run) {
-    body = <RunResult orgId={orgId} orgName={orgName} result={run} onUndo={onUndo} />;
+    body = (
+      <RunResult orgId={orgId} orgName={orgName} result={run} notices={notices} onUndo={onUndo} />
+    );
   } else if (kind === 'undo' && undo) {
-    body = <UndoResult orgName={orgName} result={undo} />;
+    body = <UndoResult orgName={orgName} result={undo} notices={notices} />;
   } else if (state.errorCode === CANCELLED) {
     body = (
       <p role="status" data-testid="empty-outcome-stopped-nothing">
@@ -217,13 +223,30 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   );
 };
 
+/** What a run or an undo notes beside its counts; what its mute did is said under them. */
+const Notes: React.FC<{ notices?: readonly RunNotice[]; testId: string }> = ({
+  notices,
+  testId,
+}) => {
+  const { t } = useTranslation();
+  const notes = emptyNotesWords(notices, t);
+  return notes.length === 0 ? null : (
+    <ul className="ml-4 list-disc" data-testid={testId}>
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  );
+};
+
 /** What a run did with each object, its notes, and Undo or why there is none. */
 const RunResult: React.FC<{
   orgId: string;
   orgName: string;
   result: DataOpsEmptyRunResult;
+  notices?: readonly RunNotice[];
   onUndo: (runId: string) => void;
-}> = ({ orgId, orgName, result, onUndo }) => {
+}> = ({ orgId, orgName, result, notices, onUndo }) => {
   const { t } = useTranslation();
   const passes = result.passes.filter(
     (pass) => pass.planned + pass.deleted + pass.gone + pass.refused + (pass.notReached ?? 0) > 0,
@@ -243,7 +266,7 @@ const RunResult: React.FC<{
       )}
       {result.hardRefused !== undefined && (
         <p className="text-status-error" data-testid="empty-result-hard-refused">
-          {t('dataopsEmpty.result.hardRefused', { reason: result.hardRefused })}
+          {t('dataopsEmpty.result.hardRefused', { reason: emptyReasonText(result.hardRefused, t) })}
         </p>
       )}
       {passes.length > 0 && (
@@ -298,7 +321,7 @@ const RunResult: React.FC<{
                     )}
                     {pass.reasons.map((reason) => (
                       <span key={reason} className="block text-text-secondary">
-                        {reason}
+                        {emptyReasonText(reason, t)}
                       </span>
                     ))}
                   </th>
@@ -312,13 +335,7 @@ const RunResult: React.FC<{
           </table>
         </div>
       )}
-      {result.notes.length > 0 && (
-        <ul className="ml-4 list-disc" data-testid="empty-result-notes">
-          {result.notes.map((note) => (
-            <li key={note}>{emptyRefusedWords({ message: note }, t) ?? note}</li>
-          ))}
-        </ul>
-      )}
+      <Notes notices={notices} testId="empty-result-notes" />
       <MutedAutomationResult
         muted={result.mutedAutomation}
         org={orgName}
@@ -362,10 +379,11 @@ const RunResult: React.FC<{
 };
 
 /** What an undo brought back of each object, and what it could not, with why. */
-const UndoResult: React.FC<{ orgName: string; result: DataOpsEmptyUndoResult }> = ({
-  orgName,
-  result,
-}) => {
+const UndoResult: React.FC<{
+  orgName: string;
+  result: DataOpsEmptyUndoResult;
+  notices?: readonly RunNotice[];
+}> = ({ orgName, result, notices }) => {
   const { t } = useTranslation();
   const objects = result.objects.filter(
     (object) =>
@@ -406,7 +424,9 @@ const UndoResult: React.FC<{ orgName: string; result: DataOpsEmptyUndoResult }> 
                 formatted: formatNumber(object.notReached ?? 0),
               })}`}
             {object.reasons.length > 0 && (
-              <span className="block text-text-secondary">{object.reasons.join(' ')}</span>
+              <span className="block text-text-secondary">
+                {object.reasons.map((reason) => emptyReasonText(reason, t)).join(' ')}
+              </span>
             )}
           </li>
         ))}
@@ -427,13 +447,7 @@ const UndoResult: React.FC<{ orgName: string; result: DataOpsEmptyUndoResult }> 
           </ul>
         </div>
       )}
-      {result.notes.length > 0 && (
-        <ul className="ml-4 list-disc" data-testid="empty-undo-notes">
-          {result.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+      <Notes notices={notices} testId="empty-undo-notes" />
       <MutedAutomationResult
         muted={result.mutedAutomation}
         org={orgName}

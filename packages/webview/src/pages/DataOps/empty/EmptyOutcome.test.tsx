@@ -178,6 +178,87 @@ describe('EmptyOutcome', () => {
     expect(lost).not.toHaveTextContent('OrderItem');
   });
 
+  it('says its notes and its reasons in the interface language, the words of the org as they came', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      const run = runResultOf({
+        status: 'partial',
+        hardRefused:
+          'Records cannot be deleted for good through this connection: nothing was sent.',
+        notes: ['The host says it in English.'],
+        passes: [
+          {
+            objectApiName: 'Account',
+            planned: 2,
+            deleted: 0,
+            gone: 0,
+            refused: 2,
+            reasons: ['The org gave no answer for it.', 'DELETE_FAILED: held by a Case'],
+          },
+        ],
+      });
+      renderOutcome({
+        run,
+        notices: [
+          {
+            code: 'EMPTY_JOURNAL_UNWRITTEN',
+            params: { reason: 'ENOSPC' },
+            message: 'The host says it in English.',
+          },
+        ],
+      });
+      expect(screen.getByTestId('empty-result-notes').textContent).toBe(
+        "Le journal de ce vidage n'a pas pu être écrit (ENOSPC) : il s'est arrêté là, pour que son annulation ne manque rien de ce qu'il a supprimé.",
+      );
+      const account = screen.getByTestId('empty-result-pass-Account');
+      expect(account).toHaveTextContent("L'org n'a donné aucune réponse pour lui.");
+      expect(account).toHaveTextContent('DELETE_FAILED: held by a Case');
+      expect(
+        screen.getByText(/Cette connexion ne permet pas de supprimer définitivement/),
+      ).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('says the notes and the reasons of an undo in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      const undo = undoResultOf();
+      renderOutcome({
+        kind: 'undo',
+        undo: {
+          ...undo,
+          objects: [
+            {
+              ...undo.objects[0],
+              reasons: [
+                'No longer in the recycle bin, nor in the org: emptied from the bin, or pushed out of it.',
+              ],
+            },
+          ],
+        },
+        notices: [
+          {
+            code: 'UNDO_STATUSES_GIVEN_BACK',
+            params: { object: 'Order', count: 2, formatted: 2 },
+            message: 'The host says it in English.',
+          },
+        ],
+      });
+      expect(screen.getByTestId('empty-undo-notes').textContent).toBe(
+        "Order : 2 enregistrements remis en Brouillon pour la suppression ont retrouvé le statut qu'ils avaient avant elle.",
+      );
+      expect(screen.getByTestId('empty-undo-object-Account')).toHaveTextContent(
+        "Plus dans la corbeille, ni dans l'org",
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('says a stop before anything was deleted, and a refusal in its words', () => {
     renderOutcome({ state: { ...ended, error: 'Stopped.', errorCode: 'CANCELLED' } });
     expect(screen.getByTestId('empty-outcome-stopped-nothing')).toHaveTextContent(

@@ -313,6 +313,29 @@ describe('DataOpsEmptyHandler', () => {
     });
   });
 
+  it('gives the page each note of the run with its code', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const deps = depsOf();
+    const handler = handlerOn(org, deps);
+    await handler.handle(
+      request('dataops:empty:preview', {
+        orgId: 'org-1',
+        request: CONTACTS,
+        deleteMode: 'recycle',
+      }),
+    );
+    const { previewId } = answer<{ previewId: string }>(deps, 'dataops:empty:preview:response');
+    // Someone empties the object between the simulation and the run.
+    await org.memory.destroy('Contact', org.live('Contact'));
+    await handler.handle(request('dataops:empty:run', { orgId: 'org-1', previewId }, 'run-1'));
+
+    const said = 'The org holds nothing the simulation would delete any more: nothing was sent.';
+    expect(answer(deps, 'dataops:empty:run:response')).toMatchObject({
+      result: { notes: [said] },
+      notices: [{ code: 'EMPTY_NOTHING_LEFT', message: said }],
+    });
+  });
+
   it('notes that it began before its first delete, and before its undo brings a record back, for who reads it while it writes', async () => {
     // Noted at its end alone, an undo killed half way left no trace, and a
     // run beside it read as free the room it was taking back.
