@@ -73,6 +73,12 @@ export interface CloneObjectResult {
    */
   writtenByThePlatform?: number;
   /**
+   * Of those contact roles, the ones the target refused the source's fields
+   * of, linked all the same and left as the platform wrote them, and its
+   * words for the first. Absent when it refused none.
+   */
+  rolesRefused?: { records: number; refusal: string };
+  /**
    * Of `linkedCount`, the relations of contacts with their own accounts
    * linked to the ones the target made with the contacts, and what the clone
    * gave those of the contacts it created: `refusal` and `without` leave it

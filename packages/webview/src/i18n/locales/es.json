@@ -1345,6 +1345,7 @@
         "linked": "Vinculados a existentes",
         "writtenByThePlatform": "Escritos por la plataforma con su oportunidad, para su contacto",
         "writtenWithTheirPersonAccount": "Escritos por la plataforma con su cuenta personal",
+        "rolesRefused": "Dejados como la plataforma los escribió, sin los campos del origen: {{records}}. Las palabras del destino:",
         "leftToThePlatform": "Excluidos (la plataforma los escribe ella misma, o aquello de lo que dependen)",
         "secondPass": "Segunda pasada — vínculos rellenados una vez escrito el registro al que apuntan: {{filled}}/{{owed}}",
         "secondPassCancelled_one": "La clonación se canceló antes de esta pasada: el vínculo que debía rellenar queda vacío.",

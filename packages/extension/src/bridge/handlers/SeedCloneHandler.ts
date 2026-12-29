@@ -2186,14 +2186,14 @@ export class SeedCloneHandler implements DomainHandler {
       /**
        * Give each role linked to the one the platform wrote the fields of the
        * source's it holds otherwise — its role, which the platform leaves
-       * empty — where the target lets them be updated, and log what it
+       * empty — where the target lets them be updated, and return what it
        * refused: a role it refused stays as the platform wrote it, linked all
        * the same. A cancel sends nothing more.
        */
       const giveTheRolesTheirFields = async (
         linkedRows: ReadonlyArray<readonly [Record<string, unknown>, string]>,
         linkedWrites: Record<string, unknown>[],
-      ): Promise<void> => {
+      ): Promise<CloneObjectResult['rolesRefused']> => {
         const describe = describeMap.get(OPPORTUNITY_CONTACT_ROLE);
         // Linked, they left the rows `write` makes ready: given as read, an
         // address of the source went into the target on the platform's role.
@@ -2214,7 +2214,7 @@ export class SeedCloneHandler implements DomainHandler {
           updates.push({ Id: id, ...Object.fromEntries(lacks) });
           rowOf.push(linkedWrites[i]);
         });
-        if (updates.length === 0 || cancelled || abortController.signal.aborted) return;
+        if (updates.length === 0 || cancelled || abortController.signal.aborted) return undefined;
         let answers: Awaited<ReturnType<BulkDataWriter['update']>>;
         try {
           answers = await writer.update(OPPORTUNITY_CONTACT_ROLE, updates, defaultBatchSize);
@@ -2238,6 +2238,10 @@ export class SeedCloneHandler implements DomainHandler {
               `them, without the fields of the source's roles: ${refused.slice(0, 3).join(' | ')}`,
           );
         }
+        // What a cancel kept from the target is said by the clone's own end.
+        const said = answers.filter((answer) => answer && !answer.success);
+        if (said.length === 0) return undefined;
+        return { records: said.length, refusal: said[0].errors[0] ?? 'not updated' };
       };
 
       /**
@@ -2582,6 +2586,7 @@ export class SeedCloneHandler implements DomainHandler {
             (row, sent) => contactPoints?.wrote(objectApiName, row, { sent }),
           );
         }
+        let rolesRefused: CloneObjectResult['rolesRefused'];
         if (objectApiName === OPPORTUNITY_CONTACT_ROLE && linkedRows.length > 0) {
           await currencies.convert(
             objectApiName,
@@ -2590,7 +2595,7 @@ export class SeedCloneHandler implements DomainHandler {
             linkedRows.map(([row]) => row),
             false,
           );
-          await giveTheRolesTheirFields(linkedRows, linkedWrites);
+          rolesRefused = await giveTheRolesTheirFields(linkedRows, linkedWrites);
         }
         // The relation the platform wrote for an event's who is no invitee,
         // and holds no answer: one the event also invited gets the flag back,
@@ -2620,6 +2625,7 @@ export class SeedCloneHandler implements DomainHandler {
           ...([OPPORTUNITY_CONTACT_ROLE, CONTACT].includes(objectApiName) && linked.size > 0
             ? { writtenByThePlatform: linked.size }
             : {}),
+          ...(rolesRefused ? { rolesRefused } : {}),
           ...(relationsSaid ? { directRelations: relationsSaid } : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
           ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),

@@ -172,6 +172,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             : {objResult.writtenByThePlatform}
           </span>
         )}
+        {objResult.rolesRefused && (
+          <span className="text-xs text-status-warning" data-testid="clone-object-roles-refused">
+            {t('seed.clone.results.rolesRefused', { records: objResult.rolesRefused.records })}{' '}
+            <span className="font-mono wrap-break-word">{objResult.rolesRefused.refusal}</span>
+          </span>
+        )}
         {(objResult.leftToThePlatform ?? 0) > 0 && (
           <span
             className="text-xs text-(--sf-text-secondary)"
@@ -313,7 +319,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             statusesLeftDraft.length +
             encryptedLeftOut.length +
             (secondPassShort ? 1 : 0) +
-            (relationsShort ? 1 : 0),
+            (relationsShort ? 1 : 0) +
+            result.objectResults.filter((object) => object.rolesRefused).length,
         })}
         failed={runDrawnAsFailed({
           status: result.status,

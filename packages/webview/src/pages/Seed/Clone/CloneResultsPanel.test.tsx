@@ -407,6 +407,29 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says the contact roles the target refused the fields of, and is short of them', () => {
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'OpportunityContactRole',
+          insertedCount: 0,
+          linkedCount: 3,
+          writtenByThePlatform: 3,
+          rolesRefused: { records: 2, refusal: 'bad value for restricted picklist field' },
+        },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-object-roles-refused').textContent).toBe(
+      "Left as the platform wrote them, without the source's fields: 2. The target's words: " +
+        'bad value for restricted picklist field',
+    );
+    expect(screen.getByTestId('clone-result').getAttribute('data-outcome')).toBe('short');
+  });
+
   it('says what the relations of contacts with their own accounts were given, and is short of a field refused', () => {
     const relations = (without: boolean): CloneExecutionResult => ({
       ...mockSuccessResult,

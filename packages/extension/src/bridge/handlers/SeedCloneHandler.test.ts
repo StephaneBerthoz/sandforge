@@ -1705,6 +1705,8 @@ describe('SeedCloneHandler', () => {
         /** What the source's role holds besides, in fields of the target's types. */
         role: { holds: Record<string, unknown>; fields: unknown[] } = { holds: {}, fields: [] },
         options: Record<string, unknown> = {},
+        /** What the target answers the update of a role with, when it refuses it. */
+        refusal?: string,
       ) {
         const reference = (name: string, ...referenceTo: string[]) => ({
           name,
@@ -1793,7 +1795,11 @@ describe('SeedCloneHandler', () => {
         );
         writer.update.mockImplementation(
           async (_name: string, records: Array<Record<string, unknown>>) =>
-            records.map(() => ({ success: true, errors: [] })),
+            records.map(() =>
+              refusal === undefined
+                ? { success: true, errors: [] }
+                : { success: false, errors: [refusal] },
+            ),
         );
 
         await handler.handle(
@@ -1823,6 +1829,7 @@ describe('SeedCloneHandler', () => {
                 insertedCount: number;
                 linkedCount?: number;
                 writtenByThePlatform?: number;
+                rolesRefused?: { records: number; refusal: string };
                 idMappings: unknown[];
               }>;
             }
@@ -1838,7 +1845,21 @@ describe('SeedCloneHandler', () => {
         expect(inserted).toEqual([]);
         expect(updated).toEqual([{ Id: PLATFORM_ROLE, Role: 'Decision Maker' }]);
         expect(result).toMatchObject({ insertedCount: 0, linkedCount: 1, writtenByThePlatform: 1 });
+        expect(result).not.toHaveProperty('rolesRefused');
         expect(result?.idMappings).toContainEqual({ sourceId: ROLE, targetId: PLATFORM_ROLE });
+      });
+
+      it('says the role the target refused its fields, and keeps it linked', async () => {
+        // Said in the log alone: the deal's decision maker had no role in the
+        // copy, and its results showed nothing of it.
+        const refusal = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Decision Maker';
+        const { result } = await cloneTheDeal(undefined, undefined, undefined, undefined, refusal);
+
+        expect(result).toMatchObject({
+          linkedCount: 1,
+          writtenByThePlatform: 1,
+          rolesRefused: { records: 1, refusal },
+        });
       });
 
       /** The email address and the phone number the source's role holds, in custom fields. */
