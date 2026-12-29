@@ -183,61 +183,94 @@ describe('a contact made again in an org with Contacts to Multiple Accounts', ()
     expect(t.org.all('Contact').map((row) => row.Id)).toEqual([contact(2)]);
   });
 
-  it('gives the relation what the org takes of the checkpoint’s, and names the field it refuses, not as set again by the org’s automation', async () => {
-    const org = new RelationsOrg();
-    org.changeSchema(RELATION, [
-      ...STAMP_FIELDS,
-      lookup('AccountId', 'Account', { updateable: false }),
-      lookup('ContactId', 'Contact', { updateable: false }),
-      writable('Roles'),
-      writable('Level__c'),
-    ]);
-    const t = await taken(
-      (held) => {
-        withRelations(held);
-        held.edit(RELATION, relation(1), { Level__c: 'High' });
-      },
-      org,
-      ['Account', 'Contact', RELATION],
-    );
-    clock.now = SINCE;
-    goneForGood(t, 'Contact', contact(1));
-    const update = t.org.update.bind(t.org);
-    vi.spyOn(t.org, 'update').mockImplementation(async (objectApiName, records) => {
-      const answers: unknown[] = [];
-      for (const record of records) {
-        if (objectApiName === RELATION && record.Roles !== undefined) {
-          const refused = {
-            statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
-            message: 'bad value for restricted picklist field: Decision Maker',
-            fields: ['Roles'],
-          };
-          answers.push({ id: record.Id, success: false, errors: [refused] });
-        } else answers.push(...((await update(objectApiName, [record])) as unknown[]));
-      }
-      return answers;
+  describe('of which the org refuses a value', () => {
+    /** The words of a rewind for a relation left without `field`. */
+    const refusedOn = (field: string, value: string): string =>
+      `AccountContactRelation.${field}: the checkpoint's value is no longer taken ` +
+      `(INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: ${value}) — left as it is`;
+
+    /** Contacts `gone` made again, the org refusing of their relations the values `refuses` names. */
+    const rewoundWithout = async (gone: readonly number[], refuses: Record<string, string>) => {
+      const org = new RelationsOrg();
+      org.changeSchema(RELATION, [
+        ...STAMP_FIELDS,
+        lookup('AccountId', 'Account', { updateable: false }),
+        lookup('ContactId', 'Contact', { updateable: false }),
+        writable('Roles'),
+        writable('Level__c'),
+      ]);
+      const t = await taken(
+        (held) => {
+          withRelations(held);
+          held.edit(RELATION, relation(1), { Level__c: 'High' });
+          held.edit(RELATION, relation(2), { Roles: 'Evaluator', Level__c: 'Low' });
+        },
+        org,
+        ['Account', 'Contact', RELATION],
+      );
+      clock.now = SINCE;
+      for (const n of gone) goneForGood(t, 'Contact', contact(n));
+      const update = t.org.update.bind(t.org);
+      vi.spyOn(t.org, 'update').mockImplementation(async (objectApiName, records) => {
+        const answers: unknown[] = [];
+        for (const record of records) {
+          const field = Object.keys(refuses).find((name) => record[name] === refuses[name]);
+          if (objectApiName === RELATION && field !== undefined) {
+            const refused = {
+              statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+              message: `bad value for restricted picklist field: ${refuses[field]}`,
+              fields: [field],
+            };
+            answers.push({ id: record.Id, success: false, errors: [refused] });
+          } else answers.push(...((await update(objectApiName, [record])) as unknown[]));
+        }
+        return answers;
+      });
+      const diff = await previewed(t);
+      const result = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+      const relationOf = (n: number) => {
+        const made = t.org.all('Contact').find((row) => row.LastName === `Person ${n}`);
+        return t.org.all(RELATION).find((row) => row.ContactId === made?.Id);
+      };
+      return { result, relationOf };
+    };
+
+    it('gives the relation the others of the checkpoint’s, and names the field refused, not as set again by the org’s automation', async () => {
+      const { result, relationOf } = await rewoundWithout([1], { Roles: 'Decision Maker' });
+
+      const given = relationOf(1);
+      expect(given).toMatchObject({ Level__c: 'High' });
+      expect(given?.Roles).toBeUndefined();
+      expect(result.status).toBe('partial');
+      expect(result.residual).toEqual([
+        {
+          objectApiName: RELATION,
+          reason: 'refused',
+          count: 1,
+          ids: [given?.Id],
+          message: refusedOn('Roles', 'Decision Maker'),
+        },
+      ]);
     });
-    const diff = await previewed(t);
 
-    const result = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+    it('names of each relation the field it was refused, where they were refused different ones', async () => {
+      const { result, relationOf } = await rewoundWithout([1, 2], {
+        Roles: 'Decision Maker',
+        Level__c: 'Low',
+      });
 
-    const made = t.org.all('Contact').find((row) => row.LastName === 'Person 1');
-    const given = t.org.all(RELATION).find((row) => row.ContactId === made?.Id);
-    expect(given).toMatchObject({ Level__c: 'High' });
-    expect(given?.Roles).toBeUndefined();
-    expect(result.status).toBe('partial');
-    expect(result.residual).toEqual([
-      {
-        objectApiName: RELATION,
-        reason: 'refused',
-        count: 1,
-        ids: [given?.Id],
-        message:
-          "AccountContactRelation.Roles: the checkpoint's value is no longer taken " +
-          '(INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: ' +
-          'Decision Maker) — left as it is',
-      },
-    ]);
+      const [one, two] = [relationOf(1), relationOf(2)];
+      expect(one).toMatchObject({ Level__c: 'High' });
+      expect(two).toMatchObject({ Roles: 'Evaluator' });
+      const left = { objectApiName: RELATION, reason: 'refused', count: 1 };
+      expect(result.residual).toHaveLength(2);
+      expect(result.residual).toEqual(
+        expect.arrayContaining([
+          { ...left, ids: [one?.Id], message: refusedOn('Roles', 'Decision Maker') },
+          { ...left, ids: [two?.Id], message: refusedOn('Level__c', 'Low') },
+        ]),
+      );
+    });
   });
 
   it('makes a relation with another account again in place of the one someone made since', async () => {

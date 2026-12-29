@@ -188,6 +188,14 @@ export interface SyncRestoreInput {
   signal?: AbortSignal;
 }
 
+/** What a record given back but for fields the org no longer takes is without. */
+export interface GivenWithout {
+  /** Those fields. */
+  fields: readonly string[];
+  /** Why, in the org's words: a line a refusal, each naming its own fields. */
+  words: readonly string[];
+}
+
 /** What a restore did. */
 export interface SyncRestoreOutcome {
   objects: SyncRestoreObjectResult[];
@@ -198,9 +206,9 @@ export interface SyncRestoreOutcome {
   left: string[];
   /**
    * Of the records given back but for fields the org no longer takes, those
-   * fields, by the record's key. Absent when there is none.
+   * fields and why, by the record's key. Absent when there is none.
    */
-  without?: ReadonlyMap<string, readonly string[]>;
+  without?: ReadonlyMap<string, GivenWithout>;
   /** Whether it wrote to the org. */
   wrote: boolean;
   /** Whether a stop ended it before it was through. */
@@ -409,9 +417,6 @@ interface FieldsLeft {
   why: string;
 }
 
-/** Every field of `left`. */
-const fieldsOfAll = (left: readonly FieldsLeft[]): string[] => left.flatMap(({ fields }) => fields);
-
 /** Fields left as the run wrote them, said with why the org no longer takes their values from before. */
 function fieldsLeftWords(objectApiName: string, { fields, why }: FieldsLeft): string {
   return (
@@ -493,7 +498,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   const { org, plan } = input;
   const objects: SyncRestoreObjectResult[] = [];
   const left: string[] = [];
-  const givenWithout = new Map<string, readonly string[]>();
+  const givenWithout = new Map<string, GivenWithout>();
   const stamps: Record<string, string> = {};
   let wrote = false;
   let cancelled = false;
@@ -744,6 +749,16 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       tally.result.restored++;
       input.counted?.(wanted.get(recordKey(record.Id)) ?? record.Id, 'restored');
     };
+    /** A record given back but for `leftOut`, said with the org's words for each. */
+    const but = (record: { Id: string }, leftOut: readonly FieldsLeft[]): void => {
+      const words = leftOut.map((refusal) => fieldsLeftWords(objectApiName, refusal));
+      tally.without();
+      givenWithout.set(recordKey(record.Id), {
+        fields: leftOut.flatMap(({ fields }) => fields),
+        words,
+      });
+      for (const line of words) tally.reason(line);
+    };
     const gone = (record: { Id: string }): void => {
       tally.result.alreadyGone++;
       input.counted?.(wanted.get(recordKey(record.Id)) ?? record.Id, 'alreadyGone');
@@ -778,14 +793,12 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         whole(record);
         return;
       }
-      const [first, ...others] = leftOut;
       if (givenAlone) {
-        tally.without();
-        givenWithout.set(recordKey(record.Id), fieldsOfAll(leftOut));
-        tally.reason(fieldsLeftWords(objectApiName, first));
-      } else {
-        refused(record, fieldsLeftWords(objectApiName, first));
+        but(record, leftOut);
+        return;
       }
+      const [first, ...others] = leftOut;
+      refused(record, fieldsLeftWords(objectApiName, first));
       for (const fields of others) tally.reason(fieldsLeftWords(objectApiName, fields));
     };
     const send = async (
@@ -1026,9 +1039,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
           }
           // Given back but for those fields, which keep the run's values: the
           // run settles, and nothing more is sent for them.
-          tally.without();
-          givenWithout.set(recordKey(record.Id), fieldsOfAll(leftOut));
-          for (const fields of leftOut) tally.reason(fieldsLeftWords(objectApiName, fields));
+          but(record, leftOut);
           return;
         }
         refused(record, refusalOf(answer).words);

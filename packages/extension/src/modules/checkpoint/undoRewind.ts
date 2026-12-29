@@ -1088,7 +1088,7 @@ async function undoFrom(
         });
         addTally(tally, call.objects[0]);
         outcome.left.push(...call.left);
-        for (const [id, fields] of call.without ?? []) givenWithout.set(id, fields);
+        for (const [id, { fields }] of call.without ?? []) givenWithout.set(id, fields);
         outcome.wrote ||= call.wrote;
         outcome.cancelled ||= call.cancelled;
         Object.assign(outcome.stamps, call.stamps);

@@ -133,6 +133,9 @@ describe('restoreOverwrites', () => {
     });
     // Nothing more to send for it: the run can settle.
     expect(outcome.left).toEqual([]);
+    expect([...(outcome.without ?? [])]).toEqual([
+      [fakeId('001', 9).slice(0, 15), { fields: ['Industry'], words: outcome.objects[0].reasons }],
+    ]);
     expect(org.all('Account').find((row) => row.Id === fakeId('001', 9))).toMatchObject({
       Name: 'Before 9',
       Industry: 'Energy',

@@ -383,6 +383,7 @@ import {
   type RewindJournal,
   type RewindJournalRead,
 } from './rewindJournal.js';
+import { RefusedValues } from './refusedValues.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
@@ -1327,6 +1328,8 @@ class PassTally {
     recreate: new Map(),
     removal: new Map(),
   };
+  /** Of the records of {@link left} given back but for a value the org refused, which, and its words. */
+  readonly refusedValues = new RefusedValues(inRewindWords);
   /**
    * Per object, why its records given back after the deletions waited, and
    * those of them the org still refused or took without some fields.
@@ -4557,6 +4560,7 @@ class Rewind {
         tally.leftBy('restore', objectApiName, outcome.left);
         // Given back but for a value the org refused: named in its words.
         tally.leftBy('restore', objectApiName, outcome.without?.keys() ?? []);
+        tally.refusedValues.add(objectApiName, outcome.without);
         const result = outcome.objects[0];
         if (
           phase === 'after' &&
@@ -5030,7 +5034,12 @@ class Rewind {
             : brick === 'recreate'
               ? tally.recreated.get(objectApiName)?.reasons
               : tally.deleted.get(objectApiName)?.reasons;
-      const words = leadingReason((reasons ?? []).filter((reason) => reason !== waited));
+      const others = (reasons ?? []).filter((reason) => reason !== waited);
+      const words =
+        brick === 'restore'
+          ? (tally.refusedValues.wordsOf(objectApiName, id) ??
+            leadingReason(tally.refusedValues.ofWholeRecords(objectApiName, others)))
+          : leadingReason(others);
       if (words === undefined) continue;
       return waited ? `${words} — ${waited}` : words;
     }
