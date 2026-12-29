@@ -234,6 +234,8 @@ describe('forge:verify-masking:request', () => {
       records: [{ objectApiName: 'Contact', ids: ['003000000000101AAA'] }],
       remapTable: pastRun().idRemapTable,
       anonymized: { Contact: ['Email', 'LastName'] },
+      // What its graph did not name, read in the describe of each object it knew.
+      notNamed: { Contact: expect.any(Function), Account: expect.any(Function) },
       mode: 'everything',
       contactPointsNeutralized: true,
       fieldMappings: { Contact: { Title: 'Job_Title__c' } },
@@ -643,7 +645,8 @@ describe('forge:verify-masking:request, read through the verification of the val
           anonymizedAsWritten: [],
           shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
         }),
-        [node('Contact', []), node('Case', [])],
+        // Its names unticked in Review: copied as read by choice, and not compared.
+        [{ ...node('Contact', []), piiFields: ['FirstName', 'LastName'] }, node('Case', [])],
       ),
     ]);
 
@@ -656,5 +659,28 @@ describe('forge:verify-masking:request, read through the verification of the val
       fields: [expect.objectContaining({ fieldApiName: 'Subject', method: 'redact', left: 0 })],
     });
     expect(copies.read).toEqual(['Case']);
+  });
+
+  it('names the fields the run was to anonymize and its graph, read in the mode standard, did not name', async () => {
+    copies = orgOf({
+      [CONTACT_COPY]: { Id: CONTACT_COPY, FirstName: 'Paul', LastName: 'Hale' },
+      [CASE_COPY]: { Id: CASE_COPY, Subject: 'Refund' },
+    });
+    data.set('forge:history', [
+      recorded(
+        summaryOf({
+          anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['LastName'] }],
+          shortTexts: [],
+        }),
+        [node('Contact', ['LastName']), node('Case', [])],
+      ),
+    ]);
+
+    const { verification } = await verified();
+
+    expect(verification?.verdict).toBe('left');
+    expect(verification?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      fieldsNotAnonymized: ['FirstName'],
+    });
   });
 });

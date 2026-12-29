@@ -174,6 +174,12 @@ export interface MaskingVerifiedObject {
    */
   fieldsNotWritten?: string[];
   /**
+   * Of a clone in the mode `everything`, the fields the mode names that its
+   * run did not anonymize, and that a copy holds as its source does: the graph
+   * it was handed did not name them. Their values are counted as left.
+   */
+  fieldsNotAnonymized?: string[];
+  /**
    * Of a clone, its records whose source was modified after the run began:
    * compared all the same, a value the source no longer holds is not found.
    */

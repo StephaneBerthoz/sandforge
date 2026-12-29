@@ -257,6 +257,32 @@ describe('ForgeResultsMasking', () => {
     expect(screen.queryByText(/Contact: not compared/)).toBeNull();
   });
 
+  it('names the fields the run was to anonymize and did not, and what to do', () => {
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            objects: [
+              {
+                ...FOUND.objects[0]!,
+                objectApiName: 'Account',
+                fieldsNotAnonymized: ['Name', 'Description'],
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('masking-verify-not-anonymized-Account').textContent).toBe(
+      'Account: this run did not anonymize Name, Description, though it was to anonymize ' +
+        'everything: the graph it started from did not name them. A new clone does. Remove what ' +
+        'this run created before you start it.',
+    );
+  });
+
   it('lists the texts to read again under a clean verdict, why, and opens the copies', () => {
     const again = '500000000000009AAA';
     render(

@@ -6,9 +6,8 @@ import type {
   AnonymizationMethod,
   ForgeGraph,
 } from '@sandforge/shared';
-import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset, orgClassificationLabel, orgClassifiedFieldsOf } from '@sandforge/shared';
+import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
-import { formatNumber } from '../../utils/formatters';
 import { personalFieldsPicked } from '../../utils/forgePersonalFields';
 import { ReviewFieldsAsRead } from './ReviewFieldsAsRead';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';

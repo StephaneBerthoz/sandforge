@@ -32,6 +32,10 @@
  *   kept from resolving, a number out of the range kept for fiction, in an
  *   email or a phone field the run anonymized — in every one when it
  *   neutralized the contact points, as it does unless told to keep them.
+ * In the mode `everything`, the fields the mode names and the run's graph did
+ * not are compared with those it anonymized (`fieldsNoNodeNamed`), and named
+ * apart where a copy holds the source's value: the run was handed a graph read
+ * in another mode, and its report said everything was anonymized.
  * Listed besides, no value left and nothing the verdict counts: in the mode
  * `everything`, a text to read again, holding the name whoever wrote in gave,
  * on a web form or as an email's sender, where it is about no message of
@@ -94,6 +98,7 @@ import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFie
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { aloneKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
+import { holdsWhatARedactionReplaces, type FieldsNoNodeNamed } from './fieldsNoNodeNamed.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
 import { RequiredPicklistsKept } from './requiredPicklistsKept.js';
@@ -135,6 +140,12 @@ export interface CloneToVerify {
    * of the run — an object it anonymized no field of among them.
    */
   shortTexts?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Per object, the personal fields of its describe no node of the run's
+   * graph named (`fieldsNoNodeNamed`): the run copied them without anyone
+   * being told, and those it did not anonymize as it wrote are compared too.
+   */
+  notNamed?: FieldsNoNodeNamed;
   /** What it anonymized: in `everything`, long texts are redacted where they stand. */
   mode: RunAnonymizationMode;
   /** Whether it neutralized every address and phone number, as it does unless told to keep them. */
@@ -342,6 +353,8 @@ interface ObjectPlan {
   addresses: string[];
   /** The anonymized fields the source does not show, by their target names. */
   unseen: string[];
+  /** The personal fields the run neither named nor anonymized, by their target names lower-cased. */
+  notAnonymized: Set<string>;
   /** Whether the source keeps when its records were last modified, and under which field. */
   modifiedField?: string;
   /** Why the source refused the object, as a code. */
@@ -506,15 +519,13 @@ export async function verifyCloneMasking(
   const unread: MaskingVerifiedObject[] = [];
   const notRecorded = new Set((clone.fieldsNotRecorded ?? []).map((o) => o.toLowerCase()));
   for (const { objectApiName, ids } of clone.records) {
-    const named = ofObject(clone.anonymized, objectApiName) ?? [];
-    // The short texts read besides, each once: written as a redacted long text is.
-    const texts = (ofObject(clone.shortTexts, objectApiName) ?? []).filter(
-      (text) => !named.some((name) => name.toLowerCase() === text.toLowerCase()),
-    );
+    let named = ofObject(clone.anonymized, objectApiName) ?? [];
+    let texts = ofObject(clone.shortTexts, objectApiName) ?? [];
+    const notNamed = ofObject(clone.notNamed, objectApiName);
     if (plans.has(objectApiName) || unread.some((o) => o.objectApiName === objectApiName)) {
       continue;
     }
-    if (named.length === 0 && texts.length === 0) {
+    if (named.length === 0 && texts.length === 0 && notNamed === undefined) {
       if (notRecorded.has(objectApiName.toLowerCase())) {
         unread.push({
           objectApiName,
@@ -542,6 +553,7 @@ export async function verifyCloneMasking(
       lookups: [],
       addresses: [],
       unseen: [],
+      notAnonymized: new Set(),
       targetPerBatch: 1,
       changed: 0,
       sourceGone: 0,
@@ -563,10 +575,36 @@ export async function verifyCloneMasking(
     } else {
       try {
         sourceRequests += 1;
-        described = fieldsOf(await orgs.source.describe(objectApiName));
+        const read = await orgs.source.describe(objectApiName);
+        described = fieldsOf(read);
+        const anonymized = new Set(named.map((name) => name.toLowerCase()));
+        const left = (notNamed?.(read) ?? []).filter((name) => !anonymized.has(name.toLowerCase()));
+        plan.notAnonymized = new Set(left.map((name) => targetName(name).toLowerCase()));
+        named = [...named, ...left];
       } catch (err: unknown) {
         plan.refused = codeOf(err);
       }
+    }
+    // The short texts read besides, each once: written as a redacted long text is.
+    texts = texts.filter(
+      (text) => !named.some((name) => name.toLowerCase() === text.toLowerCase()),
+    );
+    if (named.length === 0 && texts.length === 0) {
+      // Nothing of it to compare: said only when its describe could not tell.
+      if (plan.refused !== undefined) {
+        unread.push({
+          objectApiName,
+          kept: ids.length,
+          verified: 0,
+          gone: 0,
+          notRead: ids.length,
+          ...(plan.refused !== 'MAX_REQUESTS' ? { notReadCode: plan.refused } : {}),
+          fields: [],
+          elsewhere: [],
+          textFields: 0,
+        });
+      }
+      continue;
     }
     const byName = new Map((described ?? []).map((f) => [f.name.toLowerCase(), f]));
     plan.inSource = new Map(
@@ -612,7 +650,9 @@ export async function verifyCloneMasking(
         objectApiName,
         fieldApiName: target,
         ...(method ? { method } : {}),
-        ...(notInTarget.has(name.toLowerCase()) ? { notWritten: { type } } : {}),
+        ...(notInTarget.has(name.toLowerCase()) || plan.notAnonymized.has(target.toLowerCase())
+          ? { notWritten: { type } }
+          : {}),
       });
     }
     for (const name of texts) {
@@ -1163,7 +1203,11 @@ export async function verifyCloneMasking(
         const required = plan?.required.get(rule.fieldApiName.toLowerCase());
         // Of a picklist, settled below, once every copy is read.
         if (required !== undefined && mayBeWhatIsMadeUp(required, kept)) return true;
-        if (as === 'redacted') return true;
+        // Of a text it copied without redacting it, what a redaction replaces is left.
+        if (as === 'redacted') {
+          const redacted = !plan?.notAnonymized.has(rule.fieldApiName.toLowerCase());
+          return redacted || typeof kept !== 'string' || !holdsWhatARedactionReplaces(kept);
+        }
         if (as === 'unticked') return kept === false;
         if (typeof kept !== 'string') return false;
         if (as === 'number') return keepsItsNumber(kept);
@@ -1224,6 +1268,9 @@ export async function verifyCloneMasking(
     reachable += reached.reduce((sum, r) => sum + r.records, 0);
     if (plan.unseen.length > 0) unseenAdded = true;
     const unseen = [...(object.fieldsUnseen ?? []), ...plan.unseen];
+    const notAnonymized = fields.flatMap(({ fieldApiName, left }) =>
+      left > 0 && plan.notAnonymized.has(fieldApiName.toLowerCase()) ? [fieldApiName] : [],
+    );
     const code =
       plan.refused !== undefined && plan.refused !== 'MAX_REQUESTS' ? plan.refused : undefined;
     return {
@@ -1233,6 +1280,7 @@ export async function verifyCloneMasking(
       notRead: object.notRead - plan.sourceGone,
       ...(object.notReadCode === undefined && code !== undefined ? { notReadCode: code } : {}),
       ...(unseen.length > 0 ? { fieldsUnseen: unseen } : {}),
+      ...(notAnonymized.length > 0 ? { fieldsNotAnonymized: notAnonymized } : {}),
       ...(plan.changed > 0 ? { changedInSource: plan.changed } : {}),
       ...(plan.sourceGone > 0 ? { sourceGone: plan.sourceGone } : {}),
       ...(reached.length > 0 ? { reachable: reached } : {}),

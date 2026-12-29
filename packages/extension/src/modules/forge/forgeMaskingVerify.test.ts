@@ -781,6 +781,145 @@ describe('verifyCloneMasking', () => {
     expect(verified.verdict).toBe('incomplete');
   });
 
+  describe('of a run in the mode everything handed a graph read in the mode standard', () => {
+    const ACCOUNT_SOURCE = '001S00000000001AAA';
+    const ACCOUNT_COPY = '001T00000000001AAA';
+    const ACCOUNT_FIELDS = [
+      { name: 'Id', type: 'id' },
+      { name: 'Name', type: 'string' },
+      { name: 'Phone', type: 'phone' },
+      { name: 'Description', type: 'textarea' },
+      { name: 'LastModifiedDate', type: 'datetime' },
+    ];
+    const read = {
+      Id: ACCOUNT_SOURCE,
+      Name: 'Orfevrerie Exemple',
+      Phone: '+33 1 23 45 67 89',
+      Description: 'Billing: billing@corp-sample.example',
+      LastModifiedDate: BEFORE_RUN,
+    };
+    const written = { Id: ACCOUNT_COPY, Phone: '+33 6 39 98 12 34' };
+    const clone = (change: Partial<CloneToVerify> = {}): CloneToVerify =>
+      cloneOf({
+        records: [{ objectApiName: 'Account', ids: [ACCOUNT_COPY] }],
+        remapTable: { [ACCOUNT_SOURCE]: ACCOUNT_COPY },
+        anonymized: { Account: ['Phone'] },
+        mode: 'everything',
+        notNamed: { Account: () => ['Name', 'Description'] },
+        ...change,
+      });
+    const verify = (
+      copy: Record<string, unknown>,
+      run: CloneToVerify = clone(),
+      sourceRow: Record<string, unknown> = read,
+      targetFields = ACCOUNT_FIELDS,
+    ) =>
+      verifyCloneMasking(
+        {
+          source: orgOf({ [ACCOUNT_SOURCE]: sourceRow }, { fields: ACCOUNT_FIELDS }),
+          target: orgOf({ [ACCOUNT_COPY]: copy }, { fields: targetFields }),
+        },
+        run,
+        OPTIONS,
+      );
+
+    it('counts as left, and names, the fields the mode covers that it copied as the source holds them', async () => {
+      const verified = await verify({
+        ...written,
+        Name: read.Name,
+        Description: read.Description,
+      });
+
+      expect(verified.verdict).toBe('left');
+      expect(verified.objects[0]!.fields.map((f) => [f.fieldApiName, f.left])).toEqual([
+        ['Phone', 0],
+        ['Name', 1],
+        ['Description', 1],
+      ]);
+      expect(verified.objects[0]!.fieldsNotAnonymized).toEqual(['Name', 'Description']);
+    });
+
+    it('counts none it wrote otherwise, nor a text that holds nothing personal', async () => {
+      const verified = await verify(
+        { ...written, Name: 'Summit Group', Description: 'Met at the fair.' },
+        clone(),
+        { ...read, Description: 'Met at the fair.' },
+      );
+
+      expect(verified.verdict).toBe('clean');
+      expect(verified.objects[0]!.fieldsNotAnonymized).toBeUndefined();
+    });
+
+    it('compares once a field it anonymized as it wrote, though its graph did not name it', async () => {
+      const verified = await verify(
+        { ...written, Name: 'Summit Group', Description: 'Billing: x@example.invalid' },
+        clone({ anonymized: { Account: ['Phone', 'Name', 'Description'] } }),
+      );
+
+      expect(verified.verdict).toBe('clean');
+      expect(verified.objects[0]!.fields.map((f) => f.fieldApiName)).toEqual([
+        'Phone',
+        'Name',
+        'Description',
+      ]);
+    });
+
+    it('reads a text it read as a short one whole, when the mode names it', async () => {
+      const verified = await verify(
+        { ...written, Name: read.Name, Description: null },
+        clone({ shortTexts: { Account: ['Name'] } }),
+      );
+
+      expect(verified.objects[0]!.fieldsNotAnonymized).toEqual(['Name']);
+    });
+
+    it('names apart a field the target does not show, as one no copy holds', async () => {
+      const verified = await verify(
+        { ...written, Description: null },
+        clone(),
+        read,
+        ACCOUNT_FIELDS.filter(({ name }) => name !== 'Name'),
+      );
+
+      expect(verified.verdict).toBe('clean');
+      expect(verified.objects[0]!.fieldsNotWritten).toEqual(['Name']);
+    });
+
+    it('reads an object it anonymized no field of, and leaves out one the mode names nothing of', async () => {
+      const none = clone({ anonymized: {} });
+      const left = await verify({ ...written, Phone: null, Name: read.Name }, none);
+      expect(left.objects[0]).toMatchObject({
+        objectApiName: 'Account',
+        fieldsNotAnonymized: ['Name'],
+      });
+
+      const nothing = await verify(written, { ...none, notNamed: { Account: () => [] } });
+      expect(nothing.objects).toEqual([]);
+      expect(nothing.verdict).toBe('clean');
+    });
+
+    it('counts as not read the copies of such an object whose source refused its describe', async () => {
+      const source = {
+        ...orgOf({}, { fields: ACCOUNT_FIELDS }),
+        describe: async () => {
+          throw Object.assign(new Error('no access'), { errorCode: 'INSUFFICIENT_ACCESS' });
+        },
+      };
+      const verified = await verifyCloneMasking(
+        { source, target: orgOf({}, { fields: ACCOUNT_FIELDS }) },
+        clone({ anonymized: {} }),
+        OPTIONS,
+      );
+
+      expect(verified.verdict).toBe('incomplete');
+      expect(verified.objects[0]).toMatchObject({
+        objectApiName: 'Account',
+        notRead: 1,
+        notReadCode: 'INSUFFICIENT_ACCESS',
+      });
+    });
+  });
+
   it('leaves out the copies of an object the run anonymized no field of', async () => {
     const verified = await verifyCloneMasking(
       { source: orgOf(sourceRows()), target: orgOf(targetRows()) },

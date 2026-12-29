@@ -343,6 +343,7 @@ import {
   objectsNoNodeKnows,
   verifyCloneMasking,
 } from '../../modules/forge/forgeMaskingVerify.js';
+import { fieldsNoNodeNamed } from '../../modules/forge/fieldsNoNodeNamed.js';
 import { auditOutcomeOf } from '../../modules/dataops/maskingVerification.js';
 import type {
   ExecutionSummary,
@@ -7628,6 +7629,7 @@ export class ForgeHandler implements DomainHandler {
           records,
           remapTable: withIds.idRemapTable ?? {},
           ...values,
+          notNamed: fieldsNoNodeNamed(entry.graph, config?.anonymizationMode),
           mode: config?.anonymizationMode ?? 'standard',
           contactPointsNeutralized: entry.contactPoints
             ? entry.contactPoints.neutralized

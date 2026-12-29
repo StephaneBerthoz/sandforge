@@ -436,6 +436,23 @@ describe('the attestation of a clone', () => {
     );
   });
 
+  it('names the fields the run was to anonymize and copied as the source holds them, in JSON and in Markdown', async () => {
+    const clone = await ofAClone();
+    const said = {
+      ...clone,
+      objects: clone.objects.map((o) => ({ ...o, fieldsNotAnonymized: ['Name', 'Description'] })),
+    };
+
+    expect(attestationOf(said).objects[0]).toMatchObject({
+      fieldsNotAnonymized: ['Name', 'Description'],
+    });
+    expect(attestationMarkdown(said)).toContain(
+      'Fields the run did not anonymize, though its mode covers them, copied as the source holds ' +
+        'them: Name, Description.',
+    );
+    expect(attestationOf(clone).objects[0]).not.toHaveProperty('fieldsNotAnonymized');
+  });
+
   it('says how many names were looked for in the texts about their own message alone', async () => {
     const clone = await ofAClone();
     expect(attestationOf(clone)).not.toHaveProperty('sendersApart');

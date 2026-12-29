@@ -373,6 +373,17 @@ export const VerificationResult: React.FC<{
               })}
             </p>
           )}
+          {object.fieldsNotAnonymized && object.fieldsNotAnonymized.length > 0 && (
+            <p
+              className="text-status-warning"
+              data-testid={`masking-verify-not-anonymized-${object.objectApiName}`}
+            >
+              {t('dataops.verify.clone.notAnonymized', {
+                object: object.objectApiName,
+                fields: object.fieldsNotAnonymized.join(', '),
+              })}
+            </p>
+          )}
           {clone && object.notReadCode === FIELDS_NOT_RECORDED ? (
             <p
               className="text-status-warning"

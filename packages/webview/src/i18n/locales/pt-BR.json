@@ -3609,6 +3609,7 @@
         "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
         "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta, ou os mostra mascarados, sem “Exibir dados criptografados” (View Encrypted Data).",
         "notWritten": "{{object}}: o destino não mostra {{fields}}, então a execução não gravou nenhum deles: nenhuma cópia contém um para comparar.",
+        "notAnonymized": "{{object}}: esta execução não anonimizou {{fields}}, embora devesse anonimizar tudo: o grafo de que partiu não os nomeava. Uma nova clonagem o faz. Antes de iniciá-la, remova o que esta execução criou.",
         "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
       },
       "refused": {

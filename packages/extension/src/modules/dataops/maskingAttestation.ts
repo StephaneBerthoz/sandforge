@@ -51,6 +51,8 @@ export interface AttestedObject {
   fieldsUnseen?: string[];
   /** Of a clone: fields to anonymize the target did not have, which no copy was written with. */
   fieldsNotWritten?: string[];
+  /** Of a clone: fields its mode covers that the run did not anonymize, whose values are left. */
+  fieldsNotAnonymized?: string[];
   textFields: number;
   fields: Array<{
     fieldApiName: string;
@@ -145,6 +147,9 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
       ...(o.notKept !== undefined ? { notKept: o.notKept } : {}),
       ...(o.fieldsUnseen !== undefined ? { fieldsUnseen: [...o.fieldsUnseen] } : {}),
       ...(o.fieldsNotWritten !== undefined ? { fieldsNotWritten: [...o.fieldsNotWritten] } : {}),
+      ...(o.fieldsNotAnonymized !== undefined
+        ? { fieldsNotAnonymized: [...o.fieldsNotAnonymized] }
+        : {}),
       textFields: o.textFields,
       fields: o.fields.map((f) => ({
         fieldApiName: f.fieldApiName,
@@ -463,6 +468,13 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       lines.push(
         'Fields to anonymize that the target does not show, so the run wrote none of them: ' +
           `${object.fieldsNotWritten.join(', ')}.`,
+        '',
+      );
+    }
+    if (object.fieldsNotAnonymized && object.fieldsNotAnonymized.length > 0) {
+      lines.push(
+        'Fields the run did not anonymize, though its mode covers them, copied as the source ' +
+          `holds them: ${object.fieldsNotAnonymized.join(', ')}.`,
         '',
       );
     }
