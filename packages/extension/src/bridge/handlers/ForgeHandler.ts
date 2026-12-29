@@ -9266,8 +9266,12 @@ export class ForgeHandler implements DomainHandler {
    * records of each. A read only; what the org refuses is in the answer.
    */
   private async handleTextsLikeNamesRequest(msg: InboundRequest): Promise<void> {
-    const failed = 'forge:texts-like-names:error';
-    const parsed = parsePayload(classificationRequestPayloadSchema, msg, failed, this.deps);
+    const parsed = parsePayload(
+      classificationRequestPayloadSchema,
+      msg,
+      'forge:texts-like-names:error',
+      this.deps,
+    );
     if (!parsed) return;
     const orchestrator = this.orchestrator;
     try {
@@ -9283,10 +9287,14 @@ export class ForgeHandler implements DomainHandler {
       );
     } catch (error: unknown) {
       const code = error instanceof TimeoutError ? 'TIMEOUT' : 'TEXTS_LIKE_NAMES_ERROR';
-      sendHandlerError(this.deps, 'forge:texts-like-names', failed, msg, error, {
-        code,
-        retryable: true,
-      });
+      sendHandlerError(
+        this.deps,
+        'forge:texts-like-names',
+        'forge:texts-like-names:error',
+        msg,
+        error,
+        { code, retryable: true },
+      );
     }
   }
 
