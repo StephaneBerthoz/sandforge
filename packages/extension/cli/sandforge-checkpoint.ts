@@ -163,6 +163,7 @@ import {
   type ActWrites,
 } from '../src/modules/checkpoint/stagingQuestion.js';
 import { REWIND_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/rewindOrg.js';
+import { CHECKPOINT_VALUE_NOT_TAKEN } from '../src/modules/checkpoint/refusedValues.js';
 import { UNDO_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/undoCheckpoint.js';
 import { HELD_WHEN_PICKED } from '../src/modules/checkpoint/checkpointScope.js';
 import {
@@ -182,7 +183,7 @@ import { rewindVerdict } from './moduleVerdicts.js';
 import { madeUpLines, remadeRequiredLines } from './remadeRequiredLines.js';
 import { lostSessionFirst } from './lostSession.js';
 import { refusedLine } from './runRefused.js';
-import { removalStepsWrites, remadeRefused } from '@sandforge/shared';
+import { idsNamed, removalStepsWrites, remadeRefused, valueRefusedOn } from '@sandforge/shared';
 import type { ForgeRedatedByAutomation } from '@sandforge/shared';
 import { redatedMerged } from '../src/modules/forge/changedWhileWriting.js';
 import {
@@ -689,15 +690,18 @@ JSON (--json), one value on stdout:
                       reason, count}], carriers?: [{object, count}], draftsLeft?: [{object,
                       count, ids}], undo?: {until, cannot: [{object, count, reason?}]}, verify:
                       {differences, stable, passes, notCompared}, residual: [{object, reason,
-                      by?, byName?, count, message?}], writtenOver?: [{object, by, byName?,
+                      by?, byName?, count, ids, message?}], writtenOver?: [{object, by, byName?,
                       count, ids}], historyUnread?: [object], unread: [{object, reason}],
                       objects: [{object, deleted, givenBack, broughtBack, refused}],
                       apiRequests: {used, leftToday}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
                      extension answers it; apiRequests.used, every request the command sent the
-                     org, its preview's among them; undo.cannot's reason deletedBeforeParent: deleted
-                     before a record they point at, which the rewind deleted next; carriers, of
-                     what it brought back and deleted, the records brought back for a moment;
+                     org, its preview's among them; residual's ids, the first 50 of each, and its
+                     reason refused, with message: a value of the checkpoint the org no longer
+                     takes among them, the record's other values given back; undo.cannot's reason
+                     deletedBeforeParent: deleted before a record they point at, which the
+                     rewind deleted next; carriers, of what it brought back and deleted, the
+                     records brought back for a moment;
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made
                      again as drafts and had not given their status back yet, by their new Ids;
                      writtenOver, what someone changed in the second before the rewind wrote the
@@ -3494,7 +3498,13 @@ function residualWords(
     case 'changedSincePreview':
       return 'changed since the preview: rewind again to take them';
     case 'refused':
-      return `refused: ${residual.message ?? 'the org gave no reason'}`;
+      return (
+        `refused: ${residual.message ?? 'the org gave no reason'}` +
+        // Every later rewind meets the same refusal of the same value.
+        (act === 'rewind' && residual.message?.includes(CHECKPOINT_VALUE_NOT_TAKEN) === true
+          ? '; rewind --ignore-field <Object.Field> stops comparing such a field'
+          : '')
+      );
     case 'notInBin':
       return (
         'no longer in the recycle bin — emptied from it, or kept there for good —: Salesforce ' +
@@ -3894,7 +3904,12 @@ function followingLines(
   names: Readonly<Record<string, string>>,
 ): string[] {
   const lines = result.residual.map(
-    (r) => `  ${r.objectApiName} ${count(r.count)} — ${residualWords(act, r, names)}`,
+    (r) =>
+      `  ${r.objectApiName} ${count(r.count)}` +
+      (act === 'rewind' && r.reason === 'refused' && r.ids.length > 0
+        ? ` [${idsNamed(r.ids, r.count)}]`
+        : '') +
+      ` — ${residualWords(act, r, names)}`,
   );
   // A duplicate record set its preview named among what goes along is no
   // object of the checkpoint: no read again compares it, and what the rewind
@@ -3918,6 +3933,9 @@ function followingLines(
         `  ${object.objectApiName} ${count(object.refused)} — refused: ` +
           `${leadingReason(object.reasons) ?? 'the org gave no reason'}`,
       );
+    }
+    for (const value of result.restored.flatMap((object) => object.valuesRefused ?? [])) {
+      lines.push(`  not taken — ${valueRefusedOn(value)}`);
     }
   }
   for (const unread of result.unread ?? []) {
@@ -4069,6 +4087,7 @@ export function resultJson(
       ...(r.by !== undefined ? { by: r.by } : {}),
       ...(r.byName !== undefined ? { byName: r.byName } : {}),
       count: r.count,
+      ids: [...r.ids],
       ...(r.message !== undefined ? { message: r.message } : {}),
     })),
     ...((result.writtenOver ?? []).length > 0

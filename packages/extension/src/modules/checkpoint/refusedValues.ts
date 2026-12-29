@@ -9,6 +9,9 @@ import { RecordKeySet } from './spooledRunRecords.js';
  * every other, which was then named refused on a field the org had taken.
  */
 
+/** What a rewind says of a value of its checkpoint the org refused. */
+export const CHECKPOINT_VALUE_NOT_TAKEN = "the checkpoint's value is no longer taken";
+
 /**
  * Different words kept of one object: the org may name in them the record or
  * the value it refused, and each makes a line of the result. Past them, a
@@ -36,7 +39,7 @@ export class RefusedValues {
    */
   constructor(private readonly worded: (words: string) => string) {}
 
-  /** Keep what a restore says of the records it gave back but for a value (`SyncRestoreOutcome.without`). */
+  /** Keep what a restore says of the records it left without a value (`SyncRestoreOutcome.without`). */
   add(objectApiName: string, without: SyncRestoreOutcome['without']): void {
     for (const [id, { fields, words: refusals }] of without ?? []) {
       let kept = this.objects.get(objectApiName);

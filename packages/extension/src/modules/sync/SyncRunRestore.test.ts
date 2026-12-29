@@ -142,6 +142,74 @@ describe('restoreOverwrites', () => {
     });
   });
 
+  it('leaves out one after the other the values the org refuses one at a time, and names the records each is missing on by their Ids', async () => {
+    const ids = [fakeId('001', 9), fakeId('001', 10), fakeId('001', 11)];
+    for (const Id of ids) {
+      org.add(
+        'Account',
+        { Id, Name: 'After', Email__c: 'a@x.test', Industry: 'Energy' },
+        minutesAgo(10),
+      );
+    }
+    org.refusesOneAtATime = true;
+    org.refuseValue.set('Industry', {
+      value: 'Retired',
+      statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+      message: 'bad value for restricted picklist field: Retired',
+    });
+    org.refuseValue.set('Email__c', {
+      value: 'one@expressl&t.net',
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message: 'Email: invalid email address: one@expressl&t.net',
+    });
+
+    const outcome = await restoreOverwrites({
+      org,
+      plan: [{ objectApiName: 'Account', backup: BACKUP, ids }],
+      backups: backups({
+        Account: [
+          { Id: ids[0], Name: 'Before', Email__c: 'one@expressl&t.net', Industry: 'Retired' },
+          { Id: ids[1], Name: 'Before', Email__c: 'two@x.test', Industry: 'Retired' },
+          // Nothing of it but a refused value differs.
+          { Id: ids[2], Name: 'After', Email__c: 'one@expressl&t.net', Industry: 'Energy' },
+        ],
+      }),
+      lastWriteAt: minutesAgo(10),
+      includeChanged: false,
+    });
+
+    expect(outcome.objects[0]).toMatchObject({
+      planned: 3,
+      restored: 0,
+      restoredWithout: 2,
+      refused: 1,
+      valuesRefused: [
+        {
+          objectApiName: 'Account',
+          field: 'Email__c',
+          reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+          count: 2,
+          ids: [ids[2], ids[0]],
+        },
+        {
+          objectApiName: 'Account',
+          field: 'Industry',
+          reason:
+            'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Retired',
+          count: 2,
+          ids: [ids[1], ids[0]],
+        },
+      ],
+    });
+    // The address a value of which is refused is said nowhere.
+    expect(outcome.objects[0].reasons.join(' ')).not.toContain('one@');
+    expect(outcome.left).toEqual([ids[2]]);
+    const byId = new Map(org.all('Account').map((row) => [row.Id, row]));
+    expect(byId.get(ids[0])).toMatchObject({ Name: 'Before', Email__c: 'a@x.test' });
+    expect(byId.get(ids[1])).toMatchObject({ Name: 'Before', Email__c: 'two@x.test' });
+    expect(byId.get(ids[2])).toMatchObject({ Name: 'After', Email__c: 'a@x.test' });
+  });
+
   describe('a lookup from before that names a record in the recycle bin, which the org refuses naming no field, as it refuses a record itself deleted', () => {
     const PARENT = fakeId('001', 20);
     /** Accounts the run wrote over, each held under the parent before it; the parent deleted since. */
@@ -298,6 +366,35 @@ describe('restoreOverwrites', () => {
         [{ Id: one, Partner__c: partner }],
         [{ Id: one, Name: 'Before' }],
       ]);
+    });
+
+    it('gives back the rest of a record refused for a value first, then for its lookup, and names both', async () => {
+      const [one] = children;
+      org.refuseValue.set('Industry', {
+        value: 'Retired',
+        statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+        message: 'bad value for restricted picklist field: Retired',
+      });
+
+      const outcome = await restoreOverwrites({
+        org,
+        plan: [{ objectApiName: 'Account', backup: BACKUP, ids: [one] }],
+        backups: backups({
+          Account: [{ Id: one, Name: 'Before', ParentId: PARENT, Industry: 'Retired' }],
+        }),
+        lastWriteAt: minutesAgo(10),
+        includeChanged: false,
+      });
+
+      expect(outcome.objects[0]).toMatchObject({ restoredWithout: 1, refused: 0, alreadyGone: 0 });
+      expect(outcome.objects[0].valuesRefused?.map(({ field, ids }) => [field, ids])).toEqual([
+        ['Industry', [one]],
+        ['ParentId', [one]],
+      ]);
+      expect(org.all('Account').find((row) => row.Id === one)).toMatchObject({
+        Name: 'Before',
+        ParentId: null,
+      });
     });
 
     it('sends no read of its own when the org refuses nothing', async () => {

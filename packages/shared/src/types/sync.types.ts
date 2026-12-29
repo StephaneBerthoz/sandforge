@@ -1015,6 +1015,21 @@ export interface SyncUndeleteObjectResult {
   reasons: string[];
 }
 
+/**
+ * A value from before an org no longer takes, and the records given back what
+ * they held but for it: they keep what they hold now in that field.
+ */
+export interface ValueRefused {
+  objectApiName: string;
+  field: string;
+  /** Why, in the org's words, `CODE: message`; the value they quote reads `<value>`. */
+  reason: string;
+  /** How many records. */
+  count: number;
+  /** Their Ids, the first 200. */
+  ids: string[];
+}
+
 /** What a removal of a Sync run put back of one object it wrote over. */
 export interface SyncRestoreObjectResult {
   objectApiName: string;
@@ -1050,6 +1065,13 @@ export interface SyncRestoreObjectResult {
    * {@link restored}; absent when none.
    */
   restoredWithout?: number;
+  /**
+   * The values from before the target refused, by field and reason, with the
+   * Ids of the records left without them: those of {@link restoredWithout},
+   * and those of {@link refused} that had nothing else to give back. Absent
+   * when it refused none on a field.
+   */
+  valuesRefused?: ValueRefused[];
   /**
    * Records whose values from before are no longer kept on this machine —
    * their backup was deleted from the Restore tab of DataOps, or reached

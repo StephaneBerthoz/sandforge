@@ -83,6 +83,7 @@ import {
   type UndoKeptRecords,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -364,6 +365,8 @@ function addTally(into: SyncRestoreObjectResult, from: SyncRestoreObjectResult |
     into.keptChangedDuring = (into.keptChangedDuring ?? 0) + from.keptChangedDuring;
   if (from.redatedByAutomation)
     into.redatedByAutomation = redatedMerged(into.redatedByAutomation, from.redatedByAutomation);
+  if (from.valuesRefused)
+    into.valuesRefused = valuesRefusedOf([...(into.valuesRefused ?? []), ...from.valuesRefused]);
   for (const reason of from.reasons) {
     if (into.reasons.length < 5 && !into.reasons.includes(reason)) into.reasons.push(reason);
   }

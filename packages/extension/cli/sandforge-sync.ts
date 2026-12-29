@@ -398,7 +398,12 @@ import {
   type HeldMute,
   type RunMute,
 } from '../src/modules/forge/AutomationMuteLease.js';
-import { removalStepsWithSweep, removalStepsWrites, type MutedAutomation } from '@sandforge/shared';
+import {
+  removalStepsWithSweep,
+  removalStepsWrites,
+  valueRefusedOn,
+  type MutedAutomation,
+} from '@sandforge/shared';
 import { SyncRunRefused } from '../src/modules/sync/SyncRunFailure.js';
 import {
   SWEEP_CLASS_FLAGS,
@@ -3972,6 +3977,7 @@ export function restoredLines(
         `the run${left.length > 0 ? `; ${left.join(', ')}` : ''}`,
       ...redatedByAutomationLines(o.redatedByAutomation, namedIn(userNames)),
       ...o.reasons.map((reason) => `      ${reason}`),
+      ...(o.valuesRefused ?? []).map((value) => `      not taken — ${valueRefusedOn(value)}`),
     ];
   });
 }

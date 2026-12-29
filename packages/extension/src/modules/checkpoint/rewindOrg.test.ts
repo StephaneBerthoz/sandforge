@@ -671,6 +671,130 @@ describe('rewindOrg: the second pass and the verify', () => {
   );
 });
 
+describe('rewindOrg: values of the checkpoint the org no longer takes', () => {
+  /** An address of Salesforce's own sample data, which it refuses to write back. */
+  const SAMPLE_ADDRESS = 'someone@expressl&t.net';
+
+  /** Two contacts with such an address and a third with another, all masked since. */
+  async function maskedSinceTaken(): Promise<Taken> {
+    const fields = { ...FIELDS, Contact: [...FIELDS.Contact, writable('Email', 'email')] };
+    const t = await taken((org) => {
+      baseRecords(org);
+      org.edit('Contact', contact(1), { Email: SAMPLE_ADDRESS });
+      org.edit('Contact', contact(2), { Email: SAMPLE_ADDRESS });
+      org.edit('Contact', contact(3), { Email: 'three@x.test' });
+    }, new RewindTestOrg({ fields }));
+    t.org.refuseValue.set('Email', {
+      value: SAMPLE_ADDRESS,
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message: `Email: invalid email address: ${SAMPLE_ADDRESS}`,
+    });
+    clock.now = SINCE;
+    t.org.edit('Contact', contact(1), { LastName: 'Masked', Email: 'masked@x.test' }, COLLEAGUE);
+    // Of this one the address alone changed: nothing else of it goes back.
+    t.org.edit('Contact', contact(2), { Email: 'masked@x.test' }, COLLEAGUE);
+    t.org.edit('Contact', contact(3), { LastName: 'Masked', Email: 'masked@x.test' }, COLLEAGUE);
+    return t;
+  }
+
+  it('gives a record back its other values, and names the one the org refuses with the record, never the org’s automation', async () => {
+    const t = await maskedSinceTaken();
+    const diff = await previewed(t);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    const live = new Map(t.org.all('Contact').map((row) => [row.Id, row]));
+    expect(live.get(contact(1))).toMatchObject({ LastName: 'One', Email: 'masked@x.test' });
+    expect(live.get(contact(3))).toMatchObject({ LastName: 'Three', Email: 'three@x.test' });
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual([
+      {
+        objectApiName: 'Contact',
+        reason: 'refused',
+        count: 2,
+        ids: [contact(1), contact(2)],
+        message:
+          "Contact.Email: the checkpoint's value is no longer taken (INVALID_EMAIL_ADDRESS: " +
+          'Email: invalid email address: <value>) — left as it is',
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(SAMPLE_ADDRESS);
+  });
+
+  it('makes a record again without it, and names it by the Id it is made under', async () => {
+    const t = await maskedSinceTaken();
+    t.org.trash('Account', account(2), COLLEAGUE);
+    t.org.purge(account(2));
+    t.org.refuseCreate = (_objectApiName, record) =>
+      record.Email === SAMPLE_ADDRESS
+        ? {
+            statusCode: 'INVALID_EMAIL_ADDRESS',
+            message: `Email: invalid email address: ${SAMPLE_ADDRESS}`,
+            fields: ['Email'],
+          }
+        : undefined;
+    const diff = await previewed(t);
+
+    const result = resultOf(
+      await rewound(t, diff.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    const made = t.org
+      .all('Contact')
+      .filter((row) => ['One', 'Two'].includes(String(row.LastName)));
+    expect(made).toHaveLength(2);
+    expect(made.map((row) => row.Email ?? null)).toEqual([null, null]);
+    expect(result.recreated?.find((object) => object.objectApiName === 'Contact')).toMatchObject({
+      created: 2,
+      refused: 0,
+      reasons: [
+        "Contact.Email: the checkpoint's value is no longer taken (INVALID_EMAIL_ADDRESS: Email: " +
+          'invalid email address: <value>) — made again without it',
+      ],
+    });
+    expect(result.status).toBe('partial');
+    expect(result.residual).toMatchObject([
+      { objectApiName: 'Contact', reason: 'refused', count: 2 },
+    ]);
+    expect([...result.residual[0].ids].sort()).toEqual(made.map((row) => row.Id).sort());
+  });
+
+  it('is undone so too: what the org refuses of the values from before the rewind is named with its record', async () => {
+    const t = await maskedSinceTaken();
+    const diff = await previewed(t);
+    const result = resultOf(await rewound(t, diff.previewId));
+    // The address the rewind wrote over is one the org has stopped taking since.
+    t.org.refuseValue.set('Email', {
+      value: 'masked@x.test',
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message: 'Email: invalid email address: masked@x.test',
+    });
+
+    const undo = await undone(t, result.rewindId);
+
+    const live = new Map(t.org.all('Contact').map((row) => [row.Id, row]));
+    expect(live.get(contact(3))).toMatchObject({ LastName: 'Masked', Email: 'three@x.test' });
+    expect(undo.status).toBe('partial');
+    expect(undo.restored).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Contact',
+        restoredWithout: 1,
+        valuesRefused: [
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+            count: 1,
+            ids: [contact(3)],
+          },
+        ],
+      }),
+    ]);
+    // Named there, once: it is no record someone set again.
+    expect(undo.residual).toEqual([]);
+  });
+});
+
 describe('rewindOrg: what it refuses before it writes', () => {
   /** Nothing was written to the org: no update, no delete, no undelete, no journal. */
   function untouched(t: Taken, before: OrgState): void {

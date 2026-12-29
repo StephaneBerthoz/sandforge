@@ -29,8 +29,9 @@ import {
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { CountedPage, OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
+import { madeWithoutRefused, type MadeAnswer } from './madeWithoutRefused.js';
 import type { RewindJournal } from './rewindJournal.js';
-import { saveAnswersOf, type SaveAnswer } from './saveAnswers.js';
+import { saveAnswersOf } from './saveAnswers.js';
 import { Recreated, SnapshotIndex, type RecreatedPair } from './snapshotIndex.js';
 
 /** What the reads need of the org: a query and its next pages. */
@@ -79,7 +80,7 @@ export class PlatformRecords {
   }
 
   /** An answer a record of the batch, in its order, from the `inserted` ones of {@link others}. */
-  among(inserted: readonly SaveAnswer[]): Array<SaveAnswer | undefined> {
+  among(inserted: readonly MadeAnswer[]): Array<MadeAnswer | undefined> {
     let next = 0;
     return this.records.map((_, place) => {
       const id = this.found.get(place);
@@ -90,22 +91,25 @@ export class PlatformRecords {
   /**
    * Insert the records of the batch the platform did not write, once the
    * journal names the checkpoint's Ids of them, and give the answer of each
-   * record of the batch, in its order: the platform's as made. An insert that
-   * made none, or never reached the org, is said over: the journal ending on
-   * its name, the rewind would read as stopped while the org was at it
-   * (`remakingUnderway`).
+   * record of the batch, in its order: the platform's as made. One refused for
+   * some of its values is made without them. An insert that made none, or never
+   * reached the org, is said over: the journal ending on its name, the rewind
+   * would read as stopped while the org was at it (`remakingUnderway`).
    */
   async create(
     org: PlatformRecordsWriter,
     from: readonly string[],
     journal: Pick<RewindJournal, 'recreating' | 'wrote'>,
-  ): Promise<Array<SaveAnswer | undefined>> {
+  ): Promise<Array<MadeAnswer | undefined>> {
     const sent = this.others(this.records);
     if (sent.length === 0) return this.among([]);
     await journal.recreating(this.objectApiName, this.others(from));
-    let answers: SaveAnswer[] = [];
+    let answers: MadeAnswer[] = [];
     try {
-      answers = saveAnswersOf(await org.create(this.objectApiName, sent));
+      answers = await madeWithoutRefused(
+        (records) => org.create(this.objectApiName, records),
+        sent,
+      );
     } catch (err: unknown) {
       if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
       throw err;

@@ -76,6 +76,12 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
    */
   readonly refuseValue = new Map<string, { value: unknown; statusCode: string; message: string }>();
   /**
+   * Whether a record holding several refused values is refused for the first
+   * alone, as a real org refuses two values of restricted picklists: the next
+   * is said once the first is no longer sent.
+   */
+  refusesOneAtATime = false;
+  /**
    * Fields of an object the org refuses to write while live records of
    * another object name the record, refused naming the fields, as a REST
    * collection does: seen live, an opportunity's price book cannot change
@@ -240,11 +246,13 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
         return {
           id,
           success: false,
-          errors: fields.map(([field, { statusCode, message }]) => ({
-            statusCode,
-            message,
-            fields: [field],
-          })),
+          errors: fields
+            .slice(0, this.refusesOneAtATime ? 1 : undefined)
+            .map(([field, { statusCode, message }]) => ({
+              statusCode,
+              message,
+              fields: [field],
+            })),
         };
       }
       const held = this.heldOf(objectApiName, record);

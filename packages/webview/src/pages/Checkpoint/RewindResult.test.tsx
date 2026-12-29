@@ -311,7 +311,7 @@ describe('RewindResult', () => {
             objectApiName: 'Lead',
             reason: 'refused',
             count: 2,
-            ids: [],
+            ids: ['00Q000000000001AAA', '00Q000000000002AAA'],
             message: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Close date must be in the future',
           },
           { objectApiName: 'Case', reason: 'goneForGood', count: 1, ids: [] },
@@ -330,7 +330,9 @@ describe('RewindResult', () => {
       screen.getByTestId('checkpoint-result-residual-changedSincePreview-Account').textContent,
     ).toBe('Account: 3 records changed since the preview: rewind again to take them');
     expect(screen.getByTestId('checkpoint-result-residual-refused-Lead').textContent).toBe(
-      'Lead: 2 records' + 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Close date must be in the future',
+      'Lead: 2 records' +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Close date must be in the future' +
+        '00Q000000000001AAA, 00Q000000000002AAA',
     );
     expect(screen.getByTestId('checkpoint-result-residual-goneForGood-Case').textContent).toBe(
       'Case: 1 record deleted since cannot come back: the recycle bin no longer holds it, and it could not be made again — a file, or a record deleted while the checkpoint was taken',

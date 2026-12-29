@@ -383,7 +383,7 @@ import {
   type RewindJournal,
   type RewindJournalRead,
 } from './rewindJournal.js';
-import { RefusedValues } from './refusedValues.js';
+import { CHECKPOINT_VALUE_NOT_TAKEN, RefusedValues } from './refusedValues.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
@@ -406,6 +406,7 @@ import {
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { keepGivenBack } from './givenBack.js';
+import { madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
@@ -1191,10 +1192,7 @@ export function automationUnread(
  */
 export function inRewindWords(reason: string): string {
   return reason
-    .replace(
-      /the value from before is no longer taken/g,
-      "the checkpoint's value is no longer taken",
-    )
+    .replace(/the value from before is no longer taken/g, CHECKPOINT_VALUE_NOT_TAKEN)
     .replace(/left as the run wrote it\b/g, 'left as it is')
     .replace(/left as the run wrote them\b/g, 'left as they are')
     .replace(
@@ -3776,6 +3774,9 @@ class Rewind {
             const answer = answers[place];
             if (answer?.success === true && typeof answer.id === 'string') {
               pairs.push({ objectApiName, from: from[place], to: answer.id });
+              for (const said of madeWithoutWords(objectApiName, answer)) {
+                addReason(result.reasons, said);
+              }
               addMadeWithout(result, madeWithout(objectApiName, row, insert, this.maskedAside));
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
@@ -4573,6 +4574,7 @@ class Rewind {
             ids: new RecordKeySet(),
           };
           for (const id of outcome.left) waited.ids.add(id);
+          for (const id of outcome.without?.keys() ?? []) waited.ids.add(id);
           tally.heldInPlace.set(objectApiName, waited);
         }
       }

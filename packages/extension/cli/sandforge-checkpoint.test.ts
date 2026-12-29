@@ -2437,7 +2437,21 @@ describe('rewindLines, undoLines and resultJson', () => {
         status: 'partial',
         residual: [
           { objectApiName: 'Case', reason: 'automation', count: 2, ids: [] },
-          { objectApiName: 'Case', reason: 'refused', count: 1, ids: [], message: 'Locked' },
+          {
+            objectApiName: 'Case',
+            reason: 'refused',
+            count: 12,
+            ids: ['500000000000001AAA', '500000000000002AAA'],
+            message: 'Locked',
+          },
+          {
+            objectApiName: 'Contact',
+            reason: 'refused',
+            count: 1,
+            ids: ['003000000000001AAA'],
+            message:
+              "Contact.Email: the checkpoint's value is no longer taken (NO) — left as it is",
+          },
           { objectApiName: 'Account', reason: 'goneForGood', count: 1, ids: [] },
           { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [] },
         ],
@@ -2446,12 +2460,14 @@ describe('rewindLines, undoLines and resultJson', () => {
       names,
     );
     expect(partial[0]).toBe(
-      "DEV-SB is back at 'Before UAT' but for 5 record(s) that still differ, each said with why:",
+      "DEV-SB is back at 'Before UAT' but for 17 record(s) that still differ, each said with why:",
     );
     expect(partial).toEqual(
       expect.arrayContaining([
         '  Case 2 — kept by your automation, which sets them again on save: rewind --ignore-field <Object.Field> stops comparing such a field',
-        '  Case 1 — refused: Locked',
+        // The records it refused, by their Ids, and how many more there are.
+        '  Case 12 [500000000000001AAA, 500000000000002AAA (+10)] — refused: Locked',
+        "  Contact 1 [003000000000001AAA] — refused: Contact.Email: the checkpoint's value is no longer taken (NO) — left as it is; rewind --ignore-field <Object.Field> stops comparing such a field",
         "  Account 1 — deleted since and no longer in the recycle bin, and not made again (a file, whose body the checkpoint does not hold, or a record deleted while it was taken): they can't come back",
         '  Account 1 — changed since the preview: rewind again to take them',
         '  could not be read again: Task — its read ended early (never taken for unchanged)',
@@ -2538,6 +2554,51 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(undoLines('DEV-SB', checkpoint, resultOf())[0]).toBe(
       "DEV-SB is back as it was before its rewind to 'Before UAT'.",
     );
+  });
+
+  it('names the records an undo gave back but for a value the org no longer takes', () => {
+    const lines = undoLines(
+      'DEV-SB',
+      checkpoint,
+      resultOf({
+        status: 'partial',
+        restored: [
+          {
+            objectApiName: 'Contact',
+            planned: 1,
+            restored: 0,
+            restoredWithout: 1,
+            keptChanged: 0,
+            alreadyGone: 0,
+            refused: 0,
+            notKept: 0,
+            reasons: [],
+            valuesRefused: [
+              {
+                objectApiName: 'Contact',
+                field: 'Email',
+                reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+                count: 1,
+                ids: ['003000000000001AAA'],
+              },
+            ],
+          },
+        ],
+        residual: [
+          {
+            objectApiName: 'Contact',
+            reason: 'refused',
+            count: 1,
+            ids: ['003000000000001AAA'],
+            message: 'Contact.Email: the value from before is no longer taken',
+          },
+        ],
+      }),
+    );
+    expect(lines).toContain(
+      '  Contact 1 — refused: Contact.Email: the value from before is no longer taken',
+    );
+    expect(lines).toContain('  not taken — Contact.Email: 003000000000001AAA');
   });
 
   it('says apart what an undo leaves for who changed it as the rewind wrote, and names whose changes it read as the automation’s', () => {
@@ -2800,7 +2861,13 @@ describe('rewindLines, undoLines and resultJson', () => {
       undo: { until: '2026-11-06T17:00:00.000Z', cannot: [] },
       verify: { differences: 1, stable: true, passes: 1, notCompared: ['Case.Last_Touched__c'] },
       residual: [
-        { object: 'Account', reason: 'changedDuringRewind', by: '005000000000003AAA', count: 1 },
+        {
+          object: 'Account',
+          reason: 'changedDuringRewind',
+          by: '005000000000003AAA',
+          count: 1,
+          ids: ['001000000000001AAA'],
+        },
       ],
       unread: [],
       objects: [

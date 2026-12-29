@@ -110,6 +110,36 @@ beforeAll(() => {
 });
 
 describe('RestoredResult', () => {
+  it('names the records each value the org no longer takes is missing on', () => {
+    render(
+      <RestoredResult
+        restored={[
+          restoredOf({
+            restoredWithout: 2,
+            reasons: ['Contact.Email: the value from before is no longer taken'],
+            valuesRefused: [
+              {
+                objectApiName: 'Contact',
+                field: 'Email',
+                reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+                count: 2,
+                ids: ['003000000000001AAA', '003000000000002AAA'],
+              },
+            ],
+          }),
+        ]}
+        org="DEV-SB"
+        words={SYNC_RESTORED}
+        testId="given-back"
+      />,
+    );
+    const said = within(screen.getByTestId('given-back-Account')).getAllByRole('listitem');
+    expect(said.map((item) => item.textContent)).toEqual([
+      'Contact.Email: the value from before is no longer taken',
+      'Contact.Email: 003000000000001AAA, 003000000000002AAA',
+    ]);
+  });
+
   it('names its section by its heading and draws one line per object under the test id given', () => {
     render(
       <RestoredResult

@@ -15,8 +15,9 @@
  * are no longer kept — its backup deleted, or past its retention — and what
  * the target refuses are counted apart, the refusals in its words. A value
  * from before the target no longer takes — a lookup to a record in its
- * recycle bin among them — is left as the run wrote it and named, the
- * record's other fields given back.
+ * recycle bin among them — is left as the run wrote it and named with the
+ * records' Ids, their other fields given back, however many of its values the
+ * target refuses, and one after the other.
  *
  * The removal of the run makes it before its first delete
  * (`SyncRunRemoval`): a record the run wrote over that now names a record the
@@ -42,7 +43,7 @@ import {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { onOneLine } from '../../core/common/onOneLine.js';
+import { fieldsRefused, refusedWords, ValuesRefused } from '../../core/common/fieldsRefused.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
@@ -188,7 +189,7 @@ export interface SyncRestoreInput {
   signal?: AbortSignal;
 }
 
-/** What a record given back but for fields the org no longer takes is without. */
+/** What a record the org no longer takes every value from before of is without. */
 export interface GivenWithout {
   /** Those fields. */
   fields: readonly string[];
@@ -205,8 +206,9 @@ export interface SyncRestoreOutcome {
    */
   left: string[];
   /**
-   * Of the records given back but for fields the org no longer takes, those
-   * fields and why, by the record's key. Absent when there is none.
+   * Of the records with fields the org no longer takes, those fields and why,
+   * by the record's key: given back but for them, or, with nothing else to
+   * give back, among {@link left}. Absent when there is none.
    */
   without?: ReadonlyMap<string, GivenWithout>;
   /** Whether it wrote to the org. */
@@ -221,6 +223,12 @@ export interface SyncRestoreOutcome {
    * to read as no change since it.
    */
   stamps: Record<string, string>;
+}
+
+/** Fields of a record left as the run wrote them, and the org's words for why. */
+export interface FieldsLeft {
+  fields: string[];
+  why: string;
 }
 
 /** Why records were refused, a few of each: the org repeats a handful of reasons. */
@@ -357,68 +365,28 @@ interface UpdateAnswer {
   errors?: Array<{ statusCode?: string; message?: string; fields?: unknown } | string>;
 }
 
-/**
- * Refusals that name no field and are about one all the same: the field the
- * record holds the refused value in.
- */
-const FIELD_OF_CODE: Readonly<Record<string, string>> = {
-  INACTIVE_OWNER_OR_USER: 'OwnerId',
-};
-
-/**
- * The fields of `sent` a refusal is about, as the org names them in
- * `errors[].fields` or by its code: the values from before it no longer
- * takes — a restricted picklist value deactivated since, an owner no longer
- * active. None when it names no field of the update: the whole record
- * refused, or a lookup to a record in the recycle bin, which the org refuses
- * naming no field (`ENTITY_IS_DELETED`, see {@link restoreOverwrites}).
- */
-function refusedFields(answer: UpdateAnswer, sent: Readonly<Record<string, unknown>>): string[] {
-  const named = new Set<string>();
-  for (const error of answer.errors ?? []) {
-    if (typeof error === 'string') continue;
-    if (Array.isArray(error.fields)) {
-      for (const field of error.fields) if (typeof field === 'string') named.add(field);
-    }
-    const byCode = error.statusCode !== undefined ? FIELD_OF_CODE[error.statusCode] : undefined;
-    if (byCode !== undefined && (!Array.isArray(error.fields) || error.fields.length === 0)) {
-      named.add(byCode);
-    }
-  }
-  const lower = new Map(Object.keys(sent).map((field) => [field.toLowerCase(), field]));
-  return [...named].flatMap((field) => {
-    const own = lower.get(field.toLowerCase());
-    return own !== undefined && own !== 'Id' ? [own] : [];
-  });
-}
-
 /** What an update's answer said of each record, by its place. */
 function answersOf(answer: unknown, count: number): UpdateAnswer[] {
   const rows = Array.isArray(answer) ? (answer as UpdateAnswer[]) : [answer as UpdateAnswer];
   return Array.from({ length: count }, (_, at) => rows[at] ?? { success: false });
 }
 
-/** A refusal in the org's words: `CODE: message`. */
-function refusalOf(answer: UpdateAnswer): { code?: string; words: string } {
+/** The code of a refusal: of its first error, when it has one. */
+function codeOf(answer: UpdateAnswer): string | undefined {
   const error = answer.errors?.[0];
-  if (error === undefined) return { words: 'The org gave no reason.' };
-  if (typeof error === 'string') return { words: onOneLine(error) };
-  const code = error.statusCode;
-  const message = onOneLine(error.message ?? '');
-  return {
-    ...(code ? { code } : {}),
-    words: code && message ? `${code}: ${message}` : code || message,
-  };
+  return typeof error === 'object' ? error.statusCode : undefined;
 }
 
-/** Fields of a record left as the run wrote them, and the org's words for why. */
-interface FieldsLeft {
-  fields: string[];
-  why: string;
+/** A record the org has not settled: what is left of it to write, and what it was refused on so far. */
+interface Unsettled {
+  record: Record<string, unknown> & { Id: string };
+  leftOut: FieldsLeft[];
+  /** Whether some of it, its lookups sent alone, was written already. */
+  given: boolean;
 }
 
 /** Fields left as the run wrote them, said with why the org no longer takes their values from before. */
-function fieldsLeftWords(objectApiName: string, { fields, why }: FieldsLeft): string {
+export function fieldsLeftWords(objectApiName: string, { fields, why }: FieldsLeft): string {
   return (
     `${fields.map((field) => `${objectApiName}.${field}`).join(', ')}: the value from ` +
     `before is no longer taken (${why}) — left as the run wrote it`
@@ -452,6 +420,7 @@ async function stillThere(
 class ObjectRestore {
   readonly result: SyncRestoreObjectResult;
   private readonly said = new Set<string>();
+  private readonly values = new ValuesRefused();
 
   constructor(objectApiName: string, planned: number) {
     this.result = {
@@ -479,6 +448,16 @@ class ObjectRestore {
   /** Records given back their values but for fields the org no longer takes. */
   without(): void {
     this.result.restoredWithout = (this.result.restoredWithout ?? 0) + 1;
+  }
+
+  /** The fields record `id` is left without, named with it, and what is said of each refusal. */
+  leftOn(id: string, leftOut: readonly FieldsLeft[]): string[] {
+    const { objectApiName } = this.result;
+    const words = leftOut.map((left) => fieldsLeftWords(objectApiName, left));
+    for (const line of words) this.reason(line);
+    for (const { fields, why } of leftOut) this.values.add(objectApiName, id, fields, why);
+    this.result.valuesRefused = this.values.list();
+    return words;
   }
 
   reason(words: string): void {
@@ -721,16 +700,14 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     }
 
     /**
-     * The records refused for some of their fields, sent once more without
-     * them, with the fields left out and why. One field the org no longer
-     * takes refused the whole record, and every later removal sent it again
-     * and was refused the same way: the fields put back with it kept the
-     * run's values.
+     * The records refused for some of their fields, sent again without them,
+     * with the fields left out and why. One field the org no longer takes
+     * refused the whole record, and every later removal sent it again and
+     * was refused the same way: the fields put back with it kept the run's
+     * values. Refused then for another, it goes again without that one too:
+     * a real org names one restricted picklist of two it refuses.
      */
-    const again: Array<{
-      record: Record<string, unknown> & { Id: string };
-      leftOut: FieldsLeft[];
-    }> = [];
+    const again: Unsettled[] = [];
     /**
      * The records refused `ENTITY_IS_DELETED` naming no field, and why. The
      * org answers so, word for word, an update of a record no longer there
@@ -739,7 +716,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
      * the bin would be counted no longer in the org, and none of its other
      * fields written.
      */
-    const unnamed: Array<{ record: Record<string, unknown> & { Id: string }; why: string }> = [];
+    const unnamed: Array<Unsettled & { why: string }> = [];
     const refused = (record: { Id: string }, words: string): void => {
       tally.result.refused++;
       tally.reason(words);
@@ -748,16 +725,6 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     const whole = (record: { Id: string }): void => {
       tally.result.restored++;
       input.counted?.(wanted.get(recordKey(record.Id)) ?? record.Id, 'restored');
-    };
-    /** A record given back but for `leftOut`, said with the org's words for each. */
-    const but = (record: { Id: string }, leftOut: readonly FieldsLeft[]): void => {
-      const words = leftOut.map((refusal) => fieldsLeftWords(objectApiName, refusal));
-      tally.without();
-      givenWithout.set(recordKey(record.Id), {
-        fields: leftOut.flatMap(({ fields }) => fields),
-        words,
-      });
-      for (const line of words) tally.reason(line);
     };
     const gone = (record: { Id: string }): void => {
       tally.result.alreadyGone++;
@@ -769,37 +736,52 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       left.push(...records.map((record) => wanted.get(recordKey(record.Id)) ?? record.Id));
     };
     /**
-     * A record still there whose `lookups` the org was sent: those it no
-     * longer takes left as the run wrote them, and named; the rest of the
-     * record sent once more, or, nothing else to send, the record given back
-     * but for them — refused when none of its lookups was written either.
+     * A record sent in full but for the fields the org refused: given back
+     * whole when there are none, given back but for them when any of it was
+     * written, refused for them otherwise, and named with them.
      */
-    const settleLookups = (
-      record: Record<string, unknown> & { Id: string },
-      lookups: readonly string[],
-      leftOut: FieldsLeft[],
-      givenAlone: boolean,
-    ): void => {
-      const rest = Object.keys(record).filter(
-        (field) => field !== 'Id' && !lookups.includes(field),
-      );
-      if (rest.length > 0) {
-        const without: Record<string, unknown> & { Id: string } = { Id: record.Id };
-        for (const field of rest) without[field] = record[field];
-        again.push({ record: without, leftOut });
-        return;
-      }
+    const settled = ({ record, leftOut }: Unsettled, written: boolean): void => {
       if (leftOut.length === 0) {
         whole(record);
         return;
       }
-      if (givenAlone) {
-        but(record, leftOut);
+      if (written) {
+        // Its fields left out keep the run's values: the run settles, and
+        // nothing more is sent for them.
+        tally.without();
+      } else {
+        tally.result.refused++;
+        left.push(wanted.get(recordKey(record.Id)) ?? record.Id);
+      }
+      givenWithout.set(recordKey(record.Id), {
+        fields: leftOut.flatMap(({ fields }) => fields),
+        words: tally.leftOn(record.Id, leftOut),
+      });
+    };
+    /** `item` without `fields`, sent again; settled when nothing else of it is left to write. */
+    const goOnWithout = (item: Unsettled, fields: readonly string[]): void => {
+      const record: Record<string, unknown> & { Id: string } = { Id: item.record.Id };
+      for (const field of Object.keys(item.record)) {
+        if (!fields.includes(field)) record[field] = item.record[field];
+      }
+      if (Object.keys(record).length > 1) again.push({ ...item, record });
+      else settled(item, item.given);
+    };
+    /** What the org answered of a record sent whole, or without the fields it refused before. */
+    const answered = (item: Unsettled, answer: UpdateAnswer): void => {
+      if (answer.success === true) {
+        settled(item, true);
         return;
       }
-      const [first, ...others] = leftOut;
-      refused(record, fieldsLeftWords(objectApiName, first));
-      for (const fields of others) tally.reason(fieldsLeftWords(objectApiName, fields));
+      const fields = fieldsRefused(answer.errors, item.record);
+      const why = refusedWords(answer.errors, item.record, fields);
+      if (fields.length > 0) {
+        goOnWithout({ ...item, leftOut: [...item.leftOut, { fields, why }] }, fields);
+      } else if (codeOf(answer) === 'ENTITY_IS_DELETED') {
+        unnamed.push({ ...item, why });
+      } else {
+        refused(item.record, why);
+      }
     };
     const send = async (
       batch: ReadonlyArray<Record<string, unknown> & { Id: string }>,
@@ -906,144 +888,126 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       if (batch.length === 0 || !(await keptFirst(batch))) continue;
       const answers = await send(batch);
       answers.forEach((answer, place) => {
-        const record = batch[place];
-        if (answer.success === true) {
-          whole(record);
-          return;
-        }
-        const refusal = refusalOf(answer);
-        const fields = refusedFields(answer, record);
-        if (refusal.code === 'ENTITY_IS_DELETED' && fields.length === 0) {
-          unnamed.push({ record, why: refusal.words });
-          return;
-        }
-        const rest = Object.keys(record).filter(
-          (field) => field !== 'Id' && !fields.includes(field),
-        );
-        if (fields.length > 0 && rest.length > 0) {
-          const without: Record<string, unknown> & { Id: string } = { Id: record.Id };
-          for (const field of rest) without[field] = record[field];
-          again.push({ record: without, leftOut: [{ fields, why: refusal.words }] });
-          return;
-        }
-        refused(record, refusal.words);
+        answered({ record: batch[place], leftOut: [], given: false }, answer);
       });
     }
 
-    // Gone, or a lookup to a record in the bin: told apart by whether the
-    // record is still there, one read of up to 200 of them by their Ids, sent
-    // only once the org refused some. Still there, the refused lookup is the
-    // one the org was sent, or, of several, the one it refuses alone.
-    /** Records still there that were sent several lookups, and what each one sent alone met. */
-    const probes: Array<{
-      record: Record<string, unknown> & { Id: string };
-      lookups: string[];
-      given: string[];
-      refusedAlone: Array<{ field: string; why: string }>;
-    }> = [];
-    if (unnamed.length > 0 && input.signal?.aborted) {
-      stopped(unnamed.map(({ record }) => record));
-    } else if (unnamed.length > 0) {
-      const there = await stillThere(
-        org,
-        object,
-        unnamed.map(({ record }) => record.Id),
-      );
-      if (there.unread !== undefined) {
-        tally.reason(
-          `Whether ${unnamed.length} ${objectApiName} record(s) refused as deleted are still in ` +
-            `the org could not be read (${there.unread}): left to be given back again`,
+    // Until none is left: refused again, a record goes again without the
+    // fields refused since, or its lookups are told apart.
+    while (unnamed.length > 0 || again.length > 0) {
+      // Gone, or a lookup to a record in the bin: told apart by whether the
+      // record is still there, one read of up to 200 of them by their Ids, sent
+      // only once the org refused some. Still there, the refused lookup is the
+      // one the org was sent, or, of several, the one it refuses alone.
+      /** Records still there that were sent several lookups, and what each one sent alone met. */
+      const probes: Array<{
+        item: Unsettled;
+        record: Unsettled['record'];
+        lookups: string[];
+        written: string[];
+        refusedAlone: Array<{ field: string; why: string }>;
+      }> = [];
+      const asDeleted = unnamed.splice(0);
+      if (asDeleted.length > 0 && input.signal?.aborted) {
+        stopped(asDeleted.map(({ record }) => record));
+      } else if (asDeleted.length > 0) {
+        const there = await stillThere(
+          org,
+          object,
+          asDeleted.map(({ record }) => record.Id),
         );
-      }
-      for (const { record, why } of unnamed) {
         if (there.unread !== undefined) {
-          refused(record, why);
-          continue;
+          tally.reason(
+            `Whether ${asDeleted.length} ${objectApiName} record(s) refused as deleted are still in ` +
+              `the org could not be read (${there.unread}): left to be given back again`,
+          );
         }
-        if (!there.live.has(recordKey(record.Id))) {
-          gone(record);
-          continue;
-        }
-        const lookups = Object.keys(record).filter(
-          (field) => field !== 'Id' && isRecordId(record[field]),
-        );
-        if (lookups.length === 0) {
-          // There, and sent no lookup: refused for something else of it.
-          refused(record, why);
-        } else if (lookups.length === 1) {
-          settleLookups(record, lookups, [{ fields: lookups, why }], false);
-        } else {
-          probes.push({ record, lookups, given: [], refusedAlone: [] });
+        for (const { why, ...item } of asDeleted) {
+          const { record } = item;
+          if (there.unread !== undefined) {
+            refused(record, why);
+            continue;
+          }
+          if (!there.live.has(recordKey(record.Id))) {
+            gone(record);
+            continue;
+          }
+          const lookups = Object.keys(record).filter(
+            (field) => field !== 'Id' && isRecordId(record[field]),
+          );
+          if (lookups.length === 0) {
+            // There, and sent no lookup: refused for something else of it.
+            refused(record, why);
+          } else if (lookups.length === 1) {
+            goOnWithout({ ...item, leftOut: [...item.leftOut, { fields: lookups, why }] }, lookups);
+          } else {
+            probes.push({ item, record, lookups, written: [], refusedAlone: [] });
+          }
         }
       }
-    }
-    let probing = probes.length > 0;
-    const untouched = ({ record }: { record: { Id: string } }): boolean =>
-      !leftAlone.has(recordKey(record.Id));
-    for (let round = 0; probing && probes.some(({ lookups }) => lookups.length > round); round++) {
-      const sent = probes.filter((probe) => probe.lookups.length > round && untouched(probe));
-      for (let at = 0; at < sent.length; at += RECORDS_PER_CALL) {
-        const batch = await asRead(sent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
+      let probing = probes.length > 0;
+      const untouched = ({ record }: { record: { Id: string } }): boolean =>
+        !leftAlone.has(recordKey(record.Id));
+      for (
+        let round = 0;
+        probing && probes.some(({ lookups }) => lookups.length > round);
+        round++
+      ) {
+        const sent = probes.filter((probe) => probe.lookups.length > round && untouched(probe));
+        for (let at = 0; at < sent.length; at += RECORDS_PER_CALL) {
+          const batch = await asRead(sent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
+          if (batch === undefined) {
+            stopped(probes.filter(untouched).map(({ record }) => record));
+            probing = false;
+            break;
+          }
+          if (batch.length === 0) continue;
+          const answers = await send(
+            batch.map(({ record, lookups }) => ({
+              Id: record.Id,
+              [lookups[round]]: record[lookups[round]],
+            })),
+          );
+          answers.forEach((answer, place) => {
+            const probe = batch[place];
+            const field = probe.lookups[round];
+            if (answer.success === true) probe.written.push(field);
+            else {
+              const why = refusedWords(answer.errors, probe.record, [field]);
+              probe.refusedAlone.push({ field, why });
+            }
+          });
+        }
+      }
+      for (const probe of probing ? probes.filter(untouched) : []) {
+        const byWhy = new Map<string, string[]>();
+        for (const { field, why } of probe.refusedAlone) {
+          byWhy.set(why, [...(byWhy.get(why) ?? []), field]);
+        }
+        goOnWithout(
+          {
+            record: probe.record,
+            leftOut: [
+              ...probe.item.leftOut,
+              ...[...byWhy].map(([why, fields]) => ({ fields, why })),
+            ],
+            given: probe.item.given || probe.written.length > 0,
+          },
+          probe.lookups,
+        );
+      }
+
+      const resent = again.splice(0);
+      for (let at = 0; at < resent.length; at += RECORDS_PER_CALL) {
+        const batch = await asRead(resent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
         if (batch === undefined) {
-          stopped(probes.filter(untouched).map(({ record }) => record));
-          probing = false;
+          stopped(resent.slice(at).map(({ record }) => record));
           break;
         }
         if (batch.length === 0) continue;
-        const answers = await send(
-          batch.map(({ record, lookups }) => ({
-            Id: record.Id,
-            [lookups[round]]: record[lookups[round]],
-          })),
-        );
-        answers.forEach((answer, place) => {
-          const probe = batch[place];
-          const field = probe.lookups[round];
-          if (answer.success === true) probe.given.push(field);
-          else probe.refusedAlone.push({ field, why: refusalOf(answer).words });
-        });
+        const answers = await send(batch.map(({ record }) => record));
+        answers.forEach((answer, place) => answered(batch[place], answer));
       }
-    }
-    for (const probe of probing ? probes.filter(untouched) : []) {
-      const byWhy = new Map<string, string[]>();
-      for (const { field, why } of probe.refusedAlone) {
-        byWhy.set(why, [...(byWhy.get(why) ?? []), field]);
-      }
-      settleLookups(
-        probe.record,
-        probe.lookups,
-        [...byWhy].map(([why, fields]) => ({ fields, why })),
-        probe.given.length > 0,
-      );
-    }
-
-    for (let at = 0; at < again.length; at += RECORDS_PER_CALL) {
-      const batch = await asRead(again.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
-      if (batch === undefined) {
-        cancelled = true;
-        tally.result.notReached = (tally.result.notReached ?? 0) + again.length - at;
-        left.push(
-          ...again.slice(at).map(({ record }) => wanted.get(recordKey(record.Id)) ?? record.Id),
-        );
-        break;
-      }
-      if (batch.length === 0) continue;
-      const answers = await send(batch.map(({ record }) => record));
-      answers.forEach((answer, place) => {
-        const { record, leftOut } = batch[place];
-        if (answer.success === true) {
-          // Each of its lookups written alone, none refused: given back whole.
-          if (leftOut.length === 0) {
-            whole(record);
-            return;
-          }
-          // Given back but for those fields, which keep the run's values: the
-          // run settles, and nothing more is sent for them.
-          but(record, leftOut);
-          return;
-        }
-        refused(record, refusalOf(answer).words);
-      });
     }
     Object.assign(stamps, await stampsWritten(org, object, [...stamping], writesFrom, writerOf));
   }

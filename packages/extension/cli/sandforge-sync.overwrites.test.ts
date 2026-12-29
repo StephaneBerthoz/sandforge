@@ -394,4 +394,31 @@ describe('restoredLines', () => {
         "fields the org no longer takes, which keep the run's values",
     );
   });
+
+  it('names the records each value the org no longer takes was refused on', () => {
+    expect(
+      restoredLines([
+        {
+          objectApiName: 'Contact',
+          planned: 2,
+          restored: 0,
+          restoredWithout: 2,
+          keptChanged: 0,
+          alreadyGone: 0,
+          refused: 0,
+          notKept: 0,
+          reasons: [],
+          valuesRefused: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+              count: 2,
+              ids: ['003000000000001AAA', '003000000000002AAA'],
+            },
+          ],
+        },
+      ]).at(-1),
+    ).toBe('      not taken — Contact.Email: 003000000000001AAA, 003000000000002AAA');
+  });
 });

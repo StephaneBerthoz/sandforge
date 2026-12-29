@@ -1,10 +1,11 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type {
-  ForgeRedatedByAutomation,
-  SyncRestoreObjectResult,
-  SyncUndeleteObjectResult,
+import {
+  valueRefusedOn,
+  type ForgeRedatedByAutomation,
+  type SyncRestoreObjectResult,
+  type SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
@@ -194,7 +195,8 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({
       [object.notReached ?? 0, words.notReached],
       [object.restoredWithout ?? 0, words.restoredWithout],
     ]).concat(underwaySaid(t, org, object, words)),
-    reasons: object.reasons,
+    // Beneath the reasons, the records each value the org no longer takes is missing on.
+    reasons: [...object.reasons, ...(object.valuesRefused ?? []).map(valueRefusedOn)],
     ...(object.redatedByAutomation ? { redated: object.redatedByAutomation } : {}),
   }));
   return (

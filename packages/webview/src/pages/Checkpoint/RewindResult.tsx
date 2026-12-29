@@ -9,7 +9,7 @@ import type {
   RewindResult as RewindOutcome,
   RewindUndoCannotReason,
 } from '@sandforge/shared';
-import { rewindWroteNothing } from '@sandforge/shared';
+import { idsNamed, rewindWroteNothing } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import {
   RestoredResult,
@@ -813,6 +813,11 @@ const ResidualSection: React.FC<ResidualSectionProps> = ({
               {residual.message && (
                 <span className="block wrap-break-word text-text-secondary">
                   {residual.message}
+                </span>
+              )}
+              {residual.reason === 'refused' && residual.ids.length > 0 && (
+                <span className="block font-mono wrap-break-word text-text-secondary">
+                  {idsNamed(residual.ids, residual.count)}
                 </span>
               )}
             </li>
