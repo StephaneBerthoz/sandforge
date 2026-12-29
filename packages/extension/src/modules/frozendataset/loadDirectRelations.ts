@@ -155,6 +155,44 @@ export async function linkDirectRelationsOfTheLoad(input: {
   return said;
 }
 
+/**
+ * Of the relations a load would send, by referenceId, those it links to one
+ * the target holds already of a contact the load reuses, as
+ * {@link linkDirectRelationsOfTheLoad} links them once it writes: what its
+ * simulation and its count gate take off what it would insert. Counted to
+ * insert, a load that wrote none said it would write each.
+ *
+ * @param input.purged - The relations, by id, a reload's purge deletes first:
+ *   the load writes them again. One of a contact with its own account stays.
+ * @throws What the target answered a read it refused.
+ */
+export async function relationsHeldOfTheLoad(input: {
+  relations: readonly LoadRecord[];
+  mapping: ReadonlyMap<string, string>;
+  reused: { has(referenceId: string): boolean };
+  purged: ReadonlySet<string>;
+  query: SoqlQuery;
+}): Promise<Set<string>> {
+  const { relations, mapping, reused, purged, query } = input;
+  const rows = relations.flatMap(({ fields }, at): RelationRow[] => {
+    const { [CONTACT_FIELD]: contact, [ACCOUNT_FIELD]: account } = fields;
+    if (typeof contact !== 'string' || typeof account !== 'string') return [];
+    if (!reused.has(contact) || !reused.has(account)) return [];
+    const ids = { [CONTACT_FIELD]: mapping.get(contact), [ACCOUNT_FIELD]: mapping.get(account) };
+    return [{ at, payload: ids }];
+  });
+  const others = new Map<number, string>();
+  const found = await findDirectRelations({
+    rows,
+    fields: [],
+    contactOf: () => undefined,
+    query,
+    others,
+  });
+  const linked = [...others].filter(([, id]) => !purged.has(idKey(id))).map(([at]) => at);
+  return new Set([...found.keys(), ...linked].map((at) => relations[at].referenceId));
+}
+
 /** A relation as an update gives it: its lookups at the target's records, those not written yet apart. */
 function inTheTarget(
   { referenceId, fields }: LoadRecord,

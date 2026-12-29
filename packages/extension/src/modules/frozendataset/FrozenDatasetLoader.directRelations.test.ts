@@ -13,6 +13,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import {
   FrozenDatasetLoader,
+  loadPlanRecords,
   type FrozenDatasetLoaderDeps,
   type FrozenLoadOptions,
 } from './FrozenDatasetLoader.js';
@@ -374,6 +375,37 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
     // One of them only is of a contact with its own account.
     expect(ofRelations(report.perObject)?.directRelations?.records).toBe(1);
     expect(target.relations().at(-1)).toMatchObject({ Roles: 'Influencer' });
+  });
+
+  it('counts in its simulation, as the load links them, the relations the target holds of a contact it reuses, and holds the load to that count', async () => {
+    const target = new RelatingTarget();
+    const one = target.add('Account', '001', { Name: 'One', ExternalId__c: 'A1' });
+    const two = target.add('Account', '001', { Name: 'Two', ExternalId__c: 'A2' });
+    target.add('Account', '001', { Name: 'Three', ExternalId__c: 'A3' });
+    const contact = target.add('Contact', '003', { AccountId: one, Key__c: 'C1' });
+    target.add(RELATION, '07k', { AccountId: two, ContactId: contact, IsDirect: false });
+    const data = dataset([{ IsActive: true }]);
+    for (const n of [2, 3]) {
+      data.objects[0].records.push({
+        referenceId: `Account-00000${n}`,
+        fields: { Name: `Account ${n}`, ExternalId__c: `A${n}` },
+      });
+      data.objects[2].records.push({
+        referenceId: `${RELATION}-00000${n}`,
+        fields: { AccountId: `Account-00000${n}`, ContactId: 'Contact-000001', Roles: 'Evaluator' },
+      });
+    }
+    const { loader, options } = setup(data, target, {
+      identityKeys: { Account: ['ExternalId__c'], Contact: ['Key__c'] },
+    });
+
+    const plan = await loader.planLoad(options({ linkByKeys: true }));
+    const report = await loader.load(
+      options({ linkByKeys: true, maxRecords: loadPlanRecords(plan) }),
+    );
+
+    expect(ofRelations(plan.perObject)).toMatchObject({ toInsert: 1, reusedByKeys: 2 });
+    expect(ofRelations(report.perObject)).toMatchObject({ inserted: 1, reused: 2, failed: [] });
   });
 
   it('stops at the cancel before the update, and says the relations kept what the target made', async () => {

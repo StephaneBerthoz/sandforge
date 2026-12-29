@@ -1136,7 +1136,11 @@ export interface FrozenLoadPlanObject {
    * their parent are not counted here: see `writtenByThePlatform`.
    */
   toInsert: number;
-  /** Records a reload would find in the target by their identity keys, and link. */
+  /**
+   * Records a reload would find in the target by their identity keys, and
+   * link; and the relations the target holds already of a contact and an
+   * account found so (`AccountContactRelation`), which the load links.
+   */
   reusedByKeys: number;
   /**
    * Records found in what the target holds of the catalog — the standard

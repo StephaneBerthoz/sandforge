@@ -174,6 +174,7 @@ import type { FrozenManifest } from './manifest.js';
 import {
   directRelationsNoteOf,
   linkDirectRelationsOfTheLoad,
+  relationsHeldOfTheLoad,
   relationsToGiveOf,
 } from './loadDirectRelations.js';
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
@@ -1667,7 +1668,7 @@ export class FrozenDatasetLoader {
       );
       if (along.length > 0) throw new ReloadTakesAlongError(along);
     }
-    const plan = loadPlanOf(prepared, purge, {
+    const plan = loadPlanOf(await this.withRelationsHeld(options, prepared), purge, {
       orgId: options.orgId,
       mode: { pilot: options.pilot !== undefined, reload: options.reload === true },
       plannedAt: now().toISOString(),
@@ -1676,6 +1677,42 @@ export class FrozenDatasetLoader {
       excludedObjects: this.config.excludedObjects ?? [],
     });
     return this.withValidationRules(plan);
+  }
+
+  /**
+   * `prepared`, the relations the target holds already of the contacts the
+   * load reuses counted among the records it found: see
+   * `relationsHeldOfTheLoad`. Those an earlier load wrote are not, of a
+   * reload, whose purge takes them first.
+   */
+  private async withRelationsHeld(
+    options: Pick<FrozenLoadOptions, 'orgId' | 'reload' | 'pilot'>,
+    prepared: PreparedLoad,
+  ): Promise<PreparedLoad> {
+    const { alignedByObject, mapping, reused, reusedByKeys, previousLoads } = prepared;
+    const relations = alignedByObject.get(ACCOUNT_CONTACT_RELATION) ?? [];
+    if (relations.length === 0) return prepared;
+    const purged = new Set<string>();
+    for (const previous of options.reload && !options.pilot ? previousLoads : []) {
+      const created = previous.created && new Set(previous.created.flatMap((o) => o.referenceIds));
+      for (const [key, id] of previous.mapping) {
+        if (objectFromMappingKey(key) !== ACCOUNT_CONTACT_RELATION) continue;
+        if (created?.has(key) !== false) purged.add(id.slice(0, 15));
+      }
+    }
+    const held = await relationsHeldOfTheLoad({
+      relations,
+      mapping,
+      reused,
+      purged,
+      query: (soql) => this.deps.orgAccess.query(options.orgId, soql),
+    });
+    if (held.size === 0) return prepared;
+    return {
+      ...prepared,
+      reused: new Set([...reused, ...held]),
+      reusedByKeys: new Set([...reusedByKeys, ...held]),
+    };
   }
 
   /**
@@ -2331,9 +2368,11 @@ export class FrozenDatasetLoader {
     } = prepared;
     // The load's own count gate, before its first write and a reload's purge:
     // counted as its preview counts, from what it has just read.
+    const counted =
+      options.maxRecords === undefined ? prepared : await this.withRelationsHeld(options, prepared);
     const tooMany = loadRecordsRefusal(
       loadPlanRecords(
-        loadPlanOf(prepared, undefined, {
+        loadPlanOf(counted, undefined, {
           orgId,
           mode: { pilot: options.pilot !== undefined, reload: options.reload === true },
           plannedAt: startedAt.toISOString(),

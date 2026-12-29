@@ -3,6 +3,7 @@ import {
   directRelationsNoteOf,
   linkDirectRelationsOfTheLoad,
   loadDirectRelationsLines,
+  relationsHeldOfTheLoad,
   relationsToGiveOf,
 } from './loadDirectRelations.js';
 
@@ -127,6 +128,49 @@ describe('linkDirectRelationsOfTheLoad', () => {
       given: 0,
       refusal: 'the load was cancelled before the update',
     });
+  });
+});
+
+describe('relationsHeldOfTheLoad', () => {
+  const OTHER = '001000000000002AAA';
+  const relations = [
+    { referenceId: 'R-1', fields: { AccountId: 'A-1', ContactId: 'C-1' } },
+    { referenceId: 'R-2', fields: { AccountId: 'A-2', ContactId: 'C-1' } },
+    { referenceId: 'R-3', fields: { AccountId: 'A-1', ContactId: 'C-2' } },
+  ];
+  const held = [
+    { Id: RELATION, AccountId: ACCOUNT, ContactId: CONTACT, IsDirect: true },
+    { Id: '07k000000000002AAA', AccountId: OTHER, ContactId: CONTACT, IsDirect: false },
+  ];
+  const input = {
+    relations,
+    mapping: new Map([
+      ['A-1', ACCOUNT],
+      ['A-2', OTHER],
+      ['C-1', CONTACT],
+    ]),
+    reused: new Set(['A-1', 'A-2', 'C-1']),
+  };
+
+  it('names those the target holds of a contact the load reuses, and asks nothing of one it writes', async () => {
+    const query = vi.fn(async () => held);
+
+    expect(await relationsHeldOfTheLoad({ ...input, purged: new Set(), query })).toEqual(
+      new Set(['R-1', 'R-2']),
+    );
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(
+      await relationsHeldOfTheLoad({ ...input, reused: new Set(), purged: new Set(), query }),
+    ).toEqual(new Set());
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves to the load the one a reload’s purge deletes first, and keeps the contact’s own', async () => {
+    const purged = new Set(held.map(({ Id }) => Id.slice(0, 15)));
+
+    expect(await relationsHeldOfTheLoad({ ...input, purged, query: async () => held })).toEqual(
+      new Set(['R-1']),
+    );
   });
 });
 
