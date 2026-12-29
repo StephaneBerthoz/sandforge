@@ -365,10 +365,11 @@ Options:
                          records changed since, kept for records that stay under them
                          (a contact made by hand since under one of their accounts,
                          which the org would delete along), of an object the user may
-                         not delete, out of the user's sight or unread: delete them
-                         with remove first (--include-changed deletes what changed
-                         since, and what was added under them since). Refused as well
-                         when one of them was recorded before loads kept what they
+                         not delete, out of the user's sight or unread: delete the
+                         load's records with remove, which leaves these, then load
+                         without --reload, beside them (remove --include-changed
+                         deletes them too, whoever changed or made them). Refused
+                         as well when one of them was recorded before loads kept what they
                          created, which no removal deletes: refresh the sandbox, or find
                          what your user created that day with
                          ${commandOf('cleanup')}, its dry run
@@ -383,8 +384,10 @@ Options:
                          while something fires unless --accept-automation or
                          --mute-automation answers it. The purge deletes what
                          those loads created, not what the target's automation made
-                         for them: --sweep deletes that too. With --pilot, a reload
-                         deletes nothing, and is not asked
+                         for them: --sweep deletes that too, but of an object
+                         undeletableObjects deactivates, whose records it leaves and
+                         counts. With --pilot, a reload deletes nothing, and is not
+                         asked
   --gone-first <file>    with load --reload --dry-run: the records deleted before
                          the reload runs, a JSON array of their ids — hanging from the
                          loads' records, they hold nothing. sandforge env gives it what

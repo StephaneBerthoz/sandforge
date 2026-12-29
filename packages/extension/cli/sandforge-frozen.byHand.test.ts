@@ -183,9 +183,12 @@ describe('load --reload over a contact made by hand under an account of the load
 
     const removed = await frozen(60, 'remove');
     const again = await frozen(60, 'load');
+    const later = await frozen(60, 'load', '--reload');
 
     expect(removed.code, removed.said).toBe(3);
     expect(again.code, again.said).toBe(0);
+    // What stayed is the first load's still: a reload meets it again.
+    expect(later.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
     expect(accounts()).toContain(account);
     expect(held()).toEqual(before);
   });
