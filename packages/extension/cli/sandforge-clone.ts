@@ -97,11 +97,7 @@ import {
   requestsPastTheirPriceLines,
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
-import {
-  anonymizationChoicesJson,
-  anonymizationChoicesLines,
-  withFieldsAsRead,
-} from './clone/anonymizationChoices.js';
+import * as chosenMasking from './clone/anonymizationChoices.js';
 
 import type {
   EmailSender,
@@ -149,7 +145,6 @@ import {
   leftOutAsEmptyTable,
   mergeGaps,
   removalRisksOf,
-  withForgeClassification,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import {
@@ -1235,9 +1230,8 @@ export function cliRunSetup(
     objectSoqlFilters: args.objectSoqlFilters,
     fieldMappings: args.fieldMappings,
     decisions: args.decisions ?? null,
-    anonymizationRules: args.anonymizationRules,
+    ...chosenMasking.anonymizationAsked(args),
     anonymizeFields: args.anonymizeFields ?? null,
-    ...(args.fieldsAsRead ? { fieldsAsRead: args.fieldsAsRead } : {}),
     files: args.files ?? null,
     // Of a clone of the whole org, the bound of what it reads whole, which
     // changes nothing it writes — past it the run is refused, not cut — and
@@ -2374,8 +2368,7 @@ export function choicesLines(
     | 'ownerMappings'
     | 'fieldMappings'
     | 'fieldsSetAside'
-    | 'anonymizationRules'
-    | 'fieldsAsRead'
+    | keyof chosenMasking.AnonymizationArgs
   >,
 ): string[] {
   if (!args.choicesFrom) return [];
@@ -2404,7 +2397,7 @@ export function choicesLines(
       lines.push(`  renamed: ${object}.${from} → ${to}`);
     }
   }
-  lines.push(...anonymizationChoicesLines(args));
+  lines.push(...chosenMasking.anonymizationChoicesLines(args));
   if (args.fieldsSetAside) lines.push(fieldsSetAsideLine(args.fieldsSetAside));
   const decided = args.decisions;
   const scope = (recordType: string | undefined): string =>
@@ -6080,18 +6073,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         withObjectsLeftOut(discovered, new Set(objectsLeftOut)),
         args.anonymizeFields,
       );
-  // A run that anonymizes takes the fields the source org classifies as
-  // personal in Setup as it takes the detector's, as Review does in the
-  // panel: read for the objects it writes, one Tooling request each.
+  // The fields the source org classifies as personal in Setup, taken as the
+  // detector's are, as Review does: read for the objects the run writes.
   const classification = args.anonymize
     ? await discovery.readClassification(
         config.sourceOrgId,
         shaped.nodes.filter((node) => node.included).map((node) => node.objectApiName),
       )
     : undefined;
-  const graph = classification
-    ? withFieldsAsRead(withForgeClassification(shaped, classification, true), args.fieldsAsRead)
-    : shaped;
+  const graph = chosenMasking.classifiedAsAsked(shaped, classification, args);
   if (classification) {
     for (const line of forgeClassificationLines(classification, args.fieldExclusions)) say(line);
   }
@@ -7881,7 +7871,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             from: args.choicesFrom.flag,
             file: args.choicesFrom.path,
             ...(args.decisions ? { decisions: args.decisions } : {}),
-            ...anonymizationChoicesJson(args),
+            ...chosenMasking.anonymizationChoicesJson(args),
           },
         }
       : {}),

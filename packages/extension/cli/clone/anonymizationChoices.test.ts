@@ -4,6 +4,7 @@ import type { ForgeGraph } from '@sandforge/shared';
 import {
   anonymizationChoicesJson,
   anonymizationChoicesLines,
+  classifiedAsAsked,
   withFieldsAsRead,
 } from './anonymizationChoices.js';
 
@@ -40,6 +41,31 @@ describe('withFieldsAsRead', () => {
 
   it('leaves the graph as it is where the file names none', () => {
     expect(withFieldsAsRead(graph, undefined)).toBe(graph);
+  });
+
+  it('adds what the source org classifies, but the fields the file copies as they are', () => {
+    const read = {
+      objects: [
+        {
+          objectApiName: 'Lead',
+          fields: {
+            Rate__c: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+            Note__c: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+          },
+        },
+      ],
+      requests: 1,
+      refused: [],
+    };
+    const lead = classifiedAsAsked(graph, read, { fieldsAsRead: { Lead: ['Rate__c'] } }).nodes[1];
+    expect(lead.anonymizeFields).toEqual(['FirstName', 'LastName', 'Note__c']);
+    expect(lead.piiFields).toContain('Rate__c');
+    // A session that cannot read the classification leaves them out all the same.
+    expect(classifiedAsAsked(graph, undefined, {})).toBe(graph);
+    expect(
+      classifiedAsAsked(graph, undefined, { fieldsAsRead: { Lead: ['LastName'] } }).nodes[1]
+        .anonymizeFields,
+    ).toEqual(['FirstName']);
   });
 });
 

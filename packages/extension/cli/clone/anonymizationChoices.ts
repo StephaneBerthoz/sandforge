@@ -5,10 +5,31 @@
  * whole org it copies as a line, whose template it has none of.
  */
 
-import type { ForgeGraph } from '@sandforge/shared';
+import { withForgeClassification } from '@sandforge/shared';
+import type { ForgeClassificationResult, ForgeGraph } from '@sandforge/shared';
 import type { CliArgs } from './args.js';
 
-type AnonymizationArgs = Pick<CliArgs, 'choicesFrom' | 'anonymizationRules' | 'fieldsAsRead'>;
+/** What of a clone's options says how it anonymizes, whichever file gave it. */
+export type AnonymizationArgs = Pick<CliArgs, 'anonymizationRules' | 'fieldsAsRead'>;
+
+/** The same, as the setup of a run holds it: what a run taken up again must still be asked. */
+export function anonymizationAsked(args: AnonymizationArgs): AnonymizationArgs {
+  const { anonymizationRules, fieldsAsRead } = args;
+  return { anonymizationRules, ...(fieldsAsRead ? { fieldsAsRead } : {}) };
+}
+
+/**
+ * The graph with the fields the source org classifies as personal, but those
+ * the file leaves as they are; `read` is undefined where the org's
+ * classification was not read.
+ */
+export function classifiedAsAsked(
+  graph: ForgeGraph,
+  read: ForgeClassificationResult | undefined,
+  { fieldsAsRead }: Pick<CliArgs, 'fieldsAsRead'>,
+): ForgeGraph {
+  return withFieldsAsRead(read ? withForgeClassification(graph, read, true) : graph, fieldsAsRead);
+}
 
 /**
  * The graph with the fields the file leaves as they are taken out of what
