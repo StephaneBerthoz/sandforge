@@ -3739,7 +3739,8 @@ export class ForgeHandler implements DomainHandler {
           });
         // A run without its journal would create records no line names, were
         // its window to close: it stops before it writes, as Sync and Seed do.
-        if (!store && !wholeOrg) {
+        // One of the whole org is told why in words of its own, below.
+        if (!store && (resume || !wholeOrg)) {
           const failed = journalFailed?.err;
           if (failed instanceof ForgeRunRefusal) throw failed;
           const { reason, lift } = journalFailureWords(failed);
@@ -3754,10 +3755,10 @@ export class ForgeHandler implements DomainHandler {
       // A clone of the whole org keeps on disk the ids it maps, the lookups
       // its second pass sets and where it would be taken up: run without its
       // journal, they would all be held in memory, which a whole org does not
-      // fit in. It stops before it reads a row; a run of anything else runs
-      // on, its history keeping what it created. Its dry run keeps none. The
-      // folder and what the disk said are named: a disk full, a folder the
-      // user may not write in, each lifted otherwise.
+      // fit in. It stops as every run without its journal does, before it reads
+      // a row, and says that. Its dry run keeps none. The folder and what the
+      // disk said are named: a disk full, a folder the user may not write in,
+      // each lifted otherwise.
       if (wholeOrg && !dryRun && !store) {
         if (!journal || !journalId || journalFailed === undefined) {
           throw new ForgeRunRefusal(JOURNAL_UNAVAILABLE, WHOLE_ORG_JOURNAL_MESSAGE);

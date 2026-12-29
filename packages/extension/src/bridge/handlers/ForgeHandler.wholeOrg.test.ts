@@ -389,9 +389,12 @@ describe('forge:execute of the whole org', () => {
             ...boundary,
             dryRun: options.dryRun === true,
           });
-          whileWriting?.();
-          calls.push('written');
-          if (answer && answer.lease) await answer.lease.giveBack();
+          try {
+            whileWriting?.();
+            calls.push('written');
+          } finally {
+            if (answer && answer.lease) await answer.lease.giveBack();
+          }
           return summary();
         },
       ),
@@ -630,6 +633,42 @@ describe('forge:execute of the whole org', () => {
       expect(answer?.payload.result).toMatchObject({ retryOf: stopped.forgeId, resumed: true });
       const [entry] = store.get<ForgeExecutionResult[]>('forge:history') ?? [];
       expect(entry.graph.withoutEdges).toBe(true);
+    });
+
+    it('is not taken up while the target cannot be read for its last insert call, which the refusal says, and no disk', async () => {
+      const ACCOUNT = '001000000000001AAA';
+      const UNDER_WAY = '001000000000002AAA';
+      use(
+        orchestratorHanding(undefined, () => {
+          const journal = handed.at(-1)?.stream?.store;
+          journal?.beginPart(new Date());
+          journal?.setMapping('created', ACCOUNT, '001000000000901AAA', 'Account');
+          journal?.sent('Account', ['Name'], [{ sourceId: UNDER_WAY, fingerprint: 'f' }]);
+          const error = new ForgeAbortedError('Forge execution was aborted by user request.');
+          keepPartialSummary(error, summary({ successCount: 1, remapCount: 1 }));
+          throw error;
+        }),
+      );
+      await execute();
+      const stopped = posted('forge:execute:error')[0]?.payload.result as ForgeExecutionResult;
+      expect(stopped).toMatchObject({ cancelled: true });
+      const handedBefore = handed.length;
+      mockGetConn.mockRejectedValue(new Error('INVALID_SESSION_ID: Session expired or invalid'));
+
+      await handler.handle(
+        inboundRequest({
+          id: 'wv-resume',
+          type: 'forge:resume-run',
+          timestamp: Date.now(),
+          payload: { forgeId: stopped.forgeId },
+        } as BaseMessage),
+      );
+
+      const refused = posted('forge:execute:error').find((m) => m.correlationId === 'wv-resume');
+      expect(refused?.payload).toMatchObject({ code: 'RESUME_TARGET_UNREAD' });
+      expect(String(refused?.payload.message)).toContain('INVALID_SESSION_ID');
+      expect(String(refused?.payload.message)).not.toMatch(/disk|folder|journal/);
+      expect(handed).toHaveLength(handedBefore);
     });
 
     it('keeps in the history its nodes without their relations, and what it left out counted', async () => {
