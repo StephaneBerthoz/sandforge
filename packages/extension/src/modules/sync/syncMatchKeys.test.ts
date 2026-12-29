@@ -81,6 +81,37 @@ describe('resolveMatchKeys', () => {
     ]);
   });
 
+  it('narrows a key of five fields by as many of them as one address holds, and compares the rest itself', async () => {
+    // A hundred and fifty ids in each of five fields: named together they passed what
+    // an org answers, and the read was refused, the object with it.
+    const fields: MatchKeyField[] = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c'].map((name) => ({
+      name,
+      kind: 'reference',
+    }));
+    const idOf = (field: number, n: number): string => `a0${field}000000000${100 + n}AAA`;
+    const rows = Array.from({ length: 150 }, (_, n) =>
+      Object.fromEntries(fields.map(({ name }, field) => [name, idOf(field, n)])),
+    );
+    const other = { ...rows[1], E__c: idOf(4, 500) };
+    const target = fakeTarget([
+      { Id: T1, ...rows[0] },
+      { Id: T2, ...other },
+    ]);
+
+    const resolved = await resolveMatchKeys({
+      objectApiName: 'Site__c',
+      fields,
+      rows,
+      query: target.query,
+    });
+
+    expect(resolved.rows.slice(0, 2)).toEqual([{ found: T1 }, { notFound: true }]);
+    expect(target.statements).toHaveLength(1);
+    expect(encodeURIComponent(target.statements[0]).length).toBeLessThanOrEqual(14_000);
+    expect(target.statements[0]).toContain(' AND B__c IN (');
+    expect(target.statements[0]).not.toContain(' AND E__c IN (');
+  });
+
   it('refuses a key two target records hold, and writes over neither', async () => {
     const target = fakeTarget([
       { Id: T1, ProductCode: 'W67FA7-03' },

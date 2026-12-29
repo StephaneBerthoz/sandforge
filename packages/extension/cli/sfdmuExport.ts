@@ -244,7 +244,7 @@ const NOTE_WORDS: Readonly<
     'nobody write. Sync matches on LastName and FirstName, and refuses a record with no first ' +
     'name.',
   unusableKey: (detail, { objects }) =>
-    `Sync cannot hold its key ${detail}: it matches on one to three fields of the object, and ` +
+    `Sync cannot hold its key ${detail}: it matches on one to five fields of the object, and ` +
     `never on Id. Give ${matchToGive(objects)}.`,
   parentKey: (detail, { objects }) =>
     `Sync cannot hold its key ${detail}: it goes through a parent the export does not match on ` +
@@ -464,7 +464,7 @@ export async function readSfdmuExport(
     });
     return refused(
       `Sync cannot find the target's records by the key the export gives:\n${why.join('\n')}\n` +
-        'Match on one to three fields of the object itself, a lookup among them if it takes ' +
+        'Match on one to five fields of the object itself, a lookup among them if it takes ' +
         `one: ${matchToGive(names)}`,
     );
   }

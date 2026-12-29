@@ -22,12 +22,18 @@ function keyOf(...entries: SfdmuKeyedEntry[]) {
 }
 
 describe('sfdmuKeyOf', () => {
-  it('matches on the fields the export names, one to three of them', () => {
+  it('matches on the fields the export names, one to five of them', () => {
     expect(keyOf(entry('Account', 'Name'))).toEqual({ matchKey: ['Name'] });
     expect(keyOf(entry('Account', 'Name; Phone'))).toEqual({ matchKey: ['Name', 'Phone'] });
     expect(keyOf(entry('Case', 'Subject;Origin;Code__c', 'Update'))).toEqual({
       matchKey: ['Subject', 'Origin', 'Code__c'],
     });
+    expect(
+      keyOf(
+        entry('Region__c', 'Name'),
+        entry('Site__c', 'Region__r.Name;Name;City__c;Zip__c;Kind__c'),
+      ),
+    ).toEqual({ matchKey: ['Region__c', 'Name', 'City__c', 'Zip__c', 'Kind__c'] });
     expect(keyOf(entry('Account', 'Name;name;'))).toEqual({ matchKey: ['Name'] });
   });
 
@@ -151,8 +157,8 @@ describe('sfdmuKeyOf', () => {
   });
 
   it.each([
-    'Name;Phone;Fax;Site',
-    'Region__r.Name;Name;Phone;Fax',
+    'Name;Phone;Fax;Site;Industry;Rating',
+    'Region__r.Name;Name;Phone;Fax;Site;Industry',
     'Name;Id',
     '$$Name$Phone',
     'Account__r.Owner.Name',

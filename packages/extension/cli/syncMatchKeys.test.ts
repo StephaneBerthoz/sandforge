@@ -25,7 +25,7 @@ describe('matchKeysOfLine', () => {
     ['Product2=Product Code', 'wants "Object=Field[,Field...]"'],
     ['Account=Name', 'give the object with --object Account too'],
     ['Product2=Id', 'cannot be matched on Id'],
-    ['Product2=A__c,B__c,C__c,D__c', 'a key holds 3 at most'],
+    ['Product2=A__c,B__c,C__c,D__c,E__c,F__c', 'a key holds 5 at most'],
   ])('refuses %s', (value, words) => {
     const read = matchKeysOfLine([value], OBJECTS, 'insert');
 

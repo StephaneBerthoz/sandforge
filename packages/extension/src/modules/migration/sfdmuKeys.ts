@@ -157,7 +157,7 @@ function lookupThrough(
  *
  * - An upsert on one custom field keeps it as its External ID, which most
  *   exports made for SFDMU create for it.
- * - Any other field, and up to three of them, are fields to match on
+ * - Any other field, and up to five of them, are fields to match on
  *   (`SyncObjectConfig.matchKey`), an update's custom field included: Sync's
  *   update has no External ID.
  * - A parent's field is the lookup to that parent: see `lookupThrough`.
@@ -179,8 +179,8 @@ export function sfdmuKeyOf(entry: SfdmuKeyedEntry, entries: readonly SfdmuKeyedE
   const asExternalId = entry.sfdmuOperation === 'Upsert' && parts.length === 1 && written !== '';
   const fields: string[] = [];
   let personName = false;
-  // Counted before a parent is looked for: with three lookups found, a key of
-  // four parts is still none.
+  // Counted before a parent is looked for: with five lookups found, a key of
+  // six parts is still none.
   const asked = new Set(parts.map((part) => (PARENT_PATH.exec(part)?.[1] ?? part).toLowerCase()));
   if (asked.size > SYNC_MATCH_KEY_MAX_FIELDS) return { notCarried: 'fields' };
   for (const part of parts) {

@@ -22,7 +22,7 @@ const API_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
  * line is refused before any org is reached: a value that is not
  * `Object=Field[,Field…]`, an object not given with `--object`, or given
  * with `--object <Object>:<ExternalId>` — one key or the other —, an object
- * given twice, or a key `syncMatchKeyRefusal` refuses: more than three
+ * given twice, or a key `syncMatchKeyRefusal` refuses: more than five
  * fields, `Id`, a field twice.
  *
  * @param values - Each value given to `--match`.

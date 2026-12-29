@@ -473,7 +473,7 @@ Required:
 Options:
   --match <Object>=<Field>[,<Field>...]
                          find the target's records of an object given with
-                         --object by one to three of its fields, when the
+                         --object by one to five of its fields, when the
                          orgs share no ids and the target has no External ID
                          (repeatable, one per object): the target is read by
                          them before the write, a record found is updated,

@@ -172,7 +172,7 @@ describe('docs/modules/migration.md', () => {
     expect(EN.syncParts.matchMode.label).toBe('Match by');
     expect(EN.syncParts.matchMode.fields).toBe('Match on fields');
 
-    expect(DOC).toContain('set **Match by** to **Match on fields** and name one to three fields');
+    expect(DOC).toContain('set **Match by** to **Match on fields** and name one to five fields');
     expect(DOC).toContain('is matched on as the lookup to that parent, `AccountId` or `Region__c`');
     expect(DOC).toContain('Kept, matched on `LastName` and `FirstName`');
     expect(DOC).toContain('**Simulate** counts them first');

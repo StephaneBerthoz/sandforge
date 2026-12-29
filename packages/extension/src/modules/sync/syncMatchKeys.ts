@@ -26,6 +26,7 @@ import {
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
 import { to18 } from '../../core/common/salesforceId.js';
+import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import { keyBatches } from './SyncSimulation.js';
 import type { MatchKeyField, MatchKeyKind } from './targetWriteFields.js';
 
@@ -145,7 +146,8 @@ function recordsOf(count: number, objectApiName: string): string {
  * [AND <next> IN (…)]`: the first field is the one whose values differ the
  * most among the rows, in batches of at most two hundred values and four
  * thousand characters (`keyBatches`), every page read; the others narrow it
- * when their values fit as many. A row whose key another row holds too is
+ * when their values fit as many, and the address of the statement holds them:
+ * what is left out of it is compared here. A row whose key another row holds too is
  * refused before any read: which of them the record is cannot be told.
  *
  * @param query - The target's statement, every page of it.
@@ -231,16 +233,17 @@ export async function resolveMatchKeys(input: {
   for (const batch of keyBatches([...byDriver.keys()])) {
     if (input.cancelled?.()) throw new MatchKeyReadCancelled(objectApiName);
     const atOf = batch.flatMap((literal) => byDriver.get(literal) ?? []);
-    const narrowing = fields.flatMap((field, index) => {
-      if (index === driver) return [];
+    let statement =
+      `SELECT ${columns} FROM ${object} WHERE ` + `${fields[driver].name} IN (${batch.join(', ')})`;
+    fields.forEach((field, index) => {
+      if (index === driver) return;
       const literals = [...new Set(atOf.map((at) => parts[at]?.[index]?.literal ?? ''))];
       const length = literals.reduce((sum, literal) => sum + literal.length + 2, 0);
-      return literals.length <= SIDE_VALUES && length <= SIDE_CHARACTERS
-        ? [`${field.name} IN (${literals.join(', ')})`]
-        : [];
+      if (literals.length > SIDE_VALUES || length > SIDE_CHARACTERS) return;
+      const narrowed = `${statement} AND ${field.name} IN (${literals.join(', ')})`;
+      if (uriLength(narrowed) <= MAX_STATEMENT_URI_CHARS) statement = narrowed;
     });
-    const where = [`${fields[driver].name} IN (${batch.join(', ')})`, ...narrowing].join(' AND ');
-    const answered = await input.query(`SELECT ${columns} FROM ${object} WHERE ${where}`);
+    const answered = await input.query(statement);
     requests++;
     for (const raw of answered) {
       const record = raw as Record<string, unknown>;

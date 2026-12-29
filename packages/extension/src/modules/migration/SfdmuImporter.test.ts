@@ -1090,7 +1090,7 @@ describe('SfdmuImporter', () => {
           {
             query: 'SELECT Id, Name FROM Account',
             operation: 'Upsert',
-            externalId: 'Name;Phone;Fax;Site',
+            externalId: 'Name;Phone;Fax;Site;Industry;Rating',
           },
           {
             query: 'SELECT Id, Name FROM Site__c',
@@ -1107,7 +1107,7 @@ describe('SfdmuImporter', () => {
       expect(notes).toContainEqual({
         code: 'unusableKey',
         object: 'Account',
-        detail: 'Name;Phone;Fax;Site',
+        detail: 'Name;Phone;Fax;Site;Industry;Rating',
       });
       expect(notes).toContainEqual({
         code: 'unnamedParentKey',

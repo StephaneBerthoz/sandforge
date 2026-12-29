@@ -694,9 +694,12 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
     };
     // As typed: a comma waits for the field after it.
     expect(typed('Name,').value).toBe('Name,');
-    expect(typed('Name, Phone, Fax, Site').value).toBe('Name, Phone, Fax, Site');
+    const five = 'Name, Phone, Fax, Site, Rating';
+    expect(typed(five).value).toBe(five);
+    expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
+    typed(`${five}, Industry`);
     expect(screen.getByTestId('migration-edit-problem').textContent).toContain(
-      'Account is matched on 4 fields: a key holds 3 at most.',
+      'Account is matched on 6 fields: a key holds 5 at most.',
     );
     typed('Name, Phone');
     expect(screen.queryByTestId('migration-edit-problem')).toBeNull();
@@ -717,7 +720,7 @@ describe('MigrationPage — saving the import and opening it in Sync', () => {
       importState = mutationState({
         success: true,
         config: { ...sfdmuConfig, objects: [account, byId] },
-        notes: [{ code, object: 'Contact', detail: 'FirstName;LastName;Email;Phone' }],
+        notes: [{ code, object: 'Contact', detail: 'FirstName;LastName;Email;Phone;Fax;Title' }],
       });
       render(<MigrationPage />);
       pickOrgs();

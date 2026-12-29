@@ -14,7 +14,7 @@
 import type { SyncDirection, SyncObjectConfig } from '../types/sync.types.js';
 
 /** The most fields a key may hold. */
-export const SYNC_MATCH_KEY_MAX_FIELDS = 3;
+export const SYNC_MATCH_KEY_MAX_FIELDS = 5;
 
 /** A field API name, as the bridge accepts one. */
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;

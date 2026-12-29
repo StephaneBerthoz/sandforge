@@ -71,10 +71,12 @@ describe('syncMatchKeyRefusal', () => {
     );
   });
 
-  it('refuses a key of more than three fields', () => {
-    expect(SYNC_MATCH_KEY_MAX_FIELDS).toBe(3);
-    expect(syncMatchKeyRefusal(product({ matchKey: ['A__c', 'B__c', 'C__c', 'D__c'] }))).toContain(
-      'matched on 4 fields: a key holds 3 at most',
+  it('takes a key of up to five fields, and refuses a longer one', () => {
+    const five = ['A__c', 'B__c', 'C__c', 'D__c', 'E__c'];
+    expect(SYNC_MATCH_KEY_MAX_FIELDS).toBe(5);
+    expect(syncMatchKeyRefusal(product({ matchKey: five }))).toBeUndefined();
+    expect(syncMatchKeyRefusal(product({ matchKey: [...five, 'F__c'] }))).toContain(
+      'matched on 6 fields: a key holds 5 at most',
     );
   });
 

@@ -179,7 +179,7 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
                         {/* An update or an upsert between orgs that share no
                             ids and a target with no External ID finds its
                             records by fields of the target: the box takes
-                            them, one to three, when the row says so. */}
+                            them, one to five, when the row says so. */}
                         <div className="flex items-center gap-1">
                           {matchOnFields &&
                             (entry.operation === 'update' || entry.operation === 'upsert') && (
@@ -202,7 +202,7 @@ export const ObjectSetEditor: React.FC<ObjectSetEditorProps> = ({
                               placeholder={t('syncParts.matchKeyPlaceholder')}
                               value={entry.matchKey ?? ''}
                               onChange={(e) => onChange(i, 'matchKey', e.target.value)}
-                              // As wide as the fields it names, up to three of them.
+                              // As wide as the fields it names, up to five of them.
                               className="field-sizing-content w-auto min-w-36 max-w-80"
                               aria-label={rowLabel(t('syncParts.matchKey'), entry.objectApiName)}
                               data-testid={`match-key-${entry.objectApiName}`}
