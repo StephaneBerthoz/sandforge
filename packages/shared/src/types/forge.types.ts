@@ -1731,6 +1731,15 @@ export interface ForgeUndoObjectResult {
    */
   takenUnderKept?: { count: number; objects: string[] };
   /**
+   * Of `deleted`, those that hung from a record of another part of the run
+   * changed since that part, which its own removal keeps: how many, and the
+   * objects of those records. The run cut and taken up, its parts removed one
+   * by one: the items a resume wrote go from under an order of the first part
+   * a colleague changed. Absent when none went so, and from a removal made
+   * before it was said.
+   */
+  takenUnderOtherParts?: { count: number; objects: string[] };
+  /**
    * Records kept because records that stay in the org would be deleted along
    * with them — one from before the run, one of the run's own the removal keeps
    * or the org refused to delete, and, unless the request included what changed

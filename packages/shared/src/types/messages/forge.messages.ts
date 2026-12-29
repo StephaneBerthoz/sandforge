@@ -397,6 +397,18 @@ export interface ForgeAutomationRequest extends BaseMessage {
 }
 
 /**
+ * `forge:undo-beside:request`. WebView -> Extension. Count what the removal of
+ * a part of a run takes from under the records of its other parts someone
+ * changed since, for the removal's confirmation: the run is named, and the
+ * extension reads its parts from its history. `again`: of every record the
+ * run created, as `forge:undo` takes them.
+ */
+export interface ForgeUndoBesideRequest extends BaseMessage {
+  type: 'forge:undo-beside:request';
+  payload: { forgeId: string; again?: boolean };
+}
+
+/**
  * `forge:undo-automation:request`. WebView -> Extension. Read what the target
  * org runs on the objects whose records a past run's removal deletes, for the
  * removal's confirmation. The run is named, never its objects: the extension
@@ -1024,6 +1036,28 @@ export interface ForgeAutomationResponse extends BaseMessage {
 export interface ForgeUndoAutomationResponse extends BaseMessage {
   type: 'forge:undo-automation:response';
   payload: { forgeId: string; automation: ForgeTargetAutomation; drafted: string[] };
+}
+
+/**
+ * `forge:undo-beside:response`. Extension -> WebView. What a removal of a part
+ * of a run takes from under the records of its other parts changed since
+ * them: by object of the rows that go, how many, and the objects of what they
+ * hang from; `unread` names those whose changes could not be read. Both empty
+ * for a run of one part, answered without a read of the org.
+ */
+export interface ForgeUndoBesideResponse extends BaseMessage {
+  type: 'forge:undo-beside:response';
+  payload: {
+    forgeId: string;
+    under: Array<{ objectApiName: string; count: number; objects: string[] }>;
+    unread: string[];
+  };
+}
+
+/** `forge:undo-beside:error`. Extension -> WebView (emitted via sendHandlerError). */
+export interface ForgeUndoBesideErrorMessage extends BaseMessage {
+  type: 'forge:undo-beside:error';
+  payload: { message: string; code: string; retryable: boolean };
 }
 
 /** `forge:undo-automation:error`. Extension -> WebView (emitted via sendHandlerError). */

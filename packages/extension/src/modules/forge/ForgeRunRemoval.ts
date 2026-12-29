@@ -109,6 +109,13 @@ import {
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
+import {
+  notCountedUnderOthers,
+  parentsAmong,
+  takenUnderOthers,
+  underOtherPartsRead,
+  type OtherPartsParents,
+} from './underOtherParts.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
@@ -853,7 +860,10 @@ export interface RunRemovalOptions {
    * run wrote under one goes all the same (`ForgeUndoObjectResult.takenUnderKept`).
    * Costs, for each object it keeps some of, its describe and a read per 200
    * of them of each of the run's objects that hangs from it. A preview says it
-   * with `previewHeld` alone, which tells what stays under them.
+   * with `previewHeld` alone, which tells what stays under them. With
+   * `otherParts`, it says too what goes from under the records of those parts
+   * changed since them (`ForgeUndoObjectResult.takenUnderOtherParts`), which
+   * a preview reads for it as the removal does.
    */
   sayTakenUnderKept?: true;
   /**
@@ -935,6 +945,8 @@ export interface RemovalPreviewObject {
   redatedByAutomation?: ForgeRedatedByAutomation;
   /** What it would take from under those: see `ForgeUndoObjectResult.takenUnderKept`. */
   takenUnderKept?: TakenUnderKept;
+  /** Of `toDelete`: see `ForgeUndoObjectResult.takenUnderOtherParts`. */
+  takenUnderOtherParts?: TakenUnderKept;
   /** Who last modified the records changed since, by user Id: how many each. */
   changedBy: Record<string, number>;
   /** In the org, of an object the user the removal runs as may not delete: left, never sent. */
@@ -2355,6 +2367,15 @@ export async function removeRunRecords(
         stopped,
       )
     : new Map();
+  /** The records of the run's other parts those of this one may go from under. */
+  const parents: OtherPartsParents | undefined =
+    options.sayTakenUnderKept && otherPartObjects.size > 0
+      ? await parentsAmong(
+          session,
+          otherPartObjects,
+          new Set(order.map(({ objectApiName }) => objectApiName)),
+        )
+      : undefined;
   // What hangs from a record of a part is read against when the part wrote: a
   // call under way when it was killed, landed after its end, included, save by save.
   const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed?.saves ?? [])];
@@ -2363,6 +2384,20 @@ export async function removeRunRecords(
   // record — is read for its writes.
   if (options.previewOnly === true) {
     if (stopped()) return untouched();
+    let underOthers: UnderKept = new Map();
+    if (parents && options.previewHeld === true) {
+      const read = await unchangedOfOtherParts(
+        session,
+        options.otherParts ?? [],
+        clock.aheadMs,
+        writtenAs,
+        stopped,
+        changes,
+        { parents, alone: true },
+      );
+      if (!read) return untouched();
+      underOthers = await underOtherPartsRead(session, parents, records, stopped);
+    }
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
     const kept = new Set<string>();
@@ -2423,6 +2458,8 @@ export async function removeRunRecords(
       copiesOf,
       kept,
       underKept,
+      underOthers,
+      ...(parents ? { parents } : {}),
       ...(held ? { held } : {}),
     });
     if (!preview) return untouched();
@@ -2448,8 +2485,12 @@ export async function removeRunRecords(
     writtenAs,
     stopped,
     changes,
+    parents && { parents, alone: false },
   );
   if (!otherParts) return untouched();
+  const underOthers = parents
+    ? await underOtherPartsRead(session, parents, records, stopped)
+    : new Map<string, Map<string, string>>();
 
   /** The objects the removal has been through, or is going through. */
   const reachedObjects = new Set<string>();
@@ -2590,8 +2631,10 @@ export async function removeRunRecords(
     // from it: said cancelled, a removal that had taken every record of the
     // run ended 3, as one that left some.
     const cancelled = stoppedShort && !(amongDeletes && lastSwept && objects.every(wentWhole));
-    if (underKept.size > 0) {
-      const under = new Set([...underKept.values()].flatMap((from) => [...from.keys()]));
+    if (underKept.size > 0 || underOthers.size > 0) {
+      const under = new Set(
+        [...underKept.values(), ...underOthers.values()].flatMap((from) => [...from.keys()]),
+      );
       const went = new Set<string>();
       const taken = (_object: string, id: string, gone: boolean): boolean =>
         gone && under.has(recordKey(id));
@@ -2603,6 +2646,15 @@ export async function removeRunRecords(
         const takenUnderKept = takenUnder(from, (key) => went.has(key));
         if (takenUnderKept) object.takenUnderKept = takenUnderKept;
       }
+      const underTheirs = takenUnderOthers(underOthers, (key) => went.has(key));
+      for (const object of settled) {
+        const takenUnderOtherParts = underTheirs.get(object.objectApiName);
+        if (takenUnderOtherParts) object.takenUnderOtherParts = takenUnderOtherParts;
+      }
+    }
+    const notCounted = parents ? notCountedUnderOthers(parents) : undefined;
+    for (const object of settled) {
+      if (object.deleted > 0) object.reasons.push(...(notCounted?.get(object.objectApiName) ?? []));
     }
     return {
       ...(undeletable.length > 0 ? { undeletable } : {}),
@@ -2906,6 +2958,10 @@ interface PreviewReading {
   kept?: Set<string>;
   /** The run's own records under those it keeps as changed: see {@link RunRemovalOptions.sayTakenUnderKept}. */
   underKept: UnderKept;
+  /** Those under the records of the run's other parts changed since them. */
+  underOthers: UnderKept;
+  /** Those records' objects, and what could not be read of them. */
+  parents?: OtherPartsParents;
 }
 
 /**
@@ -3214,6 +3270,15 @@ async function previewOf(
       const takenUnderKept = takenUnder(reading.underKept.get(object.objectApiName), goes);
       if (takenUnderKept) object.takenUnderKept = takenUnderKept;
     }
+    const underTheirs = takenUnderOthers(reading.underOthers, goes);
+    const notCounted = reading.parents ? notCountedUnderOthers(reading.parents) : undefined;
+    for (const object of objects) {
+      const takenUnderOtherParts = underTheirs.get(object.objectApiName);
+      if (takenUnderOtherParts) object.takenUnderOtherParts = takenUnderOtherParts;
+      if (object.toDelete > 0) {
+        object.reasons.push(...(notCounted?.get(object.objectApiName) ?? []));
+      }
+    }
   }
   return { objects, userNames: await userNamesOf(org, modifiers) };
 }
@@ -3435,6 +3500,8 @@ interface PartUnchanged {
  * records cannot be read by their modified date, leave their records
  * unstamped: the part's own removal then reads them as it would have.
  *
+ * @param asked - Told, the records changed since their part, of the objects
+ *   `parents` names, are said there too; `alone`, no other object is read.
  * @returns Undefined when the removal was stopped while it read them.
  */
 async function unchangedOfOtherParts(
@@ -3444,6 +3511,7 @@ async function unchangedOfOtherParts(
   writtenAs: () => Promise<string | undefined>,
   stopped: () => boolean,
   changes: ChangesWhileWriting | undefined,
+  asked?: { parents: OtherPartsParents; alone: boolean },
 ): Promise<PartUnchanged[] | undefined> {
   const read: PartUnchanged[] = [];
   for (const part of parts) {
@@ -3458,8 +3526,16 @@ async function unchangedOfOtherParts(
     const later = laterPartsRead(part.laterParts, orgAheadMs);
     const landed = await landingAfter(org, part.span.foundSince, end);
     const marks = new Map<string, PlaceMarks>();
-    if (Number.isFinite(end)) {
+    if (!Number.isFinite(end)) {
       for (const { objectApiName } of records.objects) {
+        if (asked?.parents.objects.has(objectApiName)) asked.parents.unread.add(objectApiName);
+      }
+    } else {
+      for (const { objectApiName } of records.objects) {
+        const parent = asked?.parents.objects.has(objectApiName) === true;
+        if (asked?.alone && !parent) continue;
+        /** Those of an object `asked` names that changed since the part. */
+        const since: string[] = [];
         const unchanged = new PlaceMarks();
         let at = 0;
         let unread = false;
@@ -3536,16 +3612,27 @@ async function unchangedOfOtherParts(
               if (own.has(recordKey(id))) unchanged.add(place + offset);
             });
           }
-          if (modifiedLater.length === 0) continue;
-          const { own } = await ownLaterWrites(
-            org,
-            objectApiName,
-            modifiedLater,
-            await writtenAs(),
-          );
-          page.forEach((id, offset) => {
-            if (own.has(recordKey(id))) unchanged.add(place + offset);
-          });
+          if (modifiedLater.length > 0) {
+            const { own } = await ownLaterWrites(
+              org,
+              objectApiName,
+              modifiedLater,
+              await writtenAs(),
+            );
+            page.forEach((id, offset) => {
+              if (own.has(recordKey(id))) unchanged.add(place + offset);
+            });
+          }
+          if (parent) {
+            page.forEach((id, offset) => {
+              if (modifiedOf.has(recordKey(id)) && !unchanged.has(place + offset)) since.push(id);
+            });
+          }
+        }
+        if (parent && unread) asked?.parents.unread.add(objectApiName);
+        if (since.length > 0) {
+          const { changed } = asked?.parents ?? {};
+          changed?.set(objectApiName, (changed.get(objectApiName) ?? []).concat(since));
         }
         if (!unread) marks.set(objectApiName, unchanged);
       }
@@ -3565,6 +3652,58 @@ async function unchangedOfOtherParts(
     });
   }
   return read;
+}
+
+/** What {@link underOtherPartsOf} finds: by object of the rows that go, how many, and what they hang from. */
+export interface RowsUnderOtherParts {
+  under: Array<{ objectApiName: string } & TakenUnderKept>;
+  /** The objects of the other parts whose changes could not be read: nothing under them is counted. */
+  unread: string[];
+}
+
+/**
+ * What a removal of `plan` would take from under the records of the run's
+ * other parts changed since them, read alone, for the panel's question: a
+ * preview reads every record of the part, and the question waits for it. Only
+ * the other parts' records something of the part may hang from are read, and
+ * what hangs from the changed ones. Nothing is written.
+ *
+ * @returns Undefined when it was stopped while it read.
+ */
+export async function underOtherPartsOf(
+  org: RemovalOrg,
+  plan: readonly ForgeRunObjectRecords[] | RunRecords,
+  options: Pick<RunRemovalOptions, 'otherParts' | 'runUserId' | 'signal'>,
+): Promise<RowsUnderOtherParts | undefined> {
+  const stopped = (): boolean => options.signal?.aborted === true;
+  const records = isRunRecords(plan) ? plan : runRecordsOf(plan);
+  const parents = await parentsAmong(
+    org,
+    otherPartObjectsOf(options.otherParts),
+    new Set(records.objects.map(({ objectApiName }) => objectApiName)),
+  );
+  if (parents.objects.size > 0) {
+    const { aheadMs } = await removalClockOf(org);
+    const read = await unchangedOfOtherParts(
+      org,
+      options.otherParts ?? [],
+      aheadMs,
+      async () => (options.runUserId ? recordKey(options.runUserId) : undefined),
+      stopped,
+      undefined,
+      { parents, alone: true },
+    );
+    if (!read) return undefined;
+  }
+  const under = await underOtherPartsRead(org, parents, records, stopped);
+  if (stopped()) return undefined;
+  return {
+    under: [...takenUnderOthers(under, () => true)].map(([objectApiName, taken]) => ({
+      objectApiName,
+      ...taken,
+    })),
+    unread: [...parents.unread],
+  };
 }
 
 /** How {@link removeCandidates} reports as it goes. */

@@ -267,6 +267,8 @@ import {
   removeRunRecords,
   setBackToDraftOf,
   spanDatedOf,
+  underOtherPartsOf,
+  type RowsUnderOtherParts,
   type RunLaterPart,
   type RunPartAlongside,
   type RunRecords,
@@ -811,6 +813,10 @@ const undoAutomationPayloadSchema = z.object({
   // As the sweep's list reads them: its objects, for this read alone.
   sweptObjects: sweptObjectsSchema.optional(),
 });
+const undoBesidePayloadSchema = z.object({
+  forgeId: z.string().min(1).max(200),
+  again: z.boolean().optional(),
+});
 // The run alone, as for its removal: what a sweep looks at is read from the history.
 const undoSweepPayloadSchema = z.object({ forgeId: z.string().min(1).max(200) });
 // The run and the record, never an address: the page opened is built here,
@@ -1317,6 +1323,7 @@ const FORGE_TYPES = new Set([
   'forge:rehearse:request',
   'forge:automation:request',
   'forge:undo-automation:request',
+  'forge:undo-beside:request',
   'forge:undo-sweep:request',
   'forge:gaps:request',
   'forge:users:request',
@@ -2325,6 +2332,9 @@ export class ForgeHandler implements DomainHandler {
         return true;
       case 'forge:undo-automation:request':
         await this.handleUndoAutomation(msg);
+        return true;
+      case 'forge:undo-beside:request':
+        await this.handleUndoBeside(msg);
         return true;
       case 'forge:undo-sweep:request':
         await this.handleUndoSweep(msg);
@@ -9912,6 +9922,93 @@ export class ForgeHandler implements DomainHandler {
         },
       );
     }
+  }
+
+  /**
+   * Count what the removal of a part of a run takes from under the records of
+   * its other parts changed since them, for the removal's confirmation: the
+   * part taken up removed first, the items it wrote go from under an order of
+   * the first a colleague changed. A run of one part is answered without a
+   * read of the org. Read only.
+   */
+  private async handleUndoBeside(msg: InboundRequest): Promise<void> {
+    const parsed = parsePayload(undoBesidePayloadSchema, msg, 'forge:undo-beside:error', this.deps);
+    if (!parsed) return;
+    const { forgeId } = parsed;
+    const again = parsed.again === true;
+    const answer = (found: RowsUnderOtherParts): void =>
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'forge:undo-beside:response', { forgeId, ...found }),
+      );
+    const stop = new AbortController();
+    const closes: Array<() => void> = [];
+    try {
+      const entry = this.loadHistory().find((e) => e.forgeId === forgeId);
+      const run = entry ?? (await this.keptRemovalPlan(forgeId));
+      const targetOrgId = run?.targetOrgId;
+      if (
+        !run ||
+        !targetOrgId ||
+        (await this.otherPartObjectsOf(forgeId, targetOrgId)).length === 0
+      ) {
+        answer({ under: [], unread: [] });
+        return;
+      }
+      const found = await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
+        'forge:undo-beside',
+        async () => {
+          const conn = await getJsforceConnection(
+            targetOrgId,
+            this.deps.orgRegistry,
+            this.deps.orgManager,
+          );
+          const plan = await this.recordsOfRemoval(entry, run, again);
+          closes.push(plan.close);
+          const { parts, close } = await this.otherPartsOf(forgeId, targetOrgId, conn);
+          closes.push(close);
+          return underOtherPartsOf(removalOrg(conn, 'forge:undo-beside'), plan.records, {
+            otherParts: parts.map((part) => part.alongside),
+            ...(entry?.runUserId ? { runUserId: entry.runUserId } : {}),
+            signal: stop.signal,
+          });
+        },
+      );
+      if (found) answer(found);
+    } catch (error: unknown) {
+      const isTimeout = error instanceof TimeoutError;
+      sendHandlerError(this.deps, 'forge:undo-beside', 'forge:undo-beside:error', msg, error, {
+        code: isTimeout ? 'TIMEOUT' : 'QUERY_ERROR',
+        retryable: isTimeout,
+      });
+    } finally {
+      stop.abort();
+      for (const close of closes) close();
+    }
+  }
+
+  /** The records the removal of a run takes, as {@link handleUndo} reads them, for a question asked before it. */
+  private async recordsOfRemoval(
+    entry: ForgeExecutionResult | undefined,
+    run: ForgeExecutionResult | ForgeRemovalPlan,
+    again: boolean,
+  ): Promise<{ records: ForgeRunObjectRecords[] | RunRecords; close: () => void }> {
+    const inJournal =
+      'inJournal' in run
+        ? run.inJournal
+        : entry?.remapInJournal && entry.journalId && entry.journalPart !== undefined
+          ? { journalId: entry.journalId, part: entry.journalPart }
+          : undefined;
+    if (inJournal) {
+      const read = await this.journalRecordsOf(inJournal, run.undo, again);
+      if ('gone' in read) throw new Error(read.gone);
+      return read;
+    }
+    const records = entry
+      ? again
+        ? forgeRunCreatedRecords(entry)
+        : forgeRunRecordsLeft(entry)
+      : forgeRemovalPlanLeft(run as ForgeRemovalPlan);
+    return { records, close: () => {} };
   }
 
   /**

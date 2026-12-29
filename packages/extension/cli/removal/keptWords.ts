@@ -113,16 +113,38 @@ export function underKeptLines(
 }
 
 /**
+ * Of one object's records, those that go from under a record of another part
+ * of the run changed since that part: its own removal keeps it, without them.
+ */
+export function underOtherPartsLines(
+  { takenUnderOtherParts: taken }: Pick<ForgeUndoObjectResult, 'takenUnderOtherParts'>,
+  goes: 'goes' | 'went',
+  of = 'run',
+): string[] {
+  if (!taken) return [];
+  const [hang, go] = goes === 'goes' ? ['hang', 'go'] : ['hung', 'went'];
+  return [
+    `      ${taken.count} of them ${hang} from record(s) of another part of the ${of} changed ` +
+      `since it, and ${go} all the same: ${taken.objects.join(', ')}`,
+  ];
+}
+
+/**
  * What a removal takes and leaves of one object beside its counts, a line
  * each: the records dated anew it keeps, those whose last change it reads as
- * the target's automation's, and what goes from under those it keeps.
+ * the target's automation's, and what goes from under those it keeps, or
+ * from under those of the run's other parts changed since.
  *
  * @param goes - `went` once the removal ran, `goes` of its preview.
  */
 export function keptLines(
   object: Pick<
     ForgeUndoObjectResult,
-    'keptChanged' | 'keptRedated' | 'redatedByAutomation' | 'takenUnderKept'
+    | 'keptChanged'
+    | 'keptRedated'
+    | 'redatedByAutomation'
+    | 'takenUnderKept'
+    | 'takenUnderOtherParts'
   >,
   named: (userId: string) => string,
   goes: 'goes' | 'went',
@@ -132,6 +154,7 @@ export function keptLines(
     ...redatedLines(object, of),
     ...redatedByAutomationLines(object.redatedByAutomation, named, of),
     ...underKeptLines(object, goes, of),
+    ...underOtherPartsLines(object, goes, of),
   ];
 }
 

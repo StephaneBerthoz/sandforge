@@ -33,6 +33,7 @@ import {
   type WrittenBy,
 } from '../../components/ui/RedatedByAutomationLine';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
+import { ForgeRemovalBeside } from './ForgeRemovalBeside';
 import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
 
 /**
@@ -594,6 +595,7 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
             }
           : {})}
       />
+      <ForgeRemovalBeside forgeId={run?.forgeId} again={again} />
       <ForgeRemovalAutomation
         forgeId={run?.forgeId}
         org={org}
@@ -852,6 +854,16 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                     objects: object.takenUnderKept.objects.join(', '),
                   },
                 )}
+              </p>
+            )}
+            {object.takenUnderOtherParts && object.takenUnderOtherParts.count > 0 && (
+              <p
+                data-testid={`forge-removal-under-other-parts-${object.objectApiName}`}
+                className="ml-3 mt-0.5 wrap-break-word"
+              >
+                {counted(t, 'runRemoval.resultUnderOtherParts', object.takenUnderOtherParts.count, {
+                  objects: object.takenUnderOtherParts.objects.join(', '),
+                })}
               </p>
             )}
             <RedatedByAutomationLine

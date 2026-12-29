@@ -418,6 +418,29 @@ describe('ForgeRunRemovalResult', () => {
     expect(screen.queryByTestId('forge-removal-redated-by-automation-Account')).toBeNull();
   });
 
+  it('says how many went from under the records of the run’s other part changed since', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'success',
+          objects: [
+            outcome({
+              objectApiName: 'OrderItem',
+              planned: 4,
+              deleted: 4,
+              takenUnderOtherParts: { count: 2, objects: ['Order'] },
+            }),
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-removal-under-other-parts-OrderItem').textContent).toBe(
+      "2 of them hung from records of the run's other part changed since, which stay without them: Order",
+    );
+  });
+
   it('says what the removal took from under the records it kept, as the run wrote it', () => {
     render(
       <ForgeRunRemovalResult

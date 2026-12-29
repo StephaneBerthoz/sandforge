@@ -1557,6 +1557,7 @@ export class ExtensionHandlers {
         'forge:rehearse:request',
         'forge:automation:request',
         'forge:undo-automation:request',
+        'forge:undo-beside:request',
         'forge:undo-sweep:request',
         'forge:gaps:request',
         'forge:users:request',

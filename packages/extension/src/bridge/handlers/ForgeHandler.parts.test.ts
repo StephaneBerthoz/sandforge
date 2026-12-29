@@ -696,6 +696,66 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     expect(org.all('QuoteLineItem')).toEqual([]);
   });
 
+  /** What the question of the removal of `forgeId` is answered of the run's other parts. */
+  async function beside(forgeId: string): Promise<unknown> {
+    vi.mocked(deps.broker.postToWebview).mockClear();
+    await handler.handle(buildMsg('forge:undo-beside:request', { forgeId }));
+    const [answer] = vi.mocked(deps.broker.postToWebview).mock.calls.map(([m]) => m as BaseMessage);
+    expect(answer?.type).toBe('forge:undo-beside:response');
+    return (answer as BaseMessage & { payload: unknown }).payload;
+  }
+
+  it("counts, before the resume goes first, its records that go from under the cut part's opportunity a colleague changed since, as its result does", async () => {
+    theRun();
+    expect(await beside('run-resumed')).toEqual({ forgeId: 'run-resumed', under: [], unread: [] });
+    setClock(at('10:04:00'));
+    org.edit('Opportunity', OPPORTUNITY.target, { Name: 'Renewal' }, COLLEAGUE);
+    const objects = ['Opportunity'];
+
+    expect(await beside('run-resumed')).toEqual({
+      forgeId: 'run-resumed',
+      under: expect.arrayContaining([
+        { objectApiName: 'Quote', count: 1, objects },
+        { objectApiName: 'OpportunityLineItem', count: 1, objects },
+      ]),
+      unread: [],
+    });
+    expect(left()).toMatchObject({ Quote: 1, OpportunityLineItem: 1 });
+
+    const resumed = await remove('run-resumed', at('10:05:00'));
+
+    expect(resumed?.objects.map((o) => [o.objectApiName, o.takenUnderOtherParts])).toEqual(
+      expect.arrayContaining([
+        ['Quote', { count: 1, objects }],
+        ['OpportunityLineItem', { count: 1, objects }],
+      ]),
+    );
+  });
+
+  it('answers a run of one part that nothing goes so, without a read of the org', async () => {
+    theRun();
+    store.set('forge:history', [history()[1]], 'forge');
+    vi.mocked(getJsforceConnection).mockClear();
+
+    expect(await beside('run-cut')).toEqual({ forgeId: 'run-cut', under: [], unread: [] });
+    expect(getJsforceConnection).not.toHaveBeenCalled();
+  });
+
+  it('says of which records it could not read a change, never that nothing goes from under them', async () => {
+    theRun();
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (soql) => {
+      if (/ FROM Opportunity WHERE Id IN /.test(soql)) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    });
+
+    expect(await beside('run-resumed')).toEqual({
+      forgeId: 'run-resumed',
+      under: [],
+      unread: ['Opportunity'],
+    });
+  });
+
   it('says nothing of the other part when the resume goes first and the cut part takes the rest', async () => {
     theRun();
 
@@ -934,6 +994,19 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
       expect(await refused('run-resumed', at('10:08:00'))).toEqual([
         `The records this run created were already removed, on ${at('10:05:00')}.`,
       ]);
+    });
+
+    it('locks the resume’s records under it, changed since too: none is counted to go from under it', async () => {
+      setClock(at('10:04:00'));
+      org.edit(locked.parent, PARENT.target, { Description: 'Call first' }, COLLEAGUE);
+
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('forge:undo-beside:request', { forgeId: 'run-resumed' }));
+
+      expect(vi.mocked(deps.broker.postToWebview).mock.calls[0]?.[0]).toMatchObject({
+        type: 'forge:undo-beside:response',
+        payload: { under: [], unread: [] },
+      });
     });
 
     it('goes so once the resume’s removal, asked first, kept its own for it', async () => {

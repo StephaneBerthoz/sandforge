@@ -417,6 +417,7 @@ import type {
   ForgeRehearseRequest,
   ForgeAutomationRequest,
   ForgeUndoAutomationRequest,
+  ForgeUndoBesideRequest,
   ForgeUndoSweepRequest,
   ForgeGapsRequest,
   ForgeUsersRequest,
@@ -467,6 +468,8 @@ import type {
   ForgeAutomationErrorMessage,
   ForgeUndoAutomationResponse,
   ForgeUndoAutomationErrorMessage,
+  ForgeUndoBesideResponse,
+  ForgeUndoBesideErrorMessage,
   ForgeUndoSweepResponse,
   ForgeUndoSweepErrorMessage,
   ForgeGapsResponse,
@@ -906,6 +909,7 @@ export type WebViewToExtensionMessage =
   | ForgeRehearseRequest
   | ForgeAutomationRequest
   | ForgeUndoAutomationRequest
+  | ForgeUndoBesideRequest
   | ForgeUndoSweepRequest
   | ForgeGapsRequest
   | ForgeUsersRequest
@@ -1251,6 +1255,8 @@ export type ExtensionToWebViewMessage =
   | ForgeAutomationErrorMessage
   | ForgeUndoAutomationResponse
   | ForgeUndoAutomationErrorMessage
+  | ForgeUndoBesideResponse
+  | ForgeUndoBesideErrorMessage
   | ForgeUndoSweepResponse
   | ForgeUndoSweepErrorMessage
   | ForgeGapsResponse

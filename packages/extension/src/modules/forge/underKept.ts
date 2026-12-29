@@ -29,7 +29,7 @@ export interface TakenUnderKept {
 export type UnderKept = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
 /** The run's records, as this reads them: by the key of each, and their objects. */
-interface RecordsOfTheRun {
+export interface RecordsOfTheRun {
   has(key: string): boolean;
   readonly objects: ReadonlyArray<{ readonly objectApiName: string }>;
 }
@@ -95,7 +95,7 @@ export function takenUnder(
 }
 
 /** The relationships through which records of `objects` hang from one of `objectApiName`. */
-async function relationshipsOf(
+export async function relationshipsOf(
   org: Pick<OrgSession, 'describe'>,
   objectApiName: string,
   objects: ReadonlySet<string>,

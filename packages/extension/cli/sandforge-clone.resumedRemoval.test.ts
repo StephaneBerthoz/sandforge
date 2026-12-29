@@ -1049,6 +1049,49 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       expect(left()).toEqual({});
     });
 
+    describe('the resume taken back by its summary alone, before the cut part', () => {
+      const UNDER = { count: 2, objects: ['Order'] };
+
+      it('counts, in its preview and once it ran, the items that go from under an order of the cut part a colleague changed since', async () => {
+        await ordersRun([]);
+        edited('Order', ORDERS[0], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+
+        keepSummary();
+        expect(await run(['--remove', given, '--target', 'TGT', '--preview'])).toBeUndefined();
+        expect(said).toContain(
+          '      2 of them hang from record(s) of another part of the run changed since it, ' +
+            'and go all the same: Order',
+        );
+        const { objects } = await previewed();
+        expect(objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+          toDelete: 4,
+          takenUnderOtherParts: UNDER,
+        });
+
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+          deleted: 4,
+          takenUnderOtherParts: UNDER,
+        });
+        expect(org.all('Order')).toHaveLength(2);
+      });
+
+      it('says nothing of it when nobody changed what they hang from, or when the platform locks them there', async () => {
+        await ordersRun([1]);
+        edited('Order', ORDERS[1], '10:04:00', { Description: 'Call first' }, COLLEAGUE);
+
+        keepSummary();
+        const removed = await remove('10:05:00');
+
+        expect(removed.objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
+          deleted: 2,
+          keptDependents: 2,
+        });
+        expect(removed.objects.flatMap((o) => o.takenUnderOtherParts ?? [])).toEqual([]);
+      });
+    });
+
     it('keeps, by the summary of the cut part, the order whose items a colleague changed since', async () => {
       await ordersRun([0, 1]);
       edited('OrderItem', ITEMS[2], '10:04:00', { Description: 'Two of them' }, COLLEAGUE);
