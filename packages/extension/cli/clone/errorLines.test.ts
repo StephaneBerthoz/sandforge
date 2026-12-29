@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { cloneErrorLines, leftOutOfTheClone } from './errorLines.js';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cloneErrorLines, leftOutOfTheClone, sayPartialClone } from './errorLines.js';
 
 describe('cloneErrorLines', () => {
   it('says each object refused with every sample kept, and what to do once under them', () => {
@@ -105,5 +105,42 @@ describe('leftOutOfTheClone', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('sayPartialClone', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** What it writes on stderr for one contact refused. */
+  const said = (status: 'success' | 'partial', exit: number): string => {
+    const written: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    const refused = {
+      stage: 'insert' as const,
+      objectApiName: 'Contact',
+      failedCount: 1,
+      attemptedCount: 9,
+      samples: [{ recordSummary: 'a contact', messages: ['REQUIRED_FIELD_MISSING: [Region__c]'] }],
+    };
+    sayPartialClone([refused], status, exit);
+    return written.join('');
+  };
+
+  it('ends stderr with what was refused, why, and the code the clone ends on', () => {
+    const text = said('partial', 0);
+
+    expect(text).toContain('Partial run: 1 record in 1 object (Contact 1) refused or held back:');
+    expect(text).toContain('  Contact: 1 not written\n      REQUIRED_FIELD_MISSING: [Region__c]');
+    expect(text.trimEnd().split('\n').at(-1)).toContain('Exit 0:');
+    expect(said('partial', 3)).toContain('Exit 3:');
+  });
+
+  it('says nothing of a clone that did all of its work', () => {
+    expect(said('success', 0)).toBe('');
   });
 });

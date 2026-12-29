@@ -4,7 +4,8 @@
 
 import { refusalAdviceLines, type ForgeExecutionError } from '@sandforge/shared';
 import { SECOND_PASS } from '../../src/modules/forge/runResult.js';
-import type { LeftOutOfTheRun } from '../partialRun.js';
+import type { RunStatus } from '../exitCodes.js';
+import { sayPartialRun, type LeftOutOfTheRun } from '../partialRun.js';
 
 /**
  * The rows the earlier parts of a run taken up lost, object by object, with
@@ -83,4 +84,13 @@ export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftO
         ],
       };
     });
+}
+
+/** Say last, on stderr, what a clone that went to its end left out, why, and the code it ends on. */
+export function sayPartialClone(
+  errors: readonly ForgeExecutionError[],
+  status: RunStatus,
+  exit: number,
+): void {
+  sayPartialRun({ status, exit, leftOut: leftOutOfTheClone(errors) });
 }

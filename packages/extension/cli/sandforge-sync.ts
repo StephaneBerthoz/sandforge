@@ -58,7 +58,6 @@ import type {
   CurrencyReplaced,
   PriceCurrencySettled,
   ForgeContactPointsReport,
-  ForgeFieldRefusal,
   ForgeRemovalSteps,
   ForgeSweepListing,
   ForgeSweepResult,
@@ -90,7 +89,6 @@ import {
   guardTierOf,
   orgTypeOf,
   recordWriteHeaders,
-  refusalAdviceLines,
   removalStepsBypassesOf,
 } from '@sandforge/shared';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
@@ -265,6 +263,7 @@ import {
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import { syncEndLines } from './syncEndLines.js';
+import { leftOutOfTheSync, objectCountsLine, objectErrorLines } from './syncObjectLines.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -297,7 +296,6 @@ import {
 import { ConflictResolver } from '../src/modules/sync/ConflictResolver.js';
 import {
   directRelationsCheckLines,
-  linkedOfTheResult,
   linkedToThePlatformLines,
 } from '../src/modules/sync/directRelations.js';
 import { movedWhy } from '../src/modules/sync/syncEmailTasks.js';
@@ -344,6 +342,7 @@ import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { refusedObjectLines } from './syncRefusedObjects.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
+import { WHAT_REFUSED_IT } from '../src/core/common/refusedFields.js';
 import { pricesLinkedCheckLines } from '../src/modules/sync/pricesHeld.js';
 import {
   SFDMU_FLAG,
@@ -2118,22 +2117,6 @@ export function simulationLines(
   return lines;
 }
 
-/** A line of an object's result on what its write held back. */
-const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED|MATCH_KEY_EMPTY):/;
-
-/**
- * The lines the command prints of an object's errors: its first three, and
- * each line on what the write held back, wherever it comes — said once for
- * every record it is about: an empty key is refused row by row, in the same
- * words for each.
- */
-export function objectErrorLines(errors: readonly string[]): string[] {
-  const unsaid = new Set(errors.filter((error) => SAID_ONCE.test(error)));
-  const said = errors.filter((error) => !SAID_ONCE.test(error) || unsaid.delete(error));
-  const lines = said.filter((error, at) => at < 3 || SAID_ONCE.test(error));
-  return [...lines, ...refusalAdviceLines(errors)];
-}
-
 /** Why records went without lookups they held, as a line says it after their count and fields. */
 const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> = {
   notInTarget: ': the lookup held an id from the source org that the target does not have.',
@@ -2144,49 +2127,6 @@ const LEFT_OUT_BECAUSE: Readonly<Record<SyncLookupsLeftOut['reason'], string>> =
   notSet: ': the target refused setting it once the record it names was written',
   notReached: ': the run was stopped before it was set, once the record it names was written.',
 };
-
-/** What refused a field records were written again without, as a line says it. */
-const REFUSED_FIELD_BY: Readonly<Record<ForgeFieldRefusal, string>> = {
-  'validation-rule': 'a validation rule of the target refused it',
-  'restricted-picklist': 'a restricted picklist of the target refused its value',
-  'lookup-filter': 'a lookup filter of the target refused the record it names',
-  'inactive-owner': 'the target holds the owner it names inactive',
-  'invalid-email': 'the target does not take its value as an email address',
-};
-
-/**
- * The line the command prints of an object's counts. The contact roles linked
- * to the ones the platform wrote with their opportunity, and the records the
- * target refused as a duplicate of one it holds and the run linked to it, are
- * counted linked, as the lines under it say them, not among the records
- * skipped: on a scratch org it read "0 processed, 0 succeeded, 0 failed, 1
- * skipped" over "1 record(s) linked to the contact role the platform wrote".
- * The result keeps them among its `skipped`.
- */
-export function objectCountsLine(
-  result: Pick<SyncObjectResult, 'objectApiName'> &
-    Partial<
-      Pick<
-        SyncObjectResult,
-        | 'processed'
-        | 'success'
-        | 'failed'
-        | 'skipped'
-        | 'writtenByThePlatform'
-        | 'directRelations'
-        | 'linkedToExisting'
-        | 'linkedToCreated'
-      >
-    >,
-): string {
-  const linked = linkedOfTheResult(result);
-  const skipped = Math.max(0, (result.skipped ?? 0) - linked);
-  return (
-    `${result.objectApiName}: ${result.processed ?? 0} processed, ${result.success ?? 0} ` +
-    `succeeded, ${result.failed ?? 0} failed, ${skipped} skipped` +
-    (linked > 0 ? `, ${linked} linked` : '')
-  );
-}
 
 /**
  * What the command prints of an object's write that no refusal says: records
@@ -2253,7 +2193,7 @@ export function objectWrittenLines(
       `${without.rows} record(s) written again without the fields the target refused them on:`,
       ...without.fields.map(
         ({ field, rows, refusedBy = 'validation-rule', reason }) =>
-          `  ${rows} without ${field}: ${REFUSED_FIELD_BY[refusedBy]}, ${reason}`,
+          `  ${rows} without ${field}: ${WHAT_REFUSED_IT[refusedBy]}, ${reason}`,
       ),
     );
   }
@@ -3479,18 +3419,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   /** Say, last, what a run that went to its end left out, and why. */
   const sayWhatIsMissing = (): void => {
     if (cut) return;
-    const leftOut = result.objectResults.map((object) => ({
-      objectApiName: object.objectApiName,
-      count: object.failed,
-      lines:
-        object.errors.length === 0
-          ? []
-          : [
-              `  ${objectCountsLine(object)}`,
-              ...objectErrorLines(object.errors).map((line) => `      ${line}`),
-            ],
-    }));
-    sayPartialRun({ status: ended, exit, leftOut });
+    sayPartialRun({ status: ended, exit, leftOut: leftOutOfTheSync(result.objectResults) });
   };
   // What the target's automation did because of a run that created or wrote
   // over a record, read once its last write is through, its mute given back

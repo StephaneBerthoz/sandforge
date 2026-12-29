@@ -393,7 +393,7 @@ export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherFor
 }
 
 /** What refused a field rows went without, as a line says it. */
-const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
+export const WHAT_REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
   'validation-rule': 'a validation rule of the target refused it',
   'restricted-picklist': 'a restricted picklist of the target refused its value',
   'lookup-filter': 'a lookup filter of the target refused the record it names',
@@ -422,7 +422,7 @@ export function writtenWithoutFieldsNote(
         : replacedWith === undefined
           ? `written without ${field}`
           : `written with ${field} set to "${replacedWith}"`;
-      return `, ${rows} ${how}: ${REFUSED_IT[refusedBy]}, ${reason}`;
+      return `, ${rows} ${how}: ${WHAT_REFUSED_IT[refusedBy]}, ${reason}`;
     })
     .join('');
 }
