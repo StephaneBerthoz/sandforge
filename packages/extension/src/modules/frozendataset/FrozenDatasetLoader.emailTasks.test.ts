@@ -72,7 +72,11 @@ function datasetOf(source: Record<string, FakeRow[]>): FrozenDataset {
   };
 }
 
-function setup(data: FrozenDataset, target: EmailTarget) {
+function setup(
+  data: FrozenDataset,
+  target: EmailTarget,
+  config?: FrozenDatasetLoaderDeps['config'],
+) {
   const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-email-tasks-test-'));
   tmpDirs.push(sasDir);
   const guard = new ProductionGuard();
@@ -113,6 +117,7 @@ function setup(data: FrozenDataset, target: EmailTarget) {
     recordTypeResolver: { resolveByDeveloperName: vi.fn(async () => null) },
     mappingStore,
     sasGuard: new SasPathGuard(repoRoot),
+    ...(config ? { config } : {}),
   };
   const progress: FrozenLoadProgressEvent[] = [];
   const options = (over: Partial<FrozenLoadOptions> = {}): FrozenLoadOptions => ({
@@ -257,6 +262,72 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     const line = progress.filter((e) => e.objectName === 'Task').at(-1);
     expect(line?.status).toBe('error');
     expect(line?.message).toContain('1 linked without Status');
+  });
+
+  describe('of an email a reload finds in the target, tied to nobody there', () => {
+    /** Its case, its contacts and the email itself found by their keys, its tasks deleted by the purge. */
+    const KEYS = { Case: ['Subject'], Contact: ['LastName'], EmailMessage: ['Subject'] };
+
+    /** The target as a load of 1.95 left it, less the tasks. */
+    function heldUntied(): EmailTarget {
+      const target = new EmailTarget();
+      const { Case, Contact, EmailMessage } = tiedEmail();
+      const [broken] = target.insert(
+        'Case',
+        Case.map(({ Id: _, ...fields }) => fields),
+      );
+      target.insert(
+        'Contact',
+        Contact.map(({ Id: _, ...fields }) => fields),
+      );
+      target.insert(
+        'EmailMessage',
+        EmailMessage.map(({ Id: _, ActivityId: __, ...fields }) => ({
+          ...fields,
+          ParentId: broken.id,
+        })),
+      );
+      return target;
+    }
+
+    it('are linked to those the platform writes as the load ties it, one a contact', async () => {
+      const target = heldUntied();
+      const { loader, options } = setup(datasetOf(tiedEmail()), target, { identityKeys: KEYS });
+
+      const report = await loader.load(options({ reload: true }));
+
+      expect(tasksHeld(target)).toEqual(HELD_AS_IN_THE_SOURCE);
+      expect(ofObject(report.perObject, 'EmailMessage')).toMatchObject({ inserted: 0, reused: 1 });
+      expect(ofObject(report.perObject, 'Task')).toMatchObject({ inserted: 0, reused: 2 });
+      expect(report.status).toBe('completed');
+    });
+
+    it('stay as someone typed them, given to the ones the platform writes in their place', async () => {
+      const target = heldUntied();
+      const [email] = target.tables['EmailMessage'];
+      const [typed] = target.insert('Task', [
+        {
+          TaskSubtype: 'Email',
+          WhoId: String(target.tables['Contact'][0]['Id']),
+          WhatId: String(email['ParentId']),
+          Subject: 'Email: Re: broken',
+          Status: 'Waiting on someone else',
+          Description: 'Typed here',
+        },
+      ]);
+      email['ActivityId'] = typed.id;
+      const { loader, options } = setup(datasetOf(tiedEmail()), target, { identityKeys: KEYS });
+
+      const report = await loader.load(options({ reload: true }));
+
+      // Tasks have no key here: the dataset's go in beside, as any reload writes them.
+      expect(tasksHeld(target)).toEqual([
+        HELD_AS_IN_THE_SOURCE[0],
+        'Kim: Waiting on someone else, Typed here',
+        HELD_AS_IN_THE_SOURCE[1],
+      ]);
+      expect(report.status).toBe('completed');
+    });
   });
 
   it('gives an email whose contact the target refused the task it names, as one tied to nobody', async () => {

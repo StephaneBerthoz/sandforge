@@ -2442,6 +2442,35 @@ describe('messageLines', () => {
     expect(lines[2]).toMatch(/^ {6}1 linked without Status: .*bad value: Waiting/);
   });
 
+  it('says what became of the tasks of the emails the target held that the load tied', () => {
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed-with-errors',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [
+            {
+              objectApiName: 'EmailMessageRelation',
+              fromFiles: 2,
+              inserted: 2,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              emailsTiedLate: { emails: 1, notes: ['1 task(s) given', '1 not'], short: true },
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    });
+
+    expect(lines.slice(2, 4)).toEqual(['      1 task(s) given', '      1 not']);
+  });
+
   it('says per object and kind of write what a limit of the target’s automation cost the load in smaller calls', () => {
     // Said in the output channel alone, a load that wrote every record 50 a
     // call read as one that sent them 200 a call.

@@ -232,6 +232,7 @@ import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDet
 import { organizationRead } from '../../core/precheck/orgKindLive.js';
 import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { currentUserName } from '../../core/connection/sfEnvironment.js';
+import { EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
 import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
@@ -2691,6 +2692,7 @@ export class FrozenDatasetHandler implements DomainHandler {
   private async loadApiCheck(input: {
     conn: LimitsTransport;
     dataset: FrozenDataset;
+    config: Pick<FrozenProjectConfig, 'identityKeys'>;
     purged?: LoadRequestsInput['purged'];
     read: ForgeTargetAutomation | { unread: string };
     checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>;
@@ -2718,6 +2720,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               rows: object.records.length,
             })),
             ...(input.purged ? { purged: input.purged } : {}),
+            ...(input.config.identityKeys?.[EMAIL_MESSAGE] ? { emailsKeyed: true } : {}),
             threshold: robustnessConfigOf(this.deps).bulk.threshold,
             ...(duplicateRules ? { duplicateRules } : {}),
             automationRead: automationReadRequests(input.read),
@@ -4636,6 +4639,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       apiJudged = await this.loadApiCheck({
         conn: limitsOnce,
         dataset: pilotWritten,
+        config,
         ...(purged ? { purged } : {}),
         read,
         ...(scoped ? { checkpoint: scoped.estimate } : {}),
@@ -5661,6 +5665,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const apiRequests = await this.loadApiCheck({
         conn: input.limits,
         dataset: written,
+        config: input.config,
         ...(purge ? { purged: await this.purgedOf(input.store, input.config) } : {}),
         read,
         ...(input.checkpoint ? { checkpoint: input.checkpoint } : {}),

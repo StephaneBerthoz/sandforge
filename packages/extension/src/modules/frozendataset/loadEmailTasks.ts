@@ -58,6 +58,8 @@ export interface EmailTasksOfTheLoad {
   readonly pendingFk: OwedLookup[];
   /** The task's fields no update can set, as the target describes it. */
   readonly fixedAtInsert: ReadonlySet<string>;
+  /** Tasks the platform wrote for emails found in the target, for the dataset's to be linked to. */
+  readonly known?: ReadonlySet<string>;
   /** When the load began: no task of its emails is older. */
   readonly began: Date;
   readonly query: SoqlQuery;
@@ -71,7 +73,7 @@ export interface EmailTasksOfTheLoad {
  * Link each task of the dataset the platform wrote with an email this load
  * wrote, or as it tied one, to the task it wrote, and give it what the
  * dataset's holds. A task it did not write — its email related to no record,
- * not loaded, or found in the target — is inserted as any other.
+ * not loaded, or tied in the target before — is inserted as any other.
  *
  * @returns The fields some went without, and why; nothing when none did.
  * @throws What the target answered a read it refused, or Production Guard an update.
@@ -117,6 +119,7 @@ export async function linkEmailTasksOfTheLoad(
   const { linked, without, withoutTheirs } = await links.link(toWrite, {
     ties: emailsTiedBy(relations, mapping).size > 0,
     query: (soql) => ending(async () => load.query(soql)),
+    ...(load.known ? { known: load.known } : {}),
     updatable: (field) => !load.fixedAtInsert.has(field),
     update: async (records) => {
       if (ended) throw ended.cause;

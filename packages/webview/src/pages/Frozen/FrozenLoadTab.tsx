@@ -1850,6 +1850,23 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 )}
               />
 
+              {/* The emails the target held that the load tied: what became of the tasks the
+                  platform deleted or wrote then, one of which may end the load with errors. */}
+              {loadReport.perObject.map(
+                ({ objectApiName, emailsTiedLate }) =>
+                  emailsTiedLate && (
+                    <ul
+                      key={objectApiName}
+                      data-testid="frozen-report-emails-tied-late"
+                      className={`text-xs ${emailsTiedLate.short ? 'text-status-warning' : 'text-text-secondary'}`}
+                    >
+                      {emailsTiedLate.notes.map((note) => (
+                        <li key={note}>{`${objectApiName}: ${note}`}</li>
+                      ))}
+                    </ul>
+                  ),
+              )}
+
               {/* In the target, each without a value the dataset holds: which field, what refused it, and how many. */}
               {withoutFieldRows.length > 0 && (
                 <div data-testid="frozen-report-written-without-fields">

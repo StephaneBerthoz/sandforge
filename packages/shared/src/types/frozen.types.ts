@@ -779,6 +779,21 @@ export interface FrozenWrittenWithoutFields {
   fields: FrozenRefusedField[];
 }
 
+/**
+ * Of the relations of emails a load wrote, those of emails the target held
+ * already: as the load ties one, the platform deletes the task it names and
+ * writes one a contact, and what a task deleted held goes to the one in its
+ * place.
+ */
+export interface FrozenEmailsTiedLate {
+  /** The emails so tied. */
+  emails: number;
+  /** What became of their tasks, a sentence each. */
+  notes: string[];
+  /** Set when a note says what is left to look at: the load ends with errors. */
+  short?: true;
+}
+
 /** Per-object load accounting. */
 export interface FrozenPerObjectLoadResult {
   objectApiName: string;
@@ -813,6 +828,11 @@ export interface FrozenPerObjectLoadResult {
    * why. Absent when there was none.
    */
   linkedWithout?: LinkedWithoutField[];
+  /**
+   * What became of the tasks of the emails the target held that the relations
+   * tie. Absent when there was none.
+   */
+  emailsTiedLate?: FrozenEmailsTiedLate;
   /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, sent again on their own, and what

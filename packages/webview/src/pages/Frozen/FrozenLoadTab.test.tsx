@@ -1203,6 +1203,44 @@ describe('FrozenLoadTab', () => {
       expect(said.textContent).toContain('bad value: Waiting');
     });
 
+    it('says what became of the tasks of the emails the target held that the load tied', () => {
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'partial',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-11-04T10:00:00.000Z',
+          durationMs: 1000,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [
+            {
+              objectApiName: 'EmailMessageRelation',
+              fromFiles: 2,
+              inserted: 2,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              emailsTiedLate: { emails: 1, notes: ['1 task(s) given', '1 not'], short: true },
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+      render(tab());
+      const said = screen.getByTestId('frozen-report-emails-tied-late');
+      expect(
+        within(said)
+          .getAllByRole('listitem')
+          .map((line) => line.textContent),
+      ).toEqual(['EmailMessageRelation: 1 task(s) given', 'EmailMessageRelation: 1 not']);
+    });
+
     it('calls a load its verification did not pass partial for the verification, and a sweep’s for the sweep', () => {
       // Said completed, a load whose products the platform deleted once
       // written drew a green badge above the verification's FAILED.

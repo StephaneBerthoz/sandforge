@@ -12,8 +12,8 @@
 
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
-import { emailTaskRequestsOfThePlan } from '../forge/emailTasksAtTheGate.js';
+import { ACCOUNT_CONTACT_RELATION, EMAIL_MESSAGE } from '../../core/common/platformRecords.js';
+import { emailTaskRequestsOfThePlan, lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
 
@@ -33,6 +33,8 @@ export interface LoadRequestsInput {
    * one the platform does not delete.
    */
   purged?: ReadonlyArray<{ objectApiName: string; rows: number; deletes: boolean }>;
+  /** Whether the load looks for the dataset's emails in the target by a key, and ties those it finds. */
+  emailsKeyed?: boolean;
   /** Records past which the writer sends an object as one Bulk API job. */
   threshold: number;
   /** Whether a duplicate rule watches each object, as the read of the target's automation found the rules. */
@@ -54,7 +56,9 @@ export interface LoadRequestsInput {
  * update of them, any of the dataset's being one of those at most
  * (`loadDirectRelations.ts`); of those of emails, the reads that settle them
  * with the target (`settleEmailRelations`); and, of the tasks of its emails,
- * their reads and their update (`loadEmailTasks.ts`).
+ * their reads and their update (`loadEmailTasks.ts`), with what puts right
+ * those of the emails it finds in the target, all of them at most
+ * (`loadLateTies.ts`).
  *
  * What the load cannot know before it writes is left out: the second pass of
  * the lookups a cycle leaves empty, the rows a validation rule refused sent
@@ -80,14 +84,16 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     (sum, { rows }) => sum + Math.ceil(rows / RELATION_READS_PER_STATEMENT),
     0,
   );
+  const rowsOf = (name: string): number =>
+    inserted.find(({ objectApiName }) => objectApiName === name)?.rows ?? 0;
+  const ties = rowsOf(EMAIL_RELATION);
   return (
     importRequestsEstimate(inserted, path) +
     importRequestsEstimate(relations, path) +
     relationReads +
-    settlingReads(
-      inserted.find(({ objectApiName }) => objectApiName === EMAIL_RELATION)?.rows ?? 0,
-    ) +
+    settlingReads(ties) +
     emailTaskRequestsOfThePlan(inserted) +
+    (input.emailsKeyed ? lateTieRequests(Math.min(rowsOf(EMAIL_MESSAGE), ties), ties) : 0) +
     importRequestsEstimate(
       (input.purged ?? []).filter(({ rows }) => rows > 0),
       path,

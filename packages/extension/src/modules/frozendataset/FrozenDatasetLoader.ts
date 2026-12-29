@@ -187,6 +187,7 @@ import {
   relationsToGiveOf,
 } from './loadDirectRelations.js';
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
+import { LoadLateTies } from './loadLateTies.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import {
@@ -2425,6 +2426,17 @@ export class FrozenDatasetLoader {
      * task, with the email, `created` too (`linkEmailTasksOfTheLoad`).
      */
     const withTheirRecord = new Map<string, string>();
+    /** The emails the target held that the load ties: see `loadLateTies.ts`. */
+    const tiedLate = new LoadLateTies({
+      query: (soql) => this.deps.orgAccess.query(orgId, soql),
+      fields: async () => (await this.deps.orgAccess.describe(orgId, TASK)).fields,
+      judge: (operation, records) => this.checkGuard(options, operation, TASK, records),
+      writes: {
+        insert: (records) => this.deps.writer.insert(orgId, TASK, records),
+        update: (records) => this.updateRecords(orgId, TASK, records),
+        remove: (ids) => this.deleteRecords(orgId, TASK, ids),
+      },
+    });
 
     /**
      * Whether the mapping was kept. Kept a second time, the load would also
@@ -3209,6 +3221,7 @@ export class FrozenDatasetLoader {
       /** What the relations of contacts with their own accounts were given: see `loadDirectRelations.ts`. */
       let directRelations: PerObjectLoadResult['directRelations'];
       let linkedWithout: PerObjectLoadResult['linkedWithout'];
+      let emailsTiedLate: PerObjectLoadResult['emailsTiedLate'];
       if (objectApiName === ACCOUNT_CONTACT_RELATION) {
         directRelations = await linkDirectRelationsOfTheLoad({
           relations: aligned,
@@ -3241,6 +3254,7 @@ export class FrozenDatasetLoader {
             created.add(TASK, task);
             this.journal?.created(TASK, [[task, id]]);
           },
+          known: tiedLate.free,
           began: startedAt,
           query: (soql) => this.deps.orgAccess.query(orgId, soql),
           judge: (records) => this.checkGuard(options, 'update', TASK, records),
@@ -3260,6 +3274,7 @@ export class FrozenDatasetLoader {
           fixedAtInsert.get(objectApiName) ?? new Set(),
           leftToThePlatform,
         );
+        if (objectApiName === EMAIL_RELATION) await tiedLate.about(rows, mapping, reused);
       }
       if (objectApiName === OPPORTUNITY_CONTACT_ROLE) {
         flagsNotKept = await this.matchContactRolesWrittenWithOpportunities(options, {
@@ -3396,7 +3411,16 @@ export class FrozenDatasetLoader {
           objectResult = mergeResults(standardPrices, customPrices);
         }
       } else {
-        objectResult = await insert(startingRecords, fromFiles);
+        const written = insert(startingRecords, fromFiles);
+        if (objectApiName === EMAIL_RELATION) {
+          // However the write ended: the platform rewrote the tasks of those that went.
+          const settle = () => tiedLate.settle(mapping, reused);
+          emailsTiedLate = await written.then(settle, settle);
+          flagsNotKept = [flagsNotKept, ...(emailsTiedLate?.notes ?? [])]
+            .filter(Boolean)
+            .join(', ');
+        }
+        objectResult = await written;
       }
       // Its writes are done: the line that ends it follows.
       endTheObjectWritten = undefined;
@@ -3405,6 +3429,7 @@ export class FrozenDatasetLoader {
       if (writtenByThePlatform > 0) objectResult = { ...objectResult, writtenByThePlatform };
       if (directRelations) objectResult = { ...objectResult, directRelations };
       if (linkedWithout) objectResult = { ...objectResult, linkedWithout };
+      if (emailsTiedLate) objectResult = { ...objectResult, emailsTiedLate };
       /*
        * Stopped at the email object — before its insert, or before a call of
        * it — the load stops once its line is said, before the task object's
@@ -3434,6 +3459,7 @@ export class FrozenDatasetLoader {
       const failedSome =
         objectResult.failed.length > 0 ||
         directRelationsFell(directRelations) ||
+        emailsTiedLate?.short === true ||
         linkedWithout?.some(({ why }) => why !== 'stopped') === true;
       let status: FrozenLoadProgressEvent['status'] = failedSome ? 'error' : 'done';
       if (!failedSome && notInserted > 0) status = 'stopped';
@@ -3640,7 +3666,11 @@ export class FrozenDatasetLoader {
 
     const hasErrors =
       perObject.some(
-        (o) => o.failed.length > 0 || directRelationsFell(o.directRelations) || o.linkedWithout,
+        (o) =>
+          o.failed.length > 0 ||
+          directRelationsFell(o.directRelations) ||
+          o.linkedWithout ||
+          o.emailsTiedLate?.short,
       ) ||
       pass2.unresolved.length > 0 ||
       personContact.unresolved.length > 0 ||

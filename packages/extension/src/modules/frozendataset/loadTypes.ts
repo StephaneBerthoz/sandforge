@@ -20,6 +20,7 @@ import type {
   FrozenPricesStoodFor,
   FrozenSentAgainForALock,
   FrozenUnresolvedLinkCause,
+  FrozenEmailsTiedLate,
   FrozenWrittenWithoutFields,
   LinkedWithoutField,
   RecordTypeGiven,
@@ -523,6 +524,8 @@ export interface PerObjectLoadResult {
    * why. One ends the load with errors. Absent when there was none.
    */
   linkedWithout?: LinkedWithoutField[];
+  /** What became of the tasks of the emails the target held that the relations tie. */
+  emailsTiedLate?: FrozenEmailsTiedLate;
   /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, which the writer sent again on their

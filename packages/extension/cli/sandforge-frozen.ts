@@ -2156,6 +2156,7 @@ export function messageLines(
           writtenByThePlatform?: number;
           directRelations?: FrozenPerObjectLoadResult['directRelations'];
           linkedWithout?: FrozenPerObjectLoadResult['linkedWithout'];
+          emailsTiedLate?: FrozenPerObjectLoadResult['emailsTiedLate'];
           skippedDuplicates: unknown[];
           failed: Array<{ errors?: string[]; error?: string }>;
           sentAgainForALock?: SentAgainForALock;
@@ -2237,6 +2238,7 @@ export function messageLines(
         for (const line of loadDirectRelationsLines(o.directRelations)) lines.push(`      ${line}`);
         const without = linkedWithoutNote(o.linkedWithout);
         if (without) lines.push(`      ${without}`);
+        for (const note of o.emailsTiedLate?.notes ?? []) lines.push(`      ${note}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.
