@@ -49,7 +49,7 @@ describe('SliceTable', () => {
         ...within(screen.getByTestId(`t-${index}`)).getAllByRole('rowheader'),
         ...within(screen.getByTestId(`t-${index}`)).getAllByRole('cell'),
       ].map((c) => c.textContent);
-    expect(cells(1)).toEqual(['1', 'Contact', '1,000', '1,000', '0', '0', 'Masked']);
+    expect(cells(1)).toEqual(['1', 'Contact', '1,000', '1,000', '0', '0', 'Gone through']);
     expect(cells(2)).toEqual([
       '2 (late)',
       'Contact',
@@ -57,7 +57,7 @@ describe('SliceTable', () => {
       '1,000',
       '0',
       '1',
-      'Masked',
+      'Gone through',
     ]);
   });
 

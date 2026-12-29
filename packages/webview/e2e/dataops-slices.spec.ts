@@ -315,7 +315,7 @@ for (const theme of THEMES) {
       const apply = page.getByTestId('apply-btn');
       await expect(apply).toHaveAttribute('aria-disabled', 'true');
       await expect(apply).toHaveAccessibleDescription(
-        /2 of 4 slices of up to 1,000 records masked/,
+        /2 of 4 slices of up to 1,000 records gone through/,
       );
       await expect(page.getByTestId('resume-btn')).toHaveText('Resume the run in slices');
       await passesAxe(page);

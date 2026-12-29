@@ -2233,7 +2233,7 @@ describe('DataOpsPage', () => {
       expect(useNotificationStore.getState().notifications).toEqual([
         expect.objectContaining({
           level: 'success',
-          message: 'Masking in slices finished: 2 of 2 slices masked, each with its backup.',
+          message: 'Masking in slices finished: 2 of 2 slices gone through, each with its backup.',
         }),
       ]);
 
@@ -2244,12 +2244,41 @@ describe('DataOpsPage', () => {
         expect.objectContaining({
           level: 'warning',
           message:
-            'Masking in slices stopped with slices left: 2 of 2 masked. Resume, on the ' +
+            'Masking in slices stopped with slices left: 2 of 2 gone through. Resume, on the ' +
             'Masking tab, carries on.',
         }),
       ]);
 
-      // Every slice masked, and what came meanwhile not counted: no slice is left.
+      // Every slice gone through, and records of them refused: no slice is left.
+      useNotificationStore.setState({ notifications: [] });
+      const refusing = result('open');
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: {
+          ...refusing,
+          slices: {
+            ...refusing.slices,
+            objects: [
+              {
+                objectApiName: 'Contact',
+                slices: set.slices.map((slice) => ({ ...slice, masked: 0, refused: 1_000 })),
+              },
+            ],
+            slicesLeft: false,
+          },
+        },
+      };
+      rerender(<DataOpsPage />);
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          message:
+            'Masking in slices finished, but the org refused 2,000 records, which keep their ' +
+            'values: Resume, on the Masking tab, sends them again.',
+        }),
+      ]);
+
+      // Every slice gone through, and what came meanwhile not counted: no slice is left.
       useNotificationStore.setState({ notifications: [] });
       const uncounted = result('open');
       mockAnonymizeMutationState = {

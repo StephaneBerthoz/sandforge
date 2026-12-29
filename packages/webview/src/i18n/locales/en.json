@@ -3270,10 +3270,12 @@
         "maskingResumed": "Masking {{object}}, slice {{index}}: {{done}} of {{total}} records"
       },
       "result": {
-        "summary_one": "{{done}} of {{formatted}} slice of up to {{size}} records masked, each backed up just before it was masked.",
-        "summary_other": "{{done}} of {{formatted}} slices of up to {{size}} records masked, each backed up just before it was masked.",
-        "abandoned_one": "Run given up: nothing more is masked. Its {{formatted}} masked slice stays masked with its backup, which Restore puts back until it expires; the records no slice reached keep their values.",
-        "abandoned_other": "Run given up: nothing more is masked. Its {{formatted}} masked slices stay masked with their backups, which Restore puts back until they expire; the records no slice reached keep their values.",
+        "summary_one": "{{done}} of {{formatted}} slice of up to {{size}} records gone through, each backed up just before it was masked.",
+        "summary_other": "{{done}} of {{formatted}} slices of up to {{size}} records gone through, each backed up just before it was masked.",
+        "refused_one": "The org refused {{formatted}} record of these slices, which keeps its values.",
+        "refused_other": "The org refused {{formatted}} records of these slices, which keep their values.",
+        "abandoned_one": "Run given up: nothing more is masked. The records masked by the {{formatted}} slice it went through stay masked with its backup, which Restore puts back until it expires; those the org refused, and those no slice reached, keep their values.",
+        "abandoned_other": "Run given up: nothing more is masked. The records masked by the {{formatted}} slices it went through stay masked with their backups, which Restore puts back until they expire; those the org refused, and those no slice reached, keep their values.",
         "budget": "The run stopped between two slices after {{requests}} requests: the next slice would have gone past what it was given, or past the share of the org's day it leaves to integrations.",
         "late_one": "{{formatted}} record was created during the run in a range a slice had masked: no backup holds it, and it was not masked. Resume masks it, with a backup of its own.",
         "late_other": "{{formatted}} records were created during the run in a range a slice had masked: no backup holds them, and they were not masked. Resume masks them, with a backup of their own.",
@@ -3297,7 +3299,7 @@
         "pending": "Not started",
         "snapshotted": "Backed up",
         "masking": "Being masked",
-        "masked": "Masked",
+        "masked": "Gone through",
         "restored": "Restored",
         "restoredOn": "Restored {{date}}"
       },
@@ -3328,7 +3330,7 @@
         "result": "Slices restored: {{restored}}. Restored before, not read again: {{skipped}}."
       },
       "open": {
-        "notice": "A run of this template in slices is open on this org: {{done}} of {{total}} slices of up to {{size}} records masked, last moved {{date}}.",
+        "notice": "A run of this template in slices is open on this org: {{done}} of {{total}} slices of up to {{size}} records gone through, last moved {{date}}.",
         "ways": "Apply waits until it is resumed to its end or abandoned.",
         "abandonOnly": "It can no longer be resumed from here, its template's rules having changed since: Apply waits until it is abandoned.",
         "abandonRefused": "It can no longer be resumed: Apply waits until it is abandoned, then masks every record again.",
@@ -3337,8 +3339,8 @@
         "resume": "Resume the run in slices",
         "abandon": "Abandon the run",
         "abandonTitle": "Abandon the run in slices of “{{name}}” on {{org}}?",
-        "abandonDescription_one": "Nothing more is masked. Its {{formatted}} masked slice stays masked, with its backup, which Restore puts back until it expires; the records no slice reached keep their values. A new Apply masks with another key: the same address gets another digest.",
-        "abandonDescription_other": "Nothing more is masked. Its {{formatted}} masked slices stay masked, with their backups, which Restore puts back until they expire; the records no slice reached keep their values. A new Apply masks with another key: the same address gets another digest.",
+        "abandonDescription_one": "Nothing more is masked. The records masked by the {{formatted}} slice it went through stay masked with its backup, which Restore puts back until it expires; those the org refused, and those no slice reached, keep their values. A new Apply masks with another key: the same address gets another digest.",
+        "abandonDescription_other": "Nothing more is masked. The records masked by the {{formatted}} slices it went through stay masked with their backups, which Restore puts back until they expire; those the org refused, and those no slice reached, keep their values. A new Apply masks with another key: the same address gets another digest.",
         "abandonConfirm": "Abandon the run"
       },
       "backup": {
@@ -3347,8 +3349,10 @@
         "hint_other": "{{objects}} hold more rows than one backup does: in slices, each slice is a backup of its own, and Backups lists them as one set."
       },
       "notify": {
-        "done": "Masking in slices finished: {{done}} of {{total}} slices masked, each with its backup.",
-        "open": "Masking in slices stopped with slices left: {{done}} of {{total}} masked. Resume, on the Masking tab, carries on.",
+        "done": "Masking in slices finished: {{done}} of {{total}} slices gone through, each with its backup.",
+        "open": "Masking in slices stopped with slices left: {{done}} of {{total}} gone through. Resume, on the Masking tab, carries on.",
+        "refused_one": "Masking in slices finished, but the org refused {{formatted}} record, which keeps its values: Resume, on the Masking tab, sends it again.",
+        "refused_other": "Masking in slices finished, but the org refused {{formatted}} records, which keep their values: Resume, on the Masking tab, sends them again.",
         "late_one": "Masking in slices finished, but {{formatted}} record created during the run was not masked: Resume, on the Masking tab, masks it.",
         "late_other": "Masking in slices finished, but {{formatted}} records created during the run were not masked: Resume, on the Masking tab, masks them.",
         "lateNotCounted": "Masking in slices finished, but the records created during the run could not be counted, and were not masked: Resume, on the Masking tab, counts and masks them."

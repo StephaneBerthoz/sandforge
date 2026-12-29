@@ -3270,10 +3270,12 @@
         "maskingResumed": "Maskieren von {{object}}, Abschnitt {{index}}: {{done}} von {{total}} Datensätzen"
       },
       "result": {
-        "summary_one": "{{done}} von {{formatted}} Abschnitt mit höchstens {{size}} Datensätzen maskiert, jeder direkt vor dem Maskieren gesichert.",
-        "summary_other": "{{done}} von {{formatted}} Abschnitten mit höchstens {{size}} Datensätzen maskiert, jeder direkt vor dem Maskieren gesichert.",
-        "abandoned_one": "Lauf aufgegeben: Es wird nichts mehr maskiert. Sein {{formatted}} maskierter Abschnitt bleibt mit seiner Sicherung maskiert, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die Datensätze, die kein Abschnitt erreicht hat, behalten ihre Werte.",
-        "abandoned_other": "Lauf aufgegeben: Es wird nichts mehr maskiert. Seine {{formatted}} maskierten Abschnitte bleiben mit ihren Sicherungen maskiert, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die Datensätze, die kein Abschnitt erreicht hat, behalten ihre Werte.",
+        "summary_one": "{{done}} von {{formatted}} Abschnitt mit höchstens {{size}} Datensätzen durchlaufen, jeder direkt vor dem Maskieren gesichert.",
+        "summary_other": "{{done}} von {{formatted}} Abschnitten mit höchstens {{size}} Datensätzen durchlaufen, jeder direkt vor dem Maskieren gesichert.",
+        "refused_one": "Die Org hat {{formatted}} Datensatz dieser Abschnitte abgelehnt; er behält seine Werte.",
+        "refused_other": "Die Org hat {{formatted}} Datensätze dieser Abschnitte abgelehnt; sie behalten ihre Werte.",
+        "abandoned_one": "Lauf aufgegeben: Es wird nichts mehr maskiert. Die Datensätze, die der {{formatted}} durchlaufene Abschnitt maskiert hat, bleiben maskiert, mit seiner Sicherung, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die von der Org abgelehnten und die von keinem Abschnitt erreichten Datensätze behalten ihre Werte.",
+        "abandoned_other": "Lauf aufgegeben: Es wird nichts mehr maskiert. Die Datensätze, die die {{formatted}} durchlaufenen Abschnitte maskiert haben, bleiben maskiert, mit ihren Sicherungen, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die von der Org abgelehnten und die von keinem Abschnitt erreichten Datensätze behalten ihre Werte.",
         "budget": "Der Lauf hat nach {{requests}} Anfragen zwischen zwei Abschnitten angehalten: Der nächste Abschnitt hätte überschritten, was ihm zugestanden war, oder den Anteil am Tag der Org, den er den Integrationen lässt.",
         "late_one": "{{formatted}} Datensatz wurde während des Laufs in einem bereits maskierten Bereich angelegt: Keine Sicherung enthält ihn, und er wurde nicht maskiert. „Fortsetzen“ maskiert ihn, mit einer eigenen Sicherung.",
         "late_other": "{{formatted}} Datensätze wurden während des Laufs in einem bereits maskierten Bereich angelegt: Keine Sicherung enthält sie, und sie wurden nicht maskiert. „Fortsetzen“ maskiert sie, mit einer eigenen Sicherung.",
@@ -3297,7 +3299,7 @@
         "pending": "Nicht begonnen",
         "snapshotted": "Gesichert",
         "masking": "Wird maskiert",
-        "masked": "Maskiert",
+        "masked": "Durchlaufen",
         "restored": "Wiederhergestellt",
         "restoredOn": "Wiederhergestellt am {{date}}"
       },
@@ -3328,7 +3330,7 @@
         "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut gelesen: {{skipped}}."
       },
       "open": {
-        "notice": "Ein Lauf dieser Vorlage in Abschnitten ist in dieser Org offen: {{done}} von {{total}} Abschnitten mit höchstens {{size}} Datensätzen maskiert, zuletzt bewegt am {{date}}.",
+        "notice": "Ein Lauf dieser Vorlage in Abschnitten ist in dieser Org offen: {{done}} von {{total}} Abschnitten mit höchstens {{size}} Datensätzen durchlaufen, zuletzt bewegt am {{date}}.",
         "ways": "„Anwenden“ wartet, bis er bis zum Ende fortgesetzt oder aufgegeben ist.",
         "abandonOnly": "Er lässt sich hier nicht mehr fortsetzen, weil sich die Regeln seiner Vorlage seitdem geändert haben: „Anwenden“ wartet, bis er aufgegeben ist.",
         "abandonRefused": "Er lässt sich nicht mehr fortsetzen: „Anwenden“ wartet, bis er aufgegeben ist, und maskiert dann jeden Datensatz erneut.",
@@ -3337,8 +3339,8 @@
         "resume": "Den Lauf in Abschnitten fortsetzen",
         "abandon": "Den Lauf aufgeben",
         "abandonTitle": "Den Lauf von „{{name}}“ in Abschnitten in {{org}} aufgeben?",
-        "abandonDescription_one": "Es wird nichts mehr maskiert. Sein {{formatted}} maskierter Abschnitt bleibt maskiert, mit seiner Sicherung, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die Datensätze, die kein Abschnitt erreicht hat, behalten ihre Werte. Ein neues „Anwenden“ maskiert mit einem anderen Schlüssel: Dieselbe Adresse erhält einen anderen Hashwert.",
-        "abandonDescription_other": "Es wird nichts mehr maskiert. Seine {{formatted}} maskierten Abschnitte bleiben maskiert, mit ihren Sicherungen, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die Datensätze, die kein Abschnitt erreicht hat, behalten ihre Werte. Ein neues „Anwenden“ maskiert mit einem anderen Schlüssel: Dieselbe Adresse erhält einen anderen Hashwert.",
+        "abandonDescription_one": "Es wird nichts mehr maskiert. Die Datensätze, die der {{formatted}} durchlaufene Abschnitt maskiert hat, bleiben maskiert, mit seiner Sicherung, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die von der Org abgelehnten und die von keinem Abschnitt erreichten Datensätze behalten ihre Werte. Ein neues „Anwenden“ maskiert mit einem anderen Schlüssel: Dieselbe Adresse erhält einen anderen Hashwert.",
+        "abandonDescription_other": "Es wird nichts mehr maskiert. Die Datensätze, die die {{formatted}} durchlaufenen Abschnitte maskiert haben, bleiben maskiert, mit ihren Sicherungen, die „Wiederherstellen“ bis zu ihrem Ablauf zurückschreibt; die von der Org abgelehnten und die von keinem Abschnitt erreichten Datensätze behalten ihre Werte. Ein neues „Anwenden“ maskiert mit einem anderen Schlüssel: Dieselbe Adresse erhält einen anderen Hashwert.",
         "abandonConfirm": "Den Lauf aufgeben"
       },
       "backup": {
@@ -3347,8 +3349,10 @@
         "hint_other": "{{objects}} haben mehr Zeilen, als eine Sicherung enthält: In Abschnitten ist jeder Abschnitt eine eigene Sicherung, und „Sicherungen“ führt sie als einen Satz."
       },
       "notify": {
-        "done": "Maskieren in Abschnitten beendet: {{done}} von {{total}} Abschnitten maskiert, jeder mit seiner Sicherung.",
-        "open": "Maskieren in Abschnitten mit verbleibenden Abschnitten angehalten: {{done}} von {{total}} maskiert. „Fortsetzen“ auf der Registerkarte „Maskierung“ macht weiter.",
+        "done": "Maskieren in Abschnitten beendet: {{done}} von {{total}} Abschnitten durchlaufen, jeder mit seiner Sicherung.",
+        "open": "Maskieren in Abschnitten mit verbleibenden Abschnitten angehalten: {{done}} von {{total}} durchlaufen. „Fortsetzen“ auf der Registerkarte „Maskierung“ macht weiter.",
+        "refused_one": "Maskieren in Abschnitten beendet, aber die Org hat {{formatted}} Datensatz abgelehnt, der seine Werte behält: „Fortsetzen“ auf der Registerkarte „Maskierung“ sendet ihn erneut.",
+        "refused_other": "Maskieren in Abschnitten beendet, aber die Org hat {{formatted}} Datensätze abgelehnt, die ihre Werte behalten: „Fortsetzen“ auf der Registerkarte „Maskierung“ sendet sie erneut.",
         "late_one": "Maskieren in Abschnitten beendet, aber {{formatted}} während des Laufs angelegter Datensatz wurde nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ maskiert ihn.",
         "late_other": "Maskieren in Abschnitten beendet, aber {{formatted}} während des Laufs angelegte Datensätze wurden nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ maskiert sie.",
         "lateNotCounted": "Maskieren in Abschnitten beendet, aber die während des Laufs angelegten Datensätze konnten nicht gezählt werden und wurden nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ zählt und maskiert sie."

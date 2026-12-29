@@ -1364,7 +1364,7 @@ describe('AnonymizePanel', () => {
         'true',
       );
       const reason = document.getElementById(apply.getAttribute('aria-describedby') ?? '');
-      expect(reason?.textContent).toContain('2 of 4 slices of up to 1,000 records masked');
+      expect(reason?.textContent).toContain('2 of 4 slices of up to 1,000 records gone through');
       expect(reason?.textContent).toContain(
         'Apply waits until it is resumed to its end or abandoned.',
       );
@@ -1517,7 +1517,12 @@ describe('AnonymizePanel', () => {
               objects: [
                 {
                   objectApiName: 'Contact',
-                  slices: [slice(1, 'masked'), slice(2, 'masked'), slice(3, 'pending')],
+                  slices: [
+                    slice(1, 'masked'),
+                    // A rule of the org took none of its records.
+                    { ...slice(2, 'masked'), masked: 0, refused: 1_000 },
+                    slice(3, 'pending'),
+                  ],
                 },
               ],
               lateRecords: 1,
@@ -1530,7 +1535,8 @@ describe('AnonymizePanel', () => {
       );
 
       expect(screen.getByTestId('anonymize-slices-summary').textContent).toBe(
-        '2 of 3 slices of up to 1,000 records masked, each backed up just before it was masked.',
+        '2 of 3 slices of up to 1,000 records gone through, each backed up just before it was ' +
+          'masked. The org refused 1,000 records of these slices, which keep their values.',
       );
       expect(
         within(screen.getByTestId('anonymize-slices-table-2')).getAllByRole('cell')[4].textContent,
@@ -1612,8 +1618,9 @@ describe('AnonymizePanel', () => {
       );
 
       expect(screen.getByTestId('anonymize-slices-summary').textContent).toBe(
-        'Run given up: nothing more is masked. Its 1 masked slice stays masked with its backup, ' +
-          'which Restore puts back until it expires; the records no slice reached keep their values.',
+        'Run given up: nothing more is masked. The records masked by the 1 slice it went through ' +
+          'stay masked with its backup, which Restore puts back until it expires; those the org ' +
+          'refused, and those no slice reached, keep their values.',
       );
       expect(screen.queryByTestId('anonymize-slices-left')).toBeNull();
     });

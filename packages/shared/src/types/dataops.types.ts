@@ -658,9 +658,13 @@ export interface SliceSetOpen {
   setId: string;
   /** When it last moved. */
   savedAt: string;
-  /** Slices masked of those it holds so far. */
+  /** Slices gone through of those it holds so far: every record sent, whatever the org answered. */
   done: number;
   total: number;
+  /** The records those slices masked, had nothing to mask of, and the org refused. */
+  recordsMasked?: number;
+  recordsWithNothingToMask?: number;
+  recordsRefused?: number;
   state: SliceSetState;
   /** Rows per slice. */
   size: number;

@@ -609,38 +609,49 @@ export const DataOpsPage: React.FC = () => {
   }, [anonymizeSnapshot, anonymizeSlices, refetchBackupsOnSnapshot]);
 
   // A run in slices can take hours, the tab left meanwhile: its end is said
-  // where any tab shows it, in the interface language — every slice masked,
-  // slices left for Resume, or records created during the run left unmasked.
+  // where any tab shows it, in the interface language — every slice gone
+  // through, slices left for Resume, records the org refused, or records
+  // created during the run left unmasked.
   const announceSliceRun = useLatestRef((run: { result: SliceSetResult }) => {
     const slices = run.result.objects.flatMap((o) => o.slices);
     const done = slices.filter((s) => s.state === 'masked').length;
     const counts = { done: formatNumber(done), total: formatNumber(slices.length) };
     const late = run.result.lateRecords;
+    const refused = slices.reduce((records, s) => records + s.refused, 0);
     addNotification(
-      late > 0
+      refused > 0 && !run.result.slicesLeft
         ? {
             level: 'warning',
             title: t('dataops.title'),
-            message: t('dataops.slices.notify.late', {
-              count: late,
-              formatted: formatNumber(late),
+            message: t('dataops.slices.notify.refused', {
+              count: refused,
+              formatted: formatNumber(refused),
             }),
           }
-        : run.result.state === 'open'
+        : late > 0
           ? {
               level: 'warning',
               title: t('dataops.title'),
-              message:
-                run.result.lateNotCounted && !run.result.slicesLeft
-                  ? t('dataops.slices.notify.lateNotCounted')
-                  : t('dataops.slices.notify.open', counts),
+              message: t('dataops.slices.notify.late', {
+                count: late,
+                formatted: formatNumber(late),
+              }),
             }
-          : {
-              level: 'success',
-              title: t('dataops.title'),
-              message: t('dataops.slices.notify.done', counts),
-              autoDismissMs: 6000,
-            },
+          : run.result.state === 'open'
+            ? {
+                level: 'warning',
+                title: t('dataops.title'),
+                message:
+                  run.result.lateNotCounted && !run.result.slicesLeft
+                    ? t('dataops.slices.notify.lateNotCounted')
+                    : t('dataops.slices.notify.open', counts),
+              }
+            : {
+                level: 'success',
+                title: t('dataops.title'),
+                message: t('dataops.slices.notify.done', counts),
+                autoDismissMs: 6000,
+              },
     );
   });
   useEffect(() => {

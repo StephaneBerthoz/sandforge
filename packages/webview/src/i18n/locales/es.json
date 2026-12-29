@@ -3270,10 +3270,12 @@
         "maskingResumed": "Enmascarando {{object}}, tramo {{index}}: {{done}} de {{total}} registros"
       },
       "result": {
-        "summary_one": "{{done}} de {{formatted}} tramo de {{size}} registros como máximo enmascarado, cada uno respaldado justo antes de enmascararlo.",
-        "summary_other": "{{done}} de {{formatted}} tramos de {{size}} registros como máximo enmascarados, cada uno respaldado justo antes de enmascararlo.",
-        "abandoned_one": "Ejecución abandonada: no se enmascara nada más. Su {{formatted}} tramo enmascarado sigue así, con su respaldo, que Restaurar devuelve hasta que caduque; los registros a los que no llegó ningún tramo conservan sus valores.",
-        "abandoned_other": "Ejecución abandonada: no se enmascara nada más. Sus {{formatted}} tramos enmascarados siguen así, con sus respaldos, que Restaurar devuelve hasta que caduquen; los registros a los que no llegó ningún tramo conservan sus valores.",
+        "summary_one": "{{done}} de {{formatted}} tramo de {{size}} registros como máximo recorrido, cada uno respaldado justo antes de enmascararlo.",
+        "summary_other": "{{done}} de {{formatted}} tramos de {{size}} registros como máximo recorridos, cada uno respaldado justo antes de enmascararlo.",
+        "refused_one": "La org rechazó {{formatted}} registro de estos tramos, que conserva sus valores.",
+        "refused_other": "La org rechazó {{formatted}} registros de estos tramos, que conservan sus valores.",
+        "abandoned_one": "Ejecución abandonada: no se enmascara nada más. Los registros que enmascaró el {{formatted}} tramo recorrido siguen así, con su respaldo, que Restaurar devuelve hasta que caduque; los que rechazó la org y aquellos a los que no llegó ningún tramo conservan sus valores.",
+        "abandoned_other": "Ejecución abandonada: no se enmascara nada más. Los registros que enmascararon los {{formatted}} tramos recorridos siguen así, con sus respaldos, que Restaurar devuelve hasta que caduquen; los que rechazó la org y aquellos a los que no llegó ningún tramo conservan sus valores.",
         "budget": "La ejecución se detuvo entre dos tramos tras {{requests}} solicitudes: el tramo siguiente habría superado lo que se le dio, o la parte del día de la org que deja a las integraciones.",
         "late_one": "{{formatted}} registro se creó durante la ejecución en un rango ya enmascarado: ningún respaldo lo guarda, y no se enmascaró. Reanudar lo enmascara, con un respaldo propio.",
         "late_other": "{{formatted}} registros se crearon durante la ejecución en un rango ya enmascarado: ningún respaldo los guarda, y no se enmascararon. Reanudar los enmascara, con un respaldo propio.",
@@ -3297,7 +3299,7 @@
         "pending": "Sin empezar",
         "snapshotted": "Respaldado",
         "masking": "Enmascarándose",
-        "masked": "Enmascarado",
+        "masked": "Recorrido",
         "restored": "Restaurado",
         "restoredOn": "Restaurado el {{date}}"
       },
@@ -3328,7 +3330,7 @@
         "result": "Tramos restaurados: {{restored}}. Restaurados antes, no leídos de nuevo: {{skipped}}."
       },
       "open": {
-        "notice": "Una ejecución de esta plantilla por tramos está abierta en esta org: {{done}} de {{total}} tramos de {{size}} registros como máximo enmascarados, último movimiento el {{date}}.",
+        "notice": "Una ejecución de esta plantilla por tramos está abierta en esta org: {{done}} de {{total}} tramos de {{size}} registros como máximo recorridos, último movimiento el {{date}}.",
         "ways": "Aplicar espera a que se reanude hasta el final o se abandone.",
         "abandonOnly": "Ya no se puede reanudar desde aquí, porque las reglas de su plantilla cambiaron desde entonces: Aplicar espera a que se abandone.",
         "abandonRefused": "Ya no se puede reanudar: Aplicar espera a que se abandone y después vuelve a enmascarar cada registro.",
@@ -3337,8 +3339,8 @@
         "resume": "Reanudar la ejecución por tramos",
         "abandon": "Abandonar la ejecución",
         "abandonTitle": "¿Abandonar la ejecución por tramos de «{{name}}» en {{org}}?",
-        "abandonDescription_one": "No se enmascara nada más. Su {{formatted}} tramo enmascarado sigue así, con su respaldo, que Restaurar devuelve hasta que caduque; los registros a los que no llegó ningún tramo conservan sus valores. Un nuevo Aplicar enmascara con otra clave: la misma dirección recibe otra huella.",
-        "abandonDescription_other": "No se enmascara nada más. Sus {{formatted}} tramos enmascarados siguen así, con sus respaldos, que Restaurar devuelve hasta que caduquen; los registros a los que no llegó ningún tramo conservan sus valores. Un nuevo Aplicar enmascara con otra clave: la misma dirección recibe otra huella.",
+        "abandonDescription_one": "No se enmascara nada más. Los registros que enmascaró el {{formatted}} tramo recorrido siguen así, con su respaldo, que Restaurar devuelve hasta que caduque; los que rechazó la org y aquellos a los que no llegó ningún tramo conservan sus valores. Un nuevo Aplicar enmascara con otra clave: la misma dirección recibe otra huella.",
+        "abandonDescription_other": "No se enmascara nada más. Los registros que enmascararon los {{formatted}} tramos recorridos siguen así, con sus respaldos, que Restaurar devuelve hasta que caduquen; los que rechazó la org y aquellos a los que no llegó ningún tramo conservan sus valores. Un nuevo Aplicar enmascara con otra clave: la misma dirección recibe otra huella.",
         "abandonConfirm": "Abandonar la ejecución"
       },
       "backup": {
@@ -3347,8 +3349,10 @@
         "hint_other": "{{objects}} tienen más filas de las que guarda un respaldo: por tramos, cada tramo es un respaldo propio, y Respaldos los lista como un solo conjunto."
       },
       "notify": {
-        "done": "Enmascaramiento por tramos terminado: {{done}} de {{total}} tramos enmascarados, cada uno con su respaldo.",
-        "open": "Enmascaramiento por tramos detenido con tramos pendientes: {{done}} de {{total}} enmascarados. Reanudar, en la pestaña Enmascaramiento, continúa.",
+        "done": "Enmascaramiento por tramos terminado: {{done}} de {{total}} tramos recorridos, cada uno con su respaldo.",
+        "open": "Enmascaramiento por tramos detenido con tramos pendientes: {{done}} de {{total}} recorridos. Reanudar, en la pestaña Enmascaramiento, continúa.",
+        "refused_one": "Enmascaramiento por tramos terminado, pero la org rechazó {{formatted}} registro, que conserva sus valores: Reanudar, en la pestaña Enmascaramiento, lo envía de nuevo.",
+        "refused_other": "Enmascaramiento por tramos terminado, pero la org rechazó {{formatted}} registros, que conservan sus valores: Reanudar, en la pestaña Enmascaramiento, los envía de nuevo.",
         "late_one": "Enmascaramiento por tramos terminado, pero {{formatted}} registro creado durante la ejecución no se enmascaró: Reanudar, en la pestaña Enmascaramiento, lo enmascara.",
         "late_other": "Enmascaramiento por tramos terminado, pero {{formatted}} registros creados durante la ejecución no se enmascararon: Reanudar, en la pestaña Enmascaramiento, los enmascara.",
         "lateNotCounted": "Enmascaramiento por tramos terminado, pero los registros creados durante la ejecución no se pudieron contar ni se enmascararon: Reanudar, en la pestaña Enmascaramiento, los cuenta y los enmascara."

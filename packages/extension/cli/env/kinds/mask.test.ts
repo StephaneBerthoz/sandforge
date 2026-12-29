@@ -644,6 +644,8 @@ describe('what the script answers', () => {
             setId: 'set-1',
             done: 1,
             total: 3,
+            recordsMasked: 0,
+            recordsRefused: 100,
             savedAt: '2026-11-14T08:00:00.000Z',
             state: 'open',
             size: 1,
@@ -655,7 +657,8 @@ describe('what the script answers', () => {
     expect(maskDryRead(open).refusalCodes).toEqual(['SLICE_RUN_OPEN']);
     expect(maskDryRead(open).refusals).toEqual([
       'a masking in slices of its rules stopped part way and is still open in its store (set ' +
-        'set-1, 1 of 3 slice(s) masked, last moved 2026-11-14T08:00:00.000Z): a run is refused ' +
+        'set-1, 1 of 3 slice(s) gone through: 0 record(s) masked, 100 refused, still holding ' +
+        'their values, last moved 2026-11-14T08:00:00.000Z): a run is refused ' +
         'until it is resumed or given up, with pnpm exec tsx ' +
         "packages/extension/cli/sandforge-dataops.ts anonymize and the resource's store, " +
         '--resume or --abandon',

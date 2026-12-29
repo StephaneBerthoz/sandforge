@@ -64,7 +64,16 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
-import { BackupSetStore, type BackupSet } from '../src/modules/dataops/slices/backupSet.js';
+import {
+  BackupSetStore,
+  setReached,
+  type BackupSet,
+} from '../src/modules/dataops/slices/backupSet.js';
+import {
+  slicesReachedOf,
+  slicesReachedWords,
+  sliceStateWords,
+} from '../src/modules/dataops/slices/slicesReached.js';
 import { bytesWords, diskNeeded } from '../src/modules/dataops/slices/slicePlan.js';
 import { nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { journalDirOf } from './sandforge-clone.js';
@@ -1050,13 +1059,12 @@ export function historyRefusedLine(
  */
 export function sliceSetLines(set: SliceSetResult, restoreLine: (id: string) => string): string[] {
   const slices = set.objects.flatMap((o) => o.slices).sort((a, b) => a.index - b.index);
-  const done = slices.filter((s) => s.state === 'masked').length;
   const lines = [
-    `set ${set.setId} (${set.state}): ${done} of ${slices.length} slice(s) masked, up to ` +
+    `set ${set.setId} (${set.state}): ${slicesReachedWords(slicesReachedOf(slices))}; up to ` +
       `${set.size} records a slice, ${set.requestsSpent} request(s) sent by this run`,
     ...slices.map(
       (s) =>
-        `  slice ${s.index}  ${s.objectApiName.padEnd(20)} ${s.state.padEnd(8)} ` +
+        `  slice ${s.index}  ${s.objectApiName.padEnd(20)} ${sliceStateWords(s.state).padEnd(13)} ` +
         `${s.rows} record(s)  masked ${s.masked}  refused ${s.refused}  deleted since ` +
         `${s.deletedSince}${s.putBack ? `  put back since ${s.putBack}` : ''}` +
         `${s.late ? '  created during the run' : ''}` +
@@ -1266,8 +1274,8 @@ export function sliceRefusals(coverage: Record<string, unknown>, slices: boolean
     refusals.push({
       code: SLICE_REFUSAL.runOpen,
       message:
-        `set ${open.setId} of this template is still open on the org (${open.done} of ` +
-        `${open.total} slice(s) masked, last moved ${open.savedAt}), and a new run would mask its ` +
+        `set ${open.setId} of this template is still open on the org ` +
+        `(${slicesReachedWords(open)}, last moved ${open.savedAt}), and a new run would mask its ` +
         'rows again: the same line with --resume masks the rest, and --abandon gives it up',
     });
   }
@@ -2095,15 +2103,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const name =
       templates.find((t) => t.id === open?.templateId)?.name ?? 'a template deleted since';
     if (open && !args.yes) {
-      const masked = open.objects
-        .flatMap((o) => o.slices)
-        .filter((s) => s.state === 'masked').length;
-      const total = open.objects.reduce((sum, o) => sum + o.slices.length, 0);
       if (
         !(await confirm(
-          `Give up set ${open.setId} of ${name} on ${args.org}, ${masked} of ${total} ` +
-            `slice(s) masked, last moved ${open.lastActivityAt}? Nothing more is masked and no ` +
-            'resume carries it on; its slices stay masked, each with its snapshot, which ' +
+          `Give up set ${open.setId} of ${name} on ${args.org}, ` +
+            `${slicesReachedWords(setReached(open))}, last moved ${open.lastActivityAt}? Nothing ` +
+            'more is masked and no resume carries it on; the records masked stay so, each slice ' +
+            'with its snapshot, which ' +
             `--restore ${open.setId} puts back until the retention removes them.`,
         ))
       ) {
@@ -2606,7 +2611,7 @@ export function maskingQuestion(
   if (args.mode === 'resume') {
     return resumesSet && openSet !== undefined
       ? `Resume the masking of ${maskedWords} in ${args.org} in slices, set ${openSet.setId}: ` +
-          `${openSet.done} of ${openSet.total} slice(s) masked, last moved ${openSet.savedAt}? ` +
+          `${slicesReachedWords(openSet)}, last moved ${openSet.savedAt}? ` +
           'Each slice left is backed up just before it is masked, with the key the set was ' +
           'masked with.'
       : `Resume the masking of ${maskedWords} in ${args.org} that stopped on ` +

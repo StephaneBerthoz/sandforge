@@ -445,7 +445,7 @@ describe('a masking run that stopped, once its records are put back', () => {
       await files().append('set-1-s0001', 'Contact', [{ Id: `${idOf(5)}AAA` }]);
       const org = {
         update: async (_object: string, _records: unknown[]) => [],
-        create: async () => [{ success: true, id: idOf(300) }],
+        create: async (_object: string, _records: unknown[]) => [{ success: true, id: idOf(300) }],
       };
       const restore = putBack();
       const told = tellingRuns(restore, org, async () => []);

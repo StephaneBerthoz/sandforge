@@ -90,6 +90,7 @@ import {
   type SetShort,
 } from '../../../src/modules/dataops/slices/setReach.js';
 import { bytesWords, diskNeeded } from '../../../src/modules/dataops/slices/slicePlan.js';
+import { slicesReachedWords } from '../../../src/modules/dataops/slices/slicesReached.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
@@ -643,7 +644,7 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
     refuse(
       SLICE_REFUSAL.runOpen,
       `a masking in slices of its rules stopped part way and is still open in its store (set ` +
-        `${open.setId}, ${open.done} of ${open.total} slice(s) masked, last moved ` +
+        `${open.setId}, ${slicesReachedWords(open)}, last moved ` +
         `${open.savedAt}): a run is refused until it is resumed or given up, with ` +
         `${commandOf('dataops')} anonymize and the resource's store, --resume or --abandon`,
     );

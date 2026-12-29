@@ -313,6 +313,7 @@ import {
   lateRowsOf,
   maskedWhole,
   nextSliceIndex,
+  setReached,
   sliceDone,
   sliceSetOpenOf,
   sliceSetResultOf,
@@ -335,6 +336,7 @@ import {
   tookLateRows,
   type LateRowsReads,
 } from '../../modules/dataops/slices/lateRows.js';
+import { slicesReachedWords } from '../../modules/dataops/slices/slicesReached.js';
 import { sliceStatement, type SliceBounds } from '../../modules/dataops/slices/sliceStatement.js';
 import {
   bytesWords,
@@ -5513,12 +5515,11 @@ export class DataOpsHandler implements DomainHandler {
 
   /** Why a new run of a template is refused while its set of slices is open. */
   private sliceRunOpenMessage(set: BackupSet, voice?: DataOpsVoice): string {
-    const slices = slicesOf(set);
     const ways = this.sliceWays(voice);
     return (
       `A masking run of this template in slices is still open on ${this.orgNameOf(set.orgId)} ` +
-      `(set ${set.setId}, ${slices.filter(sliceDone).length} of ${slices.length} slice(s) ` +
-      `masked, last moved ${set.lastActivityAt}): a new run would mask its rows again and write ` +
+      `(set ${set.setId}, ${slicesReachedWords(setReached(set))}, ` +
+      `last moved ${set.lastActivityAt}): a new run would mask its rows again and write ` +
       `over where it stopped. Resume it (${ways.resume}), or give it up (${ways.abandon}), ` +
       'which masks nothing more and keeps its slices to restore. Nothing was masked.'
     );
@@ -5537,7 +5538,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /**
    * What a run's end says of its set of slices: why it stopped between two,
-   * how many are masked and how a restore puts them back, the rows created
+   * how far they went and how a restore puts them back, the rows created
    * late that no snapshot holds, and how the run goes on.
    */
   private slicesSentence(
@@ -5548,13 +5549,12 @@ export class DataOpsHandler implements DomainHandler {
     lateUnread: readonly string[] = [],
   ): string {
     const ways = this.sliceWays(voice);
-    const slices = slicesOf(set);
     const late = lateRowsOf(set);
     return [
       ...(stopped ? [stopped.message] : []),
-      `Set ${set.setId}: ${slices.filter(sliceDone).length} of ${slices.length} slice(s) of up ` +
-        `to ${set.size} records masked, each backed up just before it was masked; ` +
-        `${ways.restore(set.setId)}.`,
+      `Set ${set.setId}, up to ${set.size} records a slice: ` +
+        `${slicesReachedWords(setReached(set))}. Each slice was backed up just before it was ` +
+        `masked; ${ways.restore(set.setId)}.`,
       ...(late > 0
         ? [
             `${late} record(s) were created during the run in a range a slice had masked, or ` +
@@ -5739,10 +5739,9 @@ export class DataOpsHandler implements DomainHandler {
         `[WARN] dataops: the key of set ${set.setId} was not removed: ${extractErrorMessage(err)}`,
       );
     });
-    const slices = slicesOf(set);
-    const masked = slices.filter(sliceDone).length;
+    const reached = slicesReachedWords(setReached(set));
     const ways = this.sliceWays(replies.voice);
-    this.deps.log(`[INFO] dataops: set ${set.setId} given up, ${masked} slice(s) masked`);
+    this.deps.log(`[INFO] dataops: set ${set.setId} given up, ${reached}`);
     replies.ended({
       templateId: payload.templateId,
       status: 'success',
@@ -5751,8 +5750,8 @@ export class DataOpsHandler implements DomainHandler {
       recordsNotMasked: 0,
       objects: [],
       message:
-        `Set ${set.setId} given up: nothing more is masked. Its ${masked} masked slice(s) stay ` +
-        `masked, each with its snapshot; ${ways.restore(set.setId)} until the retention ` +
+        `Set ${set.setId} given up: nothing more is masked. It had ${reached}. What it masked ` +
+        `stays masked, each slice with its snapshot; ${ways.restore(set.setId)} until the retention ` +
         'removes them. The records no slice reached keep their values.',
       errors: [],
       abandoned: true,

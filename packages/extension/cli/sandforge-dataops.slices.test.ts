@@ -336,12 +336,13 @@ describe('sandforge-dataops in slices', () => {
       const [set] = sets();
       expect(set).toMatchObject({ state: 'done', size: 100 });
       expect(stdout).toContain(
-        `set ${set?.setId} (done): 3 of 3 slice(s) masked, up to 100 records a slice`,
+        `set ${set?.setId} (done): 3 of 3 slice(s) gone through: 250 record(s) masked; up to 100 ` +
+          'records a slice',
       );
       expect(stdout).toMatch(
-        / {2}slice 1 {2}Contact +masked +100 record\(s\) {2}masked 100 {2}refused 0 {2}deleted since 0 {2}snapshot \S+-s0001/,
+        / {2}slice 1 {2}Contact +gone through +100 record\(s\) {2}masked 100 {2}refused 0 {2}deleted since 0 {2}snapshot \S+-s0001/,
       );
-      expect(stdout).toMatch(/ {2}slice 3 {2}Contact +masked +50 record\(s\)/);
+      expect(stdout).toMatch(/ {2}slice 3 {2}Contact +gone through +50 record\(s\)/);
       expect(stdout).toContain(
         `pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize --org ORG --restore ${set?.setId} --store ${typedWord(store)}`,
       );
@@ -564,6 +565,31 @@ describe('sandforge-dataops in slices', () => {
         expect(org.journal.some((call) => call.kind === 'update')).toBe(false);
       },
     );
+
+    it('says no slice masked of a set whose every record a rule of the org refuses: exit 3', async () => {
+      const org = new SlicedOrg(contactsOf(250), { rule: () => 'Ask the data team first' });
+
+      const code = await run(org, ...line('--slices', '--yes'));
+
+      expect(code).toBe(3);
+      expect(stdout).toContain(
+        '3 of 3 slice(s) gone through: 0 record(s) masked, 250 refused, still holding their values',
+      );
+      expect(stdout).toMatch(/ {2}slice 1 {2}Contact +gone through +100 record\(s\) {2}masked 0 /);
+      expect(stdout + stderr).not.toContain('slice(s) masked');
+      // What its --json says of a slice is as it was.
+      expect(sets()[0]?.objects[0]?.slices.map((slice) => slice.state)).toEqual([
+        'masked',
+        'masked',
+        'masked',
+      ]);
+
+      // Left open, for its resume to send them again: a new run is refused in the same words.
+      expect(await run(org, ...line('--slices', '--yes'))).toBe(1);
+      expect(stdout + stderr).toContain('gone through: 0 record(s) masked, 250 refused');
+      expect(await run(org, ...line('--slices', '--abandon', '--yes'))).toBeUndefined();
+      expect(stdout).toContain('given up: nothing more is masked. It had 3 of 3 slice(s) gone');
+    });
 
     it('gives up a set left open: nothing more masked, its key gone, its slices kept to restore, and a new run goes: exit 0', async () => {
       const org = new SlicedOrg(contactsOf(250));

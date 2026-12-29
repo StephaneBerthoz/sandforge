@@ -1192,7 +1192,10 @@ sends no Bulk API batch.
   for more than an hour as its range was read: stop such a load first
 - **What it says at the end.** One row per slice -- the records its backup
   holds, masked, refused, deleted since, and its state -- then the records
-  created during the run, and **Open the set in Backups**. A run that left
+  created during the run, and **Open the set in Backups**. A slice is **Gone
+  through** once each of its records was sent: those the org refused keep
+  their values, and are counted beside it (`state` stays `masked` in the
+  `--json`). A run that left
   nothing ends its set, and forgets its key. The audit trail records each run
   once, its details naming the set, the records a slice holds and the slices
   that run masked, and the page notifies how the run ended

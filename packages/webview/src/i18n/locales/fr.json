@@ -3270,10 +3270,12 @@
         "maskingResumed": "Masquage de {{object}}, tranche {{index}} : {{done}} enregistrements sur {{total}}"
       },
       "result": {
-        "summary_one": "{{done}} tranche masquée sur {{formatted}}, de {{size}} enregistrements au plus, chacune sauvegardée juste avant d'être masquée.",
-        "summary_other": "{{done}} tranches masquées sur {{formatted}}, de {{size}} enregistrements au plus, chacune sauvegardée juste avant d'être masquée.",
-        "abandoned_one": "Exécution abandonnée : plus rien n'est masqué. Sa {{formatted}} tranche masquée le reste, avec sa sauvegarde, que Restaurer remet jusqu'à son expiration ; les enregistrements qu'aucune tranche n'a atteints gardent leurs valeurs.",
-        "abandoned_other": "Exécution abandonnée : plus rien n'est masqué. Ses {{formatted}} tranches masquées le restent, avec leurs sauvegardes, que Restaurer remet jusqu'à leur expiration ; les enregistrements qu'aucune tranche n'a atteints gardent leurs valeurs.",
+        "summary_one": "{{done}} tranche parcourue sur {{formatted}}, de {{size}} enregistrements au plus, chacune sauvegardée juste avant d'être masquée.",
+        "summary_other": "{{done}} tranches parcourues sur {{formatted}}, de {{size}} enregistrements au plus, chacune sauvegardée juste avant d'être masquée.",
+        "refused_one": "L'org a refusé {{formatted}} enregistrement de ces tranches, qui garde ses valeurs.",
+        "refused_other": "L'org a refusé {{formatted}} enregistrements de ces tranches, qui gardent leurs valeurs.",
+        "abandoned_one": "Exécution abandonnée : plus rien n'est masqué. Les enregistrements masqués par la {{formatted}} tranche parcourue le restent, avec sa sauvegarde, que Restaurer remet jusqu'à son expiration ; ceux que l'org a refusés et ceux qu'aucune tranche n'a atteints gardent leurs valeurs.",
+        "abandoned_other": "Exécution abandonnée : plus rien n'est masqué. Les enregistrements masqués par les {{formatted}} tranches parcourues le restent, avec leurs sauvegardes, que Restaurer remet jusqu'à leur expiration ; ceux que l'org a refusés et ceux qu'aucune tranche n'a atteints gardent leurs valeurs.",
         "budget": "L'exécution s'est arrêtée entre deux tranches après {{requests}} requêtes : la tranche suivante aurait dépassé ce qui lui était accordé, ou la part de la journée de l'org qu'elle laisse aux intégrations.",
         "late_one": "{{formatted}} enregistrement a été créé pendant l'exécution dans une plage déjà masquée : aucune sauvegarde ne le contient, et il n'a pas été masqué. Reprendre le masque, avec une sauvegarde à lui.",
         "late_other": "{{formatted}} enregistrements ont été créés pendant l'exécution dans une plage déjà masquée : aucune sauvegarde ne les contient, et ils n'ont pas été masqués. Reprendre les masque, avec une sauvegarde à eux.",
@@ -3297,7 +3299,7 @@
         "pending": "Pas commencée",
         "snapshotted": "Sauvegardée",
         "masking": "En cours de masquage",
-        "masked": "Masquée",
+        "masked": "Parcourue",
         "restored": "Restaurée",
         "restoredOn": "Restaurée le {{date}}"
       },
@@ -3328,7 +3330,7 @@
         "result": "Tranches restaurées : {{restored}}. Restaurées avant, non relues : {{skipped}}."
       },
       "open": {
-        "notice": "Une exécution de ce modèle par tranches est ouverte sur cette org : {{done}} tranches masquées sur {{total}}, de {{size}} enregistrements au plus, dernier mouvement le {{date}}.",
+        "notice": "Une exécution de ce modèle par tranches est ouverte sur cette org : {{done}} tranches parcourues sur {{total}}, de {{size}} enregistrements au plus, dernier mouvement le {{date}}.",
         "ways": "Appliquer attend qu'elle soit reprise jusqu'au bout ou abandonnée.",
         "abandonOnly": "Elle ne peut plus être reprise d'ici, les règles de son modèle ayant changé depuis : Appliquer attend qu'elle soit abandonnée.",
         "abandonRefused": "Elle ne peut plus être reprise : Appliquer attend qu'elle soit abandonnée, puis masque de nouveau chaque enregistrement.",
@@ -3337,8 +3339,8 @@
         "resume": "Reprendre l'exécution par tranches",
         "abandon": "Abandonner l'exécution",
         "abandonTitle": "Abandonner l'exécution par tranches de « {{name}} » sur {{org}} ?",
-        "abandonDescription_one": "Plus rien n'est masqué. Sa {{formatted}} tranche masquée le reste, avec sa sauvegarde, que Restaurer remet jusqu'à son expiration ; les enregistrements qu'aucune tranche n'a atteints gardent leurs valeurs. Un nouvel Appliquer masque avec une autre clé : la même adresse reçoit une autre empreinte.",
-        "abandonDescription_other": "Plus rien n'est masqué. Ses {{formatted}} tranches masquées le restent, avec leurs sauvegardes, que Restaurer remet jusqu'à leur expiration ; les enregistrements qu'aucune tranche n'a atteints gardent leurs valeurs. Un nouvel Appliquer masque avec une autre clé : la même adresse reçoit une autre empreinte.",
+        "abandonDescription_one": "Plus rien n'est masqué. Les enregistrements masqués par la {{formatted}} tranche parcourue le restent, avec sa sauvegarde, que Restaurer remet jusqu'à son expiration ; ceux que l'org a refusés et ceux qu'aucune tranche n'a atteints gardent leurs valeurs. Un nouvel Appliquer masque avec une autre clé : la même adresse reçoit une autre empreinte.",
+        "abandonDescription_other": "Plus rien n'est masqué. Les enregistrements masqués par les {{formatted}} tranches parcourues le restent, avec leurs sauvegardes, que Restaurer remet jusqu'à leur expiration ; ceux que l'org a refusés et ceux qu'aucune tranche n'a atteints gardent leurs valeurs. Un nouvel Appliquer masque avec une autre clé : la même adresse reçoit une autre empreinte.",
         "abandonConfirm": "Abandonner l'exécution"
       },
       "backup": {
@@ -3347,8 +3349,10 @@
         "hint_other": "{{objects}} comptent plus de lignes qu'une sauvegarde n'en contient : par tranches, chaque tranche est une sauvegarde à part, et Sauvegardes les liste comme un seul ensemble."
       },
       "notify": {
-        "done": "Masquage par tranches terminé : {{done}} tranches masquées sur {{total}}, chacune avec sa sauvegarde.",
-        "open": "Masquage par tranches arrêté avec des tranches restantes : {{done}} masquées sur {{total}}. Reprendre, dans l'onglet Masquage, continue.",
+        "done": "Masquage par tranches terminé : {{done}} tranches parcourues sur {{total}}, chacune avec sa sauvegarde.",
+        "open": "Masquage par tranches arrêté avec des tranches restantes : {{done}} parcourues sur {{total}}. Reprendre, dans l'onglet Masquage, continue.",
+        "refused_one": "Masquage par tranches terminé, mais l'org a refusé {{formatted}} enregistrement, qui garde ses valeurs : Reprendre, dans l'onglet Masquage, l'envoie à nouveau.",
+        "refused_other": "Masquage par tranches terminé, mais l'org a refusé {{formatted}} enregistrements, qui gardent leurs valeurs : Reprendre, dans l'onglet Masquage, les envoie à nouveau.",
         "late_one": "Masquage par tranches terminé, mais {{formatted}} enregistrement créé pendant l'exécution n'a pas été masqué : Reprendre, dans l'onglet Masquage, le masque.",
         "late_other": "Masquage par tranches terminé, mais {{formatted}} enregistrements créés pendant l'exécution n'ont pas été masqués : Reprendre, dans l'onglet Masquage, les masque.",
         "lateNotCounted": "Masquage par tranches terminé, mais les enregistrements créés pendant l'exécution n'ont pas pu être comptés et n'ont pas été masqués : Reprendre, dans l'onglet Masquage, les compte et les masque."

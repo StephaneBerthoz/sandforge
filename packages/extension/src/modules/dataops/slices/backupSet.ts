@@ -28,6 +28,7 @@ import type {
 import type { ConfigStore } from '../../../core/storage/ConfigStore.js';
 import { notedObjects } from '../backupNotes.js';
 import { shortOfSet } from './setReach.js';
+import { slicesReachedOf, type SlicesReached } from './slicesReached.js';
 
 /** Key prefix of a set's manifest in the config store. */
 export const BACKUP_SET_PREFIX = 'backupSet:';
@@ -329,17 +330,20 @@ export function backupSetSummaryOf(set: BackupSet): BackupSetSummary {
 
 /** A set open on an org, as a coverage names it. */
 export function sliceSetOpenOf(set: BackupSet): SliceSetOpen {
-  const slices = slicesOf(set);
-  const putBack = slices.reduce((sum, slice) => sum + (slice.putBack ?? 0), 0);
   return {
     setId: set.setId,
     savedAt: set.lastActivityAt,
-    done: slices.filter(sliceDone).length,
-    total: slices.length,
+    ...setReached(set),
     state: set.state,
     size: set.size,
-    ...(putBack > 0 ? { putBack } : {}),
   };
+}
+
+/** How far a masking set went, in slices and in records. */
+export function setReached(set: BackupSet): SlicesReached {
+  return slicesReachedOf(
+    set.objects.flatMap((o) => o.slices.map((s) => sliceSummaryOf(o.objectApiName, s, set.size))),
+  );
 }
 
 /**

@@ -1368,7 +1368,9 @@ describe('DataOpsHandler — masking in slices', () => {
       await send('dataops:anonymize', asked, `run-again-${String(asked.slices)}`);
       const error = last('dataops:error')?.payload;
       expect(error?.code).toBe('SLICE_RUN_OPEN');
-      expect(String(error?.message)).toContain('set run-1, 1 of 1 slice(s) masked');
+      expect(String(error?.message)).toContain(
+        'set run-1, 1 of 1 slice(s) gone through: 1000 record(s) masked, last moved',
+      );
       expect(String(error?.message)).toContain('the same line with --resume');
       expect(String(error?.message)).toContain('--abandon');
       expect(updated()).toHaveLength(before);

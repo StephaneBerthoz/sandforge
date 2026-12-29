@@ -574,6 +574,7 @@ const SliceRunResult: React.FC<{
   const { result } = run;
   const slices = result.objects.flatMap((o) => o.slices);
   const done = slices.filter((s) => s.state === 'masked' || s.state === 'restored').length;
+  const refused = slices.reduce((records, s) => records + s.refused, 0);
   return (
     <div className="flex flex-col gap-2" data-testid="anonymize-slices" role="status">
       <p className="text-xs text-text-primary" data-testid="anonymize-slices-summary">
@@ -588,6 +589,11 @@ const SliceRunResult: React.FC<{
               formatted: formatNumber(slices.length),
               size: formatNumber(result.size),
             })}
+        {refused > 0 &&
+          ` ${t('dataops.slices.result.refused', {
+            count: refused,
+            formatted: formatNumber(refused),
+          })}`}
       </p>
       {slices.length > 0 && (
         <div className="overflow-x-auto">

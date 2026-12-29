@@ -3270,10 +3270,12 @@
         "maskingResumed": "Mascarando {{object}}, parte {{index}}: {{done}} de {{total}} registros"
       },
       "result": {
-        "summary_one": "{{done}} de {{formatted}} parte de no máximo {{size}} registros mascarada, cada uma com backup feito logo antes de ser mascarada.",
-        "summary_other": "{{done}} de {{formatted}} partes de no máximo {{size}} registros mascaradas, cada uma com backup feito logo antes de ser mascarada.",
-        "abandoned_one": "Execução abandonada: nada mais é mascarado. Sua {{formatted}} parte mascarada continua assim, com seu backup, que Restaurar devolve até expirar; os registros que nenhuma parte alcançou mantêm seus valores.",
-        "abandoned_other": "Execução abandonada: nada mais é mascarado. Suas {{formatted}} partes mascaradas continuam assim, com seus backups, que Restaurar devolve até expirarem; os registros que nenhuma parte alcançou mantêm seus valores.",
+        "summary_one": "{{done}} de {{formatted}} parte de no máximo {{size}} registros percorrida, cada uma com backup feito logo antes de ser mascarada.",
+        "summary_other": "{{done}} de {{formatted}} partes de no máximo {{size}} registros percorridas, cada uma com backup feito logo antes de ser mascarada.",
+        "refused_one": "A org recusou {{formatted}} registro destas partes, que mantém seus valores.",
+        "refused_other": "A org recusou {{formatted}} registros destas partes, que mantêm seus valores.",
+        "abandoned_one": "Execução abandonada: nada mais é mascarado. Os registros mascarados pela {{formatted}} parte percorrida continuam assim, com seu backup, que Restaurar devolve até expirar; os que a org recusou e os que nenhuma parte alcançou mantêm seus valores.",
+        "abandoned_other": "Execução abandonada: nada mais é mascarado. Os registros mascarados pelas {{formatted}} partes percorridas continuam assim, com seus backups, que Restaurar devolve até expirarem; os que a org recusou e os que nenhuma parte alcançou mantêm seus valores.",
         "budget": "A execução parou entre duas partes após {{requests}} requisições: a parte seguinte teria passado do que lhe foi dado, ou da parcela do dia da org que ela deixa para as integrações.",
         "late_one": "{{formatted}} registro foi criado durante a execução em um intervalo já mascarado: nenhum backup o guarda, e ele não foi mascarado. Retomar o mascara, com um backup próprio.",
         "late_other": "{{formatted}} registros foram criados durante a execução em um intervalo já mascarado: nenhum backup os guarda, e eles não foram mascarados. Retomar os mascara, com um backup próprio.",
@@ -3297,7 +3299,7 @@
         "pending": "Não iniciada",
         "snapshotted": "Com backup",
         "masking": "Sendo mascarada",
-        "masked": "Mascarada",
+        "masked": "Percorrida",
         "restored": "Restaurada",
         "restoredOn": "Restaurada em {{date}}"
       },
@@ -3328,7 +3330,7 @@
         "result": "Partes restauradas: {{restored}}. Restauradas antes, não lidas de novo: {{skipped}}."
       },
       "open": {
-        "notice": "Uma execução deste modelo em partes está aberta nesta org: {{done}} de {{total}} partes de no máximo {{size}} registros mascaradas, último movimento em {{date}}.",
+        "notice": "Uma execução deste modelo em partes está aberta nesta org: {{done}} de {{total}} partes de no máximo {{size}} registros percorridas, último movimento em {{date}}.",
         "ways": "Aplicar espera até que ela seja retomada até o fim ou abandonada.",
         "abandonOnly": "Ela não pode mais ser retomada daqui, porque as regras do seu modelo mudaram desde então: Aplicar espera até que ela seja abandonada.",
         "abandonRefused": "Ela não pode mais ser retomada: Aplicar espera até que ela seja abandonada e então mascara cada registro novamente.",
@@ -3337,8 +3339,8 @@
         "resume": "Retomar a execução em partes",
         "abandon": "Abandonar a execução",
         "abandonTitle": "Abandonar a execução em partes de “{{name}}” em {{org}}?",
-        "abandonDescription_one": "Nada mais é mascarado. Sua {{formatted}} parte mascarada continua assim, com seu backup, que Restaurar devolve até expirar; os registros que nenhuma parte alcançou mantêm seus valores. Um novo Aplicar mascara com outra chave: o mesmo endereço recebe outro hash.",
-        "abandonDescription_other": "Nada mais é mascarado. Suas {{formatted}} partes mascaradas continuam assim, com seus backups, que Restaurar devolve até expirarem; os registros que nenhuma parte alcançou mantêm seus valores. Um novo Aplicar mascara com outra chave: o mesmo endereço recebe outro hash.",
+        "abandonDescription_one": "Nada mais é mascarado. Os registros mascarados pela {{formatted}} parte percorrida continuam assim, com seu backup, que Restaurar devolve até expirar; os que a org recusou e os que nenhuma parte alcançou mantêm seus valores. Um novo Aplicar mascara com outra chave: o mesmo endereço recebe outro hash.",
+        "abandonDescription_other": "Nada mais é mascarado. Os registros mascarados pelas {{formatted}} partes percorridas continuam assim, com seus backups, que Restaurar devolve até expirarem; os que a org recusou e os que nenhuma parte alcançou mantêm seus valores. Um novo Aplicar mascara com outra chave: o mesmo endereço recebe outro hash.",
         "abandonConfirm": "Abandonar a execução"
       },
       "backup": {
@@ -3347,8 +3349,10 @@
         "hint_other": "{{objects}} têm mais linhas do que um backup guarda: em partes, cada parte é um backup próprio, e Backups as lista como um só conjunto."
       },
       "notify": {
-        "done": "Mascaração em partes concluída: {{done}} de {{total}} partes mascaradas, cada uma com seu backup.",
-        "open": "Mascaração em partes interrompida com partes restantes: {{done}} de {{total}} mascaradas. Retomar, na aba Mascaramento, continua.",
+        "done": "Mascaração em partes concluída: {{done}} de {{total}} partes percorridas, cada uma com seu backup.",
+        "open": "Mascaração em partes interrompida com partes restantes: {{done}} de {{total}} percorridas. Retomar, na aba Mascaramento, continua.",
+        "refused_one": "Mascaração em partes concluída, mas a org recusou {{formatted}} registro, que mantém seus valores: Retomar, na aba Mascaramento, o envia de novo.",
+        "refused_other": "Mascaração em partes concluída, mas a org recusou {{formatted}} registros, que mantêm seus valores: Retomar, na aba Mascaramento, os envia de novo.",
         "late_one": "Mascaração em partes concluída, mas {{formatted}} registro criado durante a execução não foi mascarado: Retomar, na aba Mascaramento, o mascara.",
         "late_other": "Mascaração em partes concluída, mas {{formatted}} registros criados durante a execução não foram mascarados: Retomar, na aba Mascaramento, os mascara.",
         "lateNotCounted": "Mascaração em partes concluída, mas os registros criados durante a execução não puderam ser contados e não foram mascarados: Retomar, na aba Mascaramento, os conta e os mascara."

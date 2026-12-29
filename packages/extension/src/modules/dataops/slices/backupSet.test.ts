@@ -202,6 +202,9 @@ describe('backupSet', () => {
       savedAt: '2026-11-14T10:30:00.000Z',
       done: 2,
       total: 3,
+      recordsMasked: 2300,
+      recordsWithNothingToMask: 0,
+      recordsRefused: 0,
       state: 'open',
       size: 1000,
     });
