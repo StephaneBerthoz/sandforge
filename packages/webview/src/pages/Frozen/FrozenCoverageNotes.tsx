@@ -7,7 +7,7 @@ import type {
   FrozenLeftToThePlatform,
   FrozenRootsNotRead,
 } from '@sandforge/shared';
-import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link FrozenCoverageNotes}. */
 export interface FrozenCoverageNotesProps {
@@ -129,13 +129,13 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       )}
       {leftToThePlatform.map(({ untied, count }) =>
         untied ? (
-          <li key={untied} className="text-[11px] text-text-secondary">
-            <EmailRelationsUntied
-              count={count}
-              missing={untied}
-              testId={`${testId}-email-relations-untied`}
-              className=""
-            />
+          // Said here and not by EmailRelationsUntied, which the first screen would fetch a file for.
+          <li
+            key={untied}
+            className="text-[11px] text-text-secondary"
+            data-testid={`${testId}-email-relations-untied`}
+          >
+            {t(`runResults.emailRelationsUntied.${untied}`, { count: formatNumber(count) })}
           </li>
         ) : null,
       )}
