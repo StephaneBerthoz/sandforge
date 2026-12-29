@@ -460,6 +460,37 @@ describe('SyncIdMap', () => {
     expect((await map.load('cfg-1', ORGS)).size).toBe(3);
   });
 
+  it('forgets the contact of a person account with the account it is tied by, through a compaction', async () => {
+    const [ada, bob] = [fakeId('003', 1), fakeId('003', 2)];
+    const [adas, bobs] = [fakeId('003', 901), fakeId('003', 902)];
+    const accounts = [fakeId('001', 901), fakeId('001', 902)] as const;
+    const deps = memoryDeps({ compactBytes: 1 });
+    const map = new SyncIdMap(deps);
+    await map.record(
+      'cfg-1',
+      ORGS,
+      'Contact',
+      [
+        [ada, adas, { account: accounts[0] }],
+        [bob, bobs, { account: accounts[1] }],
+      ],
+      true,
+    );
+    expect(deps.rename).toHaveBeenCalled();
+
+    // Neither account is paired here: another configuration may have written them.
+    expect(await map.personsOf('cfg-1', ORGS, [accounts[0].slice(0, 15)])).toEqual([
+      [ada, adas, { account: accounts[0] }],
+    ]);
+    expect(await map.personsOf('cfg-1', OTHER_TARGET, accounts)).toEqual([]);
+    expect(await map.forget('cfg-1', ORGS, [accounts[0]])).toBe(1);
+
+    expect([...(await map.load('cfg-1', ORGS)).values()]).toEqual([bobs]);
+    // A later link that names no account is of a contact like any other.
+    await map.record('cfg-1', ORGS, 'Contact', [[bob, bobs]], true);
+    expect(await map.forget('cfg-1', ORGS, [accounts[1]])).toBe(0);
+  });
+
   it('forgets everything of a configuration that is deleted', async () => {
     const map = nodeSyncIdMap(dir);
     await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]]);

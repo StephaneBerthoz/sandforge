@@ -662,6 +662,12 @@ interface RunContext {
   /** Told the source records of each write, on a run that settles by date (`ownWrites`). */
   ownWrites?: Pick<OwnWritesOfRun, 'read' | 'wrote'>;
   /**
+   * Keep the contacts of person accounts tied to the target's with the
+   * configuration's pairs, each with its account. Absent for a run that keeps
+   * no pairs, and for a simulation.
+   */
+  keepPersons?: (objectApiName: string, pairs: readonly SyncLinkPair[]) => void;
+  /**
    * The run's own object of accounts, when it writes them: what the contact
    * of a person account gives its account is told beside it (`personContacts`).
    */
@@ -1964,6 +1970,22 @@ export class SyncOrchestrator {
     const personsUnread = await this.keepPersonLookups(config, personsLeft, idMap);
     let linksKept: Promise<void> = Promise.resolve();
     let linksUnkept: string | undefined;
+    /** Add pairs to the configuration's, once the run's file has the lines that name them. */
+    const keepPairs = (
+      objectApiName: string,
+      kept: readonly SyncLinkPair[],
+      linked: boolean,
+      named: ReturnType<typeof afterTheLines>,
+    ): void => {
+      if (!idMap || kept.length === 0) return;
+      linksKept = linksKept.then(() =>
+        named(() => idMap.record(config.id, orgs, objectApiName, kept, linked)).catch(
+          (err: unknown) => {
+            linksUnkept ??= err instanceof Error ? err.message : String(err);
+          },
+        ),
+      );
+    };
     const noteLinks = (
       objectConfig: SyncObjectConfig,
       outcomes: readonly OperationOutcome[],
@@ -1982,19 +2004,8 @@ export class SyncOrchestrator {
       if (!idMap) return;
       // Once the run's file has the lines naming their records (`afterTheLines`).
       const named = afterTheLines(this.deps.creations);
-      for (const [kept, linked] of [
-        [pairs.written, false],
-        [[...pairs.linked, ...pairs.found], true],
-      ] as const) {
-        if (kept.length === 0) continue;
-        linksKept = linksKept.then(() =>
-          named(() =>
-            idMap.record(config.id, orgs, objectConfig.objectApiName, kept, linked),
-          ).catch((err: unknown) => {
-            linksUnkept ??= err instanceof Error ? err.message : String(err);
-          }),
-        );
-      }
+      keepPairs(objectConfig.objectApiName, pairs.written, false, named);
+      keepPairs(objectConfig.objectApiName, [...pairs.linked, ...pairs.found], true, named);
     };
 
     // A record of the target a delta run deletes, as the source had deleted
@@ -2631,6 +2642,12 @@ export class SyncOrchestrator {
                 }
               : {}),
             ...(ownWrites ? { ownWrites } : {}),
+            ...(idMap
+              ? {
+                  keepPersons: (name: string, persons: readonly SyncLinkPair[]) =>
+                    keepPairs(name, persons, true, afterTheLines(this.deps.creations)),
+                }
+              : {}),
             account: accountWrittenBy(sortedObjects),
           },
           plan ? read : undefined,
@@ -5399,7 +5416,6 @@ export class SyncOrchestrator {
       relations.prepared,
       run,
       false,
-      onWritten,
       written,
     );
     const prepared = persons.prepared;
@@ -5852,10 +5868,6 @@ export class SyncOrchestrator {
     prepared: PreparedObject,
     run: RunContext,
     simulated: boolean,
-    onWritten?: (
-      outcomes: readonly OperationOutcome[],
-      sourceIds: ReadonlyArray<string | undefined>,
-    ) => void,
     written?: Map<string, string>,
   ): Promise<{
     prepared: PreparedObject;
@@ -5906,15 +5918,18 @@ export class SyncOrchestrator {
         }
       }
       if (!simulated) {
-        onWritten?.(
-          pairs.map(({ tie }) => ({ success: false, errors: [], existingId: tie.contactId })),
-          pairs.map(({ id }) => id),
-        );
         // Named in the run's file too: its verification reads the lookups at
         // them against the contacts they are tied to.
         this.deps.creations?.copies?.(
           objectConfig.objectApiName,
           pairs.map(({ tie, id }) => [id, tie.contactId] as const),
+        );
+        // Kept with its account, which the platform deletes it with: a removal
+        // of the run takes the account alone, and a later run named the
+        // contact gone with it.
+        run.keepPersons?.(
+          objectConfig.objectApiName,
+          pairs.map(({ tie, id }) => [id, tie.contactId, { account: tie.accountId }] as const),
         );
       }
     }

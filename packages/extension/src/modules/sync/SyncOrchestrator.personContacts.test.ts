@@ -20,6 +20,12 @@ import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import type { SyncDeltaReads, SyncDeltaState, SyncDeltaStore } from './SyncDelta.js';
+import { SyncConfigStore } from './SyncConfigStore.js';
+import { removeSyncRun } from './SyncRunRemoval.js';
+import type { SyncRunKept } from './SyncRunCreations.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 
 /*
  * A Sync of accounts and contacts between two orgs with person accounts. Run
@@ -948,6 +954,49 @@ function keptPairs(): SyncIdMap {
   });
 }
 
+/** What the removal of a run keeps of the run: its configuration, and what it wrote, minutes ago. */
+function keptRun(created: Record<string, string[]>, over: Partial<SyncRunKept> = {}): SyncRunKept {
+  return {
+    runId: 'run-1',
+    configId: 'config-people',
+    configName: 'People',
+    sourceOrgId: 'src-org',
+    targetOrgId: 'tgt-org',
+    startedAt: '2026-10-13T08:59:00.000Z',
+    lastWrittenAt: '2026-10-13T09:00:01.000Z',
+    end: { at: '2026-10-13T09:00:01.000Z', status: 'success' },
+    created: Object.entries(created).map(([objectApiName, ids]) => ({ objectApiName, ids })),
+    ...over,
+  };
+}
+
+/** Remove a run through the removal the panel and the command line run, from an org that holds what `target` does. */
+async function removed(
+  target: PersonAccountOrg,
+  run: SyncRunKept,
+  input: Partial<Parameters<typeof removeSyncRun>[0]>,
+) {
+  const org = new MemoryRemovalOrg({
+    Account: [
+      { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+      { childSObject: 'Case', field: 'AccountId' },
+    ],
+    Contact: [{ childSObject: 'Case', field: 'ContactId' }],
+  });
+  for (const [Id, { object, ...row }] of target.held) org.add(object, { ...row, Id });
+  const outcome = await removeSyncRun({
+    run,
+    org,
+    includeChanged: false,
+    store: { updateRemoval: async () => undefined },
+    ...input,
+  });
+  for (const [id, { object }] of [...target.held]) {
+    if (!org.all(object).some((row) => row.Id === id)) target.held.delete(id);
+  }
+  return outcome;
+}
+
 describe('SyncOrchestrator — a record that names the contact of a person account the run does not read', () => {
   const ORGS = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
   /** Ada's case, Bob's, and one of nobody's. */
@@ -1031,6 +1080,67 @@ describe('SyncOrchestrator — a record that names the contact of a person accou
 
     expect(target.all('Visit__c')).toMatchObject([{ Guest__c: adaThere(target) }]);
     expect(target.one('Contact', 'LastName', 'Bolt').ReportsToId).toBe(adaThere(target));
+    expect(run.status).toBe('success');
+  });
+
+  it('is linked to her new contact once the run that wrote the first is removed, left out by the filter', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const { created, recorder } = memoryRecorder();
+    const rows = { ...people(), Case: cases() };
+    const querySource: SyncOrchestratorDeps['querySource'] = async (_org, config) =>
+      rows[config.objectApiName as keyof typeof rows].map((row) => ({ ...row }));
+    await filtered(target, { idMap, creations: recorder, querySource }).sync.execute(
+      configOf(THREE),
+    );
+    const first = adaThere(target);
+
+    const { result } = await removed(target, keptRun(created), { links: idMap });
+    expect(result.status).toBe('success');
+    expect(target.held.size).toBe(0);
+
+    const run = await filtered(target, { idMap }).sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(adaThere(target)).not.toBe(first);
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    saysNothingLeft(run);
+    expect(run.status).toBe('success');
+  });
+
+  it('is linked to her new contact once the run is removed, unchanged since on a delta configuration', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const { created, recorder } = memoryRecorder();
+    const configs = new SyncConfigStore(new ConfigStore(new InMemoryConfigStoreBackend()));
+    const config = configOf(THREE, { mode: 'delta' });
+    configs.save(config);
+    // Person accounts alone: the run creates no contact, and her level is read on hers only.
+    const rows: Record<string, OrgRow[]> = {
+      Account: [account()].map(({ Level__pc: _, ...row }) => row),
+      Contact: [contact()],
+      Case: cases().slice(0, 1),
+    };
+    const extra: Partial<SyncOrchestratorDeps> = {
+      idMap,
+      deltaStore: configs.deltaStore(),
+      deltaReads: delta().deltaReads,
+      // Nothing changed since the first run: an object read as a delta answers no record.
+      querySource: async (_org, { objectApiName }, read) =>
+        read?.changedSince === undefined ? rows[objectApiName].map((row) => ({ ...row })) : [],
+    };
+    await filtered(target, { ...extra, creations: recorder }, rows).sync.execute(config);
+    expect(created.Contact).toBeUndefined();
+
+    const { result } = await removed(target, keptRun(created), { links: idMap, configs });
+    expect(target.held.size).toBe(0);
+    // Her contact went with her account: what it alone holds is read again too.
+    expect([...(result.readWhole ?? [])].sort()).toEqual(['Account', 'Case', 'Contact']);
+
+    const run = await filtered(target, extra, rows).sync.execute(config);
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    expect(target.one('Account', 'LastName', 'Lovelace').Level__pc).toBe('Gold');
+    saysNothingLeft(run);
     expect(run.status).toBe('success');
   });
 

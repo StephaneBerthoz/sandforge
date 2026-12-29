@@ -10,7 +10,9 @@
  * created, upserted or linked to a record the target held, with its id in the
  * target, and the next run reads them before its first object. A removal of a
  * run forgets the records it deleted: a lookup never names a copy that is gone
- * by the removal's doing.
+ * by the removal's doing. The contact of a person account is kept with its
+ * account, which the platform deletes it with: no run creates it, so no
+ * removal names it, and its pair goes with the account's.
  *
  * Kept on disk, one file per configuration under `sync-links/` — in the
  * extension's storage directory, or the directory the command line's `--store`
@@ -60,8 +62,18 @@ export interface SyncLinkOrgs {
   targetOrgId: string;
 }
 
+/**
+ * What is kept with the contact of a person account, linked to the one the
+ * target holds: the platform writes that one with its account, and deletes it
+ * with it.
+ */
+export interface SyncPersonPair {
+  /** Its account, by its id in the target: forgotten, it takes the pair along. */
+  account: string;
+}
+
 /** A source record and its record in the target, by their ids. */
-export type SyncLinkPair = readonly [sourceId: string, targetId: string];
+export type SyncLinkPair = readonly [sourceId: string, targetId: string, person?: SyncPersonPair];
 
 /**
  * A lookup a record a run created went without, owed by the next run of its
@@ -155,11 +167,21 @@ export interface SyncIdMapStore {
 /** What a removal of a run tells the configuration's pairs. */
 export interface SyncLinkForgetter {
   /**
-   * Forget the pairs whose record in the target is one of `targetIds`.
+   * Forget the pairs whose record in the target is one of `targetIds`, and
+   * those of the contacts of person accounts among them, gone with them.
    *
    * @returns How many were forgotten.
    */
   forget(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number>;
+  /**
+   * The pairs kept of the contacts of person accounts whose account in the
+   * target is one of `accountIds`. Absent from a store that keeps none.
+   */
+  personsOf?(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    accountIds: readonly string[],
+  ): Promise<SyncLinkPair[]>;
   /**
    * Owe again the lookups the run `runId` set on `targetIds`, which a removal
    * of that run gave back the values they held before it — empty: the next
@@ -215,6 +237,11 @@ const pairsSchema = z.object({
   p: z.array(z.tuple([idSchema, idSchema])).max(50_000),
   /** Links to records the target held, which the run did not create; absent on a line it wrote. */
   l: z.literal(true).optional(),
+  /** Of them, the contacts of person accounts, each with its account in the target. */
+  w: z
+    .array(z.object({ c: idSchema, a: idSchema }))
+    .max(50_000)
+    .optional(),
   /** The lookups records of the line are owed, each its record, its field and the source id named. */
   d: z
     .array(z.tuple([idSchema, nameSchema, idSchema]))
@@ -278,6 +305,13 @@ function parseLine(line: string): unknown {
   }
 }
 
+/** What a line keeps with a pair, of the contact of a person account: none for another. */
+function personLine([, contact, person]: SyncLinkPair): Array<{ c: string; a: string }> {
+  return person !== undefined && idSchema.safeParse(person.account).success
+    ? [{ c: contact, a: person.account }]
+    : [];
+}
+
 /** One pair as a file holds it once read: its orgs, its object, its ids. */
 interface KeptPair {
   s: string;
@@ -286,6 +320,8 @@ interface KeptPair {
   target: string;
   /** A link to a record the target held. */
   linked?: true;
+  /** Set on the contact of a person account. */
+  person?: SyncPersonPair;
 }
 
 /** One owed lookup as a file holds it once read: its orgs, its object, and itself. */
@@ -326,7 +362,8 @@ function readPairs(text: string): FileRead {
     const value = parseLine(line);
     const pairs = pairsSchema.safeParse(value);
     if (pairs.success) {
-      const { s, t, o, p, l, d } = pairs.data;
+      const { s, t, o, p, l, w, d } = pairs.data;
+      const persons = new Map((w ?? []).map(({ c, a }) => [idKey(c), { account: a }]));
       for (const [source, target] of p) {
         const key = `${s}|${t}|${idKey(source)}`;
         // Taken out and put back: the order is the order last written.
@@ -338,6 +375,7 @@ function readPairs(text: string): FileRead {
           source,
           target,
           ...(l === true ? { linked: true as const } : {}),
+          ...(persons.has(idKey(target)) ? { person: persons.get(idKey(target)) } : {}),
         });
       }
       for (const [target, field, parent] of d ?? []) {
@@ -558,7 +596,9 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       await this.deps.mkdir(this.dir);
       const file = this.fileOf(configId);
       for (let at = 0; at < valid.length; at += 50_000) {
-        const p = valid.slice(at, at + 50_000);
+        const slice = valid.slice(at, at + 50_000);
+        const p = slice.map(([source, target]): [string, string] => [source, target]);
+        const w = linked ? slice.flatMap(personLine) : [];
         const d = p.flatMap(([, target]) => debts.get(idKey(target)) ?? []);
         const line = {
           s: orgs.sourceOrgId,
@@ -566,6 +606,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
           o: objectApiName,
           p,
           ...(linked ? { l: true as const } : {}),
+          ...(w.length > 0 ? { w } : {}),
           ...(d.length > 0 ? { d } : {}),
         };
         await this.deps.appendFile(file, `${JSON.stringify(line)}\n`);
@@ -663,6 +704,25 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     });
   }
 
+  /** See {@link SyncLinkForgetter.personsOf}. */
+  async personsOf(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    accountIds: readonly string[],
+  ): Promise<SyncLinkPair[]> {
+    await this.queue;
+    const accounts = new Set(accountIds.map(idKey));
+    return [...(await this.read(configId)).pairs.values()].flatMap(
+      ({ s, t, source, target, person }): SyncLinkPair[] =>
+        s === orgs.sourceOrgId &&
+        t === orgs.targetOrgId &&
+        person !== undefined &&
+        accounts.has(idKey(person.account))
+          ? [[source, target, person]]
+          : [],
+    );
+  }
+
   /** See {@link SyncLinkForgetter.forget}. Nothing is written when none of them is kept. */
   forget(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number> {
     const gone = new Set(targetIds.filter((id) => idSchema.safeParse(id).success).map(idKey));
@@ -672,7 +732,8 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       const named: string[] = [];
       for (const pair of (await this.read(configId)).pairs.values()) {
         if (pair.s !== orgs.sourceOrgId || pair.t !== orgs.targetOrgId) continue;
-        if (!gone.has(idKey(pair.target))) continue;
+        const withAccount = pair.person !== undefined && gone.has(idKey(pair.person.account));
+        if (!withAccount && !gone.has(idKey(pair.target))) continue;
         forgotten++;
         named.push(pair.target);
       }
@@ -730,6 +791,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       const owed = debts.get(`${pair.s}|${pair.t}|${idKey(pair.target)}`) ?? [];
       // Written once, with the pair that names the record last.
       debts.delete(`${pair.s}|${pair.t}|${idKey(pair.target)}`);
+      const persons = personLine([pair.source, pair.target, pair.person]);
       const last = lines[lines.length - 1];
       if (
         last?.s === pair.s &&
@@ -739,6 +801,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         last.p.length < 50_000
       ) {
         last.p.push([pair.source, pair.target]);
+        if (persons.length > 0) (last.w ??= []).push(...persons);
         if (owed.length > 0) {
           // Added in place: a copy of the line's debts per pair was quadratic.
           last.d ??= [];
@@ -752,6 +815,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         o: pair.o,
         p: [[pair.source, pair.target]],
         ...(pair.linked ? { l: true as const } : {}),
+        ...(persons.length > 0 ? { w: persons } : {}),
         ...(owed.length > 0 ? { d: owed } : {}),
       });
     }

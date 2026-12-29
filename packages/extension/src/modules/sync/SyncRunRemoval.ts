@@ -52,6 +52,7 @@ import {
 import { withPersonPair, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import type { LimitSplitting } from '../../core/common/governorLimit.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { CONTACT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
@@ -689,8 +690,9 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   }
 
   // The configuration forgets what is gone: the copies of files deleted, and
-  // the watermarks of the objects whose copies went. It keeps them under the
-  // name it gives the target, the alias of a command line's run.
+  // the watermarks of the objects whose copies went, those of the contacts of
+  // person accounts included, which went with their accounts. It keeps them
+  // under the name it gives the target, the alias of a command line's run.
   const configs = input.configs;
   if (configs && gone.size > 0 && configs.isSaved(run.configId)) {
     const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
@@ -702,10 +704,17 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       const records = objectsTaken(outcome.objects).filter(
         (name) => !SYNC_FILE_OBJECTS.includes(name),
       );
+      const persons = (await input.links?.personsOf?.(run.configId, orgs, [...gone])) ?? [];
       const readWhole = configs.markRemoved(
         run.configId,
         orgs,
-        [...new Set([...records, ...forgotten.map((entry) => entry.objectApiName)])],
+        [
+          ...new Set([
+            ...records,
+            ...forgotten.map((entry) => entry.objectApiName),
+            ...(persons.length > 0 ? [CONTACT] : []),
+          ]),
+        ],
         finishedAt,
       );
       result = {
