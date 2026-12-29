@@ -152,8 +152,9 @@ export class PeopleOfTheRun {
   /**
    * The names whoever wrote in gave that a text holds where the run does not
    * look for them, by their keys: it is about no message of theirs, no address
-   * they gave says the name is their own, and no record of the run has it. A name the run looks for nowhere,
-   * "Customer Service", is no one's and is not among them.
+   * they gave says the name is their own, and no record of the run has it. A
+   * name the run looks for nowhere, "Customer Service", is no one's and is not
+   * among them.
    *
    * @param record - As {@link foundIn} takes it.
    */

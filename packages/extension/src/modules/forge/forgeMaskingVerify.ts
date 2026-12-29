@@ -871,10 +871,10 @@ export async function verifyCloneMasking(
    * Count a copy's text that holds the name whoever wrote in gave, which no
    * address they gave says is theirs, on a record that is not about their
    * message: the run leaves it there, "Install Microsoft Teams", and it may be
-   * a person's. The name the copy holds now is
-   * not one, nor is a name the source's text did not hold and a copy holds,
-   * which the run wrote there; nor, in a run that took up another
-   * ({@link CloneToVerify.takenUp}), any the source's text did not hold.
+   * a person's. The name the copy holds now is not one, nor is a name the
+   * source's text did not hold and a copy holds, which the run wrote there;
+   * nor, in a run that took up another ({@link CloneToVerify.takenUp}), any the
+   * source's text did not hold.
    *
    * @param read - The source's text, when it is known.
    */

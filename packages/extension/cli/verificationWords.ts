@@ -226,8 +226,9 @@ export function isMaskingVerification(value: unknown): value is MaskingVerificat
 /**
  * A verification with the Ids of its records left out: those a value is left
  * on, those a value was found elsewhere on, and, of a clone, those a contact
- * point still reaches someone on and those to read again. The page and the terminal list them, to
- * open or mask them again; nothing read beyond this machine names a record.
+ * point still reaches someone on and those to read again. The page and the
+ * terminal list them, to open or mask them again; nothing read beyond this
+ * machine names a record.
  */
 export function withoutRecordIds(verification: MaskingVerification): MaskingVerification {
   return {

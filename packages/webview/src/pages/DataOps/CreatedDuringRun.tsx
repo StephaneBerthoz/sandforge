@@ -31,8 +31,8 @@ export function readCreatedDuringRun(answer: Record<string, unknown> | null): Cr
 /**
  * The records created while the last masking was under way, too late for it to
  * mask them, counted by object, and what masks them; then the objects of which
- * it could not tell. The run ends partial for both. Those of a run that kept the values
- * first are said with its backup, which holds no copy of them.
+ * it could not tell. The run ends partial for both. Those of a run that kept
+ * the values first are said with its backup, which holds no copy of them.
  */
 export const CreatedDuringRun: React.FC<{ said: CreatedDuringRunSaid }> = ({ said }) => {
   const { t } = useTranslation();
