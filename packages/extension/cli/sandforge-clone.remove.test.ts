@@ -1235,14 +1235,134 @@ describe('sandforge-clone --remove', () => {
         bulk2: { job: vi.fn(() => job) },
       } as unknown as Connection);
 
-      expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
+      // The account goes; the job may still write its cases, so the removal
+      // is not through: it ended a success.
+      vi.mocked(removeRunRecords).mockResolvedValueOnce(TOOK_ALL);
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
 
       expect(job.abort).not.toHaveBeenCalled();
+      expect(printed.join('\n')).toContain('removal: PARTIAL');
+      expect(printed.join('\n')).toMatch(
+        /Bulk API job 750000000000002AAA is still open, with 2 Case row\(s\) it may write: run this line again from \S+Z, which aborts it, or takes what it wrote if it has ended\./,
+      );
       expect(printed.join('\n')).toContain(
         `  Case: Bulk API job ${JOB} is Open, 0 row(s) processed: the run stopped before it ` +
           'closed it, and closed, it would still write them; a removal from ',
       );
       expect(printed.join('\n')).not.toContain('the journal names none of the');
+    });
+
+    describe('of a run killed while the job of all its rows still runs', () => {
+      // Run for real: 2 100 products in a job, the clone killed 3 s after it
+      // opened it. The removal named the job, then said the run had created no
+      // record, removal: SUCCESS, exit 0, and nothing of the job under --json.
+      // 600 products were in the org by then, 2 100 at the end of the job.
+      const JOB = '750000000000004AAA';
+
+      /** The journal of such a run, and its job, in the state it is given. */
+      function killedInItsJob() {
+        const cases = [SRC('500', 1), SRC('500', 2)];
+        const disk = memoryRunFile(
+          `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+        );
+        const store = ForgeRunStore.open(disk);
+        store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+        const callId = insertCallsIn(store).sending(
+          'Case',
+          cases.map((sourceId, i) => ({ sourceId, payload: { Subject: `Case ${i + 1}` } })),
+          undefined,
+          true,
+        );
+        store.jobOpened(callId ?? '', JOB);
+        store.flush();
+        const journal = file(disk.text(), 'killed-in-its-job.ndjson');
+        const org = { state: 'InProgress' };
+        const job = {
+          check: vi.fn(async () => ({
+            state: org.state,
+            numberRecordsProcessed: org.state === 'JobComplete' ? 2 : 1,
+            systemModstamp: '2026-10-01T10:00:20.000+0000',
+          })),
+          getSuccessfulResults: vi.fn(async () => []),
+          getAllResults: vi.fn(async () => ({
+            successfulResults: [
+              { sf__Id: TGT('500', 1), sf__Created: 'true', Subject: 'Case 1' },
+              { sf__Id: TGT('500', 2), sf__Created: 'true', Subject: 'Case 2' },
+            ],
+            failedResults: [],
+            unprocessedRecords: [],
+          })),
+          abort: vi.fn(async () => undefined),
+        };
+        vi.mocked(makeConn).mockReturnValue({
+          ...targetConn,
+          bulk2: { job: vi.fn(() => job) },
+        } as unknown as Connection);
+        return { journal, org };
+      }
+      const STILL =
+        `Bulk API job ${JOB} is still writing 2 Case row(s), 1 processed so far: run this line ` +
+        'again once it has ended, which takes what it wrote.';
+
+      it('ends partial, exit 3, and says the job is still writing in place of a run that created nothing', async () => {
+        const { journal } = killedInItsJob();
+
+        expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+
+        expect(removeRunRecords).not.toHaveBeenCalled();
+        expect(printed).toContain(STILL);
+        expect(printed.join('\n')).toContain('removal: PARTIAL');
+        expect(printed.join('\n')).not.toContain('created no record');
+      });
+
+      it('names the job and its rows under --json, and takes them, played again once the job has ended', async () => {
+        const { journal, org } = killedInItsJob();
+
+        expect(await run(['--remove', journal, '--target', 'TGT', '--json'])).toBe(3);
+
+        expect((JSON.parse(stdout.join('')) as { result: unknown }).result).toEqual({
+          status: 'partial',
+          planned: 0,
+          objects: [],
+          underway: [
+            { objectApiName: 'Case', jobId: JOB, rows: 2, state: 'InProgress', processed: 1 },
+          ],
+        });
+
+        org.state = 'JobComplete';
+        vi.mocked(removeRunRecords).mockResolvedValueOnce({
+          ...TOOK_ALL,
+          objects: [],
+          gone: [TGT('500', 1), TGT('500', 2)],
+        });
+        stdout.length = 0;
+        expect(await run(['--remove', journal, '--target', 'TGT', '--json'])).toBeUndefined();
+        expect(vi.mocked(removeRunRecords).mock.calls[0]?.[1]).toEqual([
+          { objectApiName: 'Case', ids: expect.arrayContaining([TGT('500', 1), TGT('500', 2)]) },
+        ]);
+        const { result } = JSON.parse(stdout.join('')) as { result: Record<string, unknown> };
+        expect(result['status']).toBe('success');
+        expect(result).not.toHaveProperty('underway');
+      });
+
+      it('says the same in its preview', async () => {
+        const { journal } = killedInItsJob();
+
+        await run(['--remove', journal, '--target', 'TGT', '--preview', '--json']);
+
+        const { preview, notes } = JSON.parse(stdout.join('')) as {
+          preview: { planned: number; underway?: unknown };
+          notes: string[];
+        };
+        expect(preview).toMatchObject({
+          planned: 0,
+          underway: [
+            { objectApiName: 'Case', jobId: JOB, rows: 2, state: 'InProgress', processed: 1 },
+          ],
+        });
+        expect(notes).toContain(STILL.replace('run this line', 'run the removal'));
+        expect(notes.join('\n')).not.toContain('created no record');
+      });
     });
 
     describe('in its preview, which writes nothing', () => {

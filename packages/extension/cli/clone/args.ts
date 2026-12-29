@@ -1268,9 +1268,11 @@ Exit codes:
   3  the run was partial and --fail-on-partial was given, or was a clone of
      the whole org; the removal left
      records of the run in the org: kept, or refused, or found neither in the
-     org nor in its recycle bin, as the user it ran as sees them; or the sweep
-     was refused, or did not take all it was asked to (a --sweep-untied
-     refused included)
+     org nor in its recycle bin, as the user it ran as sees them; or a Bulk
+     API job of the run had not ended, which the removal names: run the line
+     again once it has, and it takes what the job wrote; or the sweep was
+     refused, or did not take all it was asked to (a --sweep-untied refused
+     included)
   130  Ctrl-C stopped the clone: the summary says what it created by then
   143  a SIGTERM stopped it — a CI job cancelled or timed out —, 129 a SIGHUP:
        as Ctrl-C does, the summary and the journal say what it created.

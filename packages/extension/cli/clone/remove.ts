@@ -40,6 +40,7 @@ import type {
   ForgeSweepMark,
   ForgeSweepResult,
   ForgeUndoObjectResult,
+  ForgeJobUnderway,
   ForgeUndoStatus,
 } from '@sandforge/shared';
 import {
@@ -129,6 +130,11 @@ import {
   unreachableAfter,
   type InFlightReconciliation,
 } from '../../src/modules/forge/ForgeInFlight.js';
+import {
+  jobsStillWriting,
+  jobsStillWritingWords,
+  removalStatusWithJobs,
+} from '../../src/modules/forge/jobsUnderway.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { orgNotReachedOf } from '../../src/core/common/orgNotReached.js';
 import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
@@ -196,6 +202,9 @@ import { journalCopiedFrom } from './copiedJournal.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
 const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
+
+/** How the removal is played again once a job of the run has ended. */
+const AGAIN = 'run this line again';
 
 /** The most objects a run's line names by name: a clone of the whole org copies hundreds. */
 const SUBJECT_OBJECTS_NAMED = 12;
@@ -1546,6 +1555,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   }
 
   const unreachable = outOfReachOf(summary, reconciled);
+  /** The Bulk API jobs of the run the org has not ended: what they write is there after this removal. */
+  const underway = jobsStillWriting(reconciled);
   /** Records of the run an earlier removal of this summary took: not planned again. */
   let removedEarlier = 0;
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -1630,6 +1641,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
                 : {}),
               ...(mutedAutomation ? { mutedAutomation } : {}),
               ...(keptForParts.length > 0 ? { heldByOtherParts: keptForParts } : {}),
+              ...(underway.length > 0 ? { underway } : {}),
             },
             ...(removalsFile ? { removalsFile } : {}),
             apiRequests: { sent: requestsSent() },
@@ -1642,6 +1654,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       for (const line of heldLines(objects)) console.error(saidLine(line));
       for (const line of notVisibleLines(objects, args.target)) console.error(saidLine(line));
       for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
+      for (const line of jobsStillWritingWords(underway, AGAIN)) console.error(saidLine(line));
       return;
     }
     // A sweep alone took none of the run's records: only its own lines are said.
@@ -1653,6 +1666,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     for (const line of heldLines(objects)) console.log(saidLine(line));
     for (const line of notVisibleLines(objects, args.target)) console.log(saidLine(line));
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
+    for (const line of jobsStillWritingWords(underway, AGAIN)) console.log(saidLine(line));
     if (removalsFile) {
       console.log(
         `what this removal left on the run's records is kept in ${removalsFile}, ` +
@@ -1662,13 +1676,22 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     console.log(`\ndone in ${elapsedSince(t0)}ms`);
   };
 
+  /**
+   * End a removal with nothing of the run to take, in `words`: a success,
+   * unless a job of the run is still writing, which it says in their place.
+   */
+  const endWithNothing = (words: string): void => {
+    if (underway.length === 0) say(words);
+    output(removalStatusWithJobs('success', underway), []);
+    if (underway.length > 0) process.exit(RECORDS_LEFT_EXIT);
+  };
+
   const created = removalPlan(summary);
   // A sweep, or its listing, looks for what the target's automation made all
   // the same: a run that only wrote over records, or lost the answer of its
   // calls, ended here as a success, and nothing said it had listed nothing.
   if (created.length === 0 && !args.sweep && !args.sweepList) {
-    say(NOTHING_CREATED);
-    output('success', []);
+    endWithNothing(NOTHING_CREATED);
     return;
   }
 
@@ -1757,8 +1780,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     !args.sweepList &&
     !setsAgain
   ) {
-    say('nothing left of the run to remove');
-    output('success', []);
+    endWithNothing('nothing left of the run to remove');
     return;
   }
   const { session, conn, org } = await reach();
@@ -1874,7 +1896,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       "nothing left of the run's own records to remove: the duplicate record sets the target's " +
         'rules made of them are read again, and taken changed since the run',
     );
-  } else {
+  } else if (underway.length === 0) {
     say(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
   }
 
@@ -2225,7 +2247,9 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // as the panel records it: with when that one ended, by the org's clock.
     const leftBy = earlier?.removalSpans.at(-1)?.last;
     recordRemoval({
-      outcome: removalAuditOutcome({ status: removalStatus(removal.objects, removal.cancelled) }),
+      outcome: removalAuditOutcome({
+        status: removalStatusWithJobs(removalStatus(removal.objects, removal.cancelled), underway),
+      }),
       objects: removalAuditObjects(removal.objects),
       ...(leftBy ? { leftBy } : {}),
     });
@@ -2240,6 +2264,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep, parts?.counted);
   const objects = outcome?.objects ?? [];
   const cancelled = outcome?.cancelled === true;
+  /** How the removal of the run's records ended, its sweep aside. */
+  const ended = removalStatusWithJobs(removalStatus(objects, cancelled), underway);
   const accepted = acceptedGoneOf(objects, new Date());
   const removals = removalsAfter(
     run,
@@ -2250,7 +2276,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     parts?.made ?? [],
     parts?.late ?? [],
     parts?.gone ?? [],
-    outcome ? { last: lastRemovalOf(removalStatus(objects, cancelled), objects) } : undefined,
+    outcome ? { last: lastRemovalOf(ended, objects) } : undefined,
   );
   // The journal's own removal asks for every part of the run, as one.
   if (removals && inParts && !ofTheRun) {
@@ -2298,14 +2324,14 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       stamps: outcome.stamps,
       ...(outcome.span ? { span: outcome.span } : {}),
       gone: outcome.gone,
-      lastRemoval: lastRemovalOf(removalStatus(objects, cancelled), objects),
+      lastRemoval: lastRemovalOf(ended, objects),
       ...(accepted ? { accepted } : {}),
       ...(inParts ? { parts: inParts.parts.map((part) => part.part) } : {}),
     });
     if (notKept !== undefined) process.stderr.write(`${saidLine(notKept)}\n`);
   }
   const status = removalStatusWithSweep(
-    outcome ? removalStatus(objects, cancelled) : 'success',
+    outcome ? ended : removalStatusWithJobs('success', underway),
     sweep,
   );
   if (ofTheRun?.part !== undefined) keptForParts = heldByOtherParts(ofTheRun, objects);
@@ -2353,6 +2379,11 @@ export interface CloneRemovalPreview {
    * line of `notes` that says they stay, which a pipeline read it out of.
    */
   alreadyHeld?: number;
+  /**
+   * The Bulk API jobs of the run the org has not ended: a removal run now
+   * ends partial, and one run once they have ended takes what they wrote.
+   */
+  underway?: ForgeJobUnderway[];
 }
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. Exported so it can be tested. */
@@ -2582,10 +2613,17 @@ async function previewRemoval(
         'may be in the org, under ids the run never learned: no removal reaches them',
     );
   }
+  // What a job the org has not ended writes is there after a removal run now.
+  const underway = jobsStillWriting(reconciled);
+  const stillWriting = jobsStillWritingWords(underway, 'run the removal again');
+  const itsJobs = underway.length > 0 ? { underway } : {};
+  /** Why a removal has nothing to take: a job still writing is no run that created none. */
+  const nothingToTake = (words: string): string[] => (underway.length > 0 ? [] : [words]);
+  notes.push(...stillWriting);
   const created = removalPlan(summary);
   if (created.length === 0 && !args.sweep) {
-    notes.push(NOTHING_CREATED);
-    answer({ planned: 0, objects: [], userNames: {} }, [], undefined, false);
+    notes.push(...nothingToTake(NOTHING_CREATED));
+    answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, [], undefined, false);
     return;
   }
   // What earlier removals of the summary took, and left on the run's records:
@@ -2654,8 +2692,8 @@ async function previewRemoval(
     args.includeChanged && created.length > 0 && summary.result.runUserId !== undefined;
   // A sweep still has the run's window to look in.
   if (plan.length === 0 && leftByOtherParts.length === 0 && !args.sweep && !setsAgain) {
-    notes.push('nothing left of the run to remove');
-    answer({ planned: 0, objects: [], userNames: {} }, [], undefined, false);
+    notes.push(...nothingToTake('nothing left of the run to remove'));
+    answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, [], undefined, false);
     return;
   }
 
@@ -2738,8 +2776,12 @@ async function previewRemoval(
   }
   // Nothing of the run left, the sweep goes alone.
   if (plan.length === 0 && leftByOtherParts.length === 0 && !setsAgain) {
-    notes.push(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
-    answer({ planned: 0, objects: [], userNames: {} }, refusals, org.id);
+    notes.push(
+      ...nothingToTake(
+        created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove',
+      ),
+    );
+    answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, refusals, org.id);
     return;
   }
   if (plan.length === 0 && leftByOtherParts.length === 0) {
@@ -2833,6 +2875,7 @@ async function previewRemoval(
       ...(undeletable.length > 0 ? { undeletable } : {}),
       userNames: preview.userNames,
       ...(withPlan ? { alreadyHeld: heldRecordsStaying(summary) } : {}),
+      ...itsJobs,
     },
     refusals,
     org.id,

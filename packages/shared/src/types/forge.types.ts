@@ -1957,6 +1957,24 @@ export interface ForgeUndoResult {
 }
 
 /**
+ * A Bulk API job a run left that the org has not ended: what a removal finds
+ * still writing, and takes once it is asked again after the job's end.
+ */
+export interface ForgeJobUnderway {
+  objectApiName: string;
+  /** The job, by the id the org gave it. */
+  jobId: string;
+  /** The rows it holds that the run's journal does not name yet. */
+  rows: number;
+  /** Its state as the org says it: `Open`, `UploadComplete` or `InProgress`. */
+  state?: string;
+  /** The rows the org has processed of it so far. */
+  processed?: number;
+  /** For a job still open, from when a removal aborts it if it is open still, ISO 8601. */
+  openUntil?: string;
+}
+
+/**
  * The span a sweep looks in, by the target's clock, ISO 8601: the run's
  * writes (`ForgeWrittenBetween`), from a second before its first to a minute
  * after its last.
