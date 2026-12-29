@@ -608,11 +608,12 @@ mask:
   layout no more; a number in another layout is still tried in its own. A rule
   that names neither, its error at the top of the page or on another field, is
   told by its message, and the phones and emails its formula reads are written
-  so; one that reads neither leaves the record refused, sent once. When the
-  rule reads a formula field, which may read them for it, or the message is
-  that of no rule the run could read, every phone and email of the record is
-  written so, and emptied last: refused, the record would keep its real
-  values. What
+  so; one that reads another field the run writes is answered as **A record
+  refused for the value of one field** below says, and one that reads nothing the run writes leaves the record
+  refused, sent once. When the rule reads a formula field, which may read them
+  for it, or the message is that of no rule the run could read, every phone and
+  email of the record is written so, and emptied last: refused, the record
+  would keep its real values. What
   the org takes at once is written as the template says. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing
   (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`).
@@ -636,8 +637,9 @@ mask:
   field before the run writes anything, with the methods the org takes there:
   Nullify, Fake, and Hash where its 39 characters fit
 - **A record refused for the value of one field.** A value another record of
-  the org holds, one a validation rule refuses and shows on the field, one
-  that is on no list of it: the record is sent again with that field made up
+  the org holds, one a validation rule refuses, shown on the field or read by
+  the rule's formula when its error is at the top of the page, one that is on
+  no list of it: the record is sent again with that field made up
   another way, emptied, then made up in the layout of the value it replaces,
   and at last without it, so that the rest of the record is masked. The result
   names the field, why, how many records hold a made-up value there, nothing,
@@ -650,7 +652,7 @@ mask:
   A way 200 records like it were refused is no longer tried: a record that
   keeps its value untried with every other says so (`untried`), and masked on
   its own, by its Id, it is tried with them all. A refusal about no field the run writes
-  -- a rule on a closed record, a locked one -- leaves the whole record as it
+  -- a rule that reads none of them, a locked record -- leaves the whole record as it
   was; its Id is in `failedIds`
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's

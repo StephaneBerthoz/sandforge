@@ -491,6 +491,15 @@ describe('a record a rule refuses for its address with its error at the top of t
       expect(held?.['FirstName']).not.toBe('Jane');
     });
 
+    it('is masked but for its first name when the rule reads that alone and lets it not change', async () => {
+      const { held } = await masked('ISCHANGED(FirstName)', (sent) => 'FirstName' in sent);
+
+      expect(held).toMatchObject({ FirstName: 'Jane' });
+      expect(held?.['LastName']).not.toBe('Doe');
+      expect(held?.['Email']).not.toBe(JANE.Email);
+      expect(held?.['Phone']).not.toBe('+33 1 42 68 53 00');
+    });
+
     it('is sent once, and stays as it was, when the rule reads a plain field of it and neither', async () => {
       const { held, updates } = await masked('ISPICKVAL(Reach__c, "Morning")', () => true);
 

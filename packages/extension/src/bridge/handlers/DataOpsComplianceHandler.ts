@@ -768,6 +768,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
               onObject,
               signal,
               this.maskingKey,
+              tooling,
             );
             await purge?.flushAll(() => signal?.aborted === true);
             return done;

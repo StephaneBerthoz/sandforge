@@ -26,6 +26,7 @@ import { archivingOrg } from '../../test/archivingOrg.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 
@@ -37,7 +38,8 @@ const automation = vi.hoisted(() => ({
     | undefined
     | { label: string; startsOn: 'update' | 'delete'; timing: 'beforeSave' | 'afterSave' },
 }));
-vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
+vi.mock('../../modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   TargetAutomationReader: class {
     read(_orgId: string, objects: readonly string[]) {
       const fires = automation.fires;
@@ -532,6 +534,46 @@ describe('DataOpsComplianceHandler', () => {
     });
     const erased = new SubjectRequestLogView(deps).list()[0].events[1];
     expect(erased).toMatchObject({ kind: 'erased', mode: 'anonymize', outcome: 'success' });
+  });
+
+  it('erases the rest of a person whose name a rule holds, its error at the top of the page, and says which field stays', async () => {
+    const words = 'Ask the registry first';
+    const rules = new ValidationRulesOrg([
+      { object: 'Contact', name: 'Registry', message: words, formula: 'ISCHANGED(LastName)' },
+    ]);
+    const tooling = {
+      query: async (soql: string) => ({ done: true, records: await rules.tooling(soql) }),
+      queryMore: vi.fn(),
+    };
+    vi.mocked(getJsforceConnection).mockResolvedValue({ ...org.conn, tooling } as never);
+    org.update.mockImplementation(async (records: Array<Record<string, unknown>>) =>
+      records.map((r) =>
+        'LastName' in r
+          ? { success: false, id: r.Id, errors: [ValidationRulesOrg.refusal(words)] }
+          : { success: true, id: r.Id },
+      ),
+    );
+    const { requestId } = await searchJane();
+
+    await handler.handle(
+      request('dataops:dsr:erase', {
+        orgId: 'org-1',
+        requestId,
+        mode: 'anonymize',
+        records: [{ objectApiName: 'Contact', ids: [janeRecord.Id] }],
+        dryRun: false,
+      }),
+    );
+
+    const [last] = org.update.mock.calls.at(-1)![0];
+    expect(last).toEqual({
+      Id: janeRecord.Id,
+      FirstName: expect.not.stringMatching(/^Jane$/),
+      Email: expect.not.stringMatching(JANE),
+    });
+    const { outcome } = answer<{ outcome: unknown }>('dataops:dsr:erase:response');
+    expect(outcome).toMatchObject({ done: 0, failed: 1 });
+    expect(JSON.stringify(outcome)).toContain(`${janeRecord.Id} still holds its LastName`);
   });
 
   it('keeps, once it wrote, the objects it erased from beside the org’s checkpoints, with no value nor Id, and nothing of one the guard stopped', async () => {

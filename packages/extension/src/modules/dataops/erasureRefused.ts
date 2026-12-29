@@ -10,6 +10,7 @@
  * never says it is done with a person it left something of.
  */
 
+import type { RefusingRules } from '../forge/stages/refusingRules.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import type { RuleOnItsField } from './fieldTakes.js';
@@ -27,6 +28,8 @@ export interface ErasedObject {
   rules: readonly RuleOnItsField[];
   /** The records as they were read. */
   records: readonly Row[];
+  /** The object, and the org's validation rules, read when one refuses a record; absent, none is. */
+  validation?: { objectApiName: string; rules: RefusingRules };
 }
 
 /** The answers of an update, one per row sent. */
@@ -44,7 +47,7 @@ function answersOf(answer: unknown): UpdateAnswer[] {
 export function erasingAnotherWay(
   conn: Pick<OrgSession, 'update'>,
   engine: Pick<AnonymizationEngine, 'madeUpFor'>,
-  { fields, rules, records }: ErasedObject,
+  { fields, rules, records, validation }: ErasedObject,
   key: string,
   halted: () => boolean,
 ): Pick<OrgSession, 'update'> {
@@ -54,6 +57,7 @@ export function erasingAnotherWay(
     new Set(rules.map((rule) => rule.fieldApiName)),
     key,
     undefined,
+    validation,
     new MaskedValues(fields, rules, (...of) => engine.madeUpFor(...of)),
   );
   return {

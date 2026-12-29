@@ -11,6 +11,7 @@ import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fi
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { byIdReads } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
@@ -267,6 +268,8 @@ function erasureRules(objectApiName: string, erased: readonly ErasedField[]): Ru
  * @param onObject - Told as each object is done.
  * @param signal - A cancel, honoured before each object and each call.
  * @param key - What a number or an address made up for a refused record is drawn with.
+ * @param tooling - The org's Tooling reads: the validation rule that refuses a
+ *   record without naming one of its fields is read there.
  */
 export async function runErasure(
   conn: Pick<OrgSession, 'update' | 'destroy'>,
@@ -275,8 +278,16 @@ export async function runErasure(
   onObject?: (objectApiName: string, counts: WriteCounts) => void,
   signal?: AbortSignal,
   key: string = randomUUID(),
+  tooling?: Pick<ToolingRead, 'query'>,
 ): Promise<Array<{ objectApiName: string; counts: WriteCounts }>> {
   const done: Array<{ objectApiName: string; counts: WriteCounts }> = [];
+  const refusing =
+    tooling &&
+    new RefusingRules({
+      tooling: async (soql) => (await tooling.query(soql)).records as Record<string, unknown>[],
+      describe: async (name) =>
+        prepared.find(({ objectApiName }) => objectApiName === name)?.described ?? [],
+    });
   for (const object of prepared) {
     // A cancel stops the erasure before its next object, as before its next call.
     if (signal?.aborted) break;
@@ -308,7 +319,14 @@ export async function runErasure(
       const again = erasingAnotherWay(
         conn,
         engine,
-        { fields: object.described ?? erased.map((e) => e.field), rules, records },
+        {
+          fields: object.described ?? erased.map((e) => e.field),
+          rules,
+          records,
+          ...(refusing
+            ? { validation: { objectApiName: object.objectApiName, rules: refusing } }
+            : {}),
+        },
         key,
         () => signal?.aborted === true,
       );

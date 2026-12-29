@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { takesOf, type DescribedValues, type RuleOnItsField } from './fieldTakes.js';
 import { MaskedContactPoints, type UpdateAnswer } from './maskedContactPoints.js';
@@ -66,9 +68,17 @@ async function mask(
     batch?: number;
     /** The calls after which the run is stopped. */
     stopAfter?: number;
+    /** The validation rules of the org, as the run reads them. */
+    validation?: RefusingRules;
   } = {},
 ) {
-  const { fields = FIELDS, objectApiName = 'Contact', batch = 200, stopAfter } = options;
+  const {
+    fields = FIELDS,
+    objectApiName = 'Contact',
+    batch = 200,
+    stopAfter,
+    validation,
+  } = options;
   const rules: RuleOnItsField[] = Object.keys(masked).map((fieldApiName) => ({
     objectApiName,
     fieldApiName,
@@ -83,11 +93,11 @@ async function mask(
     new Set(Object.keys(masked)),
     KEY,
     undefined,
-    undefined,
+    validation && { objectApiName, rules: validation },
     values,
   );
   const calls: Row[][] = [];
-  const tally: Pick<MaskingTally, 'contactPoints' | 'values' | 'sentAgain'> = {};
+  const tally: Pick<MaskingTally, 'contactPoints' | 'values' | 'sentAgain' | 'rulesRead'> = {};
   const answer = (rows: Row[]): UpdateAnswer[] => {
     calls.push(rows.map((row) => ({ ...row })));
     return rows.map((row) => refuses(row) ?? { success: true, id: String(row.Id) });
@@ -225,6 +235,107 @@ describe('a masked record the org refuses for the value of one field', () => {
       expect(calls[1][0].Phone).toBe('***');
       expect(values?.fields).toMatchObject([{ field: 'Passport__c', by: 'rule' }]);
     }
+  });
+
+  describe('by a rule whose words name none of them, read in the org', () => {
+    const WORDS = 'Ask the registry first';
+    const MASKED: Row = { LastName: 'Ash', Phone: '***6789', Passport__c: '***' };
+
+    /** The person masked in an org that holds one rule, of this formula. */
+    const ruled = async (
+      formula: string,
+      refuses: (row: Row) => boolean,
+      shownOn: string[] = [],
+      masked = MASKED,
+    ) => {
+      const org = new ValidationRulesOrg([
+        { object: 'Contact', name: 'Registry', message: WORDS, formula },
+      ]);
+      const ran = await mask(
+        [PERSON],
+        masked,
+        (row) => (refuses(row) ? rule(WORDS, ...shownOn) : undefined),
+        { validation: new RefusingRules(org.reads()) },
+      );
+      return { ...ran, asked: org.asked };
+    };
+    const stars = ({ Passport__c: value }: Row): boolean => value === '***';
+
+    it('has the field its formula reads written another way, on whatever field it shows its error', async () => {
+      for (const shownOn of [[], ['LastName'], ['Status__c']]) {
+        const { rows, answers, calls, values } = await ruled(
+          'CONTAINS(Passport__c, "*")',
+          stars,
+          shownOn,
+        );
+
+        expect(answers[0].success).toBe(true);
+        expect(calls).toHaveLength(2);
+        expect(rows[0]).toEqual({
+          Id: contact(1),
+          LastName: 'Ash',
+          Phone: '***6789',
+          Passport__c: expect.stringMatching(/^[a-z0-9]{20}$/),
+        });
+        expect(values?.fields).toMatchObject([{ field: 'Passport__c', by: 'rule', madeUp: 1 }]);
+      }
+    });
+
+    it('masks the rest of a record that can only keep it, and names the record', async () => {
+      const { rows, answers, values } = await ruled(
+        'ISCHANGED(Passport__c)',
+        (row) => 'Passport__c' in row,
+      );
+
+      expect(answers[0].success).toBe(true);
+      expect(rows[0]).toEqual({ Id: contact(1), LastName: 'Ash', Phone: '***6789' });
+      expect(values).toMatchObject({
+        fields: [{ field: 'Passport__c', by: 'rule', kept: 1, said: WORDS }],
+        keep: 1,
+        keepIds: [contact(1)],
+      });
+    });
+
+    it('writes the phone it reads too as the rule writes it, once no other phone cured the refusal', async () => {
+      const { rows, answers, values } = await ruled(
+        'AND(LEN(Phone) > 0, CONTAINS(Passport__c, "*"))',
+        stars,
+      );
+
+      expect(answers[0].success).toBe(true);
+      expect(rows[0].Phone).toBe('***6789');
+      expect(rows[0].Passport__c).toMatch(/^[a-z0-9]{20}$/);
+      expect(values?.keep).toBe(0);
+    });
+
+    it('goes without all it reads when the org lets none of it change', async () => {
+      const { rows, answers, values } = await ruled(
+        'OR(ISCHANGED(Phone), ISCHANGED(Passport__c))',
+        (row) => 'Phone' in row || 'Passport__c' in row,
+      );
+
+      expect(answers[0].success).toBe(true);
+      expect(rows[0]).toEqual({ Id: contact(1), LastName: 'Ash' });
+      expect(values?.fields.map(({ field, kept }) => [field, kept])).toEqual([
+        ['Passport__c', 1],
+        ['Phone', 1],
+      ]);
+      expect(values).toMatchObject({ keep: 1, keepIds: [contact(1)] });
+    });
+
+    it('is left refused, sent once, when it reads none of what the run writes, its reads counted', async () => {
+      const { answers, calls, tally, asked } = await ruled(
+        'ISPICKVAL(Status__c, "Closed")',
+        () => true,
+        [],
+        { LastName: 'Ash', Passport__c: '***' },
+      );
+
+      expect(answers[0].success).toBe(false);
+      expect(calls).toHaveLength(1);
+      expect(asked).toHaveLength(2);
+      expect(tally.rulesRead).toBe(2);
+    });
   });
 
   it('goes without the field when the org takes no value there, the rest of it masked, and is named', async () => {

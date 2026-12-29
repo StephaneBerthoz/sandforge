@@ -16,16 +16,17 @@
  *
  * A validation rule that names neither, its error at the top of the page or on
  * another field, is read in the org by its words (`RefusingRules`): the phones
- * and emails its formula reads are written so, and a rule that reads none of
- * them leaves the record refused. Words of no rule the run could read, and a
- * rule that reads a formula field of the record, which may read them for it,
- * have each of the record's phones and emails written so, emptied last: the
- * record is in the org already, and left refused would keep its real values.
+ * and emails its formula reads are written so. Words of no rule the run could
+ * read, and a rule that reads a formula field of the record, which may read
+ * them for it, have each of the record's phones and emails written so, emptied
+ * last: the record is in the org already, and left refused would keep its real
+ * values.
  *
  * What the org takes at once is written as the template says. A refusal about
- * any other field the run masks is answered in the same loop (`maskedValues.ts`),
- * and so is one of a phone or an email no form and no empty value cures: the
- * record goes without it, the rest masked.
+ * any other field the run masks, by its name or by the formula of its rule, is
+ * answered in the same loop (`maskedValues.ts`), and so is one of a phone or an
+ * email no form and no empty value cures: the record goes without it, the rest
+ * masked. A rule that reads nothing the run writes leaves the record refused.
  */
 
 import { createHmac } from 'node:crypto';
@@ -288,7 +289,25 @@ export class MaskedContactPoints {
     const first = others.holds(index) ? undefined : tried.get(index)?.first;
     const asMasked = Object.entries(first ?? {}).filter(([field]) => this.points.has(field));
     const from = { ...row, ...Object.fromEntries(asMasked) };
-    return others.next(index, from, (answer.errors ?? []).map(saveErrorDetail), original, points);
+    const details = (answer.errors ?? []).map(saveErrorDetail);
+    const about = details.map((detail) => this.onWhatItsRuleReads(detail, row));
+    return others.next(index, from, about, original, points);
+  }
+
+  /**
+   * A refusal as one of the fields of `row` that the formula of its rule reads,
+   * whatever field it shows its error on: the others first, a phone or an email
+   * being tried in its own forms before. As it is when no rule of its words was
+   * read, or none that reads one of them.
+   */
+  private onWhatItsRuleReads(detail: SaveErrorDetail, row: Row): SaveErrorDetail {
+    if (!this.validation || detail.statusCode !== VALIDATION_REFUSAL) return detail;
+    const rule = this.validation.rules.of(this.validation.objectApiName, detail.message);
+    const written = Object.keys(row).filter((name) => name !== 'Id');
+    const read = among(written, rule?.reads ?? rule?.partly?.reads ?? []);
+    if (read.length === 0) return detail;
+    const others = read.filter((name) => !this.points.has(name));
+    return { ...detail, fields: others.length > 0 ? others : read };
   }
 
   /** A number kept for fiction in place of the one a text field holds. */
@@ -350,13 +369,13 @@ export class MaskedContactPoints {
     return rules.readsFor(objectApiName, this.wordsToRead(rows, answers));
   }
 
-  /** The words of the refusals of rows for none of their phones or emails by name. */
+  /** The words of the refusals that name no phone and no email of a row, of a field it may write again. */
   private wordsToRead(rows: readonly Row[], answers: readonly UpdateAnswer[]): Set<string> {
     const words = new Set<string>();
     answers.forEach((answer, index) => {
       if (answer.success || index >= rows.length) return;
       const carried = this.carriedBy(rows[index]);
-      if (carried.length === 0) return;
+      if (carried.length === 0 && !this.values) return;
       for (const { statusCode, message, fields } of (answer.errors ?? []).map(saveErrorDetail)) {
         if (statusCode === VALIDATION_REFUSAL && among(carried, fields).length === 0) {
           words.add(message);
