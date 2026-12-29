@@ -1813,6 +1813,8 @@ describe('replayRefusalOf', () => {
       'DatasetIncompleteError',
       // A load's before it writes, which `refusedFirstOf` reads: no preview answers it.
       'FrozenEarlierLoadOpenError',
+      // Of a load its own file stopped, once it writes: a run's error, no refusal of a preview.
+      'LoadLineRefusedError',
       // The replay's own, each of its codes read below.
       'ReplayRefused',
     ]);
