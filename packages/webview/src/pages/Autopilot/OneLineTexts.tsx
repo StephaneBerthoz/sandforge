@@ -1,12 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type {
-  AutopilotOneLineTexts,
-  ForgeFieldsAnonymized,
-  HeldInKeys,
-  NamesInTexts,
-} from '@sandforge/shared';
-import { HeldInKeysLines } from '../../components/ui/HeldInKeysResult';
+import type { AutopilotOneLineTexts, ForgeFieldsAnonymized, NamesInTexts } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
 import { formatNumber } from '../../utils/formatters';
 
@@ -86,17 +80,15 @@ export const OneLineTextsReview: React.FC<{ texts: AutopilotOneLineTexts }> = ({
 
 /**
  * The same once the run ended: the fields it read, the names it read them
- * for, those it could not read, which a text it wrote may still say, and the
- * keys it wrote as read that hold personal data.
+ * for, and those it could not read, which a text it wrote may still say.
  */
 export const OneLineTextsResult: React.FC<{
   shortTexts?: FieldsByObject;
   names?: NamesInTexts;
-  heldInKeys?: HeldInKeys;
-}> = ({ shortTexts = [], names, heldInKeys }) => {
+}> = ({ shortTexts = [], names }) => {
   const { t } = useTranslation();
   const count = countOf(shortTexts);
-  if (count === 0 && names === undefined && heldInKeys === undefined) return null;
+  if (count === 0 && names === undefined) return null;
   return (
     <div
       className="flex flex-col gap-1 px-4 py-2 text-xs text-text-secondary border-b border-(--sf-border)"
@@ -105,12 +97,6 @@ export const OneLineTextsResult: React.FC<{
       <p className="text-text-primary">{t('autopilot.texts.title')}</p>
       {count > 0 && <p>{t('autopilot.texts.read', { count, formatted: formatNumber(count) })}</p>}
       {names && <NamesInTextsLines report={names} oneLineOnly />}
-      {heldInKeys && (
-        <>
-          <p className="text-text-primary">{t('runResults.heldInKeys.title')}</p>
-          <HeldInKeysLines held={heldInKeys} />
-        </>
-      )}
       <FieldsList texts={shortTexts} testId="control-one-line-texts-fields" />
     </div>
   );
