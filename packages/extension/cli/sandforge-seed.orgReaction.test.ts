@@ -361,15 +361,18 @@ describe('sandforge seed, what the target did after the run', () => {
     expect(org.queries.some((soql) => soql.includes('AsyncApexJob'))).toBe(false);
   });
 
-  it('stops the read on Ctrl-C, says so, and ends as the run did', async () => {
+  it.each([
+    ['SIGINT', 'stopped by Ctrl-C'],
+    ['SIGTERM', 'stopped by a SIGTERM'],
+  ] as const)('stops the read on %s, says %s, and ends as the run did', async (signal, words) => {
     fakeOrg(15_000, () => {
-      process.emit('SIGINT', 'SIGINT');
+      process.emit(signal, signal);
     });
 
     await main(argv('--json'));
 
     expect(summary()['orgReaction']).toMatchObject({ notObserved: 'stopped', made: [], jobs: [] });
-    expect(stderr.join('')).toContain('after the run: not observed: stopped by Ctrl-C');
+    expect(stderr.join('')).toContain(`after the run: not observed: ${words}\n`);
     expect(process.exitCode ?? 0).toBe(0);
   });
 });

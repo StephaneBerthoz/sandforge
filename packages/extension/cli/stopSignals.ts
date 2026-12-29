@@ -57,6 +57,31 @@ export function stopExitCode(signal: StopSignal): number {
 let stoppedByItsCommand = false;
 
 /**
+ * What stopped the run, as its lines name it once it is over: `stopped`, of
+ * none heard. Kept as the next step of the run begins to hear its stops.
+ */
+let stoppedBy = 'stopped';
+
+/**
+ * What stopped the run, by its name: `stopped by Ctrl-C`, `stopped by a
+ * SIGTERM`. The one sentence of every command: a job a CI cancels sends a
+ * SIGTERM, and the lines of a seed it stopped said "stopped by Ctrl-C".
+ */
+export function stoppedByWords(): string {
+  return stoppedBy;
+}
+
+/** What a run that the command that started it stopped says did. */
+const BY_ITS_COMMAND = 'stopped by the command that started it';
+
+/** A stop is heard, from the command that started the run or not: see {@link stoppedByWords}. */
+function heard(signal: StopSignal, byItsCommand: boolean): void {
+  stoppedByItsCommand = byItsCommand;
+  if (byItsCommand) stoppedBy = BY_ITS_COMMAND;
+  else stoppedBy = signal === 'SIGINT' ? 'stopped by Ctrl-C' : `stopped by a ${signal}`;
+}
+
+/**
  * What ends a stopped run at once, in the words of the signal that stopped
  * it: after a SIGTERM — a CI job cancelled or timed out — or a SIGHUP, no one
  * is there to press Ctrl-C, and any signal that follows ends the process
@@ -66,7 +91,7 @@ let stoppedByItsCommand = false;
  * "Ctrl-C again ends it at once" where no one was at a terminal.
  */
 export function secondStopWords(signal: StopSignal): string {
-  if (stoppedByItsCommand) return 'stopped by the command that started it';
+  if (stoppedByItsCommand) return BY_ITS_COMMAND;
   return signal === 'SIGINT' ? 'Ctrl-C again ends it at once' : 'a second signal ends it at once';
 }
 
@@ -208,7 +233,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
       // test that answers every pause at once makes, may give back no handle.
       if (typeof timer === 'object') timer.unref();
       if (relayOf === held) held.timer = timer;
-      stoppedByItsCommand = process.env[STOP_CHANNEL_VARIABLE] === 'signal';
+      heard(signal, process.env[STOP_CHANNEL_VARIABLE] === 'signal');
       stopped = true;
       stop(signal);
     };
@@ -219,7 +244,7 @@ export function onStopSignal(stop: (signal: StopSignal) => void): () => void {
     message = (sent: unknown): void => {
       if (sent !== STOP_MESSAGE) return;
       release();
-      stoppedByItsCommand = true;
+      heard('SIGINT', true);
       stopped = true;
       stop('SIGINT');
     };

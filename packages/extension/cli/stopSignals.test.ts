@@ -14,6 +14,7 @@ import {
   RELAY_WINDOW_MS,
   sayInterrupted,
   secondStopWords,
+  stoppedByWords,
   STOP_CHANNEL_VARIABLE,
   STOP_MESSAGE,
   STOP_SIGNALS,
@@ -271,6 +272,26 @@ describe('the IPC channel a parent stops a run through', () => {
     release();
 
     expect(said).toEqual(['stopped by the command that started it']);
+  });
+
+  it('says what stopped the run by its name, until another stop is heard', () => {
+    for (const [signal, words] of [
+      ['SIGTERM', 'stopped by a SIGTERM'],
+      ['SIGHUP', 'stopped by a SIGHUP'],
+      ['SIGINT', 'stopped by Ctrl-C'],
+    ] as const) {
+      onStopSignal(() => undefined);
+      process.emit(signal);
+      // Asked once the run is over, and hears its stops anew.
+      onStopSignal(() => undefined)();
+      expect(stoppedByWords()).toBe(words);
+    }
+    vi.stubEnv(STOP_CHANNEL_VARIABLE, 'ipc');
+    withChannel();
+    const release = onStopSignal(() => undefined);
+    process.emit('message', STOP_MESSAGE, undefined);
+    release();
+    expect(stoppedByWords()).toBe('stopped by the command that started it');
   });
 
   it('keeps the words of a Ctrl-C that came first from the console it shares with that command', () => {

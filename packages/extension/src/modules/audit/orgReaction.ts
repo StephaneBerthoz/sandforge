@@ -96,15 +96,17 @@ const CUT_WORDS = 'the read after the run reached its budget of requests';
 const SKIP_WORDS: Readonly<Record<Exclude<RunOrgReactionSkip, 'apiBudget' | 'failed'>, string>> = {
   noWindow: "the target did not date the run's writes",
   noUser: 'the user the run wrote as is not known',
-  stopped: 'stopped by Ctrl-C',
+  stopped: 'stopped',
 };
 
 /** How the read goes, beside what it is told of the run. */
 export interface ObserveOptions {
   /** The user the run wrote as: the jobs are read as theirs, and the sweep holds what it made to them. */
   runUserId: string | undefined;
-  /** Ctrl-C: the read stops before its next call, and says it was stopped. */
+  /** A stop: the read stops before its next call, and says it was stopped. */
   signal?: AbortSignal;
+  /** What stopped it, once it was: `stopped by a SIGTERM`. Absent, "stopped" alone. */
+  stoppedWords?: () => string;
   /** This machine's clock, in epoch milliseconds; `Date.now` unless a test says. */
   now?: () => number;
   /** The most requests it sends; {@link ORG_REACTION_MOST} unless told. */
@@ -287,7 +289,9 @@ export async function observeOrgReaction(
   inputOf: (org: SweepOrg, signal: AbortSignal) => Promise<SweepInput>,
   options: ObserveOptions,
 ): Promise<RunOrgReaction> {
-  if (options.signal?.aborted) return notObserved('stopped', SKIP_WORDS.stopped);
+  const stoppedHere = (...read: [requests?: number, window?: RunOrgReaction['window']]) =>
+    notObserved('stopped', options.stoppedWords?.() ?? SKIP_WORDS.stopped, ...read);
+  if (options.signal?.aborted) return stoppedHere();
   const user =
     options.runUserId !== undefined && SF_ID.test(options.runUserId)
       ? options.runUserId
@@ -310,7 +314,7 @@ export async function observeOrgReaction(
     try {
       input = await inputOf(budgeted.org, inner.signal);
     } catch (err: unknown) {
-      if (stopped()) return notObserved('stopped', SKIP_WORDS.stopped, budgeted.spent());
+      if (stopped()) return stoppedHere(budgeted.spent());
       return notObserved(
         'failed',
         cut
@@ -321,7 +325,7 @@ export async function observeOrgReaction(
     }
     const window = sweepWindowOf(input.writtenBetween);
     if (!window) return notObserved('noWindow', SKIP_WORDS.noWindow, budgeted.spent());
-    if (stopped()) return notObserved('stopped', SKIP_WORDS.stopped, budgeted.spent(), window);
+    if (stopped()) return stoppedHere(budgeted.spent(), window);
     const readAfterMs = Math.max(0, now() - Date.parse(input.writtenBetween?.last ?? ''));
     const jobs = cut
       ? { jobs: [], jobsUnread: cutWords }
@@ -338,7 +342,7 @@ export async function observeOrgReaction(
         signal: inner.signal,
       });
     } catch (err: unknown) {
-      if (stopped()) return notObserved('stopped', SKIP_WORDS.stopped, budgeted.spent(), window);
+      if (stopped()) return stoppedHere(budgeted.spent(), window);
       return {
         ...notObserved(
           'failed',
@@ -349,7 +353,7 @@ export async function observeOrgReaction(
         ...jobs,
       };
     }
-    if (stopped()) return notObserved('stopped', SKIP_WORDS.stopped, budgeted.spent(), window);
+    if (stopped()) return stoppedHere(budgeted.spent(), window);
     if (listing.refusal !== undefined) {
       return {
         ...notObserved(
@@ -417,9 +421,9 @@ export function orgReactionOverBudget(remaining: number): RunOrgReaction {
   );
 }
 
-/** A read the run did not make: Ctrl-C stopped the run before it. */
-export function orgReactionStopped(): RunOrgReaction {
-  return notObserved('stopped', SKIP_WORDS.stopped);
+/** A read the run did not make: `words` say what stopped the run before it. */
+export function orgReactionStopped(words: string): RunOrgReaction {
+  return notObserved('stopped', words);
 }
 
 /** "70 objects", "1 object". */

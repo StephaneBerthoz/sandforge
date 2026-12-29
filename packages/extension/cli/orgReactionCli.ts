@@ -2,7 +2,7 @@
  * The read a command-line run makes as it ends, of what the target's
  * automation did because of it (`observeOrgReaction`): built per command
  * from the builders its removal's sweep already uses, its budget held to the
- * requests the run's connection counts, Ctrl-C heard while it reads, and its
+ * requests the run's connection counts, a stop heard while it reads, and its
  * part of the summary and of the audit entry.
  *
  * A real `sandforge clone`, `sandforge seed` or `sandforge sync` that created
@@ -39,7 +39,7 @@ import {
   sweepOrgOf,
   syncRunSpanOf,
 } from './sandforge-clone.js';
-import { onStopSignal } from './stopSignals.js';
+import { onStopSignal, stoppedByWords } from './stopSignals.js';
 
 /** The statements per object the window of a Seed or a Sync run is read from: its first ids and its last. */
 export const ORG_REACTION_DATING_STATEMENTS = 2;
@@ -82,7 +82,7 @@ export interface OrgReactionAsk {
    * took it past what the target has left (`observeSkipped`): what is left.
    */
   overBudget?: { remaining: number };
-  /** Whether Ctrl-C stopped the run: the read is not made. */
+  /** Whether a stop ended the run: the read is not made. */
   interrupted?: boolean;
 }
 
@@ -97,11 +97,11 @@ export function observePartOf(writes: boolean): { observe?: number } {
 
 /**
  * Make the read: skipped when the run was stopped or its gate let it through
- * without it, otherwise bounded, Ctrl-C stopping it before its next call.
+ * without it, otherwise bounded, a stop ending it before its next call, named.
  * Never throws.
  */
 export async function readOrgReaction(ask: OrgReactionAsk): Promise<RunOrgReaction> {
-  if (ask.interrupted) return orgReactionStopped();
+  if (ask.interrupted) return orgReactionStopped(stoppedByWords());
   if (ask.overBudget) return orgReactionOverBudget(ask.overBudget.remaining);
   const stop = new AbortController();
   const release = onStopSignal(() => stop.abort());
@@ -112,11 +112,12 @@ export async function readOrgReaction(ask: OrgReactionAsk): Promise<RunOrgReacti
       {
         runUserId: ask.runUserId,
         signal: stop.signal,
+        stoppedWords: stoppedByWords,
         ...(ask.sent ? { sent: ask.sent } : {}),
       },
     );
   } catch {
-    return orgReactionStopped();
+    return orgReactionStopped(stoppedByWords());
   } finally {
     release();
   }
