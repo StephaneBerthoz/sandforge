@@ -370,6 +370,7 @@ import {
 } from '../src/modules/forge/ForgeRunGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows.js';
 import { writtenWithWords } from '../src/core/common/platformRecords.js';
+import { conditionHeaders } from '../src/core/common/updateUnlessChanged.js';
 import {
   isExcludedFromCopy,
   isNeverCopied,
@@ -6717,14 +6718,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       if (args.dryRun) return { id: '', success: true, errors: [] };
       return noting([await insertAlone(connOf(conns, orgId), name, record, args)])[0];
     },
-    updateRecords: async (orgId, name, records) => {
+    updateRecords: async (orgId, name, records, condition) => {
       if (args.dryRun) return [];
       const c = connOf(conns, orgId);
       // The records the run writes again — the lookups the second pass fills
       // in, the statuses given back — look like the target's as much as they
       // did at insert: a rule that blocks an edit refuses them all the same.
       const r = await c.sobject(name).update(records as unknown as { Id: string }[], {
-        headers: forgeWriteHeaders({ applyAssignmentRules: args.applyAssignmentRules }),
+        headers: {
+          ...forgeWriteHeaders({ applyAssignmentRules: args.applyAssignmentRules }),
+          ...conditionHeaders(condition),
+        },
       });
       const arr = Array.isArray(r) ? r : [r];
       // With each error's code and fields, as the panel reads them.

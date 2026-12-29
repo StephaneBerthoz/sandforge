@@ -440,13 +440,26 @@ export class DataSync {
    * mapped or prepared, the records being the target's own. What the run
    * sends a contact role the platform wrote with one of its opportunities,
    * to give it the source's fields.
+   *
+   * @param leaves - The fields a record leaves to the target, as
+   *   {@link WriterCalls.leaves}: they are taken out of `records`.
    */
   updateRecords(
     objectApiName: string,
     records: Record<string, unknown>[],
     batchSize: number,
+    leaves?: LeavesToTarget,
   ): Promise<OperationOutcome[]> {
-    return this.executeOperation(objectApiName, 'update', records, batchSize);
+    const options = leaves && { leaves };
+    return this.executeOperation(
+      objectApiName,
+      'update',
+      records,
+      batchSize,
+      undefined,
+      undefined,
+      options,
+    );
   }
 
   async write(

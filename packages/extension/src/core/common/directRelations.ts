@@ -14,7 +14,9 @@
  * and account, and gives it by an update the source's fields it lacks. That
  * of a contact the run created is the platform's, made a moment before. That
  * of a contact the target held already may hold what someone put there: it is
- * given only the fields it holds empty, and keeps the others, which is said.
+ * given only the fields it holds empty, and keeps the others, which is said;
+ * what fills one of them between that read and the update is someone's, and is
+ * kept too (`UpdatesHeld`).
  *
  * A clone linked to that relation and gave it nothing: seen on a real org,
  * the copy of a "Decision Maker" had no role and that of a former employee
@@ -28,8 +30,22 @@ import { limitCauseOf, type ForgeRelationWrites, type SyncObjectResult } from '@
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { refusedForALock } from '../engine/lockedRows.js';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
-import { ACCOUNT_CONTACT_RELATION, CONTACT_FIELD, idsOfInList } from './platformRecords.js';
+import { extractErrorMessage } from './extractErrorMessage.js';
+import type { OrgClock } from './orgClock.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT_FIELD,
+  idsOfInList,
+  type SoqlQuery,
+} from './platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
+import {
+  CHANGED_EACH_TIME,
+  readFrom,
+  updateUnlessChanged,
+  type RecordRead,
+  type WriteCondition,
+} from './updateUnlessChanged.js';
 
 /** The lookup of a contact, and of a relation, at its account. */
 export const ACCOUNT_FIELD = 'AccountId';
@@ -142,7 +158,7 @@ export const pairOf = (row: Readonly<Record<string, unknown>>): string | undefin
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
 /** Whether a relation holds the value a row carries, an id by either of its lengths. */
-function holds(held: unknown, value: unknown): boolean {
+export function holds(held: unknown, value: unknown): boolean {
   if (!isFilled(held) || !isFilled(value)) return isFilled(held) === isFilled(value);
   const [a, b] = [String(held), String(value)];
   if (RECORD_ID.test(a) && RECORD_ID.test(b)) return idKey(a) === idKey(b);
@@ -491,6 +507,153 @@ function refusedOf(record: Readonly<Record<string, unknown>>, answer: RelationAn
   return out.length < sent.length ? out : [];
 }
 
+/** What holds the updates of relations the target held before the run to the read of them. */
+export interface UpdatesHeld {
+  /** Reads the target: a relation it refuses as changed since is read again. */
+  query: SoqlQuery;
+  clock: OrgClock;
+  /**
+   * When the relations were read, by `monotonicNow`, their `LastModifiedDate`
+   * beside their fields: without it, the update goes held to nothing.
+   */
+  began: number;
+}
+
+/** An update of a relation: what it gives, and what of it the target refused before. */
+interface RelationSent {
+  record: Record<string, unknown>;
+  out: string[];
+  words?: string;
+}
+
+/** The update of relations a run makes, in as many calls as it takes, held to `condition` when given one. */
+type UpdateRelations = (
+  records: Record<string, unknown>[],
+  condition?: WriteCondition,
+) => Promise<ReadonlyArray<RelationAnswer | undefined>>;
+
+/** What an update that threw answered before it did. */
+function writtenBefore(err: unknown): ReadonlyArray<RelationAnswer | undefined> {
+  return err instanceof WriteCancelledError || err instanceof RelationsUpdateStopped
+    ? err.written
+    : [];
+}
+
+/** The relations of these ids, with `fields` and when they were last modified. */
+async function relationsById(
+  query: SoqlQuery,
+  ids: readonly unknown[],
+  fields: readonly string[],
+): Promise<Map<string, Record<string, unknown>>> {
+  const columns = [...new Set(['Id', 'LastModifiedDate', ...fields])].map((field) =>
+    assertSoqlIdentifier(field),
+  );
+  const read = new Map<string, Record<string, unknown>>();
+  for (let from = 0; from < ids.length; from += RELATION_READS_PER_STATEMENT) {
+    const named = ids
+      .slice(from, from + RELATION_READS_PER_STATEMENT)
+      .map((id) => `'${sanitizeSoqlValue(String(id))}'`)
+      .join(', ');
+    const rows = await query(
+      `SELECT ${columns.join(', ')} FROM ${ACCOUNT_CONTACT_RELATION} WHERE Id IN (${named})`,
+    );
+    for (const row of rows) read.set(idKey(row['Id']), row);
+  }
+  return read;
+}
+
+/**
+ * Update relations the target held before the run, each given only what it
+ * was read to hold empty. One someone wrote to since is refused by the org
+ * alone (`updateUnlessChanged`), read again, and sent what it still holds
+ * empty; none when nothing is left to give it.
+ *
+ * @param sent - The updates; what someone filled meanwhile is taken out of their records.
+ * @param now - Told each relation read again, by its id: what the target holds of it.
+ * @param held - The relations as read before, by their ids.
+ * @param tell - Told, before an update goes again, what it is to give each relation.
+ * @throws What the update threw, with the answers that came before it.
+ */
+async function updateStillEmpty(
+  sent: readonly RelationSent[],
+  { query, clock, began }: UpdatesHeld,
+  held: (id: unknown) => Readonly<Record<string, unknown>> | undefined,
+  now: Map<string, Readonly<Record<string, unknown>>>,
+  update: UpdateRelations,
+  tell: (records: Array<Record<string, unknown>>) => void,
+): Promise<Array<RelationAnswer | undefined>> {
+  const readOf = (
+    { record }: RelationSent,
+    relation: Readonly<Record<string, unknown>> | undefined,
+  ): RecordRead<'filled'> => ({
+    at: Date.parse(String(relation?.['LastModifiedDate'])),
+    ...(Object.keys(record).length > 1 ? {} : { theirs: 'filled' }),
+  });
+  const answers = new Map<RelationSent, RelationAnswer | undefined>();
+  let failed: { err: unknown } | undefined;
+  let calls = 0;
+  const outcomes = await updateUnlessChanged<
+    RelationSent,
+    { errors: readonly SaveErrorDetail[]; answer: RelationAnswer | undefined },
+    'filled'
+  >({
+    rows: sent,
+    clock,
+    read: { began, of: new Map(sent.map((one) => [one, readOf(one, held(one.record['Id']))])) },
+    readAgain: (rows) =>
+      readFrom(async () => {
+        const fields = rows.flatMap(({ record }) => Object.keys(record));
+        const read = await relationsById(
+          query,
+          rows.map(({ record }) => record['Id']),
+          fields,
+        );
+        const found = new Map<RelationSent, RecordRead<'filled'>>();
+        for (const one of rows) {
+          const key = idKey(one.record['Id']);
+          const relation = read.get(key);
+          if (!relation) continue;
+          now.set(key, relation);
+          one.record = Object.fromEntries(
+            Object.entries(one.record).filter(
+              ([field]) => field === 'Id' || !isFilled(relation[field]),
+            ),
+          );
+          found.set(one, readOf(one, relation));
+        }
+        const left = rows.filter((one) => found.get(one)?.theirs !== undefined);
+        if (left.length > 0) tell(left.map(({ record }) => record));
+        return found;
+      }),
+    send: async (rows, condition) => {
+      const records = rows.map(({ record }) => record);
+      if (++calls > 1) tell(records);
+      try {
+        const came = await update(records, condition);
+        return rows.map((_, at) => ({ errors: came[at]?.errorDetails ?? [], answer: came[at] }));
+      } catch (err: unknown) {
+        const written = writtenBefore(err);
+        if (condition && !written.some((answer) => answer !== undefined)) throw err;
+        rows.forEach((one, at) => answers.set(one, written[at]));
+        failed = { err };
+        return undefined;
+      }
+    },
+  });
+  for (const [one, outcome] of outcomes) {
+    if ('answer' in outcome) answers.set(one, outcome.answer.answer);
+    else if ('failed' in outcome) failed = { err: outcome.failed };
+    else if ('changing' in outcome) {
+      answers.set(one, { success: false, errors: [CHANGED_EACH_TIME] });
+    } else if ('unread' in outcome) {
+      answers.set(one, { success: false, errors: [extractErrorMessage(outcome.unread)] });
+    }
+  }
+  const inOrder = sent.map((one) => answers.get(one));
+  if (failed) throw new RelationsUpdateStopped(extractErrorMessage(failed.err), inOrder);
+  return inOrder;
+}
+
 /**
  * Give the relations the target holds the source's fields they lack, and say
  * what it came to. The emails and phone numbers among them are made
@@ -511,16 +674,33 @@ export async function giveRelationsTheirFields(input: {
   neutralize?: (payloads: Record<string, unknown>[]) => void;
   /** Told each row whose relation took an update, as `neutralize` left it, and what of it was sent last. */
   wrote?: (row: RelationRow, sent: Readonly<Record<string, unknown>>) => void;
-  /** Told, before an update goes, what it is to give each relation. */
+  /**
+   * Told, before an update goes, what it is to give each relation: nothing,
+   * one that someone filled meanwhile and no update goes to any more.
+   */
   beforeUpdate?: (records: ReadonlyArray<Readonly<Record<string, unknown>>>) => void;
-  update: (records: Record<string, unknown>[]) => Promise<readonly RelationAnswer[]>;
+  /**
+   * Given, what fills a relation the target held before the run, between the
+   * read that found it empty and its update, is kept. Not needed by a run
+   * that updates only the relations of the contacts it created.
+   */
+  heldTo?: UpdatesHeld;
+  /**
+   * What the target holds now of the relations someone wrote to since they
+   * were read, by the first fifteen characters of their ids, where `update`
+   * itself reads them again and leaves out what it finds filled.
+   */
+  now?: Map<string, Readonly<Record<string, unknown>>>;
+  update: UpdateRelations;
 }): Promise<DirectRelationsSaid> {
-  const { found, fields, fixedFields, neutralize, wrote, beforeUpdate, update } = input;
+  const { found, fields, fixedFields, neutralize, wrote, beforeUpdate, heldTo, update } = input;
+  const { now = new Map<string, Readonly<Record<string, unknown>>>() } = input;
   const rows = input.rows.flatMap(({ at, payload }) =>
     found.has(at) ? [{ at, payload: { ...payload } }] : [],
   );
   neutralize?.(rows.map(({ payload }) => payload));
-  const { updates, kept, fixed } = relationsGiven(rows, found, fields, fixedFields);
+  const { updates, fixed, ...asRead } = relationsGiven(rows, found, fields, fixedFields);
+  const relationOf = new Map([...found.values()].map((relation) => [relation.id, relation]));
   /** The row each relation is given the fields of. */
   const rowOf = new Map<unknown, RelationRow>(
     // Of two rows that name one relation, the first gives it its fields.
@@ -529,15 +709,16 @@ export async function giveRelationsTheirFields(input: {
   let given = 0;
   let refusal: string | undefined;
   const without = { records: 0, fields: new Set<string>(), refusal: '' };
-  type Sent = { record: Record<string, unknown>; out: string[]; words?: string };
   /** What the answers leave to send again, each without what it was refused on. */
   const settle = (
-    sent: readonly Sent[],
+    sent: readonly RelationSent[],
     answers: ReadonlyArray<RelationAnswer | undefined>,
-  ): Sent[] =>
-    sent.flatMap(({ record, out, words }, at): Sent[] => {
+  ): RelationSent[] =>
+    sent.flatMap(({ record, out, words }, at): RelationSent[] => {
       const answer = answers[at];
       if (!answer) return [];
+      // Someone filled all it was to be given, once it was read: none of it went.
+      if (answer.success && Object.keys(record).length === 1) return [];
       if (answer.success) {
         given++;
         const row = rowOf.get(record['Id']);
@@ -558,22 +739,69 @@ export async function giveRelationsTheirFields(input: {
       const left = Object.entries(record).filter(([field]) => !refused.includes(field));
       return [{ record: Object.fromEntries(left), out: [...out, ...refused], words: said }];
     });
-  let toSend = updates.map((record): Sent => ({ record, out: [] }));
+  const recordsOf = (sent: readonly RelationSent[]): Array<Record<string, unknown>> =>
+    sent.map(({ record }) => record);
+  const send = async (
+    sent: readonly RelationSent[],
+  ): Promise<ReadonlyArray<RelationAnswer | undefined>> => {
+    beforeUpdate?.(recordsOf(sent));
+    const ofItsContact = ({ record }: RelationSent): boolean =>
+      relationOf.get(record['Id'] as string)?.ofItsContact === true;
+    const before = sent.filter((one) => !ofItsContact(one));
+    if (!heldTo || before.length === 0) return update(recordsOf(sent));
+    // Those of the contacts the run created go in a call of their own: made a
+    // moment ago, their dates would hold the others to that moment only.
+    const own = sent.filter(ofItsContact);
+    const answers = new Map<RelationSent, RelationAnswer | undefined>();
+    const groups = [
+      {
+        of: before,
+        go: () =>
+          updateStillEmpty(
+            before,
+            heldTo,
+            (id) => relationOf.get(id as string)?.held,
+            now,
+            update,
+            (records) => beforeUpdate?.(records),
+          ),
+      },
+      ...(own.length > 0 ? [{ of: own, go: () => update(recordsOf(own)) }] : []),
+    ];
+    for (const { of, go } of groups) {
+      let came: ReadonlyArray<RelationAnswer | undefined>;
+      try {
+        came = await go();
+      } catch (err: unknown) {
+        writtenBefore(err).forEach((answer, at) => answers.set(of[at], answer));
+        throw new RelationsUpdateStopped(
+          extractErrorMessage(err),
+          sent.map((one) => answers.get(one)),
+        );
+      }
+      of.forEach((one, at) => answers.set(one, came[at]));
+    }
+    return sent.map((one) => answers.get(one));
+  };
+  let toSend = updates.map((record): RelationSent => ({ record, out: [] }));
   while (toSend.length > 0) {
     const sent = toSend;
-    const records = sent.map(({ record }) => record);
     try {
-      beforeUpdate?.(records);
-      toSend = settle(sent, await update(records));
+      toSend = settle(sent, await send(sent));
     } catch (err: unknown) {
       // A cancel, or a call that failed: what was answered before it stands.
-      if (err instanceof WriteCancelledError || err instanceof RelationsUpdateStopped) {
-        settle(sent, err.written);
-      }
+      settle(sent, writtenBefore(err));
       refusal ??= err instanceof Error ? err.message : String(err);
       break;
     }
   }
+  // What someone wrote meanwhile is theirs, as what the relations held before.
+  const withTheirs = [...found].map(([at, relation]): [number, DirectRelation] => {
+    const theirs = now.get(idKey(relation.id));
+    return [at, theirs ? { ...relation, held: theirs, ofItsContact: false } : relation];
+  });
+  const kept =
+    now.size === 0 ? asRead.kept : relationsGiven(rows, new Map(withTheirs), fields).kept;
   if (fixed) {
     without.records += fixed.records;
     without.refusal ||= SET_AT_CREATION;

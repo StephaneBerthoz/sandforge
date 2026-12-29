@@ -21,11 +21,14 @@ import {
   type RelationRow,
 } from '../../core/common/directRelations.js';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   directAccountContactRelations,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 
 /** What a page of relations about to be written comes to. */
 export interface DirectRelationsLinked {
@@ -61,6 +64,8 @@ export class ContactsCreated {
  *
  * @param input.fixed - The fields no update of the target sets, as its
  *   describe says; without them the target says what it refuses.
+ * @param input.clock - The target's, which the update of a relation it held
+ *   before is held to its read by.
  * @param input.update - Updates relations, and answers for those sent before
  *   the run was stopped. A run that updates nothing only links.
  * @param input.onGiven - Told each relation that took an update, by its place
@@ -71,20 +76,25 @@ export async function linkDirectRelations(input: {
   page: ReadonlyArray<Readonly<Record<string, unknown>>>;
   created: Pick<ContactsCreated, 'has'>;
   query: SoqlQuery;
+  clock: OrgClock;
   fixed?: ReadonlySet<string>;
-  update?: (records: Record<string, unknown>[]) => Promise<readonly SaveOutcome[]>;
+  update?: (
+    records: Record<string, unknown>[],
+    condition?: WriteCondition,
+  ) => Promise<readonly SaveOutcome[]>;
   onGiven?: (at: number, sent: Readonly<Record<string, unknown>>) => void;
 }): Promise<DirectRelationsLinked> {
-  const { page, created, query, fixed, update, onGiven } = input;
+  const { page, created, query, clock, fixed, update, onGiven } = input;
   if (!update) return { linked: await directAccountContactRelations(query, [...page]) };
   const rows = page.map((payload, at): RelationRow => ({ at, payload }));
   const target = fixed ? relationFieldsBut(rows, fixed) : null;
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
   const linked = new Map<number, string>();
+  const began = monotonicNow();
   const found = await findDirectRelations({
     rows,
-    fields: [...fields, ...fixedFields],
+    fields: [...fields, ...fixedFields, 'LastModifiedDate'],
     contactOf: (contactId) => ({ created: created.has(contactId) }),
     query,
     others: linked,
@@ -97,8 +107,9 @@ export async function linkDirectRelations(input: {
     fields,
     fixedFields,
     ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
-    update: async (records) => {
-      const answers = await update(records);
+    heldTo: { query, clock, began },
+    update: async (records, condition) => {
+      const answers = await update(records, condition);
       if (answers.length < records.length) {
         throw new RelationsUpdateStopped('the run was stopped before they were updated', answers);
       }

@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { OrgClock } from '../../core/common/orgClock.js';
+import {
+  CHANGED_SINCE_REFUSAL,
+  type WriteCondition,
+} from '../../core/common/updateUnlessChanged.js';
 import {
   ContactsCreated,
   directRelationsPlanLines,
@@ -19,6 +24,8 @@ const holding = (values: Record<string, unknown>) =>
 const taken = (records: readonly Record<string, unknown>[]) =>
   records.map((record) => ({ id: String(record['Id']), success: true, errors: [] }));
 
+const clock = new OrgClock({});
+
 describe('ContactsCreated', () => {
   it('knows a contact by either length of its id', () => {
     const created = new ContactsCreated();
@@ -35,16 +42,19 @@ describe('linkDirectRelations', () => {
     const update = vi.fn(async (records: Record<string, unknown>[]) => taken(records));
     const query = holding({ Roles: null, IsActive: true });
 
-    const direct = await linkDirectRelations({ page, created, query, update });
+    const direct = await linkDirectRelations({ page, created, query, clock, update });
 
-    expect(update).toHaveBeenCalledExactlyOnceWith([
-      { Id: RELATION, IsActive: false, Roles: 'Evaluator' },
-    ]);
+    // Held to nothing: the relation goes with its contact, the run's own.
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      [{ Id: RELATION, IsActive: false, Roles: 'Evaluator' }],
+      undefined,
+    );
     expect([...direct.linked]).toEqual([[0, RELATION]]);
     expect(direct.said).toEqual({ records: 1, given: 1 });
     // The source's id is of no use to the target's read.
     expect(query.mock.calls[0]?.[0]).toBe(
-      'SELECT Id, AccountId, ContactId, IsActive, Roles FROM AccountContactRelation ' +
+      'SELECT Id, AccountId, ContactId, IsActive, Roles, LastModifiedDate ' +
+        'FROM AccountContactRelation ' +
         `WHERE IsDirect = true AND ContactId IN ('${CONTACT}')`,
     );
   });
@@ -53,13 +63,17 @@ describe('linkDirectRelations', () => {
     const update = vi.fn(async (records: Record<string, unknown>[]) => taken(records));
 
     const { said } = await linkDirectRelations({
+      clock,
       page,
       created: new ContactsCreated(),
       query: holding({ Roles: null, IsActive: true }),
       update,
     });
 
-    expect(update).toHaveBeenCalledExactlyOnceWith([{ Id: RELATION, Roles: 'Evaluator' }]);
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      [{ Id: RELATION, Roles: 'Evaluator' }],
+      undefined,
+    );
     expect(said).toEqual({
       records: 1,
       given: 1,
@@ -67,11 +81,38 @@ describe('linkDirectRelations', () => {
     });
   });
 
+  it('keeps the role someone gives the relation of a contact the target held as its update goes', async () => {
+    const read = '2026-01-05T10:00:00.000Z';
+    let theirs: Record<string, unknown> = { Roles: null, LastModifiedDate: read };
+    const update = vi.fn(async (records: Record<string, unknown>[], condition?: WriteCondition) => {
+      expect(condition).toEqual({ unmodifiedSince: Date.parse(read) });
+      theirs = { Roles: 'Influencer', LastModifiedDate: '2026-01-05T12:00:00.000Z' };
+      return records.map((record) => ({
+        id: String(record['Id']),
+        success: false,
+        errors: [CHANGED_SINCE_REFUSAL.message],
+        errorDetails: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }],
+      }));
+    });
+
+    const { said } = await linkDirectRelations({
+      clock,
+      page: [{ Id: 'src', AccountId: ACCOUNT, ContactId: CONTACT, Roles: 'Evaluator' }],
+      created: new ContactsCreated(),
+      query: async (soql) => holding(theirs)(soql),
+      update,
+    });
+
+    expect(update).toHaveBeenCalledOnce();
+    expect(said).toEqual({ records: 1, given: 0, kept: { records: 1, fields: ['Roles'] } });
+  });
+
   it('links the relation of a contact the target held with another account, and gives it nothing', async () => {
     const other = { AccountId: id('001', 2), ContactId: CONTACT, Roles: 'Influencer' };
     const update = vi.fn(async (records: Record<string, unknown>[]) => taken(records));
 
     const direct = await linkDirectRelations({
+      clock,
       page: [{ Id: 'src', ...other }],
       created: new ContactsCreated(),
       query: async (soql) =>
@@ -88,6 +129,7 @@ describe('linkDirectRelations', () => {
 
   it('says as refused those a stop came before', async () => {
     const { linked, said } = await linkDirectRelations({
+      clock,
       page,
       created: new ContactsCreated(),
       query: holding({ Roles: null, IsActive: true }),
@@ -101,6 +143,7 @@ describe('linkDirectRelations', () => {
   it('says nothing, and updates none, where the target holds no direct relation of them', async () => {
     const update = vi.fn();
     const direct = await linkDirectRelations({
+      clock,
       page,
       created: new ContactsCreated(),
       query: async () => [],

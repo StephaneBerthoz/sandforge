@@ -6,6 +6,7 @@ import {
 } from './DirectRelations.js';
 import { RELATIONS_PER_UPDATE } from './RelationUpdates.js';
 import { limitSplitting } from '../../../core/common/governorLimit.js';
+import { CHANGED_SINCE_REFUSAL } from '../../../core/common/updateUnlessChanged.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 
 const RELATION = 'AccountContactRelation';
@@ -190,6 +191,64 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
       records: 1,
       relations: [{ id: relationOf(1), fields: ['Roles'] }],
     });
+  });
+
+  it('keeps the role someone gives a relation the target held as its update goes, and tells it was not filled', async () => {
+    const { deps, input } = target(2, { LastModifiedDate: '2026-01-05T10:00:00.000Z' });
+    const relations = new Map<string, Record<string, unknown>>();
+    const read = async (org: string, soql: string): Promise<Record<string, unknown>[]> => {
+      for (const relation of relations.size > 0 ? [] : await deps.queryRecords!(org, soql)) {
+        relations.set(String(relation['Id']), { ...relation });
+      }
+      return [...relations.values()].map((relation) => ({ ...relation }));
+    };
+    const refused: unknown[] = [];
+    let calls = 0;
+    let clocks = 0;
+    const links = new DirectRelations({
+      ...deps,
+      queryRecords: read,
+      orgTime: async () => {
+        clocks++;
+        return '2026-01-05T12:00:00.000Z';
+      },
+      updateRecords: async (_org, _object, rows, condition) => {
+        const theirs = relations.get(relationOf(0))!;
+        if (++calls === 1) {
+          Object.assign(theirs, { Roles: 'Sponsor', LastModifiedDate: '2026-01-05T12:00:00.000Z' });
+        }
+        return rows.map((row) => {
+          const relation = relations.get(String(row['Id']))!;
+          const id = String(row['Id']);
+          if (
+            Date.parse(String(relation['LastModifiedDate'])) > (condition?.unmodifiedSince ?? 0)
+          ) {
+            const errorDetails = [{ ...CHANGED_SINCE_REFUSAL, fields: [] }];
+            return { id, success: false, errors: [CHANGED_SINCE_REFUSAL.message], errorDetails };
+          }
+          Object.assign(relation, row);
+          return { id, success: true, errors: [] };
+        });
+      },
+    });
+
+    await links.link({
+      ...input,
+      contactOf: () => undefined,
+      onNotFilled: (some) => refused.push(...some),
+    });
+
+    expect(relations.get(relationOf(0))).toMatchObject({ Roles: 'Sponsor' });
+    expect(relations.get(relationOf(1))).toMatchObject({ Roles: 'Evaluator' });
+    // A removal of the run empties the other's alone.
+    expect(refused).toEqual([{ id: relationOf(0), fields: ['Roles'] }]);
+    expect(links.summary().directRelations).toMatchObject({
+      records: 2,
+      given: 1,
+      kept: { records: 1, fields: ['Roles'] },
+      filled: { records: 1, relations: [{ id: relationOf(1), fields: ['Roles'] }] },
+    });
+    expect([calls, clocks]).toEqual([1, 1]);
   });
 
   describe('of what it said an update fills, once the target answered', () => {

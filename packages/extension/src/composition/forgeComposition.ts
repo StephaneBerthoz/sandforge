@@ -36,6 +36,7 @@ import {
 } from '../core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../core/metadata/recordTypePicklists.js';
 import { orgCurrencyOf } from '../core/common/recordCurrencies.js';
+import { conditionHeaders } from '../core/common/updateUnlessChanged.js';
 import { controllersOf, fieldBoundsOf, type FieldBounds } from '../modules/forge/describeBounds.js';
 
 /**
@@ -624,14 +625,14 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             countExecutorRequest(orgId);
             return insertAlone(conn, objectName, record, runWrites);
           },
-          updateRecords: async (orgId, objectName, records) => {
+          updateRecords: async (orgId, objectName, records, condition) => {
             const conn = await getJsforceConnection(orgId, orgRegistry, orgManager);
             countExecutorRequest(orgId, Math.ceil(records.length / RECORDS_PER_WRITE_CALL));
             const results = await conn
               .sobject(objectName)
               .update(records as unknown as { Id: string }[], {
                 allowRecursive: true,
-                headers: forgeWriteHeaders(runWrites),
+                headers: { ...forgeWriteHeaders(runWrites), ...conditionHeaders(condition) },
               });
             const arr = Array.isArray(results) ? results : [results];
             // With each error's code and fields: what says a lookup filter

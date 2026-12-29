@@ -21,6 +21,7 @@ import {
   directRelationsLines,
   findDirectRelations,
   giveRelationsTheirFields,
+  holds,
   idKey,
   isFilled,
   pairOf,
@@ -37,6 +38,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
 import type { SyncRunLinks, WrittenContact } from './syncRowPreparation.js';
 import { personContactsCheckLines, personContactsLines } from './personContacts.js';
@@ -107,10 +109,28 @@ export async function giveDirectRelations(input: {
   fields: readonly string[];
   target: Pick<TargetWriteFields, 'fields'> | null;
   contactPoints?: ContactPointNeutralizer;
-  update: (records: Record<string, unknown>[]) => Promise<OperationOutcome[]>;
+  /**
+   * @param leaves - The fields of a relation someone filled since it was read,
+   *   told from what each call reads before it goes, and left as they are.
+   */
+  update: (
+    records: Record<string, unknown>[],
+    leaves: LeavesToTarget,
+  ) => Promise<OperationOutcome[]>;
 }): Promise<DirectRelationsSaid> {
   const { rows, found, fields, target, contactPoints, update } = input;
   const described = target?.fields;
+  const read = new Map([...found.values()].map(({ id, held }) => [idKey(id), held ?? {}]));
+  const now = new Map<string, Readonly<Record<string, unknown>>>();
+  const leaves: LeavesToTarget = (row, held) => {
+    const before = read.get(idKey(row['Id']));
+    if (!before) return [];
+    const theirs = Object.keys(row).filter(
+      (field) => field !== 'Id' && isFilled(held[field]) && !holds(before[field], held[field]),
+    );
+    if (theirs.length > 0) now.set(idKey(row['Id']), { ...before, ...held });
+    return theirs;
+  };
   return giveRelationsTheirFields({
     rows,
     found,
@@ -124,7 +144,8 @@ export async function giveDirectRelations(input: {
             contactPoints.wrote(ACCOUNT_CONTACT_RELATION, payload, { sent }),
         }
       : {}),
-    update,
+    now,
+    update: (records) => update(records, leaves),
   });
 }
 

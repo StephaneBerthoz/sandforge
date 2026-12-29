@@ -41,12 +41,19 @@ import {
 } from '../../core/common/governorLimit.js';
 import { refusedForWantOfAnAddress } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { TellsTime } from '../../core/common/orgClock.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { logger } from '../../logger.js';
 
 /** Sends records of one object in one call: one outcome per record, in order. */
 export type SendRecords = (
   objectApiName: string,
   records: Record<string, unknown>[],
+) => Promise<SaveOutcome[]>;
+
+/** The same of an update, held to `condition` when given one: a record modified since is refused alone. */
+export type UpdateUnderCondition = (
+  ...sent: [...Parameters<SendRecords>, condition?: WriteCondition]
 ) => Promise<SaveOutcome[]>;
 
 /** What a host keeps of the calls that write its run's records. */
@@ -65,9 +72,9 @@ export interface AutopilotWriteHooks {
  * @param hooks - What the host keeps of each call.
  */
 export function autopilotWrites(
-  target: Pick<Connection, 'sobject'>,
+  target: Pick<Connection, 'sobject'> & Partial<Pick<Connection, 'soap'>>,
   hooks: AutopilotWriteHooks = {},
-): { insert: SendRecords; update: SendRecords } {
+): { insert: SendRecords; update: UpdateUnderCondition } & TellsTime {
   const sent = async (
     op: 'insert' | 'update',
     objectApiName: string,
@@ -107,13 +114,17 @@ export function autopilotWrites(
         target.sobject(object).create(cleaned, { headers: recordWriteHeaders() }),
       );
     },
-    update: (objectApiName, records) => {
+    update: (objectApiName, records, condition) => {
       const object = sanitizeSoqlObjectName(objectApiName);
       return sent('update', object, () =>
         target.sobject(object).update(records as Array<Record<string, unknown> & { Id: string }>, {
-          headers: recordWriteHeaders(),
+          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
         }),
       );
+    },
+    serverTime: async () => {
+      if (!target.soap) throw new Error('This connection does not tell the time.');
+      return (await target.soap.getServerTimestamp()).timestamp;
     },
   };
 }

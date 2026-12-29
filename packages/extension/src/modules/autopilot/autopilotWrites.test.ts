@@ -52,6 +52,27 @@ describe('autopilotWrites', () => {
     expect(record).toHaveProperty('Id', '003S1');
   });
 
+  it('holds an update to the date it is given, and tells the time of the target', async () => {
+    const update = vi.fn().mockResolvedValue([{ id: '07kT1', success: true, errors: [] }]);
+    const writes = autopilotWrites({
+      sobject: () => ({ update }),
+      soap: { getServerTimestamp: async () => ({ timestamp: '2026-01-05T10:00:00.000Z' }) },
+    } as unknown as Connection);
+    const rows = [{ Id: '07kT1', Roles: 'Buyer' }];
+
+    await writes.update('AccountContactRelation', rows, {
+      unmodifiedSince: Date.parse('2026-01-05T09:00:00.000Z'),
+    });
+
+    expect(update).toHaveBeenCalledWith(rows, {
+      headers: { ...recordWriteHeaders(), 'If-Unmodified-Since': 'Mon, 05 Jan 2026 09:00:00 GMT' },
+    });
+    expect(await writes.serverTime?.()).toBe('2026-01-05T10:00:00.000Z');
+    await expect(
+      autopilotWrites({ sobject: () => ({ update }) } as unknown as Connection).serverTime?.(),
+    ).rejects.toThrow('does not tell the time');
+  });
+
   it('updates records by their id, and tells what a call threw before the run hears of it', async () => {
     const lost = new Error('socket hang up');
     const update = vi.fn().mockRejectedValue(lost);

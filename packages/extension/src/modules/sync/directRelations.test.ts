@@ -225,6 +225,37 @@ describe('giveDirectRelations', () => {
     expect(said).toEqual({ records: 2, given: 1, refusal: `${id('07k', 2)}: INVALID_FIELD: no` });
   });
 
+  it('leaves what someone gave a relation since it was read, told from what each call reads, and counts it kept', async () => {
+    const before = { Roles: null, IsActive: true, Rank__c: null };
+    const said = await giveDirectRelations({
+      rows: [0, 1, 2].map((at) => row(at, { Roles: 'Buyer', IsActive: false, Rank__c: 1 })),
+      found: new Map([
+        [0, { id: id('07k', 1), held: before, ofItsContact: false }],
+        [1, { id: id('07k', 2), held: before, ofItsContact: true }],
+        [2, { id: id('07k', 3), held: before, ofItsContact: false }],
+      ]),
+      fields: ['IsActive', 'Rank__c', 'Roles'],
+      target: null,
+      update: async (records, leaves) => {
+        const now = [
+          { ...before, Roles: 'Sponsor' },
+          { ...before, Roles: 'Influencer' },
+          { ...before, Roles: 'Owner', Rank__c: 9 },
+        ];
+        const left = records.map((record, at) => leaves(record, now[at]));
+        expect(left).toEqual([['Roles'], ['Roles'], ['Rank__c', 'Roles']]);
+        records.forEach((record, at) => left[at].forEach((field) => delete record[field]));
+        return records.map(() => ({ success: true, errors: [] }));
+      },
+    });
+    // The third, whole theirs, was given nothing.
+    expect(said).toEqual({
+      records: 3,
+      given: 2,
+      kept: { records: 3, fields: ['IsActive', 'Rank__c', 'Roles'] },
+    });
+  });
+
   it('sends a refused one again without the fields named, as often as another is, and stops when none is left', async () => {
     const sent: Array<Array<Record<string, unknown>>> = [];
     const refuse = (field: string): OperationOutcome => ({

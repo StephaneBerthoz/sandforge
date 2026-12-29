@@ -39,6 +39,8 @@ import {
   type RelationFields,
   type RelationRow,
 } from '../../../core/common/directRelations.js';
+import { monotonicNow } from '../../../core/common/monotonic.js';
+import { OrgClock } from '../../../core/common/orgClock.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
@@ -127,10 +129,12 @@ export class DirectRelations {
   private wouldSaid = 0;
   /** The target's fields of a relation, described once a run. */
   private fields?: RelationFields;
+  /** The target's clock, asked once a run that fills relations the target held. */
+  private clock?: OrgClock;
 
   constructor(
     private readonly deps: Partial<
-      Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields'>
+      Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields' | 'orgTime'>
     >,
     /** What its updates go through, the run's own. */
     through?: RelationUpdatesThrough,
@@ -186,6 +190,9 @@ export class DirectRelations {
       return typeof contact === 'string' ? contactOf(contact) : undefined;
     };
     const others = new Map<number, string>();
+    const { orgTime } = this.deps;
+    this.clock ??= new OrgClock(orgTime ? { serverTime: () => orgTime(targetOrgId) } : {});
+    const began = monotonicNow();
     const found = await findDirectRelations({
       rows,
       fields: [...fields, ...fixedFields, ...LAST_WRITE],
@@ -239,10 +246,12 @@ export class DirectRelations {
         onFilled?.(filled);
         told = filled;
       },
-      update: async (sent) => {
+      heldTo: { query, clock: this.clock, began },
+      update: async (sent, condition) => {
         const { answers, stoppedBy } = await this.updates.send(updateRecords, targetOrgId, sent, {
           ...(rounds > 1 ? { why: 'fields' as const } : {}),
           stopped: () => stopped?.() === true,
+          ...(condition ? { condition } : {}),
         });
         sent.forEach(({ Id }, at) => {
           const answer = answers[at];

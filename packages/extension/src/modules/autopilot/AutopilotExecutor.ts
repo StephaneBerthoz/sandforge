@@ -84,8 +84,10 @@ import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { atInsertDeps, orderWithinGroup, waveGroupsOf } from '../../core/common/insertionOrder.js';
 import { LookupPatchSet } from '../../core/common/lookupPatches.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
@@ -275,10 +277,14 @@ export type InsertFn = (
   records: Record<string, unknown>[],
 ) => Promise<SaveOutcome[]>;
 
-/** Function to update records of the target org: one outcome per record, in order. */
+/**
+ * Function to update records of the target org: one outcome per record, in
+ * order. Given a `condition`, a record modified since is refused alone.
+ */
 export type UpdateFn = (
   objectApiName: string,
   records: Record<string, unknown>[],
+  condition?: WriteCondition,
 ) => Promise<SaveOutcome[]>;
 
 /**
@@ -756,6 +762,11 @@ export interface AutopilotExecutorDeps {
    * platform says whether it takes it.
    */
   update?: UpdateFn;
+  /**
+   * The target's clock: what an update held to a date is dated by, so that
+   * nothing someone writes meanwhile is written over.
+   */
+  serverTime?: () => Promise<string>;
 }
 
 /** Standing in for a refusal the platform gave no reason for. */
@@ -1171,6 +1182,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private calls = new AutopilotCalls();
   /** The contacts the run created: what their direct relations hold is the platform's alone. */
   private readonly contactsCreated = new ContactsCreated();
+  /** The target's clock, asked once a run that fills relations the target held. */
+  private targetClock?: OrgClock;
   /** The updates sent after the waves' inserts, which no object's own count holds. */
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
@@ -3604,18 +3617,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       page,
       created: this.contactsCreated,
       query,
+      clock: (this.targetClock ??= new OrgClock(this.deps)),
       onGiven: (at, sent) =>
         this.contactPoints?.wrote(objectApiName, readOf.get(page[at]) ?? page[at], { sent }),
       ...(fixed ? { fixed } : {}),
       ...(update
         ? {
             // The first call's own check: a pause waited out, a stop obeyed.
-            update: async (records) =>
+            update: async (records, condition) =>
               (await this.checkPause())
                 ? []
                 : untilTheStop(
                     await this.updateSendingLocksAgain(
-                      update,
+                      (name, part) => update(name, part, condition),
                       objectApiName,
                       records,
                       'relation update(s)',

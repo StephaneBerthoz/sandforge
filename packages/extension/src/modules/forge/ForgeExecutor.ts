@@ -309,6 +309,7 @@ import {
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import {
   idsTheTargetLacks,
@@ -1559,11 +1560,13 @@ export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
    * second pass patches the FK to the now-cloned parent's target ID via
    * this method. Optional — when omitted, the executor skips the
    * second-pass UPDATE and surfaces the missing FKs in the error report.
+   * Given a `condition`, a record modified since is refused alone.
    */
   updateRecords?: (
     orgId: string,
     objectName: string,
     records: Record<string, unknown>[],
+    condition?: WriteCondition,
   ) => Promise<UpdateResult[]>;
   /**
    * Delete records the platform wrote a moment ago with one of the run's, that

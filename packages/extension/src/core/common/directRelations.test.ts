@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { monotonicNow } from './monotonic.js';
+import { OrgClock } from './orgClock.js';
+import { CHANGED_SINCE_REFUSAL, type WriteCondition } from './updateUnlessChanged.js';
 import {
   directRelationsFell,
   directRelationsLines,
@@ -13,6 +16,8 @@ import {
   relationWritesOf,
   relationWritesSum,
   type ContactOfTheRun,
+  type DirectRelation,
+  type RelationAnswer,
   type RelationRow,
 } from './directRelations.js';
 
@@ -290,6 +295,180 @@ describe('what an update is to give', () => {
     });
     expect(said.given).toBe(1);
     expect(said.refusal).toBeTruthy();
+  });
+});
+
+describe('the relations a target held before the run, as their update goes', () => {
+  const BEGAN = Date.parse('2026-01-05T12:00:00.000Z');
+  const [MINE, HELD, OTHER] = [id('07k', 1), id('07k', 2), id('07k', 3)];
+  const refusal = CHANGED_SINCE_REFUSAL;
+
+  /**
+   * A target that holds three relations, the first of a contact the run made
+   * at `BEGAN`, and the update of the source's fields they lack. `meanwhile`
+   * is what someone does there once it read them, as the first call goes.
+   */
+  async function given(
+    meanwhile: (relations: Map<string, Record<string, unknown>>, at: string) => void = () =>
+      undefined,
+    dated = true,
+  ) {
+    const from = monotonicNow();
+    const now = (): string =>
+      `${new Date(BEGAN + monotonicNow() - from).toISOString().slice(0, 19)}.000Z`;
+    const relation = (Id: string, LastModifiedDate: string): Record<string, unknown> => ({
+      Id,
+      Roles: null,
+      StartDate: null,
+      ...(dated ? { LastModifiedDate } : {}),
+    });
+    const relations = new Map([
+      [MINE, relation(MINE, now())],
+      [HELD, relation(HELD, MADE)],
+      [OTHER, relation(OTHER, LATER)],
+    ]);
+    const found = new Map(
+      [...relations].map(([Id, row], at): [number, DirectRelation] => [
+        at,
+        { id: Id, held: { ...row }, ofItsContact: Id === MINE },
+      ]),
+    );
+    const [sent, read, told]: [
+      Array<{ records: Record<string, unknown>[]; condition?: WriteCondition }>,
+      string[],
+      unknown[],
+    ] = [[], [], []];
+    let clocks = 0;
+    let goes = meanwhile;
+    const said = await giveRelationsTheirFields({
+      rows: [...relations.keys()].map((_, at) =>
+        row(at, { Roles: 'Buyer', StartDate: '2026-01-01' }),
+      ),
+      found,
+      fields: ['Roles', 'StartDate'],
+      beforeUpdate: (records) => told.push(records.map((record) => ({ ...record }))),
+      heldTo: {
+        began: monotonicNow(),
+        clock: new OrgClock({
+          serverTime: async () => {
+            clocks++;
+            return now();
+          },
+        }),
+        query: async (soql) => {
+          read.push(soql);
+          return [...relations.values()].filter((one) => soql.includes(`'${String(one['Id'])}'`));
+        },
+      },
+      update: async (records, condition) => {
+        goes(relations, now());
+        goes = () => undefined;
+        sent.push({ records: records.map((one) => ({ ...one })), ...(condition && { condition }) });
+        return records.map((record): RelationAnswer => {
+          const one = relations.get(String(record['Id']));
+          if (
+            condition &&
+            Date.parse(String(one?.['LastModifiedDate'])) > condition.unmodifiedSince
+          )
+            return {
+              success: false,
+              errors: [`${refusal.statusCode}: ${refusal.message}`],
+              errorDetails: [{ ...refusal, fields: [] }],
+            };
+          Object.assign(one ?? {}, record, { LastModifiedDate: now() });
+          return { success: true, errors: [] };
+        });
+      },
+    });
+    return { said, relations, sent, read, told, clocks: () => clocks };
+  }
+
+  const all = { Roles: 'Buyer', StartDate: '2026-01-01' };
+
+  it('go in one call held to the latest of their dates, those of the run’s contacts in another, nothing read again', async () => {
+    const { said, sent, read, clocks } = await given();
+
+    expect(sent).toEqual([
+      {
+        records: [
+          { Id: HELD, ...all },
+          { Id: OTHER, ...all },
+        ],
+        condition: { unmodifiedSince: Date.parse(LATER) },
+      },
+      { records: [{ Id: MINE, ...all }] },
+    ]);
+    expect(said).toEqual({ records: 3, given: 3 });
+    expect(read).toEqual([]);
+    expect(clocks()).toBe(1);
+  });
+
+  it('keep the role someone gives one of them between its read and its update, given the rest', async () => {
+    const { said, relations, sent, read, told } = await given((target, at) => {
+      Object.assign(target.get(HELD) ?? {}, { Roles: 'Influencer', LastModifiedDate: at });
+    });
+
+    expect(relations.get(HELD)).toMatchObject({ Roles: 'Influencer', StartDate: '2026-01-01' });
+    expect(relations.get(OTHER)).toMatchObject(all);
+    expect(sent[1]?.records).toEqual([{ Id: HELD, StartDate: '2026-01-01' }]);
+    expect(read).toEqual([
+      'SELECT Id, LastModifiedDate, Roles, StartDate FROM AccountContactRelation ' +
+        `WHERE Id IN ('${HELD}')`,
+    ]);
+    // What the run keeps of what it filled is told anew: a removal empties the date alone.
+    expect(told[1]).toEqual([{ Id: HELD, StartDate: '2026-01-01' }]);
+    expect(said).toEqual({ records: 3, given: 3, kept: { records: 1, fields: ['Roles'] } });
+  });
+
+  it('send nothing to one someone filled whole, and count it kept', async () => {
+    const { said, relations, sent, told } = await given((target, at) => {
+      const theirs = { Roles: 'Influencer', StartDate: '2025-12-01', LastModifiedDate: at };
+      Object.assign(target.get(HELD) ?? {}, theirs);
+    });
+
+    expect(relations.get(HELD)).toMatchObject({ Roles: 'Influencer', StartDate: '2025-12-01' });
+    expect(sent.map(({ records }) => records.map(({ Id }) => Id))).toEqual([[HELD, OTHER], [MINE]]);
+    expect(told[1]).toEqual([{ Id: HELD }]);
+    expect(said).toEqual({
+      records: 3,
+      given: 2,
+      kept: { records: 1, fields: ['Roles', 'StartDate'] },
+    });
+  });
+
+  it('are filled all the same where someone changed something else of them, and keep that', async () => {
+    const { said, relations } = await given((target, at) => {
+      Object.assign(target.get(HELD) ?? {}, { EndDate: '2026-02-01', LastModifiedDate: at });
+    });
+
+    expect(relations.get(HELD)).toMatchObject({ ...all, EndDate: '2026-02-01' });
+    expect(said).toEqual({ records: 3, given: 3 });
+  });
+
+  it('go held to nothing where the target gives no date of them, and its clock is not asked', async () => {
+    const { said, sent, clocks } = await given(undefined, false);
+
+    expect(sent.map(({ condition }) => condition)).toEqual([undefined, undefined]);
+    expect(said).toEqual({ records: 3, given: 3 });
+    expect(clocks()).toBe(0);
+  });
+
+  it('say what a call that failed left, those before it standing', async () => {
+    const said = await giveRelationsTheirFields({
+      rows: [row(0, { Roles: 'Buyer' }), row(1, { Roles: 'Buyer' })],
+      found: new Map([
+        [0, { id: HELD, held: { Roles: null, LastModifiedDate: MADE }, ofItsContact: false }],
+        [1, { id: MINE, held: { Roles: null, LastModifiedDate: MADE }, ofItsContact: true }],
+      ]),
+      fields: ['Roles'],
+      heldTo: { began: monotonicNow(), clock: new OrgClock({}), query: async () => [] },
+      update: async (_, condition) => {
+        if (!condition) throw new Error('socket hang up');
+        return [{ success: true, errors: [] }];
+      },
+    });
+
+    expect(said).toEqual({ records: 2, given: 1, refusal: 'socket hang up' });
   });
 });
 

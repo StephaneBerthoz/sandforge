@@ -6736,11 +6736,12 @@ export class SyncOrchestrator {
     const said = await giveDirectRelations({
       ...met,
       ...(run.contactPoints ? { contactPoints: run.contactPoints } : {}),
-      update: (records) =>
+      update: (records, leaves) =>
         this.deps.dataSync.updateRecords(
           objectConfig.objectApiName,
           records,
           objectConfig.batchSize,
+          leaves,
         ),
     });
     const linkedIds: string[] = [];

@@ -23,6 +23,7 @@ import {
   type LimitSplitting,
 } from '../../../core/common/governorLimit.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../../core/common/platformRecords.js';
+import type { WriteCondition } from '../../../core/common/updateUnlessChanged.js';
 import { sendLockedRowsAgain, withStillLockedNote } from '../../../core/engine/lockedRows.js';
 import type { ForgeExecutorDeps, UpdateResult } from '../ForgeExecutor.js';
 import type { LockedSends } from './lockedSends.js';
@@ -75,12 +76,13 @@ export class RelationUpdates {
    *
    * @param run.why - Why they go, when they were refused before.
    * @param run.stopped - Whether the run was cancelled, asked before each call.
+   * @param run.condition - What each call is held to, those sent again too.
    */
   async send(
     update: NonNullable<ForgeExecutorDeps['updateRecords']>,
     targetOrgId: string,
     records: readonly Sent[],
-    run: { why?: SentAgainFor; stopped: () => boolean },
+    run: { why?: SentAgainFor; stopped: () => boolean; condition?: WriteCondition },
   ): Promise<RelationsUpdated> {
     let stoppedBy: string | undefined;
     const send = async (
@@ -88,7 +90,11 @@ export class RelationUpdates {
       why: SentAgainFor | undefined,
     ): Promise<Array<UpdateResult | undefined>> => {
       const once = (): ReturnType<RelationUpdates['sendOnce']> =>
-        this.sendOnce((rows) => update(targetOrgId, this.objectApiName, rows), part, run);
+        this.sendOnce(
+          (rows) => update(targetOrgId, this.objectApiName, rows, run.condition),
+          part,
+          run,
+        );
       const { again } = this.splitting;
       const sent = await (why === undefined ? once() : again.during(why, once));
       stoppedBy = sent.stoppedBy;
