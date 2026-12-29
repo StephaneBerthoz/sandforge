@@ -53,7 +53,7 @@ export interface KeptMasking extends MaskingLeft {
 }
 
 /** The maskings of an org other processes of this machine write, by what each noted there. */
-type WrittenByOthers = NonNullable<MaskingJournalsDeps['writtenByOthers']>;
+type WrittenByOthers = MaskingJournalsDeps['writtenByOthers'];
 
 /** One of {@link WrittenByOthers}. */
 type MaskingElsewhere = ReturnType<WrittenByOthers>[number];
@@ -79,7 +79,7 @@ export interface MaskingsWaitingDeps {
   templateOf: (templateId: string) => ListedAnonymizationTemplate | undefined;
   /** The set of slices a run of this window masks an org with now. */
   slicesOn?: (orgId: string) => string | undefined;
-  writtenByOthers?: WrittenByOthers;
+  writtenByOthers: WrittenByOthers;
   /** Whether a backup is still kept, by its id. */
   isKept: (backupId: string) => boolean;
 }
@@ -243,7 +243,7 @@ export class MaskingsWaiting {
     // Its first run gives the set its id, and each says it is the one that
     // writes it where it keeps its place.
     const elsewhere = this.deps
-      .writtenByOthers?.(set.orgId)
+      .writtenByOthers(set.orgId)
       .find(({ runId }) => runId === set.setId || runId === kept?.checkpoint?.id);
     return {
       id: set.setId,

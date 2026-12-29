@@ -249,15 +249,20 @@ export interface MaskingJournalsDeps {
    * stopped, and stays on the disk, where the resume finds it.
    */
   readOnly?: () => boolean;
+  /*
+   * What a place no note says is made again from, and what forbids it. A host
+   * that gave none of the three would do without in silence: its resume
+   * refused for good, or a run that goes on started again from under it.
+   */
   /** What the machine holds of the snapshots of its runs, to make again where one stopped. */
-  snapshots?: (orgId: string, templateId: string) => SnapshotsOfRuns;
+  snapshots: (orgId: string, templateId: string) => SnapshotsOfRuns;
   /**
    * Whether a set of slices of the template is open on the org: its checkpoint
    * is the one kept of its line.
    */
-  setOpen?: (orgId: string, templateId: string) => boolean;
+  setOpen: (orgId: string, templateId: string) => boolean;
   /** The maskings of the org another process of this machine writes, by what each noted there. */
-  writtenByOthers?: (orgId: string) => Array<{ runId: string; startedAt: string; pid: number }>;
+  writtenByOthers: (orgId: string) => Array<{ runId: string; startedAt: string; pid: number }>;
 }
 
 /**
@@ -984,7 +989,7 @@ export class MaskingJournals {
       const line = checkpoints.lineOfRun(orgId, templateId, runId);
       const on =
         this.runsHere.has(runId) ||
-        this.deps.writtenByOthers?.(orgId).some((writes) => writes.runId === runId);
+        this.deps.writtenByOthers(orgId).some((writes) => writes.runId === runId);
       add({
         id: runId,
         named: false,
@@ -1132,7 +1137,7 @@ export class MaskingJournals {
       .points(orgId, templateId)
       .find(({ checkpoint }) => checkpoint.setId !== undefined);
     const ofAnother = of.line !== null && inSlices?.line !== undefined && inSlices.line !== of.line;
-    if (!ofAnother && this.deps.setOpen?.(orgId, templateId)) return refusal;
+    if (!ofAnother && this.deps.setOpen(orgId, templateId)) return refusal;
     const { marks, unreadRuns } = this.marksOf(checkpoints, run, of);
     /** Whether what is kept of `line` may be of these notes. */
     const mine = (line: string | undefined): boolean =>
@@ -1143,7 +1148,7 @@ export class MaskingJournals {
       .at(-1)?.checkpoint;
     // Past the bound of refused records, a journal holds no place.
     const reads = journal !== undefined && journal.head.beyond === undefined ? journal : undefined;
-    const snapshots = this.deps.snapshots?.(orgId, templateId);
+    const snapshots = this.deps.snapshots(orgId, templateId);
     const made = rebuiltCheckpoint({
       orgId,
       templateId,
@@ -1152,11 +1157,11 @@ export class MaskingJournals {
       marks,
       unreadRuns,
       snapshots: {
-        taken: (snapshots?.taken ?? []).filter(
+        taken: snapshots.taken.filter(
           ({ runId, run: of }) =>
             mine(of?.asked?.line) || marks.some((m) => (m.carriesOn ?? m.runId) === runId),
         ),
-        has: snapshots?.has ?? (() => false),
+        has: snapshots.has,
       },
     });
     if (made === undefined) return refusal;
@@ -1224,7 +1229,7 @@ export class MaskingJournals {
     // A note that does not read names its run by its key alone: what that run noted elsewhere says it.
     const other =
       unreadRuns.length > 0
-        ? this.deps.writtenByOthers?.(run.orgId).find((w) => unreadRuns.includes(w.runId))
+        ? this.deps.writtenByOthers(run.orgId).find((w) => unreadRuns.includes(w.runId))
         : undefined;
     return other ? { runId: other.runId, in: other } : undefined;
   }

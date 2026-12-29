@@ -113,6 +113,9 @@ function journalsOf(over: Partial<MaskingJournalsDeps> = {}): MaskingJournals {
     backups: () => path.join(folder, 'backups'),
     checkpoints: () => checkpoints,
     log: (line) => said.push(line),
+    snapshots: () => ({ taken: [], has: () => false }),
+    setOpen: () => false,
+    writtenByOthers: () => [],
     self: SELF,
     ...over,
   });

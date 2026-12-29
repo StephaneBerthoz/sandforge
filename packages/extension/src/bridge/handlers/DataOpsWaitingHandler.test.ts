@@ -122,8 +122,12 @@ function keepsPersonAccounts(rulesNow = PERSON_RULES): void {
         backups: () => undefined,
         checkpoints: () => checkpoints,
         log: () => undefined,
+        snapshots: () => ({ taken: [], has: () => false }),
+        setOpen: () => false,
+        writtenByOthers: () => [],
       }),
       sets: () => new BackupSetStore(config),
+      writtenByOthers: () => [],
       isKept: () => false,
       templateOf: (id) => ({
         id,

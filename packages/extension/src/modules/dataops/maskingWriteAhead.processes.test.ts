@@ -42,6 +42,9 @@ const journals = new MaskingJournals({
   backups: () => join(dir, 'backups'),
   checkpoints: () => new MaskingCheckpointStore(store),
   log: () => undefined,
+  snapshots: () => ({ taken: [], has: () => false }),
+  setOpen: () => false,
+  writtenByOthers: () => [],
 });
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const run = { orgId: 'org-1', templateId: 'tpl' };

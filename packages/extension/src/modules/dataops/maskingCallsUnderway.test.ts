@@ -39,6 +39,9 @@ const journalsOf = (more: Partial<MaskingJournalsDeps> = {}): MaskingJournals =>
     checkpoints: () => checkpoints,
     log: (line) => logged.push(line),
     checks: { isAlive: () => false },
+    snapshots: () => ({ taken: [], has: () => false }),
+    setOpen: () => false,
+    writtenByOthers: () => [],
     ...more,
   });
 

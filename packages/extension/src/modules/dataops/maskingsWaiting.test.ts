@@ -51,6 +51,9 @@ beforeEach(() => {
     backups: () => undefined,
     checkpoints: () => checkpoints,
     log: () => undefined,
+    snapshots: () => ({ taken: [], has: () => false }),
+    setOpen: () => false,
+    writtenByOthers: () => elsewhere,
     checks: { isAlive: () => false },
   });
   templates = [

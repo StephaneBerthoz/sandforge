@@ -48,6 +48,8 @@ function journalsOf(storeDir: string, config: ConfigStore): MaskingJournals {
     checkpoints: () => new MaskingCheckpointStore(config),
     log: () => undefined,
     snapshots: (orgId, templateId) => snapshotsOfRuns(config, orgId, templateId),
+    setOpen: () => false,
+    writtenByOthers: () => [],
     self: { pid: 999_999_999, startedAt: AT },
     checks: { isAlive: () => false },
   });
@@ -210,6 +212,40 @@ describe('the maskings sandforge dataops left stopped, told by another command',
     await told()?.before('Contact', [{ id: contact(1), fields: ['Email'] }]);
 
     expect(checkpoints.stopped('DEV', 'tpl-1')).toMatchObject({ setId: 'set-1' });
+  });
+
+  it('make no place again from under a run that another program still writes, whose note does not read', async () => {
+    killed(storeDir, config, { cut: true });
+    const [note, ...others] = config.getKeysByPrefix('anonymization:writing');
+    expect(note).toContain(':run-1');
+    expect(others).toEqual([]);
+    config.set(note, { v: 2 }, 'anonymizationCheckpoints');
+    // What a masking notes for the other programs of the machine as it begins, in the process that started this one.
+    mkdirSync(storageWrittenDirOf(), { recursive: true });
+    const begun = join(storageWrittenDirOf(), `${ORG_ID.slice(0, 15)}.ndjson`);
+    writeFileSync(
+      begun,
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        begunMB: 0,
+        run: 'run-1',
+        pid: process.ppid,
+        host: hostname(),
+        action: 'anonymize_execute',
+        side: 'terminal',
+      })}\n`,
+    );
+    try {
+      const maskings = told();
+      await maskings?.before('Contact', [{ id: contact(1), fields: ['Email'] }]);
+
+      // The run keeps its own place: what it noted, and its journal, are left to it.
+      expect(maskings?.touched).toBe(false);
+      expect(new MaskingCheckpointStore(config).stopped('DEV', 'tpl-1')).toBeUndefined();
+      expect(config.has(note)).toBe(true);
+    } finally {
+      rmSync(begun);
+    }
   });
 
   it('are none, and nothing is made on the disk, where sandforge dataops never kept any', () => {

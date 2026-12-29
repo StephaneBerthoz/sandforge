@@ -37,15 +37,21 @@ describe('a masking run that stopped, once its records are put back', () => {
     config = new ConfigStore(new InMemoryConfigStoreBackend());
     config.initialize();
     checkpoints = new MaskingCheckpointStore(config);
-    journals = new MaskingJournals({
-      backups: () => path.join(folder, 'backups'),
-      checkpoints: () => checkpoints,
-      log: () => undefined,
-    });
+    journals = new MaskingJournals(journalsDeps());
   });
 
   afterEach(() => {
     rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** What the journals of a host with nothing else under way go through. */
+  const journalsDeps = (): MaskingJournalsDeps => ({
+    backups: () => path.join(folder, 'backups'),
+    checkpoints: () => checkpoints,
+    log: () => undefined,
+    snapshots: () => ({ taken: [], has: () => false }),
+    setOpen: () => false,
+    writtenByOthers: () => [],
   });
 
   /** Keep where a run of `templateId` stopped. */
@@ -331,9 +337,7 @@ describe('a masking run that stopped, once its records are put back', () => {
     };
     const run = { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' };
     const dead = {
-      checkpoints: () => checkpoints,
-      backups: () => path.join(folder, 'backups'),
-      log: () => undefined,
+      ...journalsDeps(),
       self: { pid: 1, startedAt: '2020-01-01T00:00:00.000Z' },
     };
     const killed = new MaskingJournals(dead);

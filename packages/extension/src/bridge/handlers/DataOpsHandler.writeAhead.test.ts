@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -8,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,10 +26,13 @@ import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationT
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
 import type { MaskingJournals } from '../../modules/dataops/maskingWriteAhead.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { dataChangesOfOrg } from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
+import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { openMasking } from '../../test/openMasking.js';
 import { readRefusal, realColumns, writeRefusal } from '../../test/realDescribes.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -1010,6 +1014,74 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(journals()).toEqual([]);
       expect(await offeredBy(next, POINTS, 'coverage')).toBeUndefined();
       expect(org.rows).toHaveLength(1000);
+    });
+
+    it('leaves the place of a masking in slices left open, whatever the journal of a run beside it says', async () => {
+      await runTwoKilled(true);
+      const lines = readFileSync(journalFile(), 'utf8').split('\n');
+      lines[4] = 'cut';
+      writeFileSync(journalFile(), lines.join('\n'));
+      const { set } = openMasking(config, folder, {
+        orgId: 'org-1',
+        objectApiName: 'Contact',
+        field: 'Email',
+        lastId: idOf(9),
+        lastActivityAt: '2026-12-01T10:00:00.000Z',
+      });
+      new BackupSetStore(config).save({ ...set(), templateId: 'tpl-contact-points' });
+      const checkpoints = new MaskingCheckpointStore(config);
+      checkpoints.save({
+        id: 'run-of-set',
+        setId: 'set-1',
+        orgId: 'org-1',
+        templateId: 'tpl-contact-points',
+        fingerprint: 'a'.repeat(64),
+        savedAt: '2026-12-01T10:00:00.000Z',
+        objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+      });
+      const { journals: journalsOfIt } = processOver().handler as unknown as {
+        journals: MaskingJournals;
+      };
+
+      expect(journalsOfIt.reading('org-1', 'tpl-contact-points').refusal).toContain(
+        'does not read (line 5 is not JSON)',
+      );
+
+      expect(checkpoints.stopped('org-1', 'tpl-contact-points')).toMatchObject({ setId: 'set-1' });
+    });
+
+    it('resumes no run that another program still writes, its note and its journal not reading', async () => {
+      await runTwoKilled(true);
+      writeFileSync(journalFile(), 'cut\n');
+      const note = 'anonymization:writing:org-1:tpl-contact-points:run-2';
+      expect(config.has(note)).toBe(true);
+      config.set(note, { v: 2 }, 'anonymizationCheckpoints');
+      // What a masking notes for the other programs of the machine as it begins, in the process that started this one.
+      const orgId = '00D000000000001AAA';
+      mkdirSync(storageWrittenDirOf(), { recursive: true });
+      const begun = {
+        at: new Date().toISOString(),
+        begunMB: 0,
+        run: 'run-2',
+        pid: process.ppid,
+        host: hostname(),
+        action: 'anonymize_execute',
+        side: 'terminal',
+      };
+      appendFileSync(
+        path.join(storageWrittenDirOf(), `${orgId.slice(0, 15)}.ndjson`),
+        `${JSON.stringify(begun)}\n`,
+      );
+
+      const next = processOver({ orgId });
+      await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
+
+      const covered = next.last('dataops:anonymize:coverage:response')?.payload;
+      expect(covered?.checkpoint).toBeUndefined();
+      expect(covered?.resumeRefused).toContain(
+        `run run-2 began writing at ${begun.at}, in process ${process.ppid}, alive`,
+      );
+      expect(config.has(note)).toBe(true);
     });
 
     it('offers the resume once where the run stopped can be kept from its journal', async () => {
