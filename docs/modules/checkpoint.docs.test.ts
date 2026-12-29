@@ -938,8 +938,8 @@ describe('docs/modules/checkpoint.md', () => {
     const preview = section(DOC, '## The preview');
     expect(preview).toContain(
       'unless the fields masked since are given back, the records deleted before a DataOps ' +
-        'masking of fields of their object ended, with what their delete took along or what ' +
-        'took them along, left in the recycle bin and never made again',
+        'masking of fields of their object ended, with what was deleted with them or what they ' +
+        'were deleted with, left in the recycle bin and never made again',
     );
     expect(preview).toContain(
       'the records another user deleted since, left in the recycle bin and never made again',
@@ -953,7 +953,7 @@ describe('docs/modules/checkpoint.md', () => {
     );
     expect(preview).toContain(
       'the records deleted since with a record created since that Salesforce does not undelete ' +
-        'on its own, which their delete took along',
+        'on its own, deleted with them',
     );
     expect(preview).toContain(
       'the records deleted since with their parent, a record of an object the checkpoint does ' +
@@ -966,8 +966,8 @@ describe('docs/modules/checkpoint.md', () => {
       'Salesforce brings them back with that record only, which the rewind does not bring back',
     );
     expect(section(DOC, '## The preview')).toContain(
-      'the records the checkpoint does not hold that took records of it along when they were ' +
-        'deleted since, which come back for a moment to bring those back, then go back to the ' +
+      'the records the checkpoint does not hold whose deletion since deleted records of it ' +
+        'too, which come back for a moment to bring those back, then go back to the ' +
         'recycle bin with what came back with them',
     );
     expect(DOC).toContain(
@@ -1153,11 +1153,11 @@ describe('docs/modules/checkpoint.md', () => {
         'deletes it.',
     );
     expect(rewinding).toContain(
-      'One the recycle bin no longer holds brings nothing back: what it had taken along is ' +
+      'One the recycle bin no longer holds brings nothing back: what was deleted with it is ' +
         'named among what still differs.',
     );
     expect(section(DOC, '## Undo')).toContain(
-      'a record of the checkpoint it had taken along goes back to the bin on its own, under ' +
+      'a record of the checkpoint deleted with it goes back to the bin on its own, under ' +
         'the parent the checkpoint gave it, and comes back alone',
     );
   });
