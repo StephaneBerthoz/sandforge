@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SyncRunKept } from './SyncRunCreations.js';
-import { EARLIER_COPIES_CHECKED, earlierCopiesOf } from './syncEarlierCopies.js';
+import { EARLIER_COPIES_CHECKED } from '../../core/common/earlierCopies.js';
+import { earlierCopiesOf } from './syncEarlierCopies.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;

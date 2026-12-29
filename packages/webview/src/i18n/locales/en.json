@@ -6210,7 +6210,7 @@
       "step2": "Tick each object to copy, then click Next.",
       "step3": "On Review plan, read Total records and What the plan copies; Recognized personal fields masks most.",
       "step4": "Click Copy into, which names the target org, then follow each wave under Progress.",
-      "tip": "SandForge cannot remove what an Autopilot run writes: try it on a scratch org or a sandbox you can refresh."
+      "tip": "The Autopilot page cannot delete what a run wrote: try it on a scratch org or a sandbox you can refresh."
     },
     "frozen": {
       "step1": "On the Extract tab, fill in Root object and click Save configuration.",
@@ -8572,7 +8572,7 @@
       "personalDataNone": "None: copied as in the source",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copy into {{target}}",
-      "checkpointRecommended": "An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it.",
+      "checkpointRecommended": "An Autopilot run cannot be removed from this page afterwards: tick Checkpoint first to be able to rewind it.",
       "orgClassified_one": "{{formatted}} field the source org classifies as personal in Setup is anonymized too, though the detector does not name it.",
       "orgClassified_other": "{{formatted}} fields the source org classifies as personal in Setup are anonymized too, though the detector does not name them.",
       "orgClassificationRefused": "How the source org classifies the fields of {{objects}} could not be read, so their fields stand as the detector names them: {{message}}",
@@ -10628,7 +10628,7 @@
       "moreObjects_other": "{{formatted}} other objects",
       "besideRemoval": "Removing this run deletes what it created and gives back what it wrote over, and nothing else. Rewinding to before this run returns {{objects}} of {{org}} to how they were at {{time}}: what anyone, and the target's automation, did there since is undone too. Read its preview first.",
       "besideLoadRemoval": "Removing this load deletes what the load created, and nothing else. Rewinding to before this load returns {{objects}} of {{org}} to how they were at {{time}}: what anyone, and the target's automation, did there since is undone too. Read its preview first.",
-      "noRemoval": "An Autopilot run has no removal: rewinding to this checkpoint is the way back. It returns {{objects}} of {{org}} to how they were at {{time}}: what anyone, and the target's automation, did there since is undone too, and what the checkpoint does not hold of the run stays. Read its preview first.",
+      "noRemoval": "An Autopilot run has no removal here: rewinding to this checkpoint is the way back. It returns {{objects}} of {{org}} to how they were at {{time}}: what anyone, and the target's automation, did there since is undone too, and what the checkpoint does not hold of the run stays. Read its preview first.",
       "notHeld": "Not in the checkpoint, left as they are by a rewind: {{objects}}.",
       "deleted": "The checkpoint taken before the run was deleted: the run wrote nothing.",
       "deletedLoad": "The checkpoint taken before the load was deleted: the load wrote nothing.",

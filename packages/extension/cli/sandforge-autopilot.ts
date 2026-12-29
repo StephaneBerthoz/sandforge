@@ -48,6 +48,21 @@ import {
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
 import { loadOrgPair } from './orgPair.js';
+import {
+  ACCEPT_SECOND_COPY,
+  secondCopyArgsOf,
+  secondCopyHelp,
+  secondCopyLines,
+  secondCopyStop,
+  takeBackLine,
+  type SecondCopyArgs,
+} from './secondCopyAsk.js';
+import { countInTargetOver } from '../src/core/common/earlierCopies.js';
+import {
+  AutopilotRunKeeper,
+  autopilotRuns,
+  earlierAutopilotCopies,
+} from '../src/modules/autopilot/autopilotRuns.js';
 import { makeConn } from './sfSession.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
@@ -388,10 +403,14 @@ Options:
                          it is not needed. --mute-automation keeps quiet what
                          tests the org's bypass; what an Apex trigger sends is
                          read nowhere                     (default: off)
-${runStagingHelp()}${checkpointFirstHelp({
+${runStagingHelp()}${secondCopyHelp('run')}${checkpointFirstHelp({
   run: 'the run',
   simulation: '--dry-run',
-  note: ['An Autopilot run has no removal: a rewind to this', 'checkpoint is what undoes it.'],
+  note: [
+    'A rewind to it undoes the run; what the run created',
+    'is deleted from its run file too, sandforge sync',
+    '--remove <file> --target <alias>.',
+  ],
 })}
   --json                 emit the run summary as JSON, with the id
                          of every record the run created          (default: off)
@@ -429,8 +448,10 @@ other reasons under "alsoRefused": past --max-total (MAX_TOTAL_EXCEEDED), the
 data storage (AUTOPILOT_STORAGE_EXCEEDED), the API requests
 (API_BUDGET_EXCEEDED) or the emails (AUTOPILOT_EMAILS_EXCEEDED) the target has
 left, its emails not accepted (EMAILS_NOT_ACCEPTED), more than 10,000 records
-in a sandbox marked Staging without --accept-staging (STAGING_UNCONFIRMED), its
-checkpoint (CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT,
+in a sandbox marked Staging without --accept-staging (STAGING_UNCONFIRMED),
+records the last run between the two orgs copied, still in the target, without
+--accept-second-copy (SECOND_COPY_UNCONFIRMED), its checkpoint
+(CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT,
 MUTE_FAILED), or its fit (AUTOPILOT_CANNOT_FIT, AUTOPILOT_FIT_STORAGE_UNREAD,
 AUTOPILOT_FIT_READ_REFUSED).
 
@@ -452,7 +473,7 @@ export function helpText(): string {
 }
 
 /** Everything the command line settled. */
-interface CliArgs extends StagingArgs {
+interface CliArgs extends StagingArgs, SecondCopyArgs {
   source: string;
   target: string;
   objects: string[];
@@ -517,6 +538,7 @@ const FLAGS: CommandFlags = {
     '--mute-automation',
     '--accept-emails',
     ACCEPT_STAGING,
+    ACCEPT_SECOND_COPY,
     ANONYMIZE_EVERYTHING_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
@@ -707,6 +729,7 @@ export function parseArgs(
     muteAutomation: args.includes('--mute-automation'),
     acceptEmails: args.includes('--accept-emails'),
     ...stagingArgsOf(args),
+    ...secondCopyArgsOf(args),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     ...(fit ? { fit } : {}),
   };
@@ -1500,6 +1523,30 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     muteRefused,
     fitRefused,
   ].filter((refused): refused is RunRefusal => refused !== undefined);
+  // The records the last run between the two orgs copied that are still in the
+  // target, which this one makes again: said nowhere, the same line given
+  // twice left two of each.
+  const runs = autopilotRuns(journalDirOf());
+  const sourceOrgId = sourceSession.orgId ?? args.source;
+  const earlierCopies = await earlierAutopilotCopies(
+    runs,
+    {
+      source: sourceOrgId,
+      target: typedTarget.id,
+      takeBack: (runId) => takeBackLine('sync', runs.pathOf(runId), args.target),
+    },
+    writePlan.objects.flatMap(({ objectApiName, rows }) => (rows > 0 ? [objectApiName] : [])),
+    args.objects,
+    countInTargetOver(targetConn),
+  );
+  const again = { ...args, name: 'Autopilot run' as const };
+  for (const line of secondCopyLines(earlierCopies, again)) log(line);
+  const second = await secondCopyStop(earlierCopies, again, {
+    json: args.json,
+    dryRun: args.planOnly,
+    refused: refusedFor.length > 0,
+  });
+  if (second) refusedFor.push(second);
   // Last, what Production Guard asks in the panel: past 10,000 records in a
   // sandbox marked Staging.
   const staged = await runStagingStop(
@@ -1611,6 +1658,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
               : {}),
             // What Change Data Capture publishes as it writes: absent when nothing applies.
             ...(changeEvents ? { changeEvents } : {}),
+            // What the last run between the two orgs created that a real run
+            // makes again, still in the target: absent when none is.
+            ...(earlierCopies ? { earlierCopies } : {}),
             // What a real run's mute would assign, silence, leave running
             // and lift beside, as the lines say it.
             ...dryRunMuteOf(mute),
@@ -1717,6 +1767,21 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   }
 
   log('\nexecuting… (REAL)');
+  // What it creates, kept on this machine as each call answers: what the next
+  // run between the two orgs is told of, and what deletes it.
+  const kept = new AutopilotRunKeeper(runs, {
+    runId: `sandforge-autopilot-${t0}`,
+    sourceOrgId,
+    targetOrgId: typedTarget.id,
+    targetAlias: args.target,
+    targetOrganizationId: typedTarget.id,
+  });
+  log(
+    `run file: ${kept.file} (to delete what the run creates: ` +
+      `${takeBackLine('sync', kept.file, args.target)})`,
+  );
+  /** Whether the run went to its end, whatever the target refused: absent, it died. */
+  let ended: ExecutionResult | undefined;
   // Ctrl-C stops the run as the panel's Stop does: between two calls, the
   // batch in flight let through, and the result says what it wrote and which
   // objects it did not. Killed outright, a run printed nothing of the records
@@ -1759,6 +1824,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         return;
       }
       checkpointTaken = took.checkpoint;
+      kept.checkpoint(took.checkpoint);
       for (const line of checkpointTakenLines(took.checkpoint, args.target, args.muteAutomation)) {
         log(line);
       }
@@ -1814,12 +1880,24 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         ...(fit?.fitted ? { fit: fit.fitted.run } : {}),
         // The calls it may send again smaller, out of what the day leaves.
         ...splitAllowanceAnswerOf(api),
+        kept,
       })
       .finally(async () => {
         if (held) mutedAutomation = await held.release();
       });
     over = true;
+    ended = result;
   } finally {
+    const unkept = await kept.end({
+      status: ended ? autopilotRunStatus(ended) : 'failure',
+      ...(ended?.stopped === true ? { cancelled: true } : {}),
+    });
+    if (unkept !== undefined) {
+      log(
+        `warning: what the run created could not be kept in ${kept.file} (${saidLine(unkept)}): ` +
+          'the next run between these orgs will not be told of it; --json names every record',
+      );
+    }
     // What it created, however it ended, for the next storage gate of the
     // target to take off what `/limits` says until Salesforce counts it.
     noteRunWritten({
@@ -1905,7 +1983,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       ...(result.stopped === true ? { cancelled: true } : {}),
     };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(created.size > 0 ? { runFile: kept.file } : {}), ...(earlierCopies ? { earlierCopies } : {}), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     sayTheStop();
     sayWhatIsMissing();

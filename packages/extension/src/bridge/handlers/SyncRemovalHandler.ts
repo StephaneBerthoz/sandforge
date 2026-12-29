@@ -12,7 +12,6 @@ import {
   guardTierOf,
   removalStepsWithSweep,
   removalStepsWrites,
-  sanitizeSoqlObjectName,
   type MutedAutomation,
 } from '@sandforge/shared';
 import {
@@ -46,8 +45,7 @@ import {
   syncRemovePayloadSchema,
   syncRemoveSweepPayloadSchema,
 } from '../validatePayload.js';
-import { withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
-import { idLists, isRecordId } from '../../modules/dataops/RecordRemoval.js';
+import { countInTargetOver } from '../../core/common/earlierCopies.js';
 import { earlierCopiesOf } from '../../modules/sync/syncEarlierCopies.js';
 import { maskingsAheadOfRemoval } from '../../modules/sync/removalMaskingsAhead.js';
 import type {
@@ -873,22 +871,9 @@ export class SyncRemovalHandler implements DomainHandler {
       const copies = await earlierCopiesOf(parsed, {
         runs: async () => (await creations?.list()) ?? [],
         isSaved: (configId) => this.configs.isSaved(configId),
-        countInTarget: async (objectApiName, ids) => {
-          // A task or an event the target has archived is there still.
-          const { query } = withArchivedActivities(
-            await getJsforceConnection(
-              parsed.targetOrgId,
-              this.deps.orgRegistry,
-              this.deps.orgManager,
-            ),
-          );
-          const object = sanitizeSoqlObjectName(objectApiName);
-          let held = 0;
-          for (const list of idLists(ids.filter(isRecordId))) {
-            held += (await query(`SELECT COUNT() FROM ${object} WHERE Id IN (${list})`)).totalSize;
-          }
-          return held;
-        },
+        countInTarget: countInTargetOver(() =>
+          getJsforceConnection(parsed.targetOrgId, this.deps.orgRegistry, this.deps.orgManager),
+        ),
       });
       const response = buildResponse(this.deps, msg, 'sync:earlier-copies:response', {
         copies,

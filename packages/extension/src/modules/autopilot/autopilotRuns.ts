@@ -1,0 +1,177 @@
+/**
+ * What each Autopilot run created in its target, kept on this machine as the
+ * run writes it, in a Sync run's file under a folder of its own: each call
+ * named before it goes, then the ids it answered with. Ids and dates alone,
+ * never a value of a record.
+ *
+ * A run kept only how many records it created: started again between the same
+ * orgs, it made a second copy of each, and neither its dry run nor its result
+ * had a word on the first. The file says so to the run after it, and
+ * `sandforge sync --remove` deletes the run's records from it.
+ */
+
+import type { EarlierCopies, RunCheckpointTaken } from '@sandforge/shared';
+import {
+  earlierCopiesFound,
+  type CountInTarget,
+  type EarlierRun,
+} from '../../core/common/earlierCopies.js';
+import type { SaveOutcome } from '../../core/common/existingRecordMatch.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { sameAuditOrg } from '../audit/auditOrgKeys.js';
+import { leftOfRun } from '../sync/syncEarlierCopies.js';
+import {
+  nodeSyncRunCreations,
+  type SyncRunCreations,
+  type SyncRunKept,
+} from '../sync/SyncRunCreations.js';
+
+/** The directory, under the extension's storage or the command line's, that the runs' files go in. */
+export const AUTOPILOT_RUNS_DIR = 'autopilot-runs';
+
+/** Who a run's file says ran it, where a Sync run names its configuration. */
+export const AUTOPILOT_RUN = 'sandforge-autopilot';
+
+/** The runs kept under `storagePath`. */
+export function autopilotRuns(storagePath: string): SyncRunCreations {
+  return nodeSyncRunCreations(storagePath, AUTOPILOT_RUNS_DIR);
+}
+
+/** An Autopilot run as it begins. */
+export interface AutopilotRunStart {
+  runId: string;
+  /** The source, by its Organization id where it is known: what the next run between the two finds it by. */
+  sourceOrgId: string;
+  /** The target, by the name its host knows it by. */
+  targetOrgId: string;
+  /** The alias the command line was given for the target. */
+  targetAlias?: string;
+  /** The target's own Organization id: the run's records are deleted from no other org. */
+  targetOrganizationId?: string;
+}
+
+/** Wait for a line to be on disk; a file that refused it says so when the run ends. */
+async function taken(line: unknown): Promise<void> {
+  await Promise.resolve(line).catch(() => undefined);
+}
+
+/** Keeps what a run creates, told of each of its calls: see the module's comment. */
+export class AutopilotRunKeeper {
+  private readonly recorder: ReturnType<SyncRunCreations['recorder']>;
+  /** The run's file, once it created something: what a removal is given. */
+  readonly file: string;
+
+  /** @param runs - The store of the host. @param start - The run, as it begins. */
+  constructor(runs: SyncRunCreations, start: AutopilotRunStart) {
+    this.recorder = runs.recorder({
+      configId: AUTOPILOT_RUN,
+      configName: AUTOPILOT_RUN,
+      ...start,
+    });
+    this.file = runs.pathOf(start.runId);
+  }
+
+  /** The checkpoint the run took before its first write: named in its file. */
+  checkpoint(checkpoint: RunCheckpointTaken): void {
+    this.recorder.checkpoint?.(checkpoint);
+  }
+
+  /**
+   * One insert call, named in the file before it goes. A file that cannot take
+   * the line stops no run: {@link end} says it.
+   */
+  async insert(
+    objectApiName: string,
+    rows: number,
+    send: () => Promise<SaveOutcome[]>,
+  ): Promise<SaveOutcome[]> {
+    await taken(this.recorder.sending?.(objectApiName, rows));
+    let outcomes: SaveOutcome[];
+    try {
+      outcomes = await send();
+    } catch (err: unknown) {
+      if (whatTheWriteLeft(err) === 'may-have-written') this.recorder.broken?.(objectApiName, rows);
+      else this.recorder.answered?.(objectApiName, []);
+      throw err;
+    }
+    this.recorder.answered?.(
+      objectApiName,
+      outcomes.flatMap(({ success, id }) => (success && id ? [id] : [])),
+    );
+    return outcomes;
+  }
+
+  /** One update call: the dates it leaves on the run's records are the run's own. */
+  async update(
+    objectApiName: string,
+    rows: number,
+    send: () => Promise<SaveOutcome[]>,
+  ): Promise<SaveOutcome[]> {
+    await taken(this.recorder.writing?.(objectApiName, rows));
+    const outcomes = await send();
+    void taken(this.recorder.writing?.(objectApiName, rows, true));
+    return outcomes;
+  }
+
+  /**
+   * How the run ended.
+   *
+   * @returns Why what it created could not all be kept, when it could not:
+   *   the next run would not be told of it.
+   */
+  async end(ending: {
+    status: 'success' | 'partial' | 'failure';
+    cancelled?: boolean;
+  }): Promise<string | undefined> {
+    await this.recorder.end(ending).catch(() => undefined);
+    return this.recorder.flush();
+  }
+}
+
+/** The runs of `runs` between two orgs, each with the line that deletes its records. */
+function runsBetween(
+  runs: readonly SyncRunKept[],
+  pair: AutopilotPair,
+): Array<EarlierRun & { run: SyncRunKept }> {
+  return runs
+    .filter(
+      (run) =>
+        sameAuditOrg(run.sourceOrgId, pair.source) &&
+        sameAuditOrg(run.targetOrganizationId ?? run.targetOrgId, pair.target),
+    )
+    .map((run) => ({ run, startedAt: run.startedAt, takeBack: pair.takeBack(run.runId) }));
+}
+
+/** The two orgs a run goes between, by their Organization ids where they are known. */
+export interface AutopilotPair {
+  source: string;
+  target: string;
+  /** The line that deletes what a run of the store created. */
+  takeBack: (runId: string) => string;
+}
+
+/**
+ * What the last run between these orgs created of the objects a plan writes
+ * that the target still holds: this one makes each of them again. An
+ * Autopilot run copies whole tables, so the same objects are the same records.
+ *
+ * @param objects - The objects the plan writes, in its order.
+ * @param selected - Those the run was asked to copy: the others are their parents.
+ */
+export async function earlierAutopilotCopies(
+  runs: Pick<SyncRunCreations, 'list'>,
+  pair: AutopilotPair,
+  objects: readonly string[],
+  selected: readonly string[],
+  countInTarget: CountInTarget,
+): Promise<EarlierCopies | undefined> {
+  if (objects.length === 0) return undefined;
+  const written = new Set(objects);
+  const asked = new Set(selected);
+  return earlierCopiesFound(
+    runsBetween(await runs.list(), pair),
+    ({ run }) => leftOfRun(run, written),
+    (objectApiName) => asked.has(objectApiName),
+    countInTarget,
+  );
+}

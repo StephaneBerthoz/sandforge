@@ -111,7 +111,7 @@ describe('RewindBeforeRun', () => {
   it('says of a run with no removal that this is the way back, and what stays', () => {
     render(<RewindBeforeRun checkpoint={TAKEN} orgId="org-dev" beside="none" testId="back" />);
     expect(screen.getByTestId('back-beside')).toHaveTextContent(
-      'An Autopilot run has no removal: rewinding to this checkpoint is the way back.',
+      'An Autopilot run has no removal here: rewinding to this checkpoint is the way back.',
     );
     expect(screen.getByTestId('back-beside')).toHaveTextContent(
       'what the checkpoint does not hold of the run stays',

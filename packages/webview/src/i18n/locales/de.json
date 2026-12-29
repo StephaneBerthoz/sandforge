@@ -6210,7 +6210,7 @@
       "step2": "Markieren Sie jedes Objekt, das kopiert werden soll, dann klicken Sie auf Weiter.",
       "step3": "Lesen Sie im Schritt „Plan überprüfen“ „Datensätze gesamt“ und „Was der Plan kopiert“; „Erkannte personenbezogene Felder“ anonymisiert am meisten.",
       "step4": "Klicken Sie auf „In … kopieren“, das die Ziel-Org nennt, und verfolgen Sie jede Welle unter Fortschritt in der Steuerung.",
-      "tip": "SandForge kann nicht entfernen, was ein Autopilot-Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
+      "tip": "Die Seite Autopilot kann nicht löschen, was ein Lauf geschrieben hat: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können."
     },
     "frozen": {
       "step1": "Geben Sie auf dem Tab Extrahieren das Stammobjekt ein und klicken Sie auf Konfiguration speichern.",
@@ -8572,7 +8572,7 @@
       "personalDataNone": "Keine: wie in der Quelle kopiert",
       "durationMinutes": "~{{minutes}} Min.",
       "copyInto": "In {{target}} kopieren",
-      "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können.",
+      "checkpointRecommended": "Ein Autopilot-Lauf lässt sich danach auf dieser Seite nicht entfernen: Aktivieren Sie „Zuerst ein Prüfpunkt“, um ihn zurücksetzen zu können.",
       "orgClassified_one": "{{formatted}} Feld, das die Quell-Org in Setup als personenbezogen klassifiziert, wird ebenfalls anonymisiert, obwohl der Detektor es nicht erkennt.",
       "orgClassified_other": "{{formatted}} Felder, die die Quell-Org in Setup als personenbezogen klassifiziert, werden ebenfalls anonymisiert, obwohl der Detektor sie nicht erkennt.",
       "orgClassificationRefused": "Die Klassifizierung der Felder von {{objects}} in der Quell-Org konnte nicht gelesen werden, daher bleiben ihre Felder so, wie der Detektor sie erkennt: {{message}}",
@@ -10628,7 +10628,7 @@
       "moreObjects_other": "{{formatted}} weitere Objekte",
       "besideRemoval": "Das Entfernen dieses Laufs löscht, was er erstellt hat, und gibt überschriebenen Datensätzen ihre Werte zurück, sonst nichts. Das Zurücksetzen auf den Stand vor diesem Lauf bringt {{objects}} von {{org}} auf den Stand vom {{time}}: Was seither jemand, auch die Automatisierung der Ziel-Org, dort getan hat, geht ebenfalls verloren. Lesen Sie zuerst die Vorschau.",
       "besideLoadRemoval": "Das Entfernen dieses Ladevorgangs löscht, was er erstellt hat, und sonst nichts. Das Zurücksetzen auf den Stand vor diesem Ladevorgang bringt {{objects}} von {{org}} auf den Stand vom {{time}}: Was seither jemand, auch die Automatisierung der Ziel-Org, dort getan hat, geht ebenfalls verloren. Lesen Sie zuerst die Vorschau.",
-      "noRemoval": "Ein Autopilot-Lauf lässt sich nicht entfernen: Das Zurücksetzen auf diesen Prüfpunkt ist der Weg zurück. Es bringt {{objects}} von {{org}} auf den Stand vom {{time}}: Was seither jemand, auch die Automatisierung der Ziel-Org, dort getan hat, geht ebenfalls verloren, und was der Prüfpunkt vom Lauf nicht enthält, bleibt. Lesen Sie zuerst die Vorschau.",
+      "noRemoval": "Ein Autopilot-Lauf lässt sich hier nicht entfernen: Das Zurücksetzen auf diesen Prüfpunkt ist der Weg zurück. Es bringt {{objects}} von {{org}} auf den Stand vom {{time}}: Was seither jemand, auch die Automatisierung der Ziel-Org, dort getan hat, geht mit, und was der Prüfpunkt vom Lauf nicht hält, bleibt. Lesen Sie zuerst die Vorschau.",
       "notHeld": "Nicht im Prüfpunkt, von einem Zurücksetzen gelassen, wie sie sind: {{objects}}.",
       "deleted": "Der vor dem Lauf erstellte Prüfpunkt wurde gelöscht: Der Lauf hat nichts geschrieben.",
       "deletedLoad": "Der vor dem Ladevorgang erstellte Prüfpunkt wurde gelöscht: Der Ladevorgang hat nichts geschrieben.",

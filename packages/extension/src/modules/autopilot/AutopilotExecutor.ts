@@ -85,6 +85,7 @@ import {
 } from './autopilotWrites.js';
 import { AutopilotPicklists, type PicklistReads } from './autopilotPicklists.js';
 import { matchRecordTypes } from './autopilotRecordTypes.js';
+import type { AutopilotRunKeeper } from './autopilotRuns.js';
 import type { RecordIdRemapper, UnresolvedLookup } from './RecordIdRemapper.js';
 import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -552,6 +553,11 @@ export interface AutopilotRunOptions {
    * when the gate could not read them: the most a run allows itself.
    */
   splitAllowance?: number;
+  /**
+   * Keeps what the run creates, each call told to it (`AutopilotRunKeeper`):
+   * what the next run between the two orgs is told of. Absent, none is kept.
+   */
+  kept?: Pick<AutopilotRunKeeper, 'insert' | 'update'>;
 }
 
 export interface ExecutionResult {
@@ -1354,6 +1360,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   >();
   /** The lease its caller took, given back once the last write is through: see `AutopilotRunOptions.lease`. */
   private lease: AutopilotRunOptions['lease'];
+  /** What keeps the records it creates: see `AutopilotRunOptions.kept`. */
+  private kept: AutopilotRunOptions['kept'];
   /** What a fitted plan holds its records to as they are read: see `holdBehindCutParents`. */
   private fit: FitHeldTo | undefined;
 
@@ -1952,6 +1960,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ? new FieldsReadMasked({ describes: options.sourceDescribes, rules, query: querySource })
         : undefined;
     this.lease = options.lease;
+    this.kept = options.kept;
     this.calls = new AutopilotCalls(options.splitAllowance);
     this.updateCalls = 0;
     this.fit = options.fit ? fitHeldToOf(options.fit) : undefined;
@@ -3384,8 +3393,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     objectApiName: string,
     records: Record<string, unknown>[],
   ): Promise<SaveOutcome[]> {
+    const send = (): Promise<SaveOutcome[]> => this.deps.insert(objectApiName, records);
     try {
-      return await this.deps.insert(objectApiName, records);
+      return await (this.kept?.insert(objectApiName, records.length, send) ?? send());
     } catch (err: unknown) {
       if (whatTheWriteLeft(err) === 'may-have-written') this.lostInserts.add(objectApiName);
       throw err;
@@ -3428,7 +3438,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       maxSize: this.batchSize,
       send: (name, part) => {
         sent();
-        return update(name, part);
+        const send = (): Promise<SaveOutcome[]> => update(name, part);
+        return this.kept?.update(name, part.length, send) ?? send();
       },
       stopped: () => this.checkPause(),
     });

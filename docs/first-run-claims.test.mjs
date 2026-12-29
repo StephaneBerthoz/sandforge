@@ -198,7 +198,7 @@ function removability() {
   };
 }
 
-test('anchor: Forge, every way of Seed — a template, the wizard, CSV Upload, a copy of records from another org — Sync and Frozen keep what they create; Autopilot does not', () => {
+test('anchor: Forge, every way of Seed — a template, the wizard, CSV Upload, a copy of records from another org — Sync and Frozen keep what they create; Autopilot offers no removal of its own', () => {
   removability();
 });
 
@@ -239,8 +239,8 @@ test('the FAQ says which tool copies data, and how each run is taken back, and b
       .find((line) => line.startsWith('- **Can I undo a run?**'));
     assert.ok(
       answer?.includes(
-        'Autopilot cannot, but a checkpoint taken before any run, on a sandbox, a scratch org ' +
-          'or a Developer Edition, rewinds the org to it.',
+        "and `sandforge sync --remove` Autopilot's; a checkpoint taken before any run, on a " +
+          'sandbox, a scratch org or a Developer Edition, rewinds the org to it.',
       ),
       `${relPath}: the FAQ line leaves Autopilot with no way back`,
     );
@@ -502,7 +502,7 @@ test('both READMEs and the Autopilot guide sell Autopilot as the copy it is', ()
       `${relPath}: Autopilot copies, it does not seed`,
     );
     assert.match(autopilot, /whole objects/);
-    assert.match(autopilot, /cannot be removed/);
+    assert.match(autopilot, /`sandforge sync --remove` deletes a run/);
     assert.match(autopilot, /autopilot\.md\)/, `${relPath}: the Autopilot row links no guide`);
   }
   const guide = read('docs', 'modules', 'autopilot.md');

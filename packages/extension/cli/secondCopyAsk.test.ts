@@ -1,0 +1,112 @@
+import { PassThrough } from 'node:stream';
+import { describe, expect, it } from 'vitest';
+import type { EarlierCopies } from '@sandforge/shared';
+import {
+  ACCEPT_SECOND_COPY,
+  secondCopyArgsOf,
+  secondCopyLines,
+  secondCopyStop,
+  takeBackLine,
+} from './secondCopyAsk.js';
+
+const COPIES: EarlierCopies = {
+  startedAt: '2026-12-29T18:22:31.000Z',
+  objects: [
+    { objectApiName: 'Account', count: 1 },
+    { objectApiName: 'Contact', count: 2 },
+  ],
+  asked: true,
+  takeBack: 'sandforge clone --remove run.json --target DEV --preview',
+};
+const CLONE = { name: 'clone' as const, source: 'UAT', target: 'DEV' };
+
+/** A terminal that answers `answer`, and what was written to it. */
+function terminal(answer?: string) {
+  const input = Object.assign(new PassThrough(), { isTTY: true });
+  const output = new PassThrough();
+  const said: string[] = [];
+  output.on('data', (chunk: Buffer) => {
+    said.push(String(chunk));
+    if (answer !== undefined) input.write(`${answer}\n`);
+  });
+  return { streams: { input, output }, said };
+}
+
+describe('secondCopyStop', () => {
+  it('refuses where nobody answers, with when, how many, and both ways out', async () => {
+    const stop = await secondCopyStop(COPIES, CLONE, { json: true });
+
+    expect(stop).toEqual({
+      code: 'SECOND_COPY_UNCONFIRMED',
+      message:
+        'The last clone from UAT to DEV that wrote these records, started 2026-12-29 18:22 UTC, ' +
+        'created some still in DEV: Account (1), Contact (2). This one inserts them again. ' +
+        "Delete that run's records first to leave no second copy: " +
+        'sandforge clone --remove run.json --target DEV --preview; or give ' +
+        '--accept-second-copy to write a second copy of them.',
+    });
+  });
+
+  it('asks at a terminal: a yes goes on, a no writes nothing', async () => {
+    const yes = terminal('y');
+    expect(
+      await secondCopyStop(COPIES, CLONE, { json: false, streams: yes.streams }),
+    ).toBeUndefined();
+    expect(yes.said.join('')).toContain('Write a second copy of them now? [y/N]');
+
+    const no = terminal('');
+    expect(await secondCopyStop(COPIES, CLONE, { json: false, streams: no.streams })).toEqual({
+      code: 'DECLINED',
+      message: 'Nothing was written.',
+    });
+  });
+
+  it('asks nothing of a run refused already, nor after a stop that came while it waited', async () => {
+    const { streams, said } = terminal();
+    expect(
+      await secondCopyStop(COPIES, CLONE, { json: false, refused: true, streams }),
+    ).toBeUndefined();
+    expect(said).toEqual([]);
+
+    const stop = new AbortController();
+    const waiting = secondCopyStop(COPIES, CLONE, { json: false, streams, stopped: stop.signal });
+    stop.abort();
+    expect(await waiting).toMatchObject({ code: 'RUN_CANCELLED' });
+  });
+
+  it('lets through what the line accepts, what comes with the records asked for, and nothing found', async () => {
+    const at = { json: true };
+    expect(
+      await secondCopyStop(COPIES, { ...CLONE, ...secondCopyArgsOf([ACCEPT_SECOND_COPY]) }, at),
+    ).toBeUndefined();
+    expect(await secondCopyStop({ ...COPIES, asked: false }, CLONE, at)).toBeUndefined();
+    expect(await secondCopyStop(undefined, CLONE, at)).toBeUndefined();
+  });
+});
+
+describe('secondCopyLines', () => {
+  it('says what no refusal says: copies accepted, and those that only come with the records', () => {
+    expect(secondCopyLines(COPIES, CLONE)).toEqual([]);
+    expect(secondCopyLines(undefined, CLONE)).toEqual([]);
+    expect(secondCopyLines(COPIES, { ...CLONE, acceptSecondCopy: true })[0]).toContain(
+      '--accept-second-copy accepts it.',
+    );
+    expect(secondCopyLines({ ...COPIES, asked: false }, CLONE)[0]).toContain(
+      "Delete that run's records first",
+    );
+  });
+
+  it('says the counts are what the run kept when the target could not be asked', () => {
+    expect(
+      secondCopyLines({ ...COPIES, asked: false, unread: 'INVALID_SESSION_ID' }, CLONE)[0],
+    ).toContain('Counted from what that run kept: DEV could not be asked (INVALID_SESSION_ID).');
+  });
+});
+
+describe('takeBackLine', () => {
+  it('previews the removal of a run from its file', () => {
+    expect(takeBackLine('sync', '/runs/a.ndjson', 'DEV')).toContain(
+      '--remove /runs/a.ndjson --target DEV --preview',
+    );
+  });
+});

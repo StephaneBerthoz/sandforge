@@ -1,0 +1,148 @@
+/**
+ * What a clone and an Autopilot run say, and ask, before they write again
+ * records an earlier run between the same two orgs already copied, its copies
+ * still in the target: the last run that made them, when, how many are there,
+ * and the two ways out — delete that run's records first, or go on.
+ *
+ * Neither said it, on a dry run or on a run: the same line given twice left
+ * two of each record, which only the target's duplicate rules, where it had
+ * some, gave a hint of.
+ *
+ * At a terminal it is a question; where nobody is there to answer, and in a
+ * dry run, it is a refusal, `SECOND_COPY_UNCONFIRMED`, which
+ * `--accept-second-copy` lifts. Records that only come with those asked for —
+ * a product two opportunities name — are said, and stop nothing.
+ */
+
+import type { EarlierCopies } from '@sandforge/shared';
+import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
+import { commandOf, typedWord } from './invocation.js';
+import { confirm, type PromptStreams } from './prompt.js';
+import type { RunRefusal } from './runRefused.js';
+
+/** The flag that answers the question where none is asked. */
+export const ACCEPT_SECOND_COPY = '--accept-second-copy';
+
+/** The code of the refusal of a run nobody answers for. */
+export const SECOND_COPY_UNCONFIRMED = 'SECOND_COPY_UNCONFIRMED';
+
+/** What a line that takes {@link ACCEPT_SECOND_COPY} reads of it. Absent unless given. */
+export interface SecondCopyArgs {
+  acceptSecondCopy?: true;
+}
+
+/** {@link SecondCopyArgs} of a line. */
+export function secondCopyArgsOf(args: readonly string[]): SecondCopyArgs {
+  return args.includes(ACCEPT_SECOND_COPY) ? { acceptSecondCopy: true } : {};
+}
+
+/** The run that is about to write, as its words name it. */
+export interface SecondCopyRun extends SecondCopyArgs {
+  /** What it calls itself: "clone", "Autopilot run". */
+  name: 'clone' | 'Autopilot run';
+  source: string;
+  target: string;
+}
+
+/**
+ * The line that shows what deletes the records of a run kept in `file`: a
+ * clone's journal, or an Autopilot run's file, which is a Sync run's.
+ */
+export function takeBackLine(tool: 'clone' | 'sync', file: string, target: string): string {
+  return `${commandOf(tool)} --remove ${typedWord(file)} --target ${typedWord(target)} --preview`;
+}
+
+const dated = (iso: string): string =>
+  Number.isNaN(Date.parse(iso))
+    ? iso
+    : `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+/** What the earlier run left, and that this one makes it again. */
+function foundWords(copies: EarlierCopies, { name, source, target }: SecondCopyRun): string {
+  const objects = copies.objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`);
+  return (
+    `The last ${name} from ${source} to ${target} that wrote these records, started ` +
+    `${dated(copies.startedAt)}, created some still in ${target}: ${objects.join(', ')}. ` +
+    `This one inserts them again.` +
+    (copies.unread === undefined
+      ? ''
+      : ` Counted from what that run kept: ${target} could not be asked (${copies.unread}).`)
+  );
+}
+
+/** The way that leaves no second copy. */
+const deletedFirst = ({ takeBack }: EarlierCopies): string =>
+  `Delete that run's records first to leave no second copy${
+    takeBack === undefined ? '' : `: ${takeBack}`
+  }`;
+
+/**
+ * What a run says of the copies whatever becomes of its question: nothing
+ * when its refusal says it, or when there is none.
+ */
+export function secondCopyLines(copies: EarlierCopies | undefined, run: SecondCopyRun): string[] {
+  if (!copies || (copies.asked && !run.acceptSecondCopy)) return [];
+  return [
+    `${foundWords(copies, run)} ` +
+      (copies.asked ? `${ACCEPT_SECOND_COPY} accepts it.` : `${deletedFirst(copies)}.`),
+  ];
+}
+
+/** Where a run stands when it comes to its first write. */
+export interface SecondCopyAt {
+  /** The JSON is a script's, which answers no question; `--yes` answers another one. */
+  json: boolean;
+  /** It writes nothing and asks nothing: it says what a run would be refused for. */
+  dryRun?: boolean;
+  /** Whether the run is refused already: nothing is asked of it at a terminal. */
+  refused?: boolean;
+  streams?: PromptStreams;
+  stopped?: AbortSignal;
+}
+
+/**
+ * Ask it of a run about to write, or refuse it where nobody answers.
+ *
+ * @returns Why the run goes no further, or nothing when it may.
+ */
+export async function secondCopyStop(
+  copies: EarlierCopies | undefined,
+  run: SecondCopyRun,
+  at: SecondCopyAt,
+): Promise<RunRefusal | undefined> {
+  if (!copies?.asked || run.acceptSecondCopy) return undefined;
+  const terminal = (at.streams?.input ?? process.stdin).isTTY === true;
+  if (at.json || at.dryRun || !terminal) {
+    return {
+      code: SECOND_COPY_UNCONFIRMED,
+      message:
+        `${foundWords(copies, run)} ${deletedFirst(copies)}; or give ${ACCEPT_SECOND_COPY} ` +
+        'to write a second copy of them.',
+    };
+  }
+  if (at.refused) return undefined;
+  const goes = await confirm(
+    `${foundWords(copies, run)} ${deletedFirst(copies)}. Write a second copy of them now?`,
+    at.streams,
+    at.stopped,
+  );
+  if (at.stopped?.aborted) {
+    return {
+      code: RUN_CANCELLED,
+      message: 'The run was stopped before its first write: nothing was written.',
+    };
+  }
+  return goes ? undefined : { code: 'DECLINED', message: 'Nothing was written.' };
+}
+
+/** What the help of a run that inserts says of the flag, on the lines above its next option. */
+export function secondCopyHelp(run: 'run' | 'clone'): string {
+  return `  --accept-second-copy   write although the last ${run} between the same two orgs,
+                         as this machine keeps it, created copies of these
+                         records that are still in the target: written again,
+                         they are there twice. Without it the ${run} asks at a
+                         terminal, and is refused with --json or elsewhere,
+                         exit 1 (SECOND_COPY_UNCONFIRMED), nothing written;
+                         --dry-run says it              (default: off)
+`;
+}

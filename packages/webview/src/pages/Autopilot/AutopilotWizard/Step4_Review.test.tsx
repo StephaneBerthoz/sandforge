@@ -657,7 +657,7 @@ describe('Step4_Review', () => {
       const toggle = screen.getByTestId('step4-checkpoint-first-toggle') as HTMLInputElement;
       expect(toggle.checked).toBe(false);
       expect(screen.getByTestId('step4-checkpoint-first-recommended').textContent).toBe(
-        'An Autopilot run cannot be removed afterwards: tick Checkpoint first to be able to rewind it.',
+        'An Autopilot run cannot be removed from this page afterwards: tick Checkpoint first to be able to rewind it.',
       );
       expect(screen.getByTestId('step4-checkpoint-first-cost-said').textContent).toContain(
         'is said in the question before the first write',

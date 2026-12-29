@@ -6210,7 +6210,7 @@
       "step2": "Marque cada objeto a copiar e clique em Próximo.",
       "step3": "Na etapa Revisar plano, leia Total de registros e O que o plano copia; Campos pessoais reconhecidos é o que mais anonimiza.",
       "step4": "Clique em Copiar para, que nomeia a org de destino, e acompanhe cada onda em Progresso, no Painel de controle.",
-      "tip": "O SandForge não pode remover o que uma execução do Autopilot grava: teste-a em uma scratch org ou em uma sandbox que você possa atualizar."
+      "tip": "A página Autopilot não pode excluir o que uma execução gravou: teste-a em uma scratch org ou em uma sandbox que você possa atualizar."
     },
     "frozen": {
       "step1": "Na aba Extrair, informe o Objeto raiz e clique em Salvar configuração.",
@@ -8572,7 +8572,7 @@
       "personalDataNone": "Nenhum: copiados como na origem",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copiar para {{target}}",
-      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois: marque Primeiro um ponto de verificação para poder retroceder a ele.",
+      "checkpointRecommended": "Uma execução do Autopilot não pode ser removida depois nesta página: marque Primeiro um ponto de verificação para poder retrocedê-la.",
       "orgClassified_one": "{{formatted}} campo que a org de origem classifica como pessoal na Configuração também é anonimizado, embora o detector não o identifique.",
       "orgClassified_other": "{{formatted}} campos que a org de origem classifica como pessoais na Configuração também são anonimizados, embora o detector não os identifique.",
       "orgClassificationRefused": "Não foi possível ler como a org de origem classifica os campos de {{objects}}, então seus campos ficam como o detector os identifica: {{message}}",
@@ -10628,7 +10628,7 @@
       "moreObjects_other": "mais {{formatted}} objetos",
       "besideRemoval": "Remover esta execução exclui o que ela criou e devolve os valores ao que ela sobrescreveu, e nada mais. Retroceder a antes desta execução devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito. Leia primeiro a pré-visualização.",
       "besideLoadRemoval": "Remover esta carga exclui o que ela criou, e nada mais. Retroceder a antes desta carga devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito. Leia primeiro a pré-visualização.",
-      "noRemoval": "Uma execução do Autopilot não pode ser removida: retroceder a este ponto de verificação é o caminho de volta. Ele devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também é desfeito, e o que o ponto de verificação não contém da execução fica. Leia primeiro a pré-visualização.",
+      "noRemoval": "Uma execução do Autopilot não pode ser removida aqui: retroceder a este ponto de verificação é o caminho de volta. Ele devolve {{objects}} de {{org}} a como estavam em {{time}}: o que qualquer pessoa, e as automações do destino, fizeram ali desde então também vai embora, e o que o ponto de verificação não contém da execução fica. Leia primeiro a pré-visualização.",
       "notHeld": "Fora do ponto de verificação, que retroceder deixa como estão: {{objects}}.",
       "deleted": "O ponto de verificação criado antes da execução foi excluído: a execução não gravou nada.",
       "deletedLoad": "O ponto de verificação criado antes da carga foi excluído: a carga não gravou nada.",

@@ -13,10 +13,12 @@
  */
 
 import type { SyncEarlierCopies } from '@sandforge/shared';
+import {
+  lastStillThere,
+  type CountInTarget,
+  type CreatedLeft,
+} from '../../core/common/earlierCopies.js';
 import { syncRemovalPlan, type SyncRunKept } from './SyncRunCreations.js';
-
-/** The most records of one object asked of the target; past them, what the run kept is counted. */
-export const EARLIER_COPIES_CHECKED = 10_000;
 
 /** What {@link earlierCopiesOf} reads. */
 export interface EarlierCopiesDeps {
@@ -25,7 +27,18 @@ export interface EarlierCopiesDeps {
   /** Whether a configuration is saved under this id, so its runs leave what earlier ones copied. */
   isSaved: (configId: string) => boolean;
   /** Of these records of an object, how many the target still holds. */
-  countInTarget: (objectApiName: string, ids: readonly string[]) => Promise<number>;
+  countInTarget: CountInTarget;
+}
+
+/**
+ * What `run` created of `objects` that its removals did not take, in the
+ * order it first wrote each object.
+ */
+export function leftOfRun(run: SyncRunKept, objects: ReadonlySet<string>): CreatedLeft[] {
+  const order = run.created.map((object) => object.objectApiName);
+  return syncRemovalPlan(run)
+    .filter((object) => objects.has(object.objectApiName))
+    .sort((a, b) => order.indexOf(a.objectApiName) - order.indexOf(b.objectApiName));
 }
 
 /**
@@ -49,34 +62,15 @@ export async function earlierCopiesOf(
   }
   const wanted = new Set(input.objects);
   if (wanted.size === 0) return { leftAsIs: false, objects: [] };
-  const left = (run: SyncRunKept): Array<{ objectApiName: string; ids: string[] }> =>
-    syncRemovalPlan(run).filter((object) => wanted.has(object.objectApiName));
-  const run = (await deps.runs()).find(
-    (kept) =>
-      kept.sourceOrgId === input.sourceOrgId &&
-      kept.targetOrgId === input.targetOrgId &&
-      left(kept).length > 0,
+  const found = await lastStillThere(
+    (await deps.runs()).filter(
+      (kept) => kept.sourceOrgId === input.sourceOrgId && kept.targetOrgId === input.targetOrgId,
+    ),
+    (run) => leftOfRun(run, wanted),
+    deps.countInTarget,
   );
-  if (!run) return { leftAsIs: false, objects: [] };
-
-  // In the order the run first wrote each object.
-  const order = run.created.map((object) => object.objectApiName);
-  const remaining = left(run).sort(
-    (a, b) => order.indexOf(a.objectApiName) - order.indexOf(b.objectApiName),
-  );
-  let unread: string | undefined;
-  const objects: SyncEarlierCopies['objects'] = [];
-  for (const { objectApiName, ids } of remaining) {
-    const asked = ids.slice(0, EARLIER_COPIES_CHECKED);
-    let count: number;
-    try {
-      count = (await deps.countInTarget(objectApiName, asked)) + (ids.length - asked.length);
-    } catch (err: unknown) {
-      unread ??= err instanceof Error ? err.message : String(err);
-      count = ids.length;
-    }
-    if (count > 0) objects.push({ objectApiName, count });
-  }
+  if (!found) return { leftAsIs: false, objects: [] };
+  const { run, objects, unread } = found;
   return {
     leftAsIs: false,
     run: {

@@ -6210,7 +6210,7 @@
       "step2": "Cochez chaque objet à copier, puis cliquez sur Suivant.",
       "step3": "À l'étape Vérifier le plan, lisez « Total des enregistrements » et « Ce que le plan copie » ; « Champs personnels reconnus » anonymise le plus.",
       "step4": "Cliquez sur « Copier dans », qui nomme l'org cible, puis suivez chaque vague dans l'onglet Progression du Panneau de contrôle.",
-      "tip": "SandForge ne peut pas supprimer ce qu'une exécution d'Autopilot écrit : essayez-la sur une scratch org ou une sandbox que vous pouvez rafraîchir."
+      "tip": "La page Autopilot ne peut pas supprimer ce qu'une exécution a écrit : essayez-la sur une scratch org ou une sandbox que vous pouvez rafraîchir."
     },
     "frozen": {
       "step1": "Dans l'onglet Extraire, remplissez le champ Objet racine, puis cliquez sur Enregistrer la configuration.",
@@ -8572,7 +8572,7 @@
       "personalDataNone": "Aucune : copiées telles que dans la source",
       "durationMinutes": "~{{minutes}} min",
       "copyInto": "Copier dans {{target}}",
-      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite : cochez « Point de contrôle d'abord » pour pouvoir revenir en arrière.",
+      "checkpointRecommended": "Une exécution Autopilot ne se supprime pas ensuite depuis cette page : cochez Point de contrôle d'abord pour pouvoir revenir en arrière.",
       "orgClassified_one": "{{formatted}} champ que l'org source classe comme personnel dans la Configuration est anonymisé aussi, bien que le détecteur ne le repère pas.",
       "orgClassified_other": "{{formatted}} champs que l'org source classe comme personnels dans la Configuration sont anonymisés aussi, bien que le détecteur ne les repère pas.",
       "orgClassificationRefused": "La classification des champs de {{objects}} par l'org source n'a pas pu être lue, donc leurs champs restent ceux que repère le détecteur : {{message}}",
@@ -10628,7 +10628,7 @@
       "moreObjects_other": "{{formatted}} autres objets",
       "besideRemoval": "La suppression ne concerne que cette exécution : elle supprime ce que l'exécution a créé et rend leurs valeurs aux enregistrements qu'elle a écrasés. Revenir à l'état d'avant cette exécution ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi. Lisez d'abord son aperçu.",
       "besideLoadRemoval": "La suppression ne concerne que ce que le chargement a créé. Revenir à l'état d'avant ce chargement ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi. Lisez d'abord son aperçu.",
-      "noRemoval": "Ce qu'une exécution Autopilot a écrit ne s'annule qu'en revenant à ce point de contrôle. Ce retour arrière ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis est perdu aussi, et ce que le point de contrôle ne contient pas de l'exécution reste. Lisez d'abord son aperçu.",
+      "noRemoval": "Une exécution Autopilot ne se supprime pas ici : revenir à ce point de contrôle est le moyen de revenir en arrière. Il ramène {{objects}} de {{org}} à ce qu'ils étaient le {{time}} : ce que quiconque, et les automatisations de la cible, y ont fait depuis part aussi, et ce que le point de contrôle ne tient pas de l'exécution reste. Lisez d'abord son aperçu.",
       "notHeld": "Hors du point de contrôle, laissés tels quels par un retour arrière : {{objects}}.",
       "deleted": "Le point de contrôle pris avant l'exécution a été supprimé : l'exécution n'a rien écrit.",
       "deletedLoad": "Le point de contrôle pris avant le chargement a été supprimé : le chargement n'a rien écrit.",

@@ -104,7 +104,7 @@ describe('ControlPanel', () => {
         '“Before Autopilot run 2026-11-01 10:15 UTC”, 38 records of Account and Contact.',
       );
       expect(screen.getByTestId('control-checkpoint-beside').textContent).toContain(
-        'An Autopilot run has no removal: rewinding to this checkpoint is the way back.',
+        'An Autopilot run has no removal here: rewinding to this checkpoint is the way back.',
       );
       expect(screen.getByTestId('control-checkpoint-action').textContent).toBe(
         'Rewind to before this run…',

@@ -175,12 +175,12 @@ SandForge ships 14 modules, under the five groups of its launcher:
 
 ### Copy between orgs
 
-| Module           | What it does                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Forge**        | Clones a record, a query's records or a whole org, and what hangs on them, into another org. [Guide](docs/forge-quickstart.md)                         |
-| **Sync**         | Source-to-target sync between orgs with field mapping, transforms, and conflict resolution against the target. [Guide](docs/modules/sync.md)           |
-| **Autopilot**    | Copies whole objects in dependency order, emails and phone numbers neutralized by default. A run cannot be removed. [Guide](docs/modules/autopilot.md) |
-| **SFDMU Import** | Imports an SFDMU `export.json`, with its mapping files, into Sync configs run from Sync. [Guide](docs/modules/migration.md)                            |
+| Module           | What it does                                                                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Forge**        | Clones a record, a query's records or a whole org, and what hangs on them, into another org. [Guide](docs/forge-quickstart.md)                                         |
+| **Sync**         | Source-to-target sync between orgs with field mapping, transforms, and conflict resolution against the target. [Guide](docs/modules/sync.md)                           |
+| **Autopilot**    | Copies whole objects in dependency order, emails and phone numbers neutralized by default. `sandforge sync --remove` deletes a run. [Guide](docs/modules/autopilot.md) |
+| **SFDMU Import** | Imports an SFDMU `export.json`, with its mapping files, into Sync configs run from Sync. [Guide](docs/modules/migration.md)                                            |
 
 ### Protect and restore
 
@@ -268,7 +268,7 @@ The scripts run from npm or as an sf plugin ([Requirements](#requirements)), and
 - **Does my data leave my machine?** Only to the orgs you connect, until you turn the AI Assistant on (it is off by default) and store your own key. From then on, its features send what they need to Anthropic, and a failed run's error message goes too, unless `sandforge.ai.errorResolution` is off; [the FAQ](docs/faq.md#is-my-data-sent-to-external-services) lists what each feature sends.
 - **Can I point it at production?** To read, yes, except with Checkpoints: it refuses a production org outright, even to take a checkpoint or preview a rewind. Forge and a Frozen Dataset load never write to one, and a Forge clone from one anonymizes personal fields unless you untick Anonymize PII or give `--no-anonymize` (always through MCP). The writes of Seed, Sync, Autopilot and DataOps go through the Production Guard: a confirmation before each, and DELETE is blocked outright.
 - **Is this an SFDMU replacement?** For moving data between orgs, yes: from your editor without the config file, and in CI with the `export.json` you have, through `npx sandforge sync --sfdmu export.json --source <alias> --target <alias>`. SFDMU keeps the edge for CSV files, which it reads and writes in place of an org; SandForge's sixteen [command-line scripts](ci-examples/README.md) run with `npx sandforge`.
-- **Can I undo a run?** Forge, Seed, Sync and Frozen Dataset each delete what a run created; Autopilot cannot, but a checkpoint taken before any run, on a sandbox, a scratch org or a Developer Edition, rewinds the org to it.
+- **Can I undo a run?** Forge, Seed, Sync and Frozen Dataset each delete what a run created, and `sandforge sync --remove` Autopilot's; a checkpoint taken before any run, on a sandbox, a scratch org or a Developer Edition, rewinds the org to it.
 - **Is it free?** Yes — MIT licensed, no account, no paid tier.
 
 ---

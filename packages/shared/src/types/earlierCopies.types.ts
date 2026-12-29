@@ -1,0 +1,23 @@
+import type { ApiName, ISODateString } from './common.types.js';
+
+/**
+ * What an earlier run between the same two orgs created that is still in the
+ * target, as a run about to write the same records meets it: written, they
+ * are there twice. Counts, objects and dates alone, never an id.
+ */
+export interface EarlierCopies {
+  /** When the run that created them started. */
+  startedAt: ISODateString;
+  /** Per object, how many of its records are still in the target, in the order the run writes them. */
+  objects: Array<{ objectApiName: ApiName; count: number }>;
+  /**
+   * Whether records the run was asked to copy are among them, and not only
+   * records that come with those — a product two opportunities name: asked
+   * about before the first write when true, said when false.
+   */
+  asked: boolean;
+  /** The command that deletes that run's records, its preview first. Absent when none does. */
+  takeBack?: string;
+  /** Why the target could not be asked which are still there: the counts are then what that run kept. */
+  unread?: string;
+}
