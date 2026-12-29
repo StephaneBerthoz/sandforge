@@ -249,7 +249,7 @@ export interface InventoryUnread {
 
 /** What a recount read in the org. */
 export interface InventoryRecount {
-  /** The requests it sent. */
+  /** The requests it sent, what connected to the org among them. */
   requests: number;
   /** The most it was allowed. */
   maxRequests: number;

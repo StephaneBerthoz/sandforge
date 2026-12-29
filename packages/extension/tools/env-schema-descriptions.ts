@@ -741,8 +741,10 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'The most records of an object a snapshot holds, a slice’s with `slices`, {minimum} to ' +
     '{maximum}: `--max-records`. `50,000` by default.',
   'resources.<name>{mask}.maxRequests':
-    'With `slices: true`: the most requests a run sends, 1 to {maximum}, `--max-requests`. ' +
-    'It stops between two slices before the next would send more, the resource left ' +
+    'With `slices: true`: the most requests a run sends the org, counted from its ' +
+    'connection on, 1 to {maximum}, `--max-requests`. Below what its reads and its first ' +
+    'slice take, the plan blocks the resource, with the number they do. Past that, it stops ' +
+    'between two slices before the next would send more, the resource left ' +
     'partial; the set stays open in the resource’s store, and the next apply is refused ' +
     'until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it.',
   'resources.<name>{mask}.verify':

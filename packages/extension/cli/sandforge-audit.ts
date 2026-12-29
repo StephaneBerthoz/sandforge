@@ -48,6 +48,8 @@ import { isUndatedLoadCall, undatedLoadCallWords } from './undatedLoadCall.js';
 import { journalDirOf } from './journalDir.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { maxRequestsOf } from './dataopsVerify.js';
+import { commandRequests, countedCommandReadingOnce } from './commandRequests.js';
+import { boundTooLowToRead } from './readBound.js';
 import type { Tool } from './sandforge.js';
 import {
   auditTrailFileOf,
@@ -112,7 +114,8 @@ Options:
                          takes it back (needs --org; --limit is not taken)
   --recount              with --left, read in the org the records it names, by
                          their Ids: present, changed since the run, or not found
-  --max-requests <n>     with --recount, the most requests it sends   (default: ${RECOUNT_DEFAULT_REQUESTS})
+  --max-requests <n>     with --recount, the most requests it sends, its
+                         connection among them; 8 at least            (default: ${RECOUNT_DEFAULT_REQUESTS})
   --out <file.md>        with --left, write the attestation there too, in Markdown,
                          its owner's alone: runs, objects, counts and dates, never an
                          Id, a path, a username or a value
@@ -304,6 +307,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
   if (yes && !releaseMute)
     refuse('--yes answers the question of --release-mute: give --release-mute with it.');
   const maxRequests = maxRequestsOf(maxWord);
+  const tooLow = boundTooLowToRead(maxRequests);
+  if (tooLow !== undefined) refuse(tooLow);
   return {
     ...(org !== undefined ? { org } : {}),
     ...(module !== undefined ? { module } : {}),
@@ -424,7 +429,9 @@ const LEFT_DEPS: LeftDeps = {
   sessionOf: async (org) => {
     const { loadOrg, makeConn } = await import('./sfSession.js');
     const { orgSession } = await import('../src/modules/dataops/RecordRemoval.js');
-    return orgSession(makeConn(await loadOrg(org)), 'inventory recount');
+    const conn = makeConn(await loadOrg(org));
+    commandRequests().count(conn);
+    return orgSession(conn, 'inventory recount');
   },
   sasDirs: () => [join(homedir(), '.sandforge-sas')],
   muteLeasesDir: () => defaultMuteLeasesDir(),
@@ -732,7 +739,12 @@ export function leftExitCode(inventory: OrgInventory): number {
 }
 
 /** `--left`: see {@link HELP}. */
-export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
+export function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promise<void> {
+  return countedCommandReadingOnce(() => leftListed(args, deps));
+}
+
+/** {@link leftMain}, what it sends the org counted from the `sf` that loads it. */
+async function leftListed(args: CliArgs, deps: LeftDeps): Promise<void> {
   const given = args.org as string;
   const named = ORG_ID.test(given) ? undefined : given;
   // A username is never printed: the lines name the org <alias>.
@@ -777,11 +789,14 @@ export async function leftMain(args: CliArgs, deps: LeftDeps = LEFT_DEPS): Promi
     held = { ...held, rows: held.rows.filter((row) => row.module === args.module) };
   if (args.recount) {
     const maxRequests = args.maxRequests ?? RECOUNT_DEFAULT_REQUESTS;
-    const needed = recountRequestsOf(held);
+    const session = await deps.sessionOf(named ?? given);
+    // The org loaded through sf is counted with what reads it.
+    const sent = (): number => commandRequests().sent();
+    const needed = sent() + recountRequestsOf(held);
     process.stderr.write(
       `Recounting in ${alias}: about ${Math.min(needed, maxRequests)} request(s)${needed > maxRequests ? ` of the ${needed} it would take` : ''}, read only.\n`,
     );
-    held = await recountInventory(held, await deps.sessionOf(named ?? given), { maxRequests });
+    held = await recountInventory(held, session, { maxRequests, sent });
   }
   const inventory = publicInventoryOf(held);
   const label = alias === '<alias>' ? 'the org' : alias;

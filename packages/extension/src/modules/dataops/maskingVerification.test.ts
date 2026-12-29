@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
+import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { realDescribe } from '../../test/realDescribes.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import {
@@ -510,6 +511,36 @@ describe('verifyMasking', () => {
     expect(verified.totals).toMatchObject({ verified: 0, notRead: 2 });
     expect(verified.verdict).toBe('incomplete');
     expect(org.soql).toEqual([]);
+  });
+
+  it('says the requests the org was sent where they are counted, and holds its bound to them', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const sent = (): number => 5 + org.soql.length;
+
+    const whole = await verifyMasking(org, snapshotOf(KEPT), { ...OPTIONS, sent });
+    expect(whole.reads).toMatchObject({ requests: sent(), stoppedAtBound: false });
+
+    const again = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const short = await verifyMasking(again, snapshotOf(KEPT), {
+      ...OPTIONS,
+      maxRequests: 5,
+      sent: () => 5 + again.soql.length,
+    });
+    expect(again.soql).toEqual([]);
+    expect(short.reads).toMatchObject({ requests: 5, maxRequests: 5, stoppedAtBound: true });
+    expect(short.verdict).toBe('incomplete');
+  });
+
+  it('takes a read not sent for the bound its connection is held to for its own stop, never for a refusal of the org', async () => {
+    const org = orgOf(maskedRows(), { 'run-1-snapshot': KEPT });
+    const held = { ...org, query: () => Promise.reject(new RequestBoundError(12)) };
+
+    const verified = await verifyMasking(held, snapshotOf(KEPT), OPTIONS);
+
+    expect(verified.reads.stoppedAtBound).toBe(true);
+    expect(verified.verdict).toBe('incomplete');
+    expect(verified.totals).toMatchObject({ kept: 2, verified: 0 });
+    expect(JSON.stringify(verified)).not.toContain('not sent');
   });
 
   it('counts the records of a read the org refused as not read, under its code alone', async () => {

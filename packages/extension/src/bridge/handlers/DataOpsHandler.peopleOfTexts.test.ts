@@ -14,8 +14,9 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { AUTOMATION_READ_ABOUT } from '../../modules/dataops/slices/slicePlan.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
-import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { SlicedOrg, asOneOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -82,9 +83,9 @@ class CasesAndContacts {
     this.contacts = new SlicedOrg(contacts, { objectApiName: 'Contact' });
   }
 
-  /** The requests that read or write a record, their pages included. */
+  /** The requests the org received: every one but those of the login host. */
   get requests(): number {
-    return this.cases.journal.length + this.contacts.journal.length;
+    return this.cases.received.filter((url) => !url.startsWith('https://test.')).length;
   }
 
   get subjects(): string[] {
@@ -92,29 +93,25 @@ class CasesAndContacts {
   }
 
   get connection(): Record<string, unknown> {
-    const cases = this.cases.connection as Record<string, (...args: unknown[]) => unknown>;
-    const contacts = this.contacts.connection as typeof cases;
-    const of = (name: string): typeof cases => (name === 'Case' ? cases : contacts);
-    const connection = {
-      ...contacts,
-      query: async (soql: string, options?: unknown) => {
-        this.soql.push(soql);
-        this.before(soql);
-        return of(/ FROM (\w+)/.exec(soql)?.[1] ?? '')['query'](soql, options);
-      },
-      describe: async (name: string) => {
-        const described = (await of(name)['describe'](name)) as { fields: Array<{ name: string }> };
-        return {
-          ...described,
-          keyPrefix: name === 'Case' ? '500' : '003',
-          fields: described.fields.map((field) =>
-            /^(?:ContactId|Met__c)$/.test(field.name)
-              ? { ...field, type: 'reference', referenceTo: ['Contact'] }
-              : field,
-          ),
-        };
-      },
-      sobject: (name: string) => of(name)['sobject'](name),
+    type Calls = Record<string, (...args: unknown[]) => unknown>;
+    const connection = asOneOrg([this.cases, this.contacts]);
+    const { query, describe } = connection as Calls;
+    connection.query = async (soql: string, options?: unknown) => {
+      this.soql.push(soql);
+      this.before(soql);
+      return query(soql, options);
+    };
+    connection.describe = async (name: string) => {
+      const described = (await describe(name)) as { fields: Array<{ name: string }> };
+      return {
+        ...described,
+        keyPrefix: name === 'Case' ? '500' : '003',
+        fields: described.fields.map((field) =>
+          /^(?:ContactId|Met__c)$/.test(field.name)
+            ? { ...field, type: 'reference', referenceTo: ['Contact'] }
+            : field,
+        ),
+      };
     };
     Object.defineProperty(connection, 'limitInfo', { get: () => this.usage });
     return connection;
@@ -386,14 +383,23 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
 
       const sent = org.requests - planned;
       expect(sent).toBeLessThanOrEqual(plan.requests);
-      // Nor does it frighten: what it adds is the people a slice before had read.
-      expect(plan.requests - sent).toBeLessThanOrEqual(3);
+      // Nor does it frighten: what it adds is the people a slice before had read and the org's
+      // limits, beside what the org runs, which this org answers without a request.
+      expect(plan.requests - sent).toBeLessThanOrEqual(3 + 1 + AUTOMATION_READ_ABOUT);
     });
 
     it('never sends more than --max-requests, wherever that stops it, and its resumes end the run', async () => {
       const whole = orgOfTwo(450);
       await mask(IN_SLICES, 'whole');
-      for (let maxRequests = 15; maxRequests <= whole.requests; maxRequests += 3) {
+      // The least a run takes, as one refused for its bound says it: nothing written before.
+      const refused = orgOfTwo(450);
+      const kept = refused.subjects;
+      await mask({ ...IN_SLICES, maxRequests: 5 }, 'refused');
+      const told = last('dataops:error') as { code: string; requestsNeeded: number };
+      expect(told.code).toBe('MAX_REQUESTS_TOO_LOW');
+      expect(refused.requests).toBeLessThanOrEqual(5);
+      expect(refused.subjects).toEqual(kept);
+      for (let maxRequests = told.requestsNeeded; maxRequests <= whole.requests; maxRequests += 3) {
         const org = orgOfTwo(450);
         let answer = await mask({ ...IN_SLICES, maxRequests }, `run-${maxRequests}`);
         expect(org.requests).toBeLessThanOrEqual(maxRequests);
@@ -427,13 +433,24 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
 
     const resumeFrom = await checkpoint();
     const read = org.requests;
-    const answer = await mask({ slices: true, resumeFrom, maxRequests: 9 }, 'run-2');
+    await mask({ slices: true, resumeFrom, maxRequests: 9 }, 'run-2');
 
-    expect(answer?.message).toContain('past the 9 of --max-requests');
+    const told = last('dataops:error') as { message: string; requestsNeeded: number };
+    expect(told.message).toContain(
+      '--max-requests 9 would not reach the end of the next step of its set',
+    );
     expect(org.requests - read).toBeLessThanOrEqual(9);
     expect(org.subjects).toEqual(before);
 
-    const ended = await mask({ slices: true, resumeFrom: await checkpoint() }, 'run-3');
+    // The number it names does: the rest of that slice masked, within it.
+    const { requestsNeeded: maxRequests } = told;
+    const named = { slices: true, resumeFrom: await checkpoint(), maxRequests };
+    const from = org.requests;
+    await mask(named, 'run-3');
+    expect(org.requests - from).toBeLessThanOrEqual(maxRequests);
+    expect(org.subjects.some((subject) => subject.includes('Ottoline'))).toBe(false);
+
+    const ended = await mask({ slices: true, resumeFrom: await checkpoint() }, 'run-4');
     expect(ended).toMatchObject({ status: 'success' });
     expect(org.subjects).toEqual(subjectsOf(org));
   });

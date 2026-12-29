@@ -95,6 +95,7 @@ import {
 import { logger } from '../../logger.js';
 import { DmlOperationTracker } from '../../core/common/DmlOperationTracker.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { RequestTally, tallied } from '../../core/connection/requestTally.js';
 import { countingDiscovery, discoveryRequestsOf } from '../../modules/forge/discoveryRequests.js';
 import {
   isMuteRefusedError,
@@ -7595,9 +7596,18 @@ export class ForgeHandler implements DomainHandler {
     this.verifyingValues.add(forgeId);
     const operationId = `forge-verify-values-${this.deps.nextId()}`;
     try {
+      // What each org is sent for it, the check of its connection among them.
+      const tallies = { source: new RequestTally(), target: new RequestTally() };
       const [targetConn, sourceConn] = await Promise.all(
-        [targetOrgId, sourceOrgId].map((orgId) =>
-          getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager),
+        (
+          [
+            [targetOrgId, tallies.target],
+            [sourceOrgId, tallies.source],
+          ] as const
+        ).map(([orgId, tally]) =>
+          tallied(tally, () =>
+            getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager),
+          ),
         ),
       );
       const named = (orgId: string): { name: string; type?: string } => {
@@ -7633,6 +7643,7 @@ export class ForgeHandler implements DomainHandler {
           verificationId: operationId,
           target: named(targetOrgId),
           source: named(sourceOrgId),
+          tallies,
         },
       );
       this.saveHistory(

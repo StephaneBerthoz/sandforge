@@ -165,10 +165,14 @@ function relativeSorted(root: string, files: string[]): string[] {
 const DELIVERABILITY_READ = 'extension/src/modules/forge/targetDeliverability.ts';
 
 /**
- * The fake org the rewind's tests run against, which answers that read as a
- * closed org does: it names the endpoint to match it, and runs nothing.
+ * The fake orgs that answer that read: the one the rewind's tests run against,
+ * and the one the commands' requests are counted at. Each names the endpoint
+ * to match it, and runs nothing.
  */
-const DELIVERABILITY_FAKE = 'extension/src/test/memoryRemovalOrg.ts';
+const DELIVERABILITY_FAKES = [
+  'extension/src/test/memoryRemovalOrg.ts',
+  'extension/src/test/wiredOrg.ts',
+];
 
 describe('no production source runs anonymous Apex but the deliverability read', () => {
   it('nothing under packages/ calls executeAnonymous but the deliverability read', () => {
@@ -177,7 +181,7 @@ describe('no production source runs anonymous Apex but the deliverability read',
     );
 
     expect(relativeSorted(PACKAGES_ROOT, offenders)).toEqual(
-      [DELIVERABILITY_READ, DELIVERABILITY_FAKE].sort(),
+      [DELIVERABILITY_READ, ...DELIVERABILITY_FAKES].sort(),
     );
   });
 

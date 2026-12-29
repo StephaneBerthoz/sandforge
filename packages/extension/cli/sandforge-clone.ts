@@ -89,6 +89,7 @@ import {
 } from './cloneTakeUp.js';
 import { codeOfAStoppedClone, sayCloneStop } from './cloneStop.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
+import { CloneVerifyRequests } from './readBound.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
 import {
@@ -4966,35 +4967,31 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const written = writtenWithoutSchema.safeParse(raw);
   const leftEmpty = leftEmptySchema.safeParse(raw);
 
+  /** End refused, under its code: a sentence with no code left stdout empty with --json. */
+  const refuse = (refused: RunRefusal | undefined): void => {
+    if (refused === undefined) return;
+    process.stderr.write(`${refusedLine(refused)}\n`);
+    if (args.json) {
+      const { summaryPath: summary, target } = args;
+      const [tool, action, elapsedMs] = ['sandforge-clone', 'verify', elapsedSince(t0)] as const;
+      const of = { tool, action, summary, target, elapsedMs };
+      process.stdout.write(refusedRemovalSummary(of, refused));
+    }
+    process.exit(1);
+  };
+  const requests = new CloneVerifyRequests(args.maxRequests);
+  refuse(requests.tooLow());
   say(`sandforge clone --verify  ${args.summaryPath}  in ${args.target}`);
   const session = await loadOrg(args.target);
-  const conn = makeConn(session);
+  const conn = requests.counted('target', makeConn(session));
   const org = await typeRunOrg(conn, args.target, 'read');
   if (summary.targetOrgId !== undefined && !sameRecord(summary.targetOrgId, org.id)) {
-    // Under its code, as the removal of the same summary is refused: it said
-    // a sentence with no code on stderr and left stdout empty.
-    const refused = {
+    refuse({
       code: OTHER_ORG,
       message:
         `${args.target} is not the org the run wrote to (${summary.targetOrgId}), and its ` +
         'records are verified in that org only. Nothing of the run was read.',
-    };
-    process.stderr.write(`${refusedLine(refused)}\n`);
-    if (args.json) {
-      process.stdout.write(
-        refusedRemovalSummary(
-          {
-            tool: 'sandforge-clone',
-            action: 'verify',
-            summary: args.summaryPath,
-            target: args.target,
-            elapsedMs: elapsedSince(t0),
-          },
-          refused,
-        ),
-      );
-    }
-    process.exit(1);
+    });
   }
   // Of a clone from records, its roots by their source ids, as its journal
   // names them: how many of those it wrote or linked to the target holds.
@@ -5005,12 +5002,14 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   const sourceAlias = args.source ?? summary.source;
   let source: VerifiedOrg | { unavailable: string };
   try {
-    source = verifiedOrg(makeConn(await loadOrg(sourceAlias)), 'sandforge clone --verify source');
+    const sourceConn = requests.counted('source', makeConn(await loadOrg(sourceAlias)));
+    source = verifiedOrg(sourceConn, 'sandforge clone --verify source');
   } catch (err: unknown) {
     source = {
       unavailable: `the org the run read from, ${sourceAlias}, could not be reached: ${extractErrorMessage(err)}`,
     };
   }
+  refuse(requests.tooLow(records));
   /** The verification's entry in the audit trail, with --audit, as the panel records one. */
   const audited = new Map([[org.id, { alias: args.target, username: session.username }]]);
   const recordVerification = (run: Pick<WriteRun, 'outcome' | 'verdict' | 'details'>) =>
@@ -5073,6 +5072,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
         },
         ...(args.out !== undefined ? { out: args.out } : {}),
         ...(args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
+        requests,
         say,
         audit: (verified) =>
           recordCliRun(args.audit, audited, {
@@ -5100,6 +5100,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
           source: sourceAlias,
           result: verification,
           ...(masking?.verification ? { masking: masking.verification } : {}),
+          ...(args.values ? { requests: requests.sent() } : {}),
           elapsedMs: elapsedSince(t0),
         },
         null,

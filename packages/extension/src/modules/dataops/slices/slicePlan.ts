@@ -6,7 +6,7 @@
  */
 
 import { MAX_SLICES_PER_SET } from '@sandforge/shared';
-import type { SlicePlanObject } from '@sandforge/shared';
+import type { SlicePlan, SlicePlanObject } from '@sandforge/shared';
 
 import { SECONDS_PER_PAGE, SECONDS_PER_WRITE } from '../../checkpoint/rewindEstimate.js';
 
@@ -30,7 +30,7 @@ export interface SlicePlanInput {
   fields: number;
   /** Set when the count is the org's approximate one. */
   approximate?: boolean;
-  /** Whether the object has an active duplicate rule: two more reads a slice. */
+  /** Whether the object has an active duplicate rule: three more reads a slice. */
   duplicateRule?: boolean;
   /** The most reads each update takes of whom its texts are about (`PeopleOfTheRows.readsPerBatch`). */
   peopleReads?: number;
@@ -54,7 +54,9 @@ export function slicesFor(rows: number, size: number): number {
 
 /**
  * The most requests one slice of `rows` sends: its snapshot's pages, the org's
- * clock, its updates, and before each the reads of whom its texts are about.
+ * clock, its updates, before each the reads of whom its texts are about, and,
+ * of an object with a duplicate rule, the clock its first write is dated by and
+ * the two reads of what the rule wrote.
  */
 export function sliceRequests(
   rows: number,
@@ -63,14 +65,58 @@ export function sliceRequests(
 ): number {
   const pages = Math.max(1, Math.ceil(rows / pageSize));
   const updates = options.masking ? Math.ceil(rows / SLICE_WRITE_BATCH) : 0;
-  return pages + 1 + updates * (1 + (options.peopleReads ?? 0)) + (options.duplicateRule ? 2 : 0);
+  return pages + 1 + updates * (1 + (options.peopleReads ?? 0)) + (options.duplicateRule ? 3 : 0);
+}
+
+/** What opening a set of slices asks the org: its clock, and its id. */
+const SET_REQUESTS = 2;
+
+/** The read that finds an object ended: the org's clock, and a page that holds no row. */
+export const END_OF_OBJECT_REQUESTS = 2;
+
+/** The counts of an object's records created while the run went: past its last slice, and in its ranges. */
+export const LAST_CHECK_REQUESTS = 2;
+
+/** An object as a run is about to mask it. */
+export interface SliceAhead {
+  /** The rows it has still to mask. */
+  rows: number;
+  /** Set when a set's slices hold every row of it: no read is left to find its end. */
+  ended?: boolean;
+  duplicateRule?: boolean;
+  peopleReads?: number;
+}
+
+/**
+ * What a masking in slices sends from its first write to the end of the first
+ * slice it masks: its set opened, unless it resumes one, the objects with
+ * nothing left read to their end, and that slice; of a set that has none left,
+ * the last check of each object.
+ *
+ * @param objects - In the order the run takes them.
+ */
+export function firstSliceRequests(
+  objects: readonly SliceAhead[],
+  run: { size: number; pageSize: number; resumes: boolean },
+): number {
+  let sent = run.resumes ? 0 : SET_REQUESTS;
+  for (const { rows, ended, duplicateRule, peopleReads } of objects) {
+    if (rows > 0) {
+      const ahead = Math.min(run.size, rows);
+      return (
+        sent + sliceRequests(ahead, run.pageSize, { masking: true, duplicateRule, peopleReads })
+      );
+    }
+    if (ended !== true) sent += END_OF_OBJECT_REQUESTS;
+  }
+  return sent + LAST_CHECK_REQUESTS * objects.length;
 }
 
 /**
  * The plan of a run in slices.
  *
  * Per object: the count of its rows, each slice's snapshot pages and the org's
- * clock read before it, the read that finds the object ended, two reads of what
+ * clock read before it, the read that finds the object ended, three reads of what
  * its duplicate rules wrote when it has one, the updates of a masking run and
  * the reads of whom their texts are about; then the counts of rows created
  * while it went. Of the run, the org's clock and its id. A backup in slices
@@ -107,7 +153,7 @@ export function planSlices(
       // The count before it, the clock of the read that finds its end, whom the texts of each
       // update are about, and what the duplicate rules wrote.
       reads +=
-        2 + batches * (object.peopleReads ?? 0) + (object.duplicateRule === true ? 2 * slices : 0);
+        2 + batches * (object.peopleReads ?? 0) + (object.duplicateRule === true ? 3 * slices : 0);
     }
     // The org's clock before each slice, and the counts of rows created as the run went.
     reads += slices + 2;
@@ -127,6 +173,33 @@ export function planSlices(
     diskBytes,
     seconds: Math.round(snapshots * SECONDS_PER_PAGE + updates * SECONDS_PER_WRITE),
     tooMany,
+  };
+}
+
+/**
+ * What the read of what an org runs sends, about: a page of each of its seven
+ * lists, three of them asked of the Tooling API, which costs two, and the
+ * start conditions of its flows.
+ */
+export const AUTOMATION_READ_ABOUT = 13;
+
+/**
+ * A plan's requests with those sent before it writes: a run counts its objects
+ * again, and masks the first slice within `firstSlice` of them.
+ *
+ * @param cost - The plan of the slices alone ({@link planSlices}).
+ * @param run.before - What is sent before the run's own counts, about.
+ */
+export function withReadsBefore(
+  cost: Pick<SlicesPlanned, 'requests' | 'parts'>,
+  ahead: readonly SliceAhead[],
+  run: { size: number; pageSize: number; resumes: boolean; before: number },
+): Pick<SlicePlan, 'requests' | 'parts' | 'firstSlice'> {
+  const { before } = run;
+  return {
+    requests: cost.requests + before,
+    parts: { ...cost.parts, reads: cost.parts.reads + before },
+    firstSlice: before + ahead.length + firstSliceRequests(ahead, run),
   };
 }
 

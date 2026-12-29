@@ -251,7 +251,7 @@ export interface MaskingHistoryLeft {
 
 /** What a verification read of the org, and how long it took. */
 export interface MaskingVerifiedReads {
-  /** Requests sent: a describe of each object, then the reads by Id. */
+  /** Requests sent, as the org counts them: a describe of each object, the reads by Id, and what connected to it. */
   requests: number;
   /** The most it would send. */
   maxRequests: number;

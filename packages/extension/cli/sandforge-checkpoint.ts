@@ -194,6 +194,7 @@ import { ACCEPT_FLAGS } from './unreadCalls.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
 import { sayCommittedWithHome } from './homeInGit.js';
+import { commandRequests, countedCommand } from './commandRequests.js';
 import { commandOf, typedWord } from './invocation.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
 import { maskingsSaid, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
@@ -614,7 +615,8 @@ JSON (--json), one value on stdout:
   take               {checkpoint, requests?, estimate}: the checkpoint as kept (its
                      checkpoint.json; files?, {documents, links, anchored, readByIds?}, for one
                      that holds files); requests, {total, byPhase}, the API requests the take sent
-                     the org, SOAP calls among them; estimate, what it said before reading a record
+                     the org, SOAP calls among them, byPhase.connection those that connected it,
+                     which its estimate leaves out; estimate, what it said before reading a record
   take --estimate    {mode, objects, leftOut, estimate, refusal?, files?, customSettings?}:
                      estimate.requestsByPhase splits the requests over a take's phases as
                      requests.byPhase does: guard, scope, start, counts, bin, snapshot, stability;
@@ -692,7 +694,8 @@ JSON (--json), one value on stdout:
                       objects: [{object, deleted, givenBack, broughtBack, refused}],
                       apiRequests: {used, leftToday}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
-                     extension answers it; undo.cannot's reason deletedBeforeParent: deleted
+                     extension answers it; apiRequests.used, every request the command sent the
+                     org, its preview's among them; undo.cannot's reason deletedBeforeParent: deleted
                      before a record they point at, which the rewind deleted next; carriers, of
                      what it brought back and deleted, the records brought back for a moment;
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made
@@ -2011,12 +2014,32 @@ function takenFilesLines(
   ];
 }
 
+/** What a take from the command line sent the org: its phases, and what reached the org first. */
+export interface CommandTakeRequests {
+  total: number;
+  byPhase: Partial<CheckpointTakeRequests['byPhase']> & { connection?: number };
+}
+
+/**
+ * A take's requests with those that connected the org before it, which its
+ * phases leave out: `sf` reads its session, then its limits and its record
+ * say it answers.
+ */
+function withItsConnection(
+  requests: CheckpointTakeRequests | undefined,
+): CommandTakeRequests | undefined {
+  if (requests === undefined) return undefined;
+  const connection = commandRequests().sent() - requests.total;
+  if (connection <= 0) return requests;
+  return { total: requests.total + connection, byPhase: { connection, ...requests.byPhase } };
+}
+
 /**
  * The line a take prints of the API requests it sent the org, phase by phase,
  * each beside what its estimate said when they differ.
  */
 export function requestsLine(
-  requests: CheckpointTakeRequests,
+  requests: CommandTakeRequests,
   estimate: Pick<CheckpointEstimate, 'apiRequests' | 'requestsByPhase'> | undefined,
 ): string {
   const phases = Object.entries(requests.byPhase).map(([phase, sent]) => {
@@ -3914,6 +3937,15 @@ function requestsUsedLine(result: Pick<RewindResult, 'apiRequests'>): string {
   );
 }
 
+/**
+ * A rewind's or an undo's result, its requests those the whole command sent:
+ * the org connected, and the preview a rewind shows first, among them.
+ */
+function asCounted(result: RewindResult): RewindResult {
+  const used = Math.max(result.apiRequests.used, commandRequests().sent());
+  return { ...result, apiRequests: { ...result.apiRequests, used } };
+}
+
 /** What `rewind --json` and `undo --json` print: see the help. */
 export function resultJson(
   act: 'rewind' | 'undo',
@@ -4180,11 +4212,15 @@ function alsoRefusedOfAnswer(answer: PanelAnswer): CheckpointRefusalLike[] {
   });
 }
 
-/** Run the command; exported so it can be run on the memory org. */
+/** Run the command, what it sends the org counted; exported so it can be run on the memory org. */
 export async function main(
   argv: string[] = process.argv,
   deps: CheckpointCliDeps = {},
 ): Promise<void> {
+  await countedCommand(() => checkpointMain(argv, deps));
+}
+
+async function checkpointMain(argv: string[], deps: CheckpointCliDeps): Promise<void> {
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the JSON alone.
   const say = (line: string): void => {
@@ -4773,7 +4809,7 @@ async function take(
   }
   const taken = payloadOf(answer);
   const checkpoint = taken.checkpoint as OrgCheckpoint;
-  const requests = taken.requests as CheckpointTakeRequests | undefined;
+  const requests = withItsConnection(taken.requests as CheckpointTakeRequests | undefined);
   const estimate = taken.estimate as CheckpointEstimate | undefined;
   const folder = store.folderOf(checkpoint.org.organizationId, checkpoint.checkpointId).dir;
   for (const line of takeLines(checkpoint, folder, asked.objects ?? [])) say(line);
@@ -5229,10 +5265,12 @@ async function rewind(
   // before it wrote anything to the org.", and one stopped a moment later
   // "Stopped before it wrote anything: … is as it was before this rewind":
   // two sentences for one stop.
-  const result = resultOfAnswer(sent, 'The rewind', (refusal) =>
-    refusal.code === 'CANCELLED'
-      ? { ...refusal, message: stoppedBeforeWritingWords(args.org, checkpoint.name) }
-      : rewindRefusalWords(refusal),
+  const result = asCounted(
+    resultOfAnswer(sent, 'The rewind', (refusal) =>
+      refusal.code === 'CANCELLED'
+        ? { ...refusal, message: stoppedBeforeWritingWords(args.org, checkpoint.name) }
+        : rewindRefusalWords(refusal),
+    ),
   );
   const store = args.storeRoot !== defaultCheckpointStoreRoot() ? args.storeRoot : undefined;
   for (const line of rewindLines(args.org, checkpoint, result, preview.diff.userNames, store)) {
@@ -5426,10 +5464,12 @@ async function undo(
   // Stopped before its first write, an undo said "The undo was stopped
   // before it wrote anything to the org." where its result's lines said
   // nothing of it: one sentence for both.
-  const result = resultOfAnswer(sent, 'The undo', (refusal) =>
-    refusal.code === 'CANCELLED'
-      ? { ...refusal, message: undoStoppedBeforeWritingWords(args.org) }
-      : undoRefusalWords(refusal),
+  const result = asCounted(
+    resultOfAnswer(sent, 'The undo', (refusal) =>
+      refusal.code === 'CANCELLED'
+        ? { ...refusal, message: undoStoppedBeforeWritingWords(args.org) }
+        : undoRefusalWords(refusal),
+    ),
   );
   for (const line of undoLines(args.org, checkpoint, result)) say(line);
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {

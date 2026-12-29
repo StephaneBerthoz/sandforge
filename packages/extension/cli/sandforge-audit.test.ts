@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AuditLogEntry } from '@sandforge/shared';
+import { tallyInForce } from '../src/core/connection/requestTally.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../src/modules/forge/AutomationMuteLease.js';
 
@@ -320,7 +321,7 @@ describe('--left: parseArgs', () => {
   it('reads --left, --recount, --max-requests and --out, each only where it means something', () => {
     expect(
       parseArgs(
-        argv('--org', 'TGT', '--left', '--recount', '--max-requests', '7', '--out', 'left.md'),
+        argv('--org', 'TGT', '--left', '--recount', '--max-requests', '9', '--out', 'left.md'),
       ),
     ).toEqual({
       org: 'TGT',
@@ -328,7 +329,7 @@ describe('--left: parseArgs', () => {
       json: false,
       left: true,
       recount: true,
-      maxRequests: 7,
+      maxRequests: 9,
       out: 'left.md',
     });
   });
@@ -352,6 +353,11 @@ describe('--left: parseArgs', () => {
     [
       ['--org', 'TGT', '--left', '--max-requests', '5'],
       '--max-requests is the budget of --recount',
+    ],
+    // Loading the org is counted: a bound it may take whole reads nothing.
+    [
+      ['--org', 'TGT', '--left', '--recount', '--max-requests', '7'],
+      '--max-requests 7 leaves nothing to read: connecting to the org is counted in it. Give 8 or more',
     ],
     [['--org', 'TGT', '--out', 'left.md'], '--out writes what --left lists'],
     [['--org', 'TGT', '--left', '--out', 'left.json'], 'name a .md file'],
@@ -765,10 +771,23 @@ describe('--left', () => {
   it('stops at --max-requests, and says what it did not recount', async () => {
     await aDayOfRuns();
 
-    await main(argv('--org', 'TGT', '--left', '--recount', '--max-requests', '1'), deps());
+    // An org loaded for seven of them: one is left to read with.
+    const loaded = deps();
+    loaded.sessionOf = async () => {
+      tallyInForce()?.add(7);
+      return {
+        query: (soql) => {
+          tallyInForce()?.add(1);
+          return session.query(soql);
+        },
+      };
+    };
+
+    await main(argv('--org', 'TGT', '--left', '--recount', '--max-requests', '8'), loaded);
 
     expect(session.sent).toHaveLength(1);
-    expect(out).toContain('Recounted in the org: 1 request(s) of 1. The budget ran out');
+    expect(err).toContain('Recounting in TGT: about 8 request(s) of the 11 it would take');
+    expect(out).toContain('Recounted in the org: 8 request(s) of 8. The budget ran out');
     expect(out).toContain('not recounted');
   });
 

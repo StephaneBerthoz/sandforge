@@ -92,6 +92,22 @@ describe('recountInventory', () => {
     ]);
   });
 
+  it('holds its budget to every request the org received for it, what connected to it among them, where they are counted', async () => {
+    const asked = org();
+    const held = inventory(row('seed-1', 'Contact', ids('003', 450)));
+
+    const recounted = await recountInventory(held, asked, {
+      maxRequests: 6,
+      sent: () => 4 + asked.sent.length,
+    });
+
+    expect(asked.sent).toHaveLength(2);
+    expect(recounted.recount).toMatchObject({ requests: 6, stoppedByBudget: true });
+    expect(recounted.rows[0]?.objects).toEqual([
+      { objectApiName: 'Contact', left: 450, present: 400, notRecounted: 50 },
+    ]);
+  });
+
   it('never sends more requests than its budget, whatever the rows hold', async () => {
     for (const budget of [1, 3, 7]) {
       const asked = org();

@@ -1129,7 +1129,7 @@ export const envMaskResourceSchema = strictObject('a mask resource', {
     .min(MASK_MIN_RECORDS)
     .max(BACKUP_MAX_RECORDS_PER_OBJECT)
     .optional(),
-  /** With `slices`: the most requests a run sends, `--max-requests`. */
+  /** With `slices`: the most requests a run sends, its connection among them, `--max-requests`. */
   maxRequests: z
     .number()
     .int({ error: 'maxRequests is a whole number of requests' })

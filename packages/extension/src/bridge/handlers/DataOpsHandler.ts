@@ -17,6 +17,7 @@ import type {
   DataOpsAutomationObject,
   DataOpsAutomationRefusal,
   DataOpsWriteAccord,
+  ForgeTargetAutomation,
   ListedAnonymizationTemplate,
   LocalCopiesFound,
   MaskingDuplicatesWritten,
@@ -67,6 +68,13 @@ import {
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
+import { readOnce } from '../../core/connection/readOnce.js';
+import {
+  RequestBoundError,
+  RequestTally,
+  tallied,
+  tallyInForce,
+} from '../../core/connection/requestTally.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { AutomaticMaskingPlans, MASKING_RULES_CHANGED } from './automaticMaskingPlans.js';
@@ -335,6 +343,7 @@ import {
   type DuplicatesWatch,
 } from '../../modules/dataops/maskingDuplicates.js';
 import {
+  muteLeaseRequests,
   muteLines,
   type HeldMute,
   type MuteLeaseOptions,
@@ -359,6 +368,7 @@ import {
   maskedWhole,
   nextSliceIndex,
   setReached,
+  setRows,
   sliceDone,
   sliceSetOpenOf,
   sliceSetResultOf,
@@ -368,12 +378,7 @@ import {
   type BackupSetObject,
   type BackupSlice,
 } from '../../modules/dataops/slices/backupSet.js';
-import {
-  countedPast,
-  heldOpen,
-  lateToCount,
-  lateUnreadSentence,
-} from '../../modules/dataops/slices/setReach.js';
+import { countedPast, heldOpen, lateToCount } from '../../modules/dataops/slices/setReach.js';
 import {
   countLateRows,
   LATE_IDS_A_PAGE,
@@ -384,14 +389,31 @@ import {
 import { slicesReachedWords } from '../../modules/dataops/slices/slicesReached.js';
 import { sliceStatement, type SliceBounds } from '../../modules/dataops/slices/sliceStatement.js';
 import {
-  bytesWords,
+  aboutFirstSlice,
+  boundTooLowMessage,
+  lastCheckLeft,
+  MASKING_API_STOP_PERCENT,
+  pastBound,
+  RequestRoom,
+  RULES_READS,
+  sliceBudgetStop,
+  type SliceStop,
+} from '../../modules/dataops/slices/requestRoom.js';
+import {
+  AUTOMATION_READ_ABOUT,
   diskNeeded,
+  END_OF_OBJECT_REQUESTS,
+  firstSliceRequests,
+  LAST_CHECK_REQUESTS,
   planSlices,
   sliceRequests,
   slicesFor,
+  withReadsBefore,
+  type SliceAhead,
   type SlicesPlanned,
 } from '../../modules/dataops/slices/slicePlan.js';
 import { runKeyCheck, type RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
+import { SLICE_HALVINGS, SliceWords } from '../../modules/dataops/slices/sliceWords.js';
 import {
   HISTORY_NOT_DELETABLE,
   HistoryPurge,
@@ -1009,16 +1031,6 @@ function backupShortfall(
 /** Rows a masking run writes back per update call: the most one REST collection takes. */
 const MASKING_BATCH_SIZE = 200;
 
-/**
- * The share of the org's daily API requests past which a masking run makes no
- * further call: the line `checkApiLimits` logs as critical. A run writes back
- * every row of every object, two hundred a call, so an object of a few hundred
- * thousand rows takes thousands of calls. Left to run on, it would use the last
- * of the org's allowance, and every integration of the org would be refused
- * with it until the requests of the last 24 hours age out.
- */
-const MASKING_API_STOP_PERCENT = 95;
-
 /** One object of a masking run: its rules, its counts, and how far the run got through it. */
 interface MaskingWork {
   objectName: string;
@@ -1224,13 +1236,6 @@ function rowsLeftInSlices(entry: BackupSetObject): number {
   }, 0);
 }
 
-/** How a run in slices is told to go on, in the words of whoever reads it. */
-interface SliceWays {
-  resume: string;
-  abandon: string;
-  restore: (setId: string) => string;
-}
-
 /** What a restore read of one part. */
 interface PartRead {
   /** The first row it holds, whose keys are the fields its backup read; none for an empty part. */
@@ -1288,9 +1293,6 @@ type SliceTaken =
  * in time: the fewest a snapshot may be set to hold.
  */
 const SLICE_SIZE_FLOOR = 100;
-
-/** How many times a slice the org will not read in time is halved before the run stops. */
-const SLICE_HALVINGS = 3;
 
 /** A snapshot not taken: why, whether trying again may help, and what it was on. */
 interface BackupNotTaken {
@@ -1694,8 +1696,9 @@ export class DataOpsHandler implements DomainHandler {
   /**
    * What the org runs as a masking or a restore writes the records it
    * counted, its emails and the mute asked for, read again before the first
-   * write — the page's read may be minutes old — and what refuses the write:
-   * see `readDataOpsAct`. Read only: the mute is planned, nothing assigned.
+   * write — the page's read may be minutes old; a command's, a moment ago, is
+   * not asked twice (`readOnce`) — and what refuses the write: see
+   * `readDataOpsAct`. Read only: the mute is planned, nothing assigned.
    */
   private readAct(
     conn: Connection,
@@ -1705,17 +1708,13 @@ export class DataOpsHandler implements DomainHandler {
     accord: DataOpsWriteAccord,
     voice?: DataOpsVoice,
   ): Promise<DataOpsActRead> {
-    const reader = this.targetAutomation;
     return readDataOpsAct({
       act,
       target: this.orgNameOf(orgId),
       objects,
       org: dataOpsAutomationOrgOf(
         conn,
-        (names) =>
-          new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('dataops automation', () =>
-            reader.read(orgId, names),
-          ),
+        (names) => this.automationRead(orgId, names),
         guardTierOf(this.deps.orgManager.getOrg(orgId)) === 'production',
       ),
       accord,
@@ -1726,6 +1725,19 @@ export class DataOpsHandler implements DomainHandler {
         ? { otherMaskings: maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)) }
         : {}),
     });
+  }
+
+  /** What the org runs on these objects, asked once in a command. */
+  private automationRead(orgId: string, names: readonly string[]): Promise<ForgeTargetAutomation> {
+    const reader = this.targetAutomation;
+    return readOnce(
+      `${orgId} automation ${[...names].sort().join(',').toLowerCase()}`,
+      () =>
+        new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('dataops automation', () =>
+          reader.read(orgId, names),
+        ),
+      ({ unread }) => unread.length === 0,
+    );
   }
 
   /** Give a write's lease back once it ended, say what it took back, and answer it. */
@@ -2272,7 +2284,7 @@ export class DataOpsHandler implements DomainHandler {
             entry.slices = entry.slices.filter((sl) => sl !== slice);
             keep();
             if (taken.cancelled) cancelled = true;
-            else stopped = this.sliceNotTakenMessage(entry.objectApiName, taken);
+            else stopped = this.words.notTaken(entry.objectApiName, taken);
             break objects;
           }
           if (taken.lastId === undefined) {
@@ -3928,7 +3940,7 @@ export class DataOpsHandler implements DomainHandler {
       // as its set's slice.
       const asSet = restoreOfSet(payload, keptMeta, {
         sets: this.sliceSets,
-        ways: () => this.sliceWays(this.onCommandLine ? undefined : 'page'),
+        ways: () => this.words.ways(this.onCommandLine ? undefined : 'page'),
         rewriteAll: this.onCommandLine ? '--rewrite-all' : 'Write every row back',
       });
       if ('refused' in asSet) {
@@ -4934,7 +4946,7 @@ export class DataOpsHandler implements DomainHandler {
   /** What the slices of an object give back, held to what they kept. */
   private sliceRowsOf(objectApiName: string, voice: DataOpsVoice | undefined): SliceRows {
     const batches = (snapshotId: string) => this.backupBatches(snapshotId, objectApiName);
-    return new SliceRows(objectApiName, batches, this.sliceWays(voice).abandon);
+    return new SliceRows(objectApiName, batches, this.words.ways(voice).abandon);
   }
 
   /** What a snapshot kept, and gives back now. */
@@ -4994,7 +5006,7 @@ export class DataOpsHandler implements DomainHandler {
         work,
         ...(carriesOn ? { carriesOn } : {}),
         apply: this.applyWord(),
-        abandon: this.sliceWays(this.onCommandLine ? undefined : 'page').abandon,
+        abandon: this.words.ways(this.onCommandLine ? undefined : 'page').abandon,
       },
       (w) =>
         this.maskedFields(
@@ -5165,7 +5177,7 @@ export class DataOpsHandler implements DomainHandler {
       : found;
     const openSet = this.sliceSets.openFor(payload.orgId, payload.templateId);
     if (openSet) {
-      throw refused(SLICE_REFUSAL.runOpen, this.sliceRunOpenMessage(openSet, 'step'));
+      throw refused(SLICE_REFUSAL.runOpen, this.words.runOpen(openSet, 'step'));
     }
     const conn = await getJsforceConnection(
       payload.orgId,
@@ -5317,38 +5329,18 @@ export class DataOpsHandler implements DomainHandler {
     };
   }
 
+  /** What a run in slices says, in the words of whoever reads it. */
+  private get words(): SliceWords {
+    const directory = this.backupRecords?.directory;
+    const orgNameOf = (orgId: string): string => this.orgNameOf(orgId);
+    return new SliceWords({ onCommandLine: this.onCommandLine, directory, orgNameOf });
+  }
+
   /** The rows a page of a read takes in an org: 2,000 in a sandbox, 500 in production. */
   private pageSizeFor(orgId: string): number {
     const org = this.deps.orgManager.getOrg(orgId);
     return getQueryLimits(resolveOrgTier(org?.orgType === 'Sandbox' || org?.orgType === 'Scratch'))
       .defaultQueryLimit;
-  }
-
-  /**
-   * How a run in slices goes on, in the words of whoever reads it: the
-   * command line's flags, the page's buttons, a pipeline step's, which masks
-   * no slices and names both.
-   */
-  private sliceWays(voice: DataOpsVoice | undefined): SliceWays {
-    if (voice === 'page') {
-      return {
-        resume: 'Resume',
-        abandon: 'Abandon',
-        restore: () => 'Restore lists the set and puts its values back',
-      };
-    }
-    if (voice === undefined && this.onCommandLine) {
-      return {
-        resume: 'the same line with --resume',
-        abandon: '--abandon',
-        restore: (setId) => `the same command with --restore ${setId} puts its values back`,
-      };
-    }
-    return {
-      resume: 'Resume on the DataOps panel, or sandforge dataops anonymize --resume',
-      abandon: 'Abandon on the DataOps panel, or sandforge dataops anonymize --abandon',
-      restore: () => 'the Backups tab of the DataOps panel lists the set and puts its values back',
-    };
   }
 
   /**
@@ -5425,113 +5417,6 @@ export class DataOpsHandler implements DomainHandler {
     return planSlices(inputs, size, pageSize, 'masking');
   }
 
-  /** Why a run is refused for more slices than a set holds. */
-  private tooManySlicesMessage(planned: SlicesPlanned, size: number): string {
-    const named = planned.objects
-      .filter((o) => planned.tooMany.includes(o.objectApiName))
-      .map((o) => `${o.objectApiName} (${o.slices} slices)`)
-      .join(', ');
-    const way = this.onCommandLine
-      ? `Give --max-records up to ${BACKUP_CAP_MAX}, so that a slice holds more, or narrow the ` +
-        'run with --where.'
-      : 'Raise sandforge.backup.maxRecordsPerObject in Settings, up to 1,000,000, so that a ' +
-        'slice holds more.';
-    return (
-      `Nothing was masked: ${named} would take more than the ${MAX_SLICES_PER_SET} slices a ` +
-      `set holds, at ${size} records a slice. ${way}`
-    );
-  }
-
-  /**
-   * Why a run in slices does not go on for the disk: what its snapshots take
-   * against what is free where they go, and what makes room.
-   *
-   * @param before - Whether the run wrote nothing yet.
-   */
-  private diskShortMessage(needed: number, free: number, before = false): string {
-    const where = this.backupRecords?.directory ?? 'the backups folder';
-    const ways = this.onCommandLine
-      ? 'give --store a folder on another disk, delete the backups no longer needed ' +
-        '(sandforge backup --list, then delete them), or keep backups fewer days (--max-age-days)'
-      : 'delete the backups no longer needed in the Backups tab, or keep backups fewer days ' +
-        '(sandforge.backup.maxAgeDays)';
-    return (
-      `${before ? 'Nothing was masked' : 'The run stopped between two slices'}: the slices' ` +
-      `snapshots take about ${bytesWords(needed)}, and ${where} has ${bytesWords(free)} free. ` +
-      `To make room, ${ways}.`
-    );
-  }
-
-  /**
-   * Whether the next slice of a run would take it past its bound of
-   * requests, or the org past the share of its day the run leaves to its
-   * integrations: said, and the run stops between two slices.
-   */
-  private sliceBudgetStop(
-    conn: Connection,
-    maxRequests: number | undefined,
-    sent: number,
-    estimate: number,
-    voice: DataOpsVoice | undefined,
-  ): string | undefined {
-    if (maxRequests !== undefined && sent + estimate > maxRequests) {
-      const bound = voice === 'page' ? 'the requests it was given' : '--max-requests';
-      return (
-        `Stopped between slices: the run sent ${sent} request(s), and the next slice takes ` +
-        `about ${estimate} more, past the ${maxRequests} of ${bound}.`
-      );
-    }
-    const usage = checkApiLimits(conn.limitInfo, 'dataops:anonymize slices');
-    if (
-      usage &&
-      usage.apiLimit > 0 &&
-      ((usage.apiUsage + estimate) / usage.apiLimit) * 100 >= MASKING_API_STOP_PERCENT
-    ) {
-      return (
-        `Stopped between slices: the org used ${usage.apiUsage} of its ${usage.apiLimit} daily ` +
-        `API requests, and the next slice takes about ${estimate} more, past the ` +
-        `${MASKING_API_STOP_PERCENT}% the run leaves the org's integrations below.`
-      );
-    }
-    return undefined;
-  }
-
-  /** Why the snapshot of a slice was not taken, and the run stopped there. */
-  private sliceNotTakenMessage(
-    objectApiName: string,
-    taken: { failed: unknown; code: string },
-  ): string {
-    if (taken.code === SLICE_REFUSAL.readTooHeavy) {
-      const way = this.onCommandLine
-        ? 'narrow --where to an indexed field, such as a range of CreatedDate, or give a lower ' +
-          '--max-records'
-        : 'mask it from the command line with --where on an indexed field, such as a range of ' +
-          'CreatedDate, or lower sandforge.backup.maxRecordsPerObject';
-      return (
-        `The org would not read a slice of ${objectApiName} in time, even halved ` +
-        `${SLICE_HALVINGS} times (${extractErrorMessage(taken.failed)}): the run stopped ` +
-        `there, and nothing of that slice was masked. To go on, ${way}.`
-      );
-    }
-    return (
-      `The snapshot of the next slice of ${objectApiName} was not taken ` +
-      `(${extractErrorMessage(taken.failed)}): the run stopped there, and nothing of that ` +
-      'slice was masked.'
-    );
-  }
-
-  /** Why a new run of a template is refused while its set of slices is open. */
-  private sliceRunOpenMessage(set: BackupSet, voice?: DataOpsVoice): string {
-    const ways = this.sliceWays(voice);
-    return (
-      `A masking run of this template in slices is still open on ${this.orgNameOf(set.orgId)} ` +
-      `(set ${set.setId}, ${slicesReachedWords(setReached(set))}, ` +
-      `last moved ${set.lastActivityAt}): a new run would mask its rows again and write ` +
-      `over where it stopped. Resume it (${ways.resume}), or give it up (${ways.abandon}), ` +
-      'which masks nothing more and keeps its slices to restore. Nothing was masked.'
-    );
-  }
-
   /** The key a set was masked with, the one kept for it or the window's; undefined when neither is. */
   private async keyOfSet({ setId, keyCheck }: BackupSet): Promise<string | undefined> {
     const kept = await this.runKeys?.load(setId).catch((err: unknown) => {
@@ -5542,54 +5427,6 @@ export class DataOpsHandler implements DomainHandler {
     });
     const key = kept ?? this.maskingKey;
     return keyCheck !== undefined && runKeyCheck(key) !== keyCheck ? undefined : key;
-  }
-
-  /** Why a resume is refused when the key its set was masked with is not the one here. */
-  private sliceKeyLostMessage(set: BackupSet, voice?: DataOpsVoice): string {
-    const ways = this.sliceWays(voice);
-    return (
-      `The key set ${set.setId} was masked with is not kept where this run reads it: masked ` +
-      'with another, the same address would get another digest and the same record another ' +
-      `person. Give the set up (${ways.abandon}); ${ways.restore(set.setId)} if its values are ` +
-      'wanted back, and a new run masks again. Nothing was masked.'
-    );
-  }
-
-  /**
-   * What a run's end says of its set of slices: why it stopped between two,
-   * how far they went and how a restore puts them back, the rows created
-   * late that no snapshot holds, and how the run goes on.
-   */
-  private slicesSentence(
-    set: BackupSet,
-    stopped: { message: string } | undefined,
-    voice: DataOpsVoice | undefined,
-    left: boolean,
-    lateUnread: readonly string[] = [],
-  ): string {
-    const ways = this.sliceWays(voice);
-    const late = lateRowsOf(set);
-    return [
-      ...(stopped ? [stopped.message] : []),
-      `Set ${set.setId}, up to ${set.size} records a slice: ` +
-        `${slicesReachedWords(setReached(set))}. Each slice was backed up just before it was ` +
-        `masked; ${ways.restore(set.setId)}.`,
-      ...(late > 0
-        ? [
-            `${late} record(s) were created during the run in a range a slice had masked, or ` +
-              'past its last slice: no snapshot holds them, and they were not masked.',
-          ]
-        : []),
-      ...lateUnreadSentence(set, lateUnread),
-      ...(set.state === 'open'
-        ? [
-            `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
-              (left
-                ? 'masks the rest, each slice backed up first.'
-                : 'counts them again, and masks those it finds.'),
-          ]
-        : []),
-    ].join(' ');
   }
 
   /**
@@ -5759,7 +5596,7 @@ export class DataOpsHandler implements DomainHandler {
       objects: [],
       message: givenUpMessage(given, {
         orgName: this.orgNameOf(orgId),
-        restore: this.sliceWays(replies.voice).restore,
+        restore: this.words.ways(replies.voice).restore,
         isKept: (id) => this.deps.configStore.has(`backup:${id}`),
       }),
       errors: [],
@@ -5798,7 +5635,7 @@ export class DataOpsHandler implements DomainHandler {
       );
     });
     const reached = slicesReachedWords(setReached(set));
-    const ways = this.sliceWays(replies.voice);
+    const ways = this.words.ways(replies.voice);
     this.deps.log(`[INFO] dataops: set ${set.setId} given up, ${reached}`);
     replies.ended({
       templateId: payload.templateId,
@@ -5840,6 +5677,12 @@ export class DataOpsHandler implements DomainHandler {
     asked: MaskingReplies,
     signal?: AbortSignal,
   ): Promise<void> {
+    // What the run sends, counted with the command's it is of, or on its own.
+    const requests = tallyInForce();
+    if (requests === undefined) {
+      return tallied(new RequestTally(), () => this.mask(payload, operationId, asked, signal));
+    }
+    const room = new RequestRoom(requests, payload.maxRequests);
     /** The lease of the mute it was asked for, held from before its snapshot to its end. */
     let held: HeldMute | undefined;
     /** Its answer, once its lease is given back: what it took back said with it. */
@@ -5850,7 +5693,9 @@ export class DataOpsHandler implements DomainHandler {
     // `operation:completed` said a masking that muted had ended while the set
     // it had assigned was still assigned.
     const giveBack = async (): Promise<MutedAutomation | undefined> => {
-      givenBack ??= { released: await this.releaseMute(held, payload.orgId) };
+      givenBack ??= {
+        released: await room.forMute(() => this.releaseMute(held, payload.orgId)),
+      };
       return givenBack.released;
     };
     // A run's answer left while its lease was held: on the trap org, the
@@ -5979,12 +5824,12 @@ export class DataOpsHandler implements DomainHandler {
      * resumed: each slice's snapshot, how far its masking got, what it left.
      */
     let sliceSet: BackupSet | undefined;
-    /** Requests the run sent, counted call by call: what `maxRequests` bounds. */
-    let requestsSent = 0;
     /** Requests the set's runs sent before this one. */
     let requestsBefore = 0;
+    /** Those sent before the first write: what a resume of the run sends too. */
+    let sentBeforeWrite = 0;
     /** Why a run in slices stopped between two of them before its last, if it did. */
-    let sliceStop: { code?: string; message: string; budget?: boolean } | undefined;
+    let sliceStop: SliceStop | undefined;
     /** What the duplicate rules wrote for the slices ended, read as each one ended. */
     let slicesDuplicates: MaskingDuplicatesWritten | undefined;
     /** Whether this run holds the org's lock of backups and restores, for a run in slices. */
@@ -6029,7 +5874,7 @@ export class DataOpsHandler implements DomainHandler {
      * Never throws.
      */
     const duplicatesOfRun = async (): Promise<MaskingDuplicatesWritten | undefined> =>
-      addDuplicates(slicesDuplicates, await duplicatesWatch?.read());
+      addDuplicates(slicesDuplicates, await room.forRules(async () => duplicatesWatch?.read()));
     // Held under its id from the request on: the page's Stop can come while
     // the run counts its rows, waits on Production Guard's question or takes
     // its snapshot, before it is registered, and a stop then is taken: the
@@ -6089,7 +5934,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(duplicates ? { duplicates } : {}),
         ...historySaid(),
         ...(sliceSet
-          ? { slices: sliceSetResultOf(sliceSet, { requestsSpent: requestsSent }) }
+          ? { slices: sliceSetResultOf(sliceSet, { requestsSpent: requests.sent() }) }
           : {}),
       };
       const masked = totals.recordsProcessed - (readBack.alreadyMasked ?? 0);
@@ -6205,7 +6050,7 @@ export class DataOpsHandler implements DomainHandler {
     const keepSlicePosition = (): void => {
       if (!sliceSet) return;
       sliceSet.lastActivityAt = new Date().toISOString();
-      sliceSet.requestsSpent = requestsBefore + requestsSent;
+      sliceSet.requestsSpent = requestsBefore + requests.sent();
       this.sliceSets.save(sliceSet);
       try {
         new MaskingCheckpointStore(this.deps.configStore).save({
@@ -6226,6 +6071,32 @@ export class DataOpsHandler implements DomainHandler {
             `was not kept: ${extractErrorMessage(err)}`,
         );
       }
+    };
+
+    /**
+     * Refuse a run whose bound does not reach the end of its first slice,
+     * before it writes anything: the number that does, or, its reads cut by
+     * the bound, about.
+     */
+    const refuseTooLow = (needed?: number): void => {
+      const code = SLICE_REFUSAL.requestsTooLow;
+      const about = aboutFirstSlice(tallies, this.backupCap(), this.pageSizeFor(payload.orgId));
+      const message = boundTooLowMessage({
+        most: room.most ?? 0,
+        needed: needed ?? about,
+        cut: needed === undefined,
+        resumes: payload.resumeFrom !== undefined,
+        onPage: replies.voice === 'page',
+      });
+      recordWriteRun(this.deps, { ...run, outcome: 'stopped', source: undefined, code });
+      replies.refused(new Error(message), {
+        code,
+        extraPayload: { requestsNeeded: needed ?? about },
+      });
+      sendOperationFailed(this.deps, operationId, message, false, {
+        context: failure,
+        authored: true,
+      });
     };
 
     try {
@@ -6362,7 +6233,7 @@ export class DataOpsHandler implements DomainHandler {
       // A new run of the template while its set of slices is open is refused
       // before anything is counted: the run is resumed, or the set given up.
       if (openSet && resumed?.setId !== openSet.setId) {
-        refuseBeforeCount(SLICE_REFUSAL.runOpen, this.sliceRunOpenMessage(openSet, replies.voice));
+        refuseBeforeCount(SLICE_REFUSAL.runOpen, this.words.runOpen(openSet, replies.voice));
         return;
       }
       /** Of a run in slices, the rows a slice holds: the set's, or the cap of a snapshot now. */
@@ -6389,10 +6260,7 @@ export class DataOpsHandler implements DomainHandler {
       if (resumed?.setId !== undefined && openSet) {
         const kept = await this.keyOfSet(openSet);
         if (kept === undefined) {
-          refuseBeforeCount(
-            SLICE_REFUSAL.keyLost,
-            this.sliceKeyLostMessage(openSet, replies.voice),
-          );
+          refuseBeforeCount(SLICE_REFUSAL.keyLost, this.words.keyLost(openSet, replies.voice));
           return;
         }
         runKey = kept;
@@ -6405,6 +6273,7 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
+      requests.count(conn);
       // One answer per object for the whole run, whatever asks: see `describedOnce`.
       const described = describedOnce(conn);
       if (withPersons && (await orgHasPersonAccounts(described, this.deps.log))) {
@@ -6422,7 +6291,6 @@ export class DataOpsHandler implements DomainHandler {
       let apiLimit: SforceLimitInfo | undefined;
       /** Log the org's API usage after a call, and keep it once it passes that line. */
       const noteApiUsage = (context: string): void => {
-        requestsSent++;
         noted.goesOn();
         const usage = checkApiLimits(conn.limitInfo, context);
         if (usage && usage.usagePercent >= MASKING_API_STOP_PERCENT) apiLimit ??= usage;
@@ -6440,9 +6308,33 @@ export class DataOpsHandler implements DomainHandler {
       // stops says from them how many rows of each object it left. A resume
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
-      /** Whether so many requests more stay within those the run was given. */
-      const hasRoomFor = (more: number): boolean =>
-        payload.maxRequests === undefined || requestsSent + more <= payload.maxRequests;
+      /** Whether the run is to make no call more: {@link halted}, or its own bound. */
+      const spent = (): boolean => halted() || !room.has(1);
+      /** Whether the lines of history left are left for a resume: it deletes, then counts. */
+      const purgeStops = (): boolean => halted() || !room.has(2);
+      /** Of a run in slices, whether its bound, or the org's day, stops it before so many requests more. */
+      const noRoomFor = (more: number): boolean => {
+        const usage = checkApiLimits(conn.limitInfo, 'dataops:anonymize slices');
+        const stopped = sliceBudgetStop(room, usage ?? undefined, more, replies.voice === 'page');
+        sliceStop = stopped ?? sliceStop;
+        return stopped !== undefined;
+      };
+      /** Whether its bound alone does, inside a slice or as one is read. */
+      const outOfRoom = (more: number, inSlice = true): boolean => {
+        if (sliceSet === undefined || room.most === undefined || room.has(more)) return false;
+        const estimate = more + room.owed();
+        const onPage = replies.voice === 'page';
+        sliceStop = pastBound({ sent: room.sent(), estimate, most: room.most, onPage, inSlice });
+        return true;
+      };
+      /** The most two hundred records send as they are written: their update, and the reads beside it. */
+      const batchRequests = (objectApiName: string, peopleReads: number): number =>
+        // Of the first one a duplicate rule covers, the org's clock and the reads of what it wrote.
+        1 +
+        peopleReads +
+        (duplicatesWatch?.covers(objectApiName) === true && duplicatesWatch.held() === 0
+          ? 1 + RULES_READS
+          : 0);
       const fieldsOf = async (name: string) => (await described.describe(name)).fields;
       const inForce = template;
       const maskedOf = (name: string) =>
@@ -6455,14 +6347,13 @@ export class DataOpsHandler implements DomainHandler {
       const late = new LateRecords({
         fields: fieldsOf,
         runUser: async () => {
-          if (!hasRoomFor(IDENTITY_REQUESTS)) return undefined;
-          requestsSent += IDENTITY_REQUESTS;
+          if (!room.has(IDENTITY_REQUESTS)) return undefined;
           return readRunUser(() => conn.identity(), operationId);
         },
         masked: maskedOf,
       });
       const inBound = (): void => {
-        if (hasRoomFor(1)) return;
+        if (room.has(1)) return;
         throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
       };
       const lateReads = this.lateRowsReads(conn, noteApiUsage, halted, inBound, late);
@@ -6497,6 +6388,7 @@ export class DataOpsHandler implements DomainHandler {
             noteApiUsage(`dataops:anonymize count ${safeObj}`);
             return counted;
           } catch (err: unknown) {
+            if (err instanceof RequestBoundError) throw err;
             // A run in slices reads its slices by Id, and needs no count but
             // the plan's: the org's own figure stands in for one it gave up,
             // said to be approximate.
@@ -6629,6 +6521,8 @@ export class DataOpsHandler implements DomainHandler {
         alsoRefused: DataOpsAutomationRefusal[] = [],
         said: Record<string, unknown> = {},
       ): void => {
+        // What it is refused over may be what the bound left unread.
+        if (requests.cut) return refuseTooLow();
         recordWriteRun(this.deps, { ...run, outcome: 'stopped', source: undefined, code });
         const { extraPayload } = alsoRefusedPayload({ alsoRefused });
         replies.refused(new Error(message), { code, extraPayload: { ...said, ...extraPayload } });
@@ -6707,14 +6601,14 @@ export class DataOpsHandler implements DomainHandler {
           this.pageSizeFor(payload.orgId),
         );
         if (planned.tooMany.length > 0) {
-          refuseBeforeWrite(SLICE_REFUSAL.tooMany, this.tooManySlicesMessage(planned, sliceSize));
+          refuseBeforeWrite(SLICE_REFUSAL.tooMany, this.words.tooMany(planned, sliceSize));
           return;
         }
         const free = await this.freeBytes();
         if (free !== undefined && diskNeeded(planned.diskBytes) > free) {
           refuseBeforeWrite(
             SLICE_REFUSAL.diskShort,
-            this.diskShortMessage(diskNeeded(planned.diskBytes), free, true),
+            this.words.diskShort(diskNeeded(planned.diskBytes), free, true),
           );
           return;
         }
@@ -6745,6 +6639,38 @@ export class DataOpsHandler implements DomainHandler {
       const watchOf = (): DuplicatesWatch => this.duplicatesWatchOf(conn, duplicateRules);
       let watch = watchOf();
       duplicatesWatch = watch;
+      room.rules = () => ((duplicatesWatch?.held() ?? 0) > 0 ? RULES_READS : 0);
+      // Held to a number of requests, the run goes only if they reach the end
+      // of its first slice: they were spent on its reads, and nothing masked.
+      if (requests.cut) return refuseTooLow();
+      sentBeforeWrite = room.sent();
+      const lease = muteLeaseRequests(gated.answer.mutePlan);
+      if (sliceSize !== undefined && room.most !== undefined) {
+        const engine = { anonymizeAhead: (row: Record<string, unknown>) => row };
+        const { people, inOrder } = await this.peopleOf(work, described, {
+          conn,
+          engine,
+          about: `dataops:anonymize ${operationId}`,
+        });
+        const ahead: SliceAhead[] = [];
+        for (const { tally } of inOrder) {
+          const { objectApiName } = tally;
+          ahead.push({
+            rows: tally.total,
+            ended: sliceSet
+              ? sliceSet.objects.some((o) => o.objectApiName === objectApiName && o.done)
+              : tally.total === 0,
+            duplicateRule: watch.covers(objectApiName),
+            peopleReads: await people.readsPerBatch(objectApiName),
+          });
+        }
+        const pageSize = this.pageSizeFor(payload.orgId);
+        const needed =
+          room.sent() +
+          lease +
+          firstSliceRequests(ahead, { size: sliceSize, pageSize, resumes: sliceSet !== undefined });
+        if (needed > room.most) return refuseTooLow(needed);
+      }
 
       const org = this.deps.orgManager.getOrg(payload.orgId);
       const guardRequest = {
@@ -6808,6 +6734,8 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       held = holding.held;
+      // A delete for each set it assigned, and a read of one whose answer was lost.
+      room.mute = held ? (gated.answer.mutePlan?.assign.length ?? 0) + 1 : 0;
       counted = true;
 
       // A run in slices holds the org's backups and restores from its first
@@ -6838,9 +6766,7 @@ export class DataOpsHandler implements DomainHandler {
             .getServerTimestamp()
             .then((answer) => new Date(answer.timestamp).toISOString())
             .catch(() => startedAt);
-          requestsSent++;
           const organizationId = await this.organizationIdOf(conn);
-          requestsSent++;
           sliceSet = {
             setId: operationId,
             kind: 'masking',
@@ -7137,19 +7063,6 @@ export class DataOpsHandler implements DomainHandler {
           else delete current.unanswered;
         }
 
-        /** Whether the run's bound, or the org's day, has no room for so many requests more. */
-        const noRoomFor = (estimate: number): boolean => {
-          const message = this.sliceBudgetStop(
-            conn,
-            payload.maxRequests,
-            requestsSent,
-            estimate,
-            replies.voice,
-          );
-          if (message !== undefined) sliceStop = { budget: true, message };
-          return message !== undefined;
-        };
-
         // The rows the org refused in the slices before, and before the
         // position in the slice the run stopped in: they hold their values,
         // and lie behind every row still to come.
@@ -7161,7 +7074,9 @@ export class DataOpsHandler implements DomainHandler {
               return 'stopped';
             }
             // Read, their people, and the update.
-            if (usageAtStop() || noRoomFor(2 + peopleReads)) return 'stopped';
+            if (usageAtStop() || noRoomFor(1 + batchRequests(safeObj, peopleReads))) {
+              return 'stopped';
+            }
             const part = ids.slice(i, i + MASKING_BATCH_SIZE);
             const rows = await rowsById(
               conn,
@@ -7218,7 +7133,7 @@ export class DataOpsHandler implements DomainHandler {
               cancelled = true;
               return true;
             }
-            if (usageAtStop()) return true;
+            if (usageAtStop() || outOfRoom(batchRequests(safeObj, peopleReads))) return true;
             const before = countsNow();
             const refusedNow: string[] = [];
             const passBatch = (sent: ReadonlyArray<Record<string, unknown>>): void => {
@@ -7269,14 +7184,19 @@ export class DataOpsHandler implements DomainHandler {
           if (!slice && !behind && entry.done) break;
           const regular = entry.slices.filter((s) => !s.late);
           const sizeNow = regular.at(-1)?.sizeUsed ?? set.size;
-          const ahead = Math.max(1, Math.min(sizeNow, tally.total - doneWith(tally)));
+          const ahead = Math.min(sizeNow, tally.total - doneWith(tally));
           // Before a slice is begun, or taken up where the last run left it:
-          // whether the run's bound and the org's day leave room for it.
-          const estimate = sliceRequests(ahead, pageSize, {
-            masking: true,
-            duplicateRule: watch.covers(safeObj),
-            peopleReads,
-          });
+          // whether the run's bound and the org's day leave room for it. Every
+          // record counted gone through, what is next is the read that finds
+          // the object ended.
+          const estimate =
+            ahead > 0 || slice || behind
+              ? sliceRequests(Math.max(1, ahead), pageSize, {
+                  masking: true,
+                  duplicateRule: watch.covers(safeObj),
+                  peopleReads,
+                })
+              : END_OF_OBJECT_REQUESTS;
           if (noRoomFor(estimate)) return 'stopped';
           if (!slice) {
             if (!behind && regular.length >= MAX_SLICES_PER_SET) {
@@ -7324,7 +7244,7 @@ export class DataOpsHandler implements DomainHandler {
               keepSlicePosition();
               sliceStop = {
                 code: SLICE_REFUSAL.diskShort,
-                message: this.diskShortMessage(needed, free),
+                message: this.words.diskShort(needed, free),
               };
               return 'stopped';
             }
@@ -7363,9 +7283,7 @@ export class DataOpsHandler implements DomainHandler {
                 return false;
               },
               stop: stop.signal,
-              onRequest: () => {
-                requestsSent++;
-              },
+              onRequest: () => undefined,
               origin: replies.origin,
             });
             if ('failed' in taken) {
@@ -7376,7 +7294,9 @@ export class DataOpsHandler implements DomainHandler {
                 cancelled = true;
                 return 'stopped';
               }
-              sliceStop = { code: taken.code, message: this.sliceNotTakenMessage(safeObj, taken) };
+              // A slice read again halved, or grown since its count, past the bound.
+              if (outOfRoom(1, false)) return 'stopped';
+              sliceStop = { code: taken.code, message: this.words.notTaken(safeObj, taken) };
               return 'stopped';
             }
             if (taken.lastId === undefined || (behind && taken.rows === 0)) {
@@ -7408,7 +7328,10 @@ export class DataOpsHandler implements DomainHandler {
           // the people drawn for its records forgotten.
           slice.state = 'masked';
           delete slice.unanswered;
-          slicesDuplicates = addDuplicates(slicesDuplicates, await watch.read());
+          slicesDuplicates = addDuplicates(
+            slicesDuplicates,
+            await room.forRules(() => watch.read()),
+          );
           watch = watchOf();
           duplicatesWatch = watch;
           engine.forgetRecords();
@@ -7425,7 +7348,7 @@ export class DataOpsHandler implements DomainHandler {
       const { people, inOrder } = await this.peopleOf(
         work,
         described,
-        { conn, engine, about, asked: noteApiUsage, halted },
+        { conn, engine, about, asked: noteApiUsage, halted: spent },
         runKey,
       );
       for (const { objectName, where: objectWhere, tally, progress } of inOrder) {
@@ -7437,7 +7360,7 @@ export class DataOpsHandler implements DomainHandler {
           cancelled = true;
           break;
         }
-        if (usageAtStop()) break;
+        if (usageAtStop() || sliceStop) break;
         failure.objectName = safeObj;
 
         const { select: fields, rules: maskedRules, rulesOf, lengths } = await maskedOf(safeObj);
@@ -7568,7 +7491,7 @@ export class DataOpsHandler implements DomainHandler {
               const originals = new Map(records.map((record) => [record.Id, record]));
               const originalOf = (id: unknown): Record<string, unknown> | undefined =>
                 originals.get(id);
-              await contactPoints.sendAgain(batch, answers, originalOf, send, halted, tally);
+              await contactPoints.sendAgain(batch, answers, originalOf, send, spent, tally);
             } catch (err: unknown) {
               // The request went out and no answer came: the org may have
               // masked any row of it, each committed on its own, and a resume
@@ -7626,7 +7549,7 @@ export class DataOpsHandler implements DomainHandler {
           if (payloads.length === 0) reportProgress(objectName, tally);
           // The field history of what it masked, deleted after each page: a
           // stop keeps what it did not reach for a resume.
-          await purge?.flush(safeObj, halted);
+          await purge?.flush(safeObj, purgeStops);
           return false;
         };
 
@@ -7641,7 +7564,7 @@ export class DataOpsHandler implements DomainHandler {
             cancelled = true;
             break;
           }
-          if (usageAtStop()) break;
+          if (usageAtStop() || outOfRoom(1, false)) break;
           const part = unconfirmed.slice(i, i + MASKING_BATCH_SIZE);
           tally.readBack = (tally.readBack ?? 0) + part.length;
           const ids = part.map((row) => `'${row.id}'`).join(', ');
@@ -7670,7 +7593,7 @@ export class DataOpsHandler implements DomainHandler {
           else delete progress.unconfirmed;
           progress.refused.unshift(...original);
         }
-        if (cancelled || usageAtStop()) break;
+        if (cancelled || usageAtStop() || sliceStop) break;
 
         // A resume then tries again, by Id, the rows the org refused last
         // time: they hold their original values, and lie behind where the run
@@ -7681,7 +7604,7 @@ export class DataOpsHandler implements DomainHandler {
             cancelled = true;
             break;
           }
-          if (usageAtStop()) break;
+          if (usageAtStop() || outOfRoom(2 + (await people.readsPerBatch(safeObj)), false)) break;
           const ids = retry.slice(i, i + MASKING_BATCH_SIZE);
           const rows = await rowsById(
             conn,
@@ -7706,7 +7629,7 @@ export class DataOpsHandler implements DomainHandler {
           const tried = new Set(ids);
           progress.refused = [...progress.refused.filter((id) => !tried.has(id)), ...refusedAgain];
         }
-        if (cancelled || usageAtStop()) break;
+        if (cancelled || usageAtStop() || sliceStop) break;
         if (sliceSet) {
           const ended = await maskSlicesOf({
             objectName,
@@ -7820,7 +7743,7 @@ export class DataOpsHandler implements DomainHandler {
 
       // What field history is still to delete — the resume's, of the run it
       // resumes — once every object was written, unless a stop came first.
-      await purge?.flushAll(halted);
+      await purge?.flushAll(purgeStops);
       if (unreadAgain !== undefined) {
         throw Object.assign(new Error(unreadAgain), { code: COUNT_FAILED });
       }
@@ -7829,8 +7752,21 @@ export class DataOpsHandler implements DomainHandler {
       // created meanwhile in a range a slice masked, or past its last slice:
       // no snapshot holds those rows, so they are left, and said.
       if (sliceSet) {
+        const { objects } = sliceSet;
         if (!cancelled && !usageAtStop() && !sliceStop) {
-          lateUnread = await countLateRows(sliceSet, lateReads, tallies);
+          if (!noRoomFor(LAST_CHECK_REQUESTS * objects.length)) {
+            lateUnread = await countLateRows(sliceSet, lateReads, tallies);
+          }
+        }
+        // Every record gone through, what the run stopped before is its last check.
+        if (sliceStop?.budget && tallies.every((t) => doneWith(t) >= t.total)) {
+          const ends = objects.filter((o) => !o.done).length * END_OF_OBJECT_REQUESTS;
+          sliceStop = lastCheckLeft({
+            why: sliceStop.budget,
+            resume: this.words.ways(replies.voice).resume,
+            requests: ends + LAST_CHECK_REQUESTS * objects.length,
+            before: sentBeforeWrite,
+          });
         }
         for (const t of tallies) {
           const entry = sliceSet.objects.find((o) => o.objectApiName === t.objectApiName);
@@ -7971,7 +7907,7 @@ export class DataOpsHandler implements DomainHandler {
         resumable && rowsToResume(tallies) > 0 ? ' Resume masks only what this run left.' : '';
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
-        ? this.slicesSentence(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
+        ? this.words.ended(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
         : '';
       const message =
         ranMessage +
@@ -8012,8 +7948,9 @@ export class DataOpsHandler implements DomainHandler {
         ...(sliceSet
           ? {
               slices: sliceSetResultOf(sliceSet, {
-                requestsSpent: requestsSent,
-                stoppedOnBudget: sliceStop?.budget === true,
+                requestsSpent: requests.sent(),
+                stoppedOnBudget: sliceStop?.budget !== undefined,
+                lastCheckLeft: sliceStop?.lastCheck === true,
               }),
             }
           : {}),
@@ -8026,6 +7963,7 @@ export class DataOpsHandler implements DomainHandler {
       // duplicate rules wrote for the records it masked before it failed is
       // read, once its lease is given back, as a run that ended reads it.
       await giveBack();
+      if (!begun && requests.cut) return refuseTooLow();
       const duplicates = await duplicatesOfRun().catch(() => undefined);
       failRun(err, true, duplicates);
     } finally {
@@ -8057,6 +7995,7 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
       }
+      room.close();
       noted.ended();
       // However it ended, what it wrote over is kept for the org's
       // checkpoints: a rewind to one taken before sets it aside unless asked.
@@ -8228,8 +8167,13 @@ export class DataOpsHandler implements DomainHandler {
         template = planned.template;
         automatic = planned.plan;
       }
+      // Of a command, what it sent before; and one answer per object for all of it.
+      const command = tallyInForce();
+      const requests = command ?? new RequestTally();
+      requests.count(conn);
+      const described = describedOnce(conn);
       const objects: AnonymizeCoverageObject[] = [];
-      const planned = await this.plannedObjectsIn(conn, parsed, template);
+      const planned = await this.plannedObjectsIn(described, parsed, template);
       /** What a plan in slices reads of each object: its rows, counted or the org's figure, and its fields. */
       const toPlan: Array<{ objectName: string; rows?: number; approximate?: true }> = [];
       for (const objectName of planned) {
@@ -8272,19 +8216,29 @@ export class DataOpsHandler implements DomainHandler {
       const size = openSet?.size ?? this.backupCap();
       // Planned in slices when asked, or when an object holds more rows than
       // a snapshot does: what the run would cost, the org's day among it.
-      let plan: SlicePlan | undefined;
+      let planOnce: (() => Promise<SlicePlan>) | undefined;
       if (
         parsed.slices === true ||
         openSet !== undefined ||
         toPlan.some((o) => (o.rows ?? 0) > this.backupCap())
       ) {
-        const described = describedOnce(conn);
         const { people } = await this.peopleOf(
           this.historyWork(parsed, template, planned),
           described,
           { conn, engine: { anonymizeAhead: (row) => row }, about: 'dataops:anonymize:coverage' },
         );
+        // A command asks what the org runs before its question: read here, it
+        // is the same read, and the plan knows its cost and its duplicate rules.
+        const written = toPlan.filter((o) => (o.rows ?? 0) > 0);
+        const names = written.map((o) => sanitizeSoqlObjectName(o.objectName));
+        const automation =
+          command && names.length > 0
+            ? await this.automationRead(parsed.orgId, names).catch(() => undefined)
+            : undefined;
+        const ruled = duplicateRulesOn(automation, names).map((on) => on.objectApiName);
         const inputs = [];
+        const ahead: SliceAhead[] = [];
+        const left = [];
         for (const o of toPlan) {
           if (o.rows === undefined) continue;
           const objectRules = rulesOfObject(template, o.objectName);
@@ -8300,34 +8254,49 @@ export class DataOpsHandler implements DomainHandler {
             ({ select }) => select.split(',').length,
             () => objectRules.length + personRules.length + 1,
           );
-          inputs.push({
-            objectApiName: sanitizeSoqlObjectName(o.objectName),
+          const objectApiName = sanitizeSoqlObjectName(o.objectName);
+          const input = {
+            objectApiName,
             rows: o.rows,
             fields,
-            peopleReads: await people
-              .readsPerBatch(sanitizeSoqlObjectName(o.objectName))
-              .catch(() => 0),
+            duplicateRule: ruled.includes(objectApiName),
+            peopleReads: await people.readsPerBatch(objectApiName).catch(() => 0),
             ...(o.approximate ? { approximate: true } : {}),
-          });
+          };
+          inputs.push(input);
+          // Of a set left open, what a resume of it has still to mask.
+          const entry = openSet?.objects.find((of) => of.objectApiName === objectApiName);
+          const past = entry?.done ? 0 : o.rows - (entry ? setRows({ objects: [entry] }) : 0);
+          const rows = Math.max(0, past) + (entry ? rowsLeftInSlices(entry) : 0);
+          left.push({ ...input, rows });
+          ahead.push({ ...input, rows, ended: entry ? entry.done : rows === 0 });
         }
         const cost = planSlices(inputs, size, this.pageSizeFor(parsed.orgId), 'masking');
         for (const object of objects) {
           const slicePlan = cost.objects.find((o) => o.objectApiName === object.objectApiName);
           if (slicePlan) object.slicePlan = slicePlan;
         }
+        const pageSize = this.pageSizeFor(parsed.orgId);
+        const toSend = openSet ? planSlices(left, size, pageSize, 'masking') : cost;
         const diskFree = await this.freeBytes();
-        plan = {
-          requests: cost.requests,
-          parts: cost.parts,
-          bulkBatches: 0,
-          diskBytes: cost.diskBytes,
-          ...(diskFree !== undefined ? { diskFree } : {}),
-          seconds: cost.seconds,
-          apiBudget: await this.apiBudgetFor(conn, cost.requests),
+        // Once the coverage read all it reads: a command's run sends it first.
+        planOnce = async () => {
+          const readsLimits = 1;
+          const before =
+            requests.sent() + readsLimits + (command ? 0 : AUTOMATION_READ_ABOUT - ahead.length);
+          const run = { size, pageSize, resumes: openSet !== undefined, before };
+          const sent = withReadsBefore(toSend, ahead, run);
+          return {
+            ...sent,
+            bulkBatches: 0,
+            diskBytes: toSend.diskBytes,
+            ...(diskFree !== undefined ? { diskFree } : {}),
+            seconds: toSend.seconds,
+            apiBudget: await this.apiBudgetFor(conn, sent.requests),
+          };
         };
       }
       // What field history keeps of the fields the run writes, said before it writes them.
-      const described = describedOnce(conn);
       const written = this.historyWork(parsed, template, planned);
       const history = await this.maskingHistoryOf(conn, described, written, { count: true });
       // What the run is refused over before it writes, said by what asks before it.
@@ -8338,13 +8307,21 @@ export class DataOpsHandler implements DomainHandler {
         written.filter((w) => !empty.has(sanitizeSoqlObjectName(w.objectName))),
         !this.onCommandLine,
       );
+      const offered = await this.resumeOfferOf(
+        conn,
+        described,
+        parsed,
+        ofLast ?? { template },
+        openSet,
+      );
+      const plan = await planOnce?.();
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
         ...(backup
           ? { backup: { operationId: backup.operationId, timestamp: backup.timestamp } }
           : {}),
         objects,
-        ...(await this.resumeOfferOf(conn, described, parsed, ofLast ?? { template }, openSet)),
+        ...offered,
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
@@ -8373,7 +8350,7 @@ export class DataOpsHandler implements DomainHandler {
     openSet: BackupSet | undefined,
   ): Promise<ResumeOffer> {
     const { template, plan } = by;
-    const planned = await this.plannedObjectsIn(conn, asked, template);
+    const planned = await this.plannedObjectsIn(described, asked, template);
     const where = filterOf(asked);
     const offer = await offerResume(
       {
@@ -8415,7 +8392,7 @@ export class DataOpsHandler implements DomainHandler {
     if (!openSet) return this.snapshotLost(checkpoint);
     const voice = this.onCommandLine ? undefined : 'page';
     if ((await this.keyOfSet(openSet)) === undefined) {
-      return { code: SLICE_REFUSAL.keyLost, message: this.sliceKeyLostMessage(openSet, voice) };
+      return { code: SLICE_REFUSAL.keyLost, message: this.words.keyLost(openSet, voice) };
     }
     const rowsOf = (name: string): SliceRows => this.sliceRowsOf(name, voice);
     const message = await slicesLost(openSet, checkpoint.objects, rowsOf);
@@ -8780,7 +8757,7 @@ export class DataOpsHandler implements DomainHandler {
             templateInUseMessage(
               kept.name,
               { setId: inUse.setId, orgName: this.orgNameOf(inUse.orgId) },
-              this.onCommandLine ? undefined : this.sliceWays(undefined),
+              this.onCommandLine ? undefined : this.words.ways(undefined),
             ),
           ),
           { code: SLICE_REFUSAL.runOpen },

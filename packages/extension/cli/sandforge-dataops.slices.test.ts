@@ -363,7 +363,7 @@ describe('sandforge-dataops in slices', () => {
     it('stops between two slices on --max-requests, keeps the key in the store for its owner alone, and a resume in another process masks the rest with it: exit 3, then 0', async () => {
       const org = new SlicedOrg(contactsOf(250));
 
-      const stopped = await run(org, ...line('--slices', '--max-requests', '7', '--yes'));
+      const stopped = await run(org, ...line('--slices', '--max-requests', '10', '--yes'));
 
       expect(stopped).toBe(3);
       expect(stdout).toContain('Stopped between slices');
@@ -484,7 +484,7 @@ describe('sandforge-dataops in slices', () => {
 
     it('leaves the store as it is in a dry run, whatever its age, and says what a run would first remove, which the run then does', async () => {
       const org = new SlicedOrg(contactsOf(250));
-      expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+      expect(await run(org, ...line('--slices', '--max-requests', '10', '--yes'))).toBe(3);
       const setId = sets()[0]!.setId;
       expect(keys()).toEqual([`${setId}.key`]);
       // Forty days on, in a store whose retention has been in force for a year,
@@ -540,7 +540,7 @@ describe('sandforge-dataops in slices', () => {
 
     it("refuses a new run while a set of the template is open, in the handler's words, naming --resume and --abandon: exit 1, nothing masked", async () => {
       const org = new SlicedOrg(contactsOf(250));
-      expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+      expect(await run(org, ...line('--slices', '--max-requests', '10', '--yes'))).toBe(3);
       const updates = org.journal.filter((call) => call.kind === 'update').length;
 
       const code = await run(org, ...line('--slices', '--yes'));
@@ -653,7 +653,7 @@ describe('sandforge-dataops in slices', () => {
 
     it('gives up a set left open: nothing more masked, its key gone, its slices kept to restore, and a new run goes: exit 0', async () => {
       const org = new SlicedOrg(contactsOf(250));
-      expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+      expect(await run(org, ...line('--slices', '--max-requests', '10', '--yes'))).toBe(3);
       const updates = org.journal.filter((call) => call.kind === 'update').length;
 
       const code = await run(org, ...line('--slices', '--abandon', '--yes'));
@@ -698,7 +698,7 @@ describe('sandforge-dataops in slices', () => {
         file = join(store, 'ours.json');
         write('Email');
         const org = new SlicedOrg(contactsOf(250));
-        expect(await run(org, ...ofFile('--slices', '--max-requests', '7', '--yes'))).toBe(3);
+        expect(await run(org, ...ofFile('--slices', '--max-requests', '10', '--yes'))).toBe(3);
         expect(sets()[0]?.state).toBe('open');
         write('Email', 'Phone');
         return org;
@@ -905,7 +905,7 @@ describe('sandforge-dataops in slices', () => {
 
     it('names what gives the run up first, of a set whose masking stopped part way', async () => {
       const org = new SlicedOrg(contactsOf(250));
-      expect(await run(org, ...line('--slices', '--max-requests', '11', '--yes'))).toBe(3);
+      expect(await run(org, ...line('--slices', '--max-requests', '13', '--yes'))).toBe(3);
       const setId = sets()[0]!.setId;
       const taken = sets()[0]!
         .objects.flatMap((o) => o.slices)

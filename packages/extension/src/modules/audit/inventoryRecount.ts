@@ -52,6 +52,12 @@ function datesOf(objectApiName: string): string[] {
 export interface RecountOptions {
   /** The most requests it sends. */
   maxRequests: number;
+  /**
+   * The requests the org received for the recount so far, its connection
+   * among them, where they are counted: the budget holds those. Its own
+   * statements are counted otherwise.
+   */
+  sent?: () => number;
   now?: () => number;
 }
 
@@ -96,13 +102,15 @@ export async function recountInventory(
   conn: Pick<OrgSession, 'query'>,
   options: RecountOptions,
 ): Promise<HeldInventory> {
-  let requests = 0;
+  let asked = 0;
+  /** What was sent: at least what was asked here. */
+  const requests = (): number => Math.max(asked, options.sent?.() ?? 0);
   let stopped = false;
   const failed = new Set<string>();
   // Every query sent is a request of the budget, whatever it answered.
   const counted: Pick<OrgSession, 'query'> = {
     query: (soql) => {
-      requests += 1;
+      asked += 1;
       return conn.query(soql);
     },
   };
@@ -126,7 +134,7 @@ export async function recountInventory(
       let notRecounted = 0;
       for (let from = 0; from < ids.length; from += RECORDS_PER_CALL) {
         const list = ids.slice(from, from + RECORDS_PER_CALL);
-        if (requests >= options.maxRequests) {
+        if (requests() >= options.maxRequests) {
           stopped = true;
           notRecounted += list.length;
           continue;
@@ -168,7 +176,7 @@ export async function recountInventory(
     ...held,
     rows,
     recount: {
-      requests,
+      requests: requests(),
       maxRequests: options.maxRequests,
       ...(stopped ? { stoppedByBudget: true as const } : {}),
       ...(failed.size > 0 ? { failedObjects: [...failed].sort() } : {}),

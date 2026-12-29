@@ -67,6 +67,7 @@ import {
   COUNT_FAILED,
   DataOpsHandler,
   SNAPSHOT_NOT_TAKEN,
+  backupCapOf,
 } from '../src/bridge/handlers/DataOpsHandler.js';
 import { PIPELINE_MASKING_REFUSAL } from '../src/bridge/handlers/anonymizePipeline.js';
 import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
@@ -165,6 +166,16 @@ import {
 } from '../src/modules/dataops/maskingHistory.js';
 import { refusalsAnswered } from './dataopsRefused.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
+import { commandRequests, countedCommandReadingOnce } from './commandRequests.js';
+import {
+  boundRefusal,
+  LEAST_REQUESTS,
+  LEAST_TO_VERIFY,
+  planWithTheRest,
+  verificationPastBoundLine,
+} from './maskingRequests.js';
+import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
+import { getQueryLimits, resolveOrgTier } from '../src/core/common/queryLimits.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
 import { parseCopiesArgs, runCopies } from './dataopsCopies.js';
@@ -251,7 +262,11 @@ Options:
                          the disk and the time. A slice that cannot be backed up
                          whole stops the run there, and the slices before it stay
                          masked with their backups
-  --max-requests <n>     with --slices: the most requests the run sends. It stops
+  --max-requests <n>     with --slices: the most requests the run sends the org,
+                         counted from its connection on. Below what its reads and
+                         its first slice take, it is refused before anything is
+                         written (MAX_REQUESTS_TOO_LOW, exit 1), with the number
+                         they do, which a dry run says too. Past that, it stops
                          between two slices before the next would send more, exit
                          3, and --resume masks the rest
   --purge-history        delete, for good, the lines of field history of the fields
@@ -352,7 +367,8 @@ left), and the text fields of a record holding an address, a phone number by
 its last 8 digits, the full name of someone the masking anonymized, or the
 first name alone of someone the record is about (found elsewhere); records the
 org no longer gives back, or not read, are counted apart. It reads only, at
-most --max-requests requests (default: 1000), and the attestation --out writes
+most --max-requests requests, its connection among them (default: 1000; 8 at
+least, exit 2 below), and the attestation --out writes
 holds counts and names, never a value nor a record Id: the SHA-256 of its JSON
 is in its Markdown. Exit codes of verify, and of a --verify that ran: 0 no
 value left and every record read; 1 values left,
@@ -458,8 +474,8 @@ has left today (EMAILS_EXCEEDED), a mute refused, field history it may not
 delete with --purge-history (HISTORY_NOT_DELETABLE), another masking of the org
 under way on this machine, without --accept-other-masking (MASKING_UNDER_WAY),
 more than 10,000 records of a sandbox marked Staging, with --yes and without
---accept-staging (STAGING_UNCONFIRMED),
-or a restore of a copy
+--accept-staging (STAGING_UNCONFIRMED), a --max-requests that does not reach its
+first slice (MAX_REQUESTS_TOO_LOW), or a restore of a copy
 kept before an erasure, without --accept-erased (RESTORE_PREDATES_ERASURE),
 among the reasons —, or a
 --dry-run saw that a run would be refused; 2 a bad command line,
@@ -1391,6 +1407,12 @@ export function slicePlanLines(plan: SlicePlan, slices: number, store: string): 
     '  a run in slices:',
     `    requests: about ${plan.requests} (snapshots ${snapshots}, updates ${updates}, reads ` +
       `${reads}) ${budgetWords(plan, slices)}`,
+    ...(plan.firstSlice !== undefined
+      ? [
+          `    --max-requests: at least ${plan.firstSlice}, for what the run reads before it writes ` +
+            'and its first slice',
+        ]
+      : []),
     '    Bulk API batches: none (the run writes over REST, 200 records a call)',
     `    disk: about ${bytesWords(plan.diskBytes)} in ${store}` +
       (plan.diskFree !== undefined ? ` (${bytesWords(plan.diskFree)} free)` : ''),
@@ -1802,7 +1824,7 @@ function withoutOriginals(posted: readonly Posted[]): Posted[] {
 
 /** Run one DataOps masking operation; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
-  await heardUntilOver((hold) => dataopsMain(argv, hold));
+  await countedCommandReadingOnce(() => heardUntilOver((hold) => dataopsMain(argv, hold)));
 }
 
 /** One line of the command, `hold` given what lets its stop signals go once it is over. */
@@ -1846,6 +1868,30 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     fail(refused);
     return;
   }
+  /** What the line sends the org, from here on: what --max-requests holds, a dry run's aside. */
+  const requests = commandRequests();
+  /** The bound a run or a resume is held to; a dry run says what one takes. */
+  const most = ['run', 'resume'].includes(args.mode) ? args.maxRequests : undefined;
+  requests.holdTo(most);
+  const boundReads = { most, tally: requests, size: backupCapOf(args.maxRecords), objects: [] };
+  const resumes = args.mode === 'resume' || args.resume === true;
+  // Too low for any run: refused before the org is asked anything.
+  const hopeless =
+    most !== undefined && most < LEAST_REQUESTS
+      ? boundRefusal({
+          ...boundReads,
+          pageSize: getQueryLimits('production').defaultQueryLimit,
+          resumes,
+        })
+      : undefined;
+  if (hopeless) {
+    if (args.json) {
+      const said = { tool: 'sandforge-dataops', command: args.mode, org: args.org, posted: [] };
+      process.stdout.write(`${JSON.stringify({ ...said, ...refusedJson([hopeless]) }, null, 2)}\n`);
+    }
+    fail(refusedLine(hopeless));
+    return;
+  }
   const session = await loadOrg(args.org);
   // Typed as the extension types an org it connects (`orgTypeOf`): its
   // `Organization` record, `IsSandbox` and its edition.
@@ -1864,6 +1910,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     `sandforge dataops  ${args.org} (${identity.isSandbox ? 'sandbox' : identity.orgType || 'production'})` +
       `  store: ${args.storeDir}`,
   );
+  const pageSize = getQueryLimits(resolveOrgTier(identity.isSandbox)).defaultQueryLimit;
   /** Of a masking or a restore on a production org, the refusal it meets there, before the handler acts. */
   const production = WRITING_MODES.includes(args.mode)
     ? productionMasking(args.org, identity, args.mode === 'restore')
@@ -1993,6 +2040,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const restoreLine = (snapshotId: string): string =>
     `${commandOf('dataops')} anonymize --org ${args.org} ` +
     `--restore ${snapshotId} --store ${typedWord(args.storeDir)}`;
+  /** What the org runs as the act writes the records of `objects`, asked as the panel asks it. */
+  const readAutomation = (
+    act: 'masking' | 'restore',
+    objects: readonly DataOpsAutomationObject[],
+  ): Promise<Posted> =>
+    send('dataops:automation', { orgId: args.org, act, objects, ...args.accord });
   /**
    * What the org runs as the act writes the records of `objects`, read before
    * the question, said line by line, with the refusals a run would stop on.
@@ -2002,13 +2055,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const automationOf = async (
     act: 'masking' | 'restore',
     objects: readonly DataOpsAutomationObject[],
+    asked: Posted | Promise<Posted> = readAutomation(act, objects),
   ): Promise<(DataOpsAutomationAnswer & { staged?: RunRefusal }) | undefined> => {
-    const answer = await send('dataops:automation', {
-      orgId: args.org,
-      act,
-      objects,
-      ...args.accord,
-    });
+    const answer = await asked;
     if (failed(answer)) {
       failOn(answer);
       return undefined;
@@ -2400,11 +2449,22 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     // Of a resume, dry run or not, the rules the run that stopped kept: those it masks with.
     ...(args.resume || args.mode === 'resume' ? { resume: true } : {}),
   });
-  if (failed(coverage)) {
+  if (failed(coverage) && !requests.cut) {
     failOn(coverage);
     return;
   }
   const counted = (coverage.payload?.objects as CoveredObject[] | undefined) ?? [];
+  const plan = coverage.payload?.plan as SlicePlan | undefined;
+  /** Why the bound does not take the run to the end of its first slice, once its reads are made. */
+  const boundTooLow = (): RunRefusal | undefined =>
+    boundRefusal({ ...boundReads, objects: counted, pageSize, resumes, ...(plan ? { plan } : {}) });
+  // Cut short by the bound, what the coverage read is not the org's answer.
+  const cutShort = requests.cut ? boundTooLow() : undefined;
+  if (cutShort) {
+    emit(args.mode, refusedJson([cutShort]));
+    fail(refusedLine(cutShort));
+    return;
+  }
   const toMask = counted.reduce((sum, o) => sum + (o.count ?? 0), 0);
   /**
    * In slices, the objects the org would not count, planned on its own
@@ -2443,10 +2503,39 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       (args.slices && o.slicePlan !== undefined ? o.slicePlan.slices * o.slicePlan.size : 0),
   }));
 
+  /** What the org runs as the run writes `records`, what reading it and its mute send added to the plan. */
+  const automationPlanned = async (records: typeof masked): Promise<Posted> => {
+    const sent = requests.sent();
+    const answer = await readAutomation('masking', records);
+    const { mutePlan } = answer.payload as Partial<DataOpsAutomationAnswer>;
+    if (plan && !failed(answer)) {
+      planWithTheRest(plan, {
+        readSince: requests.sent() - sent,
+        ...(mutePlan ? { mutePlan } : {}),
+        ...(args.purgeHistory ? { purge: { history: history ?? [], masked: records } } : {}),
+      });
+    }
+    return answer;
+  };
+
   const checkpoint = coverage.payload?.checkpoint as ResumeOffered | undefined;
   /** Why a resume finds nothing to carry on, as its line and its dry run say it. */
   const notResumed = (): RunRefusal =>
     resumeRefusal((coverage.payload ?? {}) as CoveredLastRun, args);
+
+  /** In a dry run, what a run would be refused for its bound, once the plan is whole. */
+  const overBound = (): RunRefusal[] => {
+    const { maxRequests } = args;
+    const refusal = boundRefusal({
+      ...boundReads,
+      ...(plan ? { plan } : {}),
+      most: maxRequests,
+      objects: counted,
+      pageSize,
+      resumes,
+    });
+    return refusal ? [refusal] : [];
+  };
 
   if (args.mode === 'dry-run' && args.resume) {
     // What a resume would do, read from where the run stopped: no record is
@@ -2457,7 +2546,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       fail(refused.message);
       return;
     }
+    const writes = resumeWrites(checkpoint, masked);
+    const ran = await automationPlanned(writes);
     for (const line of resumeDryRunLines(checkpoint)) log(line);
+    if (openSet !== undefined && plan !== undefined) {
+      const planned = counted.reduce((sum, o) => sum + (o.slicePlan?.slices ?? 0), 0);
+      const left = Math.max(1, planned - openSet.done);
+      for (const line of slicePlanLines(plan, left, args.storeDir)) log(line);
+    }
     for (const line of historyLines(history, args.purgeHistory)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
@@ -2465,12 +2561,13 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       log(line);
     }
     for (const line of recognizedSinceLines(checkpoint)) log(line);
-    const automation = await automationOf('masking', resumeWrites(checkpoint, masked));
-    emit('dry-run', wouldBe([...(automation?.refusals ?? []), ...coverageRefused]));
+    const automation = await automationOf('masking', writes, ran);
+    const alsoRefused = [...coverageRefused, ...overBound()];
+    emit('dry-run', wouldBe([...(automation?.refusals ?? []), ...alsoRefused]));
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
-    for (const each of coverageRefused) log(`  a run would be refused: ${each.message}`);
-    endWith(dryRunExit([production, ...automation.refusals, ...coverageRefused]));
+    for (const each of alsoRefused) log(`  a run would be refused: ${each.message}`);
+    endWith(dryRunExit([production, ...automation.refusals, ...alsoRefused]));
     return;
   }
 
@@ -2481,6 +2578,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       fail(reason(preview));
       return;
     }
+    const ran = await automationPlanned(masked);
     for (const line of dryRunLines(
       template,
       coverage.payload ?? {},
@@ -2525,8 +2623,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     // What the org runs as a run would update them, its emails and the mute
     // asked for, and what a real run would be refused for: a dry run said
     // nothing of it, and the run then fired the org's update flows unasked.
-    const automation = await automationOf('masking', masked);
-    const alsoRefused = [...sliceRefusals(coverage.payload ?? {}, args.slices), ...coverageRefused];
+    const automation = await automationOf('masking', masked, ran);
+    const alsoRefused = [
+      ...sliceRefusals(coverage.payload ?? {}, args.slices),
+      ...coverageRefused,
+      ...overBound(),
+    ];
     const previewRefused = previewRefusals(
       preview.payload ?? {},
       coverage.payload ?? {},
@@ -2609,11 +2711,16 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
 
   // What the org runs as the run updates them, said before the question, and
   // refused before it unless accepted: nothing is asked, nothing written.
-  const automation = await automationOf(
-    'masking',
-    // Of a resume, what it has left, as its dry run says it.
-    args.mode === 'resume' && checkpoint ? resumeWrites(checkpoint, masked) : masked,
-  );
+  // Of a resume, what it has left, as its dry run says it.
+  const writes = args.mode === 'resume' && checkpoint ? resumeWrites(checkpoint, masked) : masked;
+  const automation = await automationOf('masking', writes, automationPlanned(writes));
+  // Of a set, the plan is what is left of it: the bound is held to that.
+  const tooLow = plan || requests.cut ? boundTooLow() : undefined;
+  if (tooLow) {
+    emit(args.mode, refusedJson([tooLow]));
+    fail(refusedLine(tooLow));
+    return;
+  }
   if (!automation) {
     emit(args.mode, refusedJson([], true));
     return;
@@ -2689,14 +2796,13 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // The run says where its values are, a resume those of the run it carries on, if it kept any.
   const keptIn = answer.payload?.valuesKeptIn;
   const backupId = typeof keptIn === 'string' ? keptIn : undefined;
+  /** The line that makes the verification of the run, on its own. */
+  const verifyLine =
+    `${commandOf('dataops')} verify --org ${args.org} --backup ${backupId ?? '<snapshot>'} ` +
+    `--store ${typedWord(args.storeDir)}`;
   if (interrupted && (cut || (args.verify && backupId !== undefined))) {
     if (args.verify) emit(args.mode);
-    const line = cut
-      ? maskingInterruptedLine(set?.setId)
-      : verificationNotMadeLine(
-          `${commandOf('dataops')} verify --org ${args.org} --backup ${backupId ?? '<snapshot>'} ` +
-            `--store ${typedWord(args.storeDir)}`,
-        );
+    const line = cut ? maskingInterruptedLine(set?.setId) : verificationNotMadeLine(verifyLine);
     process.stderr.write(`${saidLine(line)}\n`);
     process.exitCode = stopExitCode(interrupted);
     return;
@@ -2710,8 +2816,14 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   /** What --verify comes to, once the run ended: its own exit code stands when it has one. */
   let verified = 0;
   if (args.verify) {
+    /** What the run left of its bound, which holds its verification too. */
+    const room = most === undefined ? undefined : most - requests.sent();
     if (backupId === undefined) {
       process.stderr.write('--verify: the run kept no values to verify it against.\n');
+      verified = FAILED_EXIT;
+      emit(args.mode);
+    } else if (room !== undefined && room < LEAST_TO_VERIFY) {
+      process.stderr.write(`${saidLine(verificationPastBoundLine(most!, verifyLine))}\n`);
       verified = FAILED_EXIT;
       emit(args.mode);
     } else {
@@ -2722,7 +2834,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       verifier.setBackupRecordStore(kept.records);
       const outcome = await verifyAndSay(
         verifier,
-        { orgId: args.org, backupId },
+        {
+          orgId: args.org,
+          backupId,
+          ...(room !== undefined ? { maxRequests: Math.min(room, VERIFY_MAX_REQUESTS) } : {}),
+        },
         { json: false, ...(args.out !== undefined ? { out: args.out } : {}), log },
       );
       verified = outcome.code;

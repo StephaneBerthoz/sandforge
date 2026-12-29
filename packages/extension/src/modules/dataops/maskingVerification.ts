@@ -54,6 +54,7 @@ import { NOT_ON_THIS_MACHINE, phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@s
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { byIdReads } from './archivedActivities.js';
 import type { BackupRecord } from './BackupRecordStore.js';
@@ -298,6 +299,13 @@ export interface VerifyOptions {
   verificationId: string;
   org: { name: string; type?: string };
   maxRequests?: number;
+  /**
+   * The requests the org received for the verification so far, the connection
+   * among them, where they are counted: `maxRequests` bounds those. Its own
+   * calls are counted otherwise, which leaves out the connection, the further
+   * pages of a read, and what a request weighs of the day.
+   */
+  sent?: () => number;
   /** Ids per field the page is given. */
   idsShown?: number;
   /** Stops the read between two batches: what was not read is counted so. */
@@ -502,12 +510,27 @@ export async function verifyMasking(
   const maxRequests = options.maxRequests ?? VERIFY_MAX_REQUESTS;
   const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
   const writesItSo = options.asItsRuleWrites ?? asItsRuleWrites;
-  let requests = 0;
+  let calls = 0;
   let stoppedAtBound = false;
-  const counted: VerifyReads['query'] = (soql, options) => {
-    requests += 1;
-    return options === undefined ? reads.query(soql) : reads.query(soql, options);
+  const requests = (): number => options.sent?.() ?? calls;
+  /** A read of the org, counted; one the bound held back stops the verification there. */
+  const asked = async <T>(read: () => Promise<T>): Promise<T> => {
+    calls += 1;
+    try {
+      return await read();
+    } catch (err: unknown) {
+      if (err instanceof RequestBoundError) {
+        calls -= 1;
+        stoppedAtBound = true;
+      }
+      throw err;
+    }
   };
+  /** Why records were not read: the org's code, none when the bound held the read back. */
+  const unreadCodeOf = (err: unknown): string | undefined =>
+    err instanceof RequestBoundError ? undefined : codeOf(err);
+  const counted: VerifyReads['query'] = (soql, options) =>
+    asked(() => (options === undefined ? reads.query(soql) : reads.query(soql, options)));
 
   /** Whether the user reads encrypted fields in clear, asked once, of an object that has one. */
   const viewsEncrypted = viewsEncryptedDataOnce(
@@ -596,7 +619,7 @@ export async function verifyMasking(
       for (const rule of ruled) if (!rule.notWritten) sayRule(rule);
     };
 
-    if (requests + 1 > maxRequests) {
+    if (requests() + 1 > maxRequests) {
       stoppedAtBound = true;
       notDescribed();
       continue;
@@ -605,11 +628,10 @@ export async function verifyMasking(
     /** The describe as the org gave it: its history relationship is read from it. */
     let describe: unknown;
     try {
-      requests += 1;
-      describe = await reads.describe(objectApiName);
+      describe = await asked(() => reads.describe(objectApiName));
       described = fieldsOf(describe);
     } catch (err: unknown) {
-      notDescribed(codeOf(err));
+      notDescribed(unreadCodeOf(err));
       continue;
     }
     const byName = new Map(described.map((f) => [f.name.toLowerCase(), f]));
@@ -707,7 +729,7 @@ export async function verifyMasking(
           notRead(ids.length);
           continue;
         }
-        if (requests + groups.length > maxRequests) {
+        if (requests() + groups.length > maxRequests) {
           stoppedAtBound = true;
           notRead(ids.length);
           continue;
@@ -723,7 +745,7 @@ export async function verifyMasking(
           }
         } catch (err: unknown) {
           refused = true;
-          notRead(ids.length, codeOf(err));
+          notRead(ids.length, unreadCodeOf(err));
           continue;
         }
         for (const row of batch) {
@@ -827,12 +849,7 @@ export async function verifyMasking(
           objectApiName,
           [...masked, ...behindMask],
           verifiedIds,
-          {
-            room: () => maxRequests - requests,
-            sent: () => {
-              requests += 1;
-            },
-          },
+          { room: () => maxRequests - requests(), asked },
         ),
       );
     }
@@ -892,7 +909,12 @@ export async function verifyMasking(
     ...recognizedSinceKept(toVerify),
     objects: said,
     totals,
-    reads: { requests, maxRequests, stoppedAtBound, durationMs: Math.max(0, now() - started) },
+    reads: {
+      requests: requests(),
+      maxRequests,
+      stoppedAtBound,
+      durationMs: Math.max(0, now() - started),
+    },
     ...(toVerify.slices
       ? {
           slices: {
@@ -924,25 +946,25 @@ async function historyLeftOf(
   objectApiName: string,
   masked: ReadonlyArray<{ name: string }>,
   ids: readonly string[],
-  bound: { room: () => number; sent: () => void },
+  bound: { room: () => number; asked: <T>(read: () => Promise<T>) => Promise<T> },
 ): Promise<MaskingHistoryLeft> {
   const of = historyOf(describe);
   if (!of) return { objectApiName, notTracked: true };
   if (Math.ceil(ids.length / RECORDS_PER_CALL) > bound.room()) {
     return { objectApiName, historyObject: of.historyObject, unread: 'MAX_REQUESTS' };
   }
+  let heldBack = false;
+  const read = <T>(ask: () => Promise<T>): Promise<T> =>
+    bound.asked(ask).catch((err: unknown) => {
+      heldBack ||= err instanceof RequestBoundError;
+      throw err;
+    });
   const counted = await countHistoryLeft(
     {
       // Read once already, with the records: asked again, it would cost a request.
       describe: () => Promise.resolve(describe),
-      count: (soql) => {
-        bound.sent();
-        return org.count(soql);
-      },
-      ids: (soql) => {
-        bound.sent();
-        return org.ids(soql);
-      },
+      count: (soql) => read(() => org.count(soql)),
+      ids: (soql) => read(() => org.ids(soql)),
     },
     objectApiName,
     masked.map((field) => field.name),
@@ -953,7 +975,7 @@ async function historyLeftOf(
     return {
       objectApiName,
       historyObject: of.historyObject,
-      unread: codeOf(new Error(counted.unread)),
+      unread: heldBack ? 'MAX_REQUESTS' : codeOf(new Error(counted.unread)),
     };
   }
   return { objectApiName, historyObject: counted.historyObject, left: counted.left };

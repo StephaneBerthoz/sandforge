@@ -68,6 +68,7 @@ const sf = vi.hoisted(() => {
 vi.mock('child_process', () => sf.module);
 
 import { CONNECTING_REQUESTS } from '../src/modules/dataops/empty/emptyCost.js';
+import { RequestTally, tallied } from '../src/core/connection/requestTally.js';
 import { createPanelHost } from './panelHost.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 
@@ -384,6 +385,22 @@ describe('the requests a command line says it sent an org, as the org counted th
 
     // The run's, as the org counted them, and the checkpoint's three.
     expect(sent() + sentByCheckpoint()).toBe(seed!.delta - LAUNCHER - SECOND_DISPLAY + 3);
+  });
+
+  it('counts the sf commands that load an org in the count of the command that runs, and not again with its connection', async () => {
+    const tally = new RequestTally();
+
+    const own = await tallied(tally, async () => {
+      const conn = makeConn(await loadOrg('TARGET'));
+      wired(conn);
+      const sent = countRequests(conn);
+      tally.count(conn);
+      await send(conn, 'GET /query');
+      return sent();
+    });
+
+    expect(own).toBe(1);
+    expect(tally.sent()).toBe(2 + 1);
   });
 
   it('counts the sf commands that load an org the handlers read through connections of their own, as an emptying does, and prices them', async () => {

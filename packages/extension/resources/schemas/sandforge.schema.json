@@ -1328,8 +1328,8 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 1000000000,
-                "markdownDescription": "With `slices: true`: the most requests a run sends, 1 to 1,000,000,000, `--max-requests`. It stops between two slices before the next would send more, the resource left partial; the set stays open in the resource’s store, and the next apply is refused until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it.",
-                "description": "With `slices: true`: the most requests a run sends, 1 to 1,000,000,000, `--max-requests`. It stops between two slices before the next would send more, the resource left partial; the set stays open in the resource’s store, and the next apply is refused until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it."
+                "markdownDescription": "With `slices: true`: the most requests a run sends the org, counted from its connection on, 1 to 1,000,000,000, `--max-requests`. Below what its reads and its first slice take, the plan blocks the resource, with the number they do. Past that, it stops between two slices before the next would send more, the resource left partial; the set stays open in the resource’s store, and the next apply is refused until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it.",
+                "description": "With `slices: true`: the most requests a run sends the org, counted from its connection on, 1 to 1,000,000,000, `--max-requests`. Below what its reads and its first slice take, the plan blocks the resource, with the number they do. Past that, it stops between two slices before the next would send more, the resource left partial; the set stays open in the resource’s store, and the next apply is refused until `sandforge dataops anonymize --resume` or `--abandon`, with that store, ends it."
               },
               "purgeHistory": {
                 "type": "boolean",

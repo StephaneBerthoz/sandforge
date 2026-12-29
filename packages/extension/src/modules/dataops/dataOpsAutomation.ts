@@ -48,6 +48,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { networkFailureOf, unreachableOf } from '../../core/common/isNetworkError.js';
 import type { OrgConnectionErrorCode } from '../../core/connection/OrgConnectionError.js';
+import { readOnce } from '../../core/connection/readOnce.js';
 import { duplicateRulesOn } from './maskingDuplicates.js';
 import { MASKING_UNDER_WAY, maskingUnderWay } from './maskingElsewhere.js';
 import { changeEventsBeside, changeEventsLines } from '../forge/changeEventsRead.js';
@@ -610,15 +611,19 @@ export interface DataOpsAutomationOrg {
  * @param production - Whether it is a production org, by its tier.
  */
 export function dataOpsAutomationOrgOf(
-  conn: LimitsTransport & Parameters<typeof muteOrgOf>[0],
+  conn: LimitsTransport & Parameters<typeof muteOrgOf>[0] & { instanceUrl?: string },
   readAutomation: DataOpsAutomationOrg['readAutomation'],
   production: boolean,
 ): DataOpsAutomationOrg {
+  // A command asks before its question and again before it writes: once is enough.
+  const at = conn.instanceUrl ?? '';
   return {
     readAutomation,
-    readLimits: () => readEmailLimits(conn),
+    readLimits: () => readOnce(`${at} email limits`, () => readEmailLimits(conn)),
     readDeliverability: () =>
-      production ? Promise.resolve(NO_APEX_IN_PRODUCTION) : readEmailDeliverability(conn),
+      production
+        ? Promise.resolve(NO_APEX_IN_PRODUCTION)
+        : readOnce(`${at} email deliverability`, () => readEmailDeliverability(conn)),
     muteOrg: async () => muteOrgOf(conn),
     ...(production ? { production } : {}),
   };

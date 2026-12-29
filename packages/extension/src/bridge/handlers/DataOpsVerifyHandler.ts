@@ -9,6 +9,7 @@ import { buildResponse, sendHandlerError } from './HandlerTypes.js';
 import { orgIdSchema, validatePayload } from '../validatePayload.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { countingFor, type RequestsSent } from '../../core/connection/requestTally.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
@@ -166,11 +167,31 @@ export class DataOpsVerifyHandler implements DomainHandler {
    * before the org is read for a backup no masking kept, one this machine
    * does not hold for the org, and a masking run still under way.
    *
+   * @param request.maxRequests - The most requests it sends the org, the
+   *   connection it reads through among them.
+   * @param request.alreadySent - What the command it runs in sent the org for
+   *   it before it began: counted among them, and in what it says it sent.
    * @throws {VerifyRefusedError} When it is refused; the connection's error
    *   when the org cannot be reached.
    */
   async verify(
-    request: { orgId: string; backupId: string; maxRequests?: number },
+    request: { orgId: string; backupId: string; maxRequests?: number; alreadySent?: number },
+    signal?: AbortSignal,
+  ): Promise<MaskingVerification> {
+    const bound = {
+      most: request.maxRequests ?? VERIFY_MAX_REQUESTS,
+      already: request.alreadySent ?? 0,
+    };
+    return countingFor(bound, (requests) =>
+      this.verifyWithin(request, bound.most, requests, signal),
+    );
+  }
+
+  /** {@link verify}, what it sends counted by `requests` and held to `maxRequests`. */
+  private async verifyWithin(
+    request: { orgId: string; backupId: string },
+    maxRequests: number,
+    requests: RequestsSent,
     signal?: AbortSignal,
   ): Promise<MaskingVerification> {
     const asked = maskingToVerifyOf(this.keptStores(), request);
@@ -211,7 +232,8 @@ export class DataOpsVerifyHandler implements DomainHandler {
           name: org ? orgDisplayName(org, request.orgId) : request.orgId,
           ...(org?.orgType ? { type: org.orgType } : {}),
         },
-        maxRequests: request.maxRequests ?? VERIFY_MAX_REQUESTS,
+        maxRequests,
+        ...(requests.counting(conn) ? { sent: () => requests.sent() } : {}),
         ...(signal ? { signal } : {}),
       },
     );

@@ -368,7 +368,7 @@ export interface EnvMaskResource {
   slices?: boolean;
   /** The most records of an object its snapshot holds, a slice's in slices: `--max-records`. */
   maxRecords?: number;
-  /** With `slices`: the most requests a run sends, `--max-requests`. */
+  /** With `slices`: the most requests a run sends, its connection among them, `--max-requests`. */
   maxRequests?: number;
   /** Delete the field history of the fields it masks, for the records it masks: `--purge-history`. */
   purgeHistory?: boolean;

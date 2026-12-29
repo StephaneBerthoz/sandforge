@@ -18,7 +18,9 @@ import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
 import { proxiedConnection } from './proxiedConnection.js';
+import { describingOnce } from './readOnce.js';
 import { hearRefusedSession, noteRefusedSession, noteTakenSession } from './refusedSession.js';
+import { tallyInForce } from './requestTally.js';
 
 /**
  * Longest an identity() round-trip may take. jsforce sets no request timeout
@@ -585,7 +587,10 @@ function usedFor(
       .catch(() => undefined);
   };
   heardRefused.set(conn, heard);
-  return hearRefusedSession(conn, () => heard());
+  const handed = hearRefusedSession(conn, () => heard());
+  // Whoever asked for it, what it sends is the work's under way.
+  tallyInForce()?.count(handed);
+  return describingOnce(handed);
 }
 
 /**

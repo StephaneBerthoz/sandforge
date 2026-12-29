@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SlicedOrg, type SlicedRow } from './slicedOrg.js';
+import { asOneOrg, SlicedOrg, type SlicedRow } from './slicedOrg.js';
 
 /** The `n`-th contact, created long before any run. */
 function contact(n: number): SlicedRow {
@@ -134,5 +134,45 @@ describe('SlicedOrg', () => {
       sObjects: [{ name: 'Contact', count: 3 }],
     });
     expect(conn.limitInfo).toEqual({ apiUsage: { used: 1000, limit: 15_000 } });
+  });
+});
+
+describe('what reaches a SlicedOrg', () => {
+  it('is each call its connection sends, REST through its request and SOAP through its transport, replaced or not', async () => {
+    const org = new SlicedOrg([1, 2].map(contact));
+    const conn = connectionOf(org);
+    const through: string[] = [];
+    const send = conn.request;
+    conn.request = (call) => {
+      through.push(typeof call === 'string' ? call : call.url);
+      return send(call);
+    };
+
+    await conn.query('SELECT Id FROM Contact ORDER BY Id LIMIT 5');
+    await conn.sobject('Contact').update([{ Id: contact(1).Id, LastName: 'Masked' }]);
+    await conn.soap.getServerTimestamp();
+
+    expect(org.received.map((url) => url.replace(/^.*\/v?62\.0/, ''))).toEqual([
+      '/query',
+      '/composite/sobjects',
+      '',
+    ]);
+    // Whoever replaces its request sees its REST calls: a count of them misses none.
+    expect(through).toEqual(org.received.slice(0, 2));
+  });
+
+  it('is kept by the first of orgs taken as one, each statement answered by the org of its object', async () => {
+    const contacts = new SlicedOrg([1, 2].map(contact));
+    const lead = { ...contact(1), Id: '00Q000000000001AAA' };
+    const leads = new SlicedOrg([lead], { objectApiName: 'Lead' });
+    const one = asOneOrg([contacts, leads]) as unknown as ReturnType<typeof connectionOf>;
+
+    const read = await one.query('SELECT Id FROM Lead ORDER BY Id LIMIT 5');
+    await one.sobject('Contact').update([{ Id: contact(2).Id, LastName: 'Masked' }]);
+
+    expect(read.records.map(({ Id }) => Id)).toEqual([lead.Id]);
+    expect(contacts.row(contact(2).Id)).toMatchObject({ LastName: 'Masked' });
+    expect(contacts.received).toHaveLength(2);
+    expect(leads.received).toEqual([]);
   });
 });

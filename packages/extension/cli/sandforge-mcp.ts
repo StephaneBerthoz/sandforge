@@ -4302,7 +4302,9 @@ export const TOOLS: readonly ServedTool[] = [
         .min(1)
         .max(1_000_000)
         .optional()
-        .describe('The most requests it reads with (default 1000).'),
+        .describe(
+          'The most requests it sends the org, connecting to it among them (default 1000).',
+        ),
     }),
     exits: {
       [FAILED_EXIT]:

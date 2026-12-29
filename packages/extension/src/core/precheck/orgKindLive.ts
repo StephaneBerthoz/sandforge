@@ -211,26 +211,69 @@ function hostOf(url: string | undefined): string | undefined {
   }
 }
 
+/** The path of a composite batch, as `request` takes it: absolute, from the host's root or the version's. */
+const COMPOSITE_BATCH = /\/composite\/batch\/?$/;
+
+/** The subrequests of a composite batch, by the body it is sent with; one when it names none. */
+function batchedUrls(body: unknown): string[] {
+  let sent = body;
+  try {
+    if (typeof body === 'string') sent = JSON.parse(body);
+  } catch {
+    return [''];
+  }
+  const batched = (sent as { batchRequests?: unknown } | null | undefined)?.batchRequests;
+  if (!Array.isArray(batched) || batched.length === 0) return [''];
+  return batched.map((each: { url?: unknown } | null) => String(each?.url ?? ''));
+}
+
+/** Whether a path, its query left out, is of the Tooling API. */
+function isTooling(path: string): boolean {
+  return TOOLING_ENDPOINT.test(path) || TOOLING_FROM_VERSION_ROOT.test(path);
+}
+
 /**
  * What one call through the connection's `request` costs the org: a Tooling
  * request twice ({@link TOOLING_REQUEST_WEIGHT}); the identity URL on the
- * login host nothing; any other once. An identity reads the API's version
+ * login host nothing; a composite batch as many as it holds, where any other
+ * composite is one; any other once. An identity reads the API's version
  * root on the instance, then the identity URL it names, which a sandbox's
  * names on the login host: asked live, the org counted the first and not the
  * second, which the count had added to every run that read who it writes as.
  * An identity URL on the instance's own host stays counted: no live count has
- * cleared it.
+ * cleared it. Asked live too, 766 describes sent in composite batches cost
+ * 730 requests of the org's day. A call of a Bulk API job is its transport's
+ * to count ({@link transportCost}), for a connection that has one.
  */
-function requestCost(conn: Connection, url: string): number {
+export function requestCost(
+  conn: Connection,
+  request: Parameters<Connection['request']>[0] | undefined,
+): number {
+  if ((conn._transport as unknown) !== undefined && isBulkJobCall(request)) return 0;
+  const url = urlOf(request);
   const path = url.split('?')[0] ?? url;
   const host = hostOf(path);
   if (host !== undefined && host !== hostOf(conn.instanceUrl)) {
     if (IDENTITY_PATH.test(new URL(path).pathname)) return 0;
   }
-  if (TOOLING_ENDPOINT.test(path) || TOOLING_FROM_VERSION_ROOT.test(path)) {
-    return TOOLING_REQUEST_WEIGHT;
+  if (COMPOSITE_BATCH.test(path) && !isTooling(path)) {
+    const urls = batchedUrls(typeof request === 'string' ? undefined : request?.body);
+    return urls.reduce(
+      (cost, each) =>
+        cost + (/(?:^|\/)tooling(?:\/|$)/.test(each.split('?')[0]) ? TOOLING_REQUEST_WEIGHT : 1),
+      0,
+    );
   }
-  return 1;
+  return isTooling(path) ? TOOLING_REQUEST_WEIGHT : 1;
+}
+
+/**
+ * What a call costs that jsforce sends straight through the connection's
+ * transport: one, of a SOAP endpoint or of a Bulk API job; nothing of any
+ * other, which its `request` counted ({@link requestCost}).
+ */
+export function transportCost(url: string): number {
+  return SOAP_ENDPOINT.test(url) || BULK_JOB_ENDPOINT.test(url) ? 1 : 0;
 }
 
 /** What was sent the org for a connection before it was made, until its first count takes it. */
@@ -285,15 +328,13 @@ export function countRequests(conn: Connection): () => number {
   const transport: Connection['_transport'] | undefined = conn._transport;
   const send = conn.request.bind(conn) as Connection['request'];
   conn.request = <R>(...args: Parameters<Connection['request']>) => {
-    if (transport === undefined || !isBulkJobCall(args[0]))
-      sent += requestCost(conn, urlOf(args[0]));
+    sent += requestCost(conn, args[0]);
     return send<R>(...args);
   };
   if (transport !== undefined) {
     const carry = transport.httpRequest.bind(transport);
     transport.httpRequest = (...args: Parameters<Connection['_transport']['httpRequest']>) => {
-      const url = args[0].url;
-      if (SOAP_ENDPOINT.test(url) || BULK_JOB_ENDPOINT.test(url)) sent++;
+      sent += transportCost(args[0].url);
       return carry(...args);
     };
   }

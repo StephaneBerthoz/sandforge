@@ -449,10 +449,19 @@ export async function purgeHistoryLines(
     try {
       lines = await org.ids(`SELECT Id ${where}`);
     } catch (err: unknown) {
+      if (stop()) {
+        purged.notReached = ids.slice(at);
+        break;
+      }
       note(extractErrorMessage(err));
       continue;
     }
+    // A record holds as many lines as its fields changed: a stop is heard
+    // before each call, and the lines left are read again.
+    let stopped = false;
     for (let from = 0; from < lines.length; from += RECORDS_PER_CALL) {
+      stopped = stop();
+      if (stopped) break;
       const part = lines.slice(from, from + RECORDS_PER_CALL);
       try {
         const answer = deleteAnswerSchema.safeParse(await org.destroy(of.historyObject, part));
@@ -472,6 +481,10 @@ export async function purgeHistoryLines(
         purged.refused += part.length;
         note(extractErrorMessage(err));
       }
+    }
+    if (stopped) {
+      purged.notReached = ids.slice(at);
+      break;
     }
     try {
       purged.left += await org.count(`SELECT COUNT() ${where}`);

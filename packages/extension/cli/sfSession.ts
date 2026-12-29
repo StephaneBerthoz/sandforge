@@ -53,6 +53,7 @@ import { sayingWhoAnswered } from '../src/core/connection/whoAnswered.js';
 import { whyNotReached } from '../src/core/connection/whyNotReached.js';
 import { alsoSaying, orgNotReachedOf } from '../src/core/common/orgNotReached.js';
 import { startFirstCountAt } from '../src/core/precheck/orgKindLive.js';
+import { tallyInForce } from '../src/core/connection/requestTally.js';
 
 /** The version of the API every connection of the command lines speaks. */
 const API_VERSION = '66.0';
@@ -368,7 +369,10 @@ export async function loadOrg(
     await refuseEndedSession(org, shown);
     sent += SESSION_CHECK_REQUESTS;
   }
-  sentLoading.set(org, sent);
+  // Of a command counted whole, its own count takes them; the first connection's otherwise.
+  const command = tallyInForce();
+  if (command) command.add(sent);
+  else sentLoading.set(org, sent);
   return org;
 }
 

@@ -616,8 +616,9 @@ export type SliceState = 'pending' | 'snapshotted' | 'masking' | 'masked' | 'res
  * would write over; a slice deleted alone, whose set holds the way back;
  * more slices than a set holds; the disk short of what the slices take; the
  * run's key no longer the one its slices were masked with; an object the org
- * would not read a slice of, even halved; nothing open to give up; and a
- * host with no backup files, which slices are written to.
+ * would not read a slice of, even halved; nothing open to give up; a host with
+ * no backup files, which slices are written to; and a bound of requests that
+ * does not reach the end of the first slice.
  */
 export const SLICE_REFUSAL = {
   runOpen: 'SLICE_RUN_OPEN',
@@ -628,6 +629,7 @@ export const SLICE_REFUSAL = {
   readTooHeavy: 'SLICE_READ_TOO_HEAVY',
   nothingToAbandon: 'NOTHING_TO_ABANDON',
   needsStore: 'SLICES_NEED_STORE',
+  requestsTooLow: 'MAX_REQUESTS_TOO_LOW',
 } as const;
 
 /** How a plan's requests sit against what the org has left today, as Forge's Review says it. */
@@ -651,8 +653,16 @@ export interface SlicePlanObject {
  * takes.
  */
 export interface SlicePlan {
-  /** Requests the run sends, about. */
+  /**
+   * Requests the run sends, about, from the connection on: on a command line,
+   * what the command reads before it writes among them.
+   */
   requests: number;
+  /**
+   * Those of them it has sent once its first slice is masked, about: the least
+   * a bound of requests may be. Absent when nothing is left to plan.
+   */
+  firstSlice?: number;
   /** What of them reads the snapshots, writes the rows over, and reads anything else. */
   parts: { snapshots: number; updates: number; reads: number };
   /** Bulk API batches: always none. */
@@ -791,10 +801,18 @@ export interface SliceSetResult {
   objects: Array<{ objectApiName: string; slices: SliceSummary[] }>;
   /** Rows created during the run in a range already masked, which no slice holds yet. */
   lateRecords: number;
-  /** Requests the run sent. */
+  /**
+   * Requests the run sent, as the org counts them: on a command line, every one
+   * of the command's, from the connection on.
+   */
   requestsSpent: number;
   /** Set when the run stopped between two slices on its `maxRequests`, or on the org's day. */
   stoppedOnBudget?: true;
+  /**
+   * Set when it stopped so with every record it counted gone through: what is
+   * left is the check of those created while it went, which a resume makes.
+   */
+  lastCheckLeft?: true;
   /** Whether rows are left that no slice holds yet: the run stopped before its last slice. */
   slicesLeft: boolean;
   /**

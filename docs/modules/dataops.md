@@ -1563,17 +1563,23 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
 - **`--dry-run` with `--slices`** says each object's slices, then the run's
   requests against what the org has left today -- it fits, it comes near, or
   about how many slices go today, the rest left to `--resume` --, no Bulk API
-  batch, the disk in the store with what is free there, and the time. What a
+  batch, the disk in the store with what is free there, and the time. The
+  requests are those of the whole line, its connection and its reads among
+  them, and it says the least `--max-requests` takes. What a
   run would be refused for -- more than 2,000 slices, the disk, a set left
-  open -- ends it on exit `1`
-- **`--max-requests <n>`**, with `--slices`, stops the run between two
+  open, a `--max-requests` below that least -- ends it on exit `1`
+- **`--max-requests <n>`**, with `--slices`, holds every request the line
+  sends the org, from its connection on, and stops the run between two
   slices before the next would send more, exit `3`; 95% of the org's daily
   API requests stops it the same way. What the next may send counts the reads
   of whom its texts are about; the counts of the records created during the
-  run stop at the bound too, and `--resume` makes them. A bound smaller than
-  the counts a run starts with and one slice masks nothing. Only a request
-  sent again, after a connection dropped or an update the org refused for a
-  phone or an email, may pass it. On a resume, it is given with `--slices` again
+  run stop at the bound too, and `--resume` makes them. A bound that does not
+  reach the end of the first slice is refused before anything is written,
+  `MAX_REQUESTS_TOO_LOW`, exit `1`, with the number that does. Only what a run
+  owes the org once it wrote passes it: a mute given back, and an update sent
+  again because its answer was lost or the org refused a phone or an email. On
+  a resume, it is given with `--slices` again; `--verify` is held to what the
+  run left of it, and says so when it is not made
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
@@ -1798,7 +1804,8 @@ those values. It writes nothing.
   kept of, a set of slices stopped before its end, or a run that did not say
   all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since
-- **Bounded, and said.** A verification sends at most 1,000 requests: a
+- **Bounded, and said.** A verification sends at most 1,000 requests, those
+  that connect to the org among them: a
   describe of each object, then a read of each 200 records, a few columns at a
   time on a wide object, as a restore reads them. It says the requests it sent
   and how long it took; past the bound, the records left are counted not read,
@@ -1839,7 +1846,7 @@ npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gd
 
 - **`verify --backup <id>`** takes the snapshot a run printed, or its set of
   slices; `--out` writes the attestation, Markdown for a `.md` file, JSON for
-  a `.json` one; `--max-requests <n>` sets the bound; `--json` prints the
+  a `.json` one; `--max-requests <n>` sets the bound, 8 at least; `--json` prints the
   verification as the panel receives it, the Ids of what is left among it
 - **`anonymize --verify`** verifies the run once it ended, against the
   snapshot it took or its set; a resume of a run of no slice, against the
@@ -2528,7 +2535,8 @@ masking itself, each under the code its run is refused with: an object of more
 records than a snapshot holds, an encrypted field the user reads masked or an
 object the org would not read (`SNAPSHOT_NOT_TAKEN`), one it would not count
 (`COUNT_FAILED`), a set left open (`SLICE_RUN_OPEN`), too many slices
-(`SLICES_EXCEEDED`) or a disk too short for them (`SLICE_DISK_SHORT`), a field
+(`SLICES_EXCEEDED`), a disk too short for them (`SLICE_DISK_SHORT`) or a
+`--max-requests` that does not reach the first (`MAX_REQUESTS_TOO_LOW`), a field
 history that cannot be deleted (`HISTORY_NOT_DELETABLE`), a field the org does
 not show the user (`MASKING_FIELDS_UNSEEN`) or it may not edit
 (`CRUD_FLS_DENIED`), an object no rule masks (`MASKING_MASKS_NOTHING`), and

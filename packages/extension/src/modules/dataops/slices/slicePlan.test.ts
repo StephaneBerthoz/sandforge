@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_SLICES_PER_SET } from '@sandforge/shared';
 
-import { bytesWords, diskNeeded, planSlices, sliceRequests, slicesFor } from './slicePlan.js';
+import {
+  bytesWords,
+  diskNeeded,
+  END_OF_OBJECT_REQUESTS,
+  firstSliceRequests,
+  LAST_CHECK_REQUESTS,
+  planSlices,
+  sliceRequests,
+  slicesFor,
+  withReadsBefore,
+} from './slicePlan.js';
 
 describe('slicePlan', () => {
   it('cuts the rows into slices of a size, one at least, which finds the object empty', () => {
@@ -13,7 +23,7 @@ describe('slicePlan', () => {
 
   it('counts a slice as its pages, the clock, its updates and its duplicate reads', () => {
     expect(sliceRequests(1000, 2000, { masking: true })).toBe(1 + 1 + 5);
-    expect(sliceRequests(1000, 500, { masking: true, duplicateRule: true })).toBe(2 + 1 + 5 + 2);
+    expect(sliceRequests(1000, 500, { masking: true, duplicateRule: true })).toBe(2 + 1 + 5 + 3);
     expect(sliceRequests(1000, 2000, { masking: false })).toBe(2);
     // With the lookups and the people of its texts, read for each batch it writes.
     expect(sliceRequests(1000, 2000, { masking: true, peopleReads: 3 })).toBe(1 + 1 + 5 + 5 * 3);

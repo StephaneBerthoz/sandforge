@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import jsforce from 'jsforce';
 import type { Connection } from 'jsforce';
 import { connectionCheck, connectionCheckRequests } from './connectionChecks';
+import { RequestTally, tallied } from './requestTally';
 
 /** A connection the fake org answers, refusing the identity URL when told. */
 function answeredConnection(refuseIdentity = false): Connection {
@@ -47,5 +48,19 @@ describe('connectionCheck', () => {
     await handed.query('SELECT Id FROM Account');
 
     expect(connectionCheckRequests() - before).toBe(4);
+  });
+
+  it('adds what a check sends to the work under way, once: not of a connection the work counts itself', async () => {
+    const tally = new RequestTally();
+    const counted = answeredConnection();
+    tally.count(counted);
+    const checked = answeredConnection();
+
+    await tallied(tally, async () => {
+      await connectionCheck(checked, () => checked.identity());
+      await connectionCheck(counted, async () => counted.query('SELECT Id FROM Organization'));
+    });
+
+    expect(tally.sent()).toBe(2 + 1);
   });
 });

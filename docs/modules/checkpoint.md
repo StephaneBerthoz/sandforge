@@ -741,7 +741,8 @@ JSON (--json), one value on stdout:
   take               {checkpoint, requests?, estimate}: the checkpoint as kept (its
                      checkpoint.json; files?, {documents, links, anchored, readByIds?}, for one
                      that holds files); requests, {total, byPhase}, the API requests the take sent
-                     the org, SOAP calls among them; estimate, what it said before reading a record
+                     the org, SOAP calls among them, byPhase.connection those that connected it,
+                     which its estimate leaves out; estimate, what it said before reading a record
   take --estimate    {mode, objects, leftOut, estimate, refusal?, files?, customSettings?}:
                      estimate.requestsByPhase splits the requests over a take's phases as
                      requests.byPhase does: guard, scope, start, counts, bin, snapshot, stability;
@@ -819,7 +820,8 @@ JSON (--json), one value on stdout:
                       objects: [{object, deleted, givenBack, broughtBack, refused}],
                       apiRequests: {used, leftToday}, result}:
                      status success, partial, unstable, failure or cancelled; result as the
-                     extension answers it; undo.cannot's reason deletedBeforeParent: deleted
+                     extension answers it; apiRequests.used, every request the command sent the
+                     org, its preview's among them; undo.cannot's reason deletedBeforeParent: deleted
                      before a record they point at, which the rewind deleted next; carriers, of
                      what it brought back and deleted, the records brought back for a moment;
                      draftsLeft, of a rewind stopped part way, the orders and contracts it made

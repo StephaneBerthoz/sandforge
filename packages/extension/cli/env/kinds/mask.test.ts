@@ -665,6 +665,34 @@ describe('what the script answers', () => {
     ]);
   });
 
+  it('blocks a masking in slices whose maxRequests does not reach its first slice, with the number that does', () => {
+    const answer = dryAnswer({});
+    const [coverage] = answer.posted;
+    coverage.payload = {
+      objects: [
+        {
+          objectApiName: 'Contact',
+          count: 900,
+          slicePlan: { objectApiName: 'Contact', size: 100, slices: 9 },
+        },
+      ],
+      plan: { diskBytes: 1000, firstSlice: 21 },
+    };
+    const sliced: MaskDryRunAnswer = { ...answer, slices: true };
+    const bounded = maskDryRead({ ...sliced, wouldBeRefusedCodes: ['MAX_REQUESTS_TOO_LOW'] });
+
+    expect(bounded.refusalCodes).toEqual(['MAX_REQUESTS_TOO_LOW']);
+    expect(bounded.refusals).toEqual([
+      'maxRequests does not reach the end of its first slice, which takes 21 requests, its reads ' +
+        'among them: a run is refused and masks nothing (maxRequests: 21 or more masks it, or ' +
+        'part of it, the set left open for --resume)',
+    ]);
+    // Refused for what the plan says itself, or for nothing: no bound is named.
+    for (const codes of [[], ['AUTOMATION_NOT_ACCEPTED']]) {
+      expect(maskDryRead({ ...sliced, wouldBeRefusedCodes: codes }).refusals).toEqual([]);
+    }
+  });
+
   it('blocks a masking in slices that takes more of them than a set holds, or more disk than its store has free, as its run is refused', () => {
     const GB = 1024 ** 3;
     const sliced = (slices: number, diskFree?: number): MaskDryRunAnswer => {

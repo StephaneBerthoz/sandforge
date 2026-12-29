@@ -90,6 +90,7 @@ import { SaveRefusedError, namedRefusal } from '../../adapters/fs/saveRefusal.js
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
+import { RequestTally, tallied, tallyInForce } from '../../core/connection/requestTally.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import {
@@ -222,6 +223,20 @@ function writtenOutcome(outcome: {
     result,
     notes,
     ...(deliverability !== undefined ? { deliverability } : {}),
+  };
+}
+
+/**
+ * An act's result, its requests those the org counted: its own count takes
+ * each call for one, and leaves out what the org runs and the storage it has
+ * left, read over connections of their own.
+ */
+function withRequestsSent(result: RewindResult, sent: number): RewindResult {
+  const { used, leftToday } = result.apiRequests;
+  if (sent <= used) return result;
+  return {
+    ...result,
+    apiRequests: { used: sent, leftToday: Math.max(0, leftToday - (sent - used)) },
   };
 }
 
@@ -1642,6 +1657,7 @@ export class CheckpointHandler implements DomainHandler {
         at,
         'rewind',
         org,
+        conn,
         checkpoint,
         `Pipeline '${origin.pipeline}': rewinding ${orgName} to '${checkpoint.name}'`,
         async (stop, onProgress) => {
@@ -3360,6 +3376,7 @@ export class CheckpointHandler implements DomainHandler {
         at,
         'rewind',
         org,
+        conn,
         checkpoint,
         `Rewinding ${orgName} to '${checkpoint.name}'`,
         async (signal, onProgress) => {
@@ -3469,6 +3486,7 @@ export class CheckpointHandler implements DomainHandler {
         at,
         'undo',
         org,
+        conn,
         checkpoint,
         `Undoing the rewind of ${orgName} to '${checkpoint.name}'`,
         async (signal, onProgress) => {
@@ -3601,6 +3619,7 @@ export class CheckpointHandler implements DomainHandler {
    * one stopped part way included — or with the refusal a guard or a gate
    * gave, as it gave it.
    *
+   * @param conn - The org's connection the act writes through, counted from here on.
    * @param stoppedBefore - Whether an error is the act's own stop before it
    *   wrote anything, answered `CANCELLED`.
    * @param options.rewindId - The rewind an undo takes back, recorded when it is refused.
@@ -3614,6 +3633,7 @@ export class CheckpointHandler implements DomainHandler {
     at: ActAt,
     act: 'rewind' | 'undo',
     org: SalesforceOrg,
+    conn: Connection,
     checkpoint: OrgCheckpoint,
     description: string,
     run: (
@@ -3658,7 +3678,10 @@ export class CheckpointHandler implements DomainHandler {
     options.signal?.addEventListener('abort', onAbort, { once: true });
     if (options.signal?.aborted) onAbort();
     try {
-      const outcome = await run(stop.signal, onProgress);
+      const requests = tallyInForce() ?? new RequestTally();
+      requests.count(conn);
+      const before = requests.sent();
+      const outcome = await tallied(requests, () => run(stop.signal, onProgress));
       if (!outcome.done) {
         this.audit(at, act, org, checkpoint, 'stopped', {
           code: outcome.refusal.code,
@@ -3672,7 +3695,8 @@ export class CheckpointHandler implements DomainHandler {
         settle(new Error(outcome.refusal.message));
         throw this.refusalOf(outcome.refusal, outcome.alsoRefused);
       }
-      const { result, notes, deliverability } = outcome;
+      const { notes, deliverability } = outcome;
+      const result = withRequestsSent(outcome.result, requests.sent() - before);
       const emails = {
         ...(deliverability !== undefined ? { deliverability } : {}),
         ...(options.acceptEmails === true ? { acceptEmails: true } : {}),

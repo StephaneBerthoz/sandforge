@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto';
 
 import { verificationExitCode, verificationLines, writeAttestation } from './dataopsVerify.js';
 import { FAILED_EXIT } from './exitCodes.js';
+import type { CloneVerifyRequests } from './readBound.js';
 import { saidLine } from './saidLine.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import {
@@ -193,6 +194,8 @@ export async function verifyValuesAndSay(
   options: {
     verificationId: string;
     maxRequests: number;
+    /** What the command sends both orgs, this verification among it. */
+    requests?: CloneVerifyRequests;
     out?: string;
     say: (line: string) => void;
   },
@@ -208,9 +211,12 @@ export async function verifyValuesAndSay(
       target: { name: orgs.target.name, ...(orgs.target.type ? { type: orgs.target.type } : {}) },
       source: { name: orgs.source.name, ...(orgs.source.type ? { type: orgs.source.type } : {}) },
       maxRequests: options.maxRequests,
+      ...options.requests?.ofTheValues(),
     },
   );
+  const inAll = options.requests?.inAll();
   for (const line of verificationLines(verification)) options.say(line);
+  if (inAll !== undefined) options.say(inAll);
   if (options.out !== undefined) {
     const sha256 = writeAttestation(options.out, verification);
     options.say(`attestation: ${options.out} (SHA-256 of its JSON: ${sha256})`);
@@ -233,6 +239,7 @@ export async function verifyValuesOfRun(
     target: ValuesOrgs['target'];
     out?: string;
     maxRequests?: number;
+    requests?: CloneVerifyRequests;
     say: (line: string) => void;
     audit: (verification: MaskingVerification) => void;
   },
@@ -250,6 +257,7 @@ export async function verifyValuesOfRun(
     {
       verificationId: `sandforge-clone-${randomUUID()}`,
       maxRequests: run.maxRequests ?? VERIFY_MAX_REQUESTS,
+      ...(run.requests ? { requests: run.requests } : {}),
       ...(run.out !== undefined ? { out: run.out } : {}),
       say: run.say,
     },

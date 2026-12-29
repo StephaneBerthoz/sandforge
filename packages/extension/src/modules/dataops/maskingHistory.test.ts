@@ -471,6 +471,22 @@ describe('purgeHistoryLines', () => {
     const purged = await purgeHistoryLines(org, of, parents, () => reads++ >= 1);
     expect(purged.notReached).toEqual(parents.slice(200));
   });
+
+  it('hears a stop before each call that deletes, and gives back the records whose lines it left', async () => {
+    const parents = Array.from({ length: 250 }, (_, i) => idOf('003', i + 1));
+    const lines = parents.flatMap((parent, i) => [
+      { Id: idOf('017', 2 * i + 1), parent, Field: 'Email' },
+      { Id: idOf('017', 2 * i + 2), parent, Field: 'Phone' },
+    ]);
+    const org = fakeOrg({ lines });
+
+    // Of the four hundred lines of the first two hundred records, two hundred go.
+    const purged = await purgeHistoryLines(org, of, parents, () => org.deletes.length >= 1);
+
+    expect(org.deletes).toHaveLength(1);
+    expect(purged).toMatchObject({ deleted: 200, notReached: parents });
+    expect(org.lines).toHaveLength(300);
+  });
 });
 
 describe('HistoryPurge', () => {

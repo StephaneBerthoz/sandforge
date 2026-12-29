@@ -408,6 +408,8 @@ export const maskDryRunAnswerSchema = z.object({
   slices: z.literal(true).optional(),
   // Asked with --purge-history: a history the user may not delete refuses the run.
   purgeHistory: z.literal(true).optional(),
+  // What the script says a run would be refused for: read here for its bound of requests alone.
+  wouldBeRefusedCodes: z.array(z.string()).optional(),
 });
 
 /**
@@ -485,7 +487,15 @@ const coverageSchema = z.object({
       .loose(),
   ),
   // Of a run in slices: the disk its snapshots take, against what the store's disk has free.
-  plan: z.object({ diskBytes: countSchema, diskFree: countSchema.optional() }).loose().optional(),
+  // And the requests its first slice is reached with, which a bound below refuses the run for.
+  plan: z
+    .object({
+      diskBytes: countSchema,
+      diskFree: countSchema.optional(),
+      firstSlice: countSchema.optional(),
+    })
+    .loose()
+    .optional(),
   // A set of slices of its rules left open in its store, which a new run is refused for.
   sliceSet: z
     .object({
@@ -642,6 +652,17 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       `the slices' snapshots take about ${bytesWords(diskNeeded(disk.diskBytes))}, and the disk of ` +
         `the resource's store has ${bytesWords(disk.diskFree)} free: a run is refused and masks ` +
         'nothing (free some of it, or mask fewer records with object and where)',
+    );
+  }
+  if (answer.wouldBeRefusedCodes?.includes(SLICE_REFUSAL.requestsTooLow)) {
+    const needed = disk?.firstSlice;
+    refuse(
+      SLICE_REFUSAL.requestsTooLow,
+      'maxRequests does not reach the end of its first slice' +
+        (needed !== undefined ? `, which takes ${needed} requests, its reads among them` : '') +
+        ': a run is refused and masks nothing (' +
+        (needed !== undefined ? `maxRequests: ${needed} or more` : 'give it more') +
+        ' masks it, or part of it, the set left open for --resume)',
     );
   }
   const open = coverage.data.sliceSet;

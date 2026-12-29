@@ -35,6 +35,9 @@
  *   the session, `runUser`, or nothing when it is not given.
  *
  * Every call is kept in `journal`, in order, with the ids each write sent.
+ * Each goes through the connection's `request`, or, of the SOAP API, through
+ * its transport, as jsforce's do: whoever counts what the connection sends
+ * counts them, and `received` keeps the URL of each that reached the org.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -94,6 +97,23 @@ export interface SlicedOrgOptions {
   describes?: RealDescribesOptions;
 }
 
+/** The instance the org answers on. */
+const INSTANCE = 'https://sliced.my.salesforce.com';
+/** Where every call of the version's REST API goes. */
+const REST = `${INSTANCE}/services/data/v62.0`;
+
+/** Who the session is, asked on the login host. */
+const IDENTITY_URL = 'https://test.salesforce.com/id/00D000000000001AAA/005000000000001AAA';
+
+/** What answers a call the connection sends itself, beside what a caller asks by its URL. */
+const ANSWER = Symbol('answer');
+
+/** A call as the connection sends it: its URL, and what the org answers it. */
+interface SentCall {
+  url: string;
+  [ANSWER]?: () => unknown;
+}
+
 /** An error as jsforce throws the org's refusal: its code, and its words. */
 function refusal(code: string, message: string): Error & { errorCode: string } {
   return Object.assign(new Error(`${code}: ${message}`), { errorCode: code });
@@ -145,13 +165,15 @@ export class SlicedOrg {
   readonly bin: SlicedRow[] = [];
   /** Every call, in order. */
   readonly journal: SlicedCall[] = [];
+  /** The URL of every request that reached the org, in order. */
+  readonly received: string[] = [];
   /** Rows whose update the org refuses, with its words. */
   readonly refuse = new Map<string, string>();
   /** What jsforce keeps of the org's last answer of its API usage. */
   limitInfo: { apiUsage?: { used: number; limit: number } } | undefined;
   readonly version = '62.0';
 
-  private readonly objectApiName: string;
+  readonly objectApiName: string;
   private readonly fields: readonly string[];
   private readonly pages = new Map<string, { rows: SlicedRow[]; size: number; total: number }>();
   private cursors = 0;
@@ -186,68 +208,70 @@ export class SlicedOrg {
     return this.rows.find((row) => row.Id === id);
   }
 
-  /** The connection a handler reads and writes through, its `limitInfo` read live as jsforce's is. */
+  /**
+   * The connection a handler reads and writes through, its `limitInfo` read
+   * live as jsforce's is, and each of its calls sent as jsforce sends it:
+   * through its own `request` or its transport, replaced or not since.
+   */
   get connection(): Record<string, unknown> {
+    const rest = async <T>(path: string, answer: () => T | Promise<T>): Promise<T> =>
+      (connection.request as (call: SentCall) => Promise<T>)({
+        url: path.startsWith('https:') ? path : `${REST}${path}`,
+        [ANSWER]: answer,
+      });
+    const soap = async <T>(answer: () => T | Promise<T>): Promise<T> =>
+      (connection._transport as { httpRequest: (call: SentCall) => Promise<T> }).httpRequest({
+        url: `${INSTANCE}/services/Soap/u/62.0`,
+        [ANSWER]: answer,
+      });
     const connection: Record<string, unknown> = {
+      instanceUrl: INSTANCE,
       query: (soql: string, options?: { headers?: Record<string, string>; scanAll?: boolean }) =>
-        this.query(soql, options),
-      queryMore: (url: string) => this.queryMore(url),
-      describe: async () => ({
-        name: this.objectApiName,
-        label: this.objectApiName,
-        createable: true,
-        updateable: true,
-        deletable: true,
-        queryable: true,
-        fields: this.fields.map((name) => ({
-          name,
-          label: name,
-          type:
-            this.options.types?.[name] ??
-            (this.options.encryptedUnseen?.includes(name)
-              ? 'encryptedstring'
-              : name === 'Id'
-                ? 'id'
-                : name === 'CreatedDate'
-                  ? 'datetime'
-                  : 'string'),
-          createable: this.takes(name, 'create'),
-          updateable: this.takes(name, 'update'),
-          nillable: name !== 'Id' && name !== 'LastName',
-          // What an administrator may not write either, no permission opens.
-          permissionable: this.takes(name, 'create') || this.takes(name, 'update'),
-        })),
-        recordTypeInfos: [],
-        childRelationships: [],
-      }),
+        rest(options?.scanAll === true ? '/queryAll' : '/query', () => this.query(soql, options)),
+      queryMore: (url: string) => rest(`${INSTANCE}${url}`, () => this.queryMore(url)),
+      describe: (name?: string) =>
+        rest(`/sobjects/${name ?? this.objectApiName}/describe`, () => this.describe()),
       sobject: () => ({
-        update: async (batch: Array<Record<string, unknown>>) =>
-          this.write('update', batch, (sent) => this.realWriteRefusal(sent)),
-        upsert: async (batch: Array<Record<string, unknown>>) =>
-          this.write('upsert', batch, (sent) => this.realWriteRefusal(sent)),
+        update: (batch: Array<Record<string, unknown>>) =>
+          rest('/composite/sobjects', () =>
+            this.write('update', batch, (sent) => this.realWriteRefusal(sent)),
+          ),
+        upsert: (batch: Array<Record<string, unknown>>) =>
+          rest('/composite/sobjects', () =>
+            this.write('upsert', batch, (sent) => this.realWriteRefusal(sent)),
+          ),
       }),
       soap: {
-        getServerTimestamp: async () => {
-          this.journal.push({ kind: 'timestamp' });
-          return { timestamp: new Date(this.now()).toISOString() };
-        },
-        undelete: async (ids: string[]) => {
-          this.journal.push({ kind: 'undelete', ids: [...ids] });
-          return ids.map((id) => {
-            const at = this.bin.findIndex((row) => row.Id === id);
-            if (at < 0) return { success: false, id };
-            this.rows.push(...this.bin.splice(at, 1));
-            return { success: true, id };
-          });
-        },
+        getServerTimestamp: () =>
+          soap(() => {
+            this.journal.push({ kind: 'timestamp' });
+            return { timestamp: new Date(this.now()).toISOString() };
+          }),
+        undelete: (ids: string[]) =>
+          soap(() => {
+            this.journal.push({ kind: 'undelete', ids: [...ids] });
+            return ids.map((id) => {
+              const at = this.bin.findIndex((row) => row.Id === id);
+              if (at < 0) return { success: false, id };
+              this.rows.push(...this.bin.splice(at, 1));
+              return { success: true, id };
+            });
+          }),
       },
+      // The version's root, which names the identity URL, then that URL, on the login host.
       identity: async () => {
-        this.journal.push({ kind: 'identity' });
-        if (this.options.runUser === undefined) throw refusal('NOT_FOUND', 'No identity.');
-        return { user_id: this.options.runUser, organization_id: '00D000000000001AAA' };
+        await rest('', () => ({ identity: IDENTITY_URL }));
+        return rest(IDENTITY_URL, () => {
+          this.journal.push({ kind: 'identity' });
+          if (this.options.runUser === undefined) throw refusal('NOT_FOUND', 'No identity.');
+          return { user_id: this.options.runUser, organization_id: '00D000000000001AAA' };
+        });
       },
-      request: async (request: string | { url: string }) => {
+      request: async (request: string | SentCall) => {
         const url = typeof request === 'string' ? request : request.url;
+        this.received.push(url);
+        const answer = typeof request === 'string' ? undefined : request[ANSWER];
+        if (answer) return answer();
         this.journal.push({ kind: 'request', soql: url });
         if (url.includes('/limits/recordCount')) {
           return { sObjects: [{ name: this.objectApiName, count: this.rows.length }] };
@@ -259,10 +283,48 @@ export class SlicedOrg {
         }
         throw refusal('NOT_FOUND', `The requested resource does not exist: ${url}`);
       },
+      _transport: {
+        httpRequest: async (call: SentCall) => {
+          this.received.push(call.url);
+          return call[ANSWER]?.();
+        },
+      },
       version: this.version,
     };
     Object.defineProperty(connection, 'limitInfo', { get: () => this.limitInfo });
     return connection;
+  }
+
+  /** What the org says of its object. */
+  private describe(): Record<string, unknown> {
+    return {
+      name: this.objectApiName,
+      label: this.objectApiName,
+      createable: true,
+      updateable: true,
+      deletable: true,
+      queryable: true,
+      fields: this.fields.map((name) => ({
+        name,
+        label: name,
+        type:
+          this.options.types?.[name] ??
+          (this.options.encryptedUnseen?.includes(name)
+            ? 'encryptedstring'
+            : name === 'Id'
+              ? 'id'
+              : name === 'CreatedDate'
+                ? 'datetime'
+                : 'string'),
+        createable: this.takes(name, 'create'),
+        updateable: this.takes(name, 'update'),
+        nillable: name !== 'Id' && name !== 'LastName',
+        // What an administrator may not write either, no permission opens.
+        permissionable: this.takes(name, 'create') || this.takes(name, 'update'),
+      })),
+      recordTypeInfos: [],
+      childRelationships: [],
+    };
   }
 
   private async query(
@@ -351,7 +413,8 @@ export class SlicedOrg {
     const done = from + size >= rows.length;
     const answer: Record<string, unknown> = { records, done, totalSize: total };
     if (!done) {
-      const url = `/services/data/v62.0/query/cursor-${++this.cursors}-${from + size}`;
+      const cursor = `cursor-${this.objectApiName}-${++this.cursors}`;
+      const url = `/services/data/v62.0/query/${cursor}-${from + size}`;
       this.pages.set(url, { rows, size, total });
       answer.nextRecordsUrl = url;
     }
@@ -416,4 +479,34 @@ export class SlicedOrg {
     this.options.afterUpdate?.(ids);
     return results;
   }
+}
+
+/**
+ * Orgs of one object each as one org of them all: the connection a handler
+ * reads and writes through, each statement answered by the org of the object
+ * it reads. What reaches it is in `received` of the first.
+ */
+export function asOneOrg(orgs: readonly SlicedOrg[]): Record<string, unknown> {
+  type Calls = Record<string, (...args: unknown[]) => unknown>;
+  const each = orgs.map((org) => org.connection as Calls);
+  const [first] = each;
+  const answers = first.request;
+  const one: Record<string, unknown> = {
+    ...first,
+    request: (call: unknown) => answers(call),
+    query: (soql: string, options?: unknown) =>
+      of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options),
+    queryMore: (url: string) => of(/cursor-(\w+?)-/.exec(url)?.[1] ?? '').queryMore(url),
+    describe: (name: string) => of(name).describe(name),
+    sobject: (name: string) => of(name).sobject(name),
+  };
+  // Whatever org answers, the call goes through the one connection's own.
+  for (const calls of each) {
+    calls.request = (call: unknown) => (one as Calls).request(call);
+    calls._transport = one._transport as Calls[string];
+  }
+  const names = orgs.map((org) => org.objectApiName);
+  const of = (name: string): Calls => each[Math.max(0, names.indexOf(name))];
+  Object.defineProperty(one, 'limitInfo', { get: () => orgs[0].limitInfo, configurable: true });
+  return one;
 }

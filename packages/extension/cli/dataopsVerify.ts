@@ -22,6 +22,8 @@ import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './command
 import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf } from './invocation.js';
+import { commandRequests } from './commandRequests.js';
+import { boundTooLowToRead } from './readBound.js';
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
@@ -108,6 +110,8 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
     );
   }
   const maxRequests = maxRequestsOf(get('--max-requests'));
+  const tooLow = boundTooLowToRead(maxRequests);
+  if (tooLow !== undefined) refuseLine(tooLow);
   const out = outOf(get('--out'));
   return {
     org,
@@ -148,7 +152,7 @@ export function writeAttestation(out: string, verification: MaskingVerification)
  */
 export async function verifyAndSay(
   verifier: Pick<DataOpsVerifyHandler, 'verify'>,
-  request: { orgId: string; backupId: string; maxRequests?: number },
+  request: { orgId: string; backupId: string; maxRequests?: number; alreadySent?: number },
   say: { json: boolean; out?: string; log: (line: string) => void },
 ): Promise<{ code: number; verification?: MaskingVerification }> {
   let verification: MaskingVerification;
@@ -220,6 +224,8 @@ export async function verifyMain(argv: string[]): Promise<void> {
       orgId: args.org,
       backupId: args.backup,
       maxRequests: args.maxRequests ?? VERIFY_MAX_REQUESTS,
+      // The org loaded and its record read: requests of the verification too.
+      alreadySent: commandRequests().sent(),
     },
     { json: args.json, ...(args.out !== undefined ? { out: args.out } : {}), log },
   );

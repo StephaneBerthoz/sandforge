@@ -55,7 +55,7 @@
  * Each org is read by Id, two hundred records a request, under the user's
  * field-level security: an anonymized field the source does not show is
  * named and left uncompared. The requests of both orgs are held to one bound,
- * half of it for each. The names of the run are read from the source before
+ * half of it for each (`boundOfBothOrgs.ts`). The names of the run are read from the source before
  * any copy when the comparison would know one too late — a copy's texts are
  * read once —: a request more per two hundred records of each object holding
  * them, unless one object read first in one batch holds them all. Nothing
@@ -78,7 +78,9 @@ import {
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 
+import { RequestBoundError } from '../../core/connection/requestTally.js';
 import { byIdReads } from '../dataops/archivedActivities.js';
+import { sharingBound, type ShareOfBound, type TalliesOfBothOrgs } from './boundOfBothOrgs.js';
 import {
   ABOUT_A_MESSAGE,
   addressOfASender,
@@ -185,6 +187,10 @@ export interface CloneVerifyOptions {
   source: { name: string; type?: string };
   /** The most requests both orgs are sent together. Default {@link VERIFY_MAX_REQUESTS}. */
   maxRequests?: number;
+  /** Those of them the command sent both orgs before the verification began. */
+  alreadySent?: number;
+  /** Where what each org is sent for the verification is counted, its connection among them. */
+  tallies?: TalliesOfBothOrgs;
   idsShown?: number;
   signal?: AbortSignal;
   now?: () => number;
@@ -497,16 +503,31 @@ export async function verifyCloneMasking(
   clone: CloneToVerify,
   options: CloneVerifyOptions,
 ): Promise<MaskingVerification> {
+  const bound = {
+    most: options.maxRequests ?? VERIFY_MAX_REQUESTS,
+    ...(options.alreadySent !== undefined ? { already: options.alreadySent } : {}),
+    ...(options.tallies ? { tallies: options.tallies } : {}),
+  };
+  return sharingBound(bound, (shares) => verifyValues(orgs, clone, options, shares));
+}
+
+/** {@link verifyCloneMasking}, each org held to its share of the bound. */
+async function verifyValues(
+  orgs: { source: CloneOrg; target: CloneOrg },
+  clone: CloneToVerify,
+  options: CloneVerifyOptions,
+  shares: { source: ShareOfBound; target: ShareOfBound },
+): Promise<MaskingVerification> {
   const now = options.now ?? Date.now;
   const started = now();
-  const max = options.maxRequests ?? VERIFY_MAX_REQUESTS;
   const idsShown = options.idsShown ?? VERIFY_IDS_SHOWN;
-  // Half the bound for each org: the target's is the masking verification's own.
-  const sourceBound = Math.floor(max / 2);
-  const targetBound = max - sourceBound;
-  let sourceRequests = 0;
-  let targetRequests = 0;
   let stopped = false;
+  /** Why an org gave no answer: its code, or the bound that held the read back. */
+  const refusalOf = (err: unknown): string => {
+    if (!(err instanceof RequestBoundError)) return codeOf(err);
+    stopped = true;
+    return 'MAX_REQUESTS';
+  };
   const since =
     clone.startedAt !== undefined ? clone.startedAt.getTime() - CLOCK_LEEWAY_MS : undefined;
   const categories = new ForgeAnonymizer();
@@ -575,12 +596,12 @@ export async function verifyCloneMasking(
       toReadAgain: new Map(),
     };
     let described: VerifiedField[] | undefined;
-    if (sourceRequests + 1 > sourceBound) {
+    if (!shares.source.has(1)) {
       stopped = true;
       plan.refused = 'MAX_REQUESTS';
     } else {
       try {
-        sourceRequests += 1;
+        shares.source.ask();
         const read = await orgs.source.describe(objectApiName);
         described = fieldsOf(read);
         const anonymized = new Set(named.map((name) => name.toLowerCase()));
@@ -588,7 +609,7 @@ export async function verifyCloneMasking(
         plan.notAnonymized = new Set(left.map((name) => targetName(name).toLowerCase()));
         named = [...named, ...left];
       } catch (err: unknown) {
-        plan.refused = codeOf(err);
+        plan.refused = refusalOf(err);
       }
     }
     // The short texts read besides, each once: written as a redacted long text is.
@@ -732,7 +753,7 @@ export async function verifyCloneMasking(
   /** The source's reads by Id of an object, each counted. */
   const sourceReads = (objectApiName: string): Pick<CloneOrg, 'query'> =>
     byIdReads((soql, ask) => {
-      sourceRequests += 1;
+      shares.source.ask();
       return readOf(orgs.source, soql, ask);
     }, objectApiName);
 
@@ -833,7 +854,7 @@ export async function verifyCloneMasking(
       p.source !== undefined && isRecordId(p.source) ? [p.source] : [],
     );
     for (let at = 0; at < ids.length && !options.signal?.aborted; at += RECORDS_PER_CALL) {
-      if (sourceRequests + 1 > sourceBound) {
+      if (!shares.source.has(1)) {
         stopped = true;
         break;
       }
@@ -843,7 +864,8 @@ export async function verifyCloneMasking(
         const rows = await readRecordsById(counted, plan.objectApiName, wanted, chunk);
         if (late) takeNames(plan, rows);
         if (plan.company !== undefined) companies.take(plan.objectApiName, rows, plan.company);
-      } catch {
+      } catch (err: unknown) {
+        refusalOf(err);
         // Refused here, refused to the comparison too, which says its code.
         break;
       }
@@ -1032,7 +1054,7 @@ export async function verifyCloneMasking(
   const verification = await verifyMasking(
     {
       describe: async (objectApiName) => {
-        targetRequests += 1;
+        shares.target.ask();
         const described = await orgs.target.describe(objectApiName);
         const plan = plans.get(objectApiName);
         if (plan) {
@@ -1070,7 +1092,7 @@ export async function verifyCloneMasking(
         return described;
       },
       query: async (soql, ask) => {
-        targetRequests += 1;
+        shares.target.ask();
         const object = /\bFROM\s+(\w+)/i.exec(soql)?.[1];
         const plan = object !== undefined ? plans.get(object) : undefined;
         let answer: Awaited<ReturnType<CloneOrg['query']>>;
@@ -1119,8 +1141,7 @@ export async function verifyCloneMasking(
               const batch = plan.pairs.slice(at, at + size);
               const groups = readGroups(fieldsReadOf(plan)).length;
               const pastBound =
-                sourceRequests + groups > sourceBound ||
-                targetRequests + plan.targetPerBatch > targetBound;
+                !shares.source.has(groups) || !shares.target.has(plan.targetPerBatch);
               if (
                 plan.refused !== undefined ||
                 plan.targetRefused === true ||
@@ -1140,7 +1161,7 @@ export async function verifyCloneMasking(
               try {
                 rows = sourceIds.length > 0 ? await readSource(plan, sourceIds) : new Map();
               } catch (err: unknown) {
-                plan.refused = codeOf(err);
+                plan.refused = refusalOf(err);
                 yield batch.map(notReadRow);
                 continue;
               }
@@ -1175,10 +1196,11 @@ export async function verifyCloneMasking(
                 for (const column of plan.columns) copy[column.target] = row[column.source];
                 return copy;
               });
-              const before = targetRequests;
+              const before = shares.target.sent();
               yield kept;
               // What the masking verification sent the target for the batch.
-              if (targetRequests > before) plan.targetPerBatch = targetRequests - before;
+              const sent = shares.target.sent() - before;
+              if (sent > 0) plan.targetPerBatch = sent;
             }
           },
         };
@@ -1199,7 +1221,8 @@ export async function verifyCloneMasking(
     {
       verificationId: options.verificationId,
       org: options.target,
-      maxRequests: targetBound,
+      maxRequests: shares.target.most,
+      sent: () => shares.target.sent(),
       idsShown,
       ...(options.signal ? { signal: options.signal } : {}),
       now,
@@ -1334,8 +1357,8 @@ export async function verifyCloneMasking(
     objects: [...objects, ...unread],
     totals,
     reads: {
-      requests: verification.reads.requests + sourceRequests,
-      maxRequests: max,
+      requests: (options.alreadySent ?? 0) + shares.target.sent() + shares.source.sent(),
+      maxRequests: options.maxRequests ?? VERIFY_MAX_REQUESTS,
       stoppedAtBound,
       durationMs: Math.max(0, now() - started),
     },

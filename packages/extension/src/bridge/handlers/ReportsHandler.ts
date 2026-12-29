@@ -18,6 +18,7 @@ import {
   validatePayload,
 } from '../validatePayload.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { RequestTally, tallied } from '../../core/connection/requestTally.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { machineTrail, type MachineTrail } from '../../modules/audit/machineTrail.js';
 import { auditOrgKeysOf, orgFacetsOf, sameAuditOrg } from '../../modules/audit/auditOrgKeys.js';
@@ -216,8 +217,13 @@ export class ReportsHandler implements DomainHandler {
     try {
       const held = await this.inventoryOf(query.orgId, org);
       const maxRequests = query.maxRequests ?? RECOUNT_DEFAULT_REQUESTS;
+      // The check of its connection is counted with what the recount reads.
+      const tally = new RequestTally();
       const read = recount
-        ? await recountInventory(held, await this.connect(query.orgId), { maxRequests })
+        ? await recountInventory(held, await tallied(tally, () => this.connect(query.orgId)), {
+            maxRequests,
+            sent: () => tally.sent(),
+          })
         : held;
       const inventory = publicInventoryOf(read);
       const alias = aliasWordOf(org);

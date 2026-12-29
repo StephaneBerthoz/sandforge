@@ -208,6 +208,39 @@ describe('countRequests', () => {
 
     expect(sent()).toBe(1);
   });
+
+  it('counts a composite batch as many as it holds, a Tooling one of them twice, and any other composite once', async () => {
+    const { conn } = answeredConnection();
+    const sent = countRequests(conn);
+    const batch = (...urls: string[]) =>
+      conn.request({
+        method: 'POST',
+        url: '/services/data/v66.0/composite/batch',
+        body: JSON.stringify({ batchRequests: urls.map((url) => ({ method: 'GET', url })) }),
+      });
+
+    await batch('v66.0/sobjects/Account/describe', 'v66.0/sobjects/Contact/describe');
+    expect(sent()).toBe(2);
+    await batch('v66.0/tooling/query?q=SELECT+Id', 'v66.0/query?q=SELECT+Id+FROM+tooling__c');
+    expect(sent()).toBe(2 + 3);
+    await conn.request({
+      method: 'POST',
+      url: '/services/data/v66.0/composite',
+      body: JSON.stringify({ compositeRequest: [{ url: '/a' }, { url: '/b' }] }),
+    });
+    expect(sent()).toBe(2 + 3 + 1);
+  });
+
+  it('counts a composite batch whose body names no request once', async () => {
+    const { conn } = answeredConnection();
+    const sent = countRequests(conn);
+
+    for (const body of ['not json', '{}', '{"batchRequests":[]}']) {
+      await conn.request({ method: 'POST', url: '/services/data/v66.0/composite/batch', body });
+    }
+
+    expect(sent()).toBe(3);
+  });
 });
 
 describe('countRequests, under the whole of jsforce down to the wire', () => {

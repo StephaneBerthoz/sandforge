@@ -1212,7 +1212,11 @@ Verify what a run created:
                          objects and fields, no value and no record id; the
                          Markdown quotes the SHA-256 of the JSON
   --max-requests <n>     with --values, the most requests both orgs are sent,
-                         half each                             (default: 1000)
+                         connecting to them and the records' own verification
+                         among them: the values take what is left, half each.
+                         Refused when nothing would be left (exit 1,
+                         MAX_REQUESTS_TOO_LOW). Without it, the values take 1000
+                         at most
   --json                 print the verification as JSON on stdout, every other
                          line on stderr; refused for an org that is not the
                          one the run wrote to, exit 1, "refused": {"code",
@@ -3269,7 +3273,7 @@ export interface VerifyArgs {
   values: boolean;
   /** With `--values`, the file its attestation is written to. */
   out?: string;
-  /** With `--values`, the most requests both orgs are sent. */
+  /** With `--values`, the most requests both orgs are sent, from their connection on. */
   maxRequests?: number;
 }
 

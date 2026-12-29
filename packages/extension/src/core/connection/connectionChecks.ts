@@ -15,6 +15,7 @@
 
 import type { Connection } from 'jsforce';
 import { countRequests } from '../precheck/orgKindLive.js';
+import { tallyInForce } from './requestTally.js';
 
 let checkRequests = 0;
 
@@ -25,13 +26,17 @@ export function connectionCheckRequests(): number {
 
 /**
  * `check` of `conn`, the requests it sends through it counted with the
- * checks' ({@link connectionCheckRequests}), whether it answers or fails.
+ * checks' ({@link connectionCheckRequests}) and with the work's under way
+ * (`requestTally.ts`), whether it answers or fails.
  */
 export async function connectionCheck<T>(conn: Connection, check: () => Promise<T>): Promise<T> {
   const sent = countRequests(conn);
   try {
     return await check();
   } finally {
-    checkRequests += sent();
+    const asked = sent();
+    checkRequests += asked;
+    const tally = tallyInForce();
+    if (tally?.counting(conn) === false) tally.add(asked);
   }
 }
