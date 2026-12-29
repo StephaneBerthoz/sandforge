@@ -4,7 +4,7 @@ import type { RelatedRecordCount, RemovalOutcome } from '@sandforge/shared';
 import { recordWriteHeaders } from '@sandforge/shared';
 
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
-import { formatSaveError } from '../../core/common/existingRecordMatch.js';
+import { formatSaveError, saveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import {
@@ -302,18 +302,37 @@ export interface WriteCounts {
   errors: Array<{ objectApiName: string; message: string }>;
 }
 
-/** Count the rows of a write's answer, keeping a sample of what the org refused. */
-function countAnswer(answer: unknown, objectApiName: string, counts: WriteCounts): void {
+/**
+ * What the org answers of a record that is gone already: deleted with another
+ * of the same call, as the copies of an event in invitees' calendars go with
+ * it, or by someone since. Of a delete, that record is done with.
+ */
+const GONE = 'ENTITY_IS_DELETED';
+
+/**
+ * Count the rows of a write's answer, keeping a sample of what the org refused.
+ *
+ * @param deleting - Whether the write deletes: see {@link GONE}.
+ */
+function countAnswer(
+  answer: unknown,
+  objectApiName: string,
+  counts: WriteCounts,
+  deleting = false,
+): void {
   const rows = Array.isArray(answer) ? answer : [answer];
   for (const row of rows) {
     const parsed = saveResultSchema.safeParse(row);
-    if (parsed.success && parsed.data.success) {
+    const first = parsed.success ? parsed.data.errors?.[0] : undefined;
+    if (
+      (parsed.success && parsed.data.success) ||
+      (deleting && saveErrorDetail(first).statusCode === GONE)
+    ) {
       counts.done++;
       continue;
     }
     counts.failed++;
     if (counts.errors.length < ERROR_SAMPLE_LIMIT) {
-      const first = parsed.success ? parsed.data.errors?.[0] : undefined;
       const message = formatSaveError(first ?? 'The org gave no reason.');
       counts.errors.push({ objectApiName, message });
     }
@@ -368,7 +387,7 @@ export async function deleteRecords(
     if (signal?.aborted) break;
     const batch = ids.slice(at, at + RECORDS_PER_CALL);
     try {
-      countAnswer(await conn.destroy(objectApiName, [...batch]), objectApiName, counts);
+      countAnswer(await conn.destroy(objectApiName, [...batch]), objectApiName, counts, true);
     } catch (err: unknown) {
       counts.failed += batch.length;
       if (counts.errors.length < ERROR_SAMPLE_LIMIT) {

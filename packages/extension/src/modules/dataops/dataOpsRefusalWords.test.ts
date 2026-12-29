@@ -809,6 +809,7 @@ const NOT_OF_THE_PAGE: readonly string[] = [
   'Not a set id',
   'Not a record id',
   'Not a slice size',
+  'Not a statement a cleanup holds to a condition',
   // Of the code to itself, and of a pipeline.
   'The inventory of the copies reads a store, and writes none.',
   'an estimate sends no job',

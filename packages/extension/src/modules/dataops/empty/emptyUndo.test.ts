@@ -161,6 +161,38 @@ describe('undoEmpty', () => {
     expect(org.live(RELATION)).toEqual([direct]);
   });
 
+  it('deletes an event with its copies in invitees’ calendars, each row counted once, and brings them all back', async () => {
+    const [event, ...copies] = [1, 2, 3].map((n) => fakeId('00U', n));
+    // The org keeps to itself which event a copy is of: here, a column no statement names.
+    const org = new MemoryEmptyOrg([
+      {
+        name: 'Event',
+        children: [{ childSObject: 'Event', field: 'CopyOf', cascadeDelete: true }],
+        rows: [
+          { Id: event, IsChild: false },
+          ...copies.map((Id) => ({ Id, IsChild: true, CopyOf: event })),
+        ],
+      },
+    ]);
+    const journal = await journalOf(org, [{ objectApiName: 'Event', records: 3 }]);
+
+    const emptied = await emptyPasses({
+      org: { deletion: org, ids: org },
+      journal,
+      resumed: false,
+    });
+    await journal.ended('success', [], new Date());
+
+    expect(emptied.passes).toMatchObject([{ planned: 3, refused: 0 }]);
+    expect(emptied.passes[0].deleted + emptied.passes[0].gone).toBe(3);
+    expect(org.live('Event')).toEqual([]);
+
+    const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+    expect(outcome.status).toBe('success');
+    expect(org.live('Event')).toHaveLength(3);
+  });
+
   it('counts what it is about to bring back: what was deleted, and of an attempt that was killed, what it had read', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const journal = await journalOf(org, [

@@ -398,6 +398,67 @@ describe('runErasure', () => {
     });
   });
 
+  describe('of an event and its copies in the calendars of the users it invites', () => {
+    const IDS = ['00U000000000001AAA', '00U000000000010AAA'];
+    const text = (name: string) => ({ name, label: name, type: 'string', updateable: true });
+
+    /** An org whose event is `Jane Doe`'s, with a copy it takes no update of and writes with the event. */
+    function inviting(copyFollows = true) {
+      const rows = IDS.map((Id, i) => ({ Id, IsChild: i === 1, Subject: 'Jane Doe' }));
+      const conn = org({
+        name: 'Event',
+        label: 'Event',
+        queryable: true,
+        updateable: true,
+        deletable: true,
+        fields: [
+          { name: 'Id', label: 'Event ID', type: 'id', updateable: false },
+          { ...text('Subject'), nameField: true },
+          { name: 'IsChild', label: 'Is Child', type: 'boolean', updateable: false },
+        ],
+        childRelationships: [],
+      });
+      conn.query.mockImplementation(async (soql: string) => {
+        const records = rows.filter(({ Id }) => soql.includes(Id)).map((row) => ({ ...row }));
+        return { totalSize: records.length, records: records as unknown as typeof found };
+      });
+      conn.update.mockImplementation(async (_name, sent) =>
+        sent.map(({ Id, Subject }) => {
+          const row = rows.find((one) => one.Id === Id);
+          if (!row || row.IsChild) return { success: false, id: Id };
+          row.Subject = String(Subject);
+          if (copyFollows) rows[1].Subject = String(Subject);
+          return { success: true, id: Id };
+        }),
+      );
+      return conn;
+    }
+
+    const erase = async (conn: ReturnType<typeof inviting>, ids: string[]) => {
+      const events = [{ objectApiName: 'Event', ids }];
+      const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', events);
+      return runErasure(conn, new AnonymizationEngine(undefined, 'k'), prepared);
+    };
+
+    it('writes over the event alone, and counts the copy done once it reads it erased', async () => {
+      const conn = inviting();
+
+      const [{ counts }] = await erase(conn, IDS);
+
+      expect(conn.update.mock.calls.flatMap(([, sent]) => sent.map((row) => row.Id))).toEqual([
+        IDS[0],
+      ]);
+      expect(counts).toEqual({ done: 2, failed: 0, errors: [] });
+    });
+
+    it('says of a copy that still holds the name what erases it', async () => {
+      const [{ counts }] = await erase(inviting(false), IDS);
+
+      expect(counts).toMatchObject({ done: 1, failed: 1 });
+      expect(counts.errors[0].message).toContain('Erase the event itself, or delete the copy.');
+    });
+  });
+
   it('writes nothing once its cancel is aborted, and says what it did not do', async () => {
     const conn = org();
     const prepared = await prepareErasure(conn, new PIIDetector(), 'delete', targets);

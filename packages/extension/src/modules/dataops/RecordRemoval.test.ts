@@ -203,6 +203,25 @@ describe('record removal', () => {
     expect(counts.errors[0]).toEqual({ objectApiName: 'Contact', message: 'ENTITY_IS_DELETED' });
   });
 
+  it('counts deleted a record the org says is gone, as a copy of an event goes with it', async () => {
+    const gone = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] };
+    const destroy = vi.fn(async (_name: string, ids: string[]) =>
+      ids.map((id, i) => (i === 0 ? { success: true, id } : { success: false, errors: [gone] })),
+    );
+    const update = vi.fn(async (_name: string, records: unknown[]) =>
+      records.map(() => ({ success: false, errors: [gone] })),
+    );
+    const [first, second] = contactIds(2);
+
+    expect(await deleteRecords({ destroy }, 'Event', [first, second])).toEqual({
+      done: 2,
+      failed: 0,
+      errors: [],
+    });
+    // An overwrite of a record that is gone wrote nothing.
+    expect(await updateRecords({ update }, 'Event', [{ Id: first }])).toMatchObject({ failed: 1 });
+  });
+
   it('sends no call once its cancel is aborted, and counts what the calls before did', async () => {
     const cancel = new AbortController();
     const destroy = vi.fn(async (_name: string, ids: string[]) => {

@@ -2660,6 +2660,12 @@ number, or several, and **Search**. It looks in the objects the inventory read:
 - Tasks and events are looked in with those Salesforce has archived, which a
   list and a report leave out: they are exported and erased with the others, and
   counted with what a delete deletes along
+- The copies of an event Salesforce keeps in the calendars of the users it
+  invites are listed too, as each holds what the event does. An erasure in
+  place writes the event, then reads its copies again: one that still holds
+  what was erased is counted as refused, with the way out (erase the event
+  itself, or delete the copy). A delete takes a copy that went with its event
+  as deleted
 - Records are found by what they hold, not by what points at them: a case
   whose contact is the person is found by its own email and phone fields, not
   through the contact
@@ -2797,6 +2803,11 @@ scan found, which also says how filled each field is (see
   for each value, the record modified last, and deletes the other copies. It
   does not merge them: what points at a copy is deleted with it or left
   without it
+
+Of events and tasks, the scan counts those a person sees once each: neither the
+copies Salesforce keeps in the calendars of the users an event invites, which
+share its subject and go with it, nor the row that stands for a whole series,
+which would take every occurrence along.
 
 The scan counts, one query a check, and reads no record. Each recommendation
 can be:

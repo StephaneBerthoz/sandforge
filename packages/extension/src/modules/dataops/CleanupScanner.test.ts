@@ -79,6 +79,89 @@ function contactOrg() {
   return { describe: vi.fn(async () => contactDescribe), query };
 }
 
+/**
+ * An event that invites two users, its copies made after it, and the row of a
+ * series beside one of its occurrences, as rows of one subject: read through
+ * the conditions a statement names.
+ */
+function calendarOrg() {
+  const at = (minute: number): string => `2026-01-05T09:0${minute}:00.000+0000`;
+  const row = (n: number, more: Record<string, unknown> = {}) => ({
+    Id: `00U${String(n).padStart(12, '0')}AAA`,
+    Subject: 'Visit',
+    LastModifiedDate: at(n),
+    IsChild: false,
+    IsRecurrence: false,
+    ...more,
+  });
+  const rows = [
+    row(1),
+    row(2, { IsRecurrence: true }),
+    row(3),
+    row(4, { IsChild: true }),
+    row(5, { IsChild: true }),
+  ];
+  const query = vi.fn(async (soql: string) => {
+    const kept = rows.filter(
+      (one) =>
+        (one.IsChild === false || !soql.includes('IsChild = false')) &&
+        (one.IsRecurrence === false || !soql.includes('IsRecurrence = false')),
+    );
+    if (soql.includes('GROUP BY')) {
+      return { totalSize: 1, records: [{ k: 'Visit', n: kept.length }] };
+    }
+    return { totalSize: kept.length, records: soql.includes('COUNT()') ? [] : kept };
+  });
+  const field = (name: string, type: string, extra: Partial<DescribedField> = {}) => ({
+    name,
+    label: name,
+    type,
+    filterable: true,
+    ...extra,
+  });
+  const describe = vi.fn(async () => ({
+    name: 'Event',
+    label: 'Event',
+    queryable: true,
+    deletable: true,
+    fields: [
+      field('Id', 'id'),
+      field('Subject', 'combobox', { createable: true, groupable: true, nameField: true }),
+      field('IsChild', 'boolean'),
+      field('IsRecurrence', 'boolean'),
+      field('LastModifiedDate', 'datetime'),
+    ],
+  }));
+  return { describe, query };
+}
+
+describe('a cleanup of events', () => {
+  it('counts neither the copies in invitees’ calendars nor the row of a series among them', async () => {
+    const { objects } = await scanCleanup(calendarOrg(), {
+      orgId: 'org-1',
+      objects: [{ objectApiName: 'Event' }],
+      staleDays: 365,
+    });
+
+    expect(objects).toMatchObject([
+      { totalRecords: 2, stale: { records: 2 }, duplicates: { groupCount: 1, recordCount: 2 } },
+    ]);
+  });
+
+  it('never names an event as a duplicate of its own copies, nor the series that would take the one kept along', async () => {
+    const { ids, total } = await resolveRecommendation(
+      calendarOrg(),
+      'Event',
+      { kind: 'duplicates', keyField: 'Subject' },
+      50,
+    );
+
+    // Of the event and the occurrence, the one modified last is kept.
+    expect(ids).toEqual(['00U000000000001AAA']);
+    expect(total).toBe(1);
+  });
+});
+
 describe('scanCleanup', () => {
   it('says of the articles of an org that would not count them what deletes one', async () => {
     const refusal = orgError(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);

@@ -16,8 +16,10 @@ import { byIdReads } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
+import { copiesErased } from './erasedCopies.js';
 import { erasingAnotherWay } from './erasureRefused.js';
 import { takesOf, type RuleOnItsField } from './fieldTakes.js';
+import { copyFlagRead, followsItsEvent } from './invitedCopies.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
 import {
   countRelated,
@@ -81,6 +83,7 @@ async function prepareAnonymization(
     ...object.fields.filter(holdsValue),
     ...unticked.map(({ field }) => field),
   ].map((f) => f.name);
+  valueFields.push(...copyFlagRead(object.name, valueFields));
   const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
   const records = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
@@ -272,7 +275,7 @@ function erasureRules(objectApiName: string, erased: readonly ErasedField[]): Ru
  *   record without naming one of its fields is read there.
  */
 export async function runErasure(
-  conn: Pick<OrgSession, 'update' | 'destroy'>,
+  conn: Pick<OrgSession, 'query' | 'update' | 'destroy'>,
   engine: Pick<AnonymizationEngine, 'anonymize' | 'madeUpFor'>,
   prepared: readonly PreparedErasure[],
   onObject?: (objectApiName: string, counts: WriteCounts) => void,
@@ -307,7 +310,12 @@ export async function runErasure(
       // org holds it.
       const payloads: Array<Record<string, unknown>> = [];
       let untouched = 0;
+      const copies: Array<Record<string, unknown>> = [];
       records.forEach((original, index) => {
+        if (followsItsEvent(object.objectApiName, original)) {
+          copies.push(original);
+          return;
+        }
         const payload: Record<string, unknown> = { Id: original.Id };
         for (const e of erased) {
           if (isFilledValue(original[e.field.name]))
@@ -333,6 +341,13 @@ export async function runErasure(
       counts = await updateRecords(again, object.objectApiName, payloads, signal);
       // A record with none of those fields filled has nothing left to erase.
       counts.done += untouched;
+      // Stopped, it did not write every event, and says nothing of their copies.
+      const written = signal?.aborted ? [] : copies;
+      const fields = erased.map((e) => e.field.name);
+      const followed = await copiesErased(conn, object.objectApiName, written, fields);
+      counts.done += followed.done;
+      counts.failed += followed.failed;
+      counts.errors.push(...followed.errors);
     }
     done.push({ objectApiName: object.objectApiName, counts });
     onObject?.(object.objectApiName, counts);

@@ -28,6 +28,7 @@ import {
 } from './DataQualityScanner.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
+import { cleanedRows, type CleanupReads } from './cleanedRows.js';
 import { holdersOf } from './fieldHolders.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { isRecordId } from './RecordRemoval.js';
@@ -89,13 +90,15 @@ async function scanObject(
   let described: DescribedObject;
   let objectApiName: string;
   let totalRecords: number;
+  let rows: CleanupReads;
   try {
     described = describedObjectSchema.parse(
       await conn.describe(assertSoqlIdentifier(target.objectApiName)),
     );
     objectApiName = assertSoqlIdentifier(described.name);
     if (described.queryable === false) throw new Error(`${objectApiName} cannot be queried.`);
-    totalRecords = (await conn.query(`SELECT COUNT() FROM ${objectApiName}`)).totalSize;
+    rows = cleanedRows(conn, described);
+    totalRecords = (await rows.query(`SELECT COUNT() FROM ${objectApiName}`)).totalSize;
   } catch (err: unknown) {
     return {
       status: 'failed',
@@ -121,9 +124,9 @@ async function scanObject(
 
   // Three independent reads, the queries Quality counted with.
   const [fills, duplicates, stale] = await Promise.all([
-    countFills(conn, described, filledIn, totalRecords),
-    findDuplicates(conn, objectApiName, keyFields, target.duplicateKey, totalRecords),
-    countStale(conn, objectApiName, described.fields, staleDays, totalRecords),
+    countFills(rows, described, filledIn, totalRecords),
+    findDuplicates(rows, objectApiName, keyFields, target.duplicateKey, totalRecords),
+    countStale(rows, objectApiName, described.fields, staleDays, totalRecords),
   ]);
 
   const orphans: CleanupOrphans[] = fills.fields
@@ -366,15 +369,16 @@ async function duplicateCopies(
  * @throws When the recommendation does not apply to the object as it is now.
  */
 export async function resolveRecommendation(
-  conn: Pick<OrgSession, 'describe' | 'query'>,
+  org: Pick<OrgSession, 'describe' | 'query'>,
   objectApiName: string,
   recommendation: CleanupRecommendation,
   limit: number,
   after?: CleanupCursor,
 ): Promise<ResolvedRecommendation> {
   const object = describedObjectSchema.parse(
-    await conn.describe(assertSoqlIdentifier(objectApiName)),
+    await org.describe(assertSoqlIdentifier(objectApiName)),
   );
+  const conn = cleanedRows(org, object);
   const name = assertSoqlIdentifier(object.name);
   const fieldOf = (fieldApiName: string): DescribedField | undefined =>
     object.fields.find((f) => f.name.toLowerCase() === fieldApiName.toLowerCase());
