@@ -176,8 +176,9 @@ ${dataOpsAutomationHelp('written back')}  --max-age-days <n>     the retention, 
                          as no, exit 1: run it without --yes, in a terminal
   --json                 emit what the panel would receive, or with --list the
                          snapshots, every other line on stderr. Of a restore
-                         refused for what the org runs, the reason under
-                         refused, the others under alsoRefused
+                         refused for what the org runs, or for records the
+                         store no longer has, the reason under refused, the
+                         others under alsoRefused
   --help                 this text
 
 A restore never deletes: it upserts on Id, so it overwrites the fields of
@@ -587,7 +588,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(
-          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal }, null, 2)}\n`,
+          `${JSON.stringify({ tool: 'sandforge-backup', posted, ...refusedJson([refusal]) }, null, 2)}\n`,
         );
       }
       return;

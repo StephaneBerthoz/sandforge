@@ -501,6 +501,7 @@ describe('against an org', () => {
       const line = `${commandOf('backup')} --delete ${id} --store ${typedWord(store)}`;
       expect(refused.code).toBe(1);
       expect(said).toContain('refused (BACKUP_RECORDS_GONE)');
+      expect(refused.refused?.code).toBe('BACKUP_RECORDS_GONE');
       expect(said).toContain(`${line} takes it off the list`);
       expect(loadOrg).not.toHaveBeenCalled();
       expect(upsert).not.toHaveBeenCalled();

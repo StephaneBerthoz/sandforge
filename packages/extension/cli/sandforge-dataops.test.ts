@@ -1079,7 +1079,7 @@ describe('sandforge-dataops', () => {
       expect(stderr).toContain(
         `${commandOf('backup')} --delete gone-1 --store ${typedWord(store)} takes it off the list`,
       );
-      expect(JSON.parse(stdout)).toMatchObject({ refusal: { code: 'BACKUP_RECORDS_GONE' } });
+      expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'BACKUP_RECORDS_GONE' } });
     });
 
     it('says that --yes answers no to a restore into a sandbox refreshed since, and to answer it in a terminal', async () => {

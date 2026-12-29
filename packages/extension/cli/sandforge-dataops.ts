@@ -1980,7 +1980,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const gone = await restoreGoneRefusal(configStore, args.storeDir, restoreId, target);
     if (gone) {
       const refusal = { code: gone.code, message: gone.message };
-      emit('restore', { refusal });
+      emit('restore', refusedJson([refusal]));
       fail(refusedLine(refusal));
       return;
     }
