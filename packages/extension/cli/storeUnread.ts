@@ -26,7 +26,7 @@ function reasonOf(err: unknown): string {
 /** What is lost by starting a new file in the place of `path`. */
 function lostWithout(path: string): string {
   return basename(path) === SNAPSHOTS_FILE
-    ? 'SandForge then no longer lists, restores or removes the snapshots of the old one, whose ' +
+    ? 'SandForge then no longer lists, restores or deletes the snapshots of the old one, whose ' +
         `records stay in ${join(dirname(path), 'backups')}; a masking stopped part-way cannot be ` +
         'resumed, and a template saved there is no longer known'
     : 'SandForge then no longer knows what the old one kept: the configurations saved there, and ' +

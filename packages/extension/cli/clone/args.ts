@@ -320,7 +320,7 @@ type ChoicesFlag = '--config' | '--template';
 
 /** What `--help` prints, `--as-apex` included. */
 export const HELP = `sandforge clone — Forge a clone of one record, or of whole tables, from a source org
-to a target sandbox, or remove what a run of it created.
+to a target sandbox, or delete what a run of it created.
 
 Examples (SRC and DEV stand for the sf aliases of your orgs):
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts --record RECORD_ID --source SRC --target DEV --dry-run
@@ -543,7 +543,8 @@ Clone the whole org, in place of --record:
                          without the question; with no terminal to answer it,
                          the run is refused (CONFIRMATION_UNAVAILABLE). It keeps
                          its journal, which --resume takes it up from and
-                         --remove takes it back from, and exits 3 when the
+                         --remove reads to delete its records, and exits 3 when
+                         the
                          target refused part of it. --max-total holds it as any
                          run: give it what the dry run counted. --exclude-object
                          leaves an object out, --filter narrows one; --files,
@@ -799,14 +800,14 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --json                 emit JSON summary on stdout (CI mode)  (default: off)
                          stdout then carries the JSON alone, and every other
                          line goes to stderr. Saved to a file, the summary is
-                         what --remove takes the run back from. With
-                         --list-objects, the JSON is the objects of the graph.
-                         A run refused before its first write prints
-                         "refused": {"code", "message"} instead, the code its
-                         line names: refused (MAX_TOTAL_EXCEEDED): ..., each
-                         other reason under "alsoRefused", on a line of its own.
-                         How a run ended is under result.status: success,
-                         partial or failure, as its status: line says it.
+                         what --remove reads to delete its records. With
+                         --list-objects, the JSON is the objects of the graph. A
+                         run refused before its first write prints "refused":
+                         {"code", "message"} instead, the code its line names:
+                         refused (MAX_TOTAL_EXCEEDED): ..., each other reason
+                         under "alsoRefused", on a line of its own. How a run
+                         ended is under result.status: success, partial or
+                         failure, as its status: line says it.
   --fail-on-partial      exit 3, not 0, when the run wrote some records and
                          the target refused others        (default: off)
   --summary <file>       write the summary to <file> as the run goes
@@ -815,8 +816,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          true), then whole once it ends. Ctrl-C stops the run
                          between two calls to the org and writes what it had
                          created by then ("interrupted": true), as --json then
-                         prints it: --remove takes the run back from either.
-                         A file already there is not overwritten. Not with
+                         prints it: --remove reads either to delete its
+                         records. A file already there is not overwritten. Not
+                         with
                          --list-objects or --rehearse.
   --resume <journal|id>  take up where it stopped a run that did not end — a
                          Ctrl-C, a failure, a process killed — from its journal:
@@ -832,7 +834,7 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          SANDFORGE_JOURNAL_DIR), and says where as it starts.
                          A run whose journal the disk refuses stops before its
                          next call, partial (RUN_FILE_UNWRITTEN), and is taken
-                         up, or back, once the disk has room.
+                         up, or its records deleted, once the disk has room.
                          The calls the run had under way when it stopped are
                          looked for in the target first: a row found there is
                          kept as written by the run, never sent again; one the
@@ -1000,12 +1002,12 @@ Write an Apex test class of a record, in place of --target:
                          sf line that checks the class in the org, nothing
                          saved
 
-Remove what a run created:
+Delete what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,
                          or the journal of a run: every part of it, the run it
                          took up and each time it was taken up
                          Deletes from --target the records that run created,
-                         as the wizard removes a run from History: children
+                         as the wizard deletes them from History: children
                          first, never a record the target already held, and a
                          record kept while records that stay depend on it. The
                          target must be the org the run wrote to. A dry run's
@@ -1029,14 +1031,14 @@ Remove what a run created:
                          gone, takes what an earlier removal of another part
                          left. What the run wrote to a record of another part
                          is no change since the run. The journal's removal
-                         takes the parts in one removal, a part's records
+                         deletes the parts in one go, a part's records
                          before those of another they hang from, each read
                          against the span of the part that wrote it: what
                          someone changed, or made, between two parts stays.
-  --include-changed      remove also the records changed since the run, or by
+  --include-changed      delete also the records changed since the run, or by
                          someone else while it was still writing, and what was
                          added to them since                    (default: kept)
-                         Removed without it, read as the target's automation:
+                         Deleted without it, read as the target's automation:
                          what a user changed as the run wrote, or within 10 s
                          of being created once it had ended, who changed nearly
                          all it wrote, or nearly all of one object as it wrote
@@ -1045,23 +1047,23 @@ Remove what a run created:
                          A change made as the user the run wrote as, before
                          its last write, reads as the run's.
   --accept-automation    delete although the target runs flows, Apex triggers,
-                         processes or workflow rules as the records go, those
+                         processes or workflow rules as it deletes, those
                          --sweep deletes included — before or after a delete,
                          or as an activated order is set back to Draft for
                          its delete — or could not say what it runs
                                                                 (default: off)
   --mute-automation      mute the target's automation for the removal through
                          its own bypass, as for a run: the permission sets
-                         holding the bypasses of what fires as the records go,
+                         holding the bypasses of what fires as it deletes,
                          those --sweep deletes included, assigned to the user
                          it deletes as, for the removal alone, and taken back
                          as it ends; what no bypass keeps quiet still needs
                          --accept-automation                    (default: off)
-  --leave-undeletable    remove the rest when the user the removal runs as
-                         may not delete the records of some objects of the
-                         run, leaving those with what they hang from; without
-                         it the removal stops before its first delete and
-                         names them                             (default: off)
+  --leave-undeletable    delete the rest when the user the removal runs as may
+                         not delete the records of some objects of the run,
+                         leaving those with what they hang from; without it the
+                         removal stops before its first delete and names
+                         them                             (default: off)
 ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, the records of the run
                          found neither in the org nor in its recycle bin: they
                          count as left otherwise, exit 3 at each removal, and
@@ -1088,12 +1090,12 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          refused, 3 while the target may still be running a
                          call of the run ("underway", "callsUnderway" with
                          --json), and 0 when it would go. With --sweep, it
-                         lists what the sweep would take, and reads what fires
-                         on it with the run's own.
+                         lists what the sweep would delete, and reads what
+                         fires on it with the run's own.
                          Not with --sweep-list or --audit.
                          A removal takes no --dry-run: one that did not read
                          it would delete for real.
-  --sweep                before the run's records go, delete too what the
+  --sweep                before the run's records, delete too what the
                          target's automation made for the run, that the run's
                          id map does not hold: what the run's user created
                          under the run's records, what they point at, or what
@@ -1117,19 +1119,19 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          exit 3. So does what someone else changed before
                          the run's last write; a change made before it as the
                          run's user reads as unchanged. Runs alone when an
-                         earlier --remove took every record of the run. Of a
-                         clone of the whole org, the removal says the sweep
-                         is off unless given: the run's window spans hours,
-                         and a sweep looks at 300 objects at most
+                         earlier --remove deleted every record of the run. Of a
+                         clone of the whole org, the removal says the sweep is
+                         off unless given: the run's window spans hours, and a
+                         sweep looks at 300 objects at most
                                                                 (default: off)
-  --sweep-late           with --sweep, take too what it lists as made late;
-                         with --sweep-list, say what it would take; refused
+  --sweep-late           with --sweep, delete too what it lists as made late;
+                         with --sweep-list, say what it would delete; refused
                          when a run whose records nothing names (Autopilot,
                          Frozen, a restore, a rewind, a replay, any run of
                          the extension) wrote by then
-  --sweep-untied         with --sweep, take too what it lists as tied to
+  --sweep-untied         with --sweep, delete too what it lists as tied to
                          nothing of the run; with --sweep-list, say what it
-                         would take; refused when another run of this
+                         would delete; refused when another run of this
                          machine wrote to the target in the run's window, or
                          when that user created records there on objects
                          people fill by hand (hand work, likely)
@@ -1150,9 +1152,9 @@ ${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, th
                          write, the run's own user included, or someone else
                          before it, unless --include-changed; what the
                          automation changed or deleted rather than created,
-                         which a checkpoint taken before the run takes back;
-                         what left the org (emails, outbound messages); more
-                         than 10 000 records of one object; and what the
+                         which a rewind to a checkpoint taken before the run
+                         undoes; what left the org (emails, outbound messages);
+                         more than 10 000 records of one object; and what the
                          panel, another machine or a CI wrote meanwhile, which
                          a sweep does not see
   --json                 print what became of the records as JSON on stdout,
@@ -1237,14 +1239,14 @@ Environment:
                          <dir>/forge-runs/        (default: ~/.sandforge)
                          What the run wrote, read and still owes, line by line
                          as it goes, ids only: what --resume takes a run up
-                         from, and what --remove takes it back from however it
-                         ended.
+                         from, and what --remove reads to delete its records,
+                         however it ended.
 
 Exit codes:
   0  the clone ran, a run the target refused some records of too unless
      --fail-on-partial; the rehearsal ran, whatever it found refused; the removal
-     took every record it set out to take; the removal previewed would go
-     and take every one
+     deleted every record it set out to; the removal previewed would go
+     and delete every one
   1  the clone or the removal could not run, or a dry run or a preview
      says it would be refused; the clone produced only failures,
      or its files were refused; the disk would not take the journal of a run
@@ -1279,8 +1281,8 @@ Exit codes:
   2  a bad command line, an --exclude that names no field of the source
      (FIELD_EXCLUSION_UNMATCHED), an --exclude-object, a --filter or a --map
      of no object of the source (OBJECT_NAME_UNMATCHED), an --object no clone
-     writes (TABLE_NEVER_CLONED), or a summary --remove cannot take a run back from, or
-     a file beside it that is not what a removal kept there; the plan of a
+     writes (TABLE_NEVER_CLONED), or a summary --remove cannot read the records of a
+     run from, or a file beside it that is not what a removal kept there; the plan of a
      sample --fit-plan gives or --resume takes up gone, or drawn of another
      org or setup (SAMPLE_PLAN_GONE, SAMPLE_PLAN_MISMATCH); a draw whose
      --fit-window, --fit-where or --fit-strata the source cannot take
@@ -1295,15 +1297,15 @@ Exit codes:
      org nor in its recycle bin, as the user it ran as sees them; or a Bulk
      API job of the run had not ended, or a call of it may still be running,
      which the removal names, its preview included: run the line again once
-     the job has ended, or from the time it says, and it takes what they
-     wrote; or the sweep was refused, or did not take all it was asked to (a
+     the job has ended, or from the time it says, and it deletes what they
+     wrote; or the sweep was refused, or did not delete all it was asked to (a
      --sweep-untied refused included)
   130  Ctrl-C stopped the clone: the summary says what it created by then
   143  a SIGTERM stopped it — a CI job cancelled or timed out —, 129 a SIGHUP:
        as Ctrl-C does, the summary and the journal say what it created.
        One that comes once the clone wrote all it had to cuts nothing: the
        clone says so, and ends with the code of its work. A removal one stops
-       exits 3, and says last what is left and the line that takes it
+       exits 3, and says last what is left and the line that deletes it
 `;
 
 /** The flag each ForgeConfig field is read from, to name it in an error. */
@@ -1719,10 +1721,10 @@ const NOT_WITH_THE_WHOLE_ORG: ReadonlyArray<readonly [string, string]> = [
   [
     '--upsert',
     'its writes go as Bulk API jobs that insert. To copy the org again without its records ' +
-      'twice: --resume <journal> takes up a run that stopped, writing nothing it wrote; ' +
-      '--remove <summary> takes back a run that ended before the copy is made again; or ' +
-      `${commandOf('empty')} --target <alias> --objects <A,B> --dry-run says what emptying ` +
-      "the target's objects would delete, every record of them",
+      'twice: --resume <journal> takes up a run that stopped, writing nothing it wrote; --remove ' +
+      '<summary> deletes the records of a run that ended before the copy is made again; or ' +
+      `${commandOf('empty')} --target <alias> --objects <A,B> --dry-run says what emptying the ` +
+      "target's objects would delete, every record of them",
   ],
 ];
 
@@ -2454,7 +2456,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   const checkpointFirst = checkpointFirstArgs(args, [
     {
       flag: '--rehearse',
-      why: 'a rehearsal keeps nothing it creates in the target, and there is nothing to take back.',
+      why: 'a rehearsal keeps nothing it creates in the target, and there is nothing to undo.',
     },
     { flag: '--list-objects', why: 'it lists the objects of the graph, and writes nothing.' },
     {
@@ -2947,7 +2949,7 @@ function summaryArg(args: readonly string[]): string | undefined {
   if (existsSync(path)) {
     process.stderr.write(
       `--summary ${path} exists, and is not overwritten: it may be the summary of an earlier ` +
-        'run, which --remove takes that run back from. Give another file, or move it.\n',
+        'run, which --remove reads to delete its records. Give another file, or move it.\n',
     );
     process.exit(2);
   }

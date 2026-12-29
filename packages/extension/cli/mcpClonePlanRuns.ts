@@ -10,8 +10,8 @@ import type { ClonePlanReceipt, ClonePlanRun } from './mcpClonePlans.js';
 /** The call that takes a clone back, by its journal, ending on what it would delete. */
 export function takeBackWords(target: string, journal: string, what = 'it'): string {
   return (
-    `run_remove with module "forge", org "${target}" and run "${journal}" takes ${what} back: ` +
-    'preview: true first says what it would delete.'
+    `run_remove with module "forge", org "${target}" and run "${journal}" deletes what ${what} ` +
+    'wrote: preview: true first says what it would delete.'
   );
 }
 
@@ -109,7 +109,7 @@ export function refusedRunWords(
         retryAt !== undefined
           ? `${resumeCall(receipt)} again from ${retryAt}, once the calls the run left under way ` +
             'have ended. Nothing was written.'
-          : `${journal !== undefined ? takeBackWords(receipt.target, journal) : 'run_remove takes back what it wrote'} ` +
+          : `${journal !== undefined ? takeBackWords(receipt.target, journal) : 'run_remove deletes what it wrote'} ` +
             'Nothing was written.',
       ],
     };
@@ -151,8 +151,8 @@ export function planWrittenRefusal(
         : ', whose end no server saw';
   const removal =
     journal !== undefined
-      ? `run_remove with module "forge", org "${target}" and run "${journal}" ` +
-        '(preview: true first) takes it back'
+      ? `run_remove with module "forge", org "${target}" and run "${journal}" (preview: true ` +
+        'first) deletes what it wrote'
       : followed
         ? `run_status with run "${run.run}" says what is known of it`
         : `runs_left with org "${target}" says what the runs of this machine left there`;

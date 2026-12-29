@@ -47,9 +47,9 @@ export const SFDMU_HELP = `Run an SFDMU export:
                          object, on stderr with --json, which lists it under
                          sfdmu.notes. Then it runs as any sync does: --dry-run
                          writes nothing, a run keeps its file, and --remove
-                         takes it back. Emails and phone numbers are written
-                         unreachable unless --keep-contact-points, but for
-                         those of an object's key, written as read.
+                         deletes what it created. Emails and phone numbers are
+                         written unreachable unless --keep-contact-points, but
+                         for those of an object's key, written as read.
                          ${MATCH_FLAG} <Object>=<Field>[,<Field>...] gives an
                          object of the export other fields to be matched on
                          than its externalId. An object whose key Sync cannot

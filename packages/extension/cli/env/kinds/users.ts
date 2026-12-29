@@ -271,14 +271,14 @@ export function usersRunOfSummaryFile(file: string): number {
   } catch (err: unknown) {
     throw new Error(
       `${file} cannot be read (${err instanceof Error ? err.message : String(err)}): the run of ` +
-        'sandforge users it names cannot be taken back from it.',
+        'sandforge users it names cannot be undone from it.',
     );
   }
   const run = usersRunNumberOf(text);
   if (run === undefined) {
     throw new Error(
-      `${file} names no run of sandforge users: the run it is the summary of cannot be taken ` +
-        'back from it.',
+      `${file} names no run of sandforge users: the run it is the summary of cannot be ` +
+        'undone from it.',
     );
   }
   return run;

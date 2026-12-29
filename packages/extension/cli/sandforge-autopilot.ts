@@ -374,7 +374,7 @@ Options:
 ${runStagingHelp()}${checkpointFirstHelp({
   run: 'the run',
   simulation: '--dry-run',
-  note: ['An Autopilot run has no removal: a rewind to this', 'checkpoint is what takes it back.'],
+  note: ['An Autopilot run has no removal: a rewind to this', 'checkpoint is what undoes it.'],
 })}
   --json                 emit the run summary as JSON, with the id
                          of every record the run created          (default: off)

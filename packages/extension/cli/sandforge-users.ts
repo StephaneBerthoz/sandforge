@@ -127,10 +127,10 @@ export const USERS_RUN_REPLACED = 'USERS_RUN_REPLACED';
 export const HELP = `sandforge users — set up the users of a sandbox handed back to its testers, a scratch org
 or a Developer Edition org: an address the copy put under .invalid asked back, a user activated,
 frozen or unfrozen, a profile, permission sets, permission set groups, groups and queues given;
-and take a run back.
+and undo a run.
 
 It is what sandforge env runs for a users resource of sandforge.yaml, which it applies before
-every other resource and takes back after them all; it runs alone as well.
+every other resource and undoes after them all; it runs alone as well.
 
 Examples (DEV stands for the sf alias of your org):
   pnpm exec tsx packages/extension/cli/sandforge-users.ts apply --org DEV --config users.json --dry-run
@@ -158,8 +158,8 @@ Verbs:
             run stopped before has mailed nobody; then a read of what it
             wrote. The run is kept on this machine as run <n> before its first
             write, and again after each step
-  remove    take run <n> back: the memberships, the assignments and the
-            permission set licenses it created, each by its id, then each
+  remove    undo run <n>: the memberships, the assignments and the
+            permission set licenses it created deleted, each by its id, then each
             freeze, activation and profile put back as it was before the run,
             where the org still holds what the run left. An assignment, a
             license or a membership the user held before is never touched
@@ -171,23 +171,23 @@ Required:
                          lifts it
   --config <file.json>   (plan, apply) the users to set up, as a users resource
                          of sandforge.yaml lists them (below)
-  --run <n>              (remove) the run to take back, as apply named it
+  --run <n>              (remove) the run to undo, as apply named it
 
 Options:
   --dry-run              (apply) the plan, nothing written: what the run would
                          change and the requests it would send
-  --preview              (remove) what the removal would take back of each user
+  --preview              (remove) what the removal would undo of each user
                          now, what it would keep, and what it would be refused
                          for — what the org runs as the users are put back —,
                          nothing written: what sandforge env reads before it
-                         takes a users resource back
+                         undoes a users resource
   --yes                  (apply, remove) do not ask; without it and with no
                          terminal, stop at the question, exit 2
   --replaces <n>         (plan, apply) the run this one replaces, which
                          sandforge env names: converge from what it held — add
-                         what is missing, take back what it added that the
+                         what is missing, undo what it added that the
                          config no longer names, put a user it no longer lists
-                         back as it was. Never all taken back then done again
+                         back as it was. Never all undone then done again
   --accept-user-emails   (plan, apply) let Salesforce email the people whose
                          address is asked back: the confirmation link, a system
                          email, which leaves under System email only too.
@@ -265,7 +265,7 @@ AUTOMATION_NOT_ACCEPTED and STAGING_UNCONFIRMED, above;
 USERS_RUN_NOT_FOUND, a run this machine does not keep for the org (a refreshed
 sandbox answers another Organization Id);
 USERS_RUN_REPLACED, a run to replace that another run replaced already;
-USERS_RUN_AT_WORK, a run to replace, or to take back, that is still writing on
+USERS_RUN_AT_WORK, a run to replace, or to undo, that is still writing on
 this machine: once it has ended.
 
 Each run is kept in <SANDFORGE_JOURNAL_DIR, or ~/.sandforge>/users/<Organization
@@ -275,7 +275,7 @@ and groups; never an address, never a person's name. In a home folder kept in gi
 that does not leave ~/.sandforge out, the run says so, with the line to add to
 its .gitignore, on stderr and under notes with --json.
 The file names each call before it goes: of a run stopped during one, remove
-reads in the org what the call gave or set, takes it back with the rest and says
+reads in the org what the call gave or set, undoes it with the rest and says
 so (cutShort with --json). What it cannot tell the run gave is kept and named,
 exit 3: an access the org dates from another time, a call it may still be at.
 A run whose org stops answering part way, its session ended among others, or
@@ -298,7 +298,7 @@ Exit codes:
      kept something, said why, or could not tell what a run stopped during a
      call had given
   130  Ctrl-C (143 SIGTERM, 129 SIGHUP): the run ends after the step under
-     way, its file saying what it holds, for remove to take back
+     way, its file saying what it holds, for remove to undo
 `;
 
 // ─── The line ────────────────────────────────────────────────────────────────
@@ -711,7 +711,7 @@ async function replacedRun(
         message:
           `--replaces ${run}: this machine keeps no run of that number for this org, whose ` +
           `Organization Id is ${organizationId}: a sandbox refreshed since answers another, and ` +
-          'its runs went with the copy they set up. Plan without --replaces to set the users up anew',
+          'its runs were lost with the copy they set up. Plan without --replaces to set the users up anew',
       },
     };
   }
@@ -907,7 +907,7 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
   }
   lines.push(...stoppedLines(answer));
   lines.push(
-    `taken back by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`,
+    `undone by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`,
   );
   lines.push(`API requests: ${answer.apiRequests}`);
   return lines;
@@ -1205,7 +1205,7 @@ async function remove(args: UsersArgs): Promise<void> {
         }
         for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
         if (refusals.length === 0) {
-          say(`Run ${run} of the users of ${args.org} can be taken back. Nothing was written.`);
+          say(`Run ${run} of the users of ${args.org} can be undone. Nothing was written.`);
         }
       }
       if (args.json) printAnswer(answer);
@@ -1213,7 +1213,7 @@ async function remove(args: UsersArgs): Promise<void> {
       return;
     }
     for (const line of removalPreviewLines(found, args.org)) say(line);
-    const question = `Take back run ${run} of the users of ${args.org} as above?`;
+    const question = `Undo run ${run} of the users of ${args.org} as above?`;
     if (!(await confirm(stagedQuestion(staged, args.org, question)))) {
       say('Nothing was written.');
       return;

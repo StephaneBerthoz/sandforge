@@ -72,8 +72,8 @@ export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
  */
 const TWO_CREATORS_WAY_OUT =
   " Should --sweep-list be refused, two users having created the run's records, the run's " +
-  `removal without ${ACCEPT_UNREAD_CALL} takes them back, and once neither the org nor its ` +
-  `recycle bin holds any of them, ${ACCEPT_UNREAD_CALL} settles the call.`;
+  `removal without ${ACCEPT_UNREAD_CALL} deletes them, and once neither the org nor its recycle ` +
+  `bin holds any of them, ${ACCEPT_UNREAD_CALL} settles the call.`;
 
 /**
  * {@link TWO_CREATORS_WAY_OUT} where the run's removal is refused — a
@@ -462,7 +462,7 @@ export function wordAloneEnd(
   const left = [
     ...(created > 0
       ? [
-          `  ${created} record(s) the run created are in its file: no command removes them from ` +
+          `  ${created} record(s) the run created are in its file: no command deletes them from ` +
             `${target}, they are yours to delete by hand where they are still there`,
         ]
       : []),
@@ -482,7 +482,7 @@ export function wordAloneEnd(
   return {
     lines: [
       `${target} takes no delete: the removal is not made there, and nothing of the run is ` +
-        `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names, and ` +
+        `deleted; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names, and ` +
         `${ACCEPT_UNREAD_JOB} the job(s)${named.join('')}`,
       ...left,
       // Said, and no reason to end partial: nothing brings them back, by hand either.

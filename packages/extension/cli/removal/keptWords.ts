@@ -41,8 +41,9 @@ export function heldLines(
   const by = [...new Set(held.flatMap((o) => o.heldBy ?? []))].join(', ');
   return [
     `${count} record(s) of the ${of} ${kept} for records that stay${by && ` (${by})`}: ` +
-      `${ownOptionWords('--include-changed', 'removal')} takes them, with what was added or ` +
-      `changed under them since the ${of}; one that a record older than the ${of} hangs from stays`,
+      `${ownOptionWords('--include-changed', 'removal')} deletes them, with what was added or ` +
+      `changed under them since the ${of}; one that a record older than the ${of} hangs from ` +
+      'stays',
   ];
 }
 
@@ -87,9 +88,9 @@ export function redatedLines(
   if (keptRedated === 0) return [];
   const [dated, them] = keptRedated === 1 ? ['it', 'it'] : [`${keptRedated} of them`, 'them'];
   return [
-    `      the org dated ${dated} anew as the user the ${of} wrote as, as a call or an automation ` +
-      `that ends late does: whether someone changed ${them} too cannot be told, and ` +
-      `${ownOptionWords('--include-changed', 'removal')} takes ${them}`,
+    `      the org dated ${dated} anew as the user the ${of} wrote as, as a call or an ` +
+      `automation that ends late does: whether someone changed ${them} too cannot be told, and ` +
+      `${ownOptionWords('--include-changed', 'removal')} deletes ${them}`,
   ];
 }
 
@@ -106,8 +107,9 @@ export function underKeptLines(
   of = 'run',
 ): string[] {
   if (!taken) return [];
+  const deleted = goes === 'goes' ? 'is deleted' : 'was deleted';
   return [
-    `      what the ${of} wrote under ${keptChanged === 1 ? 'it' : 'them'} ${goes} all the same: ` +
+    `      what the ${of} wrote under ${keptChanged === 1 ? 'it' : 'them'} ${deleted} all the same: ` +
       `${taken.count} record(s) (${taken.objects.join(', ')})`,
   ];
 }
@@ -122,10 +124,10 @@ export function underOtherPartsLines(
   of = 'run',
 ): string[] {
   if (!taken) return [];
-  const [hang, go] = goes === 'goes' ? ['hang', 'go'] : ['hung', 'went'];
+  const [hang, are] = goes === 'goes' ? ['hang', 'are'] : ['hung', 'were'];
   return [
     `      ${taken.count} of them ${hang} from record(s) of another part of the ${of} changed ` +
-      `since it, and ${go} all the same: ${taken.objects.join(', ')}`,
+      `since it, and ${are} deleted all the same: ${taken.objects.join(', ')}`,
   ];
 }
 
@@ -167,7 +169,7 @@ export function keepAutomationsLines(
 }
 
 /** What `sync --help` says, under `--include-changed`, of what goes without it though someone may have changed it. */
-export const CHANGED_RULE_HELP = `                         Removed without it, or given back their values from
+export const CHANGED_RULE_HELP = `                         Deleted without it, or given back their values from
                          before the run, read as the target's automation:
                          what a user changed as the run wrote, or within 10 s
                          of being created once it had ended, who changed nearly
@@ -176,8 +178,8 @@ export const CHANGED_RULE_HELP = `                         Removed without it, o
                          records, change any field of it before the removal.
                          A record changed by hand as the run was writing,
                          signed in as the user it writes as, cannot be told
-                         from what the run wrote: it goes, or gets its values
-                         back, with the rest, and nothing counts it.`;
+                         from what the run wrote: it is deleted, or gets its
+                         values back, with the rest, and nothing counts it.`;
 
 /**
  * What a removal keeps and takes of what someone changed, said with its plan
@@ -225,15 +227,15 @@ export function changedRuleLines(
   const goes = !deletes
     ? 'gets its values back with the rest'
     : givesBack
-      ? 'goes, or gets its values back, with the rest'
-      : 'goes with the rest';
+      ? 'is deleted, or gets its values back, with the rest'
+      : 'is deleted with the rest';
   return [
     deletes
-      ? `${changed} stay, as do those records added since depend on (${option} takes them` +
-        `${givesBack ? `, or ${givenBack}` : ''})`
+      ? `${changed} stay, as do those records added since depend on (${option} deletes ` +
+        `them${givesBack ? `, or ${givenBack}` : ''})`
       : `${changed} stay as they are (${option} ${givenBack})`,
     `what a user changed who changed nearly all the ${of} wrote, or nearly all of one object ` +
-      `as the ${of} wrote it, is read as the target's automation, and goes` +
+      `as the ${of} wrote it, is read as the target's automation, and is deleted` +
       `${givesBack ? ', or gets its values back' : ''} (${preview} counts it and names that user)`,
     ...(sameUser
       ? [
@@ -243,8 +245,8 @@ export function changedRuleLines(
       : []),
     ...(deletes
       ? [
-          `what the ${of} wrote under a record that stays goes all the same, but for the lines of ` +
-            `an order or a contract that is activated (${preview} counts it)`,
+          `what the ${of} wrote under a record that stays is deleted all the same, but for the lines ` +
+            `of an order or a contract that is activated (${preview} counts it)`,
         ]
       : []),
   ];

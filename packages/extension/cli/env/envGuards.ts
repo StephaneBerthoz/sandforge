@@ -601,7 +601,7 @@ export function refreshedStateWords(alias: string, refreshed: EnvPlanRefreshed):
   return (
     `none for this Organization Id; ${alias} was refreshed since the last apply, which this ` +
     `machine kept under ${refreshed.organizationId} (serial ${refreshed.serial}, ` +
-    `${refreshed.updatedAt.slice(0, 10)}): the refresh took what it held, and this apply ` +
+    `${refreshed.updatedAt.slice(0, 10)}): the refresh deleted what it held, and this apply ` +
     `starts anew. That state is set aside, kept: ${refreshed.setAside}`
   );
 }

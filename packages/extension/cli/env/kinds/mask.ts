@@ -1407,7 +1407,7 @@ export function maskReplaceWords(kept: Pick<EnvResourceState, 'runs'>): string {
   }
   return (
     'it masks again what its condition selects, the records it masked before a second time, ' +
-    'and takes nothing back first: the values they held before any masking stay only in ' +
+    'and gives nothing back first: the values they held before any masking stay only in ' +
     `${firstSnapshotOf(kept)}, which destroy deletes`
   );
 }
@@ -1460,13 +1460,13 @@ export function maskDeleteWhy(
   const none = noSnapshotWords(kept);
   if (none !== undefined) {
     return (
-      `${lead ?? (verb === 'destroy' ? 'taken back by destroy' : 'in the state, gone from the file')}: ` +
+      `${lead ?? (verb === 'destroy' ? 'deleted by destroy' : 'in the state, gone from the file')}: ` +
       `no run of it masked a record (${none}), and its store, ${storeWords(resource, place)}, ` +
       'is deleted from this machine'
     );
   }
   return (
-    `${lead ?? (verb === 'destroy' ? 'taken back by destroy, which never unmasks' : 'in the state, gone from the file')}: ` +
+    `${lead ?? (verb === 'destroy' ? 'deleted by destroy, which never unmasks' : 'in the state, gone from the file')}: ` +
     `its records stay masked, and its store, ${storeWords(resource, place)}, is deleted from ` +
     'this machine with its snapshots, the only copy of the values they held. ' +
     (first !== undefined

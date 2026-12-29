@@ -111,7 +111,8 @@ Options:
   --limit <n>            the newest n runs                      (default: 20)
   --left                 what the runs left in the org --org names, as the stores
                          of this machine keep it, each run with the line that
-                         takes it back (needs --org; --limit is not taken)
+                         deletes or gives back what it left (needs --org;
+                         --limit is not taken)
   --recount              with --left, read in the org the records it names, by
                          their Ids: present, changed since the run, or not found
   --max-requests <n>     with --recount, the most requests it sends, its
@@ -158,7 +159,7 @@ made that no release took back, which --release-mute takes back. The replays of
 a checkpoint kept in another store are in it, read when --sas-dir names it.
 The removal of a sync of a saved configuration is given the store folder its
 file names while that folder still holds the configuration, for it to be told
-what the removal took. A run of a seed or a sync stopped during a call names
+what the removal deleted. A run of a seed or a sync stopped during a call names
 the call, whose records no file names, with the listing its removal makes of
 what the run's user created then; each Bulk API job its file names that no line
 of it answers is named by its id and counted, its removal reading it back
@@ -168,7 +169,7 @@ fields of relations of contacts the org held before it says how many hold them
 still, which its removal empties again. A run at work now is said so, and
 counted apart: with nothing else left, it ends on 3, never 0, as
 what it leaves is known only once it ends. A Frozen load killed during its first call,
-before it named a record it created, or taken back whole since, is listed by
+before it named a record it created, or all it created deleted since, is listed by
 the call nothing settled: nothing of the load dates its window, which no sweep
 can check; once what the org took of it is dealt with, the word of its removal
 settles it, deleting nothing. A lease whose run stopped as it assigned a set,
@@ -182,8 +183,9 @@ nothing else is left: --sas-dir with its folder reads it. An Autopilot copy
 keeps no Id of what it created: it is listed apart, with the dry run of a
 cleanup of its day. It is this machine's word: the runs of the VS Code panel,
 of another machine, of a CI job or a teammate are not here, and a record
-deleted by hand since, or a clone taken back from its summary before 1.89.0 or
-once its journal was gone from this machine, still reads as left. Only
+deleted by hand since, or a clone whose records were deleted from its summary
+before 1.89.0 or once its journal was gone from this machine, still reads as
+left. Only
 --recount reads records, at most --max-requests requests, the newest runs
 first; what it does not reach is said not recounted. Without --release-mute it
 writes nothing to the org, and nothing on this machine but --out.
@@ -451,12 +453,19 @@ export function takeBackLine(command: NonNullable<InventoryTakeBack['command']>)
   return `${commandOf(command.tool as Tool)} ${words.join(' ')}`;
 }
 
+/** What takes a run back does of it, by the tool or the page that does: it deletes, but for these. */
+const TAKE_BACK_WORDS: Readonly<Record<string, string>> = {
+  sync: 'delete or give back',
+  users: 'undo',
+  audit: 'take back',
+};
+
 /** What a row's state says, in words. */
 const STATE_WORDS: Readonly<Record<InventoryRow['state'], string>> = {
   ended: 'ended',
   unfinished: 'stopped as it wrote',
-  running: 'running now: never taken back while it runs',
-  beforeRefresh: 'written before the refresh of the sandbox, which took its records',
+  running: 'running now: nothing of it is deleted while it runs',
+  beforeRefresh: 'written before the refresh of the sandbox, which deleted its records',
 };
 
 /** A date to the minute, by this machine's clock. */
@@ -524,18 +533,18 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       ? `a call of ${call.rows} ${call.objectApiName} row(s) broke once it was out`
       : `stopped during a call of ${call.rows} ${call.objectApiName} row(s)`;
     lines.push(
-      `${pad}${what}, ${minute(call.at)}: ` +
-        "what the org took of it is in no file; --sweep-list of its removal shows what the run's " +
-        'user created then, and --sweep takes what it ties to the run',
+      `${pad}${what}, ${minute(call.at)}: what the org took of it is in no file; --sweep-list of ` +
+        "its removal shows what the run's user created then, and --sweep deletes what it ties to " +
+        'the run',
     );
   }
   for (const job of row.jobsUnanswered ?? []) {
     // A job the org can no longer be asked about is settled at the person's
     // word alone, by a seed's or a sync's removal: no sweep sees all a job may write.
     lines.push(
-      `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ${minute(job.at)}, ` +
-        'not read back: what it wrote is in no file; its removal reads it back by its id first, ' +
-        'and takes what it created' +
+      `${pad}Bulk API job ${job.job} of ${job.rows} ${job.objectApiName} row(s), ` +
+        `${minute(job.at)}, not read back: what it wrote is in no file; its removal reads it ` +
+        'back by its id first, and deletes what it created' +
         (row.module === 'seed' || row.module === 'sync'
           ? `; one the org can no longer be asked about is settled by ${ACCEPT_UNREAD_JOB} ` +
             `${job.job} of the removal alone, once you are sure nothing of it is left: its ` +
@@ -561,7 +570,9 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   for (const run of row.runs ?? []) lines.push(...rowLines(run, org, `${pad}↳ `));
   const take = row.takeBack;
   if (take.command) {
-    lines.push(`${pad}take back: ${takeBackLine(take.command)}`);
+    lines.push(
+      `${pad}${TAKE_BACK_WORDS[take.command.tool] ?? 'delete'}: ${takeBackLine(take.command)}`,
+    );
     // Run as given, it removed nothing, and no line said what does.
     if (take.command.words.includes('--preview'))
       lines.push(
@@ -569,7 +580,7 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
       );
     if (row.configurationUntold)
       lines.push(
-        `${pad}  --store <folder>: add it, naming the folder its saved configuration is kept in now, for the configuration to be told what the removal took`,
+        `${pad}  --store <folder>: add it, naming the folder its saved configuration is kept in now, for the configuration to be told what the removal deleted`,
       );
     if (take.command.tool === 'env')
       lines.push(`${pad}  from the folder of the sandforge.yaml of ${row.runId}`);
@@ -584,7 +595,9 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
         `${pad}  it says them and asks first, and leaves assigned what a run of this machine that mutes ${org} now needs`,
       );
   } else if (take.page) {
-    lines.push(`${pad}take back: in the VS Code panel, its ${take.page} page`);
+    lines.push(
+      `${pad}${TAKE_BACK_WORDS[take.page] ?? 'delete'}: in the VS Code panel, its ${take.page} page`,
+    );
   } else if (take.none === 'nextMute') {
     lines.push(
       `${pad}no command takes them back: the next run that mutes ${org}'s automation does`,
@@ -635,7 +648,7 @@ export function leftLines(inventory: OrgInventory, org: string, journal: string)
   const before = inventory.rows.filter((row) => row.state === 'beforeRefresh').length;
   if (before > 0) {
     lines.push(
-      `${before} run(s) wrote to the org before its refresh, which took their records: nothing of them is left.`,
+      `${before} run(s) wrote to the org before its refresh, which deleted their records: nothing of them is left.`,
     );
   }
   for (const run of inventory.notTracked) {

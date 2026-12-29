@@ -568,8 +568,8 @@ Options:
                          draws one for itself, and says so: the next run
                          gives the same values other pseudonyms
   --json                 emit the run summary as JSON      (default: off)
-                         Saved to a file, it is what --remove takes the
-                         run back from: it names what the run created.
+                         Saved to a file, it is what --remove reads to
+                         undo the run: it names what the run created.
                          The run's file does too, whatever becomes of the
                          run (see SANDFORGE_JOURNAL_DIR). A dry run's names
                          under wouldBeRefused what a real run would be
@@ -641,7 +641,7 @@ Run a saved configuration:
   as in the panel; a production org keeps the copy.
 
 ${SFDMU_HELP}
-Remove what a run created:
+Delete what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --remove <summary.json | run file | run id> --target <alias> [--preview]
     [--include-changed] [--accept-automation] [--accept-staging] [--store <dir>]
@@ -666,10 +666,10 @@ Remove what a run created:
                          counted apart. A run
                          another process still writes is refused, exit 1.
                          From its file, a run killed,
-                         stopped or ended by an error is taken back too: a
-                         Bulk API job it had under way, which ran on in the
+                         stopped or ended by an error is undone too: a Bulk
+                         API job it had under way, which ran on in the
                          target, is read back by its id first, and its
-                         records go with the rest. A REST call it had under
+                         records deleted with the rest. A REST call it had under
                          way is said, its records not in the file, and with
                          --json named under inFlightCall, until --sweep-list
                          or --sweep finds nothing of it left in its window; a
@@ -679,7 +679,7 @@ Remove what a run created:
   --target <alias>       the org the run wrote to, and no other. It must be a
                          sandbox or a Developer Edition org; elsewhere,
                          --accept-unread-call and --accept-unread-job alone
-                         settle at your word, nothing of the run taken back.
+                         settle at your word, nothing of the run undone.
   --preview              say what the removal would do, and do nothing: what it
                          brings back from the recycle bin, at most — which of
                          those left the bin is not read —, what the run
@@ -697,13 +697,13 @@ Remove what a run created:
                          delete or write records for the run, which it would
                          leave to the next ("underway" and "retryAt" with
                          --json), 0 when it would go
-  --include-changed      remove also the records changed since the run, or by
+  --include-changed      delete also the records changed since the run, or by
                          someone else while it was still writing, which are
                          kept otherwise, and give back their values from
                          before the run to the records it wrote over that
                          were changed so
 ${CHANGED_RULE_HELP}
-  --accept-automation    remove although the target runs flows, Apex
+  --accept-automation    undo the run although the target runs flows, Apex
                          triggers, processes or workflow rules as the removal
                          brings records back from the recycle bin, gives them
                          their values back, sets them back to Draft or
@@ -715,10 +715,10 @@ ${CHANGED_RULE_HELP}
                          its own bypass, as for a run; what no bypass keeps
                          quiet still needs --accept-automation (default: off)
   --store <dir>          for a run of a saved configuration: its store, which
-                         the removal tells what it took, so that the next
+                         the removal tells what it deleted, so that the next
                          delta run reads those objects whole and copies the
                          files it deleted again
-  --sweep                before the run's records go, delete too what the
+  --sweep                before the run's records, delete too what the
                          target's automation made for the run, that the run did
                          not write: what the run's user created under the
                          records it created or wrote over, what they point
@@ -728,8 +728,8 @@ ${CHANGED_RULE_HELP}
                          tasks, events, feed, email messages, notes, case
                          comments, and the objects the target's flows create.
                          What a record of the run points at by a lookup the
-                         org refuses the delete for goes once that record is
-                         gone. The window runs from a second
+                         org refuses the delete for is deleted once that
+                         record is. The window runs from a second
                          before the run's first write — its first call, an
                          update before anything was created included, which
                          the summary dates by this machine's clock, read on
@@ -747,14 +747,14 @@ ${CHANGED_RULE_HELP}
                          exit 3; a change made before the run's last write
                          reads as unchanged
                                                            (default: off)
-  --sweep-late           with --sweep, take too what it lists as made late;
-                         with --sweep-list, say what it would take; refused
+  --sweep-late           with --sweep, delete too what it lists as made late;
+                         with --sweep-list, say what it would delete; refused
                          when a run whose records nothing names (Autopilot,
                          Frozen, a restore, a rewind, a replay, any run of
                          the extension) wrote by then
-  --sweep-untied         with --sweep, take too what it lists as tied to
+  --sweep-untied         with --sweep, delete too what it lists as tied to
                          nothing of the run; with --sweep-list, say what it
-                         would take; refused when another run of this
+                         would delete; refused when another run of this
                          machine wrote to the target in the window, or when
                          that user created records in the window on objects
                          people fill by hand (hand work, likely)
@@ -774,11 +774,11 @@ ${CHANGED_RULE_HELP}
                          --include-changed; what the automation changed
                          rather than created; what left the org; and what the
                          panel or another machine wrote
-  --leave-undeletable    remove the rest when the user the removal runs as
-                         may not delete the records of some objects of the
-                         run, leaving those with what they hang from; without
-                         it the removal stops before its first delete and
-                         names them                             (default: off)
+  --leave-undeletable    delete the rest when the user the removal runs as may
+                         not delete the records of some objects of the run,
+                         leaving those with what they hang from; without it the
+                         removal stops before its first delete and names
+                         them                             (default: off)
   --accept-unread-job <id>  settle a job of the run the org can no longer be
                          asked about, at the removal once --sweep-list showed
                          nothing of it, never with --sweep-list; refused
@@ -815,8 +815,8 @@ Verify what a run wrote:
   --verify <file | id>   the summary a run printed with --json, or its file, or
                          its run id, as --remove takes them. Reads back from the
                          target, once it has settled, what the run created and
-                         what it wrote over, less what a removal took or gave
-                         back: each record there, in the recycle bin, or out of
+                         what it wrote over, less what a removal deleted or
+                         gave back: each record there, in the recycle bin, or out of
                          sight; on a sample of each object, its lookups against
                          the source records the run's file names, and its
                          fields against them put through the run's mappings,
@@ -875,7 +875,7 @@ started while another run of it goes on, sharing its --store, is too
 ${orgReactionHelp()}
 
 Exit codes: 0 the run finished, some of its records refused included (read
-the summary for per-object failures), or the removal took every record it set
+the summary for per-object failures), or the removal deleted every record it set
 out to, or --verify found what the run wrote as it wrote it; 1 the run or
 the removal could not be started, either was refused
 before it wrote anything — a production target among the reasons; for the
@@ -898,7 +898,7 @@ holds no configuration a run takes (its refusal names where: a match key beside
 an External ID, say), or a summary or a file --remove or --verify cannot read a
 run from; 3 the removal left records of the run in the target, or a call it
 stopped during unsettled or a Bulk API job of it unanswered, or its sweep was
-refused or did not take all it was asked to (a --sweep-untied refused
+refused or did not delete all it was asked to (a --sweep-untied refused
 included), or its preview says the org may still be running a call of the
 run, or the run was partial — records refused, or an object read up to
 --max-records-per-object, a dry run's read among them — and --fail-on-partial
@@ -906,7 +906,7 @@ was given, or --verify found the run partial; 4 --verify found no two readings
 that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or
 timed out), 129 a SIGHUP: its file keeps what it created. A stop that comes once its
 last record is in cuts nothing: it ends with the code of its work. A removal one stops
-exits 3, and says last what is left and the line that takes it.
+exits 3, and says last what is left and the line that deletes it.
 `;
 
 /** One object to sync, as the command line describes it. */
@@ -2501,7 +2501,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     const filePath = runs?.pathOf(runId);
     if (runFileSaid || filePath === undefined) return;
     runFileSaid = true;
-    say(`run file: ${filePath} (--remove ${typedWord(filePath)} takes back what the run creates)`);
+    say(`run file: ${filePath} (--remove ${typedWord(filePath)} undoes what the run writes)`);
   };
   const both = bothRecorders(kept, runFile);
   // Said too as the first call or creation is kept, whatever wrote it.
@@ -3363,7 +3363,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       if (runFilePath !== undefined && existsSync(runFilePath)) {
         process.stderr.write(
           `the run stopped on an error; what it created is kept in ${runFilePath}, and ` +
-            `--remove ${typedWord(runFilePath)} takes it back\n`,
+            `--remove ${typedWord(runFilePath)} deletes it, and gives back what it wrote over\n`,
         );
       }
       throw err;
@@ -3412,7 +3412,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   if (unkept !== undefined) {
     process.stderr.write(
       `what the run created could not all be written to ${runFilePath ?? 'its file'} ` +
-        `(${saidLine(unkept)}): --remove takes it back from the --json summary\n`,
+        `(${saidLine(unkept)}): --remove deletes it, given the --json summary\n`,
     );
   }
   const elapsedMs = elapsedSince(t0);
@@ -3739,7 +3739,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
   }
   if (args.includes('--preview') && args.includes('--sweep-list')) {
     process.stderr.write(
-      '--preview writes nothing, and --sweep-list lists what a sweep would take: give ' +
+      '--preview writes nothing, and --sweep-list lists what a sweep would delete: give ' +
         '--preview without it, or with --sweep. Run with --help.\n',
     );
     process.exit(2);
@@ -3854,7 +3854,7 @@ export function readRunSummary(text: string): { summary: RunSummary } | { refusa
   }
   if (parsed.data.dryRun === true) {
     return {
-      refusal: 'is the summary of a dry run, which wrote nothing: there is nothing to remove.',
+      refusal: 'is the summary of a dry run, which wrote nothing: there is nothing to delete or give back.',
     };
   }
   if (!parsed.data.created) {
@@ -4211,7 +4211,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (args.store !== undefined) {
     if (subject.configId === undefined) {
       process.stderr.write(
-        `--store tells the configuration a run was of what its removal took, and ` +
+        `--store tells the configuration a run was of what its removal deleted, and ` +
           `${args.summaryPath} names none: the run was not of a saved configuration ` +
           '(--config-file).\n',
       );
@@ -4240,8 +4240,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     refuseTheRemoval({
       code: RUN_WRITING,
       message:
-        `The run is still writing, in process ${run.writer?.pid ?? '?'}: remove it once it has ` +
-        'ended. Nothing was deleted.',
+        `The run is still writing, in process ${run.writer?.pid ?? '?'}: run the removal once ` +
+        'it has ended. Nothing was deleted.',
     });
   }
   // What it would give back, bring back and delete, read and said; nothing written.
@@ -4381,7 +4381,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       code: OTHER_ORG,
       message:
         `${args.target} is not the org the run wrote to (${subject.targetOrgId}), and what it ` +
-        'created is removed from that org only. Nothing was deleted.',
+        'created is deleted from that org only. Nothing was deleted.',
     });
   }
   // The Bulk API jobs the run's file names that no line of it answers: a
@@ -4493,9 +4493,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   )) {
     say(line);
   }
-  for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
+  for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to delete`);
   if (plan.length === 0 && back.length === 0 && bringBack.length === 0) {
-    say('nothing left of the run to remove');
+    say('nothing left of the run to delete or give back');
   }
   const rule = { givesBack: kept.kept.length > 0, deletes: plan.length > 0, sameUser: true };
   for (const line of rule.givesBack || rule.deletes
@@ -4759,7 +4759,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (subject.configId !== undefined && !configs && took) {
     process.stderr.write(
       `The run was of the saved configuration ${subject.configId}, and its store was not given: ` +
-        'its next delta run is not told what this removal took, and a later run may point a ' +
+        'its next delta run is not told what this removal deleted, and a later run may point a ' +
         `lookup at a record it deleted. Give ${ownOptionWords('--store')} with the next ` +
         'removal, or run the configuration full next time.\n',
     );

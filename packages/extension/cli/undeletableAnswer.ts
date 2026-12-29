@@ -40,8 +40,8 @@ export function undeletableRefusal(
     code: UNDELETABLE_NOT_LEFT,
     message:
       `The user SandForge connects as may not delete the records of ${named} in ${target}. ` +
-      `Nothing was removed. Give that user Delete on those objects, or ${run} to remove the ` +
-      'rest and leave them.',
+      `Nothing was deleted. Give that user Delete on those objects, or ${run} to delete the rest ` +
+      'and leave them.',
   };
 }
 
@@ -66,7 +66,7 @@ export function undeletableAnswer(
     const named = objects.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
     write(`The user SandForge connects as may not delete the records of ${named} in ${target}.`);
     write(
-      `Those stay, with the records they hang from; the rest is removed (${LEAVE_UNDELETABLE_FLAG}).`,
+      `Those stay, with the records they hang from; the rest is deleted (${LEAVE_UNDELETABLE_FLAG}).`,
     );
     return true;
   };

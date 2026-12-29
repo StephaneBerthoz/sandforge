@@ -217,7 +217,7 @@ export function leftWords(
 ): string {
   return (
     `${stayWords(left, org, stay)}: changed since, or holding what someone added. No apply ` +
-    'deletes them, and each ends in exit 3 while they are there. To take them back, with the ' +
+    'deletes them, and each ends in exit 3 while they are there. To delete them, with the ' +
     `rest of the environment and what people changed or added under it since: ${destroy}; then ` +
     'apply'
   );
@@ -231,7 +231,7 @@ export function leftFreeWords(
 ): string {
   return (
     `${stayWords(left, org, 'stay')}, which nothing holds there any more: ` +
-    `--replace ${resource} takes them back and runs it again. An apply without it leaves them, ` +
+    `--replace ${resource} deletes them and runs it again. An apply without it leaves them, ` +
     'and ends in exit 3'
   );
 }

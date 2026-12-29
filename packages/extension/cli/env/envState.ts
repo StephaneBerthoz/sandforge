@@ -315,7 +315,7 @@ export function runStarted(state: EnvState, start: EnvRunStart): EnvState {
 export function removalStarted(state: EnvState, resource: string): EnvState {
   const before = state.resources[resource];
   if (before === undefined) {
-    throw new EnvStateError('invalid', `The state holds no resource ${resource} to take back`);
+    throw new EnvStateError('invalid', `The state holds no resource ${resource} to destroy`);
   }
   return withResource(state, resource, { ...before, status: 'destroying' });
 }

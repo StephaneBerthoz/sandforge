@@ -260,7 +260,7 @@ export function notToldApartLines(
     lines.push(
       `The ${back} record(s) this removal gave back are not noted on the runs of ${args.target} ` +
         `before it: ${beside.why}. If one of those runs wrote them too, its removal keeps them ` +
-        `as changed since it: once you know no one changed them, ${option} takes them there.`,
+        `as changed since it: once you know no one changed them, ${option} includes them there.`,
     );
   }
   const left = [...result.objects, ...(result.restored ?? [])];
@@ -271,7 +271,7 @@ export function notToldApartLines(
     lines.push(
       `Whether a person changed the ${kept} record(s) kept as changed since the run, or the ` +
         `removal of a later run gave them back, cannot be told here: ${beside.why}. Once you ` +
-        `know no one changed them, ${option} takes them` +
+        `know no one changed them, ${option} includes them` +
         (during > 0
           ? `, and with them the ${during} someone else changed while it was still writing`
           : '') +

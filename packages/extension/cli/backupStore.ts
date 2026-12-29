@@ -208,14 +208,14 @@ export function maskingStore(storeDir: string, dryRun: boolean): MaskingStore {
  */
 export function expiredLine(expired: BackupExpired, dryRun = false): string {
   const head =
-    `${dryRun ? 'a run would first remove' : 'removed'} snapshot ${expired.operationId}` +
+    `${dryRun ? 'a run would first delete' : 'deleted'} snapshot ${expired.operationId}` +
     `${expired.takenAt !== undefined ? `, taken ${expired.takenAt}` : ''}: ` +
     `past the retention of ${expired.days} day(s) (--max-age-days, 0 keeps them all)` +
-    (dryRun ? '; a dry run removes nothing' : '');
+    (dryRun ? '; a dry run deletes nothing' : '');
   return expired.syncRunId !== undefined
     ? `${head}. It ${dryRun ? 'holds' : 'held'} what the Sync run ` +
         `${expired.syncRunId || '(unknown)'} wrote over: ${dryRun ? 'once it is gone, ' : ''}` +
-        'removing that run with sandforge sync --remove no longer puts those values back'
+        'the removal of that run with sandforge sync --remove no longer puts those values back'
     : head;
 }
 

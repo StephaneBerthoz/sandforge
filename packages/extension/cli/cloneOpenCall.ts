@@ -17,6 +17,6 @@ export function cloneCallWords(call: { rows: number; objectApiName: string; at: 
   return (
     `stopped during a call of ${call.rows} ${call.objectApiName} row(s), ` +
     `${call.at.slice(0, 16).replace('T', ' ')}, whose answer never came back: its removal looks ` +
-    'for those rows in the org first, and takes the ones it finds with the rest'
+    'for those rows in the org first, and deletes the ones it finds with the rest'
   );
 }

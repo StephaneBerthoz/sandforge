@@ -34,8 +34,8 @@ export function syncEndLines(end: SyncEnd): string[] {
     lines.push(
       `\ncreated ${created} record(s) and file(s) in ${target}: ` +
         (keptInFile !== undefined
-          ? `--remove ${typedWord(keptInFile)} takes them back`
-          : 'run with --json and save the summary to a file, and --remove takes them back from it'),
+          ? `--remove ${typedWord(keptInFile)} deletes them`
+          : 'run with --json and save the summary to a file, and --remove deletes them, given that file'),
     );
   }
   return lines;

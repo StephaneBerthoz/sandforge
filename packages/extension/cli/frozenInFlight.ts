@@ -186,9 +186,9 @@ function removedLoadCallLine(
     (call.broke
       ? `  a call of ${call.rows} ${call.objectApiName} row(s) of the ${run} broke once it was out, whose `
       : `  the ${run} stopped during a call of ${call.rows} ${call.objectApiName} row(s), whose `) +
-    `records no file names; a removal of it ran on ${removedAt}, and what it took of them is ` +
-    `not recorded: ${sweepOptionWords('--sweep-list')} shows what is left of what the ` +
-    `${run}'s user created in its window` +
+    `records no file names; a removal of it ran on ${removedAt}, and what it deleted of them is ` +
+    `not recorded: ${sweepOptionWords('--sweep-list')} shows what is left of what the ${run}'s ` +
+    'user created in its window' +
     // Taken back whole, nothing of it dates that window: no listing reads it.
     (undated
       ? `; nothing of the ${run} is left to set the call in that window by now: ` +
@@ -444,11 +444,10 @@ export function pastTheWindowWords(
   removal: string,
 ): string {
   return (
-    "a window the org's clock could not be read for, or kept once the load's records went, " +
-    "stops a minute past the load's last record, and the call went later: take the load back " +
-    `whole — ${removal} --yes, with --include-changed if it keeps records changed since —, ` +
-    `then ${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting ` +
-    'nothing'
+    "a window the org's clock could not be read for, or kept once the load's records went, stops " +
+    "a minute past the load's last record, and the call went later: delete all the load created " +
+    `— ${removal} --yes, with --include-changed if it keeps records changed since —, then ` +
+    `${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`
   );
 }
 
@@ -480,10 +479,9 @@ export function earlierLoadWayOut(
       ...(dated.length > 0
         ? [
             `run ${removal} --sweep-list: it lists what the load's user created in its window; ` +
-              'then with --sweep it takes it, and the call is settled once nothing of it is left ' +
-              `in the call's window; ${dated
-                .map(({ call }) => pastTheWindowWords(call, removal))
-                .join('; ')}`,
+              'then with --sweep it deletes it, and the call is settled once nothing of it is ' +
+              "left in the call's window; " +
+              `${dated.map(({ call }) => pastTheWindowWords(call, removal)).join('; ')}`,
           ]
         : []),
       ...undated.map(

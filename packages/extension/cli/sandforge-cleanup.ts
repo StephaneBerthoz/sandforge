@@ -162,7 +162,7 @@ ${dataOpsAutomationHelp('deleted', '--dry-run')}  --accept-staging      delete a
                         refused as JSON on stdout, every other line on stderr
   -h, --help            Show this help.
 
-Before it deletes, the cleanup says what the target runs as the records go:
+Before it deletes, the cleanup says what the target runs as it deletes:
 its record-triggered flows, Apex triggers, processes and workflow rules on
 delete, before and after, the emails that sends against what the target has
 left today, and whether it delivers them (with --json, under automation).

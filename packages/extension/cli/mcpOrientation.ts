@@ -607,11 +607,10 @@ export const RUNS_LEFT_TOOL = {
   description:
     'What SandForge left in org, as this machine keeps it: each run of Seed, Forge, Sync, ' +
     'Frozen, sandforge users, a checkpoint replay, an environment or a mute that left something ' +
-    'there, as ' +
-    'sandforge audit --left --json says it, with the call that takes it back (takeBack): ' +
-    'run_remove, or checkpoint_replay_remove, preview: true first, then confirm; or the line a ' +
-    'terminal takes it back by. ' +
-    "Reads this machine, and asks sf for the org's id; reads no record, writes nothing.",
+    'there, as sandforge audit --left --json says it, with the call that deletes or gives back ' +
+    'what it left (takeBack): run_remove, or checkpoint_replay_remove, preview: true first, then ' +
+    "confirm; or the line a terminal does it by. Reads this machine, and asks sf for the org's " +
+    'id; reads no record, writes nothing.',
   args: z.strictObject({
     org: z
       .string()
@@ -832,8 +831,8 @@ const REMOVED_BY_RUN_REMOVE: ReadonlySet<string> = new Set(['seed', 'forge', 'sy
 const STATE_WORDS: Readonly<Record<string, string>> = {
   ended: 'ended',
   unfinished: 'stopped as it wrote',
-  running: 'running now: never taken back while it runs',
-  beforeRefresh: 'written before the refresh of the sandbox, which took its records',
+  running: 'running now: nothing of it is deleted while it runs',
+  beforeRefresh: 'written before the refresh of the sandbox, which deleted its records',
 };
 
 /** A date to the minute, by this machine's clock, as the audit prints it. */
@@ -916,14 +915,17 @@ export function rowTakeBack(
           ? '  run_status and run_stop follow a run this server started.'
           : none === 'beforeRefresh'
             ? '  Nothing of it is left.'
-            : `  Nothing takes it back from here (${none}).`,
+            : `  Nothing deletes or gives back what it left from here (${none}).`,
       ],
     };
   }
   if (panel !== undefined) {
     return {
       takeBack: { ...base, panel },
-      lines: [head, `  A run of the VS Code panel: its ${panel} page takes it back there.`],
+      lines: [
+        head,
+        `  A run of the VS Code panel: its ${panel} page deletes or gives back what it left.`,
+      ],
     };
   }
   const call = row.inFlightCall;
@@ -940,18 +942,20 @@ export function rowTakeBack(
       : call !== undefined && isCloneCall(row)
         ? `  It ${cloneCallWords(call)}.`
         : call !== undefined
-          ? `  It ${
+          ? '  It ' +
+            `${
               call.broke
                 ? `sent a call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
                 : `stopped during a call of ${call.rows} ${call.objectApiName} row(s)`
-            }, ${minute(call.at)}: what the org took of it is in no file; --sweep-list of its removal ` +
-            "shows what the run's user created then, and --sweep takes what it ties to the run, in " +
-            'a terminal: no tool of this server sweeps.'
+            }, ` +
+            `${minute(call.at)}: what the org took of it is in no file; --sweep-list of its ` +
+            "removal shows what the run's user created then, and --sweep deletes what it ties to " +
+            'the run, in a terminal: no tool of this server sweeps.'
           : undefined;
   if (line === undefined) {
     return {
       takeBack: base,
-      lines: [head, callWords ?? '  The audit names nothing that takes it back.'],
+      lines: [head, callWords ?? '  The audit names nothing that deletes it.'],
     };
   }
   const barred = mayWriteTo(writeOrgs, org) ? undefined : barredOfferOf(writeOrgs, org);
@@ -972,7 +976,7 @@ export function rowTakeBack(
         ...(callWords !== undefined ? [callWords] : []),
         `  ${said}, and preview: true, says what its removal would delete, deleting nothing` +
           (barred === undefined
-            ? `; the same call with confirm "${org}" in place of preview takes it back, once the ` +
+            ? `; the same call with confirm "${org}" in place of preview does it, once the ` +
               'person using you has agreed.'
             : '.'),
         ...(barred !== undefined ? [`  ${barred}`] : []),
@@ -983,14 +987,14 @@ export function rowTakeBack(
     // Its file is the person's to name: no call is offered with a file made up.
     const plan =
       'env_plan of the sandforge.yaml that declares it, which the person using you names, says ' +
-      'what its destroy would take';
+      'what its destroy would delete';
     return {
       takeBack: { ...base, line, ...(barred !== undefined ? { barred } : {}) },
       lines: [
         head,
         barred === undefined
-          ? `  env_destroy with that file, org "${org}" and confirm "${org}" takes it back, its ` +
-            `runs with it, once the person using you has agreed: ${plan} first.`
+          ? `  env_destroy with that file, org "${org}" and confirm "${org}" deletes what its ` +
+            `runs created, once the person using you has agreed: ${plan} first.`
           : `  ${plan}. ${barred}`,
         `  In a terminal, from the folder of that file: ${line}`,
       ],
@@ -1011,7 +1015,7 @@ export function rowTakeBack(
       lines: [
         head,
         ...(callWords !== undefined ? [callWords] : []),
-        `  No tool of this server takes it back: in a terminal, ${line}`,
+        `  No tool of this server deletes or gives back what it left: in a terminal, ${line}`,
       ],
     };
   }
@@ -1042,22 +1046,21 @@ export function rowTakeBack(
     `  ${said} and preview: true${changed ? ', includeChanged: true' : ''} says what its ` +
       `removal ${does}` +
       (barred === undefined
-        ? `; the same call with confirm "${org}" in place of preview takes it back, once the ` +
-          'person using you has agreed.'
+        ? `; the same call with confirm "${org}" in place of preview does it, once the person ` +
+          'using you has agreed.'
         : '.'),
   );
   if (changed) {
     lines.push(
-      '  Its last removal kept records changed since the run: includeChanged: true takes ' +
-        'them too, others’ work on a shared sandbox, only once the person using you has ' +
-        'accepted it.',
+      '  Its last removal kept records changed since the run: includeChanged: true includes ' +
+        'them, others’ work on a shared sandbox, only once the person using you has accepted it.',
     );
   }
   if (row.configurationUntold === true && barred === undefined) {
     lines.push(
-      '  The run was of a saved configuration whose folder its file does not name, or that is ' +
-        'no longer there: give store with confirm, the folder that configuration is kept in now, ' +
-        'as the person using you names it, for it to be told what the removal took.',
+      '  The run was of a saved configuration whose folder its file does not name, or that is no ' +
+        'longer there: give store with confirm, the folder that configuration is kept in now, as ' +
+        'the person using you names it, for it to be told what the removal deleted.',
     );
   }
   if (barred !== undefined) lines.push(`  ${barred}`);
@@ -1118,7 +1121,7 @@ export function runsLeftSettled(
     leaving.length === 0 && inventory.organizationIdKnown !== false && running > 0;
   const added = [
     `What SandForge left in ${org}, as this machine keeps it, newest first, each run with what ` +
-      'takes it back:',
+      'deletes or gives back what it left:',
     ...taken.flatMap((each) => each.lines),
     leaving.length === 0
       ? inventory.organizationIdKnown === false
@@ -1167,7 +1170,7 @@ export function runsLeftSettled(
   ];
   const exitWords: Readonly<Record<number, string>> = {
     [DONE_EXIT]: `nothing is left in ${org}, as this machine keeps it`,
-    [FAILED_EXIT]: `something is left in ${org}: each run below, with what takes it back`,
+    [FAILED_EXIT]: `something is left in ${org}: each run below, with what deletes or gives back what it left`,
     [PARTIAL_EXIT]:
       inventory.organizationIdKnown === false && !inventory.unread?.length
         ? `nothing left was found under the name ${org} alone: sf could not give its ` +

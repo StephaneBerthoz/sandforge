@@ -38,18 +38,18 @@ export const TOOLS = {
   backup: 'take and restore DataOps snapshots',
   checkpoint: "take a checkpoint of an org's data, and rewind the org to it",
   cleanup: 'Bulk delete records you created on a sandbox in a time window',
-  clone: 'clone a record, or whole tables, from one org to a sandbox, or remove a run',
+  clone: 'clone a record, or whole tables, from one org to a sandbox, or delete what a run created',
   compare: 'compare two orgs the way the Compare page does, and deploy what differs',
   dataops: "mask an org's records and put them back, verify a masking, list templates",
   empty: 'empty objects of a sandbox, or the whole of it',
-  env: 'apply a sandforge.yaml to an org, and take it back',
+  env: 'apply a sandforge.yaml to an org, and delete what it created',
   frozen: 'build and replay a Frozen Dataset',
   mcp: 'the MCP server: these scripts as tools for an AI agent, on stdio',
   monitor: 'read an org the way the Monitor page does',
   pipeline: 'plan and run an Automation pipeline exported from VS Code',
   seed: 'fill an org from a seed template',
   sync: 'run a Sync between two orgs',
-  users: 'set up the users of a sandbox after its refresh, and take them back',
+  users: 'set up the users of a sandbox after its refresh, and undo a run',
 } as const;
 
 /** A script `sandforge` runs, by the name it takes on the line. */

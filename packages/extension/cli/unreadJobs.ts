@@ -189,7 +189,7 @@ export async function acceptUnreadJobs(input: {
     } else {
       say(
         `  Bulk API job ${job.job} (${job.objectApiName}): the org answered for it ` +
-          `(${job.read.state}): it is read, and ${ACCEPT_UNREAD_JOB} takes nothing of it`,
+          `(${job.read.state}): it is read, and ${ACCEPT_UNREAD_JOB} settles nothing of it`,
       );
     }
   }

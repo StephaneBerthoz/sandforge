@@ -861,11 +861,10 @@ export async function answerRead(dir: string, ask: AnswerReadArgs): Promise<Tool
         code: 'ANSWER_UNKNOWN',
         message:
           `answer_read: no answer "${ask.answer}" is kept on this machine. A call keeps its ` +
-          'whole answer only when it answered it cut, until a server started a day or more ' +
-          'later removes it: the id is cut.answer in that answer. Once it is gone, a dry run ' +
-          'or a preview called again answers ' +
-          'again, and what a run wrote is in its journal, which its answer named. Nothing was ' +
-          'read but this machine.',
+          'whole answer only when it answered it cut, until a server started a day or more later ' +
+          'deletes it: the id is cut.answer in that answer. Once it is gone, a dry run or a ' +
+          'preview called again answers again, and what a run wrote is in its journal, which its ' +
+          'answer named. Nothing was read but this machine.',
       };
   return 'code' in read
     ? answered([read.message], { refusal: { code: read.code, message: read.message } }, true)

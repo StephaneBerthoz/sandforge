@@ -138,9 +138,9 @@ export function planBelowTheServer(
       `and plan "${receipt.id}" was made without it. ` +
       (written
         ? `What its run wrote stays as it is: runs_left with org "${receipt.target}" gives the ` +
-          'call that takes it back, then clone_org_plan again with the same parameters plans in ' +
-          'the mode everything. To finish this plan as it was shown, the person starts the ' +
-          'server without the variable.'
+          'call that deletes it, then clone_org_plan again with the same parameters plans in the ' +
+          'mode everything. To finish this plan as it was shown, the person starts the server ' +
+          'without the variable.'
         : 'clone_org_plan again with the same parameters plans in the mode everything: show the ' +
           'person its question, then clone_org with its plan.') +
       ' Refused: nothing was read or written.',

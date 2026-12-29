@@ -816,7 +816,7 @@ async function usersRunsNamedBy(
       `${join(folder, name)}: run ${run} of ${commandOf('users')}, which no summary names — a ` +
         'run of a users resource stopped before it answered, or one run alone: the state ' +
         `holds it not; ${commandOf('users')} remove --org ${input.target.alias} --run ${run} ` +
-        'takes it back',
+        'undoes it',
     );
   }
   return out;
@@ -1223,7 +1223,7 @@ export async function recoverEnvState(
       if (seedRemovalTookAll(unclaimed.run)) {
         passedOver.push(
           `${unclaimed.file}: a run of ${unclaimed.resource}, which neither the file nor the ` +
-            "environment's folder has, taken back whole: passed over",
+            "environment's folder has, all it created deleted since: passed over",
         );
         continue;
       }
@@ -1352,12 +1352,16 @@ export function recoverLines(result: EnvRecoverResult): string[] {
   ];
   const width = Math.max(...Object.keys(result.resources).map((name) => name.length));
   for (const [name, resource] of Object.entries(result.resources)) {
+    // Of a users resource a run is undone: each user put back, no record of the org's data deleted.
+    const users = resource.kind === 'users';
     const back =
       resource.takenBack.length === 0
         ? ''
         : resource.takenBack.length === resource.runs.length
-          ? `, taken back`
-          : `; ${ranksLine(resource.takenBack)} taken back`;
+          ? users
+            ? ', undone'
+            : ', its records deleted'
+          : `; ${users ? '' : 'the records of '}${ranksLine(resource.takenBack)} ${users ? 'undone' : 'deleted'}`;
     lines.push(
       `  ${name.padEnd(width)}  ${resource.kind}, ${resource.status}: ${ranksLine(resource.runs)}${back}` +
         (resource.inFile ? '' : '; gone from the file'),

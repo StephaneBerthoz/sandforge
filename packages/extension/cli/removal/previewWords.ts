@@ -26,7 +26,7 @@ type PreviewedObject = RemovalPreviewObject | FrozenRemovalPreviewObject;
  * account of an order changed by hand, which the removal then kept.
  */
 export const PREVIEW_UNREAD =
-  "not read by a preview: what the target's automation does as the records go — a trigger " +
+  "not read by a preview: what the target's automation does as the records are deleted — a trigger " +
   'or a flow that deletes, keeps or creates other records — and what the org then refuses to ' +
   'delete for a reason of its own';
 
@@ -56,7 +56,7 @@ export function heldByAutomationNotes(
   return [
     `${held} record(s) of the ${of} would be kept for records made under them as it ran, ` +
       `likely by the target's automation: ${sweepOptionWords('--sweep-list')} shows them, and ` +
-      `what ${sweepOptionWords('--sweep')} would take`,
+      `what ${sweepOptionWords('--sweep')} would delete`,
   ];
 }
 
@@ -106,7 +106,7 @@ export function previewObjectLines(
       `  ${o.objectApiName}: ${counts.join(', ') || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...lastChangedByLines(o.changedBy, named),
       ...keptLines(o, named, 'goes', of),
-      ...tookAlongLines(o, of, 'would take'),
+      ...tookAlongLines(o, of, 'would also delete'),
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });

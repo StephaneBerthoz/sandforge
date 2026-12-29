@@ -294,7 +294,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { saidLine, saidThrown } from './saidLine.js';
 
 const HELP = `sandforge env — apply a sandforge.yaml to an org: the data an environment needs, declared in
-your repository, created, kept and taken back, without the editor.
+your repository, created, kept and deleted, without the editor.
 
 Examples (DEV stands for the sf alias of your org):
   pnpm exec tsx packages/extension/cli/sandforge-env.ts plan --org DEV
@@ -315,10 +315,10 @@ Commands:
             records it would write; the API requests, storage and emails it takes; writes nothing
   apply     do what plan says, after asking you to type the org's alias exactly as --org gives
             it; applied again, it writes nothing; stopped, run it again and it takes up
-  destroy   take back what apply created, the last resource first, into the recycle bin; name what
-            it cannot take back
+  destroy   delete what apply created, the last resource first, into the recycle bin, and put its
+            users back as they were; name what it cannot delete
   reset     rewind the org to the checkpoint taken after the last apply: what anyone created,
-            changed or deleted since is taken back, the environment's records back as applied;
+            changed or deleted since is undone, the environment's records back as applied;
             between two test suites, after asking you to type the org's alias exactly as --org
             gives it
   state     list the environments kept on this machine, or those of one org (--org, an alias or
@@ -371,8 +371,8 @@ apply:
                              with, or refuse it, writing nothing
   --replace <resource>       replace a resource kept or drifted; repeat for more
   --replace-drifted          replace every drifted resource
-  --accept-automation        take back the runs a replace or a delete takes back although the org
-                             runs automation as records go, and let a frozen resource load
+  --accept-automation        delete the records a replace or a delete deletes although the org
+                             runs automation as it does, and let a frozen resource load
                              although it runs some as the load's records go in
   --accept-emails            let the seed, clone and frozen resources write although the org
                              delivers every email its automation sends (Setup > Deliverability:
@@ -406,23 +406,23 @@ apply:
   --yes                      do not ask; without it and with no terminal, stop at the question,
                              exit 2, having written nothing
 destroy:
-  --include-changed          take also the records changed since apply, or by someone else while
+  --include-changed          delete also the records changed since apply, or by someone else while
                              it was still writing, and what was created under them since: on a
                              shared sandbox, a colleague's work
-  --sweep                    take also what the org's automation made for each run: what a
+  --sweep                    delete also what the org's automation made for each run: what a
                              removal can tie to the run's records; the plan reads what it would
-                             take, and what fires as it goes
-  --accept-automation        delete although the org runs automation as records go
+                             delete, and what fires as it does
+  --accept-automation        delete although the org runs automation as it deletes records
   --accept-emails            with --rewind, rewind although the org delivers the emails what still
                              runs sends, or would not say whether it does
   --rewind                   rewind the org to the checkpoint taken before the first apply
-                             instead: everyone's changes since are taken back, not only the
+                             instead: everyone's changes since are undone, not only the
                              environment's records, and its checkpoints are then deleted
   --accept-no-undo           with --rewind, rewind although undo could not bring back some of
                              the records it deletes
   --accept-unseen            with --rewind, for a user without View All Data and Modify All
-                             Data, rewind although what it deletes takes along records of
-                             objects the user is not proven to see, tasks and events among them
+                             Data, rewind although the org deletes along with its records some
+                             of objects the user is not proven to see, tasks and events among them
   --accept-people-at-work    with --rewind, rewind although people other than its user changed
                              records of the checkpoint's objects in the hour before: on a
                              sandbox or a Developer Edition, refused without it (exit 1),
@@ -473,8 +473,8 @@ apply, which destroy --rewind returns to; checkpoint.after takes one once an app
 again after each apply that writes, which reset returns to and plan compares the whole org with.
 sandforge checkpoint takes, rewinds to and deletes them, in checkpoints/ of the journal
 directory: they hold the org's values in clear. plan says what each take costs and what refuses
-it, which refuses the apply before its first write. A destroy that took everything back deletes
-them; reset keeps them, and sandforge checkpoint undo takes a reset back.
+it, which refuses the apply before its first write. A destroy that left nothing deletes
+them; reset keeps them, and sandforge checkpoint undo undoes a reset.
 
 A frozen resource loads a Frozen Dataset frozen beforehand, through sandforge frozen: its
 configuration committed beside the file, its dataset named by its path from the root or in a
@@ -497,11 +497,12 @@ takes no checkpoint.before, and destroy --rewind is refused while the state name
 A users resource hands a sandbox back to its testers, through sandforge users: per user, by
 its production username or the sandbox's, its address the copy put under .invalid asked back,
 an activation, a freeze, a profile, permission sets, their groups, groups and queues. It is
-applied before every other resource, whatever the file's order, and taken back after them all;
-its replace converges from its last run, never everything taken back then set up again. An
+applied before every other resource, whatever the file's order, and undone after them all;
+its replace converges from its last run, never everything undone then set up again. An
 address asked back awaits its owner's click on the link Salesforce mails to it; the plan sums
-those emails, which the line alone accepts (--accept-user-emails). A destroy takes back what the
-environment added and puts each user back as it was, never an address, never a user deleted.
+those emails, which the line alone accepts (--accept-user-emails). A destroy deletes the
+assignments and memberships the environment added and puts each user back as it was, never an
+address, never a user deleted.
 
 A replay resource replays a checkpoint through sandforge checkpoint replay: by its id, the
 newest of a name — of this sandbox before its refresh, or of the org its role from: names —,
@@ -514,7 +515,7 @@ accept: { unmask: true } or accept: { erased: true } takes it, reviewed.
 A seed relation may draw its parents from the records another resource created:
 parents: { from: <resource>.<Object> }. They are read from that resource's own run, handed to
 the seed by their ids, at most 2,000 or the relation's limit, and counted exactly once that
-resource has run; the resource drawn from runs first, and is taken back last.
+resource has run; the resource drawn from runs first, and is deleted last.
 
 plan --out keeps the plan in a file, JSON: its actions and their counts, the org's Organization
 Id, the state's serial and lineage, the file's digest, the switches of its line and the seeds
@@ -525,7 +526,7 @@ an action or a count is not the plan's, or the plan is a day old: plan again. In
 plan in the pull request, apply on merge.
 
 output names, of each resource the state holds, the records its last run created, by object:
-those a test suite runs against. A resource a destroy took back names none, nor does a mask
+those a test suite runs against. A resource a destroy deleted names none, nor does a mask
 resource, which creates none and says what it masked; nor one not applied whole, and output
 then exits 3. It names what the runs kept: a record deleted since is still named, which plan
 reads.
@@ -553,8 +554,8 @@ state is deleted 30 days after its last write. Two machines applying to one org 
 kept apart: give the jobs one concurrency group.
 
 Exit codes: 0 done (validate: the file is valid; plan: answered; apply: every resource applied
-whole, or nothing to do; destroy: every record taken back; reset and destroy --rewind: read again,
-the org matches the checkpoint; output: every resource's records named, or taken back); 1 refused
+whole, or nothing to do; destroy: every record deleted; reset and destroy --rewind: read again,
+the org matches the checkpoint; output: every resource's records named, or deleted); 1 refused
 before it read or wrote — a production org, a kind of org or a sandbox the file does not allow, a
 protected org, a state of another org, no state without --accept-no-state, another apply of the
 org under way, a removal or a frozen load refused for automation without --accept-automation,
@@ -933,8 +934,8 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     const removal = ['--include-changed', '--sweep'].filter((flag) => args.includes(flag));
     if (removal.length > 0) {
       refuseLine(
-        `${removal.join(' and ')} take back records by removal: --rewind takes the whole org ` +
-          'back to the checkpoint before the first apply. Give one or the other.',
+        `${removal.join(' and ')} are for a removal of the environment's records: --rewind rewinds ` +
+          'the whole org to the checkpoint before the first apply. Give one or the other.',
       );
     }
   } else if (command === 'destroy') {
@@ -3207,7 +3208,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
             stagingQuestion(
               plan.gates,
               prepared.target.alias,
-              `Type ${prepared.target.alias} to take ${plan.env} back from it` +
+              `Type ${prepared.target.alias} to delete ${plan.env} from it` +
                 (args.includeChanged
                   ? ', the records changed since included — on a shared org, others’ work:'
                   : ':'),

@@ -143,8 +143,8 @@ export function jobLines(
           ? `${of}: the run's file holds no answer of it; it ended in ${target}, and the ` +
               `${read.created.length} record(s) it created ` +
               (context.noDelete
-                ? 'stay, now in that file: no command removes them there'
-                : 'are removed with the rest')
+                ? 'stay, now in that file: no command deletes them there'
+                : 'are deleted with the rest')
           : `${of}: it ended in ${target} with ${read.created.length} record(s) created, but ` +
               "the run's file could not take them: they stay, and the next --remove of the run " +
               'reads it again';

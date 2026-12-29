@@ -99,8 +99,8 @@ export function newSasInRepositoryRefusal(sasDir: string, step: string): RunRefu
     code: SAS_PATH_REFUSED,
     message:
       `${refused.message} Nothing was created there: give --sas-dir, or the configuration’s ` +
-      'sasDir, a folder outside any repository. A load this sas already keeps is still ' +
-      'verified, and removed, with this folder named.',
+      'sasDir, a folder outside any repository. A load this sas already keeps is still verified, ' +
+      'and its records deleted, with this folder named.',
   };
 }
 

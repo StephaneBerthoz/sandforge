@@ -124,7 +124,7 @@ One of:
                          (those taken under its alias, and the others of the
                          same Organization Id), every org's without it; a set
                          of slices in one line, whatever its slices, with when
-                         the retention removes it. It reads the store alone and
+                         the retention deletes it. It reads the store alone and
                          contacts no org
   --restore <id>         upsert a snapshot back into the org by record Id: a
                          snapshot's id, or a set of slices', every slice not
@@ -172,7 +172,7 @@ Options:
                          values it holds. Without it, such a restore is refused
                          before anything is written (RESTORE_PREDATES_ERASURE)
 ${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
-                         snapshots taken more than <n> days ago are removed as
+                         snapshots taken more than <n> days ago are deleted as
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
                          that run then no longer puts back; 0 keeps them all

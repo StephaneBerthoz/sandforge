@@ -479,11 +479,11 @@ export function runOfSummary(file: string): { journal: string; heard: HeardAnswe
 export function journalGoneWords(target: string, objects: readonly string[] = []): string {
   const named = objects.length > 0 ? objects.join(',') : '<its objects>';
   return (
-    `Its records can no longer be removed or verified from here. A checkpoint taken before ` +
-    `the run takes ${target} back: ${commandOf('checkpoint')} list --org ${target} names ` +
-    `them, ${commandOf('checkpoint')} rewind --org ${target} --checkpoint <id> rewinds to ` +
-    `one. Without one, ${commandOf('empty')} --target ${target} --objects ${named} --dry-run ` +
-    "says what emptying its objects would delete: every record of them, not only the run's."
+    'Its records can no longer be deleted or verified from here. A checkpoint taken before the ' +
+    `run rewinds ${target}: ${commandOf('checkpoint')} list --org ${target} names them, ` +
+    `${commandOf('checkpoint')} rewind --org ${target} --checkpoint <id> rewinds to one. Without ` +
+    `one, ${commandOf('empty')} --target ${target} --objects ${named} --dry-run says what ` +
+    "emptying its objects would delete: every record of them, not only the run's."
   );
 }
 
@@ -589,7 +589,7 @@ async function runSummaryOfJournal(
       .slice(0, 5)
       .map((issue) => `${issue.path.map(String).join('.') || 'the journal'}: ${issue.message}`);
     return {
-      refusal: `is a journal the command cannot take a run back from: ${issues.join('; ')}.`,
+      refusal: `is a journal the command cannot read the records of a run from: ${issues.join('; ')}.`,
     };
   }
   return { summary: parsed.data };
@@ -619,7 +619,7 @@ export function parseRunSummary(text: string): { summary: RunSummary } | { refus
   if (run.data.dryRun) {
     return {
       refusal:
-        'is the summary of a dry run, which wrote nothing to the target: there is nothing of it to remove.',
+        'is the summary of a dry run, which wrote nothing to the target: there is nothing of it to delete.',
     };
   }
   const refused = refusalOfSummary(raw, 'sandforge-clone');
@@ -702,12 +702,12 @@ export function platformCopiesWords(object: {
  * way. Empty when it took none. Exported so it can be tested.
  *
  * @param of - What the removal takes back, as the command calls it.
- * @param took - What it says it did with them: a preview, what it would do.
+ * @param deleted - What it says it did with them: a preview, what it would do.
  */
 export function tookAlongLines(
   object: Pick<ForgeUndoObjectResult, 'tookAlong' | 'cameAlong' | 'tookOfOtherParts'>,
   of = 'run',
-  took: 'took' | 'would take' = 'took',
+  deleted: 'also deleted' | 'would also delete' = 'also deleted',
 ): string[] {
   const taken = object.tookAlong;
   const came = object.cameAlong;
@@ -715,19 +715,19 @@ export function tookAlongLines(
   return [
     ...(taken && taken.count > 0
       ? [
-          `      ${took} along ${taken.count} record(s) that were not the ${of}'s, added or changed ` +
+          `      ${deleted} ${taken.count} record(s) that were not the ${of}'s, added or changed ` +
             `since it: ${taken.objects.join(', ')}`,
         ]
       : []),
     ...(came && came.count > 0
       ? [
-          `      ${took} along ${came.count} record(s) the ${of} did not write that came with its ` +
+          `      ${deleted} ${came.count} record(s) the ${of} did not write that came with its ` +
             `records, made as it wrote: ${came.objects.join(', ')}`,
         ]
       : []),
     ...(theirs && theirs.count > 0
       ? [
-          `      ${took} along ${theirs.count} record(s) another part of the ${of} wrote under them, ` +
+          `      ${deleted} ${theirs.count} record(s) another part of the ${of} wrote under them, ` +
             `which the org deletes only with them: ${theirs.objects.join(', ')}`,
         ]
       : []),
@@ -798,8 +798,8 @@ export function sweepOptionWords(option: string): string {
 function takenByWords(option: string): string {
   const by = relayedBy();
   return by === undefined
-    ? `${option} takes them`
-    : `${by} keeps them; ${sweepOptionWords(option)} takes them`;
+    ? `${option} deletes them`
+    : `${by} keeps them; ${sweepOptionWords(option)} deletes them`;
 }
 
 /** `names`, the first {@link OBJECTS_NAMED} of them, and how many more. */
@@ -928,7 +928,7 @@ function sweepClassLines(
   } else if (before && take.sweepLate === true) {
     const going = goingOfClass(listing, 'late', late, take);
     lines.push(
-      `of what it would delete, made late, which --sweep-late takes: ` +
+      'of what it would delete, made late, which --sweep-late deletes: ' +
         (going.length > 0 ? countsOfObjects(going) : late.length > 0 ? 'none' : 'none found'),
     );
   }
@@ -947,7 +947,7 @@ function sweepClassLines(
     } else if (before) {
       const going = goingOfClass(listing, 'untied', untied.objects, take);
       lines.push(
-        `of what it would delete, tied to nothing of the run, which --sweep-untied takes: ` +
+        'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: ' +
           (going.length > 0 ? countsOfObjects(going) : 'none'),
       );
     }
@@ -956,7 +956,7 @@ function sweepClassLines(
       untied?.refusal !== undefined
         ? `with --sweep-untied, it would delete nothing tied to nothing of the run: ` +
             `--sweep-untied is refused: ${untied.refusal}`
-        : 'of what it would delete, tied to nothing of the run, which --sweep-untied takes: ' +
+        : 'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: ' +
             'none found',
     );
   }
@@ -1198,13 +1198,13 @@ function byAutomationLines(objects: readonly HeldByAutomation[], asked: AskedOfH
   const named = holders.length > 0 ? ` (${someOf(holders)})` : '';
   const by = `likely by the target's automation${named}`;
   const byHand =
-    'delete them by hand, then remove the run again; ' +
-    `${ownOptionWords('--preview', 'removal')} says what of it their delete leaves changed ` +
-    `since, which ${ownOptionWords('--include-changed', 'removal')} takes`;
+    `delete them by hand, then run the removal again; ${ownOptionWords('--preview', 'removal')} ` +
+    'says what of it their delete leaves changed since, which ' +
+    `${ownOptionWords('--include-changed', 'removal')} deletes`;
   if (asked.part === undefined && asked.sweep !== true && asked.windowUntold === true) {
     return [
       `${held} record(s) of the run kept for records created under them as its user, within a ` +
-        `minute of them, ${by}: a sweep cannot take them, as it cannot tell the window the run ` +
+        `minute of them, ${by}: a sweep cannot delete them, as it cannot tell the window the run ` +
         `wrote in now — ${byHand}`,
     ];
   }
@@ -1245,8 +1245,9 @@ function byAutomationLines(objects: readonly HeldByAutomation[], asked: AskedOfH
   return [
     asked.sweep === true
       ? `${what}: the sweep left them — ${sweepOptionWords('--sweep-list')} says why; ` +
-        `${sweepOptionWords('--sweep-late')} takes those it lists as late, ` +
-        `${ownOptionWords('--include-changed', 'removal')} those changed after the run's last write`
+        `${sweepOptionWords('--sweep-late')} deletes those it lists as late, ` +
+        `${ownOptionWords('--include-changed', 'removal')} those changed after the run's last ` +
+        'write'
       : `${what}: ${sweepOptionWords('--sweep')} ${takes} ` +
         `(${sweepOptionWords('--sweep-list')} shows them); ${handWork}: check the names before ` +
         (relayTakes('--sweep') ? 'a --sweep' : sweepOptionWords('--sweep')),
@@ -1260,12 +1261,12 @@ function byAutomationLines(objects: readonly HeldByAutomation[], asked: AskedOfH
  * records they hang from, which then hold nothing back.
  */
 function sweepTakesWords(held: number, along: number): string {
-  const withThem = 'the removal deletes those, and the org takes them along';
-  if (along <= 0) return 'takes them first';
-  if (along >= held) return `takes them with the run's records they hang from: ${withThem}`;
+  const withThem = 'the removal deletes those, and the org deletes them along';
+  if (along <= 0) return 'deletes them first';
+  if (along >= held) return `deletes them with the run's records they hang from: ${withThem}`;
   return (
-    `takes them first, but for those under ${along} of the run's records, which go with ` +
-    `them: ${withThem}`
+    `deletes them first, but for those under ${along} of the run's records, deleted with them: ` +
+    `${withThem}`
   );
 }
 
@@ -1320,7 +1321,7 @@ export function sweepLines(
           ? `${after - under} once the records of the run that point at them were gone`
           : '',
         under > 0
-          ? `${under} once the removal was through: the org had not taken them along with the ` +
+          ? `${under} once the removal was through: the org had not deleted them along with the ` +
             'records of the run they hung from'
           : '',
       ].filter(Boolean);
@@ -1332,8 +1333,8 @@ export function sweepLines(
         object.alreadyGone > 0
           ? `${object.alreadyGone} already gone` +
             (along > 0
-              ? ` (${along} with the records of the run they hung from, as the removal ` +
-                'deleted those: the org took them along)'
+              ? ` (${along} with the records of the run they hung from, as the removal deleted ` +
+                'those: the org deleted them along)'
               : '')
           : '',
         changed > 0 ? `${changed} kept, changed since the run` : '',
@@ -1515,8 +1516,8 @@ export function sweepClassArgsOf(args: readonly string[]): SweepClassArgs | { re
     return {
       refusal:
         `${given.join(' and ')} ${given.length === 1 ? 'takes' : 'take'} more of what --sweep ` +
-        `lists: give ${given.length === 1 ? 'it' : 'them'} with --sweep, or with --sweep-list ` +
-        `to see what ${given.length === 1 ? 'it' : 'they'} would take.`,
+        `lists: give ${given.length === 1 ? 'it' : 'them'} with --sweep, or with --sweep-list to ` +
+        `see what ${given.length === 1 ? 'it' : 'they'} would delete.`,
     };
   }
   return {

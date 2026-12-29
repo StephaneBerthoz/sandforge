@@ -232,12 +232,12 @@ Commands:
   take      read the org's records and keep them as a checkpoint on this machine
   list      name the checkpoints kept, newest first, with what a rewind and an undo can still reach
   preview   say what a rewind would delete, give back and bring back, who last changed it, and what
-            it and an undo cannot take back; writes nothing
+            it and an undo cannot undo; writes nothing
   rewind    return the org to a checkpoint: bring back from the recycle bin the records deleted
             since, give the records changed since their values back, delete the records created
             since, and put the files attached to its records back as they were — whoever made the
             changes; keep what it changes so it can be undone; then read the org again
-  undo      take back the org's last rewind: bring back what it deleted, give back what it wrote
+  undo      reverse the org's last rewind: bring back what it deleted, give back what it wrote
             over, send back to the bin what it brought back; what anyone changed since the rewind,
             or someone else while it was still writing, stays, and is said
   delete    delete a checkpoint from this machine; the org is not touched
@@ -248,7 +248,7 @@ Commands:
   replay    set a checkpoint's records up again in another org, with new Ids — the sandbox its
             org became once refreshed, another sandbox, a scratch org —, its own org never
             reached: its dry run first, then a question; nothing the other org holds is changed
-            or deleted, and --remove takes it back
+            or deleted, and --remove deletes what it created
   replays   name the replays kept on this machine, and what each left in its org; no org is
             contacted
 
@@ -320,10 +320,10 @@ rewind:
                                  attached outside it too; without it those parents stay, and those
                                  files are only removed from its records
   --accept-unseen                (a user without View All Data and Modify All Data) delete records
-                                 whose delete takes along records of objects the user is not
+                                 whose delete also deletes records of objects the user is not
                                  proven to see whole — tasks and events always: the preview names
-                                 those objects, and no count holds what goes with them; without it
-                                 such a rewind writes nothing, exit 1
+                                 those objects, and no count holds what is deleted with them;
+                                 without it such a rewind writes nothing, exit 1
   --accept-unmask                give back the fields a DataOps masking on this machine wrote over
                                  since the checkpoint was taken: it holds the values from before,
                                  and the org is unmasked. Without it those fields are left as
@@ -344,7 +344,7 @@ rewind:
   --refuse-when-active           refuse, before it writes, a rewind of an org where anyone but the
                                  user it writes as and the org's Automated Process changed records
                                  of the checkpoint's objects in the hour before it read the org,
-                                 whose work it would take back, exit 1; the refusal says how many
+                                 whose work it would undo, exit 1; the refusal says how many
                                  people. Where people sign in as the user SandForge connects as,
                                  their changes are that user's, and are not told apart
   --ignore-field <Object.Field>  stop comparing a field from now on; kept in the checkpoint, by a
@@ -357,7 +357,7 @@ undo:
   --mute-automation              as for rewind
   --accept-unmask                undo even though a DataOps masking on this machine ended since the
                                  rewind and wrote over fields it brings back values of: a record
-                                 the rewind deleted, or one outside the checkpoint that went with
+                                 the rewind deleted, or one outside the checkpoint deleted with
                                  it, was in the recycle bin, unmasked, and comes back with its
                                  values. Without it such an undo writes nothing, exit 1
                                  (REWIND_PREDATES_ERASURE)
@@ -436,7 +436,7 @@ replay:
                                  unreachable, addresses in .invalid and numbers that ring nobody)
   --replay-config <file.json>    the load's part of a Frozen project's configuration: required field
                                  defaults, lookup placeholders, picklist rules, identity keys, …
-  --again                        replay over what the replays before created there, which goes
+  --again                        replay over what the replays before created there, deleted
                                  first; what they linked stays
   --max-records <n>              the most records it may create (default: the count of the dry run
                                  it reads first)
@@ -465,7 +465,7 @@ replay:
                                  it, exit 1 (STAGING_UNCONFIRMED), nothing written, and the dry run
                                  and the removal's --preview say so
   --checkpoint-first             take a checkpoint of what the replay writes in the other org
-                                 before its first write: a rewind to it takes the replay back, and
+                                 before its first write: a rewind to it undoes the replay, and
                                  the work of anyone else on those objects since
   --checkpoint-keep-days <n>     the days that checkpoint is kept on this machine (default: 7)
   --checkpoint-exclude-object <ApiName>
@@ -476,17 +476,19 @@ replay:
                                  counted against what it said it created
   --remove                       delete from the other org what the replays created there, children
                                  first, the checkpoint kept or not; --preview says what it would
-                                 delete; --sweep takes too what the other org's automation made for
-                                 them, and --sweep-list lists it and deletes nothing;
-                                 --include-changed takes too what was changed since, or by
+                                 delete; --sweep deletes too what the other org's automation made
+                                 for them, and --sweep-list lists it and deletes nothing;
+                                 --include-changed deletes too what was changed since, or by
                                  someone else while a replay was still writing
-  --sweep-late                   with --sweep: take too what it lists as made late, refused when
-                                 a run whose records nothing names (Autopilot, Frozen, a restore,
-                                 a rewind, another replay, any run of the extension) wrote by
-                                 then; with --sweep-list, say what it would take
-  --sweep-untied                 with --sweep: take too what it lists as tied to nothing of the
-                                 replay, refused when another run of this machine wrote to the
-                                 other org meanwhile; with --sweep-list, say what it would take
+  --sweep-late                   with --sweep: delete too what it lists as made late, refused
+                                 when a run whose records nothing names (Autopilot, Frozen, a
+                                 restore, a rewind, another replay, any run of the extension)
+                                 wrote by then; with --sweep-list, say what it would
+                                 delete
+  --sweep-untied                 with --sweep: delete too what it lists as tied to nothing of
+                                 the replay, refused when another run of this machine wrote to
+                                 the other org meanwhile; with --sweep-list, say what it would
+                                 delete
   --accept-unread-call <Object>@<date>, --accept-unread-job <id>
                                  with --remove: settle at your word, deleting nothing, a call of
                                  a replay no sweep can check any more, or a Bulk API job the
@@ -509,7 +511,7 @@ user has View All and Modify All on, or, for an object with no permissions of it
 record it hangs from — never tasks and events, products and price books, files or custom
 settings — and preview, rewind and undo read those permissions again: an object no longer held
 is not read, and is left as it is; what another user deleted since stays in the recycle bin,
-named; undo takes back the user's own rewind alone. A checkpoint that keeps custom settings
+named; undo reverses the user's own rewind alone. A checkpoint that keeps custom settings
 needs Customize Application too: View All Custom Settings reads them, never writes them.
 A checkpoint holds the records' values as the org held them, personal data among them,
 unencrypted, in files only you can read; on Windows, which keeps no such modes, as private as
@@ -537,7 +539,7 @@ with why: a checkpoint taken before SandForge 1.81 keeps no record types, users 
 and its records get the other org's. Its created and modified dates and users are the replay's.
 A replay runs its dry run first, asks, then creates no more than that dry run counted. What it
 wrote is kept on this machine apart from the checkpoint (replays/ beside checkpoints/, or .replays
-in the folder --store names), and --remove takes it back once the checkpoint is deleted. A
+in the folder --store names), and --remove deletes what it created once the checkpoint is deleted. A
 checkpoint of a Partial Copy, a Full or a Staging sandbox replays masked only, but into that
 sandbox refreshed; delete names the replays a checkpoint leaves in place.
 rewind shows its preview and asks you to type the org's alias exactly as --org gives it before it
@@ -546,14 +548,14 @@ is left as they made it, and said. Just before its first write it asks the org w
 since, so what the user it writes as changed while it waited for the alias is left too, and
 listed as changed since the preview, exit 3, or 1 when that leaves nothing to rewind; what that
 user changes after that first write is taken for the rewind's own, and rewound. undo says what it
-takes back and asks the same before it writes. It leaves what anyone changed since the rewind, but
+undoes and asks the same before it writes. It leaves what anyone changed since the rewind, but
 takes a change made less than 10 seconds after the rewind's last write, by the user it wrote as,
 for the rewind's own, and undoes it with it: change the record again before undo to keep it. A
 take, a rewind or an undo of the org under way on this machine, in the editor or in another command
 line, refuses a rewind and an undo; other runs writing to the org are not seen here, and what one
 of them changes after the preview read the org is left and said the same way.
 Ctrl-C stops a take between two reads, and nothing of it is kept; a second Ctrl-C ends it at once,
-and leaves a checkpoint listed as never taken, which delete removes. Ctrl-C stops a rewind or an
+and leaves a checkpoint listed as never taken, which delete deletes. Ctrl-C stops a rewind or an
 undo before its next call to the org, and leaves its journal: rewind again takes up from what still
 differs, and undo still returns the org to how it was before the rewind. What the stopped rewind was
 accepted, of the records and the automation it was asked about, is not asked again: it needs none of
@@ -578,7 +580,7 @@ Of a record made again, a field Salesforce requires that a masking wrote over si
 a made-up value, unless --accept-unmask gives back what the checkpoint holds. Where none fits — a
 number, a picklist, a lookup — or the field is one you stopped comparing, Salesforce refuses the
 record: the dry run counts it, and says what has it made.
-A record the checkpoint does not hold that took records of it along when it was deleted since is
+A record the checkpoint does not hold whose delete since deleted records of it too is
 brought back for a moment with them, then deleted again with what came back with it.
 A custom setting is kept only when --custom-setting names it. A rewind brings a row of one back
 only once no other row holds its owner (a hierarchy: the org's default, a profile, a user) or
@@ -663,17 +665,17 @@ JSON (--json), one value on stdout:
                      for a user with View All Data and Modify All Data, perObject for one read
                      object by object, with the API requests that read; diff.unseen, read
                      object by object: [{objectApiName, children, records}], of the records to
-                     delete of an object, the objects whose records their delete takes along
+                     delete of an object, the objects whose records their delete deletes too,
                      out of the user's sight; diff.objects[].platformRows, [{objectApiName,
                      count, parents}], of the records to delete, the posts of their creation and
                      changes no one answered, and the reports of the org's duplicate rules, which
-                     go with them and need no --accept-outside; with --object, objects, the
-                     objects named, and selection, {objects, acts: [{objectApiName, picked, toDelete, withParent?,
-                     toGiveBack, toBringBack, toRecreate}], left: [{objectApiName, reason,
-                     count}], needs: [{objectApiName, records}], undoCannot}, what a rewind of
-                     them alone would do and leave — withParent, of toDelete, the records that go
-                     with a record it deletes, of an object named or not; reason
-                     needsUnpickedParent, heldByUnpicked, outsideNotAccepted, holdsLeft,
+                     are deleted with them and need no --accept-outside; with --object, objects, the
+                     objects named, and selection, {objects, acts: [{objectApiName, picked,
+                     toDelete, withParent?, toGiveBack, toBringBack, toRecreate}], left:
+                     [{objectApiName, reason, count}], needs: [{objectApiName, records}],
+                     undoCannot}, what a rewind of them alone would do and leave — withParent, of
+                     toDelete, the records that go with a record it deletes, of an object named or
+                     not; reason needsUnpickedParent, heldByUnpicked, outsideNotAccepted, holdsLeft,
                      contactKept or keyTaken — and the objects to add; the numbers, differs and
                      estimate are then the rewind's of those objects, diff the whole diff; of a
                      checkpoint of picked objects whose records outside it were made since under
@@ -723,7 +725,7 @@ JSON (--json), one value on stdout:
                      keptAsChanged?: [{object, count, records: [{id, by?}]}], the first fifty
                      per object of all it kept so, each with the user who last changed it, by
                      left out where the org does not say, or an undo dated it since; and
-                     redatedByAutomation, what it took back that a user it reads as the org's
+                     redatedByAutomation, what it undid that a user it reads as the org's
                      automation changed then; the users of both named in result.userNames
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays
                      lists them, those of the checkpoints deleted that left records in their org
@@ -776,8 +778,9 @@ kept, or was already); 1 refused before it read or wrote, or a rewind --dry-run 
 missing permissions, automation without --accept-automation, emails the org delivers or would not
 say it withholds without --accept-emails (refusal code EMAILS_DELIVERED), deletions undo could not
 bring back without --accept-no-undo, records to make again with new Ids without --accept-recreate,
-deletions taking along records the user is not proven to see without --accept-unseen, with --yes a
-rewind or an undo that deletes in a sandbox marked Staging without --accept-staging, more than
+deletions that would also delete records the user is not proven to see without --accept-unseen,
+with --yes a rewind or an undo that deletes in a sandbox marked Staging without --accept-staging,
+more than
 --max-total records, more records to rewind than --max-records, people working in the org in the
 hour before with --refuse-when-active, more API requests or emails than the org
 has left today, files to bring back taking more file storage than it has left, a checkpoint of
@@ -789,15 +792,14 @@ rewind or undo with --yes and no checkpoint named, or a question with no termina
 --yes; import's key: --key-env); 3 partial (rewind and undo: records still differ, each said
 with why; undo: records someone changed before it wrote them, kept as they made them; with
 --fail-on-change, the org differs: records to delete, give back, bring back or make again,
-links between files and records to remove, put back or give their sharing back, records the
-rewind cannot take back or the checkpoint does not hold although they are dated before it, files
-added or deleted since that no record of it is attached to, a field it compares deleted or
-hidden since in an object something moved in, an object that could not be read; delete: some
-were kept, each said with why); 4 unstable (rewind: someone else changed records during it: left
-as they made them, or, in the second before an update, maybe written over and named; undo: someone
-else changed records it had given back, before it read them again); 130, 143, 129 Ctrl-C, SIGTERM or
-SIGHUP stopped it — run rewind again: it takes up from what still differs, and undo still reaches
-the state before it.
+links between files and records to remove, put back or give their sharing back, records the rewind
+cannot undo or the checkpoint does not hold although they are dated before it, files added or
+deleted since that no record of it is attached to, a field it compares deleted or hidden since in an
+object something moved in, an object that could not be read; delete: some were kept, each said with
+why); 4 unstable (rewind: someone else changed records during it: left as they made them, or, in the
+second before an update, maybe written over and named; undo: someone else changed records it had
+given back, before it read them again); 130, 143, 129 Ctrl-C, SIGTERM or SIGHUP stopped it — run
+rewind again: it takes up from what still differs, and undo still reaches the state before it.
 `;
 
 // ─── The command line ────────────────────────────────────────────────────────
@@ -2005,8 +2007,8 @@ function takenFilesLines(
         )
       : [];
   return [
-    `  files: ${count(files.anchored)} attached to its records by ${count(files.links)} ` +
-      'link(s): a rewind takes back what is attached to them since',
+    `  files: ${count(files.anchored)} attached to its records by ${count(files.links)} link(s): ` +
+      'a rewind undoes what is attached to them since',
     ...addedToPickedLines(added),
     ...(readByIds.length > 0
       ? [
@@ -2590,11 +2592,11 @@ export function previewLines(
   const carried = diff.objects.filter((o) => carriersOf(o) > 0);
   if (carried.length > 0) {
     lines.push(
-      `  brought back for a moment: ${someOf(
-        carried.map((o) => `${o.objectApiName} ${count(carriersOf(o))}`),
-      )} — records the checkpoint does not hold that took records of it along when deleted ` +
-        'since: Salesforce gives those back with them only, so they come back, then go back to ' +
-        'the recycle bin with what came back with them; what the org runs on them runs twice',
+      '  brought back for a moment: ' +
+        `${someOf(carried.map((o) => `${o.objectApiName} ${count(carriersOf(o))}`))} ` +
+        '— records the checkpoint does not hold whose delete since deleted records of it too: ' +
+        'Salesforce gives those back with them only, so they come back, then go back to the ' +
+        'recycle bin with what came back with them; what the org runs on them runs twice',
     );
   }
   const cannot = new Map<string, string[]>();
@@ -2608,9 +2610,7 @@ export function previewLines(
     }
   }
   for (const [reason, objects] of cannot) {
-    lines.push(
-      `  can't be taken back: ${someOf(objects)} — ${CANNOT_UNDO_WORDS[reason] ?? reason}`,
-    );
+    lines.push(`  can't be undone: ${someOf(objects)} — ${CANNOT_UNDO_WORDS[reason] ?? reason}`);
   }
   const remade = diff.objects.filter((o) => toRecreateOf(o) > 0);
   if (remade.length > 0) {
@@ -2926,11 +2926,11 @@ const SELECTION_LEFT_WORDS: Readonly<Record<RewindSelectionLeftReason, string>> 
     'records of an object not named made since hang from them and hold some of their values ' +
     'in place: given back but for those',
   outsideNotAccepted:
-    'records of an object not named made since hang from them, which their deletion would ' +
-    'take along: kept, unless --accept-outside',
+    'records of an object not named made since hang from them, which deleting them would delete ' +
+    'too: kept, unless --accept-outside',
   holdsLeft:
-    'records this rewind leaves as they are hang from them, which their deletion would take ' +
-    'along, or for which Salesforce refuses it: kept',
+    'records this rewind leaves as they are hang from them, which deleting them would delete ' +
+    'too, or for which Salesforce refuses it: kept',
   contactKept:
     'the relation of a contact made since to its own account, which Salesforce deletes only ' +
     'with the contact, and this rewind leaves the contact: kept with it',
@@ -2980,8 +2980,8 @@ export function keptForOutsideLine(kept: KeptForOutside): string {
   return (
     `  ${count(kept.records)} kept of what it would delete: records made since outside ` +
     `${kept.limited ? 'the objects named' : 'the checkpoint'} hang from them, or from what they ` +
-    'hold, which their deletion would take along — with --accept-outside, ' +
-    `${count(kept.withFlag)} to delete, those records with them` +
+    `hold, which deleting them would delete too — with --accept-outside, ${count(kept.withFlag)} ` +
+    'to delete, those records with them' +
     (lost.length > 0
       ? `, and undo couldn't bring back ` +
         `${someOf(lost.map((u) => `${u.objectApiName} ${count(u.count)}`))}: that rewind is ` +
@@ -3080,7 +3080,7 @@ export function selectionLines(plan: RewindSelectionPlan): string[] {
     lines.push(
       `  also deleted on their own, outside the objects named: ${someOf(alone)} — made since ` +
         'under the records it deletes, they point at a record it deletes after them, and ' +
-        "Salesforce keeps them in the recycle bin for good once it goes: Undo couldn't bring " +
+        "Salesforce keeps them in the recycle bin for good once it is deleted: Undo couldn't bring " +
         'them back',
     );
   }
@@ -3165,8 +3165,8 @@ export function keptLines(plan: Pick<RewindSelectionPlan, 'left'>): string[] {
     (left) =>
       `  kept: ${count(left.count)} ${left.objectApiName} record(s) — ` +
       (left.reason === 'outsideNotAccepted'
-        ? 'records outside the checkpoint made since hang from them, which their deletion ' +
-          'would take along: kept, unless --accept-outside'
+        ? 'records outside the checkpoint made since hang from them, which deleting them would ' +
+          'delete too: kept, unless --accept-outside'
         : SELECTION_LEFT_WORDS[left.reason]),
   );
 }
@@ -3388,8 +3388,8 @@ export function rewindQuestion(
   const carriers = diff.objects.reduce((total, o) => total + carriersOf(o), 0);
   const carried =
     carriers > 0
-      ? `, with ${count(carriers)} record(s) brought back for a moment that had taken records ` +
-        'of the checkpoint along, then deleted again'
+      ? `, with ${count(carriers)} record(s) brought back for a moment, whose delete had deleted ` +
+        'records of the checkpoint too, then deleted again'
       : '';
   const links = linkWritesOf(diff);
   const linked =
@@ -3496,7 +3496,7 @@ function residualWords(
     case 'changedDuringRewind':
       return `changed during the ${act} by ${userOf(residual, names)}: left as they made them`;
     case 'changedSincePreview':
-      return 'changed since the preview: rewind again to take them';
+      return 'changed since the preview: rewind again to include them';
     case 'refused':
       return (
         `refused: ${residual.message ?? 'the org gave no reason'}` +
@@ -3619,7 +3619,7 @@ export function rewindLines(
   const outside = Object.entries(result.outsideWent ?? {});
   if (outside.length > 0) {
     lines.push(
-      `  went with them, outside the checkpoint: ${someOf(
+      `  deleted with them, outside the checkpoint: ${someOf(
         outside.map(([objectApiName, records]) => `${objectApiName} ${count(records)}`),
       )}`,
     );
@@ -3641,12 +3641,12 @@ export function rewindLines(
     lines.push(
       result.status === 'cancelled'
         ? `  of them, brought back for a moment: ${which} — records the checkpoint does not hold ` +
-            'that had taken records of it along; stopped before it was through, those it had not ' +
-            'deleted again yet are still in the org: rewind again deletes them, with what came ' +
-            'back with them'
+            'whose delete had deleted records of it too; stopped before it was through, those it ' +
+            'had not deleted again yet are still in the org: rewind again deletes them, with ' +
+            'what came back with them'
         : `  of them, brought back for a moment and deleted again: ${which} — records the ` +
-            'checkpoint does not hold that had taken records of it along, back in the recycle ' +
-            'bin with what came back with them',
+            'checkpoint does not hold whose delete had deleted records of it too, back in the ' +
+            'recycle bin with what came back with them',
     );
   }
   const remade = recreatedTally(result);
@@ -3725,8 +3725,8 @@ export function rewindLines(
   }
   for (const gone of result.removedJournals ?? []) {
     lines.push(
-      `  removed the journal of rewind ${gone.rewindId} of '${gone.name}': undo reaches the ` +
-        'last rewind of the org alone',
+      `  deleted the journal of rewind ${gone.rewindId} of '${gone.name}': undo reaches the last ` +
+        'rewind of the org alone',
     );
   }
   lines.push(requestsUsedLine(result));
@@ -3795,7 +3795,7 @@ export function undoLines(
   }
   if (remade > 0) {
     lines.push(
-      `  deleted again ${count(remade)} record(s) the rewind made again, with what went with them`,
+      `  deleted again ${count(remade)} record(s) the rewind made again, with what was deleted with them`,
     );
   }
   const alone = result.carriedAlone ?? [];
@@ -3920,7 +3920,7 @@ function followingLines(
       const left = object.refused + object.keptChanged + object.keptDependents;
       if (left === 0) continue;
       lines.push(
-        `  left: ${count(left)} ${DUPLICATE_SET_OBJECT} its preview named among what goes along` +
+        `  left: ${count(left)} ${DUPLICATE_SET_OBJECT} its preview named among what is deleted along` +
           (object.reasons.length > 0 ? ` — ${object.reasons.join('; ')}` : ''),
       );
     }
@@ -4890,7 +4890,7 @@ async function remove(
             replayed.map((entry) => entry.target.name ?? entry.target.organizationId),
             4,
           )}), ` +
-          'each replay still taken back with --remove'
+          '--remove still deleting what each replay created'
         : '') +
       '.';
     if (!(await confirm(question))) {
@@ -5332,7 +5332,7 @@ export function undoLine(
       ? `: it brings back ${count(counts.bringBack - (counts.cannot ?? 0))} record(s) the ` +
         'rewind deleted' +
         ((counts.bringBackAlong ?? 0) > 0
-          ? `, with the ${count(counts.bringBackAlong ?? 0)} that went with them`
+          ? `, with the ${count(counts.bringBackAlong ?? 0)} deleted with them`
           : '') +
         // Said beside what it brings back, as the rewind said it: announced
         // whole, an undo said it brought back 3 records, then 2 and the loss.
@@ -5367,7 +5367,7 @@ export function undoLine(
  */
 export const UNDO_AUTOMATION_RULE =
   '  what a user changed who changed nearly all the rewind wrote, or nearly all of one object as ' +
-  "the rewind wrote it, is read as the org's automation, and taken back with the rest: " +
+  "the rewind wrote it, is read as the org's automation, and undone with the rest: " +
   keptOnceChangedAgain('rewind', 'undo');
 
 /**

@@ -127,13 +127,13 @@ export function takenBackLine(
   const kept = ': the state keeps it as destroyed';
   if (users && kinds.every((kind) => kind === 'users' || kind === 'mask')) {
     return (
-      `${env} is taken back from ${alias}, the assignments and memberships it created deleted ` +
+      `${env} is destroyed on ${alias}, the assignments and memberships it created deleted ` +
       `and each user put back as it was, but for an address asked back${masked}${kept}, and ` +
       'the next apply sets them up again'
     );
   }
   return (
-    `every record of ${env} is taken back from ${alias}` +
+    `every record of ${env} is deleted from ${alias}` +
     `${users ? ', each user put back as it was but for an address asked back' : ''}` +
     `${masked}${kept}, and the next apply creates it again`
   );
@@ -195,7 +195,7 @@ export async function destroyEnvironment(
     }
     deps.say(
       `this machine keeps no state of ${env} on ${target.alias}, nor any run of it: nothing ` +
-        'applied from here is left to take back. Records an apply from another machine or a CI ' +
+        'applied from here is left to delete. Records an apply from another machine or a CI ' +
         'job left are not known here: restore its journal directory (SANDFORGE_JOURNAL_DIR), ' +
         'then destroy again',
     );
@@ -335,7 +335,7 @@ export async function destroyEnvironment(
           {
             org: { alias: target.alias, kind: target.kind },
             checkpoint,
-            why: 'the environment it was taken of is taken back',
+            why: 'the environment it was taken of is destroyed',
           },
           stop.signal,
         );

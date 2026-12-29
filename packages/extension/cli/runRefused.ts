@@ -94,7 +94,7 @@ const UNANSWERED: ReadonlySet<string> = new Set([
 export function previewNextLine(refusals: readonly RunRefusal[], run = 'run'): string | undefined {
   if (refusals.some(({ code }) => UNANSWERED.has(code))) return undefined;
   return (
-    `the same command without --preview takes the ${run} back` +
+    `the same command without --preview runs the removal of the ${run}` +
     (refusals.length === 0 ? '' : ', once each refusal above is answered as it says')
   );
 }

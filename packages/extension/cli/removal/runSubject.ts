@@ -148,7 +148,7 @@ export async function subjectOfSummary(input: {
   const { summary } = read;
   if (summary.targetOrgId === undefined && summary.target !== args.target) {
     badLine(
-      `The run wrote to ${summary.target}, and what it created is removed from that org only: ` +
+      `The run wrote to ${summary.target}, and what it created is deleted from that org only: ` +
         `give --target ${summary.target}.`,
     );
   }
@@ -267,7 +267,7 @@ export async function subjectOfRunFile(input: {
   const organizationId = organizationIdOfRun(run);
   if (organizationId === undefined && run.targetOrgId !== args.target) {
     badLine(
-      `The run wrote to ${run.targetOrgId}, and what it created is removed from that org only: ` +
+      `The run wrote to ${run.targetOrgId}, and what it created is deleted from that org only: ` +
         `give --target ${run.targetOrgId}.`,
     );
   }

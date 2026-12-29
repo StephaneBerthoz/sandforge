@@ -50,13 +50,13 @@ export function cliEarlierRuns(
     wayOut: (file, whys, _ended, calls = []) => {
       const removal = `${commandOf('sync')} --remove ${typedWord(file)} --target ${typedWord(alias)}`;
       if (!(whys.has('call') || whys.has('broken') || whys.has('job'))) {
-        return `take it back with ${removal}`;
+        return `delete or give back what it wrote with ${removal}`;
       }
       // Nothing the run created left in the org to date a call's window, no
       // sweep checks it: the person settles it, by the call's own name.
       const accept = calls.map((call) => ` ${ACCEPT_UNREAD_CALL} ${typedWord(callWord(call))}`);
       return (
-        `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep` +
+        `list what it left with ${removal} --sweep-list, then delete or give it back with ${removal} --sweep` +
         (accept.length > 0
           ? `; when nothing the run created is left in the org to date a call's window, ` +
             `${removal}${accept.join('')} settles it at your word, ${ACCEPT_UNREAD_CALL_DOES_SYNC}`

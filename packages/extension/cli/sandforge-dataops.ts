@@ -299,7 +299,7 @@ Options:
                          nor --rules: nothing more is masked, and no resume
                          carries it on. What it masked stays masked, with its
                          snapshots, which --restore puts back until the retention
-                         removes them; the records it did not reach keep their
+                         deletes them; the records it did not reach keep their
                          values. It writes nothing to the org
   --restore <id>         put back the values a snapshot holds, by Id: the id a run
                          printed, a snapshot's or a set of slices'. Of a set, every
@@ -325,12 +325,12 @@ Options:
                          it holds. Without it, such a restore is refused before
                          anything is written (RESTORE_PREDATES_ERASURE)
   --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
-                         snapshots taken more than <n> days ago are removed as
+                         snapshots taken more than <n> days ago are deleted as
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
                          that run then no longer puts back; 0 keeps them all
-                         (default: 30). A --dry-run removes none, and names those
-                         a run would first remove
+                         (default: 30). A --dry-run deletes none, and names those
+                         a run would first delete
   --store <dir>          where snapshots, saved templates and checkpoints live, a
                          folder of your own, and the key of each run in slices
                          until its set ends, in keys/, read by its owner alone;
@@ -2308,8 +2308,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
           `Give up set ${open.setId} of ${name} on ${args.org}, ` +
             `${slicesReachedWords(setReached(open))}, last moved ${open.lastActivityAt}? Nothing ` +
             'more is masked and no resume carries it on; the records masked stay so, each slice ' +
-            'with its snapshot, which ' +
-            `--restore ${open.setId} puts back until the retention removes them.`,
+            `with its snapshot, which --restore ${open.setId} puts back until the retention ` +
+            'deletes them.',
         ))
       ) {
         log('Nothing given up.');

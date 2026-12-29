@@ -57,7 +57,7 @@ export function removalStoppedLine(
 ): string | undefined {
   if (removal.status !== 'cancelled') return undefined;
   const left = [
-    leftWords('left to remove', removal.objects),
+    leftWords('left to delete', removal.objects),
     leftWords('left to empty again', [
       {
         objectApiName: ACCOUNT_CONTACT_RELATION,
@@ -68,9 +68,7 @@ export function removalStoppedLine(
     leftWords('left to bring back', removal.undeleted ?? []),
   ].filter((each) => each !== undefined);
   const what =
-    left.length > 0
-      ? `, with ${left.join(', ')}`
-      : ', its deletes done and what goes with them not';
+    left.length > 0 ? `, with ${left.join(', ')}` : ', its deletes done and what follows them not';
   const again =
     relayedBy() === undefined
       ? `the same line takes it up: ${[commandOf(tool), ...words.map((word) => typedWord(word))].join(' ')}`

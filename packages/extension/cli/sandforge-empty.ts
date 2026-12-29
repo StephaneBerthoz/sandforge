@@ -160,25 +160,25 @@ Options of --whole-org:
   --unrestorable         empty too, by passes of their own, the objects whose
                          records Salesforce does not bring back from the
                          recycle bin on their own (left out unless given;
-                         what they hold under a record emptied goes along
-                         with it all the same). What their passes send is
+                         what they hold under a record emptied is deleted
+                         along with it all the same). What their passes send is
                          said beyond Undo: NO_UNDO, exit 1, without
                          --accept-no-undo
 
 Options:
-  --hard-delete          delete for good, with what goes along: nothing goes
+  --hard-delete          delete for good, with what is deleted along: nothing goes
                          to the recycle bin and no undo brings anything back.
                          Needs the user's Bulk API Hard Delete permission,
                          read before anything is deleted:
                          HARD_DELETE_NOT_PERMITTED, exit 1, without it
-  --accept-no-undo       empty although some records go before a record they
-                         name, as Salesforce requires, so that once both have
-                         gone Undo cannot bring them back, or are relations of
+  --accept-no-undo       empty although some records are deleted before a record
+                         they name, as Salesforce requires, so that once both are
+                         deleted Undo cannot bring them back, or are relations of
                          contacts to other accounts, which Salesforce does not
                          bring back either: NO_UNDO, exit 1, without it
   --accept-people-active empty although people other than the user changed
                          records of these objects in the hour before the
-                         read, their work going with it: the dry run says how
+                         read, their work lost with it: the dry run says how
                          many, each by user Id with their last change.
                          PEOPLE_ACTIVE, exit 1, without it. It covers the
                          people the dry run named: anyone at work since
@@ -215,20 +215,20 @@ Undo and resume:
   --mute-automation and --audit; --resume takes --accept-people-active and
   --accept-staging too.
 
-Before it deletes, it says per object the records it deletes and what goes
-along, in the order it takes them; what will likely refuse, and what it does
+Before it deletes, it says per object the records it deletes and what the org
+deletes along, in the order it deletes them; what will likely refuse, and what it does
 first so that it does not (an activated order set back to Draft); the records
 of objects left that block a delete; what no undo would bring back; what is
 left out and why; the API requests, Bulk API batches and time it takes against
 what the org has left today, and the recycle bin's load; what the user is not
-proven to see; what the org runs as the records go, and its emails; and what
-Change Data Capture publishes as they go, which nothing refuses.
+proven to see; what the org runs as it deletes the records, and its emails; and
+what Change Data Capture publishes of it, which nothing refuses.
 
 It is refused, exit 1, before anything is deleted, every refusal said: a
 production org; another act of this machine writing to the org; the org's last
 emptying stopped part way (resume or undo it first); someone else changing
 records of these objects in the last hour, unless --accept-people-active
-lets their work go; more requests or batches than the
+accepts that it is lost; more requests or batches than the
 org has left today; the automation, emails and mute, as every DataOps act asks
 them; a checkpoint refused; and the org changed since the dry run beyond what
 it showed.
@@ -541,7 +541,7 @@ const LEFT_OUT_WORDS: Readonly<Record<DataOpsEmptyLeftOutReason, string>> = {
   files: 'files (--files empties them)',
   managedPackage: 'a managed package (--managed-packages empties them)',
   documents: 'documents',
-  heldWithFiles: 'goes with the files',
+  heldWithFiles: 'deleted with the files',
   setup: 'setup',
   platformCreated: 'made by the platform',
   metadata: 'metadata',
@@ -559,11 +559,11 @@ const LIKELY_WORDS: Readonly<Record<DataOpsEmptyLikelyRefusalCode, string>> = {
     'activated order(s) left as they are: what blocks keeps too many records to tell those ' +
     'under them apart, so none is set back to Draft, and what each hangs from is refused',
   standardPriceBook: 'the standard price book: kept, never deleted',
-  directContactRelation: 'direct relation(s) of a contact to its account: they go with the contact',
+  directContactRelation: 'direct relation(s) of a contact to its account: they are deleted with the contact',
   relatedToOtherAccounts:
     'relation(s) of contacts to other accounts: deleted first, as Salesforce refuses an account ' +
     'while one of its contacts is related to another',
-  personAccountContact: 'person account contact(s): left, as each goes only with its account',
+  personAccountContact: 'person account contact(s): left, as each is deleted only with its account',
 };
 
 /** What a dry run answers, as the page reads it. */
@@ -656,7 +656,7 @@ function undoLostLine(lost: DataOpsEmptyUndoLost): string {
     default:
       return (
         `${lost.objectApiName} before ${lost.parent ?? 'its parent'}` +
-        `${lost.field !== undefined ? ` (${lost.field})` : ''}: they go before a record they name`
+        `${lost.field !== undefined ? ` (${lost.field})` : ''}: they are deleted before a record they name`
       );
   }
 }
@@ -686,7 +686,7 @@ export function previewLines(target: string, answer: EmptyPreviewAnswer): string
     (pass) => pass.records.records === undefined || pass.records.records > 0,
   );
   if (preview.passes.length > 0) {
-    lines.push('', 'Emptied, in the order the run takes them:');
+    lines.push('', 'Emptied, in the order the run deletes them:');
     for (const pass of holding) {
       const sent =
         pass.sent.records !== pass.records.records
@@ -824,7 +824,7 @@ function costLines(answer: EmptyPreviewAnswer): string[] {
           : ''),
     );
   } else {
-    lines.push('deleted for good, with what goes along: no undo brings anything back');
+    lines.push('deleted for good, with what the org deletes along: no undo brings anything back');
   }
   return lines;
 }
@@ -841,7 +841,7 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
         ' and ' +
         (answer.access.modifyAllData ? 'Modify All Data' : 'no Modify All Data') +
         ': the records of an object it is not proven to see whole are neither counted nor ' +
-        'deleted, but those a deleted parent takes along are',
+        'deleted, but those the org deletes along with a parent are',
     );
     for (const unseen of answer.access.unseen) {
       lines.push(`  not proven to see ${unseen.objectApiName} whole: ${unseen.reason}`);
@@ -859,8 +859,8 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
     // ticket or a channel names no one.
     lines.push(
       `${answer.peopleActive.atLeast ? 'at least ' : ''}${count(answer.peopleActive.people)} other ` +
-        'person(s) changed records of these objects in the hour before the read: their work goes ' +
-        'with the emptying, which --accept-people-active accepts',
+        'person(s) changed records of these objects in the hour before the read: their work is ' +
+        'lost with the emptying, which --accept-people-active accepts',
     );
     for (const person of answer.peopleActive.who ?? []) {
       lines.push(
@@ -873,7 +873,7 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
   if (unread.length > 0) {
     lines.push(
       `who changed records in the last hour could not be read for: ${unread.join('; ')} — their ` +
-        'work, if any, goes with the emptying and is not counted here',
+        'work, if any, is lost with the emptying and is not counted here',
     );
   }
   return lines;

@@ -256,8 +256,8 @@ export const INSTRUCTIONS =
   'pipeline, run from a ' +
   'checkout of its repository. Every org is named ' +
   'by its sf CLI alias: orgs lists them, what each is and whether SandForge writes to it; ' +
-  'runs_left says what SandForge left in one, each run with the call that takes it back. A ' +
-  'tool that writes to an org takes ' +
+  'runs_left says what SandForge left in one, each run with the call that deletes or gives it ' +
+  'back. A tool that writes to an org takes ' +
   'confirm, the alias of that org exactly: give it only once the person using you has agreed ' +
   'to that write, after a dry run, a preview or a plan has said what it would do. The ' +
   'acceptances (acceptAutomation and the others) are theirs to give too. A production org is ' +
@@ -754,7 +754,7 @@ const emptyScope = {
       'has accepted that Undo cannot bring those back.',
   ),
   hardDelete: acceptance(
-    'Delete for good, with what goes along: nothing goes to the recycle bin and no undo brings ' +
+    'Delete for good, with what the org deletes along: no recycle bin, and no undo brings ' +
       'anything back. Needs the Bulk API Hard Delete permission of the user. Only once the ' +
       'person using you has accepted that nothing can be brought back.',
   ),
@@ -766,18 +766,19 @@ const emptyScope = {
       'records are deleted, or would not say what it runs.',
   ),
   acceptEmails: acceptance(
-    'Empty although the org delivers every email what still runs as the records go sends, or ' +
+    'Empty although the org delivers every email what still runs as it deletes sends, or ' +
       'would not say whether it does. acceptAutomation never stands for it. Only once the person ' +
       'using you has accepted that these emails go out.',
   ),
   muteAutomation: muteActFor('the emptying'),
   acceptNoUndo: acceptance(
-    'Empty although some records go before a record they name, as Salesforce requires, or relate ' +
-      'contacts to other accounts, so that Undo cannot bring them back once both have gone.',
+    'Empty although some records are deleted before a record they name, as Salesforce ' +
+      'requires, or relate contacts to other accounts, so that Undo cannot bring them back once ' +
+      'both are.',
   ),
   acceptPeopleActive: acceptance(
     'Empty although people other than the user changed records of these objects in the hour ' +
-      "before the read, their work going with it: empty_preview says how many and each one's " +
+      "before the read, their work lost with it: empty_preview says how many and each one's " +
       'last change. It covers those the preview named, and taking up a run, whoever. Only once ' +
       'the person using you has accepted that their work goes.',
   ),
@@ -1021,7 +1022,7 @@ function removalHint(module: 'seed' | 'forge', answer: unknown): string[] {
   const { runFile, journal } = answer as { runFile?: unknown; journal?: unknown };
   const run = module === 'seed' ? runFile : journal;
   return typeof run === 'string'
-    ? [`run_remove with module "${module}" and run "${run}" takes this run back.`]
+    ? [`run_remove with module "${module}" and run "${run}" deletes what this run created.`]
     : [];
 }
 
@@ -1116,14 +1117,14 @@ function refuseReplaySweep(args: ReplaySweepArgs, ctx: z.RefinementCtx): void {
   if (args.preview === true && args.sweepList === true) {
     issue(
       'sweepList',
-      'preview deletes nothing, and sweepList lists what a sweep would take: give preview ' +
+      'preview deletes nothing, and sweepList lists what a sweep would delete: give preview ' +
         'without it, or with sweep',
     );
   }
   if (args.sweep !== true && args.sweepList !== true) {
     for (const key of ['sweepLate', 'sweepUntied'] as const) {
       if (args[key] === true) {
-        issue(key, `${key} goes with sweep, or with sweepList to see what it would take`);
+        issue(key, `${key} goes with sweep, or with sweepList to see what it would delete`);
       }
     }
   }
@@ -1301,7 +1302,7 @@ function replayWriteHint(args: ReplayArgs, answer: unknown, writeOrgs: WriteOrgs
   return [
     `checkpoint_replay with the same parameters, dryRun: false, maxRecords: ${records} and ` +
       `confirm "${args.target}" creates them, once the person using you has agreed to it; ` +
-      'checkpoint_replay_remove takes it back.',
+      'checkpoint_replay_remove deletes them.',
   ];
 }
 
@@ -1371,7 +1372,7 @@ async function withReplays(org: string, settling: Settling): Promise<ResultParts
         (entry) =>
           `  checkpoint "${String(entry.checkpointId)}": ${String(entry.inPlace)} record(s) in ` +
           `${org}; checkpoint_replay_remove with checkpoint "${String(entry.checkpointId)}" and ` +
-          `target "${org}" takes them back, preview: true first.`,
+          `target "${org}" deletes them, preview: true first.`,
       ),
       read,
     ],
@@ -2031,7 +2032,7 @@ function planGoneWords(id: string, why: string, receipt?: ClonePlanReceipt): str
     case 'journalGone':
       return (
         `a run of plan "${id}" wrote, and its journal is no longer on this machine: nothing ` +
-        'says what it wrote, to take up or back'
+        'says what it wrote, to take it up or delete it'
       );
     default:
       return `plan "${id}" is not on this machine`;
@@ -2380,7 +2381,7 @@ export const TOOLS: readonly ServedTool[] = [
       "muteAutomation keeps the org's automation quiet for the run through its own bypass, and " +
       'a dry run with it says what it would assign; acceptStaging, past 10,000 records in a ' +
       'sandbox marked Staging. The answer names the run file, which ' +
-      'run_remove with module "seed" takes the run back from, and the checkpoint it took, which ' +
+      'run_remove with module "seed" reads to delete its records, and the checkpoint it took, which ' +
       'checkpoint_rewind returns the org to. From a scenario pack (scenario), it writes the ' +
       'test data of an Agentforce agent, as sandforge seed --scenario does; the run keeps beside ' +
       "its file the ids of the cases the agent's tests are about, which sandforge seed " +
@@ -2532,8 +2533,8 @@ export const TOOLS: readonly ServedTool[] = [
       "the clone through the target's own bypass; what no bypass keeps quiet still needs " +
       'acceptAutomation. checkpointFirst takes a checkpoint of what ' +
       'the clone writes before its first write, and a dry run says what it would hold and cost. ' +
-      'The answer names the run journal, which run_remove with module "forge" takes the run back ' +
-      'from, and the checkpoint it took, which checkpoint_rewind returns the org to. ' +
+      'The answer names the run journal, which run_remove with module "forge" reads to delete ' +
+      'its records, and the checkpoint it took, which checkpoint_rewind returns the org to. ' +
       ANONYMIZED_SOURCE_WORDS,
     readOnly: false,
     destructive: false,
@@ -2632,7 +2633,7 @@ export const TOOLS: readonly ServedTool[] = [
       'confirm, the alias of target; the run reads the query again. acceptAutomation, ' +
       'acceptEmails, muteAutomation and checkpointFirst as for clone_record. maxReadTotal bounds ' +
       'the records it reads in all before it writes. The answer names the run journal, which ' +
-      'run_remove with module "forge" takes the run back from. ' +
+      'run_remove with module "forge" reads to delete its records. ' +
       ANONYMIZED_SOURCE_WORDS,
     readOnly: false,
     destructive: false,
@@ -3005,7 +3006,7 @@ export const TOOLS: readonly ServedTool[] = [
       'no scope of its own. resume: true takes up the run of the plan that stopped part way, ' +
       'from its journal. Once a run has ended, the server verifies what it wrote, and says the ' +
       'verification first unless VERIFIED. The answer names the journal, which run_remove with ' +
-      'module "forge" takes the run back from. A plan already written, gone or past its day is ' +
+      'module "forge" reads to delete its records. A plan already written, gone or past its day is ' +
       'refused before anything is read.',
     readOnly: false,
     destructive: false,
@@ -3094,7 +3095,7 @@ export const TOOLS: readonly ServedTool[] = [
   }),
   tool({
     name: 'run_remove',
-    title: "Remove a run's records",
+    title: "Delete a run's records",
     description:
       'Delete from org, into its recycle bin, what one run of Seed (module "seed"), Forge ' +
       '(module "forge") or Sync (module "sync") created, as that script\'s --remove --json does; ' +
@@ -3107,12 +3108,12 @@ export const TOOLS: readonly ServedTool[] = [
       'refused for, writing nothing and needing no confirm; otherwise it needs confirm, the ' +
       'alias of org. A run of this server still running is refused: run_stop stops it first. ' +
       'acceptAutomation lets it delete although ' +
-      'the org runs automation as the records go; muteAutomation keeps that automation quiet ' +
+      'the org runs automation as it deletes; muteAutomation keeps that automation quiet ' +
       "for the removal through the org's own bypass. Where its user may not delete the records " +
       'of some objects of the run, it stops before its first delete, unless leaveUndeletable; ' +
       'in a sandbox marked Staging too, unless acceptStaging. ' +
       "store, for a Sync run of a saved configuration, is that configuration's store, which " +
-      'the removal tells what it took.',
+      'the removal tells what it deleted.',
     readOnly: false,
     destructive: true,
     args: z
@@ -3130,17 +3131,17 @@ export const TOOLS: readonly ServedTool[] = [
           ),
         confirm: confirmOf('org').optional(),
         includeChanged: acceptance(
-          'Take also the records changed since the run, or as it wrote, and what was added to ' +
+          'Delete also the records changed since the run, or as it wrote, and what was added to ' +
             "them since: on a shared sandbox, others' work. Only once the person using you has " +
             'accepted it.',
         ),
         acceptAutomation: acceptance(
-          'Delete although the org runs flows, Apex triggers, processes or workflow rules as the ' +
-            'records go, or would not say what it runs: only once the person using you has ' +
+          'Delete although the org runs flows, Apex triggers, processes or workflow rules as ' +
+            'it does, or would not say what it runs: only once the person using you has ' +
             'accepted it.',
         ),
         muteAutomation: acceptance(
-          'Keep quiet what the org runs as the records go, through its own bypass: the removal ' +
+          'Keep quiet what the org runs as it deletes, through its own bypass: the removal ' +
             'assigns the permission sets holding it to the user it deletes as, for the removal ' +
             'alone, under a lease, and takes them back as it ends; what no bypass keeps quiet ' +
             'still needs acceptAutomation. Refused on a production org and for a user who cannot ' +
@@ -3148,7 +3149,7 @@ export const TOOLS: readonly ServedTool[] = [
         ),
         leaveUndeletable: acceptance(
           'Where the user the alias connects as may not delete the records of some objects of ' +
-            'the run, remove the rest and leave those, with the records they hang from; without ' +
+            'the run, delete the rest and leave those, with the records they hang from; without ' +
             'it the removal stops before its first delete and names them. Only once the person ' +
             'using you has accepted it.',
         ),
@@ -3161,7 +3162,7 @@ export const TOOLS: readonly ServedTool[] = [
           .optional()
           .describe(
             'module "sync" only: the directory the saved configuration the run was of is kept in, ' +
-              "the run's --store, which the removal tells what it took, so that its next delta " +
+              "the run's --store, which the removal tells what it deleted, so that its next delta " +
               'run reads those objects whole; a relative path is read from where the server was ' +
               'started. The person using you names it.',
           ),
@@ -3229,7 +3230,7 @@ export const TOOLS: readonly ServedTool[] = [
       'last lines; once it has ended, the answer its call would have given, the verification ' +
       'of a clone included. waitSeconds waits that long for its end first (default 30, 50 at ' +
       'most). A run of a server that has ended since is read off this machine: what it wrote, ' +
-      'and the calls that take it up or back. Reads this machine alone.',
+      'and the calls that take it up or delete it. Reads this machine alone.',
     readOnly: true,
     args: z.strictObject({
       run: z
@@ -3255,7 +3256,7 @@ export const TOOLS: readonly ServedTool[] = [
       'before its next call to the org, what it wrote kept in its journal, a Bulk API job still ' +
       'open aborted and one the org is writing left to end. Only when the person using you ' +
       'asks. It waits a while for the run to end, then answers as run_status does, with the ' +
-      'calls that take the run up or back.',
+      'calls that take the run up or delete it.',
     readOnly: false,
     destructive: false,
     args: z.strictObject({
@@ -3279,7 +3280,7 @@ export const TOOLS: readonly ServedTool[] = [
       'The checkpoints of org kept on this machine, newest first, with what a rewind and an ' +
       'undo can still reach, and of one that no longer rewinds it, the dry run of its replay ' +
       'into another org; then the replays into org kept on this machine (replays), each with ' +
-      'the records it left there, which checkpoint_replay_remove takes back. Reads this machine ' +
+      'the records it left there, which checkpoint_replay_remove deletes. Reads this machine ' +
       "alone, and never contacts an org. Named org only: the other orgs' names and aliases " +
       'never reach the agent.',
     readOnly: true,
@@ -3299,7 +3300,7 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       'What a rewind of org to a checkpoint would do: the records it would delete, give back ' +
       'and bring back, who last changed them, what the org runs as the rewind writes, the ' +
-      'emails and API requests it takes, what neither a rewind nor its undo can take back, and ' +
+      'emails and API requests it takes, what neither a rewind nor its undo can undo, and ' +
       'the refusal a rewind would meet now. Given objects, those of a rewind limited to them, ' +
       'with what it would leave of them and the objects it needs added. Reads the org, writes ' +
       'nothing.',
@@ -3389,7 +3390,7 @@ export const TOOLS: readonly ServedTool[] = [
       'since their values back and bring back from the recycle bin the records deleted since — ' +
       'whoever made those changes — then read the org again. It rewinds from its own preview, ' +
       'said first in its answer with who last changed what; the answer says what Undo could not ' +
-      'bring back, and checkpoint_undo takes the rewind back. Needs confirm, the alias of org: ' +
+      'bring back, and checkpoint_undo undoes the rewind. Needs confirm, the alias of org: ' +
       'checkpoint_preview first. Refused without acceptAutomation when the org runs automation ' +
       'as the rewind writes, without acceptEmails when the org delivers every email what still ' +
       'runs sends, or would not say whether it does, without acceptNoUndo when Undo could not ' +
@@ -3436,7 +3437,7 @@ export const TOOLS: readonly ServedTool[] = [
       ),
       acceptUnseen: acceptance(
         'For a user without View All Data and Modify All Data: delete records whose delete ' +
-          'takes along records of objects the user is not proven to see, tasks and events among ' +
+          'also deletes records of objects the user is not proven to see, tasks and events among ' +
           'them, which no count holds.',
       ),
       acceptUnmask: acceptance(
@@ -3524,7 +3525,7 @@ export const TOOLS: readonly ServedTool[] = [
     writes:
       'brings back what its last rewind deleted, gives back what it wrote over and sends back ' +
       'to the recycle bin what it brought back',
-    readFirst: 'checkpoint_list says which rewind it would take back, and until when',
+    readFirst: 'checkpoint_list says which rewind it would undo, and until when',
     flags: {
       '--accept-automation': 'acceptAutomation',
       '--accept-emails': 'acceptEmails',
@@ -3587,10 +3588,10 @@ export const TOOLS: readonly ServedTool[] = [
       "true). file replays a .sfcheckpoint a teammate sent, its key read from the server's " +
       'environment by the variable keyEnv names, never given in an argument. verify: true ' +
       'counts what its last replay created there. again replays over what the replays before ' +
-      'created there, which goes first. Refused when DataOps masked or erased since the ' +
+      'created there, deleted first. Refused when DataOps masked or erased since the ' +
       'checkpoint what it would set up again, or erased a person from target, without ' +
       'acceptUnmask or acceptErased. defaultValues and placeholders give what target requires ' +
-      'and the checkpoint leaves empty. checkpoint_replay_remove takes a replay back. A ' +
+      'and the checkpoint leaves empty. checkpoint_replay_remove deletes a replay. A ' +
       "production org and the checkpoint's own org are refused, and a sandbox marked Staging " +
       'without acceptStaging.',
     readOnly: false,
@@ -3684,8 +3685,8 @@ export const TOOLS: readonly ServedTool[] = [
         ),
         anonymizeEverything: z.literal(true).optional().describe(REPLAY_EVERYTHING_WORDS),
         again: acceptance(
-          'Replay over what the replays of this checkpoint before created in target, which ' +
-            'goes first, deleted. Only once the person using you has agreed to it.',
+          'Replay over what the replays of this checkpoint before created in target, ' +
+            'deleted first. Only once the person using you has agreed to it.',
         ),
         acceptAutomation: acceptance(
           'Write although target runs flows, Apex triggers, processes or workflow rules as the ' +
@@ -3770,18 +3771,18 @@ export const TOOLS: readonly ServedTool[] = [
   }),
   tool({
     name: 'checkpoint_replay_remove',
-    title: 'Take a replay back',
+    title: "Delete a replay's records",
     description:
       'Delete from target, into its recycle bin, what the replays of a checkpoint created ' +
       'there, children first, the checkpoint kept or not, as sandforge checkpoint replay ' +
       '--remove --json does; records changed since, or by someone else while a replay was still ' +
       'writing, are kept, unless includeChanged. preview: true says what it would delete, ' +
       'deleting nothing and needing no confirm; otherwise it needs confirm, the alias of ' +
-      'target. sweep takes too what the automation of target made ' +
+      'target. sweep deletes too what the automation of target made ' +
       'for those records, and sweepList lists it, deleting nothing and needing no confirm; ' +
-      'sweepLate and sweepUntied take too what the list says came late, or is tied to nothing ' +
+      'sweepLate and sweepUntied delete too what the list says came late, or is tied to nothing ' +
       'of the replay. acceptAutomation lets it delete although target runs automation as ' +
-      "the records go; muteAutomation keeps that automation quiet through target's own " +
+      "it does; muteAutomation keeps that automation quiet through target's own " +
       'bypass. checkpoint_list names the replays into an org, by their checkpoint. A replay ' +
       'this server still runs into target is refused: run_stop stops it first. A production ' +
       'org is refused.',
@@ -3797,30 +3798,30 @@ export const TOOLS: readonly ServedTool[] = [
         ),
         confirm: confirmOf('target').optional(),
         sweep: acceptance(
-          "Take too what target's automation made for the records of the replay. Only once the " +
-            'person using you has seen, in a preview with it, what it takes.',
+          "Delete too what target's automation made for the records of the replay. Only once the " +
+            'person using you has seen, in a preview with it, what it deletes.',
         ),
         sweepList: acceptance(
-          'List what sweep would take, per object, and delete nothing: it reads target, and ' +
+          'List what sweep would delete, per object, and delete nothing: it reads target, and ' +
             'takes no confirm. Not with sweep, nor with preview, which lists it with sweep.',
         ),
         sweepLate: acceptance(
-          'With sweep, take too what the list says came late, after the replay ended; with ' +
-            'sweepList, say what it would take. Only once the person using you has seen it.',
+          'With sweep, delete too what the list says came late, after the replay ended; with ' +
+            'sweepList, say what it would delete. Only once the person using you has seen it.',
         ),
         sweepUntied: acceptance(
-          'With sweep, take too what the list says is tied to nothing of the replay, refused ' +
+          'With sweep, delete too what the list says is tied to nothing of the replay, refused ' +
             'when another run of this machine wrote to target meanwhile; with sweepList, say ' +
-            'what it would take. Only once the person using you has seen it.',
+            'what it would delete. Only once the person using you has seen it.',
         ),
         includeChanged: acceptance(
-          'Take also the records changed since the replay, or as it wrote, and what was added ' +
+          'Delete also the records changed since the replay, or as it wrote, and what was added ' +
             "under them since: on a shared sandbox, others' work. Only once the person using you " +
             'has accepted it.',
         ),
         acceptAutomation: acceptance(
-          'Delete although target runs flows, Apex triggers, processes or workflow rules as the ' +
-            'records go, or would not say what it runs: only once the person using you has ' +
+          'Delete although target runs flows, Apex triggers, processes or workflow rules as ' +
+            'it deletes, or would not say what it runs: only once the person using you has ' +
             'accepted it.',
         ),
         acceptStaging: stagingFor('Remove the replay from'),
@@ -3849,7 +3850,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--preview':
         "is this tool's preview: true: it says what it would delete, and deletes nothing.",
       '--sweep-list':
-        "is this tool's sweepList: true: it lists what the sweep would take, and deletes nothing.",
+        "is this tool's sweepList: true: it lists what the sweep would delete, and deletes nothing.",
     },
     run: (args) => ({
       script: 'sandforge-checkpoint',
@@ -3879,10 +3880,10 @@ export const TOOLS: readonly ServedTool[] = [
     description:
       'What emptying objects of org, or every object people work in there, would do: per ' +
       'object the records it deletes and what the org deletes along with them, in the order it ' +
-      'takes them; what will likely refuse, what blocks, what no undo would bring back, what it ' +
+      'deletes them; what will likely refuse, what blocks, what no undo would bring back, what it ' +
       'leaves out and why; the API requests, Bulk API batches and time against what the org has ' +
       'left today, and the recycle bin; what the user is not proven to see; what the org runs as ' +
-      'the records go, its emails, and what Change Data Capture publishes as they go; and every ' +
+      'it deletes, its emails, and what Change Data Capture publishes of it; and every ' +
       'refusal a run with the same parameters would ' +
       'meet now. Reads the org, deletes nothing.',
     readOnly: true,
@@ -3914,7 +3915,7 @@ export const TOOLS: readonly ServedTool[] = [
       'empty_preview does, says it all first in its answer, and deletes only when nothing ' +
       "refuses it. Given resume, the run id of the org's last emptying stopped part way, it " +
       'takes that run up instead. Needs confirm, the alias of org: empty_preview first. ' +
-      'Refused without acceptAutomation when the org runs automation as the records go, ' +
+      'Refused without acceptAutomation when the org runs automation as it deletes, ' +
       'without acceptEmails when the org delivers every email what still runs sends, or would ' +
       'not say whether it does, without acceptNoUndo when Undo could not bring back some ' +
       'records, without acceptPeopleActive while someone else changed records of these objects ' +
@@ -4081,11 +4082,11 @@ export const TOOLS: readonly ServedTool[] = [
       'replays or takes back is, unless acceptStaging. Needs confirm, the alias of org: env_plan ' +
       'first. acceptNoState lets it apply to an org this machine has no state of, where records ' +
       "an earlier apply left would be created twice. A resource's accept: { automation: true } " +
-      'in the file is what lets its runs be taken back although the org runs automation. ' +
+      'in the file is what lets its records be deleted although the org runs automation. ' +
       'acceptEmails lets its resources write although the org delivers the emails what still ' +
       'runs sends, or would not say whether it does; acceptUserEmails lets Salesforce email the ' +
       'people whose address a users resource asks back, which no file accepts. The ' +
-      'answer ends with the env_destroy call that takes the environment back.',
+      'answer ends with the env_destroy call that deletes the environment.',
     readOnly: false,
     destructive: true,
     args: z.strictObject({
@@ -4094,10 +4095,10 @@ export const TOOLS: readonly ServedTool[] = [
       confirm: confirmOf('org').optional(),
       replace: envReplace(
         'Resources to replace although kept or drifted, by their names in the file: their ' +
-          'earlier runs are taken back, then run again.',
+          'records are deleted, then created again.',
       ),
       replaceDrifted: acceptance(
-        'Replace every drifted resource: its earlier runs are taken back, then run again. Only ' +
+        'Replace every drifted resource: its records are deleted, then created again. Only ' +
           'once the person using you has agreed to it.',
       ),
       acceptNoState: acceptance(
@@ -4128,8 +4129,8 @@ export const TOOLS: readonly ServedTool[] = [
     }),
     writesTo: (args) => args.org,
     writes:
-      'creates, replaces and deletes the resources of the file there as its plan says, taking ' +
-      'back the earlier runs a replace or a delete takes back',
+      'creates, replaces and deletes the resources of the file there as its plan says, with ' +
+      'the records of the earlier runs a replace or a delete deletes',
     readFirst: 'env_plan of the same file says what it would do, writing nothing',
     flags: ENV_ACCEPTS,
     named: {
@@ -4140,7 +4141,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--save': `is env_audit's save, with the same file and org: ${AUDIT_SAVES}`,
     },
     after: (args) => [
-      `env_destroy with file "${args.file}" and org "${args.org}" takes this environment back.`,
+      `env_destroy with file "${args.file}" and org "${args.org}" deletes this environment from the org.`,
     ],
     run: (args) => ({
       script: 'sandforge-env',
@@ -4162,12 +4163,12 @@ export const TOOLS: readonly ServedTool[] = [
     name: 'env_destroy',
     title: 'Destroy an environment',
     description:
-      'Take back from org what env_apply created there from file, the last resource first, ' +
-      'into its recycle bin, as sandforge env destroy --yes --json does; what it cannot take ' +
-      'back is named, with why. Records changed since the apply, or by someone else as it ' +
+      'Delete from org what env_apply created there from file, the last resource first, ' +
+      'into its recycle bin, as sandforge env destroy --yes --json does; what it cannot ' +
+      'delete is named, with why. Records changed since the apply, or by someone else as it ' +
       'wrote, are kept unless includeChanged: a colleague’s work. A production org is refused, ' +
       'and a sandbox marked Staging unless acceptStaging. ' +
-      'Needs confirm, the alias of org. It takes back by removal alone: no rewind to a ' +
+      'Needs confirm, the alias of org. It deletes what was created alone: no rewind to a ' +
       'checkpoint.',
     readOnly: false,
     destructive: true,
@@ -4176,7 +4177,7 @@ export const TOOLS: readonly ServedTool[] = [
       org: alias('The org the environment was applied to: its sf CLI alias.'),
       confirm: confirmOf('org').optional(),
       includeChanged: acceptance(
-        'Take also the records changed since the apply, or as it wrote, and what was created under ' +
+        'Delete also the records changed since the apply, or as it wrote, and what was created under ' +
           "them since: on a shared sandbox, others' work. Only once the person using you has accepted it.",
       ),
       acceptStaging: stagingFor('Take the environment back from'),
@@ -4904,7 +4905,7 @@ function runUnderWayRefusal(run: McpRun<ToolResult>, named: string): Refusal {
       `run_remove: ${named} is the run "${run.handle}" of ${run.meta.tool}, which this server ` +
       'still runs: a removal now would delete under it what it goes on writing. run_stop with ' +
       `run "${run.handle}" stops it, and run_status says when it has ended; then run_remove ` +
-      'takes back what it wrote. Refused: nothing was read or written.',
+      'deletes what it wrote. Refused: nothing was read or written.',
   };
 }
 
@@ -4928,7 +4929,7 @@ function replayUnderWayRefusal(run: RunWriting, target: string): Refusal {
       `checkpoint_replay_remove: run "${run.handle}" of checkpoint_replay, which this server ` +
       `still runs, writes into ${target}: a removal now would delete under it what it goes on ` +
       `creating. run_stop with run "${run.handle}" stops it, and run_status says when it has ` +
-      'ended; then checkpoint_replay_remove takes back what it created. Refused: nothing was ' +
+      'ended; then checkpoint_replay_remove deletes what it created. Refused: nothing was ' +
       'read or written.',
   };
 }
@@ -4957,7 +4958,7 @@ async function sweepKept(
     await runs.sweep();
   } catch (err: unknown) {
     log(
-      'sandforge mcp: the plans and runs past their day could not all be removed: ' +
+      'sandforge mcp: the plans and runs past their day could not all be deleted: ' +
         `${err instanceof Error ? err.message : String(err)}`,
     );
   }

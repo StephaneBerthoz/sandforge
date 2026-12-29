@@ -158,7 +158,7 @@ export function runFileRemovalMark(
       say(
         `What this removal did could not be kept beside the run's file, ${runFile} ` +
           `(${err instanceof Error ? err.message : String(err)}): ${nameOf('sandforge-audit')} ` +
-          "--left lists the run's records as left, and a --remove of the file sets out to take " +
+          "--left lists the run's records as left, and a --remove of the file sets out to delete " +
           'them again.',
       );
     }

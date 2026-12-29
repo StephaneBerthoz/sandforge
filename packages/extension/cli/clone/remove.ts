@@ -220,7 +220,7 @@ import {
 } from './relationsToEmpty.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
-const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
+const NOTHING_CREATED = 'The run created no record: there is nothing of it to delete.';
 
 /** How the removal is played again once a job, or a call, of the run is over. */
 const AGAIN = 'run this line again';
@@ -427,7 +427,7 @@ export function productionRefusal(
   const what =
     action === 'clone'
       ? 'sandforge clone writes to sandboxes and Developer Edition orgs only. Nothing was written; --dry-run, which only reads, runs against it.'
-      : 'sandforge clone removes records from sandboxes and Developer Edition orgs only. Nothing was deleted.';
+      : 'sandforge clone deletes records from sandboxes and Developer Edition orgs only. Nothing was deleted.';
   const said = org.edition
     ? `IsSandbox false, edition ${org.edition}`
     : 'IsSandbox false, and no edition';
@@ -680,8 +680,8 @@ export function otherPartsSweepLines(
         `(its summary's "part"), the run's own, never the target's automation's: ` +
         (asked.has(other.part)
           ? 'an earlier --remove of that part left them, which the removal of this summary ' +
-            'takes up once its own records are gone'
-          : "--remove of that part's summary takes them"),
+            'deletes once its own records are gone'
+          : "--remove of that part's summary deletes them"),
     ];
   });
 }
@@ -905,7 +905,7 @@ function heldByOtherPartsLines(
   return held.map(
     ({ part, objects }) =>
       `of what this removal kept for records that stay, what the run's part ${part} (its ` +
-      `summary's "part") holds — its ${objects.join(', ')} records — goes with --remove of ` +
+      `summary's "part") holds — its ${objects.join(', ')} records — is deleted by --remove of ` +
       "that part's summary, once that part's own records are gone, without --include-changed",
   );
 }
@@ -1379,7 +1379,7 @@ function keptOnWithMoreRecords(
     ? undefined
     : `What earlier removals left on the run's records could not be kept on in ${file} ` +
         `(${failure}): this removal may keep a record they wrote to as changed since the run, ` +
-        'which --include-changed then takes.';
+        'which --include-changed then deletes.';
 }
 
 /**
@@ -1407,9 +1407,9 @@ export async function keepBesideItsJournal(
   if (own === undefined) return undefined;
   const file = removalsPath(own);
   const notKept = (why: string): string =>
-    `What this removal took could not be kept beside the run's journal, in ${file} (${why}): ` +
-    `${nameOf('sandforge-audit')} --left and a --remove of the journal read the run's records ` +
-    'as still there.';
+    `What this removal deleted could not be kept beside the run's journal, in ${file} (${why}): ` +
+    `${nameOf('sandforge-audit')} --left and a --remove of the journal read the run's records as ` +
+    'still there.';
   try {
     const read = await journals.readAt(own, 'all');
     if (!read) return notKept('the journal does not read');
@@ -1487,7 +1487,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     code: RUN_WRITING,
     message:
       `${forgeRunWritingWords(writing)}. A removal now would delete under it what it goes on ` +
-      `writing: ${forgeRunStopWords(writing)}, then remove it. Nothing was read or deleted.`,
+      `writing: ${forgeRunStopWords(writing)}, then run the removal. Nothing was read or deleted.`,
   });
   const journalsHere = nodeRunJournal(journalDirOf());
   const itsJournal = read.summary.journal;
@@ -1596,8 +1596,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // summary carried the id has its alias alone.
   if (summary.targetOrgId === undefined && summary.target !== args.target) {
     process.stderr.write(
-      `The run wrote to ${summary.target}, and its records are removed from that org only: ` +
-        `give --target ${summary.target}.\n`,
+      `The run wrote to ${summary.target}, and its records are deleted from that org only: give ` +
+        `--target ${summary.target}.\n`,
     );
     process.exit(2);
   }
@@ -1823,12 +1823,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   removedEarlier = count(created) - count(plan);
   if (count(created) > count(ownPlan)) {
     say(
-      `${count(created) - count(ownPlan)} record(s) removed by an earlier --remove of this summary`,
+      `${count(created) - count(ownPlan)} record(s) deleted by an earlier --remove of this summary`,
     );
   }
   if (count(ownPlan) > count(plan)) {
     say(
-      `${count(ownPlan) - count(plan)} record(s) removed by an earlier --remove of the run's ` +
+      `${count(ownPlan) - count(plan)} record(s) deleted by an earlier --remove of the run's ` +
         (ofTheRun ? 'other part or of its journal' : 'journal'),
     );
   }
@@ -1859,7 +1859,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     if (notKept !== undefined) {
       process.stderr.write(`${removalsFile} could not be written: ${saidLine(notKept)}\n`);
     }
-    endWithNothing('nothing left of the run to remove');
+    endWithNothing('nothing left of the run to delete');
     return;
   }
   const { session, conn, org } = await reach();
@@ -1974,15 +1974,15 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     sayThePlan();
   } else if (setsAgain) {
     say(
-      "nothing left of the run's own records to remove: the duplicate record sets the target's " +
-        'rules made of them are read again, and taken changed since the run',
+      "nothing left of the run's own records to delete: the duplicate record sets the target's " +
+        'rules made of them are read again, and deleted though changed since the run',
     );
     for (const line of relationsPlanLines(toEmpty)) say(line);
   } else if (toEmpty.length > 0) {
-    say('nothing left of the run to remove but what it filled');
+    say('nothing left of the run to delete, only what it filled to empty again');
     for (const line of relationsPlanLines(toEmpty)) say(line);
   } else if (whileItWrites('success') === 'success') {
-    say(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
+    say(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to delete');
   }
 
   // The sweep goes in three parts around the run's records, as the panel's
@@ -2185,7 +2185,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       code: OTHER_ORG,
       message:
         `${args.target} is not the org the run wrote to (${wroteTo}), and its records are ` +
-        'removed from that org only. Nothing was deleted.',
+        'deleted from that org only. Nothing was deleted.',
     };
   }
 
@@ -2389,8 +2389,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   if (failure) {
     process.stderr.write(
       `What this removal left on the run's records could not be kept in ${removalsFile} ` +
-        `(${saidLine(failure)}): a later --remove of this summary may keep a record this removal wrote ` +
-        'to as changed since the run, which --include-changed then takes.\n',
+        `(${saidLine(failure)}): a later --remove of this summary may keep a record this removal ` +
+        'wrote to as changed since the run, which --include-changed then deletes.\n',
     );
   }
   // Of a run cut and taken up, what this removal took and left is kept beside
@@ -2414,9 +2414,9 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     if (notKept) {
       process.stderr.write(
         `What this removal left on the run's records could not be kept in ${ofTheRun.file} ` +
-          `(${saidLine(notKept)}): a later --remove of the run's other part or of its journal may keep a ` +
-          'record this removal wrote to as changed since the run, which --include-changed then ' +
-          'takes.\n',
+          `(${saidLine(notKept)}): a later --remove of the run's other part or of its journal ` +
+          'may keep a record this removal wrote to as changed since the run, which ' +
+          '--include-changed then deletes.\n',
       );
     }
   }
@@ -2799,12 +2799,12 @@ async function previewRemoval(
     objects.reduce((sum, object) => sum + object.ids.length, 0);
   if (count(created) > count(ownPlan)) {
     notes.push(
-      `${count(created) - count(ownPlan)} record(s) removed by an earlier --remove of this summary`,
+      `${count(created) - count(ownPlan)} record(s) deleted by an earlier --remove of this summary`,
     );
   }
   if (count(ownPlan) > count(plan)) {
     notes.push(
-      `${count(ownPlan) - count(plan)} record(s) removed by an earlier --remove of the run's ` +
+      `${count(ownPlan) - count(plan)} record(s) deleted by an earlier --remove of the run's ` +
         (ofTheRun ? 'other part or of its journal' : 'journal'),
     );
   }
@@ -2825,7 +2825,7 @@ async function previewRemoval(
     plan.length > 0 || leftByOtherParts.length > 0 || setsAgain || toEmpty.length > 0;
   // A sweep still has the run's window to look in.
   if (!takesRecords && !args.sweep) {
-    notes.push(...nothingToTake('nothing left of the run to remove'));
+    notes.push(...nothingToTake('nothing left of the run to delete'));
     answer(
       { planned: 0, objects: [], userNames: {}, ...itsJobs, ...itsCalls },
       [],
@@ -2920,7 +2920,7 @@ async function previewRemoval(
   if (!takesRecords) {
     notes.push(
       ...nothingToTake(
-        created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove',
+        created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to delete',
       ),
     );
     answer({ planned: 0, objects: [], userNames: {}, ...itsJobs, ...itsCalls }, refusals, org.id);
@@ -2928,8 +2928,8 @@ async function previewRemoval(
   }
   if (plan.length === 0 && leftByOtherParts.length === 0 && setsAgain) {
     notes.push(
-      "nothing left of the run's own records to remove: the duplicate record sets the target's " +
-        'rules made of them are read again, and taken changed since the run',
+      "nothing left of the run's own records to delete: the duplicate record sets the target's " +
+        'rules made of them are read again, and deleted though changed since the run',
     );
   }
 
@@ -3003,7 +3003,7 @@ async function previewRemoval(
       message:
         `The user SandForge connects as may not delete the records of ${named} in ` +
         `${args.target}: a removal stops before its first delete, unless given ` +
-        '--leave-undeletable, which removes the rest and leaves those.',
+        '--leave-undeletable, which deletes the rest and leaves those.',
     });
   }
   notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
@@ -3087,10 +3087,10 @@ export function wholeOrgSweepLine(
 ): string | undefined {
   if (summary.wholeOrg !== true || args.sweep || args.sweepList) return undefined;
   return (
-    `the sweep is off for a clone of the whole org: its window spans the hours the run wrote ` +
-    `in, and a sweep looks at ${SWEEP_LOOK_BOUND} objects at most; ` +
+    'the sweep is off for a clone of the whole org: its window spans the hours the run wrote in, ' +
+    `and a sweep looks at ${SWEEP_LOOK_BOUND} objects at most; ` +
     `${sweepOptionWords('--sweep-list')} lists what the target's automation made for it, and ` +
-    `${sweepOptionWords('--sweep')} takes it`
+    `${sweepOptionWords('--sweep')} deletes it`
   );
 }
 

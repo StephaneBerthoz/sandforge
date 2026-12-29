@@ -51,11 +51,11 @@ import type { EnvStateListing } from './envState.js';
 import { refreshedSince, sandboxMyDomainOf } from './envTargetHost.js';
 
 /** What a resource a destroy took back says. */
-export const OUTPUT_DESTROYED_WHY = "taken back by a destroy: none of the org's records is its";
+export const OUTPUT_DESTROYED_WHY = "deleted by a destroy: none of the org's records is its";
 
 /** What a mask resource a destroy took back says. */
 export const OUTPUT_MASK_DESTROYED_WHY =
-  'taken back by a destroy, which deleted its store and left its records masked: a masking ' +
+  'destroyed: its store is deleted and its records stay masked, a masking ' +
   'creates no record';
 
 /** What a mask resource says, applied or not. */

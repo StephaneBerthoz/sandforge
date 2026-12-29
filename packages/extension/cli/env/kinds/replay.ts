@@ -695,8 +695,8 @@ export function replayOfSummaryFile(file: string): ReplayOfRun {
   }
   if (parsed === undefined) {
     throw new Error(
-      `${file} names no checkpoint a replay wrote from: the replay it is the summary of cannot ` +
-        'be taken back from it.',
+      `${file} names no checkpoint a replay wrote from: what the replay it is the summary of ` +
+        'created cannot be told from it, nor deleted.',
     );
   }
   return {

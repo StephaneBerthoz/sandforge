@@ -918,7 +918,7 @@ export function rewindUndoOf(
       offered: false,
       why:
         ran.status === 'failure' || ran.status === 'cancelled'
-          ? 'the checkpoint script offers no undo of a rewind that wrote nothing it can take back'
+          ? 'the checkpoint script offers no undo of a rewind that wrote nothing it can undo'
           : 'the checkpoint script offers none: the rewind wrote nothing',
     };
   }

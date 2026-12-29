@@ -226,7 +226,7 @@ export function envRewindRefusal(
           'exit 3, then reset: an apply that writes takes a checkpoint after the erasure, one ' +
           'that writes nothing keeps the one from before' +
           copiedAgainWords(at.resolved.checked.file.resources)
-        : 'destroy without --rewind takes back what the environment wrote and brings back no one';
+        : 'destroy without --rewind deletes what the environment created and brings back no one';
     return {
       ...refusal,
       message: refusal.message.replace(
@@ -256,7 +256,7 @@ export function envRewindRefusal(
         )
         .replace(
           TOO_MANY_WORDS,
-          `${name} refused; read what it takes back, said above, then raise ` +
+          `${name} refused; read what it undoes, said above, then raise ` +
             'checkpoint.reset.maxRecords in the file.',
         ),
     };
@@ -312,7 +312,7 @@ export function rewindRefusalOf(
             'checkpoint.after in the file, then reset.'
         : `The state of ${env} on ${alias} names no checkpoint taken before its first apply: ` +
             'the file asked none (checkpoint.before: true) when it was first applied. destroy ' +
-            'without --rewind takes back what the environment wrote.',
+            'without --rewind deletes what the environment created.',
     );
   }
   // The checkpoint before the first apply holds, in clear, the values a
@@ -325,7 +325,7 @@ export function rewindRefusalOf(
         `The state of ${env} on ${alias} names mask resources (${masks.map(([name]) => name).join(', ')}): ` +
         'the checkpoint taken before the first apply holds the values they wrote over, and a ' +
         'rewind to it would put them back into the org. destroy never unmasks: destroy without ' +
-        '--rewind takes back what the environment wrote, and leaves its maskings as they are. ' +
+        '--rewind deletes what the environment created, and leaves its maskings as they are. ' +
         'Nothing was written.',
       exit: 1,
     };
@@ -690,7 +690,7 @@ export async function rewindEnvironment(
           {
             org: { alias: target.alias, kind: target.kind },
             checkpoint,
-            why: 'the environment it was taken of is taken back',
+            why: 'the environment it was taken of is destroyed',
           },
           stop.signal,
         );
@@ -709,8 +709,8 @@ export async function rewindEnvironment(
       if (cut) status = 'cancelled';
       const withUsers = steps.length > 0 ? ', each user put back as it was' : '';
       deps.say(
-        `every record of ${env} is taken back from ${target.alias}, with what anyone changed ` +
-          `since its first apply${withUsers}: the state keeps it as destroyed, and the next ` +
+        `every record of ${env} is deleted from ${target.alias}, and what anyone changed since its ` +
+          `first apply undone${withUsers}: the state keeps it as destroyed, and the next ` +
           'apply creates it again',
       );
     } else if (steps.length > 0) {
@@ -718,7 +718,7 @@ export async function rewindEnvironment(
       const destroy = steps.some(refusedForAutomation) ? 'destroy --accept-automation' : 'destroy';
       deps.say(
         `${env} is rewound on ${target.alias}, but its users are not all put back: the state ` +
-          `keeps them, and ${destroy} takes them back`,
+          `keeps them, and ${destroy} puts them back`,
       );
     }
     if (stoppedBy !== undefined && !cut) {

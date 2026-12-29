@@ -359,43 +359,43 @@ Options:
                          read it, over the configuration's datasetDir (default:
                          <sas>/dataset)
   --pilot                load one root folder only
-  --reload               replace the loads before: purge what earlier loads created,
+  --reload               replace the loads before: delete what earlier loads created,
                          then load again. Refused before anything is written when a
                          removal of those loads would leave records in the org —
                          records changed since, kept for records that stay under them
                          (a contact made by hand since under one of their accounts,
                          which the org would delete along), of an object the user may
-                         not delete, out of the user's sight or unread: take the load
-                         back with remove first (--include-changed takes what changed
+                         not delete, out of the user's sight or unread: delete them
+                         with remove first (--include-changed deletes what changed
                          since, and what was added under them since). Refused as well
                          when one of them was recorded before loads kept what they
-                         created, which no removal takes: refresh the sandbox, or find
+                         created, which no removal deletes: refresh the sandbox, or find
                          what your user created that day with
                          ${commandOf('cleanup')}, its dry run
                          first, then delete it. Refused
                          the same way when the purge would have the org delete along a
                          record the reload finds again by its keys — a quote under the
                          opportunity an earlier load wrote: give that parent identity
-                         keys too, or take the load back first. What the target's
+                         keys too, or delete the load's records first. What the target's
                          automation likely made for a load holds nothing with --sweep,
-                         which takes it first. What the target runs as the purge
+                         which deletes it first. What the target runs as the purge
                          deletes is read and named first, and nothing is written
                          while something fires unless --accept-automation or
-                         --mute-automation answers it. The purge takes what those
-                         loads created, not what the target's automation made for
-                         them: --sweep takes that too. With --pilot, a reload purges
-                         nothing, and is not asked
-  --gone-first <file>    with load --reload --dry-run: the records taken back before
+                         --mute-automation answers it. The purge deletes what
+                         those loads created, not what the target's automation made
+                         for them: --sweep deletes that too. With --pilot, a reload
+                         deletes nothing, and is not asked
+  --gone-first <file>    with load --reload --dry-run: the records deleted before
                          the reload runs, a JSON array of their ids — hanging from the
                          loads' records, they hold nothing. sandforge env gives it what
-                         its apply takes back first; a reload that runs reads what is
+                         its apply deletes first; a reload that runs reads what is
                          still there
   --max-total <n>       with load: the most records it may insert — the count its dry
                          run gave, 0 for a reload that only links. A load, or a
                          reload, that would insert more is refused before anything is
                          written, the purge included; a dry run says it would be, exit 1
   --dry-run              with load: say what the load would do — per object, what it
-                         would insert, link, drop, rewrite and purge — and write nothing
+                         would insert, link, drop, rewrite and delete — and write nothing
   --write-encrypted      with load: write the fields the target encrypts as the dataset
                          holds them, though its manifest does not say its extraction
                          left out what it read masked — they may hold masks such as
@@ -416,7 +416,7 @@ Options:
                          its records and updates them — what --mute-automation
                          keeps quiet and a bypass the user holds aside — or could
                          not say what it runs; with remove, or load --reload:
-                         delete although it runs them as the records go, those
+                         delete although it runs them as it deletes, those
                          --sweep deletes included — before or after a delete, or
                          as an activated order is set back to Draft for its
                          delete. Each is named before anything is written or
@@ -450,20 +450,20 @@ ${checkpointFirstHelp({
     'here.',
   ],
 })}
-  --include-changed      remove also the records changed since the load, or by
+  --include-changed      delete also the records changed since the load, or by
                          someone else while it was still writing, and what was
                          added to them since (kept otherwise); with load
-                         --reload --sweep, the sweep of each load replaced takes
+                         --reload --sweep, the sweep of each load replaced deletes
                          too what it finds changed since that load, which it
                          keeps and names otherwise, the load kept recorded for
                          a later sweep, and the reload no partial for them.
-                         Removed without it, read as the target's automation:
+                         Deleted without it, read as the target's automation:
                          what a user changed as the load wrote, or within 10 s
                          of being created once it had ended, who changed nearly
                          all it wrote, or nearly all of one object as it wrote
                          it. --preview names that user; to keep one of those
                          records, change any field of it before the removal.
-  --sweep                with remove: before the load's records go, delete too what
+  --sweep                with remove: before the load's records, delete too what
                          the target's automation made for the load, that the
                          load's mapping does not hold: what the load's user
                          created under the load's records, what they point at,
@@ -474,38 +474,37 @@ ${checkpointFirstHelp({
                          the objects the target's flows create; the window is
                          the load's writes, from a second before the first to a
                          minute after the last. What a record of the load points
-                         at by a lookup the org refuses the delete for goes once
-                         that record is gone. Listed and kept: what is tied to
+                         at by a lookup the org refuses the delete for is deleted
+                         once that record is. Listed and kept: what is tied to
                          the load but came later, up to 15 minutes, or as the
                          org's Automated Process user; and what the load's user
                          created in the window tied to nothing of it. Such
                          records then keep none of the load's records as records
-                         that stay. A sweep refused, or that did not take all it was
-                         asked to, exits 3, and ends partial a removal that took
+                         that stay. A sweep refused, or that did not delete all it
+                         was asked to, exits 3, and ends partial a removal that deleted
                          every record of the load; one that left records of its own
-                         keeps its own status. Once the load's records went already,
-                         the sweep runs alone, the way to take what such a sweep
-                         left (off otherwise: a removal that took the load's
-                         records then reads what a sweep would take now, read
-                         only, and names what stays and the option that takes
-                         it, "notSwept" with --json). It sweeps too, each in its
-                         own window, every other load recorded whose records
-                         went — a load a reload replaced, kept for what its
-                         sweep left —, and lets it go once that sweep took all
-                         it found. With load --reload: the sweep of each load
-                         the reload replaces, as its removal sweeps it, around
-                         the purge; what the target runs as it deletes is named
-                         once it has read what it takes, before the first
-                         delete, and answered as the purge's; with --dry-run, it
-                         lists what it would take. One refused, or that did not
-                         take all it was asked to, exits 3
-  --sweep-late           with --sweep: take too what it lists as made late; with
-                         --sweep-list, say what it would take; refused when a
-                         run whose records nothing names (Autopilot, a restore,
-                         a rewind, a replay, a load from another sas, any run
-                         of the extension) wrote by then
-  --sweep-untied         with --sweep: take too what it lists as tied to nothing of
-                         the load; with --sweep-list, say what it would take;
+                         keeps its own status. Once the load's records are deleted,
+                         the sweep runs alone, the way to delete what such a sweep
+                         left (off otherwise: a removal that deleted the load's records
+                         then reads what a sweep would delete now, read only, and
+                         names what stays and the option that deletes it, "notSwept"
+                         with --json). It sweeps too, each in its own window, every
+                         other load recorded whose records are deleted — a load a
+                         reload replaced, kept for what its sweep left —, and forgets
+                         it once that sweep deleted all it found. With load --reload: the
+                         sweep of each load the reload replaces, as its removal
+                         sweeps it, around the purge; what the target runs as it
+                         deletes is named once it has read what it deletes, before the
+                         first delete, and answered as the purge's; with --dry-run,
+                         it lists what it would delete. One refused, or that did not
+                         delete all it was asked to, exits 3
+  --sweep-late           with --sweep: delete too what it lists as made late;
+                         with --sweep-list, say what it would delete; refused
+                         when a run whose records nothing names (Autopilot, a
+                         restore, a rewind, a replay, a load from another sas,
+                         any run of the extension) wrote by then
+  --sweep-untied         with --sweep: delete too what it lists as tied to nothing
+                         of the load; with --sweep-list, say what it would delete;
                          refused when another run wrote to the target
                          in the window — a load swept with it is none, a load
                          this command ran from another sas into the org is one
@@ -528,7 +527,7 @@ ${checkpointFirstHelp({
                          call a load of the sas was killed during, or one that broke
                          once it was out, named as its line names it, when nothing of
                          that load is left in the target or its recycle bin to set the
-                         call in its window by — taken back whole, or killed before it
+                         call in its window by — all deleted, or killed before it
                          named a record. Refused while its records still date it
                          (UNREAD_CALL_READABLE, exit 1), --sweep-list then looking
                          through it, or to a user without View All Data; and within
@@ -541,27 +540,27 @@ ${checkpointFirstHelp({
                          about. Each job no answer came for is read back by its id
                          as a load into the target begins and as remove runs, not
                          with --preview: what it created is named with its load, and
-                         goes with it. Refused (UNREAD_JOB_NOT_ENDED, exit 1) before
+                         deleted with it. Refused (UNREAD_JOB_NOT_ENDED, exit 1) before
                          the time the job is priced to end. The step ends there.
                          Repeated for each job
   --preview              with remove: say what the removal would do, per object — the
                          records it would delete, those it would keep as changed since
                          the load and who changed them, those gone already, those it
                          cannot see, and those it would leave because the user may not
-                         delete them — what the target runs as they go, and what it
+                         delete them — what the target runs as it deletes, and what it
                          would be refused for, that automation without
                          --accept-automation included. It deletes nothing, writes
                          nothing to the sas and asks nothing; it exits 1 as soon as
                          the removal would be refused, and 0 when it would go. It
                          reads what hangs from the records too, as the
                          removal does, and counts apart those it would keep for
-                         records that stay; not what the target's automation does as
-                         they go. With --sweep, it lists what the sweep would take,
-                         which holds none of them, and reads what fires on it with
-                         the load's own. Not with --sweep-list
+                         records that stay; not what the target's automation does
+                         then. With --sweep, it lists what the sweep would
+                         delete, which holds none of them, and reads what fires on
+                         it with the load's own. Not with --sweep-list
   --yes                  do not ask before a load writes or a removal deletes: a
                          removal asks last, once what it deletes and what the
-                         target runs as they go are said. Without it, a step
+                         target runs as it deletes are said. Without it, a step
                          with no terminal to answer the question — a CI step —
                          stops there, exit 2, and writes nothing
   --json                 emit what the panel would receive, every other line on
@@ -631,14 +630,14 @@ changed and a day has not gone by: each says "graph reused from <step>" or
 "rediscovered: <why>".
 
 Ctrl-C stops a step after the call under way, a load recorded in the sas with
-what it wrote, which remove takes back; a SIGTERM — a CI job cancelled or timed
+what it wrote, which remove deletes; a SIGTERM — a CI job cancelled or timed
 out — or a SIGHUP stops it the same way. Ctrl-C again ends it at once. Stopped
 at its question, a load or a removal ends there, nothing written or deleted;
 stopped while it reads, before it is sent, a load goes no further, nothing
 written; stopped once it is over, a load is recorded among the loads into the
 target, its checkpoint settled, before the command ends.
 
-Exit codes: 0 the step finished — a removal with nothing to take included, and a
+Exit codes: 0 the step finished — a removal with nothing to delete included, and a
 dry run or a preview whose step would go —, and verify's verdict is PASSED; 1 it failed or could not start — a sas, or a dataset, inside the repository
 included, and for select, extract and load a sas inside any other (SAS_PATH_REFUSED),
 nothing made there —, verify's verdict is FAILED, a dry run says
@@ -660,10 +659,10 @@ stopped before its first delete at what the target runs, without
 --accept-staging (STAGING_UNCONFIRMED); 2 a bad command line, or a question with
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
 completed with errors, the verification it runs after it was FAILED or PARTIAL, or
-the sweep of a reload did not take all it was asked to, or a removal left records
-of the load, its sweep did not take all it was asked to, or it leaves open a call or
+the sweep of a reload did not delete all it was asked to, or a removal left records
+of the load, its sweep did not delete all it was asked to, or it leaves open a call or
 a Bulk API job no answer came for, which it names with what settles it — of the load,
-or, with no load left to remove, of any load of the sas into the target; 4 verify's
+or, with no load left to delete, of any load of the sas into the target; 4 verify's
 verdict is UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a
 SIGTERM, 129 a SIGHUP; one that comes once the step is through cuts nothing, and
 it ends with the code of its work. A load is judged by its own report, which ends partial on a verification
@@ -880,7 +879,7 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   if (args.includes('--sweep-list') && step !== 'remove') {
     process.stderr.write(
-      `--sweep-list goes with remove${step === 'load' ? '; a reload lists what its sweep would take with --dry-run --sweep' : ''}. Run with --help.\n`,
+      `--sweep-list goes with remove${step === 'load' ? '; a reload lists what its sweep would delete with --dry-run --sweep' : ''}. Run with --help.\n`,
     );
     process.exit(2);
   }
@@ -892,7 +891,7 @@ export function parseArgs(argv: string[]): CliArgs {
     !(step === 'load' && args.includes('--reload') && !args.includes('--pilot'))
   ) {
     process.stderr.write(
-      `--sweep goes with remove or load --reload${step === 'load' && args.includes('--pilot') ? ', and a pilot purges nothing' : ''}. Run with --help.\n`,
+      `--sweep goes with remove or load --reload${step === 'load' && args.includes('--pilot') ? ', and a pilot deletes nothing' : ''}. Run with --help.\n`,
     );
     process.exit(2);
   }
@@ -905,7 +904,7 @@ export function parseArgs(argv: string[]): CliArgs {
   ) {
     process.stderr.write(
       '--include-changed goes with remove, or with load --reload --sweep, whose sweep then ' +
-        'takes what changed since the loads it replaces. Run with --help.\n',
+        'deletes what changed since the loads it replaces. Run with --help.\n',
     );
     process.exit(2);
   }
@@ -967,7 +966,7 @@ export function parseArgs(argv: string[]): CliArgs {
   // reads it before asking, and deletes nothing.
   if (args.includes('--preview') && args.includes('--sweep-list')) {
     process.stderr.write(
-      '--preview deletes nothing, and --sweep-list lists what a sweep would take: give ' +
+      '--preview deletes nothing, and --sweep-list lists what a sweep would delete: give ' +
         '--preview without it, or with --sweep. Run with --help.\n',
     );
     process.exit(2);
@@ -1284,7 +1283,7 @@ interface RemovalAutomationAsk {
 const UNREAD_SUBJECT_WORDS: Readonly<
   Record<RemovalStepsSubject, { heading: string; writer: string; verb: string }>
 > = {
-  removal: { heading: 'removal', writer: 'this removal', verb: 'remove' },
+  removal: { heading: 'removal', writer: 'this removal', verb: 'delete' },
   reload: { heading: 'reload', writer: "this reload's purge", verb: 'reload' },
   reloadSweep: { heading: 'reload', writer: "this reload's sweep", verb: 'reload' },
   replayAgain: { heading: 'replay', writer: "this replay's purge", verb: 'replay again' },
@@ -1331,7 +1330,7 @@ export function removalAutomation(
       ],
       refusal:
         `What ${target} runs as ${writer} writes could ` +
-        `not be read (${read.unread}), so what fires as the records go is not known. Nothing was ` +
+        `not be read (${read.unread}), so what fires as it deletes is not known. Nothing was ` +
         `written or deleted. Add --accept-automation to ${words.verb} all the ` +
         `same, or turn that automation off in ${target} first.`,
     };
@@ -1369,9 +1368,9 @@ export function removalPlanLines(
     : `the last ${words.run}`;
   let takes = `a removal deletes the ${total} record(s) it created, children first:`;
   if (records.removed && total === 0) {
-    takes = `its records were removed on ${records.removed.removedAt}, and none is left to remove`;
+    takes = `its records were deleted on ${records.removed.removedAt}, and none is left to delete`;
   } else if (total === 0 && (records.keptByThePlatform?.length ?? 0) > 0) {
-    takes = 'it created no record a removal takes';
+    takes = 'it created no record a removal deletes';
   } else if (records.removed) {
     takes = `the removal of ${records.removed.removedAt} left ${total} of the records it created, and a removal deletes those, children first:`;
   }
@@ -1736,7 +1735,7 @@ export function loadStorageLine(storage: FrozenLoadStorageInfo, target: string):
     ` of the ${formatMB(storage.remainingMB)} MB ${target} has left of ${formatMB(storage.maxMB)} MB` +
     storageCountedWords(storage, target) +
     (storage.freedMB !== undefined
-      ? `, and the reload's purge frees about ${formatMB(storage.freedMB)} MB first`
+      ? `, and the records the reload deletes first free about ${formatMB(storage.freedMB)} MB`
       : '')
   );
 }
@@ -1804,23 +1803,23 @@ export function notSweptLines(
   const over = listing.found.filter((object) => object.overBound).map((o) => o.objectApiName);
   const ways = [
     ...(tied > 0
-      ? [`${sweepTakenBy('--sweep', words)} takes the ${tied} tied to the ${words.run}`]
+      ? [`${sweepTakenBy('--sweep', words)} deletes the ${tied} tied to the ${words.run}`]
       : []),
     ...(late > 0 && listing.lateRefusal !== undefined
       ? [`the ${late} made late stay: --sweep-late is refused (${listing.lateRefusal})`]
       : late > 0
-        ? [`${sweepTakenBy('--sweep-late', words)} takes the ${late} made late`]
+        ? [`${sweepTakenBy('--sweep-late', words)} deletes the ${late} made late`]
         : []),
     ...(untied > 0
       ? [
           listing.untied?.refusal !== undefined
             ? `the ${untied} tied to nothing of the ${words.run} now stay: --sweep-untied is refused ` +
               `(${listing.untied.refusal})`
-            : `${sweepTakenBy('--sweep-untied', words)} takes the ${untied} tied to nothing of the ` +
+            : `${sweepTakenBy('--sweep-untied', words)} deletes the ${untied} tied to nothing of the ` +
               `${words.run} now`,
         ]
       : []),
-    ...(over.length > 0 ? [`no sweep takes those of ${over.join(', ')}, past its bound`] : []),
+    ...(over.length > 0 ? [`no sweep deletes those of ${over.join(', ')}, past its bound`] : []),
   ];
   return [
     `not swept: ${all}${atLeast} record(s) the ${words.run}'s user created in its window stay, ` +
@@ -1943,7 +1942,7 @@ export function messageLines(
     (type === 'frozen:remove:error' || type === 'frozen:remove:preview:error') &&
     !failsTheStep(message)
   ) {
-    return [`nothing to remove: ${String(p.message ?? '')}`];
+    return [`nothing to delete: ${String(p.message ?? '')}`];
   }
   if (type === 'frozen:remove:error' && !failsTheStep(message)) {
     return [String(p.message ?? '')];
@@ -2353,7 +2352,7 @@ export function messageLines(
       // a contact a trigger made with an account of a load went with it unsaid.
       for (const [objectApiName, came] of Object.entries(r.purge.cameAlong ?? {})) {
         lines.push(
-          `  ${objectApiName}: took along ${came.count} record(s) the ${words.run}s did not write that ` +
+          `  ${objectApiName}: also deleted ${came.count} record(s) the ${words.run}s did not write that ` +
             `came with their records, made as they wrote: ${came.objects.join(', ')}`,
         );
       }
@@ -2408,7 +2407,7 @@ export function messageLines(
               (words === DATASET_WORDS
                 ? 'load --reload --sweep --include-changed, or remove --sweep --include-changed, '
                 : `${words.remove} --sweep --include-changed `) +
-              'takes them',
+              'deletes them',
           );
         }
       }
@@ -2488,7 +2487,7 @@ export function messageLines(
           `${sum((o) => o.reusedByKeys + o.reusedFromCatalog + (o.writtenByThePlatform ?? 0))} to link, ` +
           `${sum((o) => o.notSent)} not sent` +
           (plan.mode.reload
-            ? `, ${sum((o) => o.toPurge)} to purge and ${sum((o) => o.toDeactivate)} to deactivate ` +
+            ? `, ${sum((o) => o.toPurge)} to delete and ${sum((o) => o.toDeactivate)} to deactivate ` +
               `of ${plan.earlierLoads} earlier ${words.run}(s)`
             : '') +
           ' — nothing written',
@@ -2505,7 +2504,7 @@ export function messageLines(
           o.fieldsDropped > 0 ? `${o.fieldsDropped} field(s) dropped` : '',
           o.picklistsRewritten > 0 ? `${o.picklistsRewritten} picklist value(s) rewritten` : '',
           o.notSent > 0 ? `${o.notSent} not sent` : '',
-          o.toPurge > 0 ? `${o.toPurge} to purge` : '',
+          o.toPurge > 0 ? `${o.toPurge} to delete` : '',
           o.toDeactivate > 0 ? `${o.toDeactivate} to deactivate` : '',
         ].filter(Boolean);
         lines.push(`  ${o.objectApiName}: ${parts.join(', ')} of ${o.fromFiles}`);
@@ -3778,7 +3777,7 @@ export async function runFrozen(
   async function reloadSweepObjects(): Promise<string[] | undefined> {
     const records = await targetRecords();
     if (!records) return [];
-    log(`reading what a sweep of ${args.target} would take for the loads a reload replaces…`);
+    log(`reading what a sweep of ${args.target} would delete for the loads a reload replaces…`);
     const before = posted.length;
     await send('frozen:remove:sweep', {
       targetOrgId,
@@ -3800,7 +3799,7 @@ export async function runFrozen(
    * own. Undefined when the list could not be read, which its error says.
    */
   async function removalSweepObjects(loadedAt: string): Promise<string[] | undefined> {
-    log(`reading what a sweep of ${args.target} would take…`);
+    log(`reading what a sweep of ${args.target} would delete…`);
     const before = posted.length;
     await send('frozen:remove:sweep', { targetOrgId, loadedAt, ...sourceOf('removal') });
     const answered = posted.slice(before);
@@ -4209,7 +4208,7 @@ export async function runFrozen(
     // Settled, and nothing more: the load a removal reads next may be another
     // one than the call's, which a removal run for a word would take.
     log(
-      `nothing deleted: ${commandOf('frozen')} remove takes back what is left of the loads into ` +
+      `nothing deleted: ${commandOf('frozen')} remove deletes what is left of the loads into ` +
         `${args.target ?? 'the target'}`,
     );
     return false;
@@ -4487,7 +4486,7 @@ export async function runFrozen(
             : confirm(
                 replay && replayPlan
                   ? replay.question(replayPlan)
-                  : `Load the frozen dataset into ${args.target}${args.reload ? `, purging first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
+                  : `Load the frozen dataset into ${args.target}${args.reload ? `, deleting first what earlier loads created${args.sweep ? " and what the target's automation made for them" : ''}` : ''}?`,
               ));
           asking = false;
           if (!ok) {
@@ -4682,7 +4681,7 @@ export async function runFrozen(
         if (!records) {
           // Nothing to do is no failure.
           log(
-            `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to remove.`,
+            `No ${words.run} into ${args.target} is recorded ${words.recordedIn}: nothing to delete.`,
           );
           await sayLoadCalls(undefined);
           // A preview, or a sweep's list, says them and ends as done: it settles nothing.
@@ -4734,7 +4733,7 @@ export async function runFrozen(
         if (args.sweepList) {
           // What a sweep would delete, read and said; nothing is deleted, the
           // load's own records included.
-          log(`reading what a sweep of ${args.target} would take…`);
+          log(`reading what a sweep of ${args.target} would delete…`);
           await send('frozen:remove:sweep', {
             targetOrgId,
             loadedAt: records.loadedAt,
@@ -4808,7 +4807,7 @@ export async function runFrozen(
             }
           }
           removing = true;
-          log(`removing from ${args.target}…`);
+          log(`deleting from ${args.target}…`);
           return undefined;
         });
         await send('frozen:remove', {
@@ -5147,27 +5146,27 @@ export function frozenInterruptedLine(
   }
   if (step === 'load' && !wrote) {
     return (
-      `interrupted: the ${words.run} stopped before it created or purged a record: ${kept} is ` +
-      `as it was, and ${words.remove} has nothing of this ${words.run} to take back`
+      `interrupted: the ${words.run} stopped before it created or deleted a record: ${kept} is ` +
+      `as it was, and ${words.remove} has nothing of this ${words.run} to delete`
     );
   }
   if (step === 'load') {
     return (
       `interrupted: the ${words.run} stopped before it was through; what it wrote is recorded ` +
-      `in ${kept} and the audit trail, and ${words.remove} takes it back`
+      `in ${kept} and the audit trail, and ${words.remove} deletes it`
     );
   }
   // Stopped before its question was answered, a removal deleted nothing.
   if (step === 'remove' && !wrote) {
     return (
       'interrupted: the removal stopped before it deleted anything, and ' +
-      `${words.remove} again takes the records of the ${words.run}`
+      `${words.remove} again deletes the records of the ${words.run}`
     );
   }
   if (step === 'remove') {
     return (
       'interrupted: the removal stopped before it was through; what it deleted is recorded, and ' +
-      `${words.remove} again takes what it left`
+      `${words.remove} again deletes what it left`
     );
   }
   if (step === 'preview') {

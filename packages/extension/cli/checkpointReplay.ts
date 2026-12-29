@@ -272,7 +272,7 @@ export function parseReplay(
       refuse(
         `${choices.join(', ')} ${choices.length === 1 ? 'is a choice' : 'are choices'} of a ` +
           'replay and its dry run: --verify reads the choices its last replay was made with, and ' +
-          '--remove takes back what it wrote. Nothing was run.',
+          '--remove deletes what it created. Nothing was run.',
       );
     }
     const writing = flagsGiven(REPLAY_ALONE);
@@ -295,7 +295,7 @@ export function parseReplay(
   }
   if (has('--preview') && has('--sweep-list')) {
     refuse(
-      '--preview deletes nothing, and --sweep-list lists what a sweep would take: give ' +
+      '--preview deletes nothing, and --sweep-list lists what a sweep would delete: give ' +
         '--preview without it, or with --sweep. Nothing was run.',
     );
   }
@@ -950,8 +950,8 @@ export function replayWords(
     case 'TARGET_REFRESHED':
       if (/dataset/i.test(message)) {
         return (
-          `${target} was refreshed after the last replay: the records it created went with the ` +
-          'refresh. Replay the checkpoint again, then verify.'
+          `${target} was refreshed after the last replay: the refresh deleted the records it ` +
+          'created. Replay the checkpoint again, then verify.'
         );
       }
       break;
@@ -959,24 +959,24 @@ export function replayWords(
       const part = /removal of (\S+) took part/.exec(message);
       if (part) {
         return (
-          `The removal of ${part[1]} took part of the records the last replay created and left ` +
-          `${count(Number(payload.left ?? 0))} in ${target}: a verification would read the ones it ` +
-          'took as missing. Remove what is left (--remove), or replay again (--again), which ' +
-          'purges or finds it again; then verify.'
+          `The removal of ${part[1]} deleted part of the records the last replay created and ` +
+          `left ${count(Number(payload.left ?? 0))} in ${target}: a verification would read the ` +
+          'ones it deleted as missing. Delete what is left (--remove), or replay again ' +
+          '(--again), which deletes or finds it again; then verify.'
         );
       }
       const all = /removed on (\S+?)\.(?:\s|$)/.exec(message);
       return (
-        `The records the last replay created were removed${all ? ` on ${all[1]}` : ''}. Replay ` +
+        `The records the last replay created were deleted${all ? ` on ${all[1]}` : ''}. Replay ` +
         'the checkpoint again, then verify.'
       );
     }
     case 'LOAD_STOPPED':
       return (
-        'The last replay stopped part way — it was cancelled, or failed once it had written — and ' +
-        'wrote no counting contract: a verification would judge it by the one before. Replay it ' +
-        'again (--again), which purges or finds again what the stopped replay wrote, or take it ' +
-        'back (--remove); then verify.'
+        'The last replay stopped part way — it was cancelled, or failed once it had written — ' +
+        'and wrote no counting contract: a verification would judge it by the one before. Replay ' +
+        'it again (--again), which deletes or finds again what the stopped replay wrote, or ' +
+        'delete it (--remove); then verify.'
       );
     case 'NO_LOAD':
       if (/dataset|\bsas\b/i.test(message)) {
@@ -1004,14 +1004,15 @@ export function replayWords(
       );
       if (left) {
         return (
-          `Taking back what the replays before created in ${target} would leave ${left[1]} of ` +
-          `their records there — ${left[2]}: replayed again, the checkpoint's records would ` +
-          'stand beside them. Nothing was written. ' +
+          `Deleting what the replays before created in ${target} would leave ${left[1]} of their ` +
+          `records there — ${left[2]}: replayed again, the checkpoint's records would stand ` +
+          'beside them. Nothing was written. ' +
           (relayedByAnEnvironment()
-            ? `Take the environment back first (${commandOf('env')} destroy --include-changed ` +
-              'takes too what was changed since, and what was added under it since), then apply.'
-            : 'Take the replay back first (--remove; --include-changed takes too what was ' +
-              'changed since, and what was added under it since), then replay it again.')
+            ? `Delete what the environment created first (${commandOf('env')} destroy ` +
+              '--include-changed deletes too what was changed since, and what was added under it ' +
+              'since), then apply.'
+            : 'Delete the records of the replay first (--remove; --include-changed deletes too ' +
+              'what was changed since, and what was added under it since), then replay it again.')
         );
       }
       break;
@@ -1169,7 +1170,7 @@ export async function runReplay(asked: ReplayAsked, context: ReplayContext): Pro
     lines: (message, lines) => replayLinesOf(message, lines, { asked, chosen, again }),
     question: (plan) =>
       `Replay ${name} into ${asked.target}, creating ${count(plannedRecords(plan))} record(s) there` +
-      `${asked.again ? ' once what its replays before created there is purged' : ''}?`,
+      `${asked.again ? ' once what its replays before created there is deleted' : ''}?`,
     // Once every refusal is said, and only when none was: what refuses it
     // names its own way out, and the line typed as it stood met it again.
     dryRunEnd: (refused) =>
@@ -1224,7 +1225,8 @@ async function sweepReceived(
   for (const expired of swept?.checkpoints ?? []) {
     say(
       `deleted the checkpoint '${expired.name}' (${expired.checkpointId}) of a file received, ` +
-        `kept until ${when(expired.expiresAt)}: its replays stay, and still take back with --remove`,
+        `kept until ${when(expired.expiresAt)}: its replays stay, and --remove still deletes ` +
+        'what they created',
     );
   }
 }
@@ -1515,7 +1517,7 @@ function replayLinesOf(message: FrozenPosted, lines: string[], said: Said): stri
     ];
   }
   if (message.type === 'frozen:load:response') {
-    return [...lines, `To take it back: ${again} --remove`];
+    return [...lines, `To delete what it created: ${again} --remove`];
   }
   return lines;
 }
@@ -1722,11 +1724,11 @@ export function replaysLines(
       entry.inPlace > 0
         ? `  ${count(entry.inPlace)} record(s) in place: ${objects}`
         : entry.removed
-          ? '  removed: none of its records is left there'
+          ? '  deleted: none of its records is left there'
           : '  none of its records is left there',
       ...(entry.inPlace > 0
         ? [
-            `  to take it back: ${replayCommandOf(entry.checkpointId, entry.target.name ?? '<alias>', store)} --remove`,
+            `  to delete what it created: ${replayCommandOf(entry.checkpointId, entry.target.name ?? '<alias>', store)} --remove`,
           ]
         : []),
     ];
@@ -1779,7 +1781,7 @@ export async function replaysLeftBy(
     lines.push(`  ${words}`);
     for (const left of replaysInPlace(of)) {
       lines.push(
-        `  to take it back: ${replayCommandOf(left.checkpointId, left.target.name ?? '<alias>', store)} --remove`,
+        `  to delete what it created: ${replayCommandOf(left.checkpointId, left.target.name ?? '<alias>', store)} --remove`,
       );
       entries.push(left);
     }

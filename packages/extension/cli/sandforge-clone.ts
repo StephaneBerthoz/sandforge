@@ -1114,7 +1114,7 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
     said.push(
       `${untold} of them went in a Bulk API job that wrote records the journal cannot tell ` +
         'apart, several rows under one fingerprint: none of those records is linked to a row, ' +
-        'and each is kept as written by the run, for --remove to take back.',
+        'and each is kept as written by the run, for --remove to delete.',
     );
   }
   if (changed > 0) {
@@ -1302,7 +1302,7 @@ export async function resumeRefusal(
       code: 'RESUME_UNAVAILABLE',
       message:
         `--resume ${journalPath}: the journal does not say how its run was set up, and the run ` +
-        `cannot be taken up: --remove ${typedWord(journalPath)} takes back what it wrote, then run the ` +
+        `cannot be taken up: --remove ${typedWord(journalPath)} deletes what it wrote, then run the ` +
         'clone again. Nothing was written.',
     };
   }
@@ -1365,8 +1365,8 @@ export async function resumeRefusal(
       message:
         `The clone is set up otherwise than the run to take up: ${resumeChangedWords(head.resume, run)}.` +
         `${run.anonymized ? resumeAnonymizedWords(head.resume.startedWith?.config, run.anonymized) : ''} ` +
-        'Give the same record or tables, orgs, depth, choices and flags it ran with; or take ' +
-        `back what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
+        'Give the same record or tables, orgs, depth, choices and flags it ran with; or delete ' +
+        `what it wrote with --remove ${typedWord(journalPath)}, and run the clone again as it is now. ` +
         'Nothing was written.',
     };
   }
@@ -4960,7 +4960,7 @@ export async function verifyMain(argv: string[] = process.argv): Promise<void> {
   for (const line of unread) say(line);
   if (records.length === 0) {
     say(
-      'An earlier --remove of the run took every record it created: there is nothing of it to verify.',
+      'An earlier --remove of the run deleted every record it created: there is nothing of it to verify.',
     );
     return;
   }
@@ -5474,7 +5474,7 @@ async function sweepSamplePlansPastTheirDay(): Promise<void> {
     await sweepSamplePlans(storagePath, new Date());
   } catch (err: unknown) {
     process.stderr.write(
-      'The plans of samples drawn a day ago or more could not all be removed from ' +
+      'The plans of samples drawn a day ago or more could not all be deleted from ' +
         `${joinPath(storagePath, 'forge-samples')} (${saidLine(extractErrorMessage(err))}).\n`,
     );
   }

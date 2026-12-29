@@ -122,7 +122,7 @@ function takenBackWith(
       which: `The journal does not name ${counts} it created; the summary does.`,
       back:
         (summary !== undefined ? '' : 'save the summary above to a file, and ') +
-        `${back(file)} takes all of it back`,
+        `${back(file)} deletes all of it`,
       // A --summary file already there is not written over: see `summaryArg`.
       on:
         `, or the same line with --resume ${file}` +
@@ -136,8 +136,8 @@ function takenBackWith(
       `The journal does not name ${counts} it created: ${ids.join(', ')}` +
       `${more > 0 ? `, and ${String(more)} more` : ''}.`,
     back:
-      `${back(typedWord(journal))} takes back what the journal names, and what it finds of those ` +
-      'by the values they were sent with',
+      `${back(typedWord(journal))} deletes what the journal names, and what it finds of those by ` +
+      'the values they were sent with',
     on:
       `. The same line with --resume ${typedWord(journal)} looks for those in ${target} first, by ` +
       'the values they were sent with, and is refused when it cannot tell them: it writes ' +
@@ -155,7 +155,7 @@ export function journalStoppedLine(
   const at = typedWord(journal);
   const cut = takenBackWith(said, target, journal);
   const { back, on } = cut ?? {
-    back: `${commandOf('clone')} --remove ${at} --target ${typedWord(target)} takes it back`,
+    back: `${commandOf('clone')} --remove ${at} --target ${typedWord(target)} deletes what it created`,
     on: `, or the same line with --resume ${at} writes what is left, and nothing twice.`,
   };
   return (
@@ -186,8 +186,8 @@ export function removalNotKept(journal: string, { message }: Error): RunRefusal 
     code: RUN_FILE_UNWRITTEN,
     message:
       `The run's journal, ${journal}, could not be written (${message}): it keeps what the org ` +
-      `holds of the calls the run had under way. Nothing was deleted. ${MAKE_ROOM}, then remove ` +
-      'the run again.',
+      `holds of the calls the run had under way. Nothing was deleted. ${MAKE_ROOM}, then run the ` +
+      'removal again.',
   };
 }
 
@@ -199,10 +199,10 @@ export function removalNotKept(journal: string, { message }: Error): RunRefusal 
  */
 export function interruptedLine(summaryPath: string | undefined): string {
   return summaryPath
-    ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it created, ` +
-        `and --remove ${typedWord(summaryPath)} takes it back`
+    ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it ` +
+        `created, and --remove ${typedWord(summaryPath)} deletes it`
     : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
-        'created, and --remove takes it back from that summary saved to a file (--json)';
+        'created, and --remove deletes it, given that summary saved to a file (--json)';
 }
 
 /** What there is to do in a terminal before a run stopped by `lost` goes on. */

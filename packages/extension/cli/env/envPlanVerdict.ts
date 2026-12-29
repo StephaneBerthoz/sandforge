@@ -122,7 +122,7 @@ export function nothingToDoLines(
       ways.push(
         `Records of ${left.map(({ resource }) => resource).join(', ')} stay with the personal ` +
           `data a lower mode wrote, and an apply ends in exit 3 while they are there: ` +
-          `${one ? 'its line' : 'the lines'} above ${one ? 'names' : 'name'} what takes them back.`,
+          `${one ? 'its line' : 'the lines'} above ${one ? 'names' : 'name'} what deletes them.`,
       );
     }
   }
@@ -130,7 +130,7 @@ export function nothingToDoLines(
     moved.push('the whole org could not be compared with the checkpoint after the last apply');
   } else if (drift?.differs === true) {
     moved.push('the whole org differs from the checkpoint after the last apply');
-    ways.push('To take the whole org back to that checkpoint: env reset.');
+    ways.push('To rewind the whole org to that checkpoint: env reset.');
   }
   if (moved.length === 0) moved.push('records of it are gone or changed, as said above');
   const last = moved.pop() ?? '';

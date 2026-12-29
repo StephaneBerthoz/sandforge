@@ -214,7 +214,7 @@ export function scriptOfKind(kind: EnvResourceKind): EnvKindScript {
   if (!isAppliedKind(kind)) {
     throw new Error(
       `The state holds a resource of kind ${kind}, which a later SandForge applies: this one ` +
-        'applies seed, forge, frozen, mask, users and replay resources, and takes back nothing ' +
+        'applies seed, forge, frozen, mask, users and replay resources, and deletes nothing ' +
         'of another kind.',
     );
   }
@@ -774,7 +774,7 @@ export function applyLineOf(
  */
 function noRemoval(script: EnvKindScript): never {
   throw new Error(
-    `${nameOf(script)} takes no run back: a masking is never undone, and its destroy deletes its store`,
+    `${nameOf(script)} undoes no run: a masking is never undone, and its destroy deletes its store`,
   );
 }
 
@@ -804,7 +804,7 @@ function replayRemovalOf(
   context: EnvRemovalContext & EnvSweepAsk,
 ): Parameters<typeof replayRemoveLine>[0] {
   if (context.checkpointStore === undefined) {
-    throw new Error('a replay is given no store of checkpoints to take it back from: plan again.');
+    throw new Error('a replay whose records are to be deleted is given no store of checkpoints: plan again.');
   }
   return {
     replayed: replayOfSummaryFile(context.subject),

@@ -458,9 +458,9 @@ export async function previewRemoval(
   const jobs = subject.runs !== undefined ? (run.jobs ?? []).length : 0;
   if (jobs > 0) {
     notes.push(
-      `the run's file names ${jobs} Bulk API job(s) no line of it answers: a removal reads ` +
-        'back what they created first and removes it with the rest; this preview counts only ' +
-        'what the file holds',
+      `the run's file names ${jobs} Bulk API job(s) no line of it answers: a removal reads back ` +
+        'what they created first and deletes it with the rest; this preview counts only what the ' +
+        'file holds',
     );
   }
   if (back?.unread !== undefined) notes.push(back.unread);
@@ -622,7 +622,7 @@ export async function previewRemoval(
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {
-    if (!backLeft) notes.push('nothing left of the run to remove');
+    if (!backLeft) notes.push('nothing left of the run to delete');
     answer({ planned: 0, objects: [], userNames: {}, ...backOf(back, calls) }, refusals);
     return;
   }
@@ -677,7 +677,7 @@ export async function previewRemoval(
       message:
         `The user SandForge connects as may not delete the records of ${named} in ` +
         `${args.target}: a removal stops before its first delete, unless given ` +
-        '--leave-undeletable, which removes the rest and leaves those.',
+        '--leave-undeletable, which deletes the rest and leaves those.',
     });
   }
   // The sets the pass after its deletes takes, on a line of their own, last,

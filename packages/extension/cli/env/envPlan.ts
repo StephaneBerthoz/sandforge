@@ -571,7 +571,7 @@ function driftOf(held: Held): string | undefined {
  * which its owner confirmed or will; never a user deleted.
  */
 export const USERS_TAKEN_BACK_WHY =
-  'taken back: the assignments and memberships the environment created deleted by id, each ' +
+  'undone: the assignments and memberships the environment created deleted by id, each ' +
   'user put back as it was before; an address asked back stays, and no user is deleted';
 
 /** Why a resource `state recover` rebuilt is replaced, whatever the file says of it. */
@@ -581,7 +581,7 @@ export const RECOVERED_WHY =
 /** Why a resource's last run calls for a replace, from its status. */
 const STATUS_WHY: Readonly<Partial<Record<EnvResourceState['status'], string>>> = {
   applying:
-    'its last run was stopped part way: what it wrote is taken back from its run file, then it runs again',
+    'its last run was stopped part way: what its run file says it wrote is deleted, then it runs again',
   partial: 'its last run was partial: the org refused records of it, or kept some of its records',
   failed: 'its last run failed',
   destroying: 'a removal of it was stopped part way',
@@ -718,7 +718,7 @@ export function classifyResources(
         action: 'create',
         why:
           before?.status === 'destroyed'
-            ? 'taken back by an earlier destroy: applied again' +
+            ? 'deleted by an earlier destroy: applied again' +
               (modeMoved !== undefined ? `; ${modeMoved}` : '')
             : 'not applied to this org yet',
         objects: [],
@@ -788,7 +788,7 @@ export function classifyResources(
           ? actionCountsOf({ kind: kept.kind, objects: heldObjects(held) })
           : '';
       reasons.push(
-        `its kind changed from ${kept.kind} to ${kind}: its runs are taken back first` +
+        `its kind changed from ${kept.kind} to ${kind}: what its runs created is deleted first` +
           (former !== '' ? `, ${former}` : ''),
       );
     }
@@ -941,7 +941,7 @@ export function classifyResources(
       why:
         kept?.kind === 'users'
           ? `in the state, gone from the file: ${USERS_TAKEN_BACK_WHY}`
-          : 'in the state, gone from the file: its records are taken back',
+          : 'in the state, gone from the file: its records are deleted',
       objects: heldObjects(held),
       ...takenBackFirst(held),
     };
@@ -1714,7 +1714,7 @@ export function destructionPlan(
       why:
         kept?.kind === 'users'
           ? `${USERS_TAKEN_BACK_WHY}, after every other resource`
-          : 'taken back by destroy, into the recycle bin',
+          : 'deleted by destroy, into the recycle bin',
       objects: heldObjects(held),
       ...(refusal !== undefined ? { refusal } : {}),
       ...(codes.length > 0 ? { refusalCodes: codes } : {}),

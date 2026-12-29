@@ -127,7 +127,7 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
     lines.push(
       `Records of ${markdownCell(resource)} ${action === 'drifted' ? 'stay' : 'would stay'} in ` +
         `the org with the personal data a lower mode wrote (${markdownCell(counts)}): the job's ` +
-        'log says what takes them back.',
+        'log says what deletes them.',
     );
   }
   if (plan.refusal !== undefined || plan.actions.some((action) => action.refusal !== undefined)) {

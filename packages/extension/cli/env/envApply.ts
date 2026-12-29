@@ -531,7 +531,7 @@ export function usersRunOf(
         `its run ${run.n} stopped before it answered, and run ${one.run} of ${commandOf('users')} ` +
         `began on this machine after it was launched, which the state of ` +
         `${others.unread.join(', ')} on this org may name, but that state does not read: whose ` +
-        `it is, nobody can say. ${commandOf('users')} remove --run <n> takes one back`,
+        `it is, nobody can say. ${commandOf('users')} remove --run <n> undoes one`,
     };
   }
   if (one !== undefined && began.length === 1) return { ...one, adopted: true };
@@ -547,7 +547,7 @@ export function usersRunOf(
         : `its run ${run.n} stopped before it answered, and ${began.length} runs of ` +
           `${commandOf('users')} began on this machine after it was launched ` +
           `(${began.map((each) => each.run).join(', ')}): which is its, nobody can say. ` +
-          `${commandOf('users')} remove --run <n> takes one back`,
+          `${commandOf('users')} remove --run <n> undoes one`,
   };
 }
 
@@ -658,7 +658,7 @@ export async function removeResource(
   const where = { organizationId: state.org.organizationId, env: state.env };
   const before = state.resources[ask.resource];
   if (before === undefined) {
-    throw new EnvStateError('invalid', `The state holds no resource ${ask.resource} to take back`);
+    throw new EnvStateError('invalid', `The state holds no resource ${ask.resource} to destroy`);
   }
   if (before.kind === 'mask') return forgetMask(deps, state, ask);
   let current = await deps.store.update(state, (s) => removalStarted(s, ask.resource));
@@ -680,7 +680,7 @@ export async function removeResource(
       if ('unknown' in of) {
         // Nobody can say which run of the script it was: what it created is
         // left, said, for the line that takes a run back by hand.
-        deps.say(`${ask.resource}: run ${run.n} is not taken back: ${of.unknown}`);
+        deps.say(`${ask.resource}: run ${run.n} is not undone: ${of.unknown}`);
         left = true;
         continue;
       }
@@ -689,7 +689,9 @@ export async function removeResource(
       subject = removalSubjectOf(run, where, deps, ask.resource);
     }
     if (subject === undefined) continue;
-    deps.say(`${ask.resource}: taking back run ${run.n}`);
+    deps.say(
+      `${ask.resource}: ${before.kind === 'users' ? 'undoing' : 'deleting what was created by'} run ${run.n}`,
+    );
     const line = removeLineOf(before.kind, {
       target: ask.target.alias,
       subject,
@@ -775,7 +777,7 @@ async function forgetMask(
 ): Promise<RemovalEnd> {
   const before = state.resources[ask.resource];
   if (before === undefined) {
-    throw new EnvStateError('invalid', `The state holds no resource ${ask.resource} to take back`);
+    throw new EnvStateError('invalid', `The state holds no resource ${ask.resource} to destroy`);
   }
   let current = await deps.store.update(state, (s) => removalStarted(s, ask.resource));
   const store = deps.store.sasOf(state.org.organizationId, state.env, maskStoreOf(ask.resource));
@@ -1881,7 +1883,7 @@ function formerKindLeftWhy(
     `its removal left records of its former kind, ${former ?? 'another kind'}, in the org` +
     (left.length > 0 ? ` (${left.join('; ')})` : '') +
     ': its new kind runs once none is left, and the next apply leaves them again. ' +
-    `${commandOf('env')} destroy --include-changed takes them back with the rest of the ` +
+    `${commandOf('env')} destroy --include-changed deletes them with the rest of the ` +
     'environment, records changed since included; apply then creates it as the file says'
   );
 }
@@ -2336,7 +2338,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
                         : resource.kind === 'replay'
                           ? 'payload the checkpoint it replays'
                           : 'run file what it wrote'
-                  }: apply again takes it back and runs it whole`,
+                  }: apply again deletes it and runs it whole`,
           );
           continue;
         }

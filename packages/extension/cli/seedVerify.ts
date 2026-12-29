@@ -374,7 +374,7 @@ export async function seedVerifyMain(argv: string[] = process.argv): Promise<voi
   }
   if (!seedRunLeft(run)) {
     say(
-      'An earlier --remove of this run took every record it created: there is nothing of it to verify.',
+      'An earlier --remove of this run deleted every record it created: there is nothing of it to verify.',
     );
     return;
   }

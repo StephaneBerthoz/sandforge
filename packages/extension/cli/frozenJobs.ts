@@ -58,7 +58,7 @@ export function loadJobLines(jobs: readonly LoadJobRead[], words: LoadJobWords):
         const ended = `${of}: it ended in ${target} with ${created} record(s) created`;
         if (job.answered) {
           return created > 0
-            ? `${ended}, now named with ${load}: a removal of that ${run} takes them back` +
+            ? `${ended}, now named with ${load}: a removal of that ${run} deletes them` +
                 (words.beside ? `, and this ${run} writes beside them` : '')
             : ended;
         }

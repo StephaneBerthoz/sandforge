@@ -45,7 +45,7 @@ export async function resumeRemovedRefusal(
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return undefined;
     return refused(
-      `what a removal took of the run cannot be read, in ${file} ` +
+      `what a removal deleted of the run cannot be read, in ${file} ` +
         `(${err instanceof Error ? err.message : String(err)}).`,
     );
   }
@@ -62,7 +62,7 @@ export async function resumeRemovedRefusal(
     `a removal deleted records this run had created${last ? ` (it ended ${last})` : ''}, and the ` +
       'records the run had still to write may belong under them. ' +
       (left.size > 0
-        ? `Remove what is left of the run with --remove ${typedWord(journalPath)}, then clone again `
+        ? `Delete what is left of the run with --remove ${typedWord(journalPath)}, then clone again `
         : 'Clone again ') +
       'without --resume, which writes them all.',
   );

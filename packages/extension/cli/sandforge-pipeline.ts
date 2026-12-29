@@ -1589,7 +1589,7 @@ async function planOrRun(
     }
     const takeBacks = lines.filter((line) => line.takeBack !== undefined).reverse();
     if (takeBacks.length > 0) {
-      say.line('To take this run back, in this order:');
+      say.line('To undo this run, deleting what it created, in this order:');
       for (const line of takeBacks) say.line(`  ${line.takeBack}`);
     }
     if (!args.dryRun) {

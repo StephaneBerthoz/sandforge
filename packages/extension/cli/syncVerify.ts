@@ -435,8 +435,8 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   }
   if (syncRunWrites(run).length === 0) {
     say(
-      'An earlier --remove of this run took every record it created and gave back every one it ' +
-        'wrote over: there is nothing of it to verify.',
+      'An earlier --remove of this run deleted every record it created and gave back every one ' +
+        'it wrote over: there is nothing of it to verify.',
     );
     return;
   }
