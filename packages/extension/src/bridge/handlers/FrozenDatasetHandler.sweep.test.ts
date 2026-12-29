@@ -23,6 +23,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { compositeOver } from '../../test/compositeOver.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { plainRead } from '../../test/plainRead.js';
 import { addSyncedQuote, tiedTargetOrg, type TiedTargetOrg } from '../../test/tiedTargetOrg.js';
 
 vi.mock('../../logger.js', () => ({
@@ -183,7 +184,8 @@ function targetOrg() {
       }
     }
   };
-  const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+  const query = vi.fn(async (asked: string, given?: { scanAll?: boolean }) => {
+    const { soql, options } = plainRead(asked, given);
     const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
     if (soql === 'SELECT Id FROM Organization') return answer([{ Id: ORGANIZATION }]);
     const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
@@ -751,12 +753,14 @@ describe('a sweep asked with the removal of a Frozen load', () => {
         return {
           compositeResponse: await Promise.all(
             compositeRequest.map(async (sub) => {
-              const counted = /\/query\?q=(.*)$/.exec(sub.url);
+              const counted = /\/(query|queryAll)\?q=(.*)$/.exec(sub.url);
               return {
                 referenceId: sub.referenceId,
                 httpStatusCode: 200,
                 body: counted
-                  ? await conn.query(decodeURIComponent(counted[1]))
+                  ? await conn.query(decodeURIComponent(counted[2]), {
+                      scanAll: counted[1] === 'queryAll',
+                    })
                   : sub.url.endsWith(`/Flow/${VERSION}`)
                     ? {
                         Id: VERSION,

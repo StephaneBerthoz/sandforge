@@ -90,6 +90,7 @@ import { emptyCounts } from '../audit/auditTrail.js';
 import type { CompositeReader } from '../checkpoint/compositeQueries.js';
 import { lockResendNote } from '../../core/removal/deleteRecords.js';
 import { describedObjectSchema, type DescribedObject } from '../dataops/DataQualityScanner.js';
+import { archivedAsked } from '../dataops/archivedActivities.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   deleteLimitNotes,
@@ -497,7 +498,8 @@ export type SweepOrg = RemovalOrg & {
 
 /**
  * The counts of a sweep sent through `reader`'s composites: five a call,
- * three calls in flight, as the checkpoint's reads send theirs.
+ * three calls in flight, as the checkpoint's reads send theirs. Tasks and
+ * events are counted with those the org archived.
  */
 export function sweepCountsOf(
   reader: Pick<CompositeReader, 'lane'>,
@@ -507,7 +509,8 @@ export function sweepCountsOf(
       statements.map(async (statement): Promise<number | { reason: string }> => {
         const lane = reader.lane({ oneRow: true });
         try {
-          const page = await lane.query(statement);
+          const { soql, options } = archivedAsked(statement);
+          const page = await lane.query(soql, options);
           return page.totalSize ?? page.records.length;
         } catch (err: unknown) {
           return { reason: extractErrorMessage(err) };

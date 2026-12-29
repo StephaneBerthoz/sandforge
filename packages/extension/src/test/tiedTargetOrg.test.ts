@@ -58,6 +58,19 @@ describe('tiedTargetOrg', () => {
     expect(counted.totalSize).toBe(2);
   });
 
+  it('answers an archived task through queryAll alone', async () => {
+    const target = org();
+    const task = target.row('Task', TASK);
+    if (task) task.IsArchived = true;
+    const plain = await target.conn.query('SELECT COUNT() FROM Task');
+    expect(plain.totalSize).toBe(1);
+    const whole = await target.conn.query(
+      `SELECT Id FROM Task WHERE (WhatId = '${CASE}') AND IsDeleted = false`,
+      { scanAll: true },
+    );
+    expect(whole.records).toEqual([{ Id: TASK }]);
+  });
+
   it('keeps the rows whose column is not the value a != names', async () => {
     const target = org();
     const page = await target.conn.query(`SELECT Id FROM Task WHERE WhatId != '${CASE}'`);

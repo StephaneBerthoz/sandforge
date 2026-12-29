@@ -6,7 +6,8 @@
  * record goes — it takes along what hangs from it in cascade, clears a lookup
  * that only names it, and refuses its delete while a restricting lookup names
  * it (`Case.AssetId`, `DELETE_FAILED`, as an org answers). Deleted records go to a
- * recycle bin a query reads with `scanAll`.
+ * recycle bin a query reads with `scanAll`, as it reads the archived rows
+ * (`IsArchived`), which a plain query leaves out.
  *
  * It answers the statements a removal and a sweep send: `SELECT <fields> |
  * COUNT() FROM <object>`, a WHERE of `IN (…)`, `=`, `!=`, `>=`, `<=` and `>`
@@ -145,7 +146,9 @@ function connOf(
       soql,
     );
     if (!parts) throw new Error(`MALFORMED_QUERY: ${soql}`);
-    const [, columns, object, where, ordered, limit] = parts;
+    const [, columns, object, asked, ordered, limit] = parts;
+    // A read of the archived activities wraps the condition it was made from.
+    const where = asked?.replace(/^\((.*)\) AND IsDeleted = false$/, '$1 AND IsDeleted = false');
     // The one row the org always answers, of the session's user: a test's own, where it added one.
     if (
       soql === 'SELECT PermissionsViewAllData FROM UserPermissionAccess' &&
@@ -170,7 +173,7 @@ function connOf(
       }
     }
     let kept: TiedRow[] = [
-      ...(org.rows.get(object) ?? []),
+      ...(org.rows.get(object) ?? []).filter((row) => scanAll || row.IsArchived !== true),
       ...(scanAll ? (org.bin.get(object) ?? []).map((row) => ({ ...row, IsDeleted: true })) : []),
     ];
     for (const term of where ? where.split(' AND ') : []) {

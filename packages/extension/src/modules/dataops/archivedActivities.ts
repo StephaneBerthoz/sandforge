@@ -95,6 +95,58 @@ export function throughArchive(conn: PagedReads, objectApiName: string): PagedRe
   };
 }
 
+/** `conn`, every statement sent through `queryAll`: a statement names the live rows itself. */
+export function archiveOf(conn: PagedReads): PagedReads {
+  return throughArchive(conn, 'Task');
+}
+
+/**
+ * A statement of tasks or events, in the parts a condition goes between: its
+ * fields or its count, its `WHERE`, and what follows it. What follows holds no
+ * quote, so none of it is read in a text the condition compares with.
+ */
+const ACTIVITY_STATEMENT =
+  /^(SELECT (?:COUNT\(\)|[\w., ]+) FROM (\w+))(?: WHERE (.+?))?((?: GROUP BY [\w., ]+?)?(?: ORDER BY [\w., ]+?)?(?: LIMIT \d+)?)$/is;
+
+/**
+ * How a statement goes for the tasks and events the org archived to be among
+ * its answers, as every row of any other object is: through `queryAll`, kept
+ * to the live rows. A statement of another object, already sent through the
+ * recycle bin, or not written as this reads one, goes as it is.
+ */
+export function archivedAsked<O extends { scanAll?: boolean }>(
+  soql: string,
+  options?: O,
+): { soql: string; options?: O | (O & { scanAll: true }) } {
+  const [, head, objectApiName, where, tail] = ACTIVITY_STATEMENT.exec(soql) ?? [];
+  if (options?.scanAll || objectApiName === undefined || !archivesRows(objectApiName)) {
+    return { soql, ...(options && { options }) };
+  }
+  const live = where === undefined ? LIVE_ROWS : `(${where}) AND ${LIVE_ROWS}`;
+  return {
+    soql: `${head} WHERE ${live}${tail}`,
+    options: { ...options, scanAll: true } as O & { scanAll: true },
+  };
+}
+
+/**
+ * `conn`, its statements of tasks or events answered with those the org
+ * archived ({@link archivedAsked}).
+ *
+ * For what reads back records a run wrote, whose statements are written by
+ * many hands: an org archives an old task within the hour it was written, and
+ * a plain query then says it is not there.
+ */
+export function withArchivedActivities(conn: PagedReads): PagedReads {
+  return {
+    query: ((statement: string, given?: { scanAll?: boolean }) => {
+      const { soql, options } = archivedAsked(statement, given);
+      return options === undefined ? conn.query(soql) : conn.query(soql, options);
+    }) as Connection['query'],
+    queryMore: ((locator: string) => conn.queryMore(locator)) as Connection['queryMore'],
+  };
+}
+
 /** A statement that ends with its `Id IN` condition, kept to the live rows of a task or an event. */
 function liveById(objectApiName: string, soql: string): string {
   return archivesRows(objectApiName) ? `${soql} AND ${LIVE_ROWS}` : soql;

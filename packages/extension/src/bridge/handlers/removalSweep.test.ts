@@ -125,6 +125,18 @@ describe('removalSweepOf', () => {
     expect([...request.saidGone[0]]).toEqual([TASK]);
   });
 
+  it('takes a task its automation opened that the org archived since', async () => {
+    const org = orgAfterRun();
+    const [task] = org.rows.get('Task') ?? [];
+    task.IsArchived = true;
+    const sweep = await removalSweepOf(requestOf(org));
+
+    expect(await sweep.first()).toBe(true);
+
+    expect(org.ids('Task')).toEqual([]);
+    expect([...sweep.automationMade]).toEqual([TASK]);
+  });
+
   it('says what it did so far without recording it, and keeps what it found made though Production Guard refused it', async () => {
     const org = orgAfterRun();
     const request = requestOf(org, {

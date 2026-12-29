@@ -23,6 +23,7 @@ import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { compositeOver } from '../../test/compositeOver.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
+import { plainRead } from '../../test/plainRead.js';
 import { addSyncedQuote, tiedTargetOrg, type TiedTargetOrg } from '../../test/tiedTargetOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
@@ -134,7 +135,8 @@ function targetOrg() {
     );
     bin.set(recordId, { ...row, object });
   };
-  const query = vi.fn(async (soql: string, options?: { scanAll?: boolean }) => {
+  const query = vi.fn(async (asked: string, given?: { scanAll?: boolean }) => {
+    const { soql, options } = plainRead(asked, given);
     const answer = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
     const deleted = /^SELECT Id FROM \w+ WHERE Id IN \((.*)\) AND IsDeleted = true$/.exec(soql);
     if (deleted) {
@@ -489,12 +491,14 @@ describe('a sweep asked with the removal of a Seed run', () => {
         return {
           compositeResponse: await Promise.all(
             compositeRequest.map(async (sub) => {
-              const counted = /\/query\?q=(.*)$/.exec(sub.url);
+              const counted = /\/(query|queryAll)\?q=(.*)$/.exec(sub.url);
               return {
                 referenceId: sub.referenceId,
                 httpStatusCode: 200,
                 body: counted
-                  ? await conn.query(decodeURIComponent(counted[1]))
+                  ? await conn.query(decodeURIComponent(counted[2]), {
+                      scanAll: counted[1] === 'queryAll',
+                    })
                   : sub.url.endsWith(`/Flow/${VERSION}`)
                     ? {
                         Id: VERSION,

@@ -235,7 +235,7 @@ describe('the objects a kept graph left out as empty', () => {
   function source(rows: Record<string, number | Error>) {
     const asked: string[] = [];
     const composite = compositeOver(async (soql) => {
-      const object = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql)?.[1] ?? soql;
+      const object = /^SELECT COUNT\(\) FROM (\w+)/.exec(soql)?.[1] ?? soql;
       asked.push(object);
       const held = rows[object] ?? 0;
       if (held instanceof Error) throw held;
@@ -265,6 +265,21 @@ describe('the objects a kept graph left out as empty', () => {
     expect(await filledSince(leftOut(names), all.connect)).toBe(
       `A__c, B__c, C__c and 2 more held no record when the graph kept was discovered, on ${DISCOVERED_AT}, and hold some now`,
     );
+  });
+
+  it('hold records when the source archived every one of them', async () => {
+    const asked: Array<[string, boolean | undefined]> = [];
+    const archived = compositeOver(async (soql, options) => {
+      asked.push([soql, options?.scanAll]);
+      return { totalSize: options?.scanAll ? 12 : 0, done: true, records: [] };
+    });
+    expect(await filledSince(leftOut(['CaseComment', 'Task']), async () => archived as never)).toBe(
+      `Task held no record when the graph kept was discovered, on ${DISCOVERED_AT}, and holds some now`,
+    );
+    expect(asked).toEqual([
+      ['SELECT COUNT() FROM CaseComment', false],
+      ['SELECT COUNT() FROM Task WHERE IsDeleted = false', true],
+    ]);
   });
 
   it('are discovered again when the source will not count one', async () => {

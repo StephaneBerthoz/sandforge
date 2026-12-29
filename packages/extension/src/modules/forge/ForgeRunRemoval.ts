@@ -35,6 +35,7 @@ import {
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
 import { POST_COUNTS, unansweredPlatformPost } from '../../core/common/platformPosts.js';
+import { archivedAsked } from '../dataops/archivedActivities.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
 import type { OrgSession } from '../dataops/RecordRemoval.js';
 import {
@@ -498,8 +499,15 @@ export type RemovalOrg = Pick<
  * @param context - Names the work in the API-usage warnings.
  */
 export function removalOrg(conn: Connection, context: string): RemovalOrg {
+  const session = orgSession(conn, context);
   return {
-    ...orgSession(conn, context),
+    ...session,
+    // With the tasks and events the org archived since they were written, which
+    // a plain query leaves out: a removal took them for gone, and left them.
+    query: (statement, given) => {
+      const { soql, options } = archivedAsked(statement, given);
+      return session.query(soql, options);
+    },
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     userId: async () => (await conn.soap.getUserInfo()).userId,
     queryDeleted: async (soql) => {

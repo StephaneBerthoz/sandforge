@@ -189,7 +189,8 @@ const FILLED_NAMED = 3;
  * so. `undefined` when every one is still empty; a count the org would not
  * give is a reason too, a discovery being what then tells.
  *
- * The counts go five to a composite, which costs the org one request.
+ * The counts go five to a composite, which costs the org one request, and
+ * hold the activities the org archived, as those of a discovery do.
  *
  * @param connect - The connection to the source, asked for only when the
  *   graph left an object out as empty.

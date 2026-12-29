@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'jsforce';
 
 import {
+  archiveOf,
   archivedAmong,
+  archivedAsked,
   archivedIn,
   archivedReadOf,
   archivedRowsOf,
@@ -14,6 +16,7 @@ import {
   maskedRowsOf,
   rowsById,
   throughArchive,
+  withArchivedActivities,
 } from './archivedActivities.js';
 
 /** A connection whose calls are kept. */
@@ -114,6 +117,59 @@ describe('archivedActivities', () => {
     await expect(
       byIdReadsOf({ query: org.query }, 'Task').query(`SELECT Id FROM Task ${byId}`),
     ).resolves.toBe(`query SELECT Id FROM Task ${byId} AND IsDeleted = false`);
+  });
+
+  it('asks a statement of tasks or events for the archived ones too, whatever its condition', () => {
+    const asked = (soql: string) => archivedAsked(soql).soql;
+    expect(asked('SELECT COUNT() FROM Task')).toBe(
+      'SELECT COUNT() FROM Task WHERE IsDeleted = false',
+    );
+    expect(asked("SELECT Id, Owner.Name FROM Event WHERE Id = 'a' OR WhatId = 'b'")).toBe(
+      "SELECT Id, Owner.Name FROM Event WHERE (Id = 'a' OR WhatId = 'b') AND IsDeleted = false",
+    );
+    expect(
+      asked(
+        "SELECT Id FROM Task WHERE Subject = 'Call ORDER BY Id LIMIT 2' ORDER BY CreatedDate DESC, Id LIMIT 10",
+      ),
+    ).toBe(
+      "SELECT Id FROM Task WHERE (Subject = 'Call ORDER BY Id LIMIT 2') AND IsDeleted = false ORDER BY CreatedDate DESC, Id LIMIT 10",
+    );
+    expect(asked('SELECT WhatId FROM Task GROUP BY WhatId LIMIT 1')).toBe(
+      'SELECT WhatId FROM Task WHERE IsDeleted = false GROUP BY WhatId LIMIT 1',
+    );
+    expect(
+      asked("SELECT Id FROM Task WHERE Id IN (SELECT TaskId FROM TaskRelation WHERE Id = 'c')"),
+    ).toBe(
+      "SELECT Id FROM Task WHERE (Id IN (SELECT TaskId FROM TaskRelation WHERE Id = 'c')) AND IsDeleted = false",
+    );
+  });
+
+  it('sends as it is a statement of another object, one already through the bin, one it cannot read', async () => {
+    const { conn, query, queryMore } = connection();
+    const reads = withArchivedActivities(conn);
+    const contacts = 'SELECT Id, (SELECT Id FROM Tasks) FROM Contact';
+    await reads.query(contacts);
+    await reads.query('SELECT COUNT() FROM Task__c', { maxFetch: 1 });
+    await reads.query('SELECT Id FROM Task', { scanAll: true });
+    await reads.query('SELECT COUNT(Id) n FROM Task');
+    await reads.query('SELECT Id FROM Task', { maxFetch: 1 });
+    await reads.queryMore('/query/next');
+    expect(query.mock.calls).toEqual([
+      [contacts],
+      ['SELECT COUNT() FROM Task__c', { maxFetch: 1 }],
+      ['SELECT Id FROM Task', { scanAll: true }],
+      ['SELECT COUNT(Id) n FROM Task'],
+      ['SELECT Id FROM Task WHERE IsDeleted = false', { maxFetch: 1, scanAll: true }],
+    ]);
+    expect(queryMore).toHaveBeenCalledWith('/query/next');
+  });
+
+  it('sends every statement through queryAll for a caller that names the live rows itself', async () => {
+    const { conn, query } = connection();
+    await archiveOf(conn).query('SELECT COUNT() FROM Event WHERE IsDeleted = false');
+    expect(query).toHaveBeenCalledWith('SELECT COUNT() FROM Event WHERE IsDeleted = false', {
+      scanAll: true,
+    });
   });
 
   it('counts the archived rows under the filter, and says nothing the org did not', async () => {
