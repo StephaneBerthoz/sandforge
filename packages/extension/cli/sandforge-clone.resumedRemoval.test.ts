@@ -2040,6 +2040,12 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(counts(rest.objects)).toEqual([['Contact', 1, 1, 0, 0]]);
         expect(rest.status).toBe('success');
         expect(left()).toEqual({});
+
+        // Its call is still one to look for, the name it is told by changed,
+        // until the next removal finds nothing of it left.
+        expect(await inventoryRows()).toMatchObject([{ inFlightCall: { rows: 1 } }]);
+        await remove('10:07:00');
+        expect(await inventoryRows()).toEqual([]);
       });
     });
 
