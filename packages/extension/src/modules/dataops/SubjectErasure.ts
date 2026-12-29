@@ -23,6 +23,7 @@ import {
   workedObjects,
 } from './RecordRemoval.js';
 import {
+  choicesLeftOf,
   detectPersonalData,
   hiddenClassifiedFields,
   holdsValue,
@@ -89,6 +90,8 @@ async function prepareAnonymization(
   // What the org classifies and the connected user cannot see is left as it
   // is, and said: never read, it cannot be overwritten.
   const hidden = hiddenClassifiedFields(object.fields, classification?.fields);
+  // And what the person chose: unticked, the record would say they agreed.
+  const choices = choicesLeftOf(object.name, object.fields, classification?.fields);
   return {
     objectApiName: object.name,
     records,
@@ -107,6 +110,9 @@ async function prepareAnonymization(
         };
       }),
       kept: erasure.kept.map((f) => ({ fieldApiName: f.name, label: f.label })),
+      ...(choices.length > 0
+        ? { optOuts: choices.map((f) => ({ fieldApiName: f.name, label: f.label })) }
+        : {}),
       ...(classification?.refused !== undefined
         ? { classificationError: classification.refused }
         : {}),

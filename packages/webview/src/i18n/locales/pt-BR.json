@@ -3322,6 +3322,7 @@
       "refusedByOrg_other": "{{formatted}} recusados pela org, e deixados como estavam.",
       "classified": "Classificados pela org:",
       "classificationUnread": "Não foi possível ler como a org classifica estes campos, então os sobrescritos são os que o detector identifica: {{message}}",
+      "optOuts": "Deixadas como estão, pois dizem o que a pessoa escolheu (opt-out, recusa ou consentimento): {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
       "hiddenClassified": "Classificados pela org, ocultos para você: nem lidos, nem sobrescritos: {{fields}}. Dê ao usuário conectado acesso de leitura e edição a estes campos (segurança em nível de campo, em um conjunto de permissões) e revise o apagamento de novo.",
       "classifiedLeft_one": "{{formatted}} campo que a org classifica foi deixado como estava: oculto para você, nem lido, nem sobrescrito.",
       "classifiedLeft_other": "{{formatted}} campos que a org classifica foram deixados como estavam: ocultos para você, nem lidos, nem sobrescritos."
@@ -3780,6 +3781,7 @@
       "defaultObjects": "Os objetos que os outros modelos mascaram. Outro objeto é mascarado pela linha de comando, com --object.",
       "unseen": "Um campo que a segurança em nível de campo oculta de você não é lido, portanto não é mascarado.",
       "hidden": "Classificados pela org, ocultos para você, não mascarados: {{fields}}.",
+      "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), deixadas como estão: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
       "hiddenNames": "Nomes de pessoas ocultos para você: {{fields}}. Eles não são mascarados, e um texto ainda pode contê-los. Dê ao usuário conectado acesso de leitura e edição a eles (segurança em nível de campo, em um conjunto de permissões) para que sejam mascarados e procurados nos textos.",
       "unwritable": "Pessoais, mas nenhuma execução pode escrevê-los: {{fields}}.",
       "objectUnread": "{{object}} não lido: {{message}}",
@@ -6451,7 +6453,7 @@
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados.",
         "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto.",
         "copiedCheckbox": "Caixas de seleção classificadas pela org, copiadas como a origem as contém: {{fields}}. Anonimizar tudo as desmarca; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto.",
-        "copiedOptOut": "Caixas de seleção classificadas pela org que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
+        "copiedOptOut": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
       },
       "textsLikeNames": {
         "reading": "Lendo quais textos destes objetos contêm algo que se lê como nome e sobrenome…",
@@ -10843,6 +10845,7 @@
         "classificationNotRead": "{{object}}: não foi possível ler a classificação da org, então ele é mascarado apenas pelo detector: {{reason}}.",
         "redacted": "Texto livre editado onde está, com seus e-mails, telefones e identificadores substituídos: {{fields}}.",
         "hiddenNamesCheckpoint": "Nomes de pessoas que o ponto de verificação não contém, ocultos para o usuário com que ele foi tirado: {{fields}}. Um texto ainda pode contê-los. Dê a esse usuário acesso de leitura a eles (segurança em nível de campo) e tire o ponto de verificação de novo para que sejam procurados nos textos.",
+        "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), reproduzidas como o ponto de verificação as contém: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
         "hiddenNamesTarget": "Nomes de pessoas que {{target}} oculta de você: {{fields}}. Eles não são gravados, e um texto ainda pode contê-los. Obtenha acesso de leitura e edição a eles (segurança em nível de campo) para que sejam mascarados e procurados nos textos.",
         "contactPointsNeutralized": "E-mails e números de telefone ficam inalcançáveis.",
         "contactPointsKept": "E-mails e números de telefone vão como estão.",

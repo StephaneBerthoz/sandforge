@@ -341,6 +341,11 @@ describe('an erasure and the checkboxes that say something of a person', () => {
     expect(planned.has('Religion_Opt_Out__c')).toBe(false);
     expect(planned.has('Opposition_Demarchage__c')).toBe(false);
     expect(planned.has('Active__c')).toBe(false);
+    // Left, and named: what the person chose, not the check made of nothing.
+    expect(prepared[0].plan.optOuts?.map((f) => f.fieldApiName)).toEqual([
+      'Religion_Opt_Out__c',
+      'Opposition_Demarchage__c',
+    ]);
 
     await runErasure(conn, new AnonymizationEngine(undefined, 'key'), prepared);
     const [first, second] = conn.update.mock.calls[0][1];

@@ -450,15 +450,19 @@ describe('ForgeResults', () => {
     };
     mockGraph = { ...mockGraph, classification };
     const { unmount } = render(<ForgeResults />);
-    const said = screen.getByTestId('anonymization-classification').textContent;
-    expect(said).toContain('Contact.Refus_Contact__c (GDPR)');
-    expect(said).toContain('Not read for Account: INSUFFICIENT_ACCESS');
+    expect(screen.getByTestId('anonymization-classification-copied-opt-out').textContent).toContain(
+      'Contact.Refus_Contact__c (GDPR)',
+    );
+    expect(screen.getByTestId('anonymization-classification').textContent).toContain(
+      'Not read for Account: INSUFFICIENT_ACCESS',
+    );
     unmount();
 
     // Turned off on Review after the read: the run copied every field as it is.
     mockConfig = { ...RUN_CONFIG, anonymizePII: false };
     render(<ForgeResults />);
     expect(screen.queryByTestId('anonymization-classification')).toBeNull();
+    expect(screen.queryByTestId('anonymization-classification-copied-opt-out')).toBeNull();
   });
 
   it('counts the objects the run skipped, not the records discovery counted in their tables', () => {

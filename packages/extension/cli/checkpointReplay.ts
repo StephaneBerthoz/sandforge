@@ -76,6 +76,7 @@ import {
   type ReplayEntry,
 } from '../src/modules/checkpoint/replay/replayStore.js';
 import { formatMB, storageCountedWords } from '../src/modules/forge/ForgeRunGate.js';
+import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
@@ -716,6 +717,7 @@ export function replayMaskingLines(
     );
   }
   lines.push(...hiddenFromAReplayLines(masked.hiddenNames, info.target.name));
+  lines.push(...choicesLeftLine(masked.optOuts ?? []));
   return lines;
 }
 

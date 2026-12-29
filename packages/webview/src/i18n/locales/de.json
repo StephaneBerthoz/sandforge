@@ -3322,6 +3322,7 @@
       "refusedByOrg_other": "{{formatted}} von der Org abgelehnt und unverändert gelassen.",
       "classified": "Von der Org klassifiziert:",
       "classificationUnread": "Die Klassifizierung dieser Felder durch die Org konnte nicht gelesen werden, daher werden die Felder überschrieben, die der Detektor erkennt: {{message}}",
+      "optOuts": "Unverändert gelassen, da sie sagen, wofür sich die Person entschieden hat (Opt-out, Ablehnung oder Einwilligung): {{fields}}. Deaktiviert würde der Datensatz eine andere Entscheidung angeben.",
       "hiddenClassified": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch überschrieben: {{fields}}. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff auf diese Felder (Sicherheit auf Feldebene, in einem Berechtigungssatz) und prüfen Sie die Löschung dann erneut.",
       "classifiedLeft_one": "{{formatted}} von der Org klassifiziertes Feld blieb unverändert: für Sie verborgen, weder gelesen noch überschrieben.",
       "classifiedLeft_other": "{{formatted}} von der Org klassifizierte Felder blieben unverändert: für Sie verborgen, weder gelesen noch überschrieben."
@@ -3780,6 +3781,7 @@
       "defaultObjects": "Die Objekte, die die anderen Vorlagen maskieren. Ein anderes Objekt wird über die Befehlszeile maskiert, mit --object.",
       "unseen": "Ein Feld, das die Sicherheit auf Feldebene vor Ihnen verbirgt, wird nicht gelesen und daher nicht maskiert.",
       "hidden": "Von der Org klassifiziert, für Sie verborgen, nicht maskiert: {{fields}}.",
+      "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), unverändert gelassen: {{fields}}. Deaktiviert würde der Datensatz eine andere Entscheidung angeben.",
       "hiddenNames": "Für Sie verborgene Namen von Personen: {{fields}}. Sie werden nicht maskiert, und ein Text kann sie noch enthalten. Geben Sie dem verbundenen Benutzer Lese- und Bearbeitungszugriff darauf (Sicherheit auf Feldebene, in einem Berechtigungssatz), damit sie maskiert und in den Texten gesucht werden.",
       "unwritable": "Personenbezogen, aber kein Lauf darf sie schreiben: {{fields}}.",
       "objectUnread": "{{object}} nicht gelesen: {{message}}",
@@ -6451,7 +6453,7 @@
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
         "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
         "copiedCheckbox": "Von der Org klassifizierte Kontrollkästchen, so kopiert, wie die Quelle sie enthält: {{fields}}. „Alles anonymisieren“ deaktiviert sie; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
-        "copiedOptOut": "Von der Org klassifizierte Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie eine andere Entscheidung angeben; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
+        "copiedOptOut": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie eine andere Entscheidung angeben; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
       "textsLikeNames": {
         "reading": "Es wird gelesen, welche Texte dieser Objekte etwas enthalten, das sich wie ein Vor- und Nachname liest…",
@@ -10843,6 +10845,7 @@
         "classificationNotRead": "{{object}}: Die Klassifizierung der Org konnte nicht gelesen werden, daher wird es nur vom Detektor maskiert: {{reason}}.",
         "redacted": "Freitext an Ort und Stelle geschwärzt, seine E-Mails, Telefonnummern und Kennungen ersetzt: {{fields}}.",
         "hiddenNamesCheckpoint": "Namen von Personen, die der Prüfpunkt nicht enthält, weil sie für den Benutzer, mit dem er erstellt wurde, verborgen sind: {{fields}}. Ein Text kann sie noch enthalten. Geben Sie diesem Benutzer Lesezugriff darauf (Sicherheit auf Feldebene) und erstellen Sie den Prüfpunkt erneut, damit in den Texten nach ihnen gesucht wird.",
+        "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so wiedergegeben, wie der Prüfpunkt sie enthält: {{fields}}. Deaktiviert würde der Datensatz eine andere Entscheidung angeben.",
         "hiddenNamesTarget": "Namen von Personen, die {{target}} vor Ihnen verbirgt: {{fields}}. Sie werden nicht geschrieben, und ein Text kann sie noch enthalten. Lassen Sie sich Lese- und Bearbeitungszugriff darauf geben (Sicherheit auf Feldebene), damit sie maskiert und in den Texten gesucht werden.",
         "contactPointsNeutralized": "E-Mail-Adressen und Telefonnummern werden unerreichbar gemacht.",
         "contactPointsKept": "E-Mail-Adressen und Telefonnummern gehen unverändert über.",

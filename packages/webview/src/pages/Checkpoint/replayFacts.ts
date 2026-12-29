@@ -337,6 +337,12 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       warn: true,
     });
   }
+  if ((masked.optOuts ?? []).length > 0) {
+    lines.push({
+      id: 'opt-outs',
+      text: t('checkpoint.replay.plan.optOuts', { fields: (masked.optOuts ?? []).join(', ') }),
+    });
+  }
   return lines;
 }
 

@@ -3322,6 +3322,7 @@
       "refusedByOrg_other": "{{formatted}} refusés par l'org, et laissés tels quels.",
       "classified": "Classés par l'org :",
       "classificationUnread": "La classification de ces champs par l'org n'a pas pu être lue, donc ceux qui sont remplacés sont ceux que repère le détecteur : {{message}}",
+      "optOuts": "Laissées telles quelles, car elles disent ce que la personne a choisi (opposition, refus ou consentement) : {{fields}}. Décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
       "hiddenClassified": "Classés par l'org, cachés pour vous : ni lus, ni remplacés : {{fields}}. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations), puis relancez la revue de l'effacement.",
       "classifiedLeft_one": "{{formatted}} champ classé par l'org a été laissé tel quel : caché pour vous, ni lu, ni remplacé.",
       "classifiedLeft_other": "{{formatted}} champs classés par l'org ont été laissés tels quels : cachés pour vous, ni lus, ni remplacés."
@@ -3780,6 +3781,7 @@
       "defaultObjects": "Les objets que masquent les autres modèles. Un autre objet se masque en ligne de commande, avec --object.",
       "unseen": "Un champ que la sécurité au niveau du champ vous cache n’est pas lu, donc pas masqué.",
       "hidden": "Classés par l’org, cachés pour vous, non masqués : {{fields}}.",
+      "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), laissées telles quelles : {{fields}}. Décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
       "hiddenNames": "Noms de personnes qui vous sont cachés : {{fields}}. Ils ne sont pas masqués, et un texte peut encore les contenir. Donnez à l'utilisateur connecté l'accès en lecture et en modification à ces champs (sécurité au niveau du champ, dans un ensemble d'autorisations) pour qu'ils soient masqués, et recherchés dans les textes.",
       "unwritable": "Personnels, mais aucun run ne peut les écrire : {{fields}}.",
       "objectUnread": "{{object}} non lu : {{message}}",
@@ -6451,7 +6453,7 @@
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
         "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet.",
         "copiedCheckbox": "Cases à cocher classées par l'org, copiées telles que la source les contient : {{fields}}. Tout anonymiser les décoche ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet.",
-        "copiedOptOut": "Cases classées par l'org qui disent ce qu'une personne a choisi (opposition, refus ou consentement), copiées telles que la source les contient : {{fields}}. Décochées, la copie dirait qu'elle a choisi autre chose ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet."
+        "copiedOptOut": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), copiées telles que la source les contient : {{fields}}. Décochées, la copie dirait qu'elle a choisi autre chose ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet."
       },
       "textsLikeNames": {
         "reading": "Lecture des textes de ces objets, à la recherche de ce qui se lit comme un prénom et un nom…",
@@ -10843,6 +10845,7 @@
         "classificationNotRead": "{{object}} : la classification de l’org n’a pas pu être lue, il est donc masqué par le détecteur seul : {{reason}}.",
         "redacted": "Texte libre caviardé sur place, ses e-mails, numéros de téléphone et identifiants remplacés : {{fields}}.",
         "hiddenNamesCheckpoint": "Noms de personnes que le point de contrôle ne contient pas, cachés à l'utilisateur avec lequel il a été pris : {{fields}}. Un texte peut encore les contenir. Donnez à cet utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) et reprenez le point de contrôle pour qu'ils soient recherchés dans les textes.",
+        "optOuts": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), rejouées telles que le point de contrôle les contient : {{fields}}. Décochées, l'enregistrement dirait qu'elle a choisi autre chose.",
         "hiddenNamesTarget": "Noms de personnes que {{target}} vous cache : {{fields}}. Ils ne sont pas écrits, et un texte peut encore les contenir. Obtenez l'accès en lecture et en modification à ces champs (sécurité au niveau du champ) pour qu'ils soient masqués, et recherchés dans les textes.",
         "contactPointsNeutralized": "Les e-mails et numéros de téléphone sont rendus injoignables.",
         "contactPointsKept": "Les e-mails et numéros de téléphone partent tels quels.",

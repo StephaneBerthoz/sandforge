@@ -153,6 +153,11 @@ export async function planAutomaticTemplate(
       fieldApiName,
     }));
     if (names.length > 0) plan.hiddenNames = [...(plan.hiddenNames ?? []), ...names];
+    const choices = (scan.optOuts ?? []).map((fieldApiName) => ({
+      objectApiName: scan.objectApiName,
+      fieldApiName,
+    }));
+    if (choices.length > 0) plan.optOuts = [...(plan.optOuts ?? []), ...choices];
     // The order of the describe, as a template's rules read: the inventory
     // sorts by how filled a field is, which a second plan could change.
     const fields = [...scan.fields].sort((a, b) => a.fieldApiName.localeCompare(b.fieldApiName));

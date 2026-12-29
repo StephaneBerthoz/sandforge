@@ -15,6 +15,7 @@ import {
   EVERYTHING_PARAMETER,
   UNMASKED_REPLAY_WORDS,
   askedByTheServer,
+  choicesLeftSentences,
   everythingFlagOf,
   lessRefused,
   modeOfCall,
@@ -72,24 +73,34 @@ const answerSchema = z.object({
   }),
 });
 
-/** The names of people a replay did not read, of its answer. */
-const hiddenSchema = z.object({
+/** What a replay left of its answer: the names of people it did not read, and what they chose. */
+const leftSchema = z.object({
   target: z.object({ alias: z.string() }).optional(),
   replay: z.object({
     masked: z.object({
-      hiddenNames: z.object({ checkpoint: z.array(z.string()), target: z.array(z.string()) }),
+      hiddenNames: z
+        .object({ checkpoint: z.array(z.string()), target: z.array(z.string()) })
+        .optional(),
+      optOuts: z.array(z.string()).optional(),
     }),
   }),
 });
 
-/** The names of people an answer says its replay did not read, a line for each access that gives them back. */
-function hiddenOfAnswer(answer: unknown): string[] {
-  const read = hiddenSchema.safeParse(answer);
+/**
+ * The names of people an answer says its replay did not read, a line for each
+ * access that gives them back, and the checkboxes it left because they say
+ * what a person chose.
+ */
+function leftOfAnswer(answer: unknown): string[] {
+  const read = leftSchema.safeParse(answer);
   if (!read.success) return [];
   const { target, replay } = read.data;
-  return hiddenFromAReplayLines(replay.masked.hiddenNames, target?.alias ?? 'the other org').map(
-    (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
-  );
+  return [
+    ...hiddenFromAReplayLines(replay.masked.hiddenNames, target?.alias ?? 'the other org').map(
+      (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
+    ),
+    ...choicesLeftSentences(replay.masked.optOuts ?? []),
+  ];
 }
 
 /** The mode an answer says its replay masks in, `none` of one that does not; undefined when it does not say. */
@@ -134,7 +145,7 @@ export function replayMaskingLines(
   }
   return [
     `This replay is masked. ${replayMaskingWords(mode)}${askedByTheServer({ mode }, args)}`,
-    ...hiddenOfAnswer(answer),
+    ...leftOfAnswer(answer),
     ...follows,
     ...(asks && mode === 'standard'
       ? [

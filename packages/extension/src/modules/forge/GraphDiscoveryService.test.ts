@@ -702,6 +702,11 @@ describe('GraphDiscoveryService', () => {
       expect(everything.nodes[0].anonymizeFields).toEqual(['Flag_3__c']);
       const standard = await reading.discover(createConfig({ anonymizePII: true }));
       expect(standard.nodes[0].anonymizeFields).toEqual([]);
+      // Copied as the source holds it in either mode, and named on the node.
+      expect([everything, standard].map((graph) => graph.nodes[0].optOuts)).toEqual([
+        ['Flag_4__c'],
+        ['Flag_4__c'],
+      ]);
 
       expect(await reading.readClassification('src', ['Contact'], 'everything')).toEqual({
         objects: [{ objectApiName: 'Contact', fields: { Flag_9__c: gdpr } }],
@@ -839,6 +844,24 @@ describe('GraphDiscoveryService', () => {
 
       expect(graph.nodes.find((n) => n.objectApiName === 'Account')).toEqual(starterGraph.nodes[0]);
       expect(graph.nodes.find((n) => n.objectApiName === 'Contact')?.piiFields).toEqual(['Email']);
+    });
+
+    it('names the checkboxes that say what a person chose, of an object with no other personal field too', async () => {
+      vi.mocked(deps.detectPII).mockReturnValue([]);
+      const contact = makeContactDescribe();
+      vi.mocked(deps.describeObject).mockResolvedValue({
+        ...contact,
+        fields: [
+          ...contact.fields,
+          { ...contact.fields[0], name: 'Refus_Religion__c', type: 'boolean' },
+        ],
+      });
+
+      const graph = await service.readPersonalFields(starterGraph, createConfig());
+
+      expect(graph.nodes.map((n) => n.optOuts)).toEqual(
+        starterGraph.nodes.map(() => ['Refus_Religion__c']),
+      );
     });
 
     it('hands the graph back as it came when no object holds a personal field', async () => {

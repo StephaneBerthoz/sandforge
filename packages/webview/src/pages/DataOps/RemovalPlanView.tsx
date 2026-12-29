@@ -72,6 +72,13 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
                   {t('dataops.removal.kept')} {object.kept.map((f) => f.label).join(', ')}
                 </p>
               )}
+              {object.optOuts && object.optOuts.length > 0 && (
+                <p className="text-text-secondary" data-testid="removal-plan-opt-outs">
+                  {t('dataops.removal.optOuts', {
+                    fields: object.optOuts.map((f) => f.label).join(', '),
+                  })}
+                </p>
+              )}
               {(object.fields ?? []).some((f) => f.orgClassification) && (
                 <p className="text-text-secondary" data-testid="removal-plan-classified">
                   {t('dataops.removal.classified')}{' '}
@@ -148,7 +155,7 @@ export const RemovalPlanView: React.FC<RemovalPlanViewProps> = ({ mode, plan }) 
 export interface RemovalOutcomeViewProps {
   mode: SubjectEraseMode;
   outcome: RemovalOutcome;
-  /** The plan it ran: the fields it left hidden from the user are counted from it. */
+  /** The plan it ran: what it left is told from it, the fields hidden from the user and what the person chose. */
   plan?: readonly RemovalPlanObject[];
 }
 
@@ -162,6 +169,9 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
   const { t } = useTranslation();
   const number = (n: number): string => formatNumber(n);
   const left = mode === 'anonymize' ? classifiedLeft(plan) : 0;
+  const choices = (mode === 'anonymize' ? (plan ?? []) : []).flatMap((object) =>
+    (object.optOuts ?? []).map((field) => `${object.label}: ${field.label}`),
+  );
   const card = useOutcomeFocus<HTMLDivElement>(outcome);
   return (
     <div
@@ -185,6 +195,11 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
       {left > 0 && (
         <p className="text-status-warning" data-testid="removal-outcome-classified-left">
           {t('dataops.removal.classifiedLeft', { count: left, formatted: number(left) })}
+        </p>
+      )}
+      {choices.length > 0 && (
+        <p className="text-text-secondary" data-testid="removal-outcome-opt-outs">
+          {t('dataops.removal.optOuts', { fields: choices.join(', ') })}
         </p>
       )}
       {outcome.errors.length > 0 && (

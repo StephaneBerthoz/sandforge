@@ -238,6 +238,18 @@ describe('what the server adds to the answer of a clone', () => {
     ]);
   });
 
+  it('names the checkboxes that say what a person chose, which no mode replaces, and asks nothing of them', () => {
+    const optOuts = { Contact: ['Refus_Contact__c'], Lead: ['Religion_Opt_Out__c'] };
+    const said = anonymizationOf({ ...answer('everything'), optOuts }, WRITTEN);
+
+    expect(anonymizationLines(said, { source: 'SRC', asks: true }).slice(1)).toEqual([
+      'Left as it is: Contact.Refus_Contact__c, which says what the person chose (an opt-out, a ' +
+        'refusal or a consent): unticked, the record would say they chose otherwise.',
+      'No other field SandForge recognizes is copied as it is: an empty personalFieldsCopied ' +
+        'does not say that nothing personal is.',
+    ]);
+  });
+
   /** That no field is named, which is no promise. */
   const NONE_NAMED =
     'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not say ' +
@@ -299,11 +311,12 @@ describe('what the server adds to the answer of a clone', () => {
       Array.from({ length: 14 }, (_, i) => [`Object_${i}__c`, fields]),
     );
     const lines = anonymizationLines(
-      { mode: 'standard', copied: many },
+      { mode: 'standard', copied: many, optOuts: { Contact: fields } },
       { source: 'SRC', asks: true },
     );
     expect(lines.filter((line) => line.startsWith('  Object_'))).toHaveLength(10);
     expect(lines.join('\n')).toContain('Field_19__c and 10 more');
+    expect(lines.join('\n')).toContain('Contact.Field_19__c, and 10 more, which say what');
     expect(lines).toContain('  and of 4 more objects: answer.personalFieldsCopied names each.');
     expect(Buffer.byteLength(lines.join('\n'))).toBeLessThan(5_000);
   });

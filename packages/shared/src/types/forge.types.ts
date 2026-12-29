@@ -714,6 +714,14 @@ export interface ForgeGraphNode {
   /** API names of fields selected for anonymization */
   anonymizeFields: string[];
   /**
+   * The checkboxes recognized as personal by name or label that say what the
+   * person chose, an opt-out or a refusal: in neither list above, as every
+   * run copies them as the source holds them, and named for whoever
+   * anonymizes. Those the org alone classifies are in the read of its
+   * classification (`ForgeClassificationRead.copied`). Absent when none.
+   */
+  optOuts?: string[];
+  /**
    * The fields of `piiFields` the source org classifies as personal in Setup
    * (Compliance Categorization, Data Sensitivity Level), by API name: read
    * for the objects of a run that anonymizes, and anonymized as the fields

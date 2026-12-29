@@ -750,6 +750,13 @@ describe('discoverWholeOrg', () => {
               relationshipName: null,
               isMasterDetail: false,
             },
+            {
+              name: 'Religion_Opt_Out__c',
+              type: 'boolean',
+              referenceTo: [],
+              relationshipName: null,
+              isMasterDetail: false,
+            },
           ],
         },
       },
@@ -760,6 +767,8 @@ describe('discoverWholeOrg', () => {
     expect(graph.nodes[0]).toMatchObject({
       piiFields: ['Email'],
       anonymizeFields: ['Email'],
+      // Copied as the source holds it, and named.
+      optOuts: ['Religion_Opt_Out__c'],
       piiFieldFacts: { Email: { type: 'email' } },
     });
   });

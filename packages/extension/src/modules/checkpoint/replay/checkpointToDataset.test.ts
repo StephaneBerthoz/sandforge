@@ -1252,6 +1252,31 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     expect(asIs.conversion.summary.masked).toEqual({ fields: [] });
   });
 
+  it('names in the mode everything the checkboxes that say what a person chose, replayed as the checkpoint holds them', async () => {
+    const spec = partialCopy({
+      objects: [{ objectApiName: 'Contact', fields: { Flag_9__c: GDPR } }],
+      refused: [],
+    });
+    const box = { createable: true, nillable: false, defaultedOnCreate: true, type: 'boolean' };
+    const boxes = { Flag_9__c: true, Religion_Opt_Out__c: true };
+    Object.assign(spec.objects[1]!.rows[0]!, boxes);
+    const target = scratchTarget().withObject('Contact', [
+      ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
+      ...Object.keys(boxes).map((name) => ({ ...box, name })),
+    ]);
+
+    const all = await converted(spec, target, { mask: true, anonymizationMode: 'everything' });
+    expect(all.conversion.summary.masked.optOuts).toEqual(['Contact.Religion_Opt_Out__c']);
+    expect(contactOf(all.conversion)).toMatchObject({
+      Flag_9__c: false,
+      Religion_Opt_Out__c: true,
+    });
+
+    // The mode standard unticks none of them, and names none.
+    const standard = await converted(spec, target, { mask: true });
+    expect(standard.conversion.summary.masked.optOuts).toBeUndefined();
+  });
+
   it('asks no org the classification of a replay that does not mask, and masks nothing', async () => {
     const readClassification = vi.fn();
     const { conversion } = await converted(

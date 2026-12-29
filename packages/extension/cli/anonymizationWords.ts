@@ -20,6 +20,7 @@ import {
   everythingFieldNames,
   type EverythingCandidate,
 } from '../src/modules/dataops/everyPersonalField.js';
+import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { ownOptionWords } from './relayWords.js';
 
 /** What a run in a mode replaces, and what it leaves. */
@@ -158,6 +159,87 @@ export async function personalFieldsCopiedOf(
   return copied;
 }
 
+/** The graph of a clone, as far as it names the checkboxes that say what a person chose. */
+interface ChoicesGraph {
+  readonly nodes: ReadonlyArray<Pick<ForgeGraphNode, 'objectApiName' | 'included' | 'optOuts'>>;
+  readonly classification?: Pick<ForgeClassificationRead, 'copied'>;
+}
+
+/**
+ * The checkboxes that say what a person chose, an opt-out, a refusal or a
+ * consent, that a run that anonymizes copies as the source holds them in
+ * either mode, per object it writes: those discovery names by name or label,
+ * and those the org classifies. An object with none is left out, as is a
+ * field the run leaves out of its rows.
+ */
+export function optOutsCopiedOf(
+  graph: ChoicesGraph,
+  run: Pick<CopyingRun, 'fieldExclusions'>,
+): Record<string, string[]> {
+  const optOuts: Record<string, string[]> = {};
+  for (const node of graph.nodes) {
+    if (!node.included) continue;
+    const out = new Set(
+      (run.fieldExclusions[node.objectApiName] ?? []).map((name) => name.toLowerCase()),
+    );
+    const names = [
+      ...new Set([...(node.optOuts ?? []), ...optOutsClassifiedOf(graph, node.objectApiName)]),
+    ]
+      .filter((name) => !out.has(name.toLowerCase()))
+      .sort();
+    if (names.length > 0) optOuts[node.objectApiName] = names;
+  }
+  return optOuts;
+}
+
+/** The checkboxes of an object that say what a person chose and that the org classifies. */
+function optOutsClassifiedOf({ classification }: ChoicesGraph, objectApiName: string): string[] {
+  return (classification?.copied ?? [])
+    .filter((field) => field.objectApiName === objectApiName && field.kind === 'optOut')
+    .map((field) => field.fieldApiName);
+}
+
+/** `Object.Field` of a list per object, in the order of the objects. */
+export function fieldPathsOf(fields: Readonly<Record<string, readonly string[]>>): string[] {
+  return Object.entries(fields)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .flatMap(([object, names]) => names.map((name) => `${object}.${name}`));
+}
+
+/** What a clone that anonymizes copies as the source holds it, of its graph and its choices. */
+export async function cloneAnonymizationOf(
+  graph: Parameters<typeof personalFieldsCopiedOf>[0] & ChoicesGraph,
+  fieldsOf: Parameters<typeof personalFieldsCopiedOf>[1],
+  run: CopyingRun,
+): Promise<CloneAnonymization> {
+  const optOuts = optOutsCopiedOf(graph, run);
+  return {
+    mode: run.anonymizationMode,
+    copied: await personalFieldsCopiedOf(graph, fieldsOf, run),
+    ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
+  };
+}
+
+/**
+ * The lines of {@link cloneAnonymizationOf}: the fields it copies as they are
+ * and, in one line, the checkboxes that say what a person chose, but for
+ * those the lines of the org's classification have named already.
+ */
+export function cloneAnonymizationLines(
+  graph: ChoicesGraph,
+  anonymization: CloneAnonymization,
+  run: { source: string },
+): string[] {
+  const byName = Object.entries(anonymization.optOuts ?? {}).map(([object, names]) => {
+    const said = new Set(optOutsClassifiedOf(graph, object));
+    return [object, names.filter((name) => !said.has(name))] as const;
+  });
+  return [
+    ...copiedFieldsLines(anonymization, run),
+    ...choicesLeftLine(fieldPathsOf(Object.fromEntries(byName))),
+  ];
+}
+
 /** How many fields of how many objects {@link personalFieldsCopiedOf} named. */
 function countWords(copied: Readonly<Record<string, readonly string[]>>): string {
   const objects = Object.values(copied);
@@ -170,6 +252,11 @@ export interface CloneAnonymization {
   mode: RunAnonymizationMode;
   /** The fields it copies as they are: {@link personalFieldsCopiedOf}. */
   copied: Readonly<Record<string, readonly string[]>>;
+  /**
+   * The checkboxes that say what a person chose, which no mode unticks:
+   * {@link optOutsCopiedOf}. Absent when it copies none.
+   */
+  optOuts?: Readonly<Record<string, readonly string[]>>;
 }
 
 /**
@@ -234,20 +321,22 @@ export function personalDataWords(
       ? `${fields} personal field(s) of ${asIs.length} object(s) copied as they are`
       : 'every field copied as it is, none recognized as personal';
   }
-  const { mode, copied } = anonymization;
+  const { mode, copied, optOuts = {} } = anonymization;
   const left = Object.keys(copied).length > 0;
+  const chosen = Object.values(optOuts).flat().length;
+  const choices = chosen > 0 ? `${chosen} checkbox(es) that say what a person chose, ` : '';
   if (mode === 'everything') {
     return (
       'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
       `recognizes${left ? `, but for ${countWords(copied)} left out of the selection` : ''}; ` +
-      'copied as they are: in a text, a last name alone, the first name alone of someone the ' +
+      `copied as they are: ${choices}in a text, a last name alone, the first name alone of someone the ` +
       'record is not about and the name of someone the ' +
       `clone does not copy, and ${NOT_RECOGNIZED}`
     );
   }
   return (
     "people's names, emails and phone numbers anonymized in the fields SandForge recognizes; " +
-    `copied as they are: ${left ? `${countWords(copied)} such as account names, addresses and long texts, ` : ''}` +
+    `copied as they are: ${left ? `${countWords(copied)} such as account names, addresses and long texts, ` : ''}${choices}` +
     `every text of one line, and ${NOT_RECOGNIZED}`
   );
 }
@@ -259,11 +348,13 @@ export function anonymizationOfPlan(
 ): CloneAnonymization | undefined {
   if (anonymization === undefined) return undefined;
   const written = new Set(objects.flatMap((o) => (o.rows > 0 ? [o.objectApiName] : [])));
+  const ofWritten = (fields: Readonly<Record<string, readonly string[]>>) =>
+    Object.fromEntries(Object.entries(fields).filter(([object]) => written.has(object)));
+  const optOuts = ofWritten(anonymization.optOuts ?? {});
   return {
     mode: anonymization.mode,
-    copied: Object.fromEntries(
-      Object.entries(anonymization.copied).filter(([object]) => written.has(object)),
-    ),
+    copied: ofWritten(anonymization.copied),
+    ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
   };
 }
 

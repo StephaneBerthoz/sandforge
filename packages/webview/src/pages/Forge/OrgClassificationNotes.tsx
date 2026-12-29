@@ -13,11 +13,6 @@ const COPIED_TEXTS = [
     testId: 'anonymization-classification-copied-checkbox',
   },
   {
-    kind: 'optOut',
-    text: 'forgeRun.review.classification.copiedOptOut',
-    testId: 'anonymization-classification-copied-opt-out',
-  },
-  {
     kind: 'time',
     text: 'forgeRun.review.classification.copied',
     testId: 'anonymization-classification-copied',
@@ -63,8 +58,9 @@ export const OrgClassificationNotes: React.FC<{
   const read = graph?.classification;
   if (!graph || !read) return null;
   const classified = orgClassifiedFieldsOf(graph);
+  // What the person chose is named apart, with what no classification names (`OptOutsLeft`).
   const copied = (read.copied ?? []).filter(
-    (c) => !leftOut?.[c.objectApiName]?.includes(c.fieldApiName),
+    (c) => c.kind !== 'optOut' && !leftOut?.[c.objectApiName]?.includes(c.fieldApiName),
   );
   // Refused for every object, the read says nothing of what the org classifies.
   const answered = read.refused.length < graph.nodes.filter((node) => node.included).length;
@@ -147,5 +143,49 @@ export const OrgClassificationNotes: React.FC<{
         </p>
       ))}
     </div>
+  );
+};
+
+/**
+ * The checkboxes that say what a person chose, an opt-out, a refusal or a
+ * consent, which a run that anonymizes copies as the source holds them in
+ * either mode: those discovery names by name or label, and those the org
+ * classifies, each with its groups and level. Named wherever the run says
+ * what it copies as it is: left with nothing said, a copy read as unticked
+ * throughout. Nothing for a run that copies none.
+ */
+export const OptOutsLeft: React.FC<{ graph: ForgeGraph | null }> = ({ graph }) => {
+  const { t } = useTranslation();
+  const leftOut = useForgeStore((s) => s.config?.fieldExclusions);
+  const classified = new Map(
+    (graph?.classification?.copied ?? [])
+      .filter((c) => c.kind === 'optOut')
+      .map((c) => [`${c.objectApiName}.${c.fieldApiName}`, c]),
+  );
+  const fields = (graph?.nodes ?? [])
+    .filter((node) => node.included)
+    .flatMap(({ objectApiName, optOuts = [] }) => {
+      const named = [
+        ...optOuts,
+        ...[...classified.values()]
+          .filter((c) => c.objectApiName === objectApiName)
+          .map((c) => c.fieldApiName),
+      ];
+      return [...new Set(named)]
+        .filter((name) => !leftOut?.[objectApiName]?.includes(name))
+        .map((name) => {
+          const org = classified.get(`${objectApiName}.${name}`);
+          const label = org ? ` (${orgClassificationLabel(org.classification)})` : '';
+          return `${objectApiName}.${name}${label}`;
+        });
+    });
+  if (fields.length === 0) return null;
+  return (
+    <p
+      className="text-xs text-status-warning"
+      data-testid="anonymization-classification-copied-opt-out"
+    >
+      {t('forgeRun.review.classification.copiedOptOut', { fields: fields.join(', ') })}
+    </p>
   );
 };

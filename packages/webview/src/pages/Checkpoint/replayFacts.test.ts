@@ -360,6 +360,7 @@ describe('what a replay says beside its plan', () => {
             unmaskedFreeText: [],
             redactedFreeText: ['Case.Description'],
             hiddenNames: { checkpoint: ['Contact.FirstName'], target: ['Lead.LastName'] },
+            optOuts: ['Contact.Refus_Contact__c'],
             classified: ['Contact.Badge__c'],
             classification: {
               checkpoint: ['Contact'],
@@ -382,6 +383,9 @@ describe('what a replay says beside its plan', () => {
     const said = Object.fromEntries(lines.map((line) => [line.id, line]));
     expect(said['masked-everything'].text).toBe(
       'Masked in the mode everything: account and company names, an assistant’s name, the rest of most addresses and a birthdate under a name such as DOB__c too.',
+    );
+    expect(said['opt-outs'].text).toBe(
+      'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), replayed as the checkpoint holds them: Contact.Refus_Contact__c. Unticked, the record would say they chose otherwise.',
     );
     expect(said['masked-classified'].text).toBe(
       'Classified as personal by the org, masked: Contact.Badge__c.',

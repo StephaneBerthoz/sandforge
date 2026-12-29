@@ -56,10 +56,10 @@ import { journalDirOf } from './journalDir.js';
 import { SfSessionError } from './sfFailure.js';
 import {
   anonymizationOfPlan,
-  copiedFieldsLines,
+  cloneAnonymizationLines,
+  cloneAnonymizationOf,
   fieldsSetAsideLine,
   personalDataWords,
-  personalFieldsCopiedOf,
   type CloneAnonymization,
 } from './anonymizationWords.js';
 import { lostSessionFirst } from './lostSession.js';
@@ -932,7 +932,8 @@ export function anonymizedFieldsLine(fields: Record<string, string[]>): string {
  * object; and the fields `--map` renamed, which the anonymized values were
  * written under. Without them `--verify --values` compared each field under
  * its source name, a field the run never wrote when the target has one.
- * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`).
+ * `personalFieldsCopied` names what it leaves (`personalFieldsCopiedOf`), and
+ * `optOuts` what the person chose, which no mode unticks (`optOutsCopiedOf`).
  */
 export function anonymizationJson(
   args: Pick<CliArgs, 'anonymize' | 'anonymizationMode' | 'fieldMappings'>,
@@ -943,6 +944,7 @@ export function anonymizationJson(
   anonymizationMode: RunAnonymizationMode;
   anonymizedFields?: Record<string, string[]>;
   personalFieldsCopied?: CloneAnonymization['copied'];
+  optOuts?: CloneAnonymization['optOuts'];
   fieldMappings?: Record<string, Record<string, string>>;
 } {
   return {
@@ -950,6 +952,7 @@ export function anonymizationJson(
     anonymizationMode: args.anonymize ? args.anonymizationMode : 'standard',
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
     ...(anonymization ? { personalFieldsCopied: anonymization.copied } : {}),
+    ...(anonymization?.optOuts ? { optOuts: anonymization.optOuts } : {}),
     ...(args.anonymize && Object.keys(args.fieldMappings).length > 0
       ? { fieldMappings: args.fieldMappings }
       : {}),
@@ -6098,14 +6101,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // What it copies as it is though it may be personal: its lines, its JSON and its question say it.
   const sourceFieldsOf = async (object: string) =>
     adaptDescribe(await describe(args.source, object)).fields;
-  const anonymization: CloneAnonymization | undefined = args.anonymize
-    ? {
-        mode: args.anonymizationMode,
-        copied: await personalFieldsCopiedOf(graph, sourceFieldsOf, args),
-      }
+  const anonymization = args.anonymize
+    ? await cloneAnonymizationOf(graph, sourceFieldsOf, args)
     : undefined;
-  if (anonymization) {
-    for (const line of copiedFieldsLines(anonymization, args)) say(line);
+  for (const line of anonymization ? cloneAnonymizationLines(graph, anonymization, args) : []) {
+    say(line);
   }
   // Under --upsert, a personal External ID goes as read on the rows it keys alone.
   if (args.upsert && args.anonymize) {

@@ -102,6 +102,11 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
           {t('dataops.automatic.hiddenNames', { fields: fieldsOf(plan.hiddenNames) })}
         </span>
       )}
+      {plan.optOuts && plan.optOuts.length > 0 && (
+        <span data-testid="automatic-plan-opt-outs">
+          {t('dataops.automatic.optOuts', { fields: fieldsOf(plan.optOuts) })}
+        </span>
+      )}
       {plan.unwritable.length > 0 && (
         <span data-testid="automatic-plan-unwritable">
           {t('dataops.automatic.unwritable', { fields: fieldsOf(plan.unwritable) })}

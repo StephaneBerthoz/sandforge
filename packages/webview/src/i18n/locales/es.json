@@ -3322,6 +3322,7 @@
       "refusedByOrg_other": "{{formatted}} rechazados por la org, y dejados como estaban.",
       "classified": "Clasificados por la org:",
       "classificationUnread": "No se pudo leer cómo clasifica la org estos campos, así que se sobrescriben los que identifica el detector: {{message}}",
+      "optOuts": "Se dejan como están, porque dicen lo que la persona eligió (exclusión, negativa o consentimiento): {{fields}}. Desmarcadas, el registro diría que eligió otra cosa.",
       "hiddenClassified": "Clasificados por la org, ocultos para usted: ni leídos ni sobrescritos: {{fields}}. Dé al usuario conectado acceso de lectura y edición a estos campos (seguridad a nivel de campo, en un conjunto de permisos) y vuelva a revisar el borrado.",
       "classifiedLeft_one": "{{formatted}} campo que la org clasifica se dejó como estaba: oculto para usted, ni leído ni sobrescrito.",
       "classifiedLeft_other": "{{formatted}} campos que la org clasifica se dejaron como estaban: ocultos para usted, ni leídos ni sobrescritos."
@@ -3780,6 +3781,7 @@
       "defaultObjects": "Los objetos que enmascaran las otras plantillas. Otro objeto se enmascara desde la línea de comandos, con --object.",
       "unseen": "Un campo que la seguridad a nivel de campo le oculta no se lee, así que no se enmascara.",
       "hidden": "Clasificados por la org, ocultos para usted, no enmascarados: {{fields}}.",
+      "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), dejadas como están: {{fields}}. Desmarcadas, el registro diría que eligió otra cosa.",
       "hiddenNames": "Nombres de personas ocultos para usted: {{fields}}. No se enmascaran, y un texto aún puede contenerlos. Dé al usuario conectado acceso de lectura y edición a ellos (seguridad a nivel de campo, en un conjunto de permisos) para que se enmascaren y se busquen en los textos.",
       "unwritable": "Personales, pero ninguna ejecución puede escribirlos: {{fields}}.",
       "objectUnread": "{{object}} no leído: {{message}}",
@@ -6451,7 +6453,7 @@
         "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados.",
         "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto.",
         "copiedCheckbox": "Casillas de verificación clasificadas por la org, copiadas tal como las contiene el origen: {{fields}}. Anonimizar todo las desmarca; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto.",
-        "copiedOptOut": "Casillas clasificadas por la org que dicen lo que una persona eligió (exclusión, negativa o consentimiento), copiadas tal como las contiene el origen: {{fields}}. Desmarcadas, la copia diría que eligió otra cosa; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto."
+        "copiedOptOut": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), copiadas tal como las contiene el origen: {{fields}}. Desmarcadas, la copia diría que eligió otra cosa; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto."
       },
       "textsLikeNames": {
         "reading": "Leyendo qué textos de estos objetos contienen lo que se lee como un nombre y un apellido…",
@@ -10843,6 +10845,7 @@
         "classificationNotRead": "{{object}}: no se pudo leer la clasificación de la org, así que lo enmascara solo el detector: {{reason}}.",
         "redacted": "Texto libre redactado donde está, con sus correos, teléfonos e identificadores reemplazados: {{fields}}.",
         "hiddenNamesCheckpoint": "Nombres de personas que el punto de control no contiene, ocultos para el usuario con el que se tomó: {{fields}}. Un texto aún puede contenerlos. Dé a ese usuario acceso de lectura a ellos (seguridad a nivel de campo) y vuelva a tomar el punto de control para que se busquen en los textos.",
+        "optOuts": "Casillas que dicen lo que una persona eligió (exclusión, negativa o consentimiento), reproducidas tal como las contiene el punto de control: {{fields}}. Desmarcadas, el registro diría que eligió otra cosa.",
         "hiddenNamesTarget": "Nombres de personas que {{target}} le oculta: {{fields}}. No se escriben, y un texto aún puede contenerlos. Obtenga acceso de lectura y edición a ellos (seguridad a nivel de campo) para que se enmascaren y se busquen en los textos.",
         "contactPointsNeutralized": "Los correos y números de teléfono quedan inalcanzables.",
         "contactPointsKept": "Los correos y números de teléfono van tal cual.",

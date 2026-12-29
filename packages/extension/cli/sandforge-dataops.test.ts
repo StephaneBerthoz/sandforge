@@ -3009,7 +3009,7 @@ describe('automaticPlanLines', () => {
     expect(automaticPlanLines(undefined)).toEqual([]);
   });
 
-  it('says a first or a last name hidden from the user, what stays of it, and the way out', () => {
+  it('says a first or a last name hidden from the user, what stays of it and the way out, and the checkboxes it leaves', () => {
     const base = {
       objects: ['Contact'],
       defaultObjects: false,
@@ -3031,6 +3031,22 @@ describe('automaticPlanLines', () => {
         'permission set) to have them masked, and looked for in the texts',
     );
     expect(automaticPlanLines(base).join('\n')).not.toContain('names of people hidden');
+
+    // And what a person chose, which a masking that unticks the other checkboxes leaves.
+    expect(
+      automaticPlanLines({
+        ...base,
+        optOuts: [
+          { objectApiName: 'Contact', fieldApiName: 'Refus_Contact__c' },
+          { objectApiName: 'Lead', fieldApiName: 'Religion_Opt_Out__c' },
+        ],
+      }),
+    ).toContain(
+      '    left as they are: Contact.Refus_Contact__c, Lead.Religion_Opt_Out__c, which say what ' +
+        'the person chose (an opt-out, a refusal or a consent): unticked, the record would say ' +
+        'they chose otherwise',
+    );
+    expect(automaticPlanLines(base).join('\n')).not.toContain('left as');
   });
 
   it('says an object the org classifies with no rule masked in nothing, and why, never masked beside the others', () => {

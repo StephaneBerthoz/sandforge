@@ -12,6 +12,7 @@ import type { AnonymizationMethod, ForgeGraphNode, ForgePiiFieldFacts } from '@s
 
 import { takesNoText } from '../autopilot/SmartAnonymizer.js';
 import { everythingEmpties, everythingKindOf } from '../dataops/everyPersonalField.js';
+import { personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
 import type {
   ForgeAnonymizationMethods,
@@ -41,6 +42,26 @@ export function personalFieldFactsOf(
       { type, ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}) },
     ]);
   return facts.length > 0 ? { piiFieldFacts: Object.fromEntries(facts) } : {};
+}
+
+/**
+ * The checkboxes of an object recognized as personal by name or label that
+ * say what the person chose (`personalCheckboxes`), as a node keeps them:
+ * every run copies them as the source holds them, and one that anonymizes
+ * names them. Nothing of an object with none.
+ *
+ * @param fields - The object's fields, as the source describes them.
+ */
+export function optOutsOf(
+  fields: ReadonlyArray<{ name: string; type: string; label?: string; createable?: boolean }>,
+): Pick<ForgeGraphNode, 'optOuts'> {
+  const optOuts = personalCheckboxesOf(
+    'unknown',
+    fields.filter((field) => field.createable !== false),
+  )
+    .filter((checkbox) => checkbox.optOut)
+    .map((checkbox) => checkbox.field.name);
+  return optOuts.length > 0 ? { optOuts } : {};
 }
 
 /**

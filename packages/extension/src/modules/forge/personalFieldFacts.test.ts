@@ -2,7 +2,7 @@ import type { ForgeGraphNode } from '@sandforge/shared';
 import { describe, expect, it } from 'vitest';
 
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
-import { personalFieldFactsOf, writtenMethodOf } from './personalFieldFacts.js';
+import { optOutsOf, personalFieldFactsOf, writtenMethodOf } from './personalFieldFacts.js';
 
 describe('personalFieldFactsOf', () => {
   it('keeps the type of each personal field, and that the source requires it', () => {
@@ -21,6 +21,29 @@ describe('personalFieldFactsOf', () => {
       },
     });
     expect(personalFieldFactsOf([], fields)).toEqual({});
+  });
+});
+
+describe('optOutsOf', () => {
+  it('keeps the checkboxes recognized by name or label that say what the person chose, and no other', () => {
+    const box = (name: string, label = name, createable = true) => ({
+      name,
+      label,
+      type: 'boolean',
+      createable,
+    });
+    expect(
+      optOutsOf([
+        box('Religion_Opt_Out__c'),
+        box('Flag_4__c', 'Refus enquête religion'),
+        box('Has_Disability__c'),
+        box('Active__c'),
+        // No run writes it.
+        box('Religion_Refusal__c', 'Refus religion', false),
+        { name: 'Religion_Opt_Out_Reason__c', label: 'Reason', type: 'string', createable: true },
+      ]),
+    ).toEqual({ optOuts: ['Religion_Opt_Out__c', 'Flag_4__c'] });
+    expect(optOutsOf([box('Has_Disability__c')])).toEqual({});
   });
 });
 

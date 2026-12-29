@@ -227,6 +227,26 @@ export function untickedFieldsOf(
 }
 
 /**
+ * The checkboxes of an object that say what a person chose, an opt-out, a
+ * refusal or a consent, which a run that unticks the others
+ * ({@link untickedFieldsOf}) leaves as they are and names: they were left
+ * with nothing said, and whoever read the list took the rest for all of them.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param classified - The fields the org classifies as personal, when read.
+ */
+export function choicesLeftOf(
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  classified?: ReadonlyMap<string, ClassifiedField>,
+): DescribedField[] {
+  return personalCheckboxesOf(objectApiName, fields.filter(isWrittenByPeople), classified)
+    .filter(({ optOut }) => optOut)
+    .map(({ field }) => field);
+}
+
+/**
  * The fields the org classifies as personal that the describe does not show
  * the connected user: field-level security hides them, or the describe leaves
  * them out. Read live, a custom field an admin put in GDPR, its read access not

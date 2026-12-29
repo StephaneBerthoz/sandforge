@@ -26,6 +26,12 @@ export interface AutomaticMaskingPlan {
    * Absent when there is none.
    */
   hiddenNames?: Array<{ objectApiName: string; fieldApiName: string }>;
+  /**
+   * The checkboxes that say what a person chose, an opt-out, a refusal or a
+   * consent, left as they are: unticked, the record would say they chose
+   * otherwise. Absent when there is none.
+   */
+  optOuts?: Array<{ objectApiName: string; fieldApiName: string }>;
   /** Personal fields found that no run may write: a formula, a field the user may not edit. */
   unwritable: Array<{ objectApiName: string; fieldApiName: string }>;
   /** The objects the org would not describe or read: nothing of them is masked. */

@@ -83,6 +83,15 @@ describe('RemovalPlanView', () => {
     );
   });
 
+  it('names the checkboxes that say what the person chose, which it leaves as they are', () => {
+    const optOuts = [{ fieldApiName: 'Refus_Contact__c', label: 'Refuse d’être contacté' }];
+    render(<RemovalPlanView mode="anonymize" plan={[{ ...contactPlan, optOuts }]} />);
+    expect(screen.getByTestId('removal-plan-opt-outs').textContent).toBe(
+      'Left as they are, since they say what the person chose (an opt-out, a refusal or a ' +
+        'consent): Refuse d’être contacté. Unticked, the record would say they chose otherwise.',
+    );
+  });
+
   it('says the org refused the read of its classification', () => {
     render(
       <RemovalPlanView
@@ -235,5 +244,21 @@ describe('RemovalOutcomeView', () => {
     );
 
     expect(screen.getByRole('status').textContent).toBe('1 record overwritten.');
+  });
+
+  it('names, once an erasure in place ended, the checkboxes it left, and none after a delete', () => {
+    const outcome = { status: 'success' as const, done: 2, failed: 0, objects: [], errors: [] };
+    const optOuts = [{ fieldApiName: 'Refus_Contact__c', label: 'Refuse d’être contacté' }];
+    const plan = [{ ...contactPlan, optOuts }];
+    const { unmount } = render(
+      <RemovalOutcomeView mode="anonymize" outcome={outcome} plan={plan} />,
+    );
+    expect(screen.getByTestId('removal-outcome-opt-outs').textContent).toContain(
+      'a consent): Contact: Refuse d’être contacté.',
+    );
+    unmount();
+
+    render(<RemovalOutcomeView mode="delete" outcome={outcome} plan={plan} />);
+    expect(screen.queryByTestId('removal-outcome-opt-outs')).toBeNull();
   });
 });

@@ -1501,11 +1501,14 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
           ...state.graph,
           nodes: state.graph.nodes.map((n: ForgeGraphNode) => {
             const found = read.get(n.objectApiName);
-            if (!found || n.piiFields.length > 0 || found.piiFields.length === 0) return n;
+            if (!found || n.piiFields.length > 0) return n;
+            const optOuts = found.optOuts ? { optOuts: [...found.optOuts] } : {};
+            if (found.piiFields.length === 0) return found.optOuts ? { ...n, ...optOuts } : n;
             return {
               ...n,
               piiFields: [...found.piiFields],
               anonymizeFields: [...found.anonymizeFields],
+              ...optOuts,
             };
           }),
         },

@@ -7,7 +7,7 @@ import type {
   ForgeGraph,
 } from '@sandforge/shared';
 import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
-import { OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
@@ -130,6 +130,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
         </p>
       )}
       {anonymizePII && <ReviewOrgClassification graph={graph} state={classification} />}
+      {anonymizePII && <OptOutsLeft graph={graph} />}
       {anonymizePII && textsLikeNames && <ReviewTextsLikeNames read={textsLikeNames} />}
       {anonymizePII && (
         <ReviewAnonymizationMethods

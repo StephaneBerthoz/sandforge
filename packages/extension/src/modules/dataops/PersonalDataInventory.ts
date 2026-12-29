@@ -19,6 +19,7 @@ import { suggestMaskingRule } from './maskingSuggestion.js';
 import { hiddenNamesOf } from './hiddenNames.js';
 import type { OrgSession } from './RecordRemoval.js';
 import {
+  choicesLeftOf,
   detectPersonalData,
   holdsText,
   isFilledValue,
@@ -196,6 +197,9 @@ async function inventoryObject(
     requested,
     described.fields.map((field) => field.name),
   );
+  const optOuts = everything
+    ? choicesLeftOf(objectApiName, described.fields, classified).map((field) => field.name)
+    : [];
   return {
     status: 'scanned',
     objectApiName: requested,
@@ -209,6 +213,7 @@ async function inventoryObject(
       : {}),
     ...(hidden.length > 0 ? { hiddenClassified: hidden } : {}),
     ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
+    ...(optOuts.length > 0 ? { optOuts } : {}),
   };
 }
 

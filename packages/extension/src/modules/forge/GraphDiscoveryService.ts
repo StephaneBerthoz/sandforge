@@ -9,7 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
-import { personalFieldFactsOf } from './personalFieldFacts.js';
+import { optOutsOf, personalFieldFactsOf } from './personalFieldFacts.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ARCHIVED_ACTIVITIES } from '../../core/removal/tableIds.js';
@@ -802,6 +802,7 @@ export class GraphDiscoveryService {
             : notCounted || theRecord || !config.skipEmpty || effectiveCount > 0,
           piiFields,
           ...personalFieldFactsOf(piiFields, describe.fields),
+          ...optOutsOf(describe.fields),
           anonymizeFields: config.anonymizePII ? piiFields : [],
           level: depth,
           successCount: 0,
@@ -1037,7 +1038,10 @@ export class GraphDiscoveryService {
     signal?: AbortSignal,
   ): Promise<ForgeGraph> {
     const unread = graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
-    const found = new Map<string, Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts'>>();
+    const found = new Map<
+      string,
+      Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts' | 'optOuts'>
+    >();
     for (let i = 0; i < unread.length && !signal?.aborted; i += CONCURRENT_DESCRIBE_LIMIT) {
       await Promise.all(
         unread.slice(i, i + CONCURRENT_DESCRIBE_LIMIT).map(async ({ objectApiName }) => {
@@ -1053,9 +1057,10 @@ export class GraphDiscoveryService {
               describe.fields,
               config.anonymizationMode,
             );
-            if (piiFields.length > 0) {
+            const optOuts = optOutsOf(describe.fields);
+            if (piiFields.length > 0 || optOuts.optOuts) {
               const facts = personalFieldFactsOf(piiFields, describe.fields);
-              found.set(objectApiName, { piiFields, ...facts });
+              found.set(objectApiName, { piiFields, ...facts, ...optOuts });
             }
           } catch (err: unknown) {
             logger.warn(

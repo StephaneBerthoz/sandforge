@@ -43,7 +43,7 @@ import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { stoppedRunWords } from './stoppedRunWords';
-import { OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 
 /**
@@ -87,6 +87,7 @@ export const ForgeExecution: React.FC = () => {
   const logs = useForgeStore((s) => s.logs);
   const runError = useForgeStore((s) => s.runError);
   const targetOrgId = useForgeStore((s) => s.config?.targetOrgId);
+  const anonymizes = useForgeStore((s) => s.config?.anonymizePII === true);
   const runClock = useForgeStore((s) => s.runClock);
   const stopRequestedAt = useForgeStore((s) => s.stopRequestedAt);
   const apiCallsSoFar = useForgeStore((s) => s.apiCallsSoFar);
@@ -361,6 +362,7 @@ export const ForgeExecution: React.FC = () => {
           the fields the source org classifies. */}
       {reviewSkipped && <TemplateSetAsideNote />}
       {reviewSkipped && <OrgClassificationNotes graph={graph} />}
+      {reviewSkipped && anonymizes && <OptOutsLeft graph={graph} />}
 
       {/* A simulation goes through every stage a real run does and writes
           nothing: said before a single count, which is otherwise a real run's. */}

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { ForgeClassificationRead, ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
-import { OrgClassificationNotes } from './OrgClassificationNotes';
+import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -50,6 +50,12 @@ function graphOf(classification?: ForgeClassificationRead): ForgeGraph {
   };
 }
 
+const ROUNDS = {
+  objectApiName: 'Contact',
+  fieldApiName: 'Rounds_At__c',
+  classification: GDPR,
+  kind: 'time' as const,
+};
 const OPT_OUT = {
   objectApiName: 'Contact',
   fieldApiName: 'Refus_Contact__c',
@@ -69,13 +75,13 @@ describe('OrgClassificationNotes', () => {
 
   it('names the fields the org classifies, and those the run copies as they are', () => {
     render(
-      <OrgClassificationNotes graph={graphOf({ requests: 1, refused: [], copied: [OPT_OUT] })} />,
+      <OrgClassificationNotes graph={graphOf({ requests: 1, refused: [], copied: [ROUNDS] })} />,
     );
 
     expect(said()).toContain('1 field classified by the org in Setup');
     expect(screen.getByTestId('anonymization-classified-Contact.Badge__c')).toBeDefined();
-    expect(screen.getByTestId('anonymization-classification-copied-opt-out').textContent).toContain(
-      'Contact.Refus_Contact__c (GDPR)',
+    expect(screen.getByTestId('anonymization-classification-copied').textContent).toContain(
+      'Contact.Rounds_At__c (GDPR)',
     );
   });
 
@@ -93,15 +99,15 @@ describe('OrgClassificationNotes', () => {
   });
 
   it('says on the results what was copied as it is alone, but for a field the run left out', () => {
-    const graph = graphOf({ requests: 1, refused: [], copied: [OPT_OUT] });
+    const graph = graphOf({ requests: 1, refused: [], copied: [ROUNDS] });
     const { unmount } = render(<OrgClassificationNotes graph={graph} leftAlone />);
-    expect(said()).toMatch(/^Checkboxes classified by the org that say what a person chose/);
+    expect(said()).toMatch(/^Classified by the org, copied as the source holds them/);
     expect(screen.queryByTestId('anonymization-classified')).toBeNull();
     unmount();
 
     useForgeStore
       .getState()
-      .setConfig({ ...CONFIG, fieldExclusions: { Contact: ['Refus_Contact__c'] } });
+      .setConfig({ ...CONFIG, fieldExclusions: { Contact: ['Rounds_At__c'] } });
     render(<OrgClassificationNotes graph={graph} leftAlone />);
     expect(said()).toBeUndefined();
   });
@@ -110,5 +116,53 @@ describe('OrgClassificationNotes', () => {
     render(<OrgClassificationNotes graph={graphOf()} />);
     render(<OrgClassificationNotes graph={null} />);
     expect(said()).toBeUndefined();
+  });
+});
+
+describe('OptOutsLeft', () => {
+  const left = (): string | undefined =>
+    screen.queryByTestId('anonymization-classification-copied-opt-out')?.textContent ?? undefined;
+  const withOptOuts = (graph: ForgeGraph, optOuts: string[]): ForgeGraph => ({
+    ...graph,
+    nodes: graph.nodes.map((node) => ({ ...node, optOuts })),
+  });
+
+  beforeEach(() => {
+    useForgeStore.getState().reset();
+    useForgeStore.getState().setConfig(CONFIG);
+  });
+
+  it('names those discovery recognized and those the org classifies, once each', () => {
+    const graph = withOptOuts(graphOf({ requests: 1, refused: [], copied: [ROUNDS, OPT_OUT] }), [
+      'Religion_Opt_Out__c',
+      'Refus_Contact__c',
+    ]);
+    render(<OptOutsLeft graph={graph} />);
+
+    expect(left()).toBe(
+      'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), copied as ' +
+        'the source holds them: Contact.Religion_Opt_Out__c, Contact.Refus_Contact__c (GDPR). ' +
+        'Unticked, the copy would say they chose otherwise; to keep one out of the copy, leave ' +
+        "the field out of its object's rows.",
+    );
+  });
+
+  it('names them though the classification was not read, but for one the run leaves out and an object it does not copy', () => {
+    const graph = withOptOuts(graphOf(), ['Religion_Opt_Out__c']);
+    const { unmount } = render(<OptOutsLeft graph={graph} />);
+    expect(left()).toContain('Contact.Religion_Opt_Out__c');
+    unmount();
+
+    const notCopied = { ...graph, nodes: graph.nodes.map((n) => ({ ...n, included: false })) };
+    const second = render(<OptOutsLeft graph={notCopied} />);
+    expect(left()).toBeUndefined();
+    second.unmount();
+
+    useForgeStore
+      .getState()
+      .setConfig({ ...CONFIG, fieldExclusions: { Contact: ['Religion_Opt_Out__c'] } });
+    render(<OptOutsLeft graph={graph} />);
+    render(<OptOutsLeft graph={null} />);
+    expect(left()).toBeUndefined();
   });
 });

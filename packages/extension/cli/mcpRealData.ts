@@ -18,13 +18,14 @@ import {
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import { z } from 'zod';
+import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import {
   anonymizationSettingRefusal,
   lineRunMode,
   type Environment,
   type SettingWords,
 } from './anonymizationSetting.js';
-import { anonymizationWords, briefWords } from './anonymizationWords.js';
+import { anonymizationWords, briefWords, fieldPathsOf } from './anonymizationWords.js';
 import { commandOf } from './invocation.js';
 import type { ClonePlanReceipt } from './mcpClonePlans.js';
 import { lessThanItsDryRun } from './mcpReplayDryRuns.js';
@@ -261,6 +262,7 @@ const answerSchema = z.object({
   anonymize: z.literal(true),
   anonymizationMode: z.enum(['standard', 'everything']),
   personalFieldsCopied: z.record(z.string(), z.array(z.string())).catch({}),
+  optOuts: z.record(z.string(), z.array(z.string())).catch({}),
 });
 
 /** What of a clone was anonymized, as its answer says it. */
@@ -268,6 +270,8 @@ export interface AnonymizationSaid {
   mode: RunAnonymizationMode;
   /** Per object it writes, the fields it copies as they are: names, never a value. */
   copied: Record<string, string[]>;
+  /** Per object it writes, the checkboxes that say what a person chose, which no mode unticks. */
+  optOuts: Record<string, string[]>;
 }
 
 /**
@@ -282,14 +286,15 @@ export function anonymizationOf(
 ): AnonymizationSaid | undefined {
   const read = answerSchema.safeParse(answer);
   if (!read.success) return undefined;
-  const { anonymizationMode, personalFieldsCopied } = read.data;
+  const { anonymizationMode, personalFieldsCopied, optOuts } = read.data;
+  const ofWritten = (fields: Record<string, string[]>): Record<string, string[]> =>
+    Object.fromEntries(
+      Object.entries(fields).filter(([object]) => written.size === 0 || written.has(object)),
+    );
   return {
     mode: anonymizationMode,
-    copied: Object.fromEntries(
-      Object.entries(personalFieldsCopied).filter(
-        ([object]) => written.size === 0 || written.has(object),
-      ),
-    ),
+    copied: ofWritten(personalFieldsCopied),
+    optOuts: ofWritten(optOuts),
   };
 }
 
@@ -308,13 +313,16 @@ function named(names: readonly string[], most: number): string {
  * first: those SandForge recognizes, which it says, and says of none too. An
  * empty list was read as a copy that held nothing personal.
  */
-function copiedLines({ mode, copied }: AnonymizationSaid, source: string): string[] {
+function copiedLines({ mode, copied, optOuts }: AnonymizationSaid, source: string): string[] {
   const objects = Object.entries(copied).sort(
     ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
   );
+  const choices = choicesLeftSentences(fieldPathsOf(optOuts));
   if (objects.length === 0) {
     return [
-      'No field SandForge recognizes is copied as it is: an empty personalFieldsCopied does not ' +
+      ...choices,
+      `No ${choices.length > 0 ? 'other ' : ''}field SandForge recognizes is copied as it is: ` +
+        'an empty personalFieldsCopied does not ' +
         'say that nothing personal is.',
     ];
   }
@@ -327,7 +335,19 @@ function copiedLines({ mode, copied }: AnonymizationSaid, source: string): strin
       .slice(0, OBJECTS_NAMED)
       .map(([object, fields]) => `  ${object}: ${named(fields, FIELDS_NAMED)}`),
     ...(more > 0 ? [`  and of ${more} more objects: answer.personalFieldsCopied names each.`] : []),
+    ...choices,
   ];
+}
+
+/**
+ * `choicesLeftLine` as a sentence of an answer: the checkboxes left because
+ * they say what a person chose, a long list held short, which the answer's
+ * `optOuts` holds whole.
+ */
+export function choicesLeftSentences(fields: readonly string[]): string[] {
+  const more = fields.length - FIELDS_NAMED;
+  const said = more > 0 ? [...fields.slice(0, FIELDS_NAMED), `and ${more} more`] : fields;
+  return choicesLeftLine(said).map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`);
 }
 
 /** Whether the person has a choice to make: a clone that copies fields the parameter would replace. */

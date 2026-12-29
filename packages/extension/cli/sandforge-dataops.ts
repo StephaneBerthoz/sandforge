@@ -73,6 +73,7 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
+import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import {
   BackupSetStore,
   setReached,
@@ -1451,6 +1452,11 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
         'a text may still say them. Give the user Read and Edit access to them (field-level ' +
         'security, in a permission set) to have them masked, and looked for in the texts',
     );
+  }
+  for (const line of choicesLeftLine(
+    (plan.optOuts ?? []).map((f) => `${f.objectApiName}.${f.fieldApiName}`),
+  )) {
+    lines.push(`    ${line}`);
   }
   if (plan.unwritable.length > 0) {
     lines.push(`    personal, but no run may write them: ${byObject(plan.unwritable)}`);

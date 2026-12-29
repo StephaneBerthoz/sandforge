@@ -176,6 +176,32 @@ describe('the automatic template', () => {
     expect((await planOf(org())).plan.hiddenNames).toBeUndefined();
   });
 
+  it('names the checkboxes that say what a person chose, which it leaves while it unticks the others', async () => {
+    const boxed = org();
+    const described = DESCRIBES['Contact'] as { fields: unknown[] };
+    boxed.describe.mockResolvedValue({
+      ...described,
+      fields: [
+        ...described.fields,
+        field('Has_Disability__c', 'boolean'),
+        field('Religion_Opt_Out__c', 'boolean'),
+      ],
+    });
+    const { template, plan } = await planAutomaticTemplate(
+      boxed,
+      new PIIDetector(),
+      { orgId: 'org-1', objects: ['Contact'] },
+      ['Contact'],
+    );
+
+    expect(plan.optOuts).toEqual([
+      { objectApiName: 'Contact', fieldApiName: 'Religion_Opt_Out__c' },
+    ]);
+    const masked = template.rules.map((rule) => rule.fieldPattern);
+    expect(masked).toContain('Contact.Has_Disability__c');
+    expect(masked).not.toContain('Contact.Religion_Opt_Out__c');
+  });
+
   it('masks a business account name and leaves its revenue', async () => {
     const { template } = await planAutomaticTemplate(
       org(),

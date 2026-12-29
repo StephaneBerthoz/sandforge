@@ -439,6 +439,25 @@ describe('useForgeStore', () => {
       );
     });
 
+    it('takes the checkboxes that say what a person chose, of an object with no other personal field too', () => {
+      getState().setGraph(starter());
+
+      const optOuts = ['Religion_Opt_Out__c'];
+      getState().fillPersonalFields(
+        createMockGraph([
+          createMockNode({ objectApiName: 'Account', fieldCount: 0, optOuts }),
+          createMockNode({
+            objectApiName: 'Contact',
+            fieldCount: 0,
+            piiFields: ['Email'],
+            optOuts,
+          }),
+        ]),
+      );
+
+      expect(getState().graph?.nodes.map((n) => n.optOuts)).toEqual([optOuts, optOuts]);
+    });
+
     it('keeps what the user changed on a node while the fields were read', () => {
       getState().setGraph(starter());
       getState().toggleNodeIncluded('Contact');

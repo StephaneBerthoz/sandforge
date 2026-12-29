@@ -3,8 +3,11 @@ import {
   anonymizationOfPlan,
   anonymizationWords,
   briefWords,
+  cloneAnonymizationLines,
+  cloneAnonymizationOf,
   copiedFieldsLines,
   personalDataWords,
+  optOutsCopiedOf,
   personalFieldsCopiedOf,
   replayMaskingWords,
 } from './anonymizationWords';
@@ -144,6 +147,56 @@ describe('personalFieldsCopiedOf', () => {
   });
 });
 
+describe('the checkboxes that say what a person chose, which a clone copies in either mode', () => {
+  const chosen = (fieldApiName: string, objectApiName = 'Contact') => ({
+    objectApiName,
+    fieldApiName,
+    classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+    kind: 'optOut' as const,
+  });
+  /** Contacts with one its name gives and two the org classifies, of which one is named by both. */
+  const graph = {
+    nodes: [
+      {
+        ...node('Contact', ['Email', 'LastName']),
+        optOuts: ['Religion_Opt_Out__c', 'Refus_Contact__c'],
+      },
+      { ...node('Lead', []), included: false, optOuts: ['Religion_Opt_Out__c'] },
+    ],
+    classification: { copied: [chosen('Refus_Contact__c'), chosen('Marketing_Consent__c')] },
+  };
+
+  it('names them per object, but for one the run leaves out of its rows and an object it does not write', () => {
+    expect(optOutsCopiedOf(graph, STANDARD)).toEqual({
+      Contact: ['Marketing_Consent__c', 'Refus_Contact__c', 'Religion_Opt_Out__c'],
+    });
+    expect(
+      optOutsCopiedOf(graph, { fieldExclusions: { Contact: ['religion_opt_out__c'] } }),
+    ).toEqual({ Contact: ['Marketing_Consent__c', 'Refus_Contact__c'] });
+  });
+
+  it('are said of a clone in either mode, and in a line of their own but for those the classification named', async () => {
+    for (const run of [STANDARD, EVERYTHING]) {
+      const said = await cloneAnonymizationOf(graph, fieldsOf, run);
+      expect(said.optOuts).toEqual(optOutsCopiedOf(graph, run));
+      expect(cloneAnonymizationLines(graph, said, { source: 'SRC' }).at(-1)).toBe(
+        'left as it is: Contact.Religion_Opt_Out__c, which says what the person chose (an ' +
+          'opt-out, a refusal or a consent): unticked, the record would say they chose otherwise',
+      );
+      expect(personalDataWords([], said)).toContain(
+        '3 checkbox(es) that say what a person chose, ',
+      );
+    }
+  });
+
+  it('are not mentioned of a clone that copies none', async () => {
+    const none = { nodes: [node('Contact', ['Email', 'LastName'])] };
+    const said = await cloneAnonymizationOf(none, fieldsOf, EVERYTHING);
+    expect(said).toEqual({ mode: 'everything', copied: {} });
+    expect(cloneAnonymizationLines(none, said, { source: 'SRC' })).toEqual([]);
+  });
+});
+
 describe('copiedFieldsLines', () => {
   const copied = { Contact: ['Description'], Account: ['BillingCity', 'Name'] };
 
@@ -217,6 +270,16 @@ describe('anonymizationOfPlan', () => {
         { objectApiName: 'Contact', rows: 0 },
       ]),
     ).toEqual({ mode: 'standard', copied: { Account: ['Name'] } });
+    const optOuts = { Account: ['Refus_Contact__c'], Contact: ['Religion_Opt_Out__c'] };
+    expect(
+      anonymizationOfPlan({ mode: 'everything', copied: {}, optOuts }, [
+        { objectApiName: 'Account', rows: 3 },
+      ]),
+    ).toEqual({
+      mode: 'everything',
+      copied: {},
+      optOuts: { Account: ['Refus_Contact__c'] },
+    });
     expect(anonymizationOfPlan(undefined, [])).toBeUndefined();
   });
 });

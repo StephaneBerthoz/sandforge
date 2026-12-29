@@ -82,6 +82,12 @@ export interface ReplayMasking {
    * them, which the mode redacts itself.
    */
   redacted: string[];
+  /**
+   * In the mode `everything`, the checkboxes that say what the person chose,
+   * an opt-out, a refusal or a consent: replayed as the checkpoint holds
+   * them, and named, while the others are unticked.
+   */
+  optOuts: string[];
 }
 
 /**
@@ -114,8 +120,9 @@ export function replayMaskingOf(
         })),
     ),
   );
-  // The checkboxes the mode `everything` unticks; `standard` leaves each as it is.
-  const unticked = new Set(
+  // The checkboxes the mode `everything` unticks, but for what the person
+  // chose; `standard` leaves each as it is.
+  const checkboxes =
     mode === 'everything'
       ? personalCheckboxesOf(
           objectApiName,
@@ -123,9 +130,9 @@ export function replayMaskingOf(
           new Map([...classified].map(([name, classification]) => [name, { classification }])),
           detector,
         )
-          .filter((checkbox) => !checkbox.optOut)
-          .map((checkbox) => checkbox.field.name)
-      : [],
+      : [];
+  const unticked = new Set(
+    checkboxes.filter((checkbox) => !checkbox.optOut).map((checkbox) => checkbox.field.name),
   );
   const byClassification = new Set(
     written
@@ -170,5 +177,6 @@ export function replayMaskingOf(
     }),
     classified: masked.filter((field) => byClassification.has(field.name)).map((f) => f.name),
     redacted: redacted.map((field) => field.name),
+    optOuts: checkboxes.filter((c) => c.optOut).map((c) => c.field.name),
   };
 }

@@ -637,6 +637,8 @@ export const forgeGraphNodeSchema = z.object({
     .refine((fields) => Object.keys(fields).length <= 500, 'Too many personal fields')
     .optional(),
   anonymizeFields: z.array(z.string().max(80)).max(500),
+  // Kept for the history and the results, which name them again.
+  optOuts: z.array(z.string().max(80)).max(500).optional(),
   // Parsing drops what the schema does not name: without it, a field the org
   // classifies reached the run without the class its method follows.
   orgClassified: z

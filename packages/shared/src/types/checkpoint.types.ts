@@ -817,6 +817,13 @@ export interface CheckpointReplaySummary {
      * Absent when the replay reads them all, or does not mask.
      */
     hiddenNames?: { checkpoint: string[]; target: string[] };
+    /**
+     * In the mode `everything`, which unticks the checkboxes that say
+     * something of a person: those that say what they chose, an opt-out, a
+     * refusal or a consent, replayed as the checkpoint holds them, as
+     * `Object.Field`. Absent when there is none.
+     */
+    optOuts?: string[];
   };
   contactPoints: 'neutralized' | 'kept';
   /** Archived tasks and events replayed, which the other org holds live. */

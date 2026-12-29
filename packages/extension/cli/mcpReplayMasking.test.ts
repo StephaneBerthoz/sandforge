@@ -56,7 +56,7 @@ describe('the masking of checkpoint_replay', () => {
     expect(replayMaskingLines({ verify: true }, 0, MASKED)).toEqual([]);
   });
 
-  it('says which names of people it did not read, which a text may still say', () => {
+  it('says which names of people it did not read, which a text may still say, and the checkboxes it left', () => {
     const answer = {
       ...MASKED,
       target: { alias: 'DEV2' },
@@ -68,6 +68,15 @@ describe('the masking of checkpoint_replay', () => {
     expect(hidden).toMatch(/^Names of people DEV2 hides from the user who replays: /);
     expect(hidden).toContain('Contact.FirstName: not written, and a text may still say them.');
     expect(rest).toEqual([]);
+
+    const left = {
+      ...EVERYTHING,
+      replay: { masked: { fields: [], optOuts: ['Contact.Refus_Contact__c'] } },
+    };
+    expect(replayMaskingLines({ dryRun: false, mask: true }, 0, left).slice(1)).toEqual([
+      'Left as it is: Contact.Refus_Contact__c, which says what the person chose (an opt-out, a ' +
+        'refusal or a consent): unticked, the record would say they chose otherwise.',
+    ]);
   });
 
   it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {

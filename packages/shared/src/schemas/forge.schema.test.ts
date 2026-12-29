@@ -864,6 +864,9 @@ describe('forgeGraphNodeSchema', () => {
     const facts = { Birthdate: { type: 'date', required: true }, Notes__c: { type: 'textarea' } };
     const node = { ...createValidForgeGraphNode(), piiFieldFacts: facts };
     expect(forgeGraphNodeSchema.parse(node).piiFieldFacts).toEqual(facts);
+    // And the checkboxes the run copies because they say what a person chose.
+    const optOuts = ['Religion_Opt_Out__c'];
+    expect(forgeGraphNodeSchema.parse({ ...node, optOuts }).optOuts).toEqual(optOuts);
   });
 
   it('keeps that nobody counted a node, so the graph a run keeps in its history says so too', () => {

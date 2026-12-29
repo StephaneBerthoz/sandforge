@@ -1119,7 +1119,7 @@ mask:
   says what the person chose is left as it is, since unticking it would say
   they chose otherwise: an opt-out or another refusal, in English or in French,
   and a checkbox the org alone classifies that speaks of a consent or an
-  objection.
+  objection. The card and the command line name those.
   The Id, the lookups, the other checkboxes, the
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
@@ -2031,8 +2031,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     anonymizer knows one (a name, an email, a phone, an address), nothing where
     the field may be empty. A checkbox that says something of a person by its
     name, its label or the org's classification is unticked, and the review
-    names it; one that says what the person chose, an opt-out or a consent, is
-    left as it is. A field that held nothing is left empty, and a
+    names it; one that says what the person chose, an opt-out, a refusal or a
+    consent, is left as it is, and the review and the result name it too. A field that held nothing is left empty, and a
     field you may not edit is left as it is and named. Made-up names and
     addresses can look like another record's: the result says what the
     org's active duplicate rules wrote during it for the records it

@@ -294,6 +294,12 @@ export interface PiiInventoryObjectScan {
    * text. Absent when there is none.
    */
   hiddenNames?: string[];
+  /**
+   * Read for a masking in the mode `everything`: the checkboxes that say what
+   * the person chose, an opt-out, a refusal or a consent, which it leaves as
+   * they are while it unticks the others. Absent when there is none.
+   */
+  optOuts?: string[];
 }
 
 /** An object an inventory could not read at all. */
@@ -424,6 +430,11 @@ export interface RemovalPlanObject {
   }>;
   /** Anonymize: fields holding personal data the connected user may not write, left as they are. */
   kept?: Array<{ fieldApiName: string; label: string }>;
+  /**
+   * Anonymize: the checkboxes that say what the person chose, an opt-out, a
+   * refusal or a consent, left as they are. Absent when there is none.
+   */
+  optOuts?: Array<{ fieldApiName: string; label: string }>;
   /** Delete: what the org deletes along with these records. */
   related?: RelatedRecordCount[];
   /** Delete: related objects the org would not count. */

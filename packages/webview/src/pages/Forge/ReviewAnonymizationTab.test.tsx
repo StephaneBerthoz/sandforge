@@ -199,7 +199,7 @@ describe('ReviewAnonymizationTab', () => {
             `Contact.Flag_3__c (GDPR). Anonymize everything unticks them; ${wayOut}`,
         );
         expect(screen.getByTestId('anonymization-classification-copied-opt-out').textContent).toBe(
-          'Checkboxes classified by the org that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them: ' +
+          'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them: ' +
             'Contact.Newsletter_Opt_Out__c (GDPR). Unticked, the copy would say they chose otherwise; ' +
             wayOut,
         );

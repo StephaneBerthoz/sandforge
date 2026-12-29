@@ -121,9 +121,13 @@ describe('what a replay masks of an object', () => {
     const plan = replayMaskingOf('Contact', boxes, classified, 'everything', new PIIDetector());
     expect(names(plan.fields)).toEqual(['Has_Disability__c', 'Flag_3__c', 'Flag_9__c']);
     expect(plan.classified).toEqual(['Flag_9__c']);
+    // Left as the checkpoint holds them, and named.
+    expect(plan.optOuts).toEqual(['Religion_Opt_Out__c', 'Refus_Contact__c']);
 
+    // The mode standard unticks none, and says so of none in particular.
     const standard = replayMaskingOf('Contact', boxes, classified, 'standard', new PIIDetector());
     expect(standard.fields).toEqual([]);
+    expect(standard.optOuts).toEqual([]);
   });
 
   it('says which of the fields it masks the other org requires', () => {

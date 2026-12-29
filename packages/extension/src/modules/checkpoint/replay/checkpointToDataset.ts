@@ -1403,6 +1403,8 @@ export async function checkpointToDataset(
   const redacted: string[] = [];
   /** The names of people it does not read, which a text it redacts may still say. */
   const hiddenNames = { checkpoint: [] as string[], target: [] as string[] };
+  /** The checkboxes that say what a person chose, replayed as they are held. */
+  const optOuts: string[] = [];
   /** The objects it masks, with the records as the checkpoint holds them: what a text may name. */
   const toMask: Array<ReplayNamed & { list: FrozenRecord[]; redact: string[] }> = [];
   for (const [objectApiName, list] of records) {
@@ -1471,6 +1473,7 @@ export async function checkpointToDataset(
     }
     for (const name of plan.classified) classified.push(`${objectApiName}.${name}`);
     for (const name of plan.redacted) redacted.push(`${objectApiName}.${name}`);
+    for (const name of plan.optOuts) optOuts.push(`${objectApiName}.${name}`);
     const redact = mode === 'everything' ? [] : plan.redacted;
     if (plan.fields.length === 0 && redact.length === 0) continue;
     toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact });
@@ -1575,6 +1578,7 @@ export async function checkpointToDataset(
             ...(hiddenNames.checkpoint.length + hiddenNames.target.length > 0
               ? { hiddenNames }
               : {}),
+            ...(optOuts.length > 0 ? { optOuts: optOuts.sort() } : {}),
           }
         : {}),
     },

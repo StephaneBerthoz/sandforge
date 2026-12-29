@@ -75,6 +75,18 @@ describe('AutomaticTemplatePlan', () => {
     );
   });
 
+  it('names the checkboxes that say what a person chose, which it leaves as they are', () => {
+    const { rerender } = render(<AutomaticTemplatePlan plan={PLAN} />);
+    expect(screen.queryByTestId('automatic-plan-opt-outs')).toBeNull();
+
+    const optOuts = [{ objectApiName: 'Contact', fieldApiName: 'Refus_Contact__c' }];
+    rerender(<AutomaticTemplatePlan plan={{ ...PLAN, optOuts }} />);
+    expect(screen.getByTestId('automatic-plan-opt-outs').textContent).toBe(
+      'Checkboxes that say what a person chose (an opt-out, a refusal or a consent), left as ' +
+        'they are: Contact.Refus_Contact__c. Unticked, the record would say they chose otherwise.',
+    );
+  });
+
   it('says an object the org classifies with no rule masked in nothing, with the access to give', () => {
     render(
       <AutomaticTemplatePlan
