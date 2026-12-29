@@ -1,10 +1,35 @@
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fileConfigStore } from './fileConfigStore.js';
 import { StoreUnread } from './storeUnread.js';
+
+/** The code the system refuses the read of a file with: none, as for a file of one's own. */
+const system = vi.hoisted(() => ({
+  refuses: undefined as ((path: string) => string | undefined) | undefined,
+}));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    readFileSync: (...given: Parameters<typeof fs.readFileSync>) => {
+      const code = system.refuses?.(String(given[0]));
+      if (code !== undefined) throw Object.assign(new Error(`${code}: refused`), { code });
+      return fs.readFileSync(...given);
+    },
+  };
+});
 
 let dir: string;
 
@@ -12,7 +37,10 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sandforge-unread-'));
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  system.refuses = undefined;
+  rmSync(dir, { recursive: true, force: true });
+});
 
 /** What opening the store at `path` throws. */
 function thrownBy(path: string): StoreUnread {
@@ -69,4 +97,58 @@ describe('a store file that does not read', () => {
     mkdirSync(path);
     expect(thrownBy(path).reason).toBe('EISDIR');
   });
+
+  it.each(['EACCES', 'EPERM', 'EBUSY'])(
+    'is left where it is when the system refuses to open it (%s): the access is to give back, or the line to run again',
+    (code) => {
+      const path = join(dir, 'snapshots.json');
+      fileConfigStore(path).set('backup:op-1', { operationId: 'op-1' }, 'backups');
+      system.refuses = (asked) => (asked === path ? code : undefined);
+
+      const thrown = thrownBy(path);
+
+      expect(thrown.reason).toBe(code);
+      expect(thrown.message).toBe(
+        `The list of the snapshots of this machine, ${path}, could not be read (${code}): the ` +
+          'system did not let it be opened, which says nothing against what it holds. Give the ' +
+          'user who runs this line read and write access to it and to its folder, or run the ' +
+          'line again once the program that has it open ends. Leave the file where it is.',
+      );
+      system.refuses = undefined;
+      expect(fileConfigStore(path).getKeysByPrefix('backup:')).toEqual(['backup:op-1']);
+    },
+  );
+
+  it('is read all the same, on Windows, once the program that replaces it lets it go', () => {
+    const path = join(dir, 'snapshots.json');
+    fileConfigStore(path).set('backup:op-1', { operationId: 'op-1' }, 'backups');
+    let refused = 0;
+    system.refuses = (asked) => {
+      if (asked !== path || refused === 3) return undefined;
+      refused += 1;
+      return 'EPERM';
+    };
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    try {
+      expect(fileConfigStore(path).getKeysByPrefix('backup:')).toEqual(['backup:op-1']);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+    }
+    expect(refused).toBe(3);
+  });
+
+  it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'is not taken for a store not made yet when its folder may not be entered',
+    () => {
+      const path = join(dir, 'snapshots.json');
+      fileConfigStore(path).set('backup:op-1', { operationId: 'op-1' }, 'backups');
+      chmodSync(dir, 0o000);
+      try {
+        expect(thrownBy(path).reason).toBe('EACCES');
+      } finally {
+        chmodSync(dir, 0o700);
+      }
+    },
+  );
 });

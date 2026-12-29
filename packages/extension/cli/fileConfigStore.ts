@@ -15,24 +15,33 @@
  * store is read by no other, and Reports listed none of its runs.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import type { ConfigEntry, ConfigStoreBackend } from '../src/core/storage/ConfigStoreBackend.js';
-import { putInPlace, withFileHeld, type FileHold } from '../src/core/storage/fileLock.js';
+import {
+  putInPlace,
+  readInPlace,
+  withFileHeld,
+  type FileHold,
+} from '../src/core/storage/fileLock.js';
 import { shareCommandLineRuns } from './auditTrail.js';
 import { sayCommittedFile } from './homeInGit.js';
 import { StoreUnread } from './storeUnread.js';
 
 /**
- * What the file holds.
+ * What the file holds; nothing while it is not there. A folder the user may
+ * not enter is no such case: asked whether the file exists, the system says no
+ * there too, and a store of every snapshot was taken for one not made yet.
  *
  * @throws {@link StoreUnread}, naming it and what to do, when it does not read.
  */
 function entriesIn(path: string): Record<string, ConfigEntry> {
   let read: unknown;
   try {
-    read = JSON.parse(readFileSync(path, 'utf8'));
+    read = JSON.parse(readInPlace(path));
   } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return {};
     throw new StoreUnread(path, err);
   }
   if (typeof read !== 'object' || read === null || Array.isArray(read)) {
@@ -47,7 +56,7 @@ function entriesIn(path: string): Record<string, ConfigEntry> {
  * @throws {@link StoreUnread} when the file is there and does not read.
  */
 export function fileConfigStore(path: string, options: { readOnly?: boolean } = {}): ConfigStore {
-  const onDisk = (): Record<string, ConfigEntry> => (existsSync(path) ? entriesIn(path) : {});
+  const onDisk = (): Record<string, ConfigEntry> => entriesIn(path);
   let held: Record<string, ConfigEntry> | undefined;
   const inMemory: ConfigStoreBackend = {
     getData: () => (held ??= onDisk()),

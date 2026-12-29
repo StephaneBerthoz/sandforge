@@ -337,10 +337,22 @@ function removed(file: string): boolean {
  * of another command last less.
  */
 export function putInPlace(from: string, to: string): void {
+  whileOpenElsewhere(() => renameSync(from, to));
+}
+
+/**
+ * The text of a file another command may be putting in its place, which
+ * Windows refuses to open at that moment: tried again as {@link putInPlace} is.
+ */
+export function readInPlace(file: string): string {
+  return whileOpenElsewhere(() => readFileSync(file, 'utf8'));
+}
+
+/** Do what Windows refuses while another program has the file open, again for a second. */
+function whileOpenElsewhere<T>(act: () => T): T {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      renameSync(from, to);
-      return;
+      return act();
     } catch (err: unknown) {
       const open = process.platform === 'win32' && refusedOnWindows(codeOf(err));
       if (!open || attempt >= 50) throw err;

@@ -2846,7 +2846,9 @@ function auditArg(args: readonly string[]): string | undefined {
     process.stderr.write(
       `--audit ${path} is not an audit trail the command can add to ` +
         `(${saidLine(err instanceof StoreUnread ? err.reason : extractErrorMessage(err))}): ` +
-        'give another file, or move it.\n',
+        (err instanceof StoreUnread && err.notOpened
+          ? 'give yourself read and write access to it, or give another file.\n'
+          : 'give another file, or move it.\n'),
     );
     process.exit(2);
   }

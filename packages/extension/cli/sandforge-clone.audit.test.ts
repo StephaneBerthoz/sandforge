@@ -247,6 +247,16 @@ describe('sandforge-clone --audit', () => {
       expect(stderr).toContain(`--audit ${auditPath} is not an audit trail the command can add to`);
       expect(readFileSync(auditPath, 'utf8')).toBe('notes, not a trail');
     });
+
+    it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+      'asks for the access to a trail it may not open, and never to move it',
+      () => {
+        writeFileSync(auditPath, '{}', { encoding: 'utf8', mode: 0o200 });
+        expect(() => parseArgs(argv('--audit', auditPath))).toThrow(ExitCalled);
+        expect(stderr).toContain('(EACCES): give yourself read and write access to it');
+        expect(stderr).not.toContain('move it');
+      },
+    );
   });
 
   it('records a clone as the panel does: one forge_execute entry, its objects, the orgs by their ids, the user as a hash', async () => {
