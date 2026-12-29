@@ -301,6 +301,27 @@ describe('useSweepLeft', () => {
     expect(result.current.left).toBe(2);
   });
 
+  it('counts once an object the sweep read and could not read a lookup of, or could not read twice', () => {
+    const { result, rerender } = card();
+    act(() => result.current.note({ found }));
+    const lookup = { objectApiName: 'Task', reason: 'what its WhatId points at could not be read' };
+    rerender({
+      runId: 'run-1',
+      removed: answered({
+        objects: [took('Task', 2, 2), took('Event', 1, 1)],
+        unread: [lookup, lookup],
+      }),
+    });
+    expect(result.current.left).toBe(0);
+
+    act(() => result.current.note({ found }));
+    rerender({
+      runId: 'run-1',
+      removed: answered({ objects: [took('Event', 1, 1)], unread: [lookup, lookup] }),
+    });
+    expect(result.current.left).toBe(2);
+  });
+
   it('counts nothing no sweep takes: an object past the bound, a class its list says cannot be asked for', () => {
     const { result, rerender } = card();
     act(() =>

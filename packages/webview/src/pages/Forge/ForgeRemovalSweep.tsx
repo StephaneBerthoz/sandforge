@@ -279,7 +279,9 @@ function leftBySweep(before: LeftByObject, swept: ForgeSweepResult): LeftByObjec
     if (kept.refusal !== undefined) continue;
     for (const { objectApiName, count } of kept.objects) add(objectApiName, count);
   }
-  for (const { objectApiName } of unread) add(objectApiName, before[objectApiName] ?? 0);
+  // One it read is counted above, and can be here too, for a lookup of it that
+  // would not be read; one object can be here several times.
+  for (const { objectApiName } of unread) after[objectApiName] ??= before[objectApiName] ?? 0;
   return after;
 }
 
