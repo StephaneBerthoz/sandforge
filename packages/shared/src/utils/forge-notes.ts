@@ -372,6 +372,11 @@ const HELD_SENTENCES: readonly Wording[] = [
       'written.',
   ),
   wording(
+    'runNotes.forge.relationsCountedAsNew',
+    'The target did not let {{count}} account(s) be read ({{why}}): a relation it holds of one ' +
+      'of them is counted among those to insert, and the run links to it.',
+  ),
+  wording(
     'runNotes.forge.heldRecordsUnread',
     'The run could not read which {{object}} records the target already holds ({{why}}), so it ' +
       'sent this one with a value only a new record takes. Run the clone again once the target ' +

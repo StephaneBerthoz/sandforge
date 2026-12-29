@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { forgeGapId } from '@sandforge/shared';
+import { forgeGapId, runNoteWords, runTitleWords } from '@sandforge/shared';
 import { cpuTimer } from '../../test/cpuTime.js';
 import {
   DIRECT_RELATION_LEFT,
@@ -1451,5 +1451,14 @@ describe('PrivateContacts, what a simulation knows of the contact of each relati
       'The target did not let 2 account(s) be read (INSUFFICIENT_ACCESS: no): a relation it ' +
         'holds of one of them is counted among those to insert, and the run links to it.',
     );
+    // The page of the results says both in its own language.
+    const [{ recordSummary, messages }] = errors[0].samples;
+    expect(runTitleWords(recordSummary)?.key).toBe('runNotes.title.heldNotChecked');
+    expect(runNoteWords(messages[0])?.words).toEqual([
+      {
+        key: 'runNotes.forge.relationsCountedAsNew',
+        params: { count: 2, why: 'INSUFFICIENT_ACCESS: no' },
+      },
+    ]);
   });
 });

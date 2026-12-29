@@ -594,6 +594,12 @@ const SEED_SENTENCES: readonly Wording[] = [
       'before the run.',
   ),
   wording(
+    'runNotes.seed.relationsJoinedAlready',
+    '{{count}} relation(s) generated for a contact and an account another one joins already, ' +
+      'linked to that one and not written: an org keeps one relation of the two, and the fields ' +
+      'generated for [it|them] go nowhere.',
+  ),
+  wording(
     'runNotes.seed.relationsWithout',
     '{{count}} of them given without {{fields}}, which the org refused ({{why}}).',
   ),

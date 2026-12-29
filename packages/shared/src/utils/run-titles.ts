@@ -74,6 +74,7 @@ const TITLES: readonly Wording[] = [
     'runNotes.title.contactsNotChecked',
     'Not checked: whether their contacts have an account in the target',
   ),
+  wording('runNotes.title.heldNotChecked', 'Not checked: which of them the target holds already'),
 
   // Record types, and the values each takes.
   wording('runNotes.title.recordTypeDefault', '(record type {{type}} → the default)'),

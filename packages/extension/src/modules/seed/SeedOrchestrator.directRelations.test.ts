@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { FieldRule, SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
+import {
+  runNoteWords,
+  type FieldRule,
+  type SeedObjectConfig,
+  type SeedTemplate,
+} from '@sandforge/shared';
 import { SeedOrchestrator } from './SeedOrchestrator';
 import type {
   InsertFn,
@@ -312,6 +317,10 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
           'generated for them go nowhere.',
       ],
     });
+    // The page of the results says it in its own language.
+    expect(relations?.notes?.map((note) => runNoteWords(note)?.words)).toEqual([
+      [{ key: 'runNotes.seed.relationsJoinedAlready', params: { count: 2 } }],
+    ]);
     expect(result.status).toBe('success');
   });
 
