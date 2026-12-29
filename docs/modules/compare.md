@@ -297,6 +297,11 @@ org is reached.
   says it was _created_ or _changed_.
 - **A production target**, or one it cannot tell from one, is refused before
   anything is sent, `--dry-run` included, exit `1`. No flag lifts it.
+- **A sandbox marked Staging** in the extension, which may hold real data, is
+  asked about before any deployment, as Production Guard asks in the panel. The
+  question of the alias says so first; with `--yes` the line is refused,
+  `STAGING_UNCONFIRMED`, exit `1`, before the validation is sent, until
+  `--accept-staging`. `--dry-run` says it, exit `1`.
 - **It exits** `0` once deployed; `3` when the validation or the deployment
   came back with no success (the target rolls a failed deployment back whole);
   `1` when it was refused, the alias typed was not the target's, or a request

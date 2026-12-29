@@ -72,6 +72,7 @@ import {
   beforeRunRefusedWords,
   type BeforeRunTake,
 } from '../checkpoint/beforeRunCheckpoint.js';
+import type { StagingStopCode } from '../checkpoint/stagingQuestion.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -4133,7 +4134,8 @@ export type ForgeRunGateErrorCode =
   | typeof API_BUDGET_EXCEEDED
   | typeof CHECKPOINT_REFUSED
   | typeof FILES_UNREAD
-  | typeof FILE_STORAGE_UNREAD;
+  | typeof FILE_STORAGE_UNREAD
+  | StagingStopCode;
 
 /**
  * Raised when a run's gate stops it: before it reads anything, or once it has

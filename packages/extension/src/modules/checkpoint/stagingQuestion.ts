@@ -110,6 +110,18 @@ export function asksOnStaging(writes: ActWrites | undefined): boolean {
   return new ProductionGuard().check(stagingRequest('', writes)).requiresConfirmation;
 }
 
+/** Whether a deployment of metadata is asked about there: the guard asks of any, whatever it holds. */
+export function deploymentAsksOnStaging(): boolean {
+  return new ProductionGuard().check({
+    orgId: '',
+    orgTier: 'staging',
+    module: 'compare',
+    operation: 'deploy',
+    objectName: '',
+    recordCount: 'unknown',
+  }).requiresConfirmation;
+}
+
 /** What the command line's question says first, before a rewind or an undo it asks about. */
 export function stagingWords(orgName: string): string {
   return `${orgName} is a sandbox marked Staging, which may hold real data.`;
@@ -123,6 +135,8 @@ interface AskedAct {
   refused: string;
   /** What the flag lets it do. */
   toGoOn: string;
+  /** What the refusal leaves undone, when it is not the writing of records. */
+  undone?: string;
 }
 
 const ASKED_ACTS = {
@@ -173,8 +187,8 @@ const ASKED_ACTS = {
   },
   apply: {
     before:
-      'an apply deletes records there, replays a checkpoint, takes accesses back or writes over ' +
-      'more than 10,000 records',
+      'an apply deletes records there, replays a checkpoint, takes accesses back or writes more ' +
+      'than 10,000 records',
     refused: 'Apply',
     toGoOn: 'apply it',
   },
@@ -187,6 +201,27 @@ const ASKED_ACTS = {
     before: 'a sync deletes records there, or writes more than 10,000',
     refused: 'Sync',
     toGoOn: 'run it',
+  },
+  seed: {
+    before: 'a seed writes more than 10,000 records there',
+    refused: 'Seed',
+    toGoOn: 'run it',
+  },
+  clone: {
+    before: 'a clone writes more than 10,000 records there',
+    refused: 'Clone',
+    toGoOn: 'run it',
+  },
+  autopilot: {
+    before: 'an Autopilot run writes more than 10,000 records there',
+    refused: 'Run',
+    toGoOn: 'run it',
+  },
+  deployment: {
+    before: 'metadata is deployed there',
+    refused: 'Deployment',
+    toGoOn: 'deploy it',
+    undone: 'Nothing was deployed.',
   },
 } as const satisfies Record<string, AskedAct>;
 
@@ -212,11 +247,11 @@ export function stagingRefusal(
   orgName: string,
   act: StagingAct,
 ): CheckpointRefusal & { code: 'STAGING_UNCONFIRMED' } {
-  const { refused, toGoOn }: AskedAct = ASKED_ACTS[act];
+  const { refused, toGoOn, undone = 'No record was written.' }: AskedAct = ASKED_ACTS[act];
   return {
     code: 'STAGING_UNCONFIRMED',
     message:
       `${stagingAsks(orgName, act)}. ${refused} refused; give ` +
-      `--accept-staging to ${toGoOn} all the same. No record was written.`,
+      `--accept-staging to ${toGoOn} all the same. ${undone}`,
   };
 }

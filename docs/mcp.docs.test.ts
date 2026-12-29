@@ -392,13 +392,13 @@ describe('docs/mcp.md', () => {
         '`clone_org_plan`, `checkpoint_rewind`, `checkpoint_undo`, `checkpoint_replay`, ' +
         '`checkpoint_replay_remove`, `empty_preview`, `empty_run` and `empty_undo` too',
     );
-    expect(SERVER).toContain(
-      "flags: { '--accept-emails': 'acceptEmails', '--mute-automation': 'muteAutomation' },",
-    );
-    expect(SERVER.split("'--mute-automation': 'muteAutomation',")).toHaveLength(10);
+    expect(SERVER.split("'--mute-automation': 'muteAutomation',")).toHaveLength(11);
+    // Given by the line of its tool, or by the one the writes that take
+    // every acceptance share.
     expect(
       SERVER.split("...(args.muteAutomation === true ? ['--mute-automation'] : []),"),
-    ).toHaveLength(11);
+    ).toHaveLength(7);
+    expect(SERVER.match(/\.\.\.accordLine\(args\)/g)).toHaveLength(7);
     expect(rule).toContain("the script's line calls this script's own");
     expect(rule).toContain('No environment mutes, and none of its runs offers it.');
     expect(SERVER).toContain(

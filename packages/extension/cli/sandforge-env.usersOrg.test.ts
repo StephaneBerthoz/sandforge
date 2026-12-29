@@ -637,9 +637,10 @@ describe('in a sandbox the editor marks Staging', () => {
     );
     expect({ code: applied.code, ...held() }).toEqual({ code: 0, ...APPLIED, accounts: 3 });
     expect(asked).toEqual([`${stagingWords('TGT')} Type TGT to apply uat to it as planned:`]);
-    // The removal is handed the answer; the seed that runs again takes no such flag.
+    // The removal is handed the answer, and the seed that runs again, asked about its volume.
     expect(lines.filter((line) => line.includes('--accept-staging'))).toEqual([
       expect.arrayContaining(['sandforge-seed', '--remove']),
+      expect.arrayContaining(['sandforge-seed', '--template-file']),
     ]);
   });
 

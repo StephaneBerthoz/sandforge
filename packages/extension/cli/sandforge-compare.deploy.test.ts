@@ -12,6 +12,7 @@ import type { PromptStreams } from './prompt.js';
 import { main, parseArgs, progressLines } from './sandforge-compare.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { DEFAULT_WAITING } from '../src/modules/compare/MetadataDeployer.js';
 
 vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
@@ -622,6 +623,76 @@ describe('sandforge compare --deploy', () => {
       deploymentId: '0Af000000000002',
     });
     expect(stderr).toContain('deployment 0Af000000000002: Succeeded, success');
+  });
+});
+
+describe('sandforge compare --deploy to a sandbox marked Staging', () => {
+  const MARKED = 'TGT is a sandbox marked Staging, which may hold real data.';
+  const UNCONFIRMED =
+    `${MARKED} SandForge asks before metadata is deployed there. Deployment refused; give ` +
+    '--accept-staging to deploy it all the same. Nothing was deployed.';
+
+  beforeEach(() => keepStagingMark(TARGET_ID, true));
+  afterEach(() => keepStagingMark(TARGET_ID, false));
+
+  it('is refused with --yes, exit 1, before either org is sent a request', async () => {
+    const h = harness({ target: 'sandbox' });
+    const { code, stdout, stderr } = await h.run(noTerminal(), ...COMPONENTS, '--yes', '--json');
+
+    expect(code).toBe(1);
+    expect(h.sent).toEqual([]);
+    expect(h.source.metadata.retrieve).not.toHaveBeenCalled();
+    expect(h.target.metadata.deploy).not.toHaveBeenCalled();
+    expect(stderr).toContain(`refused (STAGING_UNCONFIRMED): ${UNCONFIRMED}`);
+    expect(JSON.parse(stdout)).toMatchObject({
+      tool: 'sandforge-compare',
+      results: [],
+      deploy: { target: 'TGT', outcome: 'refused' },
+      refused: { code: 'STAGING_UNCONFIRMED', message: UNCONFIRMED },
+    });
+  });
+
+  it('says so in a dry run, exit 1, under the keys every dry run gives', async () => {
+    const h = harness({ target: 'sandbox' });
+    const { code, stdout } = await h.run(noTerminal(), ...COMPONENTS, '--dry-run', '--json');
+
+    expect(code).toBe(1);
+    expect(h.sent).toEqual([]);
+    expect(JSON.parse(stdout)).toMatchObject({
+      deploy: { outcome: 'dry-run' },
+      wouldBeRefused: [UNCONFIRMED],
+      wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+    });
+  });
+
+  it('deploys with --yes once the line accepts it, and says nothing of it in its dry run', async () => {
+    const h = harness({ target: 'sandbox' });
+    const accepted = [...COMPONENTS, '--accept-staging'];
+
+    const dry = await h.run(noTerminal(), ...accepted, '--dry-run', '--json');
+    expect(dry.code).toBe(0);
+    expect(JSON.parse(dry.stdout)).not.toHaveProperty('wouldBeRefused');
+
+    expect((await h.run(noTerminal(), ...accepted, '--yes')).code).toBe(0);
+    expect(deploymentsOf(h.target).map((d) => d.checkOnly)).toEqual([true, false]);
+  });
+
+  it('says it in the question of the alias, asked once', async () => {
+    const h = harness({ target: 'sandbox' });
+    const typed = terminal('TGT');
+    const { code } = await h.run(typed, ...COMPONENTS);
+
+    expect(code).toBe(0);
+    expect(typed.said()).toBe(`${MARKED} Type TGT to deploy it: `);
+    expect(deploymentsOf(h.target).map((d) => d.checkOnly)).toEqual([true, false]);
+  });
+
+  it('refuses --accept-staging without --deploy, the one request of the command that writes', async () => {
+    const h = harness({ target: 'sandbox' });
+    const { code, stderr } = await h.run(noTerminal(), '--op', 'drift', '--accept-staging');
+
+    expect(code).toBe(2);
+    expect(stderr).toContain('--accept-staging goes with --deploy');
   });
 });
 

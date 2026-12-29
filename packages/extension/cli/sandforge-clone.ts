@@ -556,6 +556,11 @@ import { keepRemapCsv } from './clone/remapCsv.js';
 import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
+import {
+  QuestionInterrupted,
+  stagedCloneQuestion,
+  withStagingRefusal,
+} from './clone/stagingAsk.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { resumeRemovedRefusal } from './removal/resumeRemoved.js';
 import { recordedAhead } from './removal/writtenOver.js';
@@ -5501,18 +5506,6 @@ class CheckpointTakeInterrupted extends Error {
 }
 
 /**
- * Thrown from the write gate when Ctrl-C came while the question of a clone
- * of the whole org waited on the terminal: nothing written, and the clone
- * ends as one stopped before it started.
- */
-class QuestionInterrupted extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'QuestionInterrupted';
-  }
-}
-
-/**
  * The plan of roots a clone from records is given (`--roots-plan`), read
  * before any org is reached: a run takes the roots it holds, and is refused
  * when it is not there (`ROOTS_PLAN_GONE`) or no longer as it was kept
@@ -7505,7 +7498,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       );
     // In the order the run meets them, each under the code a real run refused
     // for it alone is refused with.
-    const refusals: Array<RunRefusal & { stop?: ForgeGateStop }> = [
+    const found: Array<RunRefusal & { stop?: ForgeGateStop }> = [
       ...firingRefused,
       ...(plan.totalRows > args.maxTotal
         ? [
@@ -7533,6 +7526,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       })),
       ...(overEmails !== undefined ? [{ code: 'EMAILS_EXCEEDED', message: overEmails }] : []),
     ];
+    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows };
+    const refusals = await withStagingRefusal(found, staged, runController.signal, true);
     if (dry) {
       for (const { code, message } of refusals) say(`  ${wouldBeRefusedLine({ code, message })}`);
       dryRunRefusals.push(...refusals.map(({ code, message }) => ({ code, message })));
@@ -7598,13 +7593,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           'answer: give --yes to write it. Nothing was written.',
       );
     }
-    const yes = await confirm(wholeOrgQuestion(what), undefined, runController.signal);
+    const asked = await stagedCloneQuestion(
+      { args, organizationId: typedTarget?.id, rows: plan.totalRows },
+      wholeOrgQuestion(what),
+    );
+    const yes = await confirm(asked, undefined, runController.signal);
     // A Ctrl-C while the question waits stops the run there, as one that came
     // before the executor had it: no answer, nothing written.
     if (runController.signal.aborted) {
-      throw new QuestionInterrupted(
-        'interrupted at its question: the clone stopped before it wrote anything',
-      );
+      throw new QuestionInterrupted();
     }
     if (!yes) {
       throw new ForgeRunGateError(
@@ -7759,7 +7756,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       '',
     );
     // Each under the code a real run refused for it alone is refused with.
-    const refusals = [
+    const found = [
       ...firingRefused,
       ...(
         [
@@ -7773,6 +7770,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         message !== undefined ? [{ code, message }] : [],
       ),
     ];
+    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows };
+    const refusals = await withStagingRefusal(found, staged, runController.signal);
     if (boundary.dryRun) {
       for (const refusal of refusals) say(`  ${wouldBeRefusedLine(refusal)}`);
       dryRunRefusals.push(...refusals);

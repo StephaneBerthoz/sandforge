@@ -71,6 +71,14 @@ import { nameOf } from './invocation.js';
 import { ONE_ORG_EXIT, oneOrgTwiceRefusal } from './oneOrgTwice.js';
 import { NO_TERMINAL_EXIT, typed, type PromptStreams } from './prompt.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  ACCEPT_STAGING,
+  stagedQuestion,
+  stagingArgsOf,
+  stagingUnconfirmed,
+  type StagingArgs,
+} from './stagingGate.js';
+import { refusedJson, refusedLine, wouldBeRefusedJson, wouldBeRefusedLine } from './runRefused.js';
 import { productionTargetRefusal } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { dataFillLines, describeData } from './compareData.js';
@@ -138,6 +146,12 @@ Options:
                          exit 2, before any org is reached
   --dry-run              (--deploy) list what would be deployed and the tests,
                          sending nothing to either org
+  --accept-staging       (--deploy) with --yes, deploy to a sandbox marked
+                         Staging in the extension on this machine, which may
+                         hold real data. Without it such a deployment is
+                         refused, exit 1 (STAGING_UNCONFIRMED), nothing sent,
+                         and the question of the alias says so
+                                                                (default: off)
   --store <dir>          where the host keeps its config store, a folder of your
                          own (default: ~/.sandforge/compare, under the folder
                          SANDFORGE_JOURNAL_DIR names when it is set)
@@ -186,7 +200,8 @@ running.
 Exit codes: 0 every request was answered, every validation succeeded and,
 with --deploy, the deployment succeeded (a diff is read, whatever it found,
 unless --fail-on-drift); 1 it could not start, it was refused before it sent
-anything (a production target, an alias typed wrong), or a request failed,
+anything (a production target, one marked Staging with --yes and without
+--accept-staging, an alias typed wrong), or a request failed,
 was refused or was not answered in time; 2 a bad command line, or --deploy
 with no terminal to type the alias on and no --yes; 3 a validation or a
 deployment came back with no success, a component error or a failed test (a
@@ -284,7 +299,7 @@ interface ValidationArgs {
 }
 
 /** A deployment asked for: what it validates first, then deploys, and how it goes ahead. */
-interface DeployArgs extends ValidationArgs {
+interface DeployArgs extends ValidationArgs, StagingArgs {
   /** No --tests given and Apex among the components: the level is the Deploy tab's advice. */
   testsAdvised: boolean;
   /** Deploy without asking for the target's alias. */
@@ -320,7 +335,15 @@ interface CliArgs {
 
 /** What the line reads. */
 const FLAGS: CommandFlags = {
-  switches: ['--all-types', '--exclude-managed', '--json', '--fail-on-drift', '--yes', '--dry-run'],
+  switches: [
+    '--all-types',
+    '--exclude-managed',
+    '--json',
+    '--fail-on-drift',
+    '--yes',
+    '--dry-run',
+    ACCEPT_STAGING,
+  ],
   values: [
     '--source',
     '--target',
@@ -401,7 +424,7 @@ export function parseArgs(argv: string[]): CliArgs {
       driftGated: false,
     };
   }
-  for (const flag of ['--yes', '--dry-run']) {
+  for (const flag of ['--yes', '--dry-run', ACCEPT_STAGING]) {
     if (args.includes(flag)) {
       refuse(`${flag} goes with --deploy, the one request of this command that writes to an org.`);
     }
@@ -579,6 +602,7 @@ function parseDeploy(
     testsAdvised,
     yes,
     dryRun,
+    ...stagingArgsOf(args),
   };
 }
 
@@ -1448,13 +1472,15 @@ function validated(answer: PanelAnswer): DeploymentReport | undefined {
 }
 
 /**
- * How a run with --deploy ended, as its JSON names it: `rolled-back`, the
+ * How a run with --deploy ended, as its JSON names it: `refused`, a sandbox
+ * marked Staging nobody accepted, nothing sent; `rolled-back`, the
  * target refused the deployment and kept nothing of it; `deployment-unsettled`,
  * no report came back, and the request's answer says why; `interrupted`, a
  * stop signal ended the wait, and `stoppedDuring` says where.
  */
 type DeployOutcome =
   | 'dry-run'
+  | 'refused'
   | 'validation-failed'
   | 'declined'
   | 'deployed'
@@ -1533,7 +1559,11 @@ async function deployFromLine(run: DeployRun): Promise<void> {
   for (const line of deployPlanLines(args.source, args.target, deploy)) log(line);
   const summary = deploySummaryOf(args, deploy);
   const results: Array<{ op: Sent; answer: PanelAnswer }> = [];
-  const answerJson = (outcome: DeployOutcome, ids: Record<string, string> = {}): void => {
+  const answerJson = (
+    outcome: DeployOutcome,
+    ids: Record<string, string> = {},
+    refusal: ReturnType<typeof refusedJson> & ReturnType<typeof wouldBeRefusedJson> = {},
+  ): void => {
     if (!args.json) return;
     process.stdout.write(
       `${JSON.stringify(
@@ -1541,6 +1571,7 @@ async function deployFromLine(run: DeployRun): Promise<void> {
           tool: 'sandforge-compare',
           results,
           deploy: { ...summary, outcome, ...ids },
+          ...refusal,
           posted: host.posted,
         },
         null,
@@ -1549,13 +1580,31 @@ async function deployFromLine(run: DeployRun): Promise<void> {
     );
   };
 
+  // Production Guard's question of any deployment to a sandbox marked Staging:
+  // put with the alias's, and refused before the validation is sent with --yes.
+  const staged = await stagingUnconfirmed({
+    act: 'deployment',
+    target: args.target,
+    organizationId: target.orgId,
+    deletes: 0,
+    deploys: true,
+    ...(deploy.acceptStaging ? { acceptStaging: true } : {}),
+  });
   if (deploy.dryRun) {
+    if (staged) log(`  ${wouldBeRefusedLine(staged)}`);
     log(
       `dry run: nothing was sent to ${args.source} or ${args.target}. The run validates ` +
         `${countOf(deploy.components.length)} in ${args.target}, then deploys what it validated ` +
         `once ${args.target} is typed, or with --yes.`,
     );
-    answerJson('dry-run');
+    answerJson('dry-run', {}, wouldBeRefusedJson(staged ? [staged] : []));
+    if (staged) process.exitCode = FAILED_EXIT;
+    return;
+  }
+  if (staged && deploy.yes) {
+    log(`  ${refusedLine(staged)}`);
+    answerJson('refused', {}, refusedJson([staged]));
+    process.exitCode = FAILED_EXIT;
     return;
   }
 
@@ -1573,6 +1622,7 @@ async function deployFromLine(run: DeployRun): Promise<void> {
     stop: run.halt.signal,
     stopped,
     question: run.halt.question,
+    asks: stagedQuestion(staged, args.target, `Type ${args.target} to deploy it:`),
   });
 }
 
@@ -1590,6 +1640,8 @@ interface DeploySteps {
   stopped: (during: StoppedDuring, line: string, ids: Record<string, string>) => void;
   /** Open while the alias is asked for. */
   question: { open: boolean };
+  /** What the alias is asked for with. */
+  asks: string;
 }
 
 /**
@@ -1635,7 +1687,7 @@ function settledWithin(request: Promise<unknown>, ms: number): Promise<void> {
 /** The validation, then, once its alias is typed or --yes given, the deployment of what it validated. */
 async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<void> {
   const { args, deploy, host, target, log } = run;
-  const { results, answerJson, stop, stopped, question } = steps;
+  const { results, answerJson, stop, stopped, question, asks } = steps;
   const theComponents = deploy.components.length === 1 ? 'the component' : 'the components';
 
   // What DeployPanel sends: the components, the level, and the names only
@@ -1690,7 +1742,7 @@ async function validateThenDeploy(run: DeployRun, steps: DeploySteps): Promise<v
   );
   if (!deploy.yes) {
     question.open = true;
-    const answer = await typed(`Type ${args.target} to deploy it:`, run.terminal, stop);
+    const answer = await typed(asks, run.terminal, stop);
     question.open = false;
     if (stop.aborted) {
       stopped(

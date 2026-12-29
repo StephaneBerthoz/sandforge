@@ -19,6 +19,7 @@ import type { OrgRegistry } from '../src/core/connection/OrgRegistry.js';
 import { orgMarkedStaging } from '../src/modules/checkpoint/stagingMarks.js';
 import {
   asksOnStaging,
+  deploymentAsksOnStaging,
   stagingRefusal,
   stagingWords,
   type StagingAct,
@@ -58,17 +59,20 @@ export interface StagingAsk extends StagingArgs {
   others?: number;
   /** Whether it deletes records nobody counted: the deletions a delta run carries. */
   uncounted?: boolean;
+  /** Whether it deploys metadata, which is asked about whatever it holds. */
+  deploys?: boolean;
   /** The command's own checkpoint store, when it is given one: the mark is read there too. */
   store?: string;
 }
 
 /** Whether the panel would ask before this in that org. */
 async function asks(ask: StagingAsk): Promise<boolean> {
-  const { organizationId, deletes, others = 0, uncounted, store } = ask;
+  const { organizationId, deletes, others = 0, uncounted, deploys, store } = ask;
   const writes = uncounted
     ? undefined
     : { deletes, others, adds: false, deletedObjects: [], objects: [] };
-  return asksOnStaging(writes) && (await orgMarkedStaging(organizationId, store));
+  const asked = deploys ? deploymentAsksOnStaging() : asksOnStaging(writes);
+  return asked && (await orgMarkedStaging(organizationId, store));
 }
 
 /**
@@ -121,6 +125,19 @@ const STOPPED = {
   message: 'The run was stopped before its first write: nothing was written.',
 } as const;
 
+/** What a run is typed the alias to do, by its act. */
+const RUNS = {
+  sync: 'run the sync',
+  seed: 'run the seed',
+  clone: 'run the clone',
+  autopilot: 'run Autopilot',
+} as const satisfies Partial<Record<StagingAct, string>>;
+
+/** What a run that writes is about to do in an org. */
+export interface StagingRunAsk extends StagingAsk {
+  act: keyof typeof RUNS;
+}
+
 /** Where a run that writes stands when it comes to its first write. */
 interface RunAt extends AtTerminal {
   /** The JSON is a script's, which answers no question. */
@@ -140,12 +157,15 @@ interface RunAt extends AtTerminal {
  *   came while the question waited is a reason too: no checkpoint is taken
  *   nor automation muted after it.
  */
-export async function runStagingStop(ask: StagingAsk, at: RunAt): Promise<StagingStop | undefined> {
+export async function runStagingStop(
+  ask: StagingRunAsk,
+  at: RunAt,
+): Promise<StagingStop | undefined> {
   const refusal = await stagingUnconfirmed(ask);
   const terminal = (at.streams?.input ?? process.stdin).isTTY === true;
   if (refusal === undefined || at.json || at.dryRun || !terminal) return refusal;
   if (at.refused) return undefined;
-  const goes = await aliasTyped(ask.target, `run the ${ask.act}`, at);
+  const goes = await aliasTyped(ask.target, RUNS[ask.act], at);
   if (at.stopped?.aborted) return STOPPED;
   return goes ? undefined : { code: 'DECLINED', message: 'Nothing was written.' };
 }

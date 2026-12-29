@@ -4,6 +4,7 @@ import type { RewindDiff, RewindDiffObject } from '@sandforge/shared';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import {
   asksOnStaging,
+  deploymentAsksOnStaging,
   rewindWrites,
   stagingRefusal,
   stagingRequest,
@@ -115,6 +116,15 @@ describe('what the command line says of it', () => {
     });
     expect(stagingRefusal('UAT', 'undo').message).toContain(
       'Undo refused; give --accept-staging to undo the rewind all the same.',
+    );
+  });
+
+  it('asks before any deployment, and says nothing was deployed, a deployment writing no record', () => {
+    expect(deploymentAsksOnStaging()).toBe(true);
+    expect(stagingRefusal('UAT', 'deployment').message).toBe(
+      'UAT is a sandbox marked Staging, which may hold real data. SandForge asks before metadata ' +
+        'is deployed there. Deployment refused; give --accept-staging to deploy it all the same. ' +
+        'Nothing was deployed.',
     );
   });
 });

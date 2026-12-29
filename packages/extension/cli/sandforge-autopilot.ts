@@ -65,6 +65,7 @@ import {
 } from './stopSignals.js';
 import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
 import {
+  nothingWrittenWords,
   refusedLine,
   refusedSummary,
   wouldBeRefusedJson,
@@ -72,6 +73,13 @@ import {
   type RunRefusal,
 } from './runRefused.js';
 import { lostSessionFirst } from './lostSession.js';
+import {
+  ACCEPT_STAGING,
+  runStagingHelp,
+  runStagingStop,
+  stagingArgsOf,
+  type StagingArgs,
+} from './stagingGate.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -362,7 +370,7 @@ Options:
                          it is not needed. --mute-automation keeps quiet what
                          tests the org's bypass; what an Apex trigger sends is
                          read nowhere                     (default: off)
-${checkpointFirstHelp({
+${runStagingHelp()}${checkpointFirstHelp({
   run: 'the run',
   simulation: '--dry-run',
   note: ['An Autopilot run has no removal: a rewind to this', 'checkpoint is what takes it back.'],
@@ -402,9 +410,10 @@ refused (CODE): ..., and --json prints "refused": {"code", "message"}, the
 other reasons under "alsoRefused": past --max-total (MAX_TOTAL_EXCEEDED), the
 data storage (AUTOPILOT_STORAGE_EXCEEDED), the API requests
 (API_BUDGET_EXCEEDED) or the emails (AUTOPILOT_EMAILS_EXCEEDED) the target has
-left, its emails not accepted (EMAILS_NOT_ACCEPTED), its checkpoint
-(CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT, MUTE_FAILED),
-or its fit (AUTOPILOT_CANNOT_FIT, AUTOPILOT_FIT_STORAGE_UNREAD,
+left, its emails not accepted (EMAILS_NOT_ACCEPTED), more than 10,000 records
+in a sandbox marked Staging without --accept-staging (STAGING_UNCONFIRMED), its
+checkpoint (CHECKPOINT_REFUSED), its mute (MUTE_PRODUCTION, MUTE_NO_RIGHT,
+MUTE_FAILED), or its fit (AUTOPILOT_CANNOT_FIT, AUTOPILOT_FIT_STORAGE_UNREAD,
 AUTOPILOT_FIT_READ_REFUSED).
 
 Exit codes: 0 the run finished, some of its records refused, left without a
@@ -425,7 +434,7 @@ export function helpText(): string {
 }
 
 /** Everything the command line settled. */
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   source: string;
   target: string;
   objects: string[];
@@ -489,6 +498,7 @@ const FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    ACCEPT_STAGING,
     ANONYMIZE_EVERYTHING_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
@@ -678,6 +688,7 @@ export function parseArgs(
     failOnPartial: args.includes('--fail-on-partial'),
     muteAutomation: args.includes('--mute-automation'),
     acceptEmails: args.includes('--accept-emails'),
+    ...stagingArgsOf(args),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     ...(fit ? { fit } : {}),
   };
@@ -1423,6 +1434,27 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     muteRefused,
     fitRefused,
   ].filter((refused): refused is RunRefusal => refused !== undefined);
+  // Last, what Production Guard asks in the panel: past 10,000 records in a
+  // sandbox marked Staging. A dry run types no target: the org says its id
+  // where the session does not, or is taken for unmarked.
+  const staged = await runStagingStop(
+    {
+      act: 'autopilot',
+      target: args.target,
+      organizationId:
+        typedTarget?.id ??
+        targetSession.orgId ??
+        (await typeTarget(targetConn).then(
+          ({ id }) => id,
+          () => '',
+        )),
+      deletes: 0,
+      others: writePlan.totalRows,
+      ...(args.acceptStaging ? { acceptStaging: true } : {}),
+    },
+    { json: args.json, dryRun: args.planOnly, refused: refusedFor.length > 0 },
+  );
+  if (staged) refusedFor.push(staged);
   const refusals = refusedFor.map(({ message }) => message);
   // Past what the org or --max-total allow, a person is told there is a way
   // through: unasked, a fit reads nothing.
@@ -1613,7 +1645,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     // sentence with no code, and printed nothing on stdout.
     const [refused, ...also] = refusedFor.map(({ code, message }) => ({
       code,
-      message: `${message} Nothing was written.`,
+      message: nothingWrittenWords(message),
     }));
     refuse(refused, also);
   }

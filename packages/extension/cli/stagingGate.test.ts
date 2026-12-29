@@ -16,6 +16,7 @@ import {
   stagingUnconfirmed,
   withKeptMark,
   type StagingAsk,
+  type StagingRunAsk,
 } from './stagingGate.js';
 
 const ORG_ID = '00D000000000001AAA';
@@ -124,7 +125,10 @@ describe('what a command line asks of a sandbox marked Staging', () => {
 });
 
 describe('a run that writes in a sandbox marked Staging', () => {
-  const writing = (): StagingAsk => ask({ act: 'sync', deletes: 0, others: 10_001 });
+  const writing = (): StagingRunAsk => ({
+    ...ask({ deletes: 0, others: 10_001 }),
+    act: 'sync',
+  });
   const REFUSED = { code: 'STAGING_UNCONFIRMED' };
   beforeEach(mark);
 

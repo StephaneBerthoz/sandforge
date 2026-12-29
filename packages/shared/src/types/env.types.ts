@@ -910,7 +910,7 @@ export interface EnvPlanGates {
   /**
    * The resources whose act a sandbox marked Staging is asked about first, as
    * the panel asks it: records deleted there, a replay, accesses taken back,
-   * more than 10,000 records written over; and whether that was accepted. None
+   * more than 10,000 records written; and whether that was accepted. None
    * where nothing is asked, nor in a plan made before 1.96.
    */
   staging?: { resources: string[]; accepted: boolean };

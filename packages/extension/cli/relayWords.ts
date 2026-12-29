@@ -98,6 +98,7 @@ const TAKEN_BY_THE_RELAY: ReadonlyMap<string, readonly string[]> = new Map([
       '--anonymize-everything',
       '--accept-automation',
       '--accept-emails',
+      '--accept-staging',
       '--mute-automation',
       '--checkpoint-first',
     ],

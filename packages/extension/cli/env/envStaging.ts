@@ -155,12 +155,12 @@ export function stagingAnswered(plan: EnvPlan): EnvPlan {
   return { ...plan, gates: { ...plan.gates, staging: { ...staging, accepted: true } } };
 }
 
-/** Whether a script reads the flag on that line: a removal, or a run that may be asked about there. */
+/** Whether a script reads the flag on that line: a run or a removal there, never what only reads. */
 function takesTheFlag(script: RunnableScript, args: readonly string[]): boolean {
   switch (script) {
     case 'sandforge-seed':
     case 'sandforge-clone':
-      return args.includes('--remove');
+      return !args.includes('--verify');
     case 'sandforge-frozen':
       return args[0] === 'remove';
     case 'sandforge-users':

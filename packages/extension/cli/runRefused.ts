@@ -30,7 +30,9 @@ export const RUN_WRITING = 'RUN_WRITING';
 
 /** A refusal's words, ending on nothing written unless they say it already, before the way out they give. */
 export function nothingWrittenWords(message: string): string {
-  return message.includes('Nothing was written.') ? message : `${message} Nothing was written.`;
+  return /\b(Nothing|No record) was written\./.test(message)
+    ? message
+    : `${message} Nothing was written.`;
 }
 
 /**

@@ -29,6 +29,7 @@ import {
   tablesQueryOf,
   tablesRunConfig,
 } from './sandforge-clone';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { ForgeOrchestrator } from '../src/modules/forge/ForgeOrchestrator.js';
 import type {
   ExecuteOptions,
@@ -734,6 +735,50 @@ describe('sandforge-clone of whole tables', () => {
       withFakeOrgs();
       expect(await run(argv('--json', '--max-total', '4'))).toBe(1);
       expect(JSON.parse(stdout.join('')).refused.code).toBe(summary.wouldBeRefusedCodes?.[0]);
+    });
+
+    it('is refused in a sandbox marked Staging past 10,000 records, a dry run saying so, unless the line accepts it', async () => {
+      const own = ROWS['Contact'];
+      // Beside the two accounts of the run, what takes it to ten thousand and one.
+      ROWS['Contact'] = Array.from({ length: 9_999 }, (_, at) => ({
+        ...own[0],
+        Id: `003${String(at + 1).padStart(12, '0')}AAA`,
+      }));
+      await keepStagingMark(TARGET_ORG, true);
+      try {
+        const orgs = withFakeOrgs();
+
+        expect(await run(argv('--json', '--max-total', '20000'))).toBe(1);
+        expect(JSON.parse(stdout.join('')).refused).toEqual({
+          code: 'STAGING_UNCONFIRMED',
+          message:
+            'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+            'clone writes more than 10,000 records there. Clone refused; give --accept-staging ' +
+            'to run it all the same. No record was written.',
+        });
+        expect(orgs.TGT.creates).toEqual([]);
+
+        // With what else refuses it, for the line given again to answer both.
+        stdout = [];
+        expect(await run(argv('--dry-run', '--json', '--max-total', '10000'))).toBe(1);
+        expect(JSON.parse(stdout.join('')).wouldBeRefusedCodes).toEqual([
+          'MAX_TOTAL_EXCEEDED',
+          'STAGING_UNCONFIRMED',
+        ]);
+
+        const accepted = ['--dry-run', '--json', '--max-total', '20000', '--accept-staging'];
+        stdout = [];
+        expect(await run(argv(...accepted))).toBeUndefined();
+        expect(JSON.parse(stdout.join('')).writePlan.totalRows).toBe(10_001);
+
+        // At the bound the panel asks nothing, and nor does the line.
+        ROWS['Contact'] = ROWS['Contact'].slice(1);
+        stdout = [];
+        expect(await run(argv('--dry-run', '--json', '--max-total', '20000'))).toBeUndefined();
+      } finally {
+        ROWS['Contact'] = own;
+        await keepStagingMark(TARGET_ORG, false);
+      }
     });
 
     it('holds a real run to --max-total, writing nothing past it, and gives no write plan of its own', async () => {

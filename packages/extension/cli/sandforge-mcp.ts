@@ -676,6 +676,13 @@ const stagingFor = (what: string, does = 'deletes records') =>
       `data, although it ${does} there. Only once the person using you, told so, has agreed.`,
   );
 
+/** What a run is asked about there. */
+const PAST_10_000 = 'writes more than 10,000 records';
+
+/** What stands for the flag on a clone of records, which --max-total holds to as many. */
+const NO_STAGING_WORDS =
+  'is no parameter of this tool, which writes 10,000 records at most: clone fewer.';
+
 /** The flags a rewind's refusals name, and the parameters of checkpoint_rewind each stands for. */
 const REWIND_FLAGS: Readonly<Record<string, string>> = {
   '--accept-automation': 'acceptAutomation',
@@ -810,8 +817,8 @@ function emptyScopeLine(args: {
   ];
 }
 
-/** The acceptances of an emptying or its undo, as its script's line takes them. */
-function emptyAccordLine(args: {
+/** The acceptances of a write, as its script's line takes them. */
+function accordLine(args: {
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
@@ -1456,9 +1463,7 @@ export function cloneRecordsLine(args: CloneRecordsArgs): string[] {
     ...(args.dryRun ? ['--dry-run'] : []),
     ...(args.anonymize === true ? ['--anonymize'] : []),
     ...everythingFlagOf(args),
-    ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
-    ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-    ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+    ...accordLine(args),
     ...checkpointFirstLine(args.checkpointFirst),
     '--json',
   ];
@@ -1701,6 +1706,7 @@ interface CloneOrgPlanArgs {
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
+  acceptStaging?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
 }
 
@@ -1741,9 +1747,7 @@ export function cloneOrgPlanLine(args: CloneOrgPlanArgs): string[] {
     ]),
     '--anonymize',
     ...everythingFlagOf(args),
-    ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
-    ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-    ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+    ...accordLine(args),
     ...checkpointFirstLine(args.checkpointFirst),
     '--skip-preflight',
     '--dry-run',
@@ -1757,6 +1761,7 @@ function acceptedOf(args: CloneOrgPlanArgs): string[] {
     ...(args.acceptAutomation === true ? ['acceptAutomation'] : []),
     ...(args.acceptEmails === true ? ['acceptEmails'] : []),
     ...(args.muteAutomation === true ? ['muteAutomation'] : []),
+    ...(args.acceptStaging === true ? ['acceptStaging'] : []),
     ...(args.checkpointFirst !== undefined ? ['checkpointFirst'] : []),
   ];
 }
@@ -2373,7 +2378,8 @@ export const TOOLS: readonly ServedTool[] = [
       'production org refused, and needs confirm. acceptEmails lets it write although the org ' +
       'delivers every email what still runs sends, or would not say whether it does; ' +
       "muteAutomation keeps the org's automation quiet for the run through its own bypass, and " +
-      'a dry run with it says what it would assign. The answer names the run file, which ' +
+      'a dry run with it says what it would assign; acceptStaging, past 10,000 records in a ' +
+      'sandbox marked Staging. The answer names the run file, which ' +
       'run_remove with module "seed" takes the run back from, and the checkpoint it took, which ' +
       'checkpoint_rewind returns the org to. From a scenario pack (scenario), it writes the ' +
       'test data of an Agentforce agent, as sandforge seed --scenario does; the run keeps beside ' +
@@ -2457,6 +2463,7 @@ export const TOOLS: readonly ServedTool[] = [
             'that these emails go out.',
         ),
         muteAutomation: muteFor('the seed'),
+        acceptStaging: stagingFor('Seed', PAST_10_000),
         confirm: confirmOf('org').optional(),
       })
       .refine((args) => args.fitWithinMB === undefined || args.fit !== undefined, {
@@ -2482,7 +2489,11 @@ export const TOOLS: readonly ServedTool[] = [
     writesTo: (args) => (args.dryRun ? undefined : args.org),
     writes: 'creates the records of the seed in it',
     readFirst: 'a dry run of the same seed says what it would write and meet',
-    flags: { '--accept-emails': 'acceptEmails', '--mute-automation': 'muteAutomation' },
+    flags: {
+      '--accept-emails': 'acceptEmails',
+      '--mute-automation': 'muteAutomation',
+      '--accept-staging': 'acceptStaging',
+    },
     after: (args, answer) =>
       args.dryRun ? [] : [...removalHint('seed', answer), ...rewindHint(answer)],
     run: (args) => ({
@@ -2497,8 +2508,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.dryRun ? ['--dry-run'] : []),
         ...(args.fit !== undefined ? ['--fit', args.fit] : []),
         ...(args.fitWithinMB !== undefined ? ['--fit-within', String(args.fitWithinMB)] : []),
-        ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-        ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+        ...accordLine(args),
         ...checkpointFirstLine(args.checkpointFirst),
         '--json',
       ],
@@ -2573,6 +2583,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--mute-automation': 'muteAutomation',
     },
     named: {
+      '--accept-staging': NO_STAGING_WORDS,
       '--config': CONFIG_WORDS,
       '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords('--record <id>')}`,
       '--anonymize-everything': `is this tool's ${EVERYTHING_PARAMETER}.`,
@@ -2600,9 +2611,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.dryRun ? ['--dry-run'] : []),
         ...(args.anonymize === true ? ['--anonymize'] : []),
         ...everythingFlagOf(args),
-        ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
-        ...(args.acceptEmails === true ? ['--accept-emails'] : []),
-        ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+        ...accordLine(args),
         ...checkpointFirstLine(args.checkpointFirst),
         '--json',
       ],
@@ -2727,6 +2736,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--query': rootsQueryWords,
       '--max-roots': `is this tool's limit, or the count of its recordIds: the records a run clones, 1 to ${FORGE_ROOTS_MAX}.`,
       '--max-read-total': "is this tool's maxReadTotal.",
+      '--accept-staging': NO_STAGING_WORDS,
       '--config': CONFIG_WORDS,
       '--checkpoint-first': "is this tool's checkpointFirst: {} takes it with the defaults.",
       '--fit':
@@ -2767,9 +2777,9 @@ export const TOOLS: readonly ServedTool[] = [
       'comes back with its id and the question a terminal would ask before the first write: ' +
       'show the person both; clone_org with that plan and confirm writes it and nothing else. ' +
       `${ANONYMIZED_ORG_WORDS} acceptAutomation, acceptEmails, ` +
-      'muteAutomation and checkpointFirst are given here, to the plan, which says what was ' +
-      'accepted; maxTotal bounds the records, excludedObjects, excludedFields and filters narrow ' +
-      'the clone. A production target is refused.',
+      'muteAutomation, acceptStaging and checkpointFirst are given here, to the plan, which says ' +
+      'what was accepted; maxTotal bounds the records, excludedObjects, excludedFields and filters ' +
+      'narrow the clone. A production target is refused.',
     readOnly: false,
     destructive: false,
     args: z
@@ -2899,6 +2909,7 @@ export const TOOLS: readonly ServedTool[] = [
             'never stands for it. Only once the person using you has accepted that they go out.',
         ),
         muteAutomation: muteFor('the clone'),
+        acceptStaging: stagingFor('Plan a run into', PAST_10_000),
         checkpointFirst: checkpointFirst('the clone'),
       })
       .refine(
@@ -2929,6 +2940,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-automation': 'acceptAutomation',
       '--accept-emails': 'acceptEmails',
       '--mute-automation': 'muteAutomation',
+      '--accept-staging': 'acceptStaging',
     },
     named: {
       '--max-total':
@@ -3036,6 +3048,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--max-total':
         "is no parameter of clone_org, which holds a run to the count its plan's dry run gave: " +
         'clone_org_plan again plans with the source as it is now.',
+      '--accept-staging': "is clone_org_plan's acceptStaging: a plan made with it.",
       '--config': "is the file the server writes the plan's defaultValues to for the run.",
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
       '--anonymize-everything': `is clone_org_plan's ${EVERYTHING_PARAMETER}: a plan made with it.`,
@@ -3884,7 +3897,7 @@ export const TOOLS: readonly ServedTool[] = [
         '--target',
         args.org,
         ...emptyScopeLine(args),
-        ...emptyAccordLine(args),
+        ...accordLine(args),
         ...(args.acceptPeopleActive === true ? ['--accept-people-active'] : []),
         '--dry-run',
         '--json',
@@ -3938,7 +3951,7 @@ export const TOOLS: readonly ServedTool[] = [
         '--target',
         args.org,
         ...(args.resume !== undefined ? ['--resume', args.resume] : emptyScopeLine(args)),
-        ...emptyAccordLine(args),
+        ...accordLine(args),
         ...(args.acceptPeopleActive === true ? ['--accept-people-active'] : []),
         '--yes',
         '--json',
@@ -3979,7 +3992,7 @@ export const TOOLS: readonly ServedTool[] = [
     flags: EMPTY_UNDO_FLAGS,
     run: (args) => ({
       script: 'sandforge-empty',
-      args: ['--target', args.org, '--undo', args.run, ...emptyAccordLine(args), '--yes', '--json'],
+      args: ['--target', args.org, '--undo', args.run, ...accordLine(args), '--yes', '--json'],
     }),
   }),
   tool({

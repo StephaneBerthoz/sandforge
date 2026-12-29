@@ -60,6 +60,8 @@ describe('nothingWrittenWords', () => {
     const said =
       'A flow fires. Nothing was written. Add --accept-automation to clone all the same.';
     expect(nothingWrittenWords(said)).toBe(said);
+    const staging = 'Seed refused; give --accept-staging to run it. No record was written.';
+    expect(nothingWrittenWords(staging)).toBe(staging);
   });
 });
 

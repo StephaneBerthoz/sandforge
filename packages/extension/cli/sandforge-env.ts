@@ -395,7 +395,7 @@ apply:
   --accept-staging           apply to a sandbox marked Staging on the extension's Organizations
                              page, which may hold real data, what SandForge asks about there: a
                              delete, a replay, accesses taken back, more than 10,000 records
-                             masked. On a terminal the question says the mark, and the alias
+                             written. On a terminal the question says the mark, and the alias
                              typed answers it; without it the plan refuses an apply --yes
                              (STAGING_UNCONFIRMED). A frozen resource is refused there, and no
                              flag lifts it (STAGING_ORG)
@@ -571,8 +571,8 @@ production source without anonymize or accept: { realData: true }, no checkpoint
 rewind to, a rewind refused for want of --accept-automation, --accept-no-undo or
 --accept-unseen, a rewind refused for people at work without --accept-people-at-work
 (PEOPLE_ACTIVE), a rewind of a sandbox marked Staging, or an apply or a destroy that deletes,
-replays or takes accesses back there, with --yes and without --accept-staging
-(STAGING_UNCONFIRMED), a frozen resource there (STAGING_ORG), a rewind past
+replays, takes accesses back or writes more than 10,000 records there, with --yes and without
+--accept-staging (STAGING_UNCONFIRMED), a frozen resource there (STAGING_ORG), a rewind past
 checkpoint.reset.maxRecords (TOO_MANY_TO_REWIND) or to a checkpoint from before DataOps erased a
 person (REWIND_PREDATES_ERASURE), a plan --plan names that no longer holds, is a day old or was
 refused when it was made, no state for output to read, a state recover of a state that reads, of

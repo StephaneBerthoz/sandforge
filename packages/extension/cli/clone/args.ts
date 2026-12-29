@@ -80,12 +80,13 @@ import { saidLine, saidLines } from '../saidLine.js';
 import {
   ACCEPT_STAGING,
   REMOVAL_STAGING_HELP,
+  runStagingHelp,
   stagingArgsOf,
   type StagingArgs,
 } from '../stagingGate.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
-export interface CliArgs {
+export interface CliArgs extends StagingArgs {
   /**
    * The record a clone of one record starts from, the first of those named
    * of a clone of several (`roots.ids`); undefined for a clone of whole
@@ -755,7 +756,7 @@ Options:
                          out, the org still counts them against its daily
                          limits, and nothing is asked. What an Apex trigger
                          sends is read nowhere                  (default: off)
-  --mute-automation      mute the target's automation for the run through its
+${runStagingHelp()}  --mute-automation      mute the target's automation for the run through its
                          own bypass: assign the user the run writes as, for the
                          run alone, the permission sets holding the custom
                          permissions its flows, processes and workflow rules
@@ -1238,9 +1239,10 @@ Exit codes:
      RESUME_UNCERTAIN); the target is a production org; the target
      runs automation on insert or on the updates the clone makes after its
      inserts, or the removal's deletes fire automation, and
-     --accept-automation was not given; the removal is of a run in a sandbox
-     marked Staging, and --accept-staging was not given (STAGING_UNCONFIRMED)
-     or its question was answered no (DECLINED); the target delivers the emails of
+     --accept-automation was not given; the clone would write more than 10,000
+     records in a sandbox marked Staging, or the removal is of a run there, and
+     --accept-staging was not given (STAGING_UNCONFIRMED) or the question was
+     answered no (DECLINED); the target delivers the emails of
      what still runs, or would not say whether it does, and --accept-emails
      was not given (EMAILS_NOT_ACCEPTED); the checkpoint asked first was
      refused or could not be taken (CHECKPOINT_REFUSED); the run would write
@@ -1611,6 +1613,7 @@ const CLONE_FLAGS: CommandFlags = {
     '--rehearse',
     '--accept-automation',
     '--accept-emails',
+    ACCEPT_STAGING,
     '--mute-automation',
     '--upsert',
     '--expand-orphans',
@@ -2816,6 +2819,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     files,
     acceptAutomation: has('--accept-automation'),
     acceptEmails: has('--accept-emails'),
+    ...stagingArgsOf(args),
     muteAutomation: has('--mute-automation'),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     maxTotal,

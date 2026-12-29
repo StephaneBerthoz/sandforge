@@ -308,6 +308,7 @@ describe('clone_org_plan', () => {
       acceptAutomation: true,
       acceptEmails: true,
       muteAutomation: true,
+      acceptStaging: true,
       checkpointFirst: { keepDays: 3 },
     });
 
@@ -349,6 +350,7 @@ describe('clone_org_plan', () => {
           '--accept-automation',
           '--accept-emails',
           '--mute-automation',
+          '--accept-staging',
           '--checkpoint-first',
           '--checkpoint-keep-days',
           '3',

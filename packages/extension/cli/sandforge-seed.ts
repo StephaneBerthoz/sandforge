@@ -331,7 +331,15 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
-import { ACCEPT_STAGING, REMOVAL_STAGING_HELP, removalStop } from './stagingGate.js';
+import {
+  ACCEPT_STAGING,
+  REMOVAL_STAGING_HELP,
+  removalStop,
+  runStagingHelp,
+  runStagingStop,
+  stagingArgsOf,
+  type StagingArgs,
+} from './stagingGate.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
@@ -451,7 +459,7 @@ Options:
                          out, the org still counts them against its daily
                          limits, and nothing is asked. What an Apex trigger
                          sends is read nowhere             (default: off)
-  --fit share            seed the largest share of every count that fits
+${runStagingHelp()}  --fit share            seed the largest share of every count that fits
                          the data storage the target has left: each object
                          about that share of its records, at least one, a
                          child no more than the parents kept can hold, rows a
@@ -796,8 +804,9 @@ found what the run wrote as it wrote it; 1 the run or the removal could not be
 started, or its dry run or preview says it would be refused, either was refused
 before it wrote or deleted anything — a production org among the reasons; for the run, more data
 storage than the org has left, more emails or API requests than it has left
-today, emails it delivers without --accept-emails (EMAILS_NOT_ACCEPTED), a
-checkpoint asked first refused or not taken (CHECKPOINT_REFUSED); for the
+today, emails it delivers without --accept-emails (EMAILS_NOT_ACCEPTED), more
+than 10,000 records in a sandbox marked Staging without --accept-staging
+(STAGING_UNCONFIRMED), a checkpoint asked first refused or not taken (CHECKPOINT_REFUSED); for the
 removal, what the target runs as it deletes, without --accept-automation, or a
 target marked Staging, without --accept-staging —, or the run produced only failures, or it stopped on an error (its file keeps
 what it created); 2 a bad command line, a template file that does not hold, a
@@ -815,7 +824,7 @@ stops exits 3, and says last what is left and the line that takes it.
 `;
 
 /** Everything the command line settled. */
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   target: string;
   /** Mute the target's automation for the run, through its own bypass (`--mute-automation`). */
   muteAutomation?: boolean;
@@ -1097,6 +1106,7 @@ const RUN_FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    ACCEPT_STAGING,
     '--keep-contact-points',
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
@@ -1379,6 +1389,7 @@ export function parseArgs(argv: string[]): CliArgs {
     failOnPartial: args.includes('--fail-on-partial'),
     muteAutomation: args.includes('--mute-automation'),
     acceptEmails: args.includes('--accept-emails'),
+    ...stagingArgsOf(args),
     ...(args.includes('--keep-contact-points') ? { keepContactPoints: true } : {}),
     ...(seed !== undefined ? { seed } : {}),
     ...(locale !== undefined ? { locale } : {}),
@@ -2658,6 +2669,21 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     ...(emailsExceeded !== undefined ? [emailsExceeded] : []),
     ...(emailsStop ? [emailsStop] : []),
   ];
+  // Last, what Production Guard asks in the panel: past 10,000 records in a
+  // sandbox marked Staging.
+  const staged = await runStagingStop(
+    {
+      act: 'seed',
+      target: args.target,
+      organizationId: storageOrgId ?? '',
+      deletes: 0,
+      others: taken.objects.reduce((sum, { recordCount }) => sum + recordCount, 0),
+      ...(args.acceptStaging ? { acceptStaging: true } : {}),
+    },
+    { json: args.json, dryRun: args.dryRun, refused: gateRefusals.length > 0 },
+  );
+  if (staged) gateRefusals.push(staged);
+  if (staged && args.dryRun) log(`  ${wouldBeRefusedLine(staged)}`);
   const [gateRefused, ...alsoRefused] = gateRefusals;
   if (!args.dryRun && gateRefused !== undefined) refuse(gateRefused, alsoRefused);
   log(

@@ -21,6 +21,7 @@ import {
   parseArgs,
   sourceReadsLine,
 } from './sandforge-autopilot';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { countingConnection, largeOrg } from '../src/test/largeOrg';
 import { commandOf } from './invocation.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../src/core/engine/lockedRows';
@@ -36,6 +37,8 @@ function automationOf(objects: ForgeTargetAutomation['objects']): ForgeTargetAut
     requests: 4,
   };
 }
+
+const TARGET_ID = '00D000000000001AAA';
 
 /** The command line, after the script's own two words. */
 const argv = (...rest: string[]) => [
@@ -57,8 +60,9 @@ function orgs(
   remainingMB: number,
   singleEmailsLeft = 15,
   kind: Record<string, unknown> = { IsSandbox: true },
+  leads?: number,
 ) {
-  const org = largeOrg();
+  const org = largeOrg(leads === undefined ? {} : { leads });
   const source = countingConnection(org);
   const target = countingConnection(org);
   const create = vi.fn(
@@ -73,7 +77,7 @@ function orgs(
     query: async (soql: string) =>
       soql.includes('FROM Organization')
         ? {
-            records: [{ Id: '00D000000000001AAA', ...kind }],
+            records: [{ Id: TARGET_ID, ...kind }],
             totalSize: 1,
             done: true as const,
           }
@@ -431,6 +435,53 @@ describe('sandforge-autopilot — what a plan copies', () => {
       wouldBeRefused: planned.writeGate.refusals,
       wouldBeRefusedCodes: ['MAX_TOTAL_EXCEEDED'],
     });
+  });
+
+  it('is refused in a sandbox marked Staging past 10,000 records, its plan saying so, unless the line accepts it', async () => {
+    const lineOf = (...rest: string[]) =>
+      argv('--object', 'Lead', '--max-total', '20000', '--json', ...rest);
+    const many = (leads: number) => orgs(150, 15, { IsSandbox: true }, leads);
+    /** What the run ended on, and the document it printed. */
+    const said = async (line: string[]) => {
+      out.length = 0;
+      const thrown = await main(line).then(
+        () => undefined,
+        (err: Error) => err.message,
+      );
+      const printed = out.join('');
+      return { thrown, json: JSON.parse(printed.slice(printed.lastIndexOf('\n{\n') + 1)) };
+    };
+    await keepStagingMark(TARGET_ID, true);
+    try {
+      const { create } = many(10_001);
+
+      const refused = await said(lineOf());
+
+      const { message } = refused.json.refused as { message: string };
+      expect(refused.json.refused).toEqual({
+        code: 'STAGING_UNCONFIRMED',
+        message:
+          'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before an ' +
+          'Autopilot run writes more than 10,000 records there. Run refused; give ' +
+          '--accept-staging to run it all the same. No record was written.',
+      });
+      expect(refused.thrown).toBe(`refused (STAGING_UNCONFIRMED): ${message}`);
+      expect(create).not.toHaveBeenCalled();
+
+      expect((await said(lineOf('--dry-run'))).json).toMatchObject({
+        wouldBeRefused: [message],
+        wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+      });
+
+      const accepted = await said(lineOf('--dry-run', '--accept-staging'));
+      expect(accepted.json).not.toHaveProperty('wouldBeRefused');
+
+      // At the bound the panel asks nothing, and nor does the line.
+      many(10_000);
+      expect((await said(lineOf('--dry-run'))).json).not.toHaveProperty('wouldBeRefused');
+    } finally {
+      await keepStagingMark(TARGET_ID, false);
+    }
   });
 
   it('ends a plan on 1 when its real run would be refused, and on 0 when it would go', async () => {

@@ -135,9 +135,11 @@ describe('the gate of a plan there', () => {
 
 describe('the acceptance handed on', () => {
   const LINES: ReadonlyArray<[RunnableScript, string[], boolean]> = [
-    ['sandforge-seed', ['--template', 'a.json', '--target', 'UAT', '--json'], false],
+    ['sandforge-seed', ['--template', 'a.json', '--target', 'UAT', '--json'], true],
+    ['sandforge-seed', ['--verify', 'a.json', '--target', 'UAT', '--json'], false],
     ['sandforge-seed', ['--remove', 'a.json', '--target', 'UAT', '--json'], true],
-    ['sandforge-clone', ['--source', 'PROD', '--target', 'UAT'], false],
+    ['sandforge-clone', ['--source', 'PROD', '--target', 'UAT'], true],
+    ['sandforge-clone', ['--verify', 'a.json', '--target', 'UAT'], false],
     ['sandforge-clone', ['--remove', 'a.json', '--target', 'UAT'], true],
     ['sandforge-frozen', ['load', '--config', 'a.json', '--target', 'UAT'], false],
     ['sandforge-frozen', ['remove', '--config', 'a.json', '--target', 'UAT'], true],

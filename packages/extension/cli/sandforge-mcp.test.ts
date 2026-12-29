@@ -1354,6 +1354,46 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
+  it('hands acceptStaging to a seed and to the plan of a whole org as --accept-staging, and names it where they are refused', async () => {
+    const refusal =
+      'DEV is a sandbox marked Staging, which may hold real data. SandForge asks before a seed ' +
+      'writes more than 10,000 records there. Seed refused; give --accept-staging to run it all ' +
+      'the same. No record was written.';
+    const { run, ran } = scripts(() => ({
+      code: 1,
+      stderr: `refused (STAGING_UNCONFIRMED): ${refusal}\n`,
+    }));
+    const c = client(run);
+    await c.initialized();
+    const seed = {
+      org: 'DEV',
+      template: 'prebuilt-crm-starter',
+      dryRun: false,
+      confirm: 'DEV',
+    };
+    const plan = { source: 'SRC', target: 'DEV' };
+
+    const said = [
+      await c.call('seed_run', seed),
+      await c.call('seed_run', { ...seed, acceptStaging: true }),
+      await c.call('clone_org_plan', plan),
+      await c.call('clone_org_plan', { ...plan, acceptStaging: true }),
+    ];
+
+    for (const answer of said) {
+      expect(textOf(answer)).toContain(
+        "--accept-staging, named above, is this tool's acceptStaging: true.",
+      );
+    }
+    expect(ran.map((line) => line.args.includes('--accept-staging'))).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    await c.close();
+  });
+
   it('says how to take a seed or a clone back, from the run file or the journal its answer names', async () => {
     const { run } = scripts((script) => ({
       stdout: JSON.stringify(

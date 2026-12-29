@@ -58,6 +58,7 @@ import { UNATTRIBUTED_TAG } from '../src/modules/forge/ForgeRunStore.js';
 import { LostBulkJobs } from '../src/modules/forge/lostBulkJobs.js';
 import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';
 import { BulkApiManager } from '../src/core/engine/BulkApiManager.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { READ_AS_SOQL } from '../src/core/metadata/readAs.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
@@ -1113,6 +1114,54 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
         else delete (process.stdin as { isTTY?: boolean }).isTTY;
       }
+    });
+
+    describe('of more than 10,000 records, into a sandbox marked Staging', () => {
+      const MARKED = 'TGT is a sandbox marked Staging, which may hold real data.';
+      const large = () => withFakeOrgs({ source: { rows: sourceRows(10_000) } });
+
+      beforeEach(() => keepStagingMark(TARGET_ORG, true));
+      afterEach(() => keepStagingMark(TARGET_ORG, false));
+
+      it('is refused with --yes, nothing written, as its dry run says, unless the line accepts it', async () => {
+        const orgs = large();
+
+        expect(await run(argv('--json', '--yes', '--max-total', '20000'))).toBe(1);
+        const { refused } = JSON.parse(stdout.join('')) as {
+          refused: { code: string; message: string };
+        };
+        expect(refused.code).toBe('STAGING_UNCONFIRMED');
+        expect(refused.message).toContain(MARKED);
+        expect(orgs.TGT.creates).toEqual([]);
+
+        stdout = [];
+        large();
+        expect(await run(argv('--dry-run', '--json', '--max-total', '20000'))).toBe(1);
+        expect(JSON.parse(stdout.join('')).wouldBeRefused).toEqual([refused.message]);
+
+        stdout = [];
+        large();
+        const accepted = argv('--dry-run', '--json', '--max-total', '20000', '--accept-staging');
+        expect(await run(accepted)).toBeUndefined();
+        expect(JSON.parse(stdout.join('')).wholeOrg.question).toMatch(/^Write 10009 record/);
+      }, 30_000);
+
+      it('says so in the one question it asks at a terminal, and writes nothing once declined', async () => {
+        const orgs = large();
+        const tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+        Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+        try {
+          vi.mocked(confirm).mockResolvedValueOnce(false);
+          expect(await run(argv('--max-total', '20000'))).toBe(1);
+        } finally {
+          if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
+          else delete (process.stdin as { isTTY?: boolean }).isTTY;
+        }
+        expect(vi.mocked(confirm).mock.calls.map(([question]) => question)).toEqual([
+          expect.stringMatching(/^TGT is a sandbox marked Staging, .* data\. Write 10009 record/),
+        ]);
+        expect(orgs.TGT.creates).toEqual([]);
+      }, 30_000);
     });
 
     it('stops at a Ctrl-C while its question waits on the terminal: nothing written, no journal left, the exit of a signal', async () => {

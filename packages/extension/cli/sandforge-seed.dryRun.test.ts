@@ -18,6 +18,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
   })),
 }));
 
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { main, parseArgs } from './sandforge-seed.js';
 import { commandOf } from './invocation.js';
@@ -30,6 +31,8 @@ import { commandOf } from './invocation.js';
  * all the same, which only reads; an org that will not say what it is
  * refuses it as it refuses the real run.
  */
+
+const TARGET_ID = '00D000000000002AAA';
 
 /** Asset, as the fake org describes it: a name to fill, nothing else required. */
 const ASSET = {
@@ -63,7 +66,7 @@ function fakeOrg(kind: Record<string, unknown>, failure?: Error, described: type
     query: async (soql: string) => {
       if (!soql.includes('FROM Organization')) return page([]);
       if (failure) throw failure;
-      return page([{ Id: '00D000000000002AAA', ...kind }]);
+      return page([{ Id: TARGET_ID, ...kind }]);
     },
     tooling: { query: async () => page([]) },
     request: async () => ({}),
@@ -81,6 +84,14 @@ const own = (...fields: Array<{ name: string; type: string }>): typeof ASSET => 
     ...fields.map((f) => ({ ...ASSET.fields[1], nillable: true, length: 0, ...f })),
   ],
 });
+
+/** A run of `count` assets into TGT, with `extra` flags. */
+const many = (count: number, ...extra: string[]): string[] => [
+  ...argv()
+    .filter((word) => word !== '--dry-run')
+    .map((word) => (word === 'Asset:10' ? `Asset:${count}` : word)),
+  ...extra,
+];
 
 /** A dry run of ten assets into TGT, with `extra` flags. */
 const argv = (...extra: string[]): string[] => argvOf('Asset', ...extra);
@@ -208,6 +219,65 @@ describe('a seed’s dry run against the org a real run would write to', () => {
       refused: { code: 'ORG_UNTYPED' },
     });
     expect(org.writes).toEqual([]);
+  });
+});
+
+describe('a seed of a sandbox marked Staging', () => {
+  let stdout: string;
+
+  beforeEach(async () => {
+    stdout = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    await keepStagingMark(TARGET_ID, true);
+  });
+
+  afterEach(async () => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+    await keepStagingMark(TARGET_ID, false);
+  });
+
+  const UNCONFIRMED =
+    'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a seed ' +
+    'writes more than 10,000 records there. Seed refused; give --accept-staging to run it all ' +
+    'the same. No record was written.';
+
+  it('is refused past 10,000 records where nobody answers, nothing written, and its dry run says so', async () => {
+    const org = fakeOrg({ IsSandbox: true });
+
+    await expect(main(many(10_001, '--json'))).rejects.toThrow(
+      `refused (STAGING_UNCONFIRMED): ${UNCONFIRMED}`,
+    );
+
+    expect(org.writes).toEqual([]);
+
+    stdout = '';
+    await main(many(10_001, '--json', '--dry-run'));
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      dryRun: true,
+      wouldBeRefused: [UNCONFIRMED],
+      wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('says nothing of it up to 10,000 records, nor once the line accepts it', async () => {
+    fakeOrg({ IsSandbox: true });
+
+    for (const line of [
+      many(10_000, '--json', '--dry-run'),
+      many(10_001, '--json', '--dry-run', '--accept-staging'),
+    ]) {
+      stdout = '';
+      await main(line);
+
+      expect(JSON.parse(stdout)).not.toHaveProperty('wouldBeRefusedCodes');
+    }
   });
 });
 
