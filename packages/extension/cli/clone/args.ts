@@ -806,7 +806,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          refused (MAX_TOTAL_EXCEEDED): ..., each other reason
                          under "alsoRefused", on a line of its own. How a run
                          ended is under result.status: success, partial or
-                         failure, as its status: line says it.
+                         failure, as its status: line says it. One you stop is
+                         partial, or failure when it had only failures, with
+                         "interrupted": true.
   --fail-on-partial      exit 3, not 0, when the run wrote some records and
                          the target refused others        (default: off)
   --summary <file>       write the summary to <file> as the run goes

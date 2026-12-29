@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codeOfAStoppedClone, sayCloneStop } from './cloneStop.js';
+import { codeOfAStoppedClone, sayCloneStop, statusOfACutClone } from './cloneStop.js';
 import { interruptedLine } from './cloneTakeUp.js';
 
 const CUT_NOTHING = 'the stop cut nothing of the clone short: it ends as it would have without it';
@@ -32,6 +32,25 @@ describe('codeOfAStoppedClone', () => {
     expect(lines).toEqual(
       said === 'over' ? [CUT_NOTHING] : said === 'cut' ? [interruptedLine('/tmp/run.json')] : [],
     );
+  });
+});
+
+describe('statusOfACutClone', () => {
+  const nothing = {
+    successCount: 0,
+    updatedCount: 0,
+    linkedCount: 0,
+    failedCount: 0,
+    failedReads: [],
+  };
+  it.each([
+    ['one stopped before the target refused it anything', { successCount: 4 }, true, 'partial'],
+    ['one that wrote some and lost others', { successCount: 4, failedCount: 1 }, true, 'partial'],
+    ['one that produced only failures', { failedCount: 2 }, true, 'failure'],
+    ['one that had sent nothing', {}, true, 'partial'],
+    ['one an error ended, whatever it wrote', { successCount: 4 }, false, 'failure'],
+  ] as const)('of %s, says it ended %4$s', (_, counts, byTheUser, status) => {
+    expect(statusOfACutClone({ ...nothing, ...counts }, byTheUser)).toBe(status);
   });
 });
 

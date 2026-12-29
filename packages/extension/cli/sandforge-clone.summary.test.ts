@@ -426,6 +426,9 @@ describe('sandforge-clone --summary', () => {
     expect(orgs.TGT.written).toEqual(['Account']);
     const kept = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
     expect(kept.interrupted).toBe(true);
+    // How it ended, where a script reads it of any other run.
+    expect(kept.result).toMatchObject({ status: 'partial' });
+    expect(printed).toContain('\nstatus:  partial');
     expect(createdIn(kept)).toEqual(['Account']);
     expect(stderr).toContain(
       'interrupted: the clone stops after the call under way, and says what it created ' +
@@ -593,6 +596,7 @@ describe('sandforge-clone --summary', () => {
 
     const printedSummary = JSON.parse(stdout) as Record<string, unknown>;
     expect(printedSummary.interrupted).toBe(true);
+    expect(printedSummary.result).toMatchObject({ status: 'partial' });
     expect('summary' in parseRunSummary(stdout)).toBe(true);
     expect(printed).toContain(interruptedLine(undefined));
   });

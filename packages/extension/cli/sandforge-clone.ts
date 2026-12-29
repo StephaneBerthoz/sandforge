@@ -87,7 +87,7 @@ import {
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
-import { codeOfAStoppedClone, sayCloneStop } from './cloneStop.js';
+import { codeOfAStoppedClone, sayCloneStop, statusOfACutClone } from './cloneStop.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { CloneVerifyRequests } from './readBound.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
@@ -8411,15 +8411,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         : unkept
           ? {}
           : { error: extractErrorMessage(err) };
+      const status = unkept?.status ?? statusOfACutClone(partial, byTheUser);
       const document = stoppedByJournal(
-        runDocument(withRecordTypeCalls(partial), new Date(), said, unkept?.status),
+        runDocument(withRecordTypeCalls(partial), new Date(), said, status),
         unkept,
       );
       keepSummary(document);
       if (args.json) {
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
-        console.log(unkept ? `\nstatus:  ${unkept.status}` : '');
+        console.log(`\nstatus:  ${status}`);
         for (const line of summaryLines(partial, args.dryRun, args.readCeiling))
           console.log(saidLine(line));
       }
@@ -8437,9 +8438,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // A failure past the first objects: what the run had created by then is
     // kept for --remove before the failure is said.
     if (partial) {
-      keepSummary(
-        runDocument(withRecordTypeCalls(partial), new Date(), { error: extractErrorMessage(err) }),
-      );
+      const said = { error: extractErrorMessage(err) };
+      keepSummary(runDocument(withRecordTypeCalls(partial), new Date(), said, 'failure'));
     }
     throw err;
   }

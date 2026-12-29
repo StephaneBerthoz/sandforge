@@ -579,7 +579,10 @@ describe('a seed from the command line', () => {
     await main(argv(150, '--batch-size', '50', '--json'));
 
     expect(org.restCalls).toEqual([50]);
-    expect(JSON.parse(stdout.join(''))).toMatchObject({ interrupted: true });
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      interrupted: true,
+      result: { status: 'partial', cancelled: true },
+    });
     expect(process.exitCode).toBe(143);
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGHUP')).toBe(0);

@@ -7,6 +7,7 @@
  * nothing left to stop: ended on the signal's code, a clone that had written
  * every record read as one stopped part way, and a pipeline ran it again.
  */
+import { finishedRunStatus, type ForgeRunStatus } from '../src/modules/forge/runResult.js';
 import { interruptedLine } from './cloneTakeUp.js';
 import {
   sayInterrupted,
@@ -24,6 +25,22 @@ export function sayCloneStop(signal: StopSignal, over: boolean): void {
       : 'the clone stops after the call under way, and says what it created',
     signal,
   );
+}
+
+/**
+ * How a clone that did not go to its end ended, as Sync, Seed and Autopilot
+ * say it of theirs: of one the user stopped, `failure` when it produced only
+ * failures and `partial` otherwise, never `success`, since what came after the
+ * stop was not written; of one an error stopped, `failure`. Its summary said
+ * `interrupted: true` and no status, and a script that reads `result.status`
+ * found none.
+ */
+export function statusOfACutClone(
+  summary: Parameters<typeof finishedRunStatus>[0],
+  byTheUser: boolean,
+): ForgeRunStatus {
+  if (!byTheUser) return 'failure';
+  return finishedRunStatus(summary) === 'failure' ? 'failure' : 'partial';
 }
 
 /** A stop that came to a clone whose executor went through all the same. */
