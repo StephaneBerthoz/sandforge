@@ -8,9 +8,6 @@ import fr from '../i18n/locales/fr.json';
 
 import { RUN_OUTLIVED_WAIT, useMessageResponse } from './useMessageResponse';
 import type { MessageResponseHandler, UseMessageResponseOptions } from './useMessageResponse';
-import { useNotificationStore } from '../stores/useNotificationStore';
-import { useAppStore } from '../stores/useAppStore';
-import { useOrgStore } from '../stores/useOrgStore';
 
 /** Dispatch a simulated extension-to-webview message. */
 function simulateResponse(type: string, payload: unknown, correlationId?: string): void {
@@ -659,12 +656,7 @@ describe('useMessageResponse', () => {
       );
     });
 
-    it('says an expired session in the interface language, and offers Reconnect on its org', () => {
-      useNotificationStore.setState({ notifications: [] });
-      useAppStore.setState({ currentRoute: 'seed', navigationIntent: null });
-      useOrgStore.setState({
-        orgs: [{ id: 'org-7', alias: 'my-dev-org', username: 'u@example.com' }] as never,
-      });
+    it('says an expired session in the interface language', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {
         result.current.setLoading(true);
@@ -685,21 +677,9 @@ describe('useMessageResponse', () => {
       expect(result.current.error).toBe(
         `${i18n.t('errors.orgAuthExpired.explanation')} ${i18n.t('errors.orgAuthExpired.action')}`,
       );
-      const [toast] = useNotificationStore.getState().notifications;
-      expect(toast.message).toBe(i18n.t('bridge.sessionExpired.message', { org: 'my-dev-org' }));
-      act(() => toast.actions?.[0].onAction?.());
-      expect(useAppStore.getState().currentRoute).toBe('orgs');
-      expect(useAppStore.getState().navigationIntent).toEqual({
-        route: 'orgs',
-        reconnectOrgId: 'org-7',
-      });
     });
 
-    it('keeps what a run did before its session ended, and offers Reconnect on its org', () => {
-      useNotificationStore.setState({ notifications: [] });
-      useOrgStore.setState({
-        orgs: [{ id: 'org-7', alias: 'my-dev-org', username: 'u@example.com' }] as never,
-      });
+    it('keeps what a run did before its session ended', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {
         result.current.setLoading(true);
@@ -717,9 +697,6 @@ describe('useMessageResponse', () => {
       });
 
       expect(result.current.error).toBe(message);
-      expect(useNotificationStore.getState().notifications.map((toast) => toast.message)).toEqual([
-        i18n.t('bridge.sessionExpired.message', { org: 'my-dev-org' }),
-      ]);
     });
 
     it('says an import that found no org in the CLI by the catalogue, with no terminal command', () => {

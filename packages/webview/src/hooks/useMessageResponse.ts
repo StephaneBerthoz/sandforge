@@ -9,7 +9,6 @@ import {
   TRANSFORM_RULE_NO_FIELD,
   type BaseMessage,
 } from '@sandforge/shared';
-import { offerReconnect } from '../bridge/offerReconnect';
 import { formatNumber } from '../utils/formatters';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
@@ -577,7 +576,6 @@ export function useMessageResponse<T>(
           setError(words);
           setLoading(false);
           setTimedOut(false);
-          offerReconnect(eventData.payload as Record<string, unknown> | undefined);
         };
         window.addEventListener('message', errorListener);
         removeErrorListener = () => window.removeEventListener('message', errorListener);

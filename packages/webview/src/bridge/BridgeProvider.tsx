@@ -11,6 +11,7 @@ import type {
 } from '@sandforge/shared';
 import { useSendMessage, useMessageListener } from '../hooks/useMessageBus';
 import { useRecentOpsFeed } from '../hooks/useRecentOpsFeed';
+import { useReconnectOffers } from '../hooks/useReconnectOffers';
 import { useOrgStore } from '../stores/useOrgStore';
 import { ALL_ROUTES, useAppStore } from '../stores/useAppStore';
 import type { ModuleRoute } from '../stores/useAppStore';
@@ -21,6 +22,7 @@ import { useForgeViewStore } from '../stores/useForgeViewStore';
 import { useAnonymizationModeStore } from '../stores/useAnonymizationModeStore';
 import { importLanguageFromSettings } from '../i18n';
 import { followLink } from './followLink';
+import { offerReconnect } from './offerReconnect';
 import { buildMessage } from './messageHelpers';
 import { scratchExpiredOn } from '../utils/orgFormatters';
 import { LIMIT_ALERT_KEYS } from '../utils/limitAlerts';
@@ -111,6 +113,9 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
 
   // Feed the recent-operations store from operation lifecycle messages
   useRecentOpsFeed();
+
+  // Offer Reconnect on an org whose session ended, whichever page met it
+  useReconnectOffers();
 
   // Send initial requests on mount
   useEffect(() => {
@@ -218,6 +223,12 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       };
     }
   >('notification', (msg) => {
+    // An org refused its session in the middle of an operation: said by the
+    // button that renews it, and once with the operation's own error.
+    if (msg.payload.code === 'ORG_SESSION_ENDED') {
+      offerReconnect({ orgId: msg.payload.params?.orgId, sessionEnded: true });
+      return;
+    }
     const key =
       msg.payload.code !== undefined ? NOTIFICATION_CODE_KEYS[msg.payload.code] : undefined;
     useNotificationStore.getState().addNotification({

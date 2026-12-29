@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../i18n';
 import { sandboxOrg, settle, type SentMessage } from '../../hooks/testing/hostDouble';
+import { useReconnectOffers } from '../../hooks/useReconnectOffers';
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { DataOpsPage } from './DataOpsPage';
@@ -282,6 +283,7 @@ describe('DataOpsPage as the org ends the session of a masking part way', () => 
   afterEach(cleanup);
 
   it('says how many records still hold their original values, and offers Reconnect', async () => {
+    renderHook(() => useReconnectOffers());
     await maskUat();
     host.answerLast('dataops:anonymize', 'dataops:error', {
       message:

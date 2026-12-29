@@ -8,7 +8,6 @@ import type {
   FrozenVerifyVerdict,
 } from '@sandforge/shared';
 
-import { offerReconnect } from '../../bridge/offerReconnect';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type { BridgeMutationState } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
@@ -114,7 +113,6 @@ export function useFrozenMutation<T>(
       code: payload?.code ?? 'UNKNOWN',
       retryable: payload?.retryable ?? false,
     });
-    offerReconnect({ ...payload });
     mutation.reset();
   });
 

@@ -553,6 +553,66 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('offers Reconnect once on an org that refused its session part way, beside the error of the run', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    useOrgStore.setState({ orgs: [createTestOrg('uat')] });
+    const run = sendBridgeMessage('forge:execute');
+
+    fireMessage({
+      id: 'session-ended-1',
+      type: 'notification',
+      timestamp: Date.now(),
+      payload: {
+        level: 'warning',
+        title: 'Session expired',
+        message: 'The session with org-uat has expired. Reconnect it to go on.',
+        code: 'ORG_SESSION_ENDED',
+        params: { orgId: 'uat', org: 'org-uat' },
+      },
+    });
+    fireMessage({
+      id: 'forge-err-1',
+      type: 'forge:execute:error',
+      timestamp: Date.now(),
+      correlationId: run,
+      payload: { message: 'stopped', code: 'UNKNOWN', orgId: 'uat', sessionEnded: true },
+    });
+
+    const { notifications } = useNotificationStore.getState();
+    expect(notifications.map(({ message }) => message)).toEqual([
+      i18n.t('bridge.sessionExpired.message', { org: 'org-uat' }),
+    ]);
+    act(() => notifications[0].actions?.[0].onAction?.());
+    expect(useAppStore.getState().navigationIntent).toEqual({
+      route: 'orgs',
+      reconnectOrgId: 'uat',
+    });
+  });
+
+  it('offers Reconnect for a page that listens to its own errors, whose run found the session ended', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+
+    fireMessage({
+      id: 'forge-err-2',
+      type: 'forge:execute:error',
+      timestamp: Date.now(),
+      correlationId: sendBridgeMessage('forge:execute'),
+      payload: { message: 'expired', code: 'ORG_AUTH_EXPIRED', orgId: 'uat', sessionEnded: true },
+    });
+
+    expect(
+      useNotificationStore.getState().notifications.map(({ reconnectOrgId }) => reconnectOrgId),
+    ).toEqual(['uat']);
+  });
+
   it('leaves a bridge:error that answers a request to the panel that made it', () => {
     // bridge:error reaches every open panel. A refusal carrying a
     // correlationId the panel never sent belongs to another panel, so it

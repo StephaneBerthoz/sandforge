@@ -36,6 +36,8 @@ export interface Notification {
    */
   autoDismissMs?: number;
   actions?: NotificationAction[];
+  /** The org whose Reconnect it offers: one is there for each, until it is reconnected (`offerReconnect`). */
+  reconnectOrgId?: string;
 }
 
 /** Input type for creating a new notification (auto-generated fields excluded) */
