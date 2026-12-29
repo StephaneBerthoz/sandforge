@@ -150,12 +150,14 @@ export function maskingsOfStore(
 
 /**
  * The maskings of an org a store keeps stopped before their end, the last to
- * stop first. Read alone: nothing of them changes.
+ * stop first. Read alone: nothing of them changes. The place rebuilt from the
+ * journal of a run killed is held in memory, its mark left where its resume
+ * looks for it.
  *
  * @param orgId - The alias the store keeps them under.
  */
 export function maskingsWaitingIn(storeDir: string, orgId: string): MaskingWaiting[] {
-  const config = fileConfigStore(join(storeDir, 'snapshots.json'));
+  const config = fileConfigStore(join(storeDir, 'snapshots.json'), { readOnly: true });
   const templates = new AnonymizationTemplateStore(config);
   const sets = new BackupSetStore(config);
   const journals = new MaskingJournals({
