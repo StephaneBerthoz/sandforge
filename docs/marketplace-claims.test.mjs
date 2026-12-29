@@ -1516,10 +1516,11 @@ test('anchor: what the first steps say of Forge is what its code does', () => {
   const steps = firstSteps('README.md');
 
   // Emails and phone numbers: kept as they are only when asked, neutralized otherwise.
+  // A form come back to opens on what was asked; a new one opens on false.
   const form = read('packages', 'webview', 'src', 'pages', 'Forge', 'useForgeForm.ts');
   assert.match(
     form,
-    /const \[keepContactPoints, setKeepContactPoints\] = useState\(false\)/,
+    /const \[keepContactPoints, setKeepContactPoints\] = useState\(opened\?\.keepContactPoints \?\? false\)/,
     'the form keeps emails and phone numbers as they are by default now — step 4 is false',
   );
   const executor = read(...EXT, 'src', 'modules', 'forge', 'ForgeExecutor.ts');

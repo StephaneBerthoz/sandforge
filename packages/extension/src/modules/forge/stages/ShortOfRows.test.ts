@@ -70,7 +70,7 @@ describe('ShortOfRows', () => {
   it('says nothing of an order that kept its draft, nor of an object whose status needs no rows', () => {
     const short = new ShortOfRows(target('order-1', 'contract-1').of);
     short.read('OrderItem', [line(1, 'order-1')]);
-    short.read('Task', [{ Id: 'task-1', OrderId: 'order-1' }]);
+    short.read('Task', [{ Id: '00T000000000001', OrderId: 'order-1' }]);
     short.gaveStatus('Contract', 'contract-1-in-target', 'Activated');
 
     expect(short.reports()).toEqual([]);

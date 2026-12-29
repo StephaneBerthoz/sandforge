@@ -127,6 +127,9 @@ vi.mock('../../stores/useForgeStore', () => {
     toggleNodeIncluded: vi.fn(),
     toggleAnonymizeField: vi.fn(),
     reset: vi.fn(),
+    // Opened anew, and what it is left as kept for its way back.
+    formLeft: null,
+    keepForm: vi.fn(),
     // No clone of the whole org asked for again from its results.
     takeWholeOrgAgain: () => null,
     // No table handed over by Compare's Data section.

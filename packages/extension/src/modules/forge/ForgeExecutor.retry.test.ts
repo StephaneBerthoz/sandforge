@@ -337,9 +337,10 @@ describe('ForgeExecutor, retrying a run', () => {
       expect(summary.errors).toEqual([]);
     });
 
-    it('is owed nothing when only an insert sets it, the row being in the target', async () => {
+    it('is said to be left empty when only an insert sets it, no update being sent', async () => {
       // An update is all that reaches a row written before, and the platform
       // refuses one of such a field — with the row's other lookups in it.
+      // Dropped without a word, the retry ended a success with a link gone.
       const { deps, inserted, updated } = orgs(
         {
           ...projectFields,
@@ -366,7 +367,17 @@ describe('ForgeExecutor, retrying a run', () => {
 
       expect(inserted.map((i) => i.object)).toEqual(['Sponsor__c']);
       expect(updated).toEqual([]);
-      expect(summary.errors).toEqual([]);
+      expect(summary.errors).toEqual([
+        expect.objectContaining({
+          objectApiName: '__pass2__',
+          failedCount: 1,
+          samples: [
+            expect.objectContaining({
+              messages: [expect.stringContaining('left empty: only an insert sets it')],
+            }),
+          ],
+        }),
+      ]);
     });
 
     it('is left unsaid when this run does not write the record named either', async () => {
