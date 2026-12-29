@@ -5678,7 +5678,7 @@ describe('ForgeHandler', () => {
   });
 
   describe('forge:preview', () => {
-    it('includes estimatedRecordCount, totalFieldCount, and estimatedSize in response', async () => {
+    it('says the personal fields of the object and how many it has, and counts none of its records', async () => {
       const mockConn = {
         describeGlobal: vi.fn().mockResolvedValue({
           sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
@@ -5690,7 +5690,7 @@ describe('ForgeHandler', () => {
             { name: 'Industry', type: 'picklist', createable: true },
           ],
         }),
-        query: vi.fn().mockResolvedValue({ totalSize: 5000 }),
+        query: vi.fn().mockRejectedValue(new Error('MALFORMED_QUERY')),
         limitInfo: {},
       };
       mockGetConn.mockResolvedValue(mockConn as never);
@@ -5712,9 +5712,7 @@ describe('ForgeHandler', () => {
       const response = responseCalls[0][0] as BaseMessage & {
         payload: {
           personalFields: unknown;
-          estimatedRecordCount: number;
           totalFieldCount: number;
-          estimatedSize: number;
         };
       };
       // As the clone's own detector tells them, which the page marks them by.
@@ -5723,8 +5721,10 @@ describe('ForgeHandler', () => {
         { name: 'Phone' },
       ]);
       expect(response.payload.totalFieldCount).toBe(3);
-      expect(response.payload.estimatedRecordCount).toBe(5000);
-      expect(response.payload.estimatedSize).toBeCloseTo(5);
+      // A count of the whole table was read for no one, and a refused one came
+      // as none: an article would have been the only one of its object.
+      expect(mockConn.query).not.toHaveBeenCalled();
+      expect(response.payload).not.toHaveProperty('estimatedRecordCount');
     });
 
     it('leaves an address out, its parts listed, and the mark of a deleted record', async () => {
@@ -5763,41 +5763,6 @@ describe('ForgeHandler', () => {
         { name: 'BillingCity', value: 'Paris' },
         { name: 'Phone', value: '0102030405' },
       ]);
-    });
-
-    it('defaults estimatedRecordCount to 0 when COUNT() query fails', async () => {
-      const mockConn = {
-        describeGlobal: vi.fn().mockResolvedValue({
-          sobjects: [{ name: 'Account', label: 'Account', keyPrefix: '001' }],
-        }),
-        describe: vi.fn().mockResolvedValue({
-          fields: [{ name: 'Name', type: 'string' }],
-        }),
-        query: vi.fn().mockRejectedValue(new Error('INVALID_QUERY')),
-        limitInfo: {},
-      };
-      mockGetConn.mockResolvedValue(mockConn as never);
-      mockQueryFallback.mockResolvedValue([{ Id: '001xx000003DGb1', Name: 'Acme' }]);
-
-      const msg = buildMsg('forge:preview', {
-        recordId: '001xx000003DGb1',
-        orgId: 'org-1',
-      });
-      await handler.handle(msg);
-
-      const postCalls = vi.mocked(deps.broker.postToWebview).mock.calls;
-      const responseCalls = postCalls.filter(
-        (call) => (call[0] as BaseMessage).type === 'forge:preview:response',
-      );
-      expect(responseCalls).toHaveLength(1);
-      const response = responseCalls[0][0] as BaseMessage & {
-        payload: {
-          estimatedRecordCount: number;
-          estimatedSize: number;
-        };
-      };
-      expect(response.payload.estimatedRecordCount).toBe(0);
-      expect(response.payload.estimatedSize).toBe(0);
     });
 
     /*

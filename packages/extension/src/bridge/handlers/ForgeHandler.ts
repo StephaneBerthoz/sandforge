@@ -2559,27 +2559,13 @@ export class ForgeHandler implements DomainHandler {
       checkApiLimits(conn.limitInfo, `forge:preview describe ${sobjectInfo.name}`);
       const totalFieldCount = objectDesc.fields.length;
 
-      // Count records in the object
-      let estimatedRecordCount = 0;
-      try {
-        const countResult = await conn.query(`SELECT COUNT() FROM ${sobjectInfo.name}`);
-        estimatedRecordCount = countResult.totalSize;
-      } catch {
-        // Some objects may not support COUNT() -- fall back to 0
-      }
-
-      // Compute estimated size using the same heuristic as GraphDiscoveryService
-      const estimatedSize = estimatedRecordCount * 0.001; // MB_PER_RECORD
-
       const response = buildResponse(this.deps, msg, 'forge:preview:response', {
         objectApiName: sobjectInfo.name,
         objectLabel: sobjectInfo.label,
         recordId,
         fields,
         personalFields: previewPersonalFields(sobjectInfo.name, objectDesc.fields),
-        estimatedRecordCount,
         totalFieldCount,
-        estimatedSize,
       });
       this.deps.broker.postToWebview(response);
     } catch (err: unknown) {

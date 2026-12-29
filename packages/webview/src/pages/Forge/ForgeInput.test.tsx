@@ -851,9 +851,7 @@ describe('ForgeInput', () => {
                 { name: 'Phone', value: '555-1234' },
               ],
               personalFields: [{ name: 'Phone' }],
-              estimatedRecordCount: 180000,
               totalFieldCount: 63,
-              estimatedSize: 180,
             },
           },
         }),
@@ -866,7 +864,6 @@ describe('ForgeInput', () => {
       );
     });
     const panel = screen.getByTestId('forge-root-record').parentElement as HTMLElement;
-    expect(panel.textContent).not.toContain('180');
     expect(panel.textContent).not.toContain('MB');
     expect(screen.queryByText('Estimated Graph')).toBeNull();
     expect(screen.queryByTestId('est-objects')).toBeNull();

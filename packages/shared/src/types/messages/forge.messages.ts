@@ -559,9 +559,7 @@ export interface ForgePreviewResponse extends BaseMessage {
     fields: Array<{ name: string; value: string }>;
     /** The personal fields of the object, whether the record shows them or not. */
     personalFields: ForgePreviewPersonalField[];
-    estimatedRecordCount: number;
     totalFieldCount: number;
-    estimatedSize: number;
   };
 }
 

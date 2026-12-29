@@ -280,9 +280,7 @@ test.describe('Demo video', () => {
             (name) => ({ name, everythingOnly: true }),
           ),
         ],
-        estimatedRecordCount: 25,
         totalFieldCount: 71,
-        estimatedSize: 0.03,
       });
       await forge.at('forge-record-preview').waitFor();
       await stage.read(600);

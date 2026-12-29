@@ -14,9 +14,7 @@ export interface RecordPreview {
   fields: Array<{ name: string; value: string }>;
   /** The personal fields of the object, as the extension's detector tells them. */
   personalFields?: ForgePreviewPersonalField[];
-  estimatedRecordCount?: number;
   totalFieldCount?: number;
-  estimatedSize?: number;
 }
 
 /** The catalogue keys a starter template's name and description are said by. */
