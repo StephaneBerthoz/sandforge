@@ -102,6 +102,10 @@ const SeedMessages = [
   msg('seed:verify'),
   msg('seed:verify:response'),
   msg('seed:verify:error'),
+  // What the target did because of a run, read once asked.
+  msg('run:reaction'),
+  msg('run:reaction:response'),
+  msg('run:reaction:error'),
   // A record a Seed run created, opened in the org it wrote to.
   msg('seed:open-record'),
   msg('seed:open-record:response'),

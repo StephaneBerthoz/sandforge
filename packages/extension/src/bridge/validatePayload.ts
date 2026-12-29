@@ -681,6 +681,11 @@ export const syncRemoveAutomationPayloadSchema = z.object({
 export const seedRemovalInfoPayloadSchema = z.object({ runId: opaqueIdSchema });
 // What a run wrote, read back: the run is named, as its removal names it.
 export const seedVerifyPayloadSchema = z.object({ runId: opaqueIdSchema });
+// What the target did because of a run: the run is named by its module and its id, never its records.
+export const runReactionPayloadSchema = z.object({
+  module: z.enum(['sync', 'seed', 'forge']),
+  runId: opaqueIdSchema,
+});
 export const seedRemovePayloadSchema = z.object({
   runId: opaqueIdSchema,
   includeChanged: z.boolean().optional(),

@@ -521,6 +521,7 @@ export {
   syncMatchKeyOf,
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
+export { RUN_REACTION_MOST } from './utils/run-reaction.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { type SyncNoteValue, type SyncNoteWords } from './utils/wordings.js';
 export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';

@@ -12,6 +12,7 @@ import { MutedAutomationResult } from '../../../components/ui/MutedAutomationRes
 import { ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
@@ -459,6 +460,14 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
 
           {result.totalRecordsCreated > 0 && (
             <SeedVerifyPart runId={result.operationId} testId="scenario-result-verify" />
+          )}
+          {/* What the org's automation did because of it, once asked. */}
+          {result.totalRecordsCreated > 0 && (
+            <RunReactionPart
+              module="seed"
+              runId={result.operationId}
+              testId="scenario-result-reaction"
+            />
           )}
           {result.totalRecordsCreated > 0 && <SeedRunRemoval runId={result.operationId} />}
           {/* Under the removal, which takes back what the run wrote alone. */}

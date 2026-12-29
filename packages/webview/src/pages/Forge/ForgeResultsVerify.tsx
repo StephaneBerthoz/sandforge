@@ -14,6 +14,7 @@ import type {
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { cn } from '../../theme';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
@@ -342,6 +343,8 @@ export const ForgeResultsVerify: React.FC<ForgeResultsVerifyProps> = ({ run }) =
       )}
       {verification && <ForgeVerificationView verification={verification} />}
       <ForgeResultsMasking run={run} />
+      {/* What the target's automation did because of the run, once asked. */}
+      <RunReactionPart module="forge" runId={run.forgeId} testId="forge-results-reaction" />
     </div>
   );
 };

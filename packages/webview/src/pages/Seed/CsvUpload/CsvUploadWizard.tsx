@@ -12,6 +12,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { Badge } from '../../../components/ui/Badge';
 import { FileDropZone } from '../../../components/ui/FileDropZone';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
+import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { formatNumber } from '../../../utils/formatters';
 import { CSV_IMPORT_MAX_COLUMNS } from '@sandforge/shared';
@@ -521,8 +522,14 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                 {/* What the import created, kept as a seed's is: taken back
                     from here, or later from Earlier seeds. */}
                 {csv.executionResult.runId && (
-                  <div className="self-stretch max-w-md mx-auto w-full">
+                  <div className="self-stretch max-w-md mx-auto w-full flex flex-col gap-3">
                     <SeedRunRemoval runId={csv.executionResult.runId} />
+                    {/* What the org's automation did because of it, once asked. */}
+                    <RunReactionPart
+                      module="seed"
+                      runId={csv.executionResult.runId}
+                      testId="csv-result-reaction"
+                    />
                   </div>
                 )}
                 {/* Under the removal, which takes back what the import wrote alone. */}

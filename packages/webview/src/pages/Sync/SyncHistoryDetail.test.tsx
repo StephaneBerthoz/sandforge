@@ -286,6 +286,7 @@ describe('SyncHistoryDetail', () => {
     render(<SyncHistoryDetail />);
     // Its part loaded once, it would be drawn at once for the next run.
     expect(await screen.findByTestId('history-verify')).toBeDefined();
+    expect(await screen.findByTestId('history-reaction')).toBeDefined();
 
     act(() => {
       useSyncHistoryStore.setState({
@@ -300,6 +301,7 @@ describe('SyncHistoryDetail', () => {
     });
 
     expect(screen.queryByTestId('history-verify')).toBeNull();
+    expect(screen.queryByTestId('history-reaction')).toBeNull();
   });
 
   it('should render nothing when no entry is selected', () => {

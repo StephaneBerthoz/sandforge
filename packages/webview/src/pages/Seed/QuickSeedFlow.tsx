@@ -13,6 +13,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { ProgressAnnouncer } from '../../components/ui/ProgressBar';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../utils/orgFormatters';
 import { Step7Execute } from './Step7_Execute';
@@ -497,6 +498,14 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                       <SeedVerifyPart
                         runId={result.operationId}
                         testId="quick-seed-result-verify"
+                      />
+                    )}
+                    {/* What the org's automation did because of it, once asked. */}
+                    {result.totalRecordsCreated > 0 && (
+                      <RunReactionPart
+                        module="seed"
+                        runId={result.operationId}
+                        testId="quick-seed-result-reaction"
                       />
                     )}
                     {/* The org as the template filled it, kept before the testers start. */}

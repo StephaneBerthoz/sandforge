@@ -26,6 +26,7 @@ import { SyncWrittenLines, hasWrittenLines, linkedOf } from './SyncWrittenLines'
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { heldRecordChoiceOf } from './heldRecordChoice';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import type { RewoundMark as RewoundMarkOf } from '@sandforge/shared';
@@ -331,6 +332,11 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
           of a run that only deleted. */}
       {result.created && syncRunWroteRecords(result.created) && (
         <SyncRunVerify runId={result.created.runId} testId="history-verify" />
+      )}
+
+      {/* What the target's automation did because of it, once asked. */}
+      {result.created && syncRunWroteRecords(result.created) && (
+        <RunReactionPart module="sync" runId={result.created.runId} testId="history-reaction" />
       )}
 
       {/* Under the removal: the rewind reaches past what the run wrote. */}

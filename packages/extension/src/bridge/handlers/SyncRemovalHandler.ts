@@ -132,6 +132,8 @@ import {
   type RemovalSweep,
 } from './removalSweep.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
+import { REACTION_NOT_KEPT, REACTION_RUNNING, keptReactionRun } from './keptReactionRun.js';
 
 /** Message types handled by SyncRemovalHandler. */
 const SYNC_REMOVAL_TYPES = new Set([
@@ -829,8 +831,9 @@ export class SyncRemovalHandler implements DomainHandler {
     context: string,
     signal?: AbortSignal,
     serverTime?: () => Promise<string>,
+    over?: ReactionRead,
   ): Promise<SweepInput> {
-    const reader = this.targetAutomation;
+    const reader = over?.automation ?? this.targetAutomation;
     // The objects whose records it wrote over too: an update flow fires on them.
     const objects = [
       ...new Set(
@@ -848,7 +851,7 @@ export class SyncRemovalHandler implements DomainHandler {
     } catch (err: unknown) {
       automation = { error: extractErrorMessage(err) };
     }
-    const org = removalOrg(conn, context);
+    const org = over?.org ?? removalOrg(conn, context);
     // The window the other runs are judged by is the one read back from the
     // run's records, so what ties a record to the run comes after them.
     const input = await seedSweepInput(
@@ -866,6 +869,7 @@ export class SyncRemovalHandler implements DomainHandler {
         : undefined,
       run.overwritten ?? [],
       { ...(run.runUserId ? { runUserId: run.runUserId } : {}), ties: {} },
+      over?.datingStatements,
     );
     return withoutPlatformCopies(
       {
@@ -881,6 +885,17 @@ export class SyncRemovalHandler implements DomainHandler {
         },
       },
       org,
+    );
+  }
+
+  /** A run as the read of what its target did because of it is told of it (`run:reaction`). */
+  async reactionRunOf(runId: string): ReturnType<ReactionRunOf> {
+    // As its file has it: a job of it is not read back, a request nobody asked for.
+    const run = await this.creations?.get(runId);
+    if (!run) return REACTION_NOT_KEPT;
+    if (this.stillWriting(run)) return REACTION_RUNNING;
+    return keptReactionRun(run, (conn, read) =>
+      this.sweepInputOf(conn, run, 'run:reaction', read.signal, undefined, read),
     );
   }
 

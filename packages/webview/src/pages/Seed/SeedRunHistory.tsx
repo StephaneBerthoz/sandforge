@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
 import { PartBoundary } from '../../components/ui/PartBoundary';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { RewoundMark } from '../../components/ui/RewoundMark';
 import { SeedVerifyPart } from './SeedVerifyPart';
 import { callHandWorkSaid } from './seedCallHandWork';
@@ -337,6 +338,14 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                     <SeedVerifyPart
                       runId={run.runId}
                       testId={`seed-run-history-verify-${run.runId}`}
+                    />
+                  )}
+                  {/* What the org's automation did because of it, once asked. */}
+                  {shown && !run.running && !run.runningElsewhere && run.left.length > 0 && (
+                    <RunReactionPart
+                      module="seed"
+                      runId={run.runId}
+                      testId={`seed-run-history-reaction-${run.runId}`}
                     />
                   )}
                   {/* Under the removal: the rewind reaches past what the run wrote. */}

@@ -35,7 +35,10 @@ const sweepLine = () => {
 test('anchor: the page sweeps a seed that stopped part way through the writes its file names', () => {
   const handler = read(...HANDLER);
   assert.match(handler, /const writes = callWrites\(run, /);
-  assert.match(handler, /seedSweepInput\(org, run\.created, automation, signal, writes,/);
+  assert.match(
+    handler,
+    /seedSweepInput\(\s*org,\s*run\.created,\s*automation,\s*signal,\s*writes,/,
+  );
 });
 
 test('the Seed page says the sweep of a seed that stopped part way reaches the last write its file names', () => {

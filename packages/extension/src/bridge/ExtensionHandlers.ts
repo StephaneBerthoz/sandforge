@@ -56,6 +56,7 @@ import { SyncRemovalHandler } from './handlers/SyncRemovalHandler.js';
 import { SyncVerifyHandler } from './handlers/SyncVerifyHandler.js';
 import { SeedRemovalHandler } from './handlers/SeedRemovalHandler.js';
 import { SeedVerifyHandler } from './handlers/SeedVerifyHandler.js';
+import { RunReactionHandler } from './handlers/RunReactionHandler.js';
 import { LOADS_OF_A_SAS } from '../modules/frozendataset/otherSasLoads.js';
 import type { SeedRunCreations } from '../modules/seed/SeedRunCreations.js';
 import type { SyncRunCreations } from '../modules/sync/SyncRunCreations.js';
@@ -228,6 +229,8 @@ export class ExtensionHandlers {
   private readonly syncVerifyHandler: SyncVerifyHandler;
   private readonly seedRemovalHandler: SeedRemovalHandler;
   private readonly seedVerifyHandler: SeedVerifyHandler;
+  /** What a target's automation did because of a run, read from its results once asked. */
+  private readonly runReactionHandler: RunReactionHandler;
   private readonly compareHandler: CompareHandler;
   private readonly dataOpsHandler: DataOpsHandler;
   private readonly complianceHandler: DataOpsComplianceHandler;
@@ -449,6 +452,11 @@ export class ExtensionHandlers {
     this.syncRemovalHandler.setOtherModuleRuns(this.otherModuleRuns('sync', orgWriters));
     this.seedRemovalHandler.setOtherModuleRuns(this.otherModuleRuns('seed', orgWriters));
     this.frozenHandler.setOtherModuleRuns(this.otherModuleRuns('frozen', orgWriters));
+    this.runReactionHandler = new RunReactionHandler(this.handlerDeps, {
+      sync: (runId) => this.syncRemovalHandler.reactionRunOf(runId),
+      seed: (runId) => this.seedRemovalHandler.reactionRunOf(runId),
+      forge: (runId) => this.forgeHandler.reactionRunOf(runId),
+    });
     this.migrationHandler = new MigrationHandler(this.handlerDeps);
     this.configHandler = new ConfigHandler(this.handlerDeps);
     this.quickSyncHandler = new QuickSyncHandler(this.handlerDeps);
@@ -1343,6 +1351,7 @@ export class ExtensionHandlers {
       this.seedRemovalHandler,
     );
     route(['seed:verify'], this.seedVerifyHandler);
+    route(['run:reaction'], this.runReactionHandler);
 
     // Sync schedules (CRUD backed by SyncScheduleExecutor + SyncScheduleStore)
     route(

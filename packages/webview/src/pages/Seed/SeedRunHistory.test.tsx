@@ -289,6 +289,7 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-verify-op-2')).toBeNull();
     fireEvent.click(screen.getByTestId('seed-run-history-toggle-op-2'));
     const verify = await screen.findByTestId('seed-run-history-verify-op-2');
+    expect(await screen.findByTestId('seed-run-history-reaction-op-2')).toBeDefined();
     fireEvent.click(within(verify).getByTestId('seed-verify-run'));
 
     expect(sentAll('seed:verify').pop()?.payload).toEqual({ runId: 'op-2' });

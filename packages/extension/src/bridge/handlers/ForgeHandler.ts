@@ -298,6 +298,8 @@ import {
   type OtherModuleRuns,
   type RemovalSweep,
 } from './removalSweep.js';
+import { cloneReactionRun } from './keptReactionRun.js';
+import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -8803,6 +8805,7 @@ export class ForgeHandler implements DomainHandler {
     entry: ForgeExecutionResult,
     conn: Parameters<typeof removalOrg>[0],
     signal?: AbortSignal,
+    over?: ReactionRead,
   ): Promise<SweepInput | { gone: string }> {
     const read = await this.withIdsOf(entry);
     if ('gone' in read) return read;
@@ -8812,7 +8815,7 @@ export class ForgeHandler implements DomainHandler {
     const remap = new Set(
       Object.values(withIds.idRemapTable ?? {}).map((recordId) => recordId.slice(0, 15)),
     );
-    const reader = this.targetAutomation;
+    const reader = over?.automation ?? this.targetAutomation;
     const targetOrgId = entry.targetOrgId ?? '';
     let automation: ForgeTargetAutomation | { error: string };
     if (!reader) {
@@ -8844,8 +8847,21 @@ export class ForgeHandler implements DomainHandler {
         ...(otherParts.length > 0 ? { otherParts } : {}),
         ...(signal ? { signal } : {}),
       },
-      removalOrg(conn, 'forge:undo-sweep copies'),
+      over?.org ?? removalOrg(conn, 'forge:undo-sweep copies'),
     );
+  }
+
+  /** A clone as the read of what its target did because of it is told of it (`run:reaction`). */
+  reactionRunOf(forgeId: string): ReturnType<ReactionRunOf> {
+    const run = cloneReactionRun(
+      this.loadHistory().find((entry) => entry.forgeId === forgeId),
+      {
+        writing: (journalId) => this.journalBusy(journalId, 'remove') !== undefined,
+        callsOpen: (journalId) => this.runJournal?.callsInFlight(journalId) ?? 0,
+        inputOf: (entry, conn, read) => this.sweepInputOf(entry, conn, read.signal, read),
+      },
+    );
+    return Promise.resolve(run);
   }
 
   /**

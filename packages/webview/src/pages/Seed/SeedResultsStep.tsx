@@ -15,6 +15,7 @@ import { recordToOpen, SeedOpenRecord } from './SeedOpenRecord';
 import { SeedObjectsTable, SeedRefusals, seedOutcomeSentence, seedPlannedOf } from './SeedOutcome';
 import { SeedStoppedByFile } from './SeedRunStop';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { TakeCheckpointNow } from '../../components/ui/TakeCheckpointNow';
 import type { ObjectLabels } from '../../utils/objectLabels';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
@@ -241,6 +242,14 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
                     having no source to be read against. */}
                 {executionResult.totalRecordsCreated > 0 && (
                   <SeedVerifyPart runId={executionResult.operationId} testId="seed-result-verify" />
+                )}
+                {/* What the org's automation did because of it, once asked. */}
+                {executionResult.totalRecordsCreated > 0 && (
+                  <RunReactionPart
+                    module="seed"
+                    runId={executionResult.operationId}
+                    testId="seed-result-reaction"
+                  />
                 )}
                 {/* The org as the run filled it, kept before the testers start. */}
                 <TakeCheckpointNow

@@ -35,6 +35,7 @@ export * from './checkpoint.messages.js';
 export * from './recovery.messages.js';
 export * from './maskingVerify.messages.js';
 export * from './localCopies.messages.js';
+export * from './run.messages.js';
 
 import type {
   OrgListRequest,
@@ -56,6 +57,11 @@ import type {
   OrgErrorResponse,
   OrgDeviceCodeMessage,
 } from './org.messages.js';
+import type {
+  RunReactionErrorResponse,
+  RunReactionRequest,
+  RunReactionResponse,
+} from './run.messages.js';
 import type {
   BridgeErrorMessage,
   BridgeProtocolMismatchMessage,
@@ -749,6 +755,7 @@ export type WebViewToExtensionMessage =
   | SeedRemoveAutomationRequest
   | SeedOpenRecordRequest
   | SeedVerifyRequest
+  | RunReactionRequest
   | SeedAutomationRequest
   | SeedDescribeGlobalRequest
   | SeedOwnObjectsRequest
@@ -1083,6 +1090,8 @@ export type ExtensionToWebViewMessage =
   | SeedRemoveAutomationErrorResponse
   | SeedVerifyResponse
   | SeedVerifyErrorResponse
+  | RunReactionResponse
+  | RunReactionErrorResponse
   | SeedOpenRecordResponse
   | SeedOpenRecordErrorResponse
   | SeedAutomationResponse

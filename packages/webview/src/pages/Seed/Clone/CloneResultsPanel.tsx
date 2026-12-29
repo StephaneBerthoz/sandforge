@@ -16,6 +16,7 @@ import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
@@ -504,6 +505,14 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                   back from here, or later from Earlier seeds. What it linked to was
                   the target's, and stays. */}
               {result.runId && <SeedRunRemoval runId={result.runId} />}
+              {/* What the target's automation did because of it, once asked. */}
+              {result.runId && (
+                <RunReactionPart
+                  module="seed"
+                  runId={result.runId}
+                  testId="clone-result-reaction"
+                />
+              )}
               {/* Under the removal, which takes back what the clone created alone. */}
               <RewindBeforeRun
                 checkpoint={result.checkpoint}

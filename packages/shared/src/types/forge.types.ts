@@ -2256,6 +2256,29 @@ export interface RunOrgReaction {
 }
 
 /**
+ * What the panel answers when asked, in a run's results, what the target did
+ * because of it (`run:reaction`): the read a command-line run makes as it
+ * ends, made when a person asks for it.
+ */
+export interface RunReactionAnswer {
+  reaction: RunOrgReaction;
+  /**
+   * The API requests sent, those that read what the target's automation
+   * creates among them: `RUN_REACTION_MOST` at most.
+   */
+  requests: number;
+  /** What of the target's automation was not read: what it creates may not have been looked at. */
+  automationGaps?: ForgeSweepListing['automationGaps'];
+  /** Set for a run a removal took back, whole or in part: what is counted is what it left. */
+  takenBack?: true;
+  /**
+   * Set for a run with a call or a job whose answer never came: the records
+   * it wrote are named by nothing, and may be counted as the automation's.
+   */
+  callsOpen?: true;
+}
+
+/**
  * What a sweep found and left, of one class it keeps unless asked: the records
  * it found per object, and what takes them. A sweep that took all it was asked
  * to ends a success with these still in the org: said with its result, a

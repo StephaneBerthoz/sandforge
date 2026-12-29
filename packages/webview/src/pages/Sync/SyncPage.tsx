@@ -86,6 +86,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
+import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -1469,6 +1470,14 @@ export const SyncPage: React.FC = () => {
                             <SyncRunVerify
                               runId={result.created.runId}
                               testId="sync-result-verify"
+                            />
+                          )}
+                          {/* What the target's automation did because of it, once asked. */}
+                          {result.created && syncRunWroteRecords(result.created) && (
+                            <RunReactionPart
+                              module="sync"
+                              runId={result.created.runId}
+                              testId="sync-result-reaction"
                             />
                           )}
                           {/* Under the removal, which takes back what the run wrote
