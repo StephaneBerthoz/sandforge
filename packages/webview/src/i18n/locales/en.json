@@ -294,6 +294,11 @@
       "other": "The disk said: {{reason}}.",
       "file": "The file: {{path}}",
       "wayOut": "Free some disk space, or restore the right to write in SandForge's storage folder, before you run it again."
+    },
+    "restoreToasts": {
+      "title": "Restore",
+      "broughtBack": "Deleted since the backup and brought back from the recycle bin: {{records}}. Those that came back as the backup holds them needed no write.",
+      "broughtBackAtLeast": "Deleted since the backup and brought back from the recycle bin: at least {{records}}. Others may have come back with them: the restore was stopped, or the org refused a read, before it could look for them all."
     }
   },
   "status": {

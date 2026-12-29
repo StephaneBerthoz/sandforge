@@ -1279,7 +1279,10 @@ describe('DataOpsHandler backup record storage', () => {
         totalRestored: 450,
         totalBroughtBack: 1,
       });
-      expect(postedOf(deps, 'notification')).toHaveLength(0);
+      // The one that came back is said, and nothing warned of.
+      expect(postedOf(deps, 'notification').map(({ payload }) => payload)).toMatchObject([
+        { level: 'success', code: 'RECORDS_BROUGHT_BACK', params: { records: 1 } },
+      ]);
     });
 
     it('notes what it brings back from the recycle bin for the storage gates of its org, as it brings it back', async () => {

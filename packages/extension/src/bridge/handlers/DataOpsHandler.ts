@@ -4778,6 +4778,10 @@ export class DataOpsHandler implements DomainHandler {
           'Restore',
           `${message}${restoreErrors[0] ? ` — e.g. ${restoreErrors[0].message}` : ''}`,
         );
+      } else if (totalBroughtBack > 0) {
+        // Records deleted since are back in the org, whichever page is open:
+        // a restore that had nothing else to write ended without a word.
+        sendNotification(this.deps, 'success', 'Restore', message, fromTheBin.toNotify());
       }
     } catch (err: unknown) {
       this.dmlTracker.markFailed(rollbackOpId);

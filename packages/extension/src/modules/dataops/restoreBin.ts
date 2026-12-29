@@ -383,6 +383,14 @@ export class BackFromTheBin {
     return this.asBackedUp > 0 ? `, ${this.asBackedUp} of them brought back` : '';
   }
 
+  /** What a notification of the records brought back is worded by, in the language of the page. */
+  toNotify(): { code: string; params: { records: number } } {
+    return {
+      code: this.atLeast ? 'RECORDS_BROUGHT_BACK_AT_LEAST' : 'RECORDS_BROUGHT_BACK',
+      params: { records: this.total },
+    };
+  }
+
   /**
    * `counts`, what the restore did per object, with the records brought back
    * of each: of an object it had not reached when it stopped too.

@@ -294,6 +294,11 @@
       "other": "Le disque a répondu : {{reason}}.",
       "file": "Le fichier : {{path}}",
       "wayOut": "Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le dossier de stockage de SandForge, avant de la relancer."
+    },
+    "restoreToasts": {
+      "title": "Restauration",
+      "broughtBack": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : {{records}}. Ceux revenus tels que la sauvegarde les contient n'avaient pas à être réécrits.",
+      "broughtBackAtLeast": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : au moins {{records}}. D'autres ont pu revenir avec eux : la restauration a été arrêtée, ou l'org a refusé une lecture, avant qu'elle ait pu tous les chercher."
     }
   },
   "status": {

@@ -378,6 +378,12 @@ describe('BridgeProvider', () => {
     const [, most] = toastOf('SYNC_READ_CUT_AT_MOST', { object: 'Account', count: 50_000 });
     expect(most).not.toContain('sandforge.sync.maxRecordsPerObject');
     expect(most).toContain('un filtre sur CreatedDate');
+    // And what a restore brought back, on whichever page it ends.
+    const [restore, back] = toastOf('RECORDS_BROUGHT_BACK', { records: 1200 });
+    expect(restore).toBe('Restauration');
+    expect(back).toMatch(/rétablis depuis la corbeille : 1\s200\./);
+    const [, atLeast] = toastOf('RECORDS_BROUGHT_BACK_AT_LEAST', { records: 2 });
+    expect(atLeast).toContain('rétablis depuis la corbeille : au moins 2.');
 
     await act(async () => {
       await i18n.changeLanguage('en');

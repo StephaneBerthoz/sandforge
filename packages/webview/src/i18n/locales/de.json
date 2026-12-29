@@ -294,6 +294,11 @@
       "other": "Der Datenträger meldete: {{reason}}.",
       "file": "Die Datei: {{path}}",
       "wayOut": "Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im Speicherordner von SandForge wieder her, bevor Sie den Lauf erneut starten."
+    },
+    "restoreToasts": {
+      "title": "Wiederherstellung",
+      "broughtBack": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: {{records}}. Datensätze, die wie in der Sicherung zurückkamen, mussten nicht geschrieben werden.",
+      "broughtBackAtLeast": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: mindestens {{records}}. Weitere können mit ihnen zurückgekommen sein: Die Wiederherstellung wurde gestoppt, oder die Org hat einen Lesezugriff abgelehnt, bevor nach allen gesucht werden konnte."
     }
   },
   "status": {

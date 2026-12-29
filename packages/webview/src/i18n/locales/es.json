@@ -294,6 +294,11 @@
       "other": "El disco respondió: {{reason}}.",
       "file": "El archivo: {{path}}",
       "wayOut": "Libere espacio en disco, o restablezca el permiso de escritura en la carpeta de almacenamiento de SandForge, antes de volver a ejecutarla."
+    },
+    "restoreToasts": {
+      "title": "Restauración",
+      "broughtBack": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: {{records}}. Los que volvieron tal como están en el respaldo no necesitaron escribirse.",
+      "broughtBackAtLeast": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: al menos {{records}}. Pueden haber vuelto otros con ellos: la restauración se detuvo, o la org rechazó una lectura, antes de poder buscarlos todos."
     }
   },
   "status": {

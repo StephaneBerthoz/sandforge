@@ -398,9 +398,11 @@ describe('BackFromTheBin', () => {
     back.came('Contact', [ID(1)]);
     expect(back.words(0, 'records ')).toBe('1 record brought back from the recycle bin');
     expect(back.atLeast).toBe(false);
+    expect(back.toNotify()).toEqual({ code: 'RECORDS_BROUGHT_BACK', params: { records: 1 } });
     // Stopped before it could look for what came back with it.
     back.unsure();
     expect(back.atLeast).toBe(true);
+    expect(back.toNotify().code).toBe('RECORDS_BROUGHT_BACK_AT_LEAST');
     expect(back.words(0, 'records ')).toBe('at least 1 record brought back from the recycle bin');
   });
 

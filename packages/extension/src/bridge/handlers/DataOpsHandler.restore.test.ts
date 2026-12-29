@@ -484,7 +484,8 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         orgId: 'org-1',
         templateId: 'tpl-gdpr-standard',
         fingerprint: 'a'.repeat(64),
-        savedAt: new Date().toISOString(),
+        // After the backup's read began, not in the same millisecond.
+        savedAt: new Date(Date.now() + 1_000).toISOString(),
         objects: [{ objectApiName: 'Contact', done: true, afterId: contactId(4), refused: [] }],
       });
 
@@ -530,6 +531,14 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           "backup's values and were not written, 3 of them brought back",
       });
       expect(last('dataops:rollback:response')).not.toHaveProperty('broughtBackAtLeast');
+      // Said by a notification too: the tab may not be the one looked at, and
+      // three people deleted since are back in the org.
+      expect(last('notification')).toMatchObject({
+        level: 'success',
+        message: expect.stringContaining('3 records brought back from the recycle bin'),
+        code: 'RECORDS_BROUGHT_BACK',
+        params: { records: 3 },
+      });
       expect(last('operation:completed')).toMatchObject({
         result: { status: 'success', totalRecords: 3, totalRestored: 0, totalBroughtBack: 3 },
       });
@@ -541,6 +550,16 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           { objectApiName: 'Account', created: 0, updated: 0, failed: 0 },
         ],
       });
+    });
+
+    it('are said by no notification when the restore brought none back', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      (org.object('Contact').rows[0] as Row).Title = 'changed since';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({ totalRestored: 1 });
+      expect(last('notification')).toBeUndefined();
     });
 
     it('are counted beside the records written back, one that is both in each count', async () => {
@@ -820,6 +839,10 @@ describe('DataOpsHandler — a backup of every field put back', () => {
             totalBroughtBack: 1,
             broughtBackAtLeast: true,
             message: expect.stringContaining('at least 1 record brought back'),
+          });
+          expect(last('notification')).toMatchObject({
+            code: 'RECORDS_BROUGHT_BACK_AT_LEAST',
+            params: { records: 1 },
           });
         }
         expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({

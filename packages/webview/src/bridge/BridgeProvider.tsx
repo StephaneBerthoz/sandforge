@@ -26,6 +26,7 @@ import { followLink } from './followLink';
 import { offerReconnect } from './offerReconnect';
 import { buildMessage } from './messageHelpers';
 import { scratchExpiredOn } from '../utils/orgFormatters';
+import { formatNumber } from '../utils/formatters';
 import { LIMIT_ALERT_KEYS } from '../utils/limitAlerts';
 import { orgFailureWords } from '../utils/orgFailure';
 import { isRequestFromHere } from './sendBridgeMessage';
@@ -84,6 +85,14 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?
     message: 'common.syncToasts.quickSyncStarting',
     title: 'common.syncToasts.quickSyncTitle',
   },
+  RECORDS_BROUGHT_BACK: {
+    message: 'common.restoreToasts.broughtBack',
+    title: 'common.restoreToasts.title',
+  },
+  RECORDS_BROUGHT_BACK_AT_LEAST: {
+    message: 'common.restoreToasts.broughtBackAtLeast',
+    title: 'common.restoreToasts.title',
+  },
   SF_CLI_NOT_FOUND: { message: 'common.orgToasts.cliMissing' },
   SF_CLI_TIMED_OUT: { message: 'common.orgToasts.cliTimedOut' },
   SYNC_READ_CUT: { message: 'common.syncToasts.readCut' },
@@ -101,6 +110,16 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?
 const NOTIFICATION_ACTION_KEYS: Readonly<Record<string, string>> = {
   'sf-cli-install': 'common.orgToasts.installCli',
 };
+
+/** What a notification's wording is filled with, its numbers as the page writes them: i18next writes `count` itself. */
+function writtenParams(params: Record<string, string | number> = {}): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(params).map(([name, value]) => [
+      name,
+      name !== 'count' && typeof value === 'number' ? formatNumber(value) : value,
+    ]),
+  );
+}
 
 /** Props for BridgeProvider. */
 export interface BridgeProviderProps {
@@ -242,7 +261,7 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       level: msg.payload.level,
       title: key?.title ? t(key.title) : msg.payload.title,
       message: key?.message
-        ? t(key.message, msg.payload.params ?? {})
+        ? t(key.message, writtenParams(msg.payload.params))
         : (orgFailureWords(msg.payload, t) ?? msg.payload.message),
       autoDismissMs: msg.payload.autoDismissMs,
       // Dropped until now: a host notification could carry buttons and the

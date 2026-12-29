@@ -311,17 +311,18 @@ What a restore does, in order:
   first whatever the order of the backup: a contact deleted with its account
   comes back with the account alone. A record no longer in the recycle bin
   cannot, and is reported as refused. The result counts those that came
-  back apart from the rows it wrote -- `totalBroughtBack` in `--json`,
+  back apart from the rows it wrote -- on the Backups tab, in a notification,
+  in the line the command prints, `totalBroughtBack` in `--json`,
   `broughtBack` in the audit trail --: one that came back as the backup holds
   it needs no write, and is among the unchanged too; one written over is among
   the rows restored too, and the message says how many. One that came back with
   its parent counts when the backup holds it; the rest, such as the tasks of a
   contact backed up alone, does not. A masking left stopped is told of both,
   and masks them again
-  ([Told of what comes back](#told-of-what-comes-back)). What counts goes for a
-  slice the restore leaves out too: the slice of the
-  accounts put back alone brings back their contacts of another slice, looked
-  for in the recycle bin once an account came back from it. **At least** before
+  ([Told of what comes back](#told-of-what-comes-back)). Those of a slice the
+  restore leaves out count too: the slice of the accounts put back alone brings
+  back their contacts of another slice, looked for in the recycle bin once an
+  account came back from it. **At least** before
   the number -- `broughtBackAtLeast` in `--json` and among the details of the
   audit entry -- says that the restore was stopped, or a read refused, before
   it could look for them all

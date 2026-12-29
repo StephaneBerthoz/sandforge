@@ -294,6 +294,11 @@
       "other": "O disco respondeu: {{reason}}.",
       "file": "O arquivo: {{path}}",
       "wayOut": "Libere espaço em disco, ou restaure a permissão de gravação na pasta de armazenamento do SandForge, antes de executá-la de novo."
+    },
+    "restoreToasts": {
+      "title": "Restauração",
+      "broughtBack": "Excluídos desde o backup e recuperados da lixeira: {{records}}. Os que voltaram como estão no backup não precisaram ser gravados.",
+      "broughtBackAtLeast": "Excluídos desde o backup e recuperados da lixeira: pelo menos {{records}}. Outros podem ter voltado com eles: a restauração foi interrompida, ou a org recusou uma leitura, antes de poder procurar todos."
     }
   },
   "status": {
