@@ -401,8 +401,8 @@ export interface MissingRequiredField {
   distinct?: 'unique' | 'name';
   /**
    * The kind of account the field is required of — a business account's name,
-   * a person account's last name (`accountKindRequiring`): only the records
-   * of that kind are given its default. Absent for a field every record of
+   * a person account's last name (`accountKindRequiring`), or a field only a
+   * person account holds: only the records of that kind are given its default. Absent for a field every record of
    * the object is required to hold.
    */
   accountKind?: 'business' | 'person';

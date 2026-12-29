@@ -1123,6 +1123,63 @@ describe('FrozenDatasetLoader, the name of an account of either kind', () => {
     ]);
   });
 
+  describe('a target that requires a field of contacts, which it shows on an account too', () => {
+    const describes: Record<string, TargetObjectDescribe> = {
+      Account: {
+        ...PERSON_ACCOUNT_TARGET.Account,
+        fields: [
+          ...PERSON_ACCOUNT_TARGET.Account.fields,
+          {
+            name: 'Birth_Date__pc',
+            type: 'date',
+            createable: true,
+            nillable: false,
+            defaultedOnCreate: false,
+          },
+        ],
+      },
+    };
+
+    it('asks no default for it of a dataset of companies, and loads them', async () => {
+      const dataset = accountsOfBothKinds();
+      const [accounts] = dataset.objects;
+      accounts.records = [{ ...accounts.records[0], fields: { Name: 'Example Company' } }];
+      const calls: DmlCall[] = [];
+      const deps = makeDeps({ dataset, describes, writer: makeWriter(calls) });
+
+      const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+
+      expect(report.status).toBe('completed');
+      expect(insertedOf(calls, 'Account')).toEqual([{ Name: 'Example Company' }]);
+    });
+
+    it('asks one of the person accounts, and gives it to them alone', async () => {
+      const dataset = accountsOfBothKinds();
+      dataset.objects[0].records[0].fields.Name = 'Example Company';
+      const calls: DmlCall[] = [];
+      const undeclared = makeDeps({ dataset, describes, writer: makeWriter(calls) });
+      await expect(
+        new FrozenDatasetLoader(undeclared).load(makeOptions(undeclared, dataset)),
+      ).rejects.toThrow(
+        /requiredFieldDefaults\["Account\.Birth_Date__pc"\][^;]*of a person account/,
+      );
+      expect(calls).toEqual([]);
+
+      const declared = makeDeps({
+        dataset,
+        describes,
+        writer: makeWriter(calls),
+        config: { requiredFieldDefaults: { 'Account.Birth_Date__pc': '1990-01-01' } },
+      });
+      await new FrozenDatasetLoader(declared).load(makeOptions(declared, dataset));
+
+      expect(insertedOf(calls, 'Account')).toEqual([
+        { Name: 'Example Company' },
+        { FirstName: 'Ada', LastName: 'Example', Birth_Date__pc: '1990-01-01' },
+      ]);
+    });
+  });
+
   it('sends a person account without the name a rule made up for it, and a business account with it', async () => {
     const dataset = accountsOfBothKinds({ Name: 'Made Up Name' });
     dataset.objects[0].records[0].fields.Name = 'Made Up Company';

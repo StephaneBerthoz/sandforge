@@ -29,6 +29,7 @@ import {
   ACCOUNT,
   accountKindRequiring,
   heldToAccountKind,
+  isPersonAccountField,
   leftOutForAccountKind,
   type AccountKind,
 } from '../../core/common/platformRecords.js';
@@ -186,7 +187,10 @@ export class SchemaAligner {
     const missing: MissingRequiredField[] = [];
     // An account's name is required of a business account and its last name
     // of a person account, which an org with person accounts does not
-    // describe as required: each is checked on the records of its kind.
+    // describe as required: each is checked on the records of its kind. So is
+    // a field only a person account holds: one the target requires of its
+    // contacts is described as required of an account too (`__pc`), and a
+    // load of companies was refused until given a default no company takes.
     const kindOf = input.accountKindOf;
     const writtenKinds = kindOf
       ? input.records
@@ -194,10 +198,12 @@ export class SchemaAligner {
           .map((r) => kindOf(r.referenceId))
       : [];
     for (const fd of input.describe.fields) {
-      const ofKind = kindOf ? accountKindRequiring(ACCOUNT, fd.name) : undefined;
-      if (!fd.createable || (fd.nillable && ofKind === undefined) || fd.defaultedOnCreate) {
+      const undescribed = kindOf ? accountKindRequiring(ACCOUNT, fd.name) : undefined;
+      if (!fd.createable || (fd.nillable && undescribed === undefined) || fd.defaultedOnCreate) {
         continue;
       }
+      const ofKind =
+        undescribed ?? (kindOf && isPersonAccountField(fd.name) ? 'person' : undefined);
       const held = written.filter(
         (_, i) => ofKind === undefined || heldToAccountKind(ofKind, writtenKinds[i]),
       );
