@@ -155,17 +155,19 @@ describe('a call sent again after one whose answer was lost', () => {
     },
   );
 
-  it('links a file to the record it lacks alone, where the first send linked the other', async () => {
-    const org = new DroppingOrg({
-      Id: '06A000000000001AAA',
-      ContentDocumentId: FILE,
-      LinkedEntityId: A,
-    });
-    org.drops = ['before'];
-    const conn = await connectedTo(org);
-    const links = [A, B].map((LinkedEntityId) => ({ ContentDocumentId: FILE, LinkedEntityId }));
-    const answers = await conn.sobject('ContentDocumentLink').create(links);
-    expect(answers.map(({ success }) => success)).toEqual([true, true]);
-    expect(org.records.size).toBe(2);
-  });
+  it.each<Drop>(['before', 'after'])(
+    'leaves a link that was there before to the refusal of the org, the call dropped %s the org had it',
+    async (drop) => {
+      const before = { Id: '06A000000000001AAA', ContentDocumentId: FILE, LinkedEntityId: A };
+      const org = new DroppingOrg(before);
+      org.drops = [drop];
+      const conn = await connectedTo(org);
+      const links = [A, B].map((LinkedEntityId) => ({ ContentDocumentId: FILE, LinkedEntityId }));
+      const [there, made] = await conn.sobject('ContentDocumentLink').create(links);
+      // Said made, an undo of the run would remove the link of someone else.
+      expect(there).toMatchObject({ success: false, errors: [{ statusCode: 'DUPLICATE_VALUE' }] });
+      expect(made.success).toBe(true);
+      expect([...org.records.keys()]).toEqual([before.Id, made.id]);
+    },
+  );
 });

@@ -304,7 +304,7 @@ async function again(
   }
   if (!before.answerLost) return carry(request, options);
   if (request.method === 'PATCH') return publishedAgain(carry, request, options);
-  if (isLinking(request)) return linkedAgain(carry, request, options);
+  if (isLinking(request)) return linkedAgain(carry, request, options, before.firstSentAt);
   const answer = await carry(request, options);
   return request.method === 'DELETE'
     ? deletedBefore(carry, request, answer, before.firstSentAt)

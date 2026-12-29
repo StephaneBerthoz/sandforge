@@ -12,6 +12,7 @@
  * again.
  */
 import {
+  datedFrom,
   inList,
   jsonOf,
   keyOf,
@@ -213,11 +214,17 @@ export function isLinking(request: Request): boolean {
   return linksOf(request).length > 0;
 }
 
-/** Link again the files of `request` to their records, but where the send whose answer was lost did. */
+/**
+ * Link again the files of `request` to their records, but where the send whose
+ * answer was lost did: those of its links the org dates since `firstSentAt`.
+ * One there before is sent, and refused as on the first send: said made, it
+ * would be the run's to remove.
+ */
 export async function linkedAgain(
   carry: Carry,
   request: Request,
   options: Options,
+  firstSentAt: number,
 ): Promise<Answer> {
   const [, api] = CREATED_TOGETHER.exec(request.url) ?? [];
   const rows = linksOf(request);
@@ -229,10 +236,15 @@ export async function linkedAgain(
     carry,
     request,
     api,
-    `SELECT Id, ContentDocumentId, LinkedEntityId FROM ${FILE_LINK} ` +
+    `SELECT Id, ContentDocumentId, LinkedEntityId, SystemModstamp FROM ${FILE_LINK} ` +
       `WHERE ContentDocumentId IN (${files})`,
   );
-  const made = new Map(read?.rows.map((link) => [keyOfLink(link), String(link['Id'])]));
+  const from = read ? datedFrom(firstSentAt, read.ahead) : Infinity;
+  const made = new Map(
+    read?.rows
+      .filter((link) => Date.parse(String(link['SystemModstamp'])) >= from)
+      .map((link) => [keyOfLink(link), String(link['Id'])]),
+  );
   if (made.size === 0) return carry(request, options);
   const allOrNone = named(jsonOf(request.body))['allOrNone'] === true;
   const said = rows.map((link) => {
