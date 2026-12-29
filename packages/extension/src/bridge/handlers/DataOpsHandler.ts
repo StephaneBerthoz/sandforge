@@ -68,6 +68,7 @@ import {
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
 import type { PlannedAutomaticTemplate } from '../../modules/dataops/automaticTemplate.js';
+import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
 import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
@@ -159,7 +160,7 @@ import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
 import { viewsEncryptedDataOnce } from '../../modules/sync/encryptedFields.js';
-import { readRunUser, RUN_USER_REQUESTS } from '../../modules/sync/runUser.js';
+import { readRunUser } from '../../modules/sync/runUser.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
@@ -7037,7 +7038,7 @@ export class DataOpsHandler implements DomainHandler {
               serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
               fields: async (name) => (await described.describe(name)).fields,
               runUser: () => {
-                requestsSent += RUN_USER_REQUESTS;
+                requestsSent += IDENTITY_REQUESTS;
                 return readRunUser(() => conn.identity(), operationId);
               },
               page: idsOf,
