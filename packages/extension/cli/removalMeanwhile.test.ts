@@ -474,6 +474,11 @@ describe('sandforge sync --remove, of records it wrote over that someone changed
       "is read as the target's automation, and goes, or gets its values back (--preview counts it",
     );
     expect(said).not.toContain('under a record that stays');
+    // As the page's confirmation says it.
+    expect(said).toContain(
+      'a record changed by hand as the run was writing, signed in as the user it writes as, ' +
+        'cannot be told from what the run wrote: it gets its values back with the rest',
+    );
 
     const { said: told } = await remove(syncMain, '--include-changed');
     expect(told).not.toContain('go too');

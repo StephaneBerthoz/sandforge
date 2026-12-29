@@ -157,6 +157,26 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
     ]);
   });
 
+  it('says, where asked, that a change of the user the run wrote as goes with the rest', () => {
+    const told = (options: Parameters<typeof changedRuleLines>[1]) =>
+      changedRuleLines(false, { ...options, sameUser: true }).filter((line) =>
+        line.startsWith('a record changed by hand'),
+      );
+    const change =
+      'a record changed by hand as the run was writing, signed in as the user it writes as, ' +
+      'cannot be told from what the run wrote: it ';
+
+    expect(told({})).toEqual([`${change}goes with the rest`]);
+    expect(told({ givesBack: true })).toEqual([
+      `${change}goes, or gets its values back, with the rest`,
+    ]);
+    expect(told({ givesBack: true, deletes: false })).toEqual([
+      `${change}gets its values back with the rest`,
+    ]);
+    // Included, every record changed goes: nothing is left to tell apart.
+    expect(changedRuleLines(true, { sameUser: true })).toHaveLength(1);
+  });
+
   it('says nothing of what goes from under a record where none is deleted', () => {
     const rule = changedRuleLines(false, { givesBack: true, deletes: false });
 

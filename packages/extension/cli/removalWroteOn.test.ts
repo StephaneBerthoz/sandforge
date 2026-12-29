@@ -15,6 +15,7 @@ import {
 } from '../src/modules/sync/SyncRunCreations.js';
 import { removeSyncRun } from '../src/modules/sync/SyncRunRemoval.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
+import { parseArgs } from './sandforge-sync.js';
 import { bothRecorders, memoryCreations } from './syncRecorders.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -198,5 +199,25 @@ describe('the removal of a run that wrote on after it created its last record', 
       { from: at(5), to: at(180) },
       { from: at(180), to: at(780) },
     ]);
+  });
+
+  it('says in --help that a change by hand of the user it wrote as goes with the rest', () => {
+    const out: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('exited');
+    });
+
+    expect(() => parseArgs(['node', 'sandforge-sync.ts', '--help'])).toThrow('exited');
+    vi.restoreAllMocks();
+
+    expect(out.join('').replace(/\s+/g, ' ')).toContain(
+      'A record changed by hand as the run was writing, signed in as the user it writes as, ' +
+        'cannot be told from what the run wrote: it goes, or gets its values back, with the ' +
+        'rest, and nothing counts it.',
+    );
   });
 });

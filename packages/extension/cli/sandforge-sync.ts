@@ -233,6 +233,7 @@ import {
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import {
+  CHANGED_RULE_HELP,
   changedRuleLines,
   keptAsChangedWords,
   keptForThoseThatStay,
@@ -669,13 +670,7 @@ Remove what a run created:
                          kept otherwise, and give back their values from
                          before the run to the records it wrote over that
                          were changed so
-                         Removed without it, or given back their values from
-                         before the run, read as the target's automation:
-                         what a user changed as the run wrote, or within 10 s
-                         of being created once it had ended, who changed nearly
-                         all it wrote, or nearly all of one object as it wrote
-                         it. --preview names that user; to keep one of those
-                         records, change any field of it before the removal.
+${CHANGED_RULE_HELP}
   --accept-automation    remove although the target runs flows, Apex
                          triggers, processes or workflow rules as the removal
                          brings records back from the recycle bin, gives them
@@ -4476,7 +4471,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   if (plan.length === 0 && back.length === 0 && bringBack.length === 0) {
     say('nothing left of the run to remove');
   }
-  const rule = { givesBack: kept.kept.length > 0, deletes: plan.length > 0 };
+  const rule = { givesBack: kept.kept.length > 0, deletes: plan.length > 0, sameUser: true };
   for (const line of rule.givesBack || rule.deletes
     ? changedRuleLines(args.includeChanged, rule)
     : []) {

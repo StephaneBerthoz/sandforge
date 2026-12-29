@@ -166,6 +166,19 @@ export function keepAutomationsLines(
   return objects.some((object) => object.redatedByAutomation) ? [keptOnceChangedAgain(of)] : [];
 }
 
+/** What `sync --help` says, under `--include-changed`, of what goes without it though someone may have changed it. */
+export const CHANGED_RULE_HELP = `                         Removed without it, or given back their values from
+                         before the run, read as the target's automation:
+                         what a user changed as the run wrote, or within 10 s
+                         of being created once it had ended, who changed nearly
+                         all it wrote, or nearly all of one object as it wrote
+                         it. --preview names that user; to keep one of those
+                         records, change any field of it before the removal.
+                         A record changed by hand as the run was writing,
+                         signed in as the user it writes as, cannot be told
+                         from what the run wrote: it goes, or gets its values
+                         back, with the rest, and nothing counts it.`;
+
 /**
  * What a removal keeps and takes of what someone changed, said with its plan
  * before it deletes: its rule, and the option that takes the rest.
@@ -175,6 +188,9 @@ export function keepAutomationsLines(
  *   the removal gives their values from before back: a Sync run's.
  * @param deletes - Whether it has any record to delete: one that has none
  *   gives values back alone, and takes nothing from under a record that stays.
+ * @param sameUser - Whether what the user it wrote as changed by hand
+ *   meanwhile goes with it, uncounted: a Sync run's, which may write again
+ *   what it created until its end.
  */
 export function changedRuleLines(
   includeChanged: boolean,
@@ -183,7 +199,14 @@ export function changedRuleLines(
     preview = '--preview',
     givesBack = false,
     deletes = true,
-  }: { of?: string; preview?: string; givesBack?: boolean; deletes?: boolean } = {},
+    sameUser = false,
+  }: {
+    of?: string;
+    preview?: string;
+    givesBack?: boolean;
+    deletes?: boolean;
+    sameUser?: boolean;
+  } = {},
 ): string[] {
   if (includeChanged) {
     if (!deletes)
@@ -199,6 +222,11 @@ export function changedRuleLines(
   const option = ownOptionWords('--include-changed', 'removal');
   const changed = `records changed since the ${of}, or by someone else while it was still writing,`;
   const givenBack = `gives them back their values from before the ${of}`;
+  const goes = !deletes
+    ? 'gets its values back with the rest'
+    : givesBack
+      ? 'goes, or gets its values back, with the rest'
+      : 'goes with the rest';
   return [
     deletes
       ? `${changed} stay, as do those records added since depend on (${option} takes them` +
@@ -207,6 +235,12 @@ export function changedRuleLines(
     `what a user changed who changed nearly all the ${of} wrote, or nearly all of one object ` +
       `as the ${of} wrote it, is read as the target's automation, and goes` +
       `${givesBack ? ', or gets its values back' : ''} (${preview} counts it and names that user)`,
+    ...(sameUser
+      ? [
+          `a record changed by hand as the ${of} was writing, signed in as the user it writes as, ` +
+            `cannot be told from what the ${of} wrote: it ${goes}`,
+        ]
+      : []),
     ...(deletes
       ? [
           `what the ${of} wrote under a record that stays goes all the same, but for the lines of ` +
