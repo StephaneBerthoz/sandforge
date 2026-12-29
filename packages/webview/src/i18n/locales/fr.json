@@ -2049,7 +2049,8 @@
         "failed_other": "{{formatted}} enregistrements en échec."
       },
       "stoppedByFile": "Le seed s'est arrêté de lui-même : le fichier de cette machine qui liste ce qu'il crée n'a pas pu être écrit, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'y écrire.",
-      "stoppedByFileNext": "Les derniers enregistrements qu'il a écrits manquent peut-être à ce fichier. Si l'Historique de la page Seed liste ce seed, supprimez-y ce qu'il a créé en cochant « Balayer d'abord » : le balayage compte ceux de ces enregistrements qu'il trouve, et vous supprimez à la main ceux qu'il ne supprime pas. Relancez ensuite le seed."
+      "stoppedByFileNext": "Les derniers enregistrements qu'il a écrits manquent peut-être à ce fichier. Si l'Historique de la page Seed liste ce seed, supprimez-y ce qu'il a créé en cochant « Balayer d'abord » : le balayage compte ceux de ces enregistrements qu'il trouve, et vous supprimez à la main ceux qu'il ne supprime pas. Relancez ensuite le seed.",
+      "theTemplate": "Le modèle"
     },
     "sampleRecordCount_one": "{{count}} enregistrement d'exemple",
     "sampleRecordCount_other": "{{count}} enregistrements d'exemple",
@@ -10893,6 +10894,7 @@
       "notUnique": "rendez {{fields}} non unique dans la cible pendant que l'exécution écrit",
       "tickKeep": "cochez {{keepOption}}",
       "neutralize": "Neutraliser les e-mails et les numéros de téléphone",
+      "delete": "Retirer ce que cette exécution a créé",
       "untickNeutralize": "décochez {{neutralizeOption}} dans le panneau, ou --keep-contact-points"
     },
     "row": {
@@ -10976,7 +10978,8 @@
       "empty": "{{field}} est vide tel que l'exécution l'écrit : aucun enregistrement {{object}} de la cible ne peut être trouvé par sa clé ({{fields}}). Pas écrit.",
       "emptyForUpsert": "Il n'a aucune valeur dans {{field}}, sur lequel l'upsert rapproche.",
       "repeated": "{{number}} enregistrements {{object}} de l'exécution ont la même clé ({{fields}}) : rien ne dit auquel correspond un enregistrement de la cible. Pas écrits.",
-      "ambiguous": "Sa clé ({{fields}}) trouve {{number}} enregistrements {{object}} dans l'org cible : aucun n'a été écrasé. Pas écrit."
+      "ambiguous": "Sa clé ({{fields}}) trouve {{number}} enregistrements {{object}} dans l'org cible : aucun n'a été écrasé. Pas écrit.",
+      "notFound": "aucun enregistrement {{object}} de la cible ne porte sa clé ({{fields}}), et une mise à jour n'en crée pas. Pas écrit."
     },
     "seed": {
       "fieldsUnseen": "{{fields}} : absent de cette org, ou caché par la sécurité au niveau du champ à l'utilisateur sous lequel SandForge se connecte",
@@ -11422,6 +11425,108 @@
         "of_one": "{{field}} ({{count}} enregistrement)",
         "of_other": "{{field}} ({{count}} enregistrements)"
       }
+    },
+    "template": {
+      "placeOfEntry": "{{apiName}} (entrée {{number}}).{{field}} :",
+      "entry": "{{apiName}} (entrée {{number}}) :",
+      "place": "{{apiName}}.{{field}} :",
+      "nothingWritten": "Aucun enregistrement n'a été écrit.",
+      "noField_one": "{{apiName}} demande {{count}} enregistrement et ne nomme aucun champ à remplir : ajoutez au moins une règle de champ.",
+      "noField_other": "{{apiName}} demande {{count}} enregistrements et ne nomme aucun champ à remplir : ajoutez au moins une règle de champ.",
+      "referenceWithoutObject": "une règle Référence doit nommer l'objet dont elle prend les enregistrements (referenceObject).",
+      "picklistWithoutValue": "une règle Liste de sélection aléatoire doit contenir au moins une valeur.",
+      "fakerWithoutMethod": "une règle Faker doit nommer sa méthode (fakerMethod).",
+      "fakerUnknown": "SandForge ne génère pas la méthode Faker « {{text}} » de {{lookup}} : choisissez-en une qu'il génère.",
+      "aiWritesText": "La génération IA de {{lookup}} écrit du texte, que ne peut pas contenir un champ « {{quoted}} » : choisissez une autre règle pour ce champ.",
+      "regexWithoutPattern": "La règle Modèle de {{lookup}} ne contient aucun modèle : écrivez la valeur telle qu'elle doit être, par exemple ABC-#### pour trois lettres et quatre chiffres.",
+      "regexExpression": "Le modèle « {{text}} » de {{lookup}} est une expression régulière, et serait écrit tel quel : seul # est remplacé, par un chiffre. Écrivez la valeur telle qu'elle doit être, par exemple ABC-#### pour trois lettres et quatre chiffres.",
+      "formulaWithoutText": "La règle Formule de {{lookup}} ne contient aucun texte, et rien n'en calcule un : le champ resterait vide sur chaque enregistrement. Donnez au champ une autre règle, par exemple Valeur statique.",
+      "formulaComputed": "La formule « {{text}} » de {{lookup}} serait écrite telle quelle : rien ne la calcule. Donnez au champ une autre règle : Valeur statique pour une même valeur sur chaque enregistrement, Aléatoire, Séquence ou Faker pour une valeur qui change.",
+      "fromCsv": "La règle de {{lookup}} prend une colonne d'un CSV, et une exécution ne lit aucun fichier : le champ resterait vide sur chaque enregistrement. Importez le fichier par Import CSV dans le panneau Seed, ou donnez au champ une autre règle.",
+      "relationOnNoObject": "La relation sur {{lookup}} remplit un objet que le modèle n'écrit pas.",
+      "relationsTwice": "{{apiName}} a plus d'une relation : un objet tire son nombre d'enregistrements d'une seule relation, gardez-en une et laissez l'autre champ de référence suivre sa règle de champ.",
+      "relationOnItself": "Des enregistrements {{apiName}} ne peuvent pas pointer vers des enregistrements {{apiName}} écrits par la même insertion : prenez les parents parmi les enregistrements déjà dans l'org.",
+      "relationWithoutParents": "La relation prend les parents de {{apiName}} parmi les enregistrements {{parent}} que cette exécution écrit, et le modèle n'en écrit aucun.",
+      "referenceToNoObject": "l'objet « {{quoted}} » dont elle prend les enregistrements n'est pas dans le modèle.",
+      "circle": {
+        "waitsFor": "{{lookup}} attend les enregistrements {{apiName}}",
+        "itself": "{{lookup}} pointe vers des enregistrements {{apiName}}, et une exécution écrit ensemble tous les enregistrements d'un objet. Écrivez les parents dans une exécution, puis ceux-ci dans une autre, avec une relation sur {{lookup}} vers des enregistrements {{apiName}} déjà dans l'org.",
+        "itselfWhicheverEntry": "{{lookup}} pointe vers des enregistrements {{apiName}}, et une exécution écrit ensemble tous les enregistrements d'un objet, quelle que soit leur entrée. Écrivez les parents dans une exécution, puis ceux-ci dans une autre, avec une relation sur {{lookup}} vers des enregistrements {{apiName}} déjà dans l'org.",
+        "oneAnother": "Des objets s'attendent l'un l'autre : {{waits}}. Aucun ne peut être écrit en premier : retirez du modèle l'un de ces champs de référence.",
+        "oneEntry": "Des objets s'attendent l'un l'autre : {{waits}}. Une exécution écrit ensemble tous les enregistrements d'un objet, quelle que soit leur entrée : écrivez l'entrée {{number}} de {{apiName}} dans une autre exécution, avec une relation sur {{lookup}} vers des enregistrements {{parent}} déjà dans l'org.",
+        "entries": "Des objets s'attendent l'un l'autre : {{waits}}. Une exécution écrit ensemble tous les enregistrements d'un objet, quelle que soit leur entrée : écrivez les entrées {{entries}} de {{apiName}} dans une autre exécution, avec une relation sur {{lookup}} vers des enregistrements {{parent}} déjà dans l'org."
+      }
+    },
+    "parents": {
+      "nothingWritten": "Rien n'a été écrit.",
+      "otherObject_one": "La relation sur {{lookup}} nomme {{count}} Id qui n'est pas celui d'un enregistrement {{apiName}} : dans cette org, ceux-ci commencent par {{prefix}} ({{names}}).",
+      "otherObject_other": "La relation sur {{lookup}} nomme {{count}} Id qui ne sont pas ceux d'enregistrements {{apiName}} : dans cette org, ceux-ci commencent par {{prefix}} ({{names}}).",
+      "giveTheirIds": "Donnez les Id d'enregistrements {{apiName}}.",
+      "notChecked": "Cette exécution ne peut pas vérifier que les enregistrements {{apiName}} que nomme la relation sur {{lookup}} ({{number}}) sont dans l'org.",
+      "unread": "Les enregistrements {{apiName}} que nomme la relation sur {{lookup}} n'ont pas pu être lus ({{why}}).",
+      "gone": "Sur les {{of}} enregistrements {{apiName}} que nomme la relation sur {{lookup}}, {{number}} ne sont plus dans l'org : {{names}}.",
+      "runAgain": "Relancez ce qui les avait créés, ou donnez les Id d'enregistrements {{apiName}} que l'org contient."
+    },
+    "person": {
+      "accountNotCopied": "c'est le contact d'un compte personnel absent de la cible. Salesforce le crée avec son compte et n'en accepte pas de copie seule. Ajoutez Account au clone, avec un filtre qui garde ce compte, puis relancez l'aperçu.",
+      "accountRefused": "c'est le contact d'un compte personnel que ce clone a lu et n'a pas pu écrire. Salesforce le crée avec son compte et n'en accepte pas de copie seule. Sous Account, ces résultats disent pourquoi le compte n'a pas été écrit. Corrigez cela, cliquez sur « {{deleteOption}} », puis relancez le clone.",
+      "accountFilteredOut": "c'est le contact d'un compte personnel que le filtre d'Account a laissé hors de ce clone. Salesforce le crée avec son compte et n'en accepte pas de copie seule. Cliquez sur « {{deleteOption}} », changez le filtre d'Account pour garder ce compte, ou celui de Contact pour laisser ce contact de côté, puis relancez l'aperçu et le clone.",
+      "accountNotWritten": "c'est le contact d'un compte personnel que ce clone n'a pas écrit. Salesforce le crée avec son compte et n'en accepte pas de copie seule. Sous Account, ces résultats disent pourquoi le compte n'a pas été écrit ; s'ils ne le nomment pas, c'est le filtre d'Account qui l'a laissé de côté. Corrigez cela, cliquez sur « {{deleteOption}} », puis relancez le clone.",
+      "contactNotLookedUp": "c'est le contact d'un compte personnel, que Salesforce crée avec son compte, et celui de la cible n'a pas pu être cherché ({{why}}). Envoyé, il y ferait un second contact à côté de lui. Cliquez sur « {{deleteOption}} », puis relancez le clone."
+    },
+    "stopped": {
+      "beforeAny": "L'écriture de {{apiName}} a été annulée avant qu'aucun de ses enregistrements ne soit écrit.",
+      "afterSome_one": "L'écriture de {{apiName}} a été annulée après l'envoi de {{count}} de ses enregistrements.",
+      "afterSome_other": "L'écriture de {{apiName}} a été annulée après l'envoi de {{count}} de ses enregistrements.",
+      "oneObject": "Annulée avant la synchronisation de {{names}}.",
+      "objects": "Annulée avant la synchronisation de {{names}}.",
+      "oneNotReached": "Arrêtée avant la synchronisation de {{names}}.",
+      "notReached": "Arrêtée avant la synchronisation de {{names}}.",
+      "personAccounts_one": "Annulée avant que {{count}} compte personnel ait reçu les champs de son contact : la prochaine exécution les donne.",
+      "personAccounts_other": "Annulée avant que {{count}} comptes personnels aient reçu les champs de leur contact : la prochaine exécution les donne.",
+      "files": "Annulée pendant la copie des fichiers de {{apiName}} : ceux qui ont été copiés restent dans la cible, la prochaine exécution copie les autres.",
+      "owed": "Annulée pendant que les champs de référence laissés dus par des exécutions précédentes étaient remplis : ceux qui ne l'ont pas été restent dus.",
+      "deletions": "Annulée pendant que les enregistrements supprimés dans la source étaient supprimés dans la cible : la prochaine exécution cherche ceux qui restent.",
+      "cancelled": "Annulée.",
+      "object": "L'exécution n'a pas pu écrire {{apiName}}."
+    },
+    "relations": {
+      "stopped": "l'exécution a été arrêtée avant de leur donner les champs.",
+      "loadStopped": "le chargement a été annulé avant de leur donner les champs.",
+      "cannotRead": "Cette exécution ne peut pas lire la cible.",
+      "cannotUpdate": "Cette exécution ne peut pas mettre à jour la cible.",
+      "setAtCreation": "la plateforme a créé la relation, et aucune mise à jour ne remplit un champ réservé à sa création.",
+      "idsUntold": "L'insertion des opportunités n'a pas dit à quel enregistrement correspond chaque Id renvoyé.",
+      "notLookedUp": "Les relations que la cible contient entre ces contacts et leurs propres comptes n'ont pas été cherchées : celles de la source ont été écrites telles que lues, et la cible en refuse une seconde : {{why}}"
+    },
+    "answer": {
+      "none": "L'org n'a rien répondu pour cet enregistrement.",
+      "noneOfTheJob": "Le job Bulk API n'a renvoyé aucun résultat pour cet enregistrement.",
+      "notProcessed": "Le job Bulk API n'a pas traité cet enregistrement."
+    },
+    "again": {
+      "held_one": "{{count}} enregistrement que la cible contient déjà n'a pas pu être réécrit sans {{fields}}, qu'elle n'accepte qu'à la création : {{why}}",
+      "held_other": "{{count}} enregistrements que la cible contient déjà n'ont pas pu être réécrits sans {{fields}}, qu'elle n'accepte qu'à la création : {{why}}",
+      "lookup_one": "{{count}} enregistrement refusé par la cible pour un champ de référence qu'elle n'a pas n'a pas pu être réécrit sans {{fields}} : {{why}}",
+      "lookup_other": "{{count}} enregistrements refusés par la cible pour un champ de référence qu'elle n'a pas n'ont pas pu être réécrits sans {{fields}} : {{why}}",
+      "fields_one": "{{count}} enregistrement refusé par la cible sur des champs qu'elle a nommés n'a pas pu être réécrit sans {{fields}} : {{why}}",
+      "fields_other": "{{count}} enregistrements refusés par la cible sur des champs qu'elle a nommés n'ont pas pu être réécrits sans {{fields}} : {{why}}"
+    },
+    "load": {
+      "setTo": "{{field}} mis à « {{quoted}} »",
+      "personNotInDataset": "Pas écrit : le contact d'un compte personnel entre avec son compte, que le jeu de données ne contient pas.",
+      "personAccountNotWritten": "Pas écrit : le contact d'un compte personnel entre avec son compte, que le chargement n'a pas écrit.",
+      "notInTarget": "Absent de l'org cible : {{why}}. Déployez-le dans la cible, ou donnez à l'utilisateur du chargement le droit de le lire, puis rechargez ; ou laissez-le hors de la configuration (excludedObjects) et refaites l'extraction.",
+      "notCreateable": "L'utilisateur du chargement ne peut pas créer d'enregistrement de cet objet dans l'org cible.",
+      "cancelledFirst": "le chargement a été annulé avant.",
+      "noAnswerCame": "aucune réponse n'est venue pour lui.",
+      "notWithoutAndWith": "Pas réécrit sans {{fields}} et avec {{set}} : {{why}}",
+      "notWith": "Pas réécrit avec {{set}} : {{why}}"
+    },
+    "purge": {
+      "leftAtDraft": "Son statut a été mis à {{given}} pour la purge, et le reste : {{status}} n'a pas pu lui être rendu. {{why}}",
+      "outOfSight": "Non vérifié : la purge n'a pu le lire ni avant sa suppression, ni après. Il a disparu, ou la session ne le voit pas.",
+      "notReadBack": "Non vérifié : il n'a pas été relu une fois la purge finie, pour savoir si la suppression d'un parent après lui l'a supprimé aussi. {{why}}"
     }
   },
   "grappe": {

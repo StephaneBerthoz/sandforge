@@ -16,6 +16,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 import { withEnglish } from '../../i18n/englishNamespaces';
 import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { useRunNoteText } from '../../utils/rowNote';
 import { runTimeText } from '../../utils/runTime';
 
 /*
@@ -150,6 +151,7 @@ export function linkedOf(
  */
 export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, testId, stillRan }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   if (!hasWrittenLines(result)) return null;
   const conflicts = result.conflictsSettled;
   const linked = result.linkedToExisting;
@@ -162,12 +164,12 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const setAfter = result.lookupsSetAfter;
   const owed = result.lookupsFromEarlierRuns;
   const without = result.writtenWithoutFields;
-  /** The target's words, after a line that names them. */
+  /** The target's words, or the run's own reason, after a line that names them. */
   const words = (refusal: string | undefined): React.ReactNode =>
     refusal === undefined ? null : (
       <>
         {` ${t('runResults.targetWords')} `}
-        <span className="font-mono wrap-break-word">{refusal}</span>
+        <span className="font-mono wrap-break-word">{noteText(refusal)}</span>
       </>
     );
   const encrypted = result.encryptedLeftOut ?? [];

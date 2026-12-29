@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedObjectResult } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
+import { useRunNoteText } from '../../utils/rowNote';
 
 /**
  * How many of the object's records the run linked to one the platform wrote
@@ -44,6 +45,7 @@ export const SeedWrittenByThePlatformLine: React.FC<{
   testId: string;
 }> = ({ result, testId }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const written = result.writtenByThePlatform;
   const count = written ? written.records - (written.toAnotherOfTheRun ?? 0) : 0;
   if (!written || count === 0) return null;
@@ -58,7 +60,7 @@ export const SeedWrittenByThePlatformLine: React.FC<{
       {written.refusal !== undefined && (
         <>
           {` ${t('seed.results.writtenByThePlatformRefused')} `}
-          <span className="font-mono wrap-break-word">{written.refusal}</span>
+          <span className="font-mono wrap-break-word">{noteText(written.refusal)}</span>
         </>
       )}
     </p>

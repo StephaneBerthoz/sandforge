@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ForgeDirectRelations as DirectRelationsSaid } from '@sandforge/shared';
+import { useRunNoteText } from '../../utils/rowNote';
 
 /** Props for {@link ForgeDirectRelations}. */
 export interface ForgeDirectRelationsProps {
@@ -30,14 +31,15 @@ export const saysSomething = (said: DirectRelationsSaid | undefined): said is Di
  */
 export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said, leavesHeld }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   if (!saysSomething(said)) return null;
   const { records, given, refusal, without, kept, wouldGive } = said;
-  /** The target's words, after a line that names them. */
+  /** The target's words, or the run's own reason, after a line that names them. */
   const words = (told: string | undefined): React.ReactNode =>
     told === undefined ? null : (
       <>
         {` ${t('runResults.targetWords')} `}
-        <span className="font-mono wrap-break-word">{told}</span>
+        <span className="font-mono wrap-break-word">{noteText(told)}</span>
       </>
     );
   return (

@@ -2049,7 +2049,8 @@
         "failed_other": "{{formatted}} registros com falha."
       },
       "stoppedByFile": "O seed parou sozinho: não foi possível gravar o arquivo desta máquina que lista o que ele cria, e nada foi enviado depois disso. Libere espaço em disco ou restaure a permissão de gravação.",
-      "stoppedByFileNext": "Os últimos registros que ele gravou podem estar faltando nesse arquivo. Se o Histórico da página Seed listar este seed, exclua os registros dele por lá com “Varrer primeiro” marcado: a varredura conta os que encontra desses registros, e você exclui manualmente os que ela não excluir. Depois execute o seed de novo."
+      "stoppedByFileNext": "Os últimos registros que ele gravou podem estar faltando nesse arquivo. Se o Histórico da página Seed listar este seed, exclua os registros dele por lá com “Varrer primeiro” marcado: a varredura conta os que encontra desses registros, e você exclui manualmente os que ela não excluir. Depois execute o seed de novo.",
+      "theTemplate": "O modelo"
     },
     "sampleRecordCount_one": "{{count}} registro de amostra",
     "sampleRecordCount_other": "{{count}} registros de amostra",
@@ -10893,6 +10894,7 @@
       "notUnique": "torne {{fields}} não exclusivo no destino enquanto a execução grava",
       "tickKeep": "marque {{keepOption}}",
       "neutralize": "Neutralizar e-mails e números de telefone",
+      "delete": "Remover o que esta execução criou",
       "untickNeutralize": "desmarque {{neutralizeOption}} no painel, ou --keep-contact-points"
     },
     "row": {
@@ -10976,7 +10978,8 @@
       "empty": "{{field}} está vazio como a execução o grava, então nenhum registro {{object}} do destino pode ser encontrado pela chave ({{fields}}). Não gravado.",
       "emptyForUpsert": "Ele não tem valor em {{field}}, pelo qual o upsert combina.",
       "repeated": "{{number}} registros {{object}} da execução têm a mesma chave ({{fields}}), então não se pode saber a qual corresponde um registro do destino. Não gravados.",
-      "ambiguous": "A chave dele ({{fields}}) encontra {{number}} registros {{object}} na org de destino, então nenhum foi sobrescrito. Não gravado."
+      "ambiguous": "A chave dele ({{fields}}) encontra {{number}} registros {{object}} na org de destino, então nenhum foi sobrescrito. Não gravado.",
+      "notFound": "nenhum registro {{object}} do destino tem a chave dele ({{fields}}), e uma atualização não cria nenhum. Não gravado."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: não existe nesta org, ou a segurança em nível de campo o oculta do usuário com que o SandForge se conecta",
@@ -11422,6 +11425,108 @@
         "of_one": "{{field}} ({{count}} registro)",
         "of_other": "{{field}} ({{count}} registros)"
       }
+    },
+    "template": {
+      "placeOfEntry": "{{apiName}} (entrada {{number}}).{{field}}:",
+      "entry": "{{apiName}} (entrada {{number}}):",
+      "place": "{{apiName}}.{{field}}:",
+      "nothingWritten": "Nenhum registro foi gravado.",
+      "noField_one": "{{apiName}} pede {{count}} registro e não nomeia nenhum campo a preencher: adicione pelo menos uma regra de campo.",
+      "noField_other": "{{apiName}} pede {{count}} registros e não nomeia nenhum campo a preencher: adicione pelo menos uma regra de campo.",
+      "referenceWithoutObject": "uma regra Referência deve nomear o objeto de onde tira os registros (referenceObject).",
+      "picklistWithoutValue": "uma regra Lista de opções aleatória deve ter pelo menos um valor.",
+      "fakerWithoutMethod": "uma regra Faker deve nomear seu método (fakerMethod).",
+      "fakerUnknown": "O SandForge não gera o método Faker “{{text}}” de {{lookup}}: escolha um que ele gere.",
+      "aiWritesText": "A geração por IA de {{lookup}} grava texto, que um campo “{{quoted}}” não pode conter: escolha outra regra para este campo.",
+      "regexWithoutPattern": "A regra Padrão de {{lookup}} não contém nenhum padrão: escreva o valor como ele deve ficar, por exemplo ABC-#### para três letras e quatro dígitos.",
+      "regexExpression": "O padrão “{{text}}” de {{lookup}} é uma expressão regular e seria gravado como está: só # é substituído, por um dígito. Escreva o valor como ele deve ficar, por exemplo ABC-#### para três letras e quatro dígitos.",
+      "formulaWithoutText": "A regra Fórmula de {{lookup}} não contém texto, e nada calcula um: o campo ficaria vazio em cada registro. Dê ao campo outra regra, por exemplo Valor estático.",
+      "formulaComputed": "A fórmula “{{text}}” de {{lookup}} seria gravada como está: nada a calcula. Dê ao campo outra regra: Valor estático para um mesmo valor em cada registro; Aleatório, Sequência ou Faker para um que mude.",
+      "fromCsv": "A regra de {{lookup}} usa uma coluna de um CSV, e uma execução não lê nenhum arquivo: o campo ficaria vazio em cada registro. Importe o arquivo com Upload CSV no painel Seed, ou dê ao campo outra regra.",
+      "relationOnNoObject": "A relação em {{lookup}} preenche um objeto que o modelo não grava.",
+      "relationsTwice": "{{apiName}} tem mais de uma relação: um objeto tira seu número de registros de uma só relação; mantenha uma e deixe o outro campo de pesquisa seguir sua regra de campo.",
+      "relationOnItself": "Registros {{apiName}} não podem apontar para registros {{apiName}} gravados pela mesma inserção: use como pais registros que já estão na org.",
+      "relationWithoutParents": "A relação tira os pais de {{apiName}} dos registros {{parent}} que esta execução grava, e o modelo não grava nenhum.",
+      "referenceToNoObject": "o objeto “{{quoted}}” de onde ela tira os registros não está no modelo.",
+      "circle": {
+        "waitsFor": "{{lookup}} espera os registros {{apiName}}",
+        "itself": "{{lookup}} aponta para registros {{apiName}}, e uma execução grava juntos todos os registros de um objeto. Grave os pais em uma execução e estes em outra, com uma relação em {{lookup}} para registros {{apiName}} que já estão na org.",
+        "itselfWhicheverEntry": "{{lookup}} aponta para registros {{apiName}}, e uma execução grava juntos todos os registros de um objeto, seja qual for a entrada deles. Grave os pais em uma execução e estes em outra, com uma relação em {{lookup}} para registros {{apiName}} que já estão na org.",
+        "oneAnother": "Há objetos que esperam uns pelos outros: {{waits}}. Nenhum pode ser gravado primeiro: tire do modelo um destes campos de pesquisa.",
+        "oneEntry": "Há objetos que esperam uns pelos outros: {{waits}}. Uma execução grava juntos todos os registros de um objeto, seja qual for a entrada deles: grave a entrada {{number}} de {{apiName}} em outra execução, com uma relação em {{lookup}} para registros {{parent}} que já estão na org.",
+        "entries": "Há objetos que esperam uns pelos outros: {{waits}}. Uma execução grava juntos todos os registros de um objeto, seja qual for a entrada deles: grave as entradas {{entries}} de {{apiName}} em outra execução, com uma relação em {{lookup}} para registros {{parent}} que já estão na org."
+      }
+    },
+    "parents": {
+      "nothingWritten": "Nada foi gravado.",
+      "otherObject_one": "A relação em {{lookup}} nomeia {{count}} Id que não é de {{apiName}}: nesta org, esses começam com {{prefix}} ({{names}}).",
+      "otherObject_other": "A relação em {{lookup}} nomeia {{count}} Ids que não são de {{apiName}}: nesta org, esses começam com {{prefix}} ({{names}}).",
+      "giveTheirIds": "Informe os Ids de registros {{apiName}}.",
+      "notChecked": "Esta execução não consegue verificar se os registros {{apiName}} que a relação em {{lookup}} nomeia ({{number}}) estão na org.",
+      "unread": "Não foi possível ler os registros {{apiName}} que a relação em {{lookup}} nomeia ({{why}}).",
+      "gone": "Dos {{of}} registros {{apiName}} que a relação em {{lookup}} nomeia, {{number}} não estão mais na org: {{names}}.",
+      "runAgain": "Execute de novo o que os criou, ou informe os Ids de registros {{apiName}} que a org tenha."
+    },
+    "person": {
+      "accountNotCopied": "este é o contato de uma conta pessoal que não está no destino. O Salesforce o cria com a conta e não aceita uma cópia dele sozinho. Adicione Account ao clone, com um filtro que mantenha essa conta, e visualize de novo.",
+      "accountRefused": "este é o contato de uma conta pessoal que este clone leu e não conseguiu gravar. O Salesforce o cria com a conta e não aceita uma cópia dele sozinho. Em Account, estes resultados dizem por que a conta não foi gravada. Corrija isso, clique em “{{deleteOption}}” e execute o clone de novo.",
+      "accountFilteredOut": "este é o contato de uma conta pessoal que o filtro de Account deixou fora deste clone. O Salesforce o cria com a conta e não aceita uma cópia dele sozinho. Clique em “{{deleteOption}}”, mude o filtro de Account para manter essa conta, ou o de Contact para deixar este contato de fora, e depois visualize e execute o clone de novo.",
+      "accountNotWritten": "este é o contato de uma conta pessoal que este clone não gravou. O Salesforce o cria com a conta e não aceita uma cópia dele sozinho. Em Account, estes resultados dizem por que a conta não foi gravada; se não a nomeiam, o filtro de Account a deixou de fora. Corrija isso, clique em “{{deleteOption}}” e execute o clone de novo.",
+      "contactNotLookedUp": "este é o contato de uma conta pessoal, que o Salesforce cria com a conta, e não foi possível procurar o do destino ({{why}}). Enviado, ele ficaria ao lado dele como um segundo contato. Clique em “{{deleteOption}}” e execute o clone de novo."
+    },
+    "stopped": {
+      "beforeAny": "A gravação de {{apiName}} foi cancelada antes que qualquer registro fosse gravado.",
+      "afterSome_one": "A gravação de {{apiName}} foi cancelada depois do envio de {{count}} dos registros.",
+      "afterSome_other": "A gravação de {{apiName}} foi cancelada depois do envio de {{count}} dos registros.",
+      "oneObject": "Cancelada antes da sincronização de {{names}}.",
+      "objects": "Cancelada antes da sincronização de {{names}}.",
+      "oneNotReached": "Interrompida antes da sincronização de {{names}}.",
+      "notReached": "Interrompida antes da sincronização de {{names}}.",
+      "personAccounts_one": "Cancelada antes de {{count}} conta pessoal receber os campos do contato: a próxima execução os dá.",
+      "personAccounts_other": "Cancelada antes de {{count}} contas pessoais receberem os campos do contato: a próxima execução os dá.",
+      "files": "Cancelada enquanto os arquivos de {{apiName}} eram copiados: os copiados ficam no destino, e a próxima execução copia os outros.",
+      "owed": "Cancelada enquanto eram preenchidos os campos de pesquisa que execuções anteriores deixaram pendentes: os não preenchidos continuam pendentes.",
+      "deletions": "Cancelada enquanto os registros que a origem excluiu eram excluídos no destino: a próxima execução procura os que restam.",
+      "cancelled": "Cancelada.",
+      "object": "A execução não conseguiu gravar {{apiName}}."
+    },
+    "relations": {
+      "stopped": "a execução foi interrompida antes de lhes dar os campos.",
+      "loadStopped": "a carga foi cancelada antes de lhes dar os campos.",
+      "cannotRead": "Esta execução não pode ler o destino.",
+      "cannotUpdate": "Esta execução não pode atualizar o destino.",
+      "setAtCreation": "a plataforma criou a relação, e nenhuma atualização preenche um campo que só se dá na criação.",
+      "idsUntold": "A inserção das oportunidades não disse a que registro corresponde cada Id devolvido.",
+      "notLookedUp": "As relações que o destino tem destes contatos com suas próprias contas não foram procuradas: as da origem foram gravadas como lidas, e o destino recusa uma segunda: {{why}}"
+    },
+    "answer": {
+      "none": "A org não respondeu por este registro.",
+      "noneOfTheJob": "O job da Bulk API não devolveu nenhum resultado para este registro.",
+      "notProcessed": "O job da Bulk API não processou este registro."
+    },
+    "again": {
+      "held_one": "{{count}} registro que o destino já tem não pôde ser gravado de novo sem {{fields}}, que ele só aceita na criação: {{why}}",
+      "held_other": "{{count}} registros que o destino já tem não puderam ser gravados de novo sem {{fields}}, que ele só aceita na criação: {{why}}",
+      "lookup_one": "{{count}} registro que o destino recusou por um campo de pesquisa que não tem não pôde ser gravado de novo sem {{fields}}: {{why}}",
+      "lookup_other": "{{count}} registros que o destino recusou por um campo de pesquisa que não tem não puderam ser gravados de novo sem {{fields}}: {{why}}",
+      "fields_one": "{{count}} registro que o destino recusou por campos que nomeou não pôde ser gravado de novo sem {{fields}}: {{why}}",
+      "fields_other": "{{count}} registros que o destino recusou por campos que nomeou não puderam ser gravados de novo sem {{fields}}: {{why}}"
+    },
+    "load": {
+      "setTo": "{{field}} com o valor “{{quoted}}”",
+      "personNotInDataset": "Não gravado: o contato de uma conta pessoal entra com a conta, que o dataset não contém.",
+      "personAccountNotWritten": "Não gravado: o contato de uma conta pessoal entra com a conta, que a carga não gravou.",
+      "notInTarget": "Não está na org de destino: {{why}}. Implante-o no destino, ou dê ao usuário da carga permissão de leitura, e carregue de novo; ou deixe-o fora da configuração (excludedObjects) e extraia de novo.",
+      "notCreateable": "O usuário da carga não pode criar registros deste objeto na org de destino.",
+      "cancelledFirst": "a carga foi cancelada antes.",
+      "noAnswerCame": "nenhuma resposta veio para ele.",
+      "notWithoutAndWith": "Não gravado de novo sem {{fields}} e com {{set}}: {{why}}",
+      "notWith": "Não gravado de novo com {{set}}: {{why}}"
+    },
+    "purge": {
+      "leftAtDraft": "O status dele foi mudado para {{given}} para a purga, e assim fica: não foi possível devolver {{status}}. {{why}}",
+      "outOfSight": "Não verificado: a purga não conseguiu lê-lo nem antes da exclusão, nem depois. Ele sumiu, ou a sessão não o vê.",
+      "notReadBack": "Não verificado: não foi relido ao fim da purga para saber se a exclusão posterior de um pai também o excluiu. {{why}}"
     }
   },
   "grappe": {

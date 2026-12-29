@@ -36,6 +36,7 @@ function sentence(t: TFunction, { key, params }: SyncNoteWords): string {
   return t(key, {
     keepOption: t('runResults.contactPoints.keep'),
     neutralizeOption: t('runNotes.ways.neutralize'),
+    deleteOption: t('runNotes.ways.delete'),
     ...Object.fromEntries(held),
   });
 }

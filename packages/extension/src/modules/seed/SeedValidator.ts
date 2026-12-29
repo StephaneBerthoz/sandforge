@@ -699,7 +699,7 @@ function circularRefusal(
       : `${chain.slice(0, -1).join(', ')}, and ${chain[chain.length - 1]}. ` +
         (numbers.length > 0
           ? `A run writes all the records of an object together${whichever}: write ` +
-            `${numbers.length > 1 ? 'entries' : 'entry'} ${numbers.join(' and ')} of ${name} in ` +
+            `${numbers.length > 1 ? 'entries' : 'entry'} ${numbers.join(', ')} of ${name} in ` +
             `another run, ${inAnotherRun(first)}`
           : 'None can be written first: take one of these lookups out of the template');
   const where =

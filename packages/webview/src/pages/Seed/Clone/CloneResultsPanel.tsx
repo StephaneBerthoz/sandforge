@@ -263,7 +263,9 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         {objResult.rolesRefused && (
           <span className="text-xs text-status-warning" data-testid="clone-object-roles-refused">
             {t('seed.clone.results.rolesRefused', { records: objResult.rolesRefused.records })}{' '}
-            <span className="font-mono wrap-break-word">{objResult.rolesRefused.refusal}</span>
+            <span className="font-mono wrap-break-word">
+              {noteText(objResult.rolesRefused.refusal)}
+            </span>
           </span>
         )}
         {(objResult.leftToThePlatform ?? 0) > 0 && (

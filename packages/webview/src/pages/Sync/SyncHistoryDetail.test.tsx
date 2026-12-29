@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 
 const mockPostMessage = vi.fn();
 
@@ -531,6 +532,30 @@ describe('SyncHistoryDetail', () => {
     expect(detail.textContent).toContain('Cancelled');
     expect(detail.textContent).not.toContain('Partial');
     expect(detail.textContent).toContain('Cancelled before Opportunity was synced.');
+  });
+
+  it('says before what a cancel stopped it in the language of the panel', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      const entry = makeMockEntry();
+      entry.result = {
+        ...entry.result,
+        cancelled: true,
+        error:
+          'Cancelled while the files of Account were copied: those copied stay in the target, ' +
+          'the others are copied by the next run. Cancelled before Contact, Case were synced.',
+      };
+      useSyncHistoryStore.setState({ selectedEntry: entry });
+      render(<SyncHistoryDetail />);
+
+      await screen.findByText(
+        /pendant la copie des fichiers de Account.*avant la synchronisation de Contact, Case\./,
+      );
+      expect(screen.getByTestId('history-failure-reason').textContent).not.toContain('Cancelled');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('opens a run whose stored times are not dates, and says they are unknown', () => {

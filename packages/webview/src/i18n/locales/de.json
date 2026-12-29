@@ -2049,7 +2049,8 @@
         "failed_other": "{{formatted}} Datensätze fehlgeschlagen."
       },
       "stoppedByFile": "Der Seed hat von selbst angehalten: Die Datei auf diesem Rechner, die auflistet, was er erstellt, konnte nicht geschrieben werden, danach wurde nichts mehr gesendet. Geben Sie Speicherplatz frei oder stellen Sie das Schreibrecht wieder her.",
-      "stoppedByFileNext": "Die zuletzt geschriebenen Datensätze fehlen möglicherweise in dieser Datei. Wenn der Verlauf auf der Seed-Seite diesen Seed auflistet, löschen Sie dort seine Datensätze mit aktiviertem „Zuerst aufräumen“: Das Aufräumen zählt, was es von diesen Datensätzen findet, und was es nicht löscht, löschen Sie von Hand. Starten Sie den Seed dann erneut."
+      "stoppedByFileNext": "Die zuletzt geschriebenen Datensätze fehlen möglicherweise in dieser Datei. Wenn der Verlauf auf der Seed-Seite diesen Seed auflistet, löschen Sie dort seine Datensätze mit aktiviertem „Zuerst aufräumen“: Das Aufräumen zählt, was es von diesen Datensätzen findet, und was es nicht löscht, löschen Sie von Hand. Starten Sie den Seed dann erneut.",
+      "theTemplate": "Die Vorlage"
     },
     "sampleRecordCount_one": "{{count}} Beispieldatensatz",
     "sampleRecordCount_other": "{{count}} Beispieldatensätze",
@@ -10893,6 +10894,7 @@
       "notUnique": "machen Sie {{fields}} im Ziel nicht eindeutig, während der Lauf schreibt",
       "tickKeep": "{{keepOption}} ankreuzen",
       "neutralize": "E-Mail-Adressen und Telefonnummern neutralisieren",
+      "delete": "Entfernen, was dieser Lauf erstellt hat",
       "untickNeutralize": "{{neutralizeOption}} im Panel abwählen, oder --keep-contact-points"
     },
     "row": {
@@ -10976,7 +10978,8 @@
       "empty": "{{field}} ist so, wie der Lauf es schreibt, leer, sodass kein Datensatz {{object}} des Ziels über seinen Schlüssel ({{fields}}) gefunden werden kann. Nicht geschrieben.",
       "emptyForUpsert": "Er hat keinen Wert in {{field}}, über das der Upsert abgleicht.",
       "repeated": "{{number}} Datensätze {{object}} des Laufs haben denselben Schlüssel ({{fields}}), sodass sich nicht sagen lässt, für welchen ein Zieldatensatz steht. Nicht geschrieben.",
-      "ambiguous": "Sein Schlüssel ({{fields}}) findet {{number}} Datensätze {{object}} in der Ziel-Org, daher wurde keiner überschrieben. Nicht geschrieben."
+      "ambiguous": "Sein Schlüssel ({{fields}}) findet {{number}} Datensätze {{object}} in der Ziel-Org, daher wurde keiner überschrieben. Nicht geschrieben.",
+      "notFound": "kein Datensatz {{object}} des Ziels enthält seinen Schlüssel ({{fields}}), und eine Aktualisierung legt keinen an. Nicht geschrieben."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: in dieser Org nicht vorhanden oder durch die Feldebenensicherheit vor dem Benutzer verborgen, als der sich SandForge verbindet",
@@ -11422,6 +11425,108 @@
         "of_one": "{{field}} ({{count}} Datensatz)",
         "of_other": "{{field}} ({{count}} Datensätze)"
       }
+    },
+    "template": {
+      "placeOfEntry": "{{apiName}} (Eintrag {{number}}).{{field}}:",
+      "entry": "{{apiName}} (Eintrag {{number}}):",
+      "place": "{{apiName}}.{{field}}:",
+      "nothingWritten": "Es wurde kein Datensatz geschrieben.",
+      "noField_one": "{{apiName}} verlangt {{count}} Datensatz und nennt kein Feld zum Füllen: Fügen Sie mindestens eine Feldregel hinzu.",
+      "noField_other": "{{apiName}} verlangt {{count}} Datensätze und nennt kein Feld zum Füllen: Fügen Sie mindestens eine Feldregel hinzu.",
+      "referenceWithoutObject": "eine Referenz-Regel muss das Objekt nennen, dessen Datensätze sie nimmt (referenceObject).",
+      "picklistWithoutValue": "eine Regel „Zufällige Auswahlliste“ muss mindestens einen Wert enthalten.",
+      "fakerWithoutMethod": "eine Faker-Regel muss ihre Methode nennen (fakerMethod).",
+      "fakerUnknown": "SandForge erzeugt die Faker-Methode „{{text}}“ von {{lookup}} nicht: Wählen Sie eine, die es erzeugt.",
+      "aiWritesText": "Die KI-Generierung von {{lookup}} schreibt Text, den ein Feld vom Typ „{{quoted}}“ nicht aufnehmen kann: Wählen Sie eine andere Regel für dieses Feld.",
+      "regexWithoutPattern": "Die Muster-Regel von {{lookup}} enthält kein Muster: Schreiben Sie den Wert so, wie er aussehen soll, etwa ABC-#### für drei Buchstaben und vier Ziffern.",
+      "regexExpression": "Das Muster „{{text}}“ von {{lookup}} ist ein regulärer Ausdruck und würde unverändert geschrieben: Nur # wird ersetzt, durch eine Ziffer. Schreiben Sie den Wert so, wie er aussehen soll, etwa ABC-#### für drei Buchstaben und vier Ziffern.",
+      "formulaWithoutText": "Die Formel-Regel von {{lookup}} enthält keinen Text, und nichts berechnet einen: Das Feld bliebe in jedem Datensatz leer. Geben Sie dem Feld eine andere Regel, etwa „Statischer Wert“.",
+      "formulaComputed": "Die Formel „{{text}}“ von {{lookup}} würde unverändert geschrieben: Nichts berechnet sie. Geben Sie dem Feld eine andere Regel: „Statischer Wert“ für einen Wert in jedem Datensatz, „Zufällig“, „Sequenz“ oder „Faker“ für einen wechselnden.",
+      "fromCsv": "Die Regel von {{lookup}} nimmt eine Spalte einer CSV-Datei, und ein Lauf liest keine Datei: Das Feld bliebe in jedem Datensatz leer. Importieren Sie die Datei über CSV-Upload im Seed-Panel, oder geben Sie dem Feld eine andere Regel.",
+      "relationOnNoObject": "Die Beziehung auf {{lookup}} füllt ein Objekt, das die Vorlage nicht schreibt.",
+      "relationsTwice": "{{apiName}} hat mehr als eine Beziehung: Ein Objekt bezieht seine Datensatzanzahl aus einer Beziehung. Behalten Sie eine, und lassen Sie das andere Nachschlagefeld seiner Feldregel folgen.",
+      "relationOnItself": "Datensätze von {{apiName}} können nicht auf Datensätze von {{apiName}} zeigen, die dasselbe Einfügen schreibt: Nehmen Sie die übergeordneten Datensätze aus denen, die schon in der Org sind.",
+      "relationWithoutParents": "Die Beziehung nimmt die übergeordneten Datensätze von {{apiName}} aus den Datensätzen {{parent}}, die dieser Lauf schreibt, und die Vorlage schreibt keine.",
+      "referenceToNoObject": "das Objekt „{{quoted}}“, dessen Datensätze sie nimmt, ist nicht in der Vorlage.",
+      "circle": {
+        "waitsFor": "{{lookup}} wartet auf die Datensätze {{apiName}}",
+        "itself": "{{lookup}} zeigt auf Datensätze {{apiName}}, und ein Lauf schreibt alle Datensätze eines Objekts zusammen. Schreiben Sie die übergeordneten in einem Lauf und diese dann in einem weiteren, mit einer Beziehung auf {{lookup}} zu Datensätzen {{apiName}}, die schon in der Org sind.",
+        "itselfWhicheverEntry": "{{lookup}} zeigt auf Datensätze {{apiName}}, und ein Lauf schreibt alle Datensätze eines Objekts zusammen, gleich zu welchem Eintrag sie gehören. Schreiben Sie die übergeordneten in einem Lauf und diese dann in einem weiteren, mit einer Beziehung auf {{lookup}} zu Datensätzen {{apiName}}, die schon in der Org sind.",
+        "oneAnother": "Objekte warten aufeinander: {{waits}}. Keines kann zuerst geschrieben werden: Nehmen Sie eines dieser Nachschlagefelder aus der Vorlage.",
+        "oneEntry": "Objekte warten aufeinander: {{waits}}. Ein Lauf schreibt alle Datensätze eines Objekts zusammen, gleich zu welchem Eintrag sie gehören: Schreiben Sie Eintrag {{number}} von {{apiName}} in einem weiteren Lauf, mit einer Beziehung auf {{lookup}} zu Datensätzen {{parent}}, die schon in der Org sind.",
+        "entries": "Objekte warten aufeinander: {{waits}}. Ein Lauf schreibt alle Datensätze eines Objekts zusammen, gleich zu welchem Eintrag sie gehören: Schreiben Sie die Einträge {{entries}} von {{apiName}} in einem weiteren Lauf, mit einer Beziehung auf {{lookup}} zu Datensätzen {{parent}}, die schon in der Org sind."
+      }
+    },
+    "parents": {
+      "nothingWritten": "Es wurde nichts geschrieben.",
+      "otherObject_one": "Die Beziehung auf {{lookup}} nennt {{count}} ID, die keine ID von {{apiName}} ist: In dieser Org beginnen diese mit {{prefix}} ({{names}}).",
+      "otherObject_other": "Die Beziehung auf {{lookup}} nennt {{count}} IDs, die keine ID von {{apiName}} sind: In dieser Org beginnen diese mit {{prefix}} ({{names}}).",
+      "giveTheirIds": "Geben Sie die IDs von Datensätzen {{apiName}} an.",
+      "notChecked": "Dieser Lauf kann nicht prüfen, ob die Datensätze {{apiName}}, die die Beziehung auf {{lookup}} nennt ({{number}}), in der Org sind.",
+      "unread": "Die Datensätze {{apiName}}, die die Beziehung auf {{lookup}} nennt, konnten nicht gelesen werden ({{why}}).",
+      "gone": "Von den {{of}} Datensätzen {{apiName}}, die die Beziehung auf {{lookup}} nennt, sind {{number}} nicht mehr in der Org: {{names}}.",
+      "runAgain": "Führen Sie erneut aus, was sie erstellt hat, oder geben Sie die IDs von Datensätzen {{apiName}} an, die die Org enthält."
+    },
+    "person": {
+      "accountNotCopied": "dies ist der Kontakt eines Personenaccounts, der nicht im Ziel ist. Salesforce legt ihn mit seinem Account an und nimmt keine Kopie von ihm allein. Fügen Sie dem Klon Account hinzu, mit einem Filter, der diesen Account behält, und rufen Sie die Vorschau erneut auf.",
+      "accountRefused": "dies ist der Kontakt eines Personenaccounts, den dieser Klon gelesen hat und nicht schreiben konnte. Salesforce legt ihn mit seinem Account an und nimmt keine Kopie von ihm allein. Unter Account sagen diese Ergebnisse, warum der Account nicht geschrieben wurde. Beheben Sie das, klicken Sie auf „{{deleteOption}}“, und führen Sie den Klon erneut aus.",
+      "accountFilteredOut": "dies ist der Kontakt eines Personenaccounts, den der Filter auf Account aus diesem Klon ausgelassen hat. Salesforce legt ihn mit seinem Account an und nimmt keine Kopie von ihm allein. Klicken Sie auf „{{deleteOption}}“, ändern Sie den Filter auf Account, damit er diesen Account behält, oder den auf Contact, damit er diesen Kontakt auslässt, und führen Sie Vorschau und Klon erneut aus.",
+      "accountNotWritten": "dies ist der Kontakt eines Personenaccounts, den dieser Klon nicht geschrieben hat. Salesforce legt ihn mit seinem Account an und nimmt keine Kopie von ihm allein. Unter Account sagen diese Ergebnisse, warum der Account nicht geschrieben wurde; nennen sie ihn nicht, hat der Filter auf Account ihn ausgelassen. Beheben Sie das, klicken Sie auf „{{deleteOption}}“, und führen Sie den Klon erneut aus.",
+      "contactNotLookedUp": "dies ist der Kontakt eines Personenaccounts, den Salesforce mit seinem Account anlegt, und der im Ziel konnte nicht gesucht werden ({{why}}). Gesendet, stünde er als zweiter Kontakt neben ihm. Klicken Sie auf „{{deleteOption}}“, und führen Sie den Klon erneut aus."
+    },
+    "stopped": {
+      "beforeAny": "Das Schreiben von {{apiName}} wurde abgebrochen, bevor einer seiner Datensätze geschrieben war.",
+      "afterSome_one": "Das Schreiben von {{apiName}} wurde abgebrochen, nachdem {{count}} seiner Datensätze gesendet war.",
+      "afterSome_other": "Das Schreiben von {{apiName}} wurde abgebrochen, nachdem {{count}} seiner Datensätze gesendet waren.",
+      "oneObject": "Vor der Synchronisierung von {{names}} abgebrochen.",
+      "objects": "Vor der Synchronisierung von {{names}} abgebrochen.",
+      "oneNotReached": "Vor der Synchronisierung von {{names}} gestoppt.",
+      "notReached": "Vor der Synchronisierung von {{names}} gestoppt.",
+      "personAccounts_one": "Abgebrochen, bevor {{count}} Personenaccount die Felder seines Kontakts erhielt: Der nächste Lauf gibt sie ihnen.",
+      "personAccounts_other": "Abgebrochen, bevor {{count}} Personenaccounts die Felder ihrer Kontakte erhielten: Der nächste Lauf gibt sie ihnen.",
+      "files": "Abgebrochen, während die Dateien von {{apiName}} kopiert wurden: Die kopierten bleiben im Ziel, die übrigen kopiert der nächste Lauf.",
+      "owed": "Abgebrochen, während die von früheren Läufen ausstehenden Nachschlagefelder gesetzt wurden: Die nicht gesetzten stehen weiter aus.",
+      "deletions": "Abgebrochen, während die in der Quelle gelöschten Datensätze im Ziel gelöscht wurden: Der nächste Lauf sucht die übrigen.",
+      "cancelled": "Abgebrochen.",
+      "object": "Der Lauf konnte {{apiName}} nicht schreiben."
+    },
+    "relations": {
+      "stopped": "der Lauf wurde gestoppt, bevor er ihnen die Felder gab.",
+      "loadStopped": "der Ladevorgang wurde abgebrochen, bevor er ihnen die Felder gab.",
+      "cannotRead": "Dieser Lauf kann das Ziel nicht lesen.",
+      "cannotUpdate": "Dieser Lauf kann das Ziel nicht aktualisieren.",
+      "setAtCreation": "die Plattform hat die Beziehung angelegt, und keine Aktualisierung setzt ein Feld, das nur beim Anlegen gesetzt wird.",
+      "idsUntold": "Das Einfügen der Opportunities sagte nicht, zu welchem Datensatz jede zurückgegebene ID gehört.",
+      "notLookedUp": "Die Beziehungen, die das Ziel zwischen diesen Kontakten und ihren eigenen Accounts enthält, wurden nicht gesucht: Die der Quelle wurden wie gelesen geschrieben, und das Ziel lehnt eine zweite ab: {{why}}"
+    },
+    "answer": {
+      "none": "Die Org gab für diesen Datensatz keine Antwort.",
+      "noneOfTheJob": "Der Bulk-API-Job lieferte für diesen Datensatz kein Ergebnis.",
+      "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet."
+    },
+    "again": {
+      "held_one": "{{count}} Datensatz, den das Ziel schon enthält, konnte nicht ohne {{fields}} erneut geschrieben werden, das es nur beim Anlegen annimmt: {{why}}",
+      "held_other": "{{count}} Datensätze, die das Ziel schon enthält, konnten nicht ohne {{fields}} erneut geschrieben werden, das es nur beim Anlegen annimmt: {{why}}",
+      "lookup_one": "{{count}} Datensatz, den das Ziel wegen eines Nachschlagefelds ablehnte, das es nicht hat, konnte nicht ohne {{fields}} erneut geschrieben werden: {{why}}",
+      "lookup_other": "{{count}} Datensätze, die das Ziel wegen eines Nachschlagefelds ablehnte, das es nicht hat, konnten nicht ohne {{fields}} erneut geschrieben werden: {{why}}",
+      "fields_one": "{{count}} Datensatz, den das Ziel wegen genannter Felder ablehnte, konnte nicht ohne {{fields}} erneut geschrieben werden: {{why}}",
+      "fields_other": "{{count}} Datensätze, die das Ziel wegen genannter Felder ablehnte, konnten nicht ohne {{fields}} erneut geschrieben werden: {{why}}"
+    },
+    "load": {
+      "setTo": "{{field}} auf „{{quoted}}“ gesetzt",
+      "personNotInDataset": "Nicht geschrieben: Der Kontakt eines Personenaccounts wird mit seinem Account übernommen, den das Dataset nicht enthält.",
+      "personAccountNotWritten": "Nicht geschrieben: Der Kontakt eines Personenaccounts wird mit seinem Account übernommen, den der Ladevorgang nicht geschrieben hat.",
+      "notInTarget": "Nicht in der Ziel-Org vorhanden: {{why}}. Stellen Sie es im Ziel bereit, oder geben Sie dem ladenden Benutzer Lesezugriff darauf, und laden Sie erneut; oder lassen Sie es aus der Konfiguration heraus (excludedObjects), und extrahieren Sie erneut.",
+      "notCreateable": "Der Benutzer des Ladevorgangs darf in der Ziel-Org keine Datensätze dieses Objekts anlegen.",
+      "cancelledFirst": "der Ladevorgang wurde vorher abgebrochen.",
+      "noAnswerCame": "für ihn kam keine Antwort.",
+      "notWithoutAndWith": "Nicht erneut ohne {{fields}} und mit {{set}} geschrieben: {{why}}",
+      "notWith": "Nicht erneut mit {{set}} geschrieben: {{why}}"
+    },
+    "purge": {
+      "leftAtDraft": "Sein Status wurde für die Bereinigung auf {{given}} gesetzt und bleibt so: {{status}} konnte nicht zurückgegeben werden. {{why}}",
+      "outOfSight": "Nicht geprüft: Die Bereinigung konnte ihn weder vor noch nach seinem Löschen lesen. Er ist weg, oder die Sitzung sieht ihn nicht.",
+      "notReadBack": "Nicht geprüft: Er wurde nach der Bereinigung nicht zurückgelesen, um zu sehen, ob das spätere Löschen eines übergeordneten Datensatzes auch ihn gelöscht hat. {{why}}"
     }
   },
   "grappe": {

@@ -10,6 +10,14 @@ import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './See
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 import { refusalsOf } from './SeedRunStop';
 
+/** What a seed's result calls a template it refused whole, nothing written, among its objects. */
+const REFUSED_TEMPLATE = 'validation';
+
+/** What an entry of a seed's results is of: its object, or the template the run refused. */
+function namedOf(t: TFunction, { objectApiName }: SeedObjectResult): string {
+  return objectApiName === REFUSED_TEMPLATE ? t('seed.results.theTemplate') : objectApiName;
+}
+
 /** What the sentence of a seed's results is told. */
 export interface SeedOutcomeSentenceInput {
   /** A cancel stopped the run before its end. */
@@ -93,6 +101,7 @@ export const SeedRefusals: React.FC<{
   results: readonly SeedObjectResult[];
   stoppedByFile?: string;
 }> = ({ results, stoppedByFile }) => {
+  const { t } = useTranslation();
   const refused = results
     .map((result) => ({ result, errors: refusalsOf(result, stoppedByFile) }))
     .filter(({ errors }) => errors.length > 0);
@@ -105,7 +114,7 @@ export const SeedRefusals: React.FC<{
           className="flex flex-col gap-1 rounded-sm border border-status-error/30 px-3 py-2"
         >
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono text-(--sf-text-primary)">{result.objectApiName}</span>
+            <span className="font-mono text-(--sf-text-primary)">{namedOf(t, result)}</span>
             <SeedObjectBadge result={result} />
           </div>
           <RecordErrorGroups
@@ -162,7 +171,7 @@ export const SeedObjectsTable: React.FC<{
                 data-testid={`${testIds.table}-row`}
               >
                 <td className="px-3 py-1.5 font-mono text-(--sf-text-primary)">
-                  {result.objectApiName}
+                  {namedOf(t, result)}
                 </td>
                 <td className="px-3 py-1.5">
                   <SeedObjectBadge result={result} />

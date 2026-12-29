@@ -15,7 +15,13 @@ const NOT_LINKED =
   'Not linked to the record the target names: Phone holds a phone number of the range kept for ' +
   "fiction, which two people may share, and that record does not carry this one's name.";
 /** What no key says by itself: what joins the items of a list, and an option a sentence names. */
-const BESIDE = ['runNotes.and', 'runNotes.or', 'runNotes.andMore', 'runNotes.ways.neutralize'];
+const BESIDE = [
+  'runNotes.and',
+  'runNotes.or',
+  'runNotes.andMore',
+  'runNotes.ways.neutralize',
+  'runNotes.ways.delete',
+];
 
 /** The text one catalogue holds under a key, or its last plural form. */
 function textAt(catalogue: object, key: string): string | undefined {
@@ -68,6 +74,25 @@ describe('runNoteText', () => {
     expect(said).toContain(`cochez ${fr.runResults.contactPoints.keep}`);
     expect(said).not.toContain('{{');
   });
+
+  it('names the button that deletes what a clone created as the page calls it', async () => {
+    await i18n.changeLanguage('fr');
+    const line =
+      'PERSON_ACCOUNT_NOT_WRITTEN: this is the contact of a person account this clone read and ' +
+      'could not write. Salesforce creates it with its account and takes no copy of it alone. ' +
+      'Under Account, these results say why the account was not written. Correct that, click ' +
+      'Delete what this run created, then run the clone again.';
+    const said = runNoteText(i18n.t, line);
+    expect(said).toMatch(/^PERSON_ACCOUNT_NOT_WRITTEN: c'est le contact d'un compte personnel/);
+    expect(said).toContain(`cliquez sur « ${fr.runRemoval.sync.remove} », puis relancez le clone.`);
+  });
+
+  it.each(Object.entries(LOCALES))(
+    'holds the name of that button as the button has it in %s',
+    (_language, catalogue) => {
+      expect(catalogue.runNotes.ways.delete).toBe(catalogue.runRemoval.sync.remove);
+    },
+  );
 
   it('counts the fields past the five a sentence names', async () => {
     await i18n.changeLanguage('fr');

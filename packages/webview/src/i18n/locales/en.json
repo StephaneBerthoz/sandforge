@@ -2049,7 +2049,8 @@
         "failed_other": "{{formatted}} records failed."
       },
       "stoppedByFile": "The seed stopped by itself: the file on this machine that lists what it creates could not be written, so nothing was sent after that. Free some disk space, or restore the right to write there.",
-      "stoppedByFileNext": "The last records it wrote may be missing from that file. If History on the Seed page lists this seed, delete its records there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not delete, you delete by hand. Then run the seed again."
+      "stoppedByFileNext": "The last records it wrote may be missing from that file. If History on the Seed page lists this seed, delete its records there with “Sweep first” ticked: the sweep counts what it finds of those records, and what it does not delete, you delete by hand. Then run the seed again.",
+      "theTemplate": "The template"
     },
     "sampleRecordCount_one": "{{count}} sample record",
     "sampleRecordCount_other": "{{count}} sample records",
@@ -10893,6 +10894,7 @@
       "notUnique": "make {{fields}} not unique in the target while the run writes",
       "tickKeep": "tick {{keepOption}}",
       "neutralize": "Neutralize emails and phone numbers",
+      "delete": "Delete what this run created",
       "untickNeutralize": "untick {{neutralizeOption}} in the panel, or --keep-contact-points"
     },
     "row": {
@@ -10976,7 +10978,8 @@
       "empty": "{{field}} is empty as the run writes it, so no {{object}} record of the target can be found by its key ({{fields}}). Not written.",
       "emptyForUpsert": "It carries no value in {{field}}, which the upsert matches on.",
       "repeated": "{{number}} {{object}} records of the run hold the same key ({{fields}}), so which one a target record stands for cannot be told. Not written.",
-      "ambiguous": "Its key ({{fields}}) finds {{number}} {{object}} records in the target org, so none of them was written over. Not written."
+      "ambiguous": "Its key ({{fields}}) finds {{number}} {{object}} records in the target org, so none of them was written over. Not written.",
+      "notFound": "no {{object}} record of the target holds its key ({{fields}}), and an update creates none. Not written."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: this org does not have it, or field-level security hides it from the user SandForge connects as",
@@ -11422,6 +11425,108 @@
         "of_one": "{{field}} ({{count}} record)",
         "of_other": "{{field}} ({{count}} records)"
       }
+    },
+    "template": {
+      "placeOfEntry": "{{apiName}} (entry {{number}}).{{field}}:",
+      "entry": "{{apiName}} (entry {{number}}):",
+      "place": "{{apiName}}.{{field}}:",
+      "nothingWritten": "No record was written.",
+      "noField_one": "{{apiName}} asks for {{count}} record and names no field to fill: add at least one field rule.",
+      "noField_other": "{{apiName}} asks for {{count}} records and names no field to fill: add at least one field rule.",
+      "referenceWithoutObject": "a Reference rule must name the object it takes its records from (referenceObject).",
+      "picklistWithoutValue": "a Random Picklist rule must hold at least one value.",
+      "fakerWithoutMethod": "a Faker rule must name its method (fakerMethod).",
+      "fakerUnknown": "SandForge does not generate the Faker method “{{text}}” of {{lookup}}: choose one it generates.",
+      "aiWritesText": "AI generation of {{lookup}} writes text, which a “{{quoted}}” field cannot hold: choose another rule for this field.",
+      "regexWithoutPattern": "The pattern rule of {{lookup}} holds no pattern: write the value as it should look, such as ABC-#### for three letters and four digits.",
+      "regexExpression": "The pattern “{{text}}” of {{lookup}} is a regular expression, and would be written as it stands: only # is replaced, by a digit. Write the value as it should look, such as ABC-#### for three letters and four digits.",
+      "formulaWithoutText": "The Formula rule of {{lookup}} holds no text, and nothing computes one: the field would stay empty on every record. Give the field another rule, such as Static Value.",
+      "formulaComputed": "The formula “{{text}}” of {{lookup}} would be written as it stands: nothing computes it. Give the field another rule: Static Value for one value on every record, Random, Sequence or Faker for one that changes.",
+      "fromCsv": "The rule of {{lookup}} takes a column of a CSV, and a run reads no file: the field would stay empty on every record. Import the file with CSV Upload in the Seed panel, or give the field another rule.",
+      "relationOnNoObject": "The relation on {{lookup}} fills an object the template does not write.",
+      "relationsTwice": "{{apiName}} has more than one relation: an object takes its record count from one relation, so keep one and let the other lookup draw from its field rule.",
+      "relationOnItself": "{{apiName}} records cannot point at {{apiName}} records written by the same insert: draw the parents from records already in the org.",
+      "relationWithoutParents": "The relation takes the parents of {{apiName}} from the {{parent}} records this run writes, and the template writes none.",
+      "referenceToNoObject": "the object “{{quoted}}” it takes its records from is not in the template.",
+      "circle": {
+        "waitsFor": "{{lookup}} waits for the {{apiName}} records",
+        "itself": "Circular dependency detected: {{lookup}} points at {{apiName}} records, and a run writes all the records of an object together. Write the parents in one run, then these in another, with a relation on {{lookup}} to {{apiName}} records already in the org.",
+        "itselfWhicheverEntry": "Circular dependency detected: {{lookup}} points at {{apiName}} records, and a run writes all the records of an object together, whichever entry they are of. Write the parents in one run, then these in another, with a relation on {{lookup}} to {{apiName}} records already in the org.",
+        "oneAnother": "Circular dependency detected: {{waits}}. None can be written first: take one of these lookups out of the template.",
+        "oneEntry": "Circular dependency detected: {{waits}}. A run writes all the records of an object together, whichever entry they are of: write entry {{number}} of {{apiName}} in another run, with a relation on {{lookup}} to {{parent}} records already in the org.",
+        "entries": "Circular dependency detected: {{waits}}. A run writes all the records of an object together, whichever entry they are of: write entries {{entries}} of {{apiName}} in another run, with a relation on {{lookup}} to {{parent}} records already in the org."
+      }
+    },
+    "parents": {
+      "nothingWritten": "Nothing was written.",
+      "otherObject_one": "The relation on {{lookup}} names {{count}} id that is no {{apiName}} id: in this org, those start with {{prefix}} ({{names}}).",
+      "otherObject_other": "The relation on {{lookup}} names {{count}} ids that are no {{apiName}} ids: in this org, those start with {{prefix}} ({{names}}).",
+      "giveTheirIds": "Give the ids of {{apiName}} records.",
+      "notChecked": "This run cannot check that the {{apiName}} records the relation on {{lookup}} names ({{number}}) are in the org.",
+      "unread": "The {{apiName}} records the relation on {{lookup}} names could not be read ({{why}}).",
+      "gone": "Of the {{of}} {{apiName}} records the relation on {{lookup}} names, {{number}} are no longer in the org: {{names}}.",
+      "runAgain": "Run again what created them, or give the ids of {{apiName}} records the org holds."
+    },
+    "person": {
+      "accountNotCopied": "this is the contact of a person account that is not in the target. Salesforce creates it with its account and takes no copy of it alone. Add Account to the clone, with a filter that keeps that account, and preview again.",
+      "accountRefused": "this is the contact of a person account this clone read and could not write. Salesforce creates it with its account and takes no copy of it alone. Under Account, these results say why the account was not written. Correct that, click “{{deleteOption}}”, then run the clone again.",
+      "accountFilteredOut": "this is the contact of a person account the filter on Account left out of this clone. Salesforce creates it with its account and takes no copy of it alone. Click “{{deleteOption}}”, change the filter on Account to keep that account, or the one on Contact to leave this contact out, then preview and run the clone again.",
+      "accountNotWritten": "this is the contact of a person account this clone did not write. Salesforce creates it with its account and takes no copy of it alone. Under Account, these results say why the account was not written; if they do not name it, the filter on Account left it out. Correct that, click “{{deleteOption}}”, then run the clone again.",
+      "contactNotLookedUp": "this is the contact of a person account, which Salesforce creates with its account, and the one in the target could not be looked up ({{why}}). Sent, it would stand beside it as a second contact. Click “{{deleteOption}}”, then run the clone again."
+    },
+    "stopped": {
+      "beforeAny": "The write of {{apiName}} was cancelled before any of its records was written.",
+      "afterSome_one": "The write of {{apiName}} was cancelled after {{count}} of its records was sent.",
+      "afterSome_other": "The write of {{apiName}} was cancelled after {{count}} of its records were sent.",
+      "oneObject": "Cancelled before {{names}} was synced.",
+      "objects": "Cancelled before {{names}} were synced.",
+      "oneNotReached": "Stopped before {{names}} was synced.",
+      "notReached": "Stopped before {{names}} were synced.",
+      "personAccounts_one": "Cancelled before {{count}} person account was given the fields of its contact: the next run gives them.",
+      "personAccounts_other": "Cancelled before {{count}} person accounts were given the fields of their contact: the next run gives them.",
+      "files": "Cancelled while the files of {{apiName}} were copied: those copied stay in the target, the others are copied by the next run.",
+      "owed": "Cancelled while the lookups earlier runs left owed were set: those not set stay owed.",
+      "deletions": "Cancelled while the records the source deleted were deleted in the target: the next run looks for those left.",
+      "cancelled": "Cancelled.",
+      "object": "The run could not write {{apiName}}."
+    },
+    "relations": {
+      "stopped": "the run was stopped before they were updated",
+      "loadStopped": "the load was cancelled before the update",
+      "cannotRead": "This run cannot read the target.",
+      "cannotUpdate": "This run cannot update the target.",
+      "setAtCreation": "the platform created the relation, and no update sets a field of its creation.",
+      "idsUntold": "The opportunities' insert did not say which record each id it answered is.",
+      "notLookedUp": "The relations the target holds of these contacts with their own accounts were not looked up, so the source's were written as read, and the target refuses a second one: {{why}}"
+    },
+    "answer": {
+      "none": "The org gave no answer for it.",
+      "noneOfTheJob": "The Bulk API job returned no result for this record.",
+      "notProcessed": "The Bulk API job did not process this record."
+    },
+    "again": {
+      "held_one": "{{count}} record the target already holds could not be written again without {{fields}}, which it takes only as a record is created: {{why}}",
+      "held_other": "{{count}} records the target already holds could not be written again without {{fields}}, which it takes only as a record is created: {{why}}",
+      "lookup_one": "{{count}} record the target refused for a lookup it does not have could not be written again without {{fields}}: {{why}}",
+      "lookup_other": "{{count}} records the target refused for a lookup it does not have could not be written again without {{fields}}: {{why}}",
+      "fields_one": "{{count}} record the target refused on fields it named could not be written again without {{fields}}: {{why}}",
+      "fields_other": "{{count}} records the target refused on fields it named could not be written again without {{fields}}: {{why}}"
+    },
+    "load": {
+      "setTo": "{{field}} set to “{{quoted}}”",
+      "personNotInDataset": "Not written: a person account's contact goes in with its account, which the dataset does not hold.",
+      "personAccountNotWritten": "Not written: a person account's contact goes in with its account, which the load did not write.",
+      "notInTarget": "Not present in the target org: {{why}}. Deploy it to the target, or give the loading user Read on it, then load again; or leave it out of the configuration (excludedObjects) and extract again.",
+      "notCreateable": "Not createable in the target org: the user of the load may not insert it.",
+      "cancelledFirst": "the load was cancelled first.",
+      "noAnswerCame": "no answer came for it.",
+      "notWithoutAndWith": "Not written again without {{fields}} and with {{set}}: {{why}}",
+      "notWith": "Not written again with {{set}}: {{why}}"
+    },
+    "purge": {
+      "leftAtDraft": "Status set to {{given}} for the purge, and left there: {{status}} could not be given back — {{why}}",
+      "outOfSight": "Not checked: the purge could not read it before its delete, nor after — gone, or out of the session's sight",
+      "notReadBack": "Not checked: not read back once the purge was through, to tell whether deleting a parent after it deleted it too — {{why}}"
     }
   },
   "grappe": {

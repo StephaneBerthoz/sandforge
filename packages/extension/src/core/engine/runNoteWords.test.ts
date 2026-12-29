@@ -81,6 +81,9 @@ const JOINED = [
   ' To change it in the target, open the file there, then Share.',
   ' → the default)',
   ": The target's automation",
+  '. None can be written first: take one of these lookups out of the template.',
+  ' was synced.',
+  ' were synced.',
 ];
 
 const USE: UnavailableRecordTypeUse = {

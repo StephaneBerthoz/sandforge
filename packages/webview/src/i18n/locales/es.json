@@ -2049,7 +2049,8 @@
         "failed_other": "{{formatted}} registros fallidos."
       },
       "stoppedByFile": "El seed se detuvo por sí solo: no se pudo escribir el archivo de este equipo que enumera lo que crea, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura.",
-      "stoppedByFileNext": "Es posible que falten en ese archivo los últimos registros que escribió. Si el Historial de la página Seed muestra este seed, elimine sus registros desde allí con «Barrer primero» marcado: el barrido cuenta los que encuentra de esos registros, y los que no elimine debe eliminarlos usted a mano. Después vuelva a ejecutar el seed."
+      "stoppedByFileNext": "Es posible que falten en ese archivo los últimos registros que escribió. Si el Historial de la página Seed muestra este seed, elimine sus registros desde allí con «Barrer primero» marcado: el barrido cuenta los que encuentra de esos registros, y los que no elimine debe eliminarlos usted a mano. Después vuelva a ejecutar el seed.",
+      "theTemplate": "La plantilla"
     },
     "sampleRecordCount_one": "{{count}} registro de muestra",
     "sampleRecordCount_other": "{{count}} registros de muestra",
@@ -10893,6 +10894,7 @@
       "notUnique": "haga que {{fields}} no sea único en el destino mientras la ejecución escribe",
       "tickKeep": "marque {{keepOption}}",
       "neutralize": "Neutralizar los correos y los números de teléfono",
+      "delete": "Quitar lo que creó esta ejecución",
       "untickNeutralize": "desmarque {{neutralizeOption}} en el panel, o --keep-contact-points"
     },
     "row": {
@@ -10976,7 +10978,8 @@
       "empty": "{{field}} está vacío tal como lo escribe la ejecución, así que no se puede encontrar ningún registro {{object}} del destino por su clave ({{fields}}). No escrito.",
       "emptyForUpsert": "No tiene ningún valor en {{field}}, por el que empareja el upsert.",
       "repeated": "{{number}} registros {{object}} de la ejecución tienen la misma clave ({{fields}}), así que no se puede saber a cuál corresponde un registro del destino. No escritos.",
-      "ambiguous": "Su clave ({{fields}}) encuentra {{number}} registros {{object}} en la org de destino, así que no se sobrescribió ninguno. No escrito."
+      "ambiguous": "Su clave ({{fields}}) encuentra {{number}} registros {{object}} en la org de destino, así que no se sobrescribió ninguno. No escrito.",
+      "notFound": "ningún registro {{object}} del destino tiene su clave ({{fields}}), y una actualización no crea ninguno. No escrito."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: no existe en esta org, o la seguridad a nivel de campo lo oculta al usuario con el que se conecta SandForge",
@@ -11422,6 +11425,108 @@
         "of_one": "{{field}} ({{count}} registro)",
         "of_other": "{{field}} ({{count}} registros)"
       }
+    },
+    "template": {
+      "placeOfEntry": "{{apiName}} (entrada {{number}}).{{field}}:",
+      "entry": "{{apiName}} (entrada {{number}}):",
+      "place": "{{apiName}}.{{field}}:",
+      "nothingWritten": "No se escribió ningún registro.",
+      "noField_one": "{{apiName}} pide {{count}} registro y no nombra ningún campo que rellenar: añada al menos una regla de campo.",
+      "noField_other": "{{apiName}} pide {{count}} registros y no nombra ningún campo que rellenar: añada al menos una regla de campo.",
+      "referenceWithoutObject": "una regla Referencia debe nombrar el objeto del que toma los registros (referenceObject).",
+      "picklistWithoutValue": "una regla Lista de selección aleatoria debe tener al menos un valor.",
+      "fakerWithoutMethod": "una regla Faker debe nombrar su método (fakerMethod).",
+      "fakerUnknown": "SandForge no genera el método Faker «{{text}}» de {{lookup}}: elija uno que genere.",
+      "aiWritesText": "La generación IA de {{lookup}} escribe texto, que un campo «{{quoted}}» no puede contener: elija otra regla para este campo.",
+      "regexWithoutPattern": "La regla Patrón de {{lookup}} no contiene ningún patrón: escriba el valor tal como debe verse, por ejemplo ABC-#### para tres letras y cuatro dígitos.",
+      "regexExpression": "El patrón «{{text}}» de {{lookup}} es una expresión regular y se escribiría tal cual: solo se sustituye #, por un dígito. Escriba el valor tal como debe verse, por ejemplo ABC-#### para tres letras y cuatro dígitos.",
+      "formulaWithoutText": "La regla Fórmula de {{lookup}} no contiene texto, y nada calcula uno: el campo quedaría vacío en cada registro. Dé al campo otra regla, por ejemplo Valor estático.",
+      "formulaComputed": "La fórmula «{{text}}» de {{lookup}} se escribiría tal cual: nada la calcula. Dé al campo otra regla: Valor estático para un mismo valor en cada registro; Aleatorio, Secuencia o Faker para uno que cambie.",
+      "fromCsv": "La regla de {{lookup}} toma una columna de un CSV, y una ejecución no lee ningún archivo: el campo quedaría vacío en cada registro. Importe el archivo con Subir CSV en el panel Seed, o dé al campo otra regla.",
+      "relationOnNoObject": "La relación sobre {{lookup}} rellena un objeto que la plantilla no escribe.",
+      "relationsTwice": "{{apiName}} tiene más de una relación: un objeto toma su número de registros de una sola relación; conserve una y deje que el otro campo de búsqueda siga su regla de campo.",
+      "relationOnItself": "Los registros {{apiName}} no pueden apuntar a registros {{apiName}} escritos por la misma inserción: tome los principales de los registros que ya están en la org.",
+      "relationWithoutParents": "La relación toma los principales de {{apiName}} de los registros {{parent}} que escribe esta ejecución, y la plantilla no escribe ninguno.",
+      "referenceToNoObject": "el objeto «{{quoted}}» del que toma los registros no está en la plantilla.",
+      "circle": {
+        "waitsFor": "{{lookup}} espera los registros {{apiName}}",
+        "itself": "{{lookup}} apunta a registros {{apiName}}, y una ejecución escribe juntos todos los registros de un objeto. Escriba los principales en una ejecución y estos en otra, con una relación sobre {{lookup}} hacia registros {{apiName}} que ya están en la org.",
+        "itselfWhicheverEntry": "{{lookup}} apunta a registros {{apiName}}, y una ejecución escribe juntos todos los registros de un objeto, sea cual sea su entrada. Escriba los principales en una ejecución y estos en otra, con una relación sobre {{lookup}} hacia registros {{apiName}} que ya están en la org.",
+        "oneAnother": "Hay objetos que se esperan entre sí: {{waits}}. Ninguno puede escribirse primero: quite de la plantilla uno de estos campos de búsqueda.",
+        "oneEntry": "Hay objetos que se esperan entre sí: {{waits}}. Una ejecución escribe juntos todos los registros de un objeto, sea cual sea su entrada: escriba la entrada {{number}} de {{apiName}} en otra ejecución, con una relación sobre {{lookup}} hacia registros {{parent}} que ya están en la org.",
+        "entries": "Hay objetos que se esperan entre sí: {{waits}}. Una ejecución escribe juntos todos los registros de un objeto, sea cual sea su entrada: escriba las entradas {{entries}} de {{apiName}} en otra ejecución, con una relación sobre {{lookup}} hacia registros {{parent}} que ya están en la org."
+      }
+    },
+    "parents": {
+      "nothingWritten": "No se escribió nada.",
+      "otherObject_one": "La relación sobre {{lookup}} nombra {{count}} Id que no es de {{apiName}}: en esta org, esos empiezan por {{prefix}} ({{names}}).",
+      "otherObject_other": "La relación sobre {{lookup}} nombra {{count}} Id que no son de {{apiName}}: en esta org, esos empiezan por {{prefix}} ({{names}}).",
+      "giveTheirIds": "Indique los Id de registros {{apiName}}.",
+      "notChecked": "Esta ejecución no puede comprobar que los registros {{apiName}} que nombra la relación sobre {{lookup}} ({{number}}) están en la org.",
+      "unread": "No se pudieron leer los registros {{apiName}} que nombra la relación sobre {{lookup}} ({{why}}).",
+      "gone": "De los {{of}} registros {{apiName}} que nombra la relación sobre {{lookup}}, {{number}} ya no están en la org: {{names}}.",
+      "runAgain": "Ejecute de nuevo lo que los creó, o indique los Id de registros {{apiName}} que tenga la org."
+    },
+    "person": {
+      "accountNotCopied": "este es el contacto de una cuenta personal que no está en el destino. Salesforce lo crea con su cuenta y no acepta una copia suelta. Añada Account al clon, con un filtro que conserve esa cuenta, y vuelva a previsualizar.",
+      "accountRefused": "este es el contacto de una cuenta personal que este clon leyó y no pudo escribir. Salesforce lo crea con su cuenta y no acepta una copia suelta. En Account, estos resultados dicen por qué no se escribió la cuenta. Corríjalo, haga clic en «{{deleteOption}}» y ejecute el clon de nuevo.",
+      "accountFilteredOut": "este es el contacto de una cuenta personal que el filtro de Account dejó fuera de este clon. Salesforce lo crea con su cuenta y no acepta una copia suelta. Haga clic en «{{deleteOption}}», cambie el filtro de Account para conservar esa cuenta, o el de Contact para dejar fuera este contacto, y vuelva a previsualizar y ejecutar el clon.",
+      "accountNotWritten": "este es el contacto de una cuenta personal que este clon no escribió. Salesforce lo crea con su cuenta y no acepta una copia suelta. En Account, estos resultados dicen por qué no se escribió la cuenta; si no la nombran, la dejó fuera el filtro de Account. Corríjalo, haga clic en «{{deleteOption}}» y ejecute el clon de nuevo.",
+      "contactNotLookedUp": "este es el contacto de una cuenta personal, que Salesforce crea con su cuenta, y no se pudo buscar el del destino ({{why}}). Enviado, quedaría junto a él como un segundo contacto. Haga clic en «{{deleteOption}}» y ejecute el clon de nuevo."
+    },
+    "stopped": {
+      "beforeAny": "La escritura de {{apiName}} se canceló antes de que se escribiera ninguno de sus registros.",
+      "afterSome_one": "La escritura de {{apiName}} se canceló después de enviar {{count}} de sus registros.",
+      "afterSome_other": "La escritura de {{apiName}} se canceló después de enviar {{count}} de sus registros.",
+      "oneObject": "Cancelada antes de sincronizar {{names}}.",
+      "objects": "Cancelada antes de sincronizar {{names}}.",
+      "oneNotReached": "Detenida antes de sincronizar {{names}}.",
+      "notReached": "Detenida antes de sincronizar {{names}}.",
+      "personAccounts_one": "Cancelada antes de dar a {{count}} cuenta personal los campos de su contacto: la próxima ejecución los da.",
+      "personAccounts_other": "Cancelada antes de dar a {{count}} cuentas personales los campos de su contacto: la próxima ejecución los da.",
+      "files": "Cancelada mientras se copiaban los archivos de {{apiName}}: los copiados quedan en el destino, y la próxima ejecución copia los demás.",
+      "owed": "Cancelada mientras se rellenaban los campos de búsqueda que ejecuciones anteriores dejaron pendientes: los no rellenados siguen pendientes.",
+      "deletions": "Cancelada mientras se eliminaban en el destino los registros que el origen eliminó: la próxima ejecución busca los que quedan.",
+      "cancelled": "Cancelada.",
+      "object": "La ejecución no pudo escribir {{apiName}}."
+    },
+    "relations": {
+      "stopped": "la ejecución se detuvo antes de darles los campos.",
+      "loadStopped": "la carga se canceló antes de darles los campos.",
+      "cannotRead": "Esta ejecución no puede leer el destino.",
+      "cannotUpdate": "Esta ejecución no puede actualizar el destino.",
+      "setAtCreation": "la plataforma creó la relación, y ninguna actualización rellena un campo que solo se da al crearla.",
+      "idsUntold": "La inserción de las oportunidades no dijo a qué registro corresponde cada Id devuelto.",
+      "notLookedUp": "No se buscaron las relaciones que el destino tiene de estos contactos con sus propias cuentas: las del origen se escribieron tal como se leyeron, y el destino rechaza una segunda: {{why}}"
+    },
+    "answer": {
+      "none": "La org no respondió por este registro.",
+      "noneOfTheJob": "El trabajo de Bulk API no devolvió ningún resultado para este registro.",
+      "notProcessed": "El trabajo de Bulk API no procesó este registro."
+    },
+    "again": {
+      "held_one": "{{count}} registro que el destino ya tiene no se pudo escribir de nuevo sin {{fields}}, que solo acepta al crear un registro: {{why}}",
+      "held_other": "{{count}} registros que el destino ya tiene no se pudieron escribir de nuevo sin {{fields}}, que solo acepta al crear un registro: {{why}}",
+      "lookup_one": "{{count}} registro que el destino rechazó por un campo de búsqueda que no tiene no se pudo escribir de nuevo sin {{fields}}: {{why}}",
+      "lookup_other": "{{count}} registros que el destino rechazó por un campo de búsqueda que no tiene no se pudieron escribir de nuevo sin {{fields}}: {{why}}",
+      "fields_one": "{{count}} registro que el destino rechazó por campos que nombró no se pudo escribir de nuevo sin {{fields}}: {{why}}",
+      "fields_other": "{{count}} registros que el destino rechazó por campos que nombró no se pudieron escribir de nuevo sin {{fields}}: {{why}}"
+    },
+    "load": {
+      "setTo": "{{field}} con el valor «{{quoted}}»",
+      "personNotInDataset": "No escrito: el contacto de una cuenta personal entra con su cuenta, que el dataset no contiene.",
+      "personAccountNotWritten": "No escrito: el contacto de una cuenta personal entra con su cuenta, que la carga no escribió.",
+      "notInTarget": "No está en la org de destino: {{why}}. Despliéguelo en el destino, o dé al usuario de la carga permiso de lectura sobre él, y vuelva a cargar; o déjelo fuera de la configuración (excludedObjects) y vuelva a extraer.",
+      "notCreateable": "El usuario de la carga no puede crear registros de este objeto en la org de destino.",
+      "cancelledFirst": "la carga se canceló antes.",
+      "noAnswerCame": "no llegó ninguna respuesta para él.",
+      "notWithoutAndWith": "No se escribió de nuevo sin {{fields}} y con {{set}}: {{why}}",
+      "notWith": "No se escribió de nuevo con {{set}}: {{why}}"
+    },
+    "purge": {
+      "leftAtDraft": "Su estado se puso en {{given}} para la purga, y así queda: no se le pudo devolver {{status}}. {{why}}",
+      "outOfSight": "No comprobado: la purga no pudo leerlo ni antes de eliminarlo ni después. Ya no está, o la sesión no lo ve.",
+      "notReadBack": "No comprobado: no se releyó al terminar la purga para saber si eliminar después un registro principal también lo eliminó. {{why}}"
     }
   },
   "grappe": {

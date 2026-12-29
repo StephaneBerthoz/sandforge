@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LinkedWithoutField } from '@sandforge/shared';
+import { useRunNoteText } from '../../utils/rowNote';
 
 /** Props for {@link LinkedWithoutLines}. */
 export interface LinkedWithoutLinesProps {
@@ -15,6 +16,7 @@ export interface LinkedWithoutLinesProps {
  */
 export const LinkedWithoutLines: React.FC<LinkedWithoutLinesProps> = ({ left }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   if (left.length === 0) return null;
   return (
     <ul
@@ -28,7 +30,7 @@ export const LinkedWithoutLines: React.FC<LinkedWithoutLinesProps> = ({ left }) 
           {refusal !== undefined && (
             <>
               {` ${t('runResults.targetWords')} `}
-              <span className="font-mono wrap-break-word">{refusal}</span>
+              <span className="font-mono wrap-break-word">{noteText(refusal)}</span>
             </>
           )}
         </li>

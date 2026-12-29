@@ -14,6 +14,7 @@
  */
 
 import { FORGE_LISTS, FORGE_SENTENCES, FORGE_WORDS_BEFORE_THE_ORGS } from './forge-notes.js';
+import { RESULT_LISTS, RESULT_SENTENCES, RESULT_WORDS_BEFORE_THE_ORGS } from './result-notes.js';
 import {
   wording,
   wordsIn,
@@ -92,6 +93,7 @@ export const RUN_NOUNS: readonly Wording[] = [
 /** The lists a sentence holds, each item said by a key of its own. */
 const LISTS: WordingLists = {
   ...FORGE_LISTS,
+  ...RESULT_LISTS,
   /** What has a row linked, or written all the same. */
   ways: [
     wording(
@@ -462,6 +464,11 @@ const KEY_SENTENCES: readonly Wording[] = [
     'its key ({{fields}}) finds {{number}} {{object}} records in the target org, so none of them ' +
       'was written over. Not written.',
   ),
+  wording(
+    'runNotes.key.notFound',
+    'no {{object}} record of the target holds its key ({{fields}}), and an update creates none. ' +
+      'Not written.',
+  ),
 ];
 
 /** Of an object of a seed: why it was skipped, and what its records went in with. */
@@ -649,6 +656,7 @@ const SEED_SENTENCES: readonly Wording[] = [
  * asked last, as each takes in whatever follows it.
  */
 const IN_THE_ORGS_WORDS: readonly Wording[] = [
+  ...RESULT_WORDS_BEFORE_THE_ORGS,
   ...FORGE_WORDS_BEFORE_THE_ORGS,
   wording('runNotes.seed.articleLeftDraft', 'Left a draft: {{why}}'),
   wording('runNotes.seed.caseNotLinkedWhy', 'Not linked: {{why}}'),
@@ -696,6 +704,7 @@ const SENTENCES: readonly Wording[] = [
   ...KEY_SENTENCES,
   ...SEED_SENTENCES,
   ...FORGE_SENTENCES,
+  ...RESULT_SENTENCES,
 ];
 
 /** What a line of a results page says: its sentences, and what stands around them. */
@@ -714,9 +723,9 @@ const TELLING = 12;
 const STARTS = new RegExp(
   `\\s(?=(?:${[
     ...new Set(
-      SENTENCES.map(({ said }) => said.split(/\{\{|\[/)[0]).filter(
-        (head) => head.length >= TELLING,
-      ),
+      [...SENTENCES, ...IN_THE_ORGS_WORDS]
+        .map(({ said }) => said.split(/\{\{|\[/)[0])
+        .filter((head) => head.length >= TELLING),
     ),
   ]
     .map((head) => head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
