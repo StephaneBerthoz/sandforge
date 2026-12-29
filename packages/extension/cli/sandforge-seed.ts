@@ -3660,7 +3660,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           args,
           command: 'sandforge seed',
           ofCommand: (read) => read.configId === 'sandforge-seed',
-          organizationIdOf: (run) => run.targetOrganizationId,
         })
       : await subjectOfSummary({
           args,

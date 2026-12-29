@@ -19,6 +19,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../../src/modules/sync/SyncRunCreations.js';
+import { organizationIdOfRun } from '../../src/modules/sync/runOrganization.js';
 import { OWNER_ONLY_FILE_MODE, shutOwnerOnlySync } from '../../src/core/storage/ownerOnlyFiles.js';
 import { runFileRemovalMark } from '../runFileRemovalMark.js';
 import { saidLine } from '../saidLine.js';
@@ -225,13 +226,13 @@ export async function subjectOfSummary(input: {
 
 /**
  * The run a file of the command keeps, as its file reads it, with what its
- * removals did, kept beside it in its directory (`SyncRunCreations`).
+ * removals did, kept beside it in its directory (`SyncRunCreations`). The
+ * Organization Id it names its target by is checked once `--target` is typed
+ * (`organizationIdOfRun`); without one, the target's alias must be the one it
+ * names.
  *
  * @param command - How the refusal names the command: `sandforge seed`.
  * @param ofCommand - Whether the file's run is one of the command's.
- * @param organizationIdOf - The Organization id the run's file names its
- *   target by, checked once `--target` is typed; without one, the target's
- *   alias must be the one the file names.
  * @param configIdOf - The saved configuration the run was of, when it was.
  */
 export async function subjectOfRunFile(input: {
@@ -239,7 +240,6 @@ export async function subjectOfRunFile(input: {
   args: { target: string };
   command: string;
   ofCommand: (run: SyncRunKept) => boolean;
-  organizationIdOf: (run: SyncRunKept) => string | undefined;
   configIdOf?: (run: SyncRunKept) => string | undefined;
 }): Promise<RemovalSubject> {
   const { file, args } = input;
@@ -264,7 +264,7 @@ export async function subjectOfRunFile(input: {
     );
   }
   const run: SyncRunKept = (await runs.get(read.runId)) ?? read;
-  const organizationId = input.organizationIdOf(run);
+  const organizationId = organizationIdOfRun(run);
   if (organizationId === undefined && run.targetOrgId !== args.target) {
     badLine(
       `The run wrote to ${run.targetOrgId}, and what it created is removed from that org only: ` +

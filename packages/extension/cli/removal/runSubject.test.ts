@@ -177,7 +177,6 @@ describe('the run a removal takes back', () => {
         args: { target: 'TGT' },
         command: 'sandforge seed',
         ofCommand: (run) => run.configId === 'sandforge-seed',
-        organizationIdOf: () => undefined,
       }),
     ).rejects.toThrow('exit 2');
     expect(exit.stderr()).toBe(`--remove ${file} names no run of sandforge seed.\n`);

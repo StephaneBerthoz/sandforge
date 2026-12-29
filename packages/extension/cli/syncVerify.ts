@@ -38,6 +38,7 @@ import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
+import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import {
   LINE_RUN,
   configTargetOf,
@@ -268,10 +269,11 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
   }
   if (!read) refuseLine(`--verify ${file} names no run of sandforge sync.`);
   const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  const organizationId = organizationIdOfRun(run);
   return {
     run,
     ...toldByTheRunFile(run),
-    ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
+    ...(organizationId !== undefined ? { targetOrgId: organizationId } : {}),
     source: run.sourceOrgId,
     // A run of the line's objects is named by the command alone.
     ...(run.configId === LINE_RUN && run.configName !== LINE_RUN

@@ -59,6 +59,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../src/modules/sync/SyncRunCreations.js';
+import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import { writtenElsewhere } from '../src/modules/sync/runWriter.js';
 
 /** The configuration a Seed run's file names, where a Sync run names its own. */
@@ -227,9 +228,10 @@ async function subjectOfRunFile(file: string): Promise<VerifySubject> {
     refuseLine(`--verify ${file} names no run of sandforge seed.`);
   }
   const run = (await nodeSyncRunCreations(dirname(file), '').get(read.runId)) ?? read;
+  const organizationId = organizationIdOfRun(run);
   return {
     run,
-    ...(run.targetOrganizationId !== undefined ? { targetOrgId: run.targetOrganizationId } : {}),
+    ...(organizationId !== undefined ? { targetOrgId: organizationId } : {}),
     target: run.targetAlias ?? run.targetOrgId,
   };
 }

@@ -536,6 +536,32 @@ describe('sandforge-sync --verify', () => {
     expect(input.keepContactPoints).toBe(true);
   });
 
+  it('verifies a run of the page by the alias of its org, which its file names by its Organization Id alone', async () => {
+    mkdirSync(join(dir, 'sync-runs'), { recursive: true });
+    const head = {
+      runId: 'sync-of-the-page',
+      configId: 'cfg-1',
+      configName: 'Accounts',
+      sourceOrgId: 'SRC',
+      targetOrgId: TARGET_ORG,
+      startedAt: '2026-10-01T09:59:00.000Z',
+    };
+    writeFileSync(
+      join(dir, 'sync-runs', 'sync-of-the-page.ndjson'),
+      [
+        { run: head },
+        { object: 'Account', created: [fakeId('001', 1)], at: '2026-10-01T09:59:40.000Z' },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+      'utf8',
+    );
+
+    expect(await run(['--verify', 'sync-of-the-page', '--target', 'TGT'])).toBeUndefined();
+
+    expect(verifierCalls[0]?.input.run.runId).toBe('sync-of-the-page');
+  });
+
   /** The file of a run named `runId`, whose head and lines say what it is given. */
   function runFileSaying(runId: string, head: Record<string, unknown>, lines: unknown[]): void {
     mkdirSync(join(dir, 'sync-runs'), { recursive: true });

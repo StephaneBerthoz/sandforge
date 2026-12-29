@@ -268,6 +268,22 @@ describe('sandforge-seed --verify', () => {
     expect(stdout.join('')).toContain('verification: VERIFIED');
   });
 
+  it('verifies a run of the page by the alias of its org, which its file names by its Organization Id alone', async () => {
+    mkdirSync(join(dir, 'seed-runs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'seed-runs', 'seed-of-the-page.ndjson'),
+      runFileLines('seed-of-the-page', {
+        targetAlias: undefined,
+        targetOrganizationId: undefined,
+      }),
+      'utf8',
+    );
+
+    expect(await run(['--verify', 'seed-of-the-page', '--target', 'TGT'])).toBeUndefined();
+
+    expect(stdout.join('')).toContain('verification: VERIFIED');
+  });
+
   it('exits 3 on a partial verdict and 4 on an unstable one', async () => {
     const path = file(runSummary());
     verifierAnswer = verification({ verdict: 'partial' });

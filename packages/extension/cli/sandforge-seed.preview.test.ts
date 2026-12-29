@@ -254,6 +254,56 @@ describe('sandforge-seed --remove --preview', () => {
     },
   );
 
+  describe('of a run of the page, whose file names its org by its Organization Id alone', () => {
+    let runFile: string;
+
+    beforeEach(async () => {
+      const store = nodeSeedRunCreations(dir);
+      await store.record({
+        runId: 'seed-of-the-page',
+        targetOrgId: ORG_ID,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+        finishedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+        status: 'success',
+        objectResults: [
+          { objectApiName: 'Account', createdIds: [A1, A2] },
+          { objectApiName: 'Contact', createdIds: [C1, C2] },
+        ],
+      });
+      runFile = store.pathOf('seed-of-the-page');
+    });
+
+    it('reads what its removal would take from the org the alias reaches, as its docs say, and takes it', async () => {
+      await main(argv('--remove', runFile, '--target', 'TGT', '--preview', '--json'));
+
+      expect(process.exitCode).toBeUndefined();
+      expect(JSON.parse(stdout)).toMatchObject({ preview: { planned: 4 } });
+      expect(org.deletes).toEqual([]);
+
+      await main(argv('--remove', runFile, '--target', 'TGT', '--json'));
+
+      expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual([A1, A2, C1, C2]);
+    });
+
+    it('refuses the alias of another org, by the Id the file names, with nothing deleted', async () => {
+      vi.mocked(makeConn).mockReturnValue({
+        query: vi.fn(async (soql: string) =>
+          soql.startsWith('SELECT Id, IsSandbox')
+            ? { records: [{ Id: '00D000000000009AAA', IsSandbox: false }] }
+            : { records: [{ OrganizationType: edition }] },
+        ),
+      } as unknown as Connection);
+      const exit = stubExit();
+
+      await expect(
+        main(argv('--remove', runFile, '--target', 'OTHER', '--preview', '--json')),
+      ).rejects.toThrow('exit 1');
+
+      expect(exit.stderr()).toContain(`OTHER is not the org the run wrote to (${ORG_ID})`);
+      expect(org.deletes).toEqual([]);
+    });
+  });
+
   it('prints what a removal would do, per object, and writes nothing, to the org or beside the summary', async () => {
     const { session, writes } = readOnly(org);
     vi.mocked(removalOrg).mockReturnValue(session);

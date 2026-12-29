@@ -4137,15 +4137,6 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           args,
           command: 'sandforge sync',
           ofCommand: () => true,
-          // A run of the page names its target by the registry's id, the
-          // org's Organization Id, and by nothing else: read as one, checked
-          // once --target is typed. Refused for not being the alias, the
-          // card's command had no way.
-          organizationIdOf: (run) =>
-            run.targetOrganizationId ??
-            (/^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/.test(run.targetOrgId)
-              ? run.targetOrgId
-              : undefined),
           configIdOf: (run) => (run.configId !== LINE_RUN ? run.configId : undefined),
         })
       : await subjectOfSummary({ args, read: syncSummaryOfRun, say });
