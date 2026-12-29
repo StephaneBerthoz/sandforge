@@ -3938,13 +3938,7 @@ export class DataOpsHandler implements DomainHandler {
     try {
       if (this.dmlTracker.isDuplicate(rollbackOpId)) {
         this.deps.log(`[WARN] Duplicate rollback operation detected: ${rollbackOpId}`);
-        sendHandlerError(
-          this.deps,
-          'dataops:rollback',
-          'dataops:error',
-          msg,
-          new SentTwiceError(),
-        );
+        sendHandlerError(this.deps, 'dataops:rollback', 'dataops:error', msg, new SentTwiceError());
         sendOperationFailed(this.deps, rollbackOpId, SENT_TWICE_MESSAGE, false, {
           context: failure,
           authored: true,

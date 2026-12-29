@@ -1685,7 +1685,7 @@ audits: reading the org, nothing written
   testers run 1: exit 0, applied  User 3 set up
       jane.qa@acme.com.uat: address awaiting its owner's confirmation — Salesforce sent the link to it; until it is clicked (72 h), the address stays .invalid
       paul.qa@acme.com.uat: address awaiting its owner's confirmation — Salesforce sent the link to it; until it is clicked (72 h), the address stays .invalid
-  customers masking 1: exit 0, applied  Contact 4 masked
+  customers masking 1: exit 0, applied  Contact 3 masked, 1 with nothing to mask
       customers: snapshot cli-dataops-anonymize-1793048670000-a1b2c3-snapshot of the values it wrote over, taken first, kept on this machine until destroy deletes it
   test-data replay 1: exit 0, applied  Account 2, Contact 2 created; 0 records kept their owner, 0 went to you
   checkpoint once applied: exit 0, taken ck-20261026-210530-a1b2
@@ -1733,7 +1733,7 @@ SandForge resets no password: a user without one sets it by **Forgot your passwo
 
 ## Data
 
-- `customers` (mask): applied; masked Contact 4; fields `Contact.Email`, `Contact.Phone`; snapshot `cli-dataops-anonymize-1793048670000-a1b2c3-snapshot`, taken first; masked, not verified: `verify: true` reads each record it masked again once it ran.
+- `customers` (mask): applied; masked Contact 3; fields `Contact.Email`, `Contact.Phone`; snapshot `cli-dataops-anonymize-1793048670000-a1b2c3-snapshot`, taken first; masked, not verified: `verify: true` reads each record it masked again once it ran.
 - `test-data` (replay): applied; created Account 2, Contact 2.
 
 ### Starting point
@@ -1777,8 +1777,8 @@ plan of uat-after-refresh on uat (sandbox acme--uat, 00Dxx0000002AbCEAU)
 state: kept on this machine, serial 7
   keep     testers  User 3 set up
            applied, and the org holds its 3 user(s) as the last run left them
-  keep     customers  Contact 4 masked
-           applied, and its condition selects the 4 record(s) it masked, with the same rules, beside 2 the resources applied after it created since: masked again they would only be masked twice
+  keep     customers  Contact 3 masked
+           applied, and its condition selects the 3 record(s) it masked and the 1 with nothing to mask, with the same rules, beside 2 the resources applied after it created since: masked again they would only be masked twice
   keep     test-data  Contact 2 in the org; Account 2 in the org
            applied, and the org holds its 4 record(s) as written
 totals: 0 to create, 0 to replace, 0 to delete, 3 kept, 0 drifted, 0 blocked
@@ -1808,7 +1808,7 @@ uat-after-refresh on uat (sandbox acme--uat, 00Dxx0000002AbCEAU): state serial 7
     User  erp.integration@acme.com.uat 005000000000004AAA
     a users resource creates no record of its own: it sets up users the org holds, named here
   customers  mask, applied, run 1
-    Contact  4 masked
+    Contact  3 masked
     snapshot cli-dataops-anonymize-1793048670000-a1b2c3-snapshot, taken first
     a masking creates no record: it writes over those the org holds that its condition selects
   test-data  replay, applied, run 1
@@ -1846,8 +1846,8 @@ plan of uat-after-refresh on uat (sandbox acme--uat, 00Dxx0000002AbCEAU)
 state: kept on this machine, serial 7
   keep     testers  User 3 set up
            applied, and the org holds its 3 user(s) as the last run left them
-  keep     customers  Contact 4 masked
-           applied, and its condition selects the 4 record(s) it masked, with the same rules, beside 2 the resources applied after it created since: masked again they would only be masked twice
+  keep     customers  Contact 3 masked
+           applied, and its condition selects the 3 record(s) it masked and the 1 with nothing to mask, with the same rules, beside 2 the resources applied after it created since: masked again they would only be masked twice
   keep     test-data  Contact 2 in the org; Account 2 in the org
            applied, and the org holds its 4 record(s) as written
   create   demo-accounts  Account 2 to write

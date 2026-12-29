@@ -465,6 +465,30 @@ describe('the handoff note', () => {
     expect(kept).not.toContain('paul.qa@acme.com.uat`: the address');
   });
 
+  it('says of a masking whose records all held nothing to mask that there was none to mask', () => {
+    const base = input();
+    const steps = base.run.steps.map((step) =>
+      step.resource === 'customers'
+        ? {
+            ...step,
+            objects: step.objects.map((one) => ({ ...one, masked: 0, nothingToMask: 118 })),
+          }
+        : step,
+    );
+    const resources = { ...base.output?.resources };
+    if (resources.customers)
+      resources.customers = { ...resources.customers, masked: { Contact: 0 } };
+    const note = handoffNoteOf(
+      input({
+        run: { ...base.run, steps },
+        ...(base.output ? { output: { ...base.output, resources } } : {}),
+      }),
+    );
+    const line = note.split('\n').find((each) => each.startsWith('- `customers` (mask)')) ?? '';
+    expect(line).toContain('no record to mask, so nothing to verify');
+    expect(line).not.toMatch(/masked Contact|not verified/);
+  });
+
   it('says what each data resource did by counts alone, the fields masked and the snapshot taken first', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(

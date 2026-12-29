@@ -322,11 +322,14 @@ function dataLines(input: HandoffInput): string[] {
     const parts: string[] = [statusWords(step)];
     if (action.kind === 'mask') {
       const output = input.output?.resources[action.resource];
-      const masked: Array<[string, number]> = output?.masked
+      const counts: Array<[string, number]> = output?.masked
         ? Object.entries(output.masked)
         : step.objects.flatMap((one): Array<[string, number]> =>
             one.masked !== undefined ? [[one.object, one.masked]] : [],
           );
+      // One whose records all held nothing to mask masked none of them.
+      const none = step.status === 'applied' && counts.every(([, count]) => count === 0);
+      const masked = none ? [] : counts;
       if (masked.length > 0) parts.push(`masked ${countsOf(masked)}`);
       const fields = maskedFieldsOf(input, action.resource);
       if (fields !== undefined) parts.push(`fields ${fields}`);
@@ -334,8 +337,8 @@ function dataLines(input: HandoffInput): string[] {
         parts.push(`snapshot ${code(output.snapshotId)}, taken first`);
       }
       // A masking that failed or was stopped masked nothing to say verified;
-      // one applied that went through no record found none to mask.
-      if (step.status === 'applied' && masked.length === 0) {
+      // one applied that masked no record found none to mask.
+      if (none) {
         parts.push('no record to mask, so nothing to verify');
       } else if (step.status === 'applied' || step.status === 'partial') {
         parts.push(
