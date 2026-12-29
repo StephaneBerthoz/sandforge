@@ -2841,6 +2841,8 @@ describe('automaticPlanLines', () => {
       toolingRequests: 2,
     });
     expect(lines[0]).toContain('2 rule(s) drawn from the org on Contact, Lead');
+    // Named, each with its method, before the question that overwrites them.
+    expect(lines).toContain('    Contact: LastName (fake), Description (redact)');
     expect(lines[0]).toContain('--object');
     expect(lines.join('\n')).toContain('not read, so not masked');
     expect(lines.join('\n')).toContain('hidden from this user, not masked: Contact.Secret__c');

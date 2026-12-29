@@ -4,11 +4,15 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** What happens between what the command showed and the run it then asks for: nothing. */
+const meanwhile = vi.hoisted(() => ({ happens: undefined as (() => void) | undefined }));
+
 // What the org runs as a masking writes its records: nothing.
 vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
   TargetAutomationReader: class {
     read(_orgId: string, objects: readonly string[]) {
+      meanwhile.happens?.();
       return Promise.resolve({
         objectsRead: [...objects],
         objects: [],
@@ -137,6 +141,8 @@ describe('sandforge-dataops after a masking that stopped', () => {
   });
 
   afterEach(() => {
+    meanwhile.happens = undefined;
+    vi.useRealTimers();
     vi.restoreAllMocks();
     process.exitCode = undefined;
     rmSync(store, { recursive: true, force: true });
@@ -335,5 +341,30 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(await run('--resume', '--yes', '--json')).toBe(1);
     expect((JSON.parse(stdout) as Printed).refused?.code).toBe('NOTHING_TO_RESUME');
     expect(kept()).toEqual([]);
+  });
+
+  it('masks nothing with rules the org changed while the question waited, and masks with them once shown', async () => {
+    org.refuse.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // The question stood open for over an hour, and the org classified a field meanwhile.
+    meanwhile.happens = () => {
+      if (classified.length > 0) return;
+      classified = ['Title'];
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+    };
+
+    expect(await run('--yes', '--json')).toBe(1);
+    const said = JSON.parse(stdout) as { posted: Array<{ type: string; payload: unknown }> };
+    expect(said.posted.at(-1)).toMatchObject({
+      type: 'dataops:error',
+      payload: { code: 'MASKING_RULES_CHANGED' },
+    });
+    expect(stderr).toMatch(/now masks Contact\.Title \(\w+\)\. Nothing was masked\./);
+    expect(org.row(REFUSED)).toMatchObject({ LastName: 'Last1', Title: 'Head nurse, ward 1' });
+
+    // The same line again lists them first.
+    expect(await run('--yes')).toBeUndefined();
+    expect(stdout + stderr).toMatch(/^ {4}Contact: .*\bTitle \(fake\)/m);
+    expect(org.row(REFUSED)?.Title).not.toBe('Head nurse, ward 1');
   });
 });

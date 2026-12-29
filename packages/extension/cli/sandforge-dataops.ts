@@ -1346,9 +1346,20 @@ export function slicePlanLines(plan: SlicePlan, slices: number, store: string): 
   ];
 }
 
+/** The fields the rules overwrite, each with its method, a line per object: what the question asks to accept. */
+function rulesByObject(plan: AutomaticMaskingPlan): string[] {
+  const fields = new Map<string, string[]>();
+  for (const { fieldPattern, ruleType } of plan.rules) {
+    const [objectApiName, ...field] = fieldPattern.split('.');
+    const said = `${field.join('.')} (${ruleType})`;
+    fields.set(objectApiName, [...(fields.get(objectApiName) ?? []), said]);
+  }
+  return [...fields].map(([objectApiName, said]) => `    ${objectApiName}: ${said.join(', ')}`);
+}
+
 /**
  * What a run of the automatic template masks with, as it drew it from the
- * org: the objects (the default ones, said so), how many rules, the fields
+ * org: the objects (the default ones, said so), each rule, the fields
  * the org classifies that the user cannot see, the personal fields no run
  * may write, the objects not read and the classification refused. No value.
  *
@@ -1364,6 +1375,7 @@ export function automaticPlanLines(plan: AutomaticMaskingPlan | undefined): stri
         ? ' (the objects the other templates mask, and those the org classifies a field ' +
           'of: name another with --object)'
         : ''),
+    ...rulesByObject(plan),
     '    fields field-level security hides from this user are not read, so not masked',
   ];
   if ((plan.classifiedObjects ?? []).length > 0) {

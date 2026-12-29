@@ -1021,7 +1021,7 @@ mask:
   person as their mailing one does, and is looked for in their texts. The Id, the lookups, the checkboxes, the
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
-  method, and what they leave: a field field-level security hides from you
+  method, as the command line does before its question, and what they leave: a field field-level security hides from you
   is not read, so not masked — one the org classifies is named, and so is the
   first or the last name of people, which a text may then still say, with the
   access to give (Read and Edit) —, a personal
