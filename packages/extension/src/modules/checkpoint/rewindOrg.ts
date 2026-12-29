@@ -2584,6 +2584,24 @@ class Rewind {
     // A rewind taken up after a stop between its passes deletes the carriers
     // its first pass brought back: what came back with them goes with them.
     for (const { ids } of prior.did.carried ?? []) for (const id of ids) this.carried.add(id);
+    // Before the checkpoint is told of this rewind: stopped or failed as it
+    // asks and plans again, nothing was written, and its last rewind stays
+    // the one Undo reaches.
+    const writing = writes(planned.plan);
+    let first = planned;
+    if (writing) {
+      const acted = { classes: ACTED, records: planned.acted };
+      const { reader } = this.kept;
+      try {
+        this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
+        this.notes.push(...(this.early?.notes() ?? []));
+        const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
+        if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
+      } catch (err: unknown) {
+        // Stopped: the pass below ends at once, having sent nothing.
+        if (!(err instanceof OrgReadStopped) && !this.stopped()) throw err;
+      }
+    }
     const undoUntil = new Date(Date.parse(prior.head.startedAt) + UNDO_WINDOW_MS).toISOString();
     let expiresAt = checkpoint.expiresAt;
     // What the checkpoint said of its last rewind before this one, given back
@@ -2595,16 +2613,6 @@ class Rewind {
       return { ...held, lastRewind: { rewindId: journal.rewindId, undoUntil } };
     });
 
-    const writing = writes(planned.plan);
-    let first = planned;
-    if (writing) {
-      const acted = { classes: ACTED, records: planned.acted };
-      const { reader } = this.kept;
-      this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);
-      this.notes.push(...(this.early?.notes() ?? []));
-      const confirmedDir = previewDirOf(this.request.folder, this.request.previewId);
-      if (this.early?.found === true) first = await this.plan(1, confirmedDir, fresh, tr);
-    }
     const acting = writes(first.plan);
     const one = acting ? await this.pass(journal, first.plan, fresh.diff, 1) : new PassTally();
     const made: PlanMade[] = [first];
