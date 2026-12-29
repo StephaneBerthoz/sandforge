@@ -488,15 +488,15 @@ describe('ControlPanel', () => {
       expect(screen.getByTestId('control-one-line-texts')).toBeDefined();
     });
 
-    it('names the keys the run wrote as read that hold personal data', () => {
+    it('names the keys the run wrote as read that hold personal data', async () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="success" heldInKeys={{ Case: { Ticket_Key__c: 2 } }} />);
-      expect(screen.getByTestId('control-one-line-texts').textContent).toContain(
+      expect((await screen.findByTestId('held-in-keys-fields')).textContent).toBe(
         'Case.Ticket_Key__c: personal data on 2 records',
       );
     });
 
-    it('names the encrypted fields the run left out rather than copy their masks', () => {
+    it('names the encrypted fields the run left out rather than copy their masks', async () => {
       mockStoreState.executionStatus = 'completed';
       render(
         <ControlPanel
@@ -504,7 +504,7 @@ describe('ControlPanel', () => {
           encryptedFieldsLeftOut={[{ objectApiName: 'Contact', fields: ['Badge__c'] }]}
         />,
       );
-      expect(screen.getByTestId('control-encrypted-left-out').textContent).toContain(
+      expect((await screen.findByTestId('control-encrypted-left-out')).textContent).toContain(
         'Contact.Badge__c',
       );
     });

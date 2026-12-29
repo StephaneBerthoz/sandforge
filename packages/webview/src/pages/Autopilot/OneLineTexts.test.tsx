@@ -136,13 +136,6 @@ describe('OneLineTextsResult', () => {
     expect(screen.queryByTestId('control-one-line-texts-fields')).toBeNull();
   });
 
-  it('names the keys written as read that hold personal data, where no text field was read', () => {
-    render(<OneLineTextsResult heldInKeys={{ Case: { Ticket_Key__c: 2 } }} />);
-
-    expect(textOf('control-one-line-texts')).toContain('Keys kept as read');
-    expect(textOf('held-in-keys-fields')).toBe('Case.Ticket_Key__c: personal data on 2 records');
-  });
-
   it('says nothing of a run that read none, as one under another framework', () => {
     const { container } = render(<OneLineTextsResult />);
     expect(container.textContent).toBe('');

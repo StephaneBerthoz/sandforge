@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { HeldInKeysLines, HeldInKeysResult } from './HeldInKeysResult';
+import { HeldInKeysResult } from './HeldInKeysResult';
 
 const textOf = (testId: string): string | null => screen.getByTestId(testId).textContent;
 
@@ -36,11 +36,9 @@ describe('HeldInKeysResult', () => {
       'Contact.Badge__c : données personnelles sur 1 enregistrement',
     );
   });
-});
 
-describe('HeldInKeysLines', () => {
   it('says nothing of keys that hold none', () => {
-    const { container } = render(<HeldInKeysLines held={{}} />);
-    expect(container.textContent).toBe('');
+    const { container } = render(<HeldInKeysResult held={{}} />);
+    expect(container.childElementCount).toBe(0);
   });
 });

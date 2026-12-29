@@ -24,6 +24,7 @@ import { LiveStats } from './LiveStats';
 import { NodeDetailPart } from './NodeDetailPart';
 import { AnonymizationPreview } from './AnonymizationPreview';
 import { ComplianceStatus } from './ComplianceStatus';
+import { RunFieldsKeptPart } from './RunFieldsKeptPart';
 import { RunRelationsPart } from './RunRelationsPart';
 import { SmallerCallsPart } from './SmallerCallsPart';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
@@ -34,7 +35,6 @@ import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { DuplicateRules } from '../DuplicateRules';
-import { FieldsReadMasked } from '../FieldsReadMasked';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
@@ -426,9 +426,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       <OneLineTextsResult
         {...(shortTexts ? { shortTexts } : {})}
         {...(namesInTexts ? { names: namesInTexts } : {})}
-        {...(heldInKeys ? { heldInKeys } : {})}
       />
-      <FieldsReadMasked {...(encryptedFieldsLeftOut ? { leftOut: encryptedFieldsLeftOut } : {})} />
+      <RunFieldsKeptPart
+        {...(heldInKeys ? { heldInKeys } : {})}
+        {...(encryptedFieldsLeftOut ? { encryptedLeftOut: encryptedFieldsLeftOut } : {})}
+      />
 
       {/* The plan the run copied was fitted to the target's storage: what it
           kept of the source, and what was held back since. */}
