@@ -1,9 +1,10 @@
 /**
  * What the results of a run say beside their refusals: why a seed's template
  * was refused before the first record, whose contact a copy did not send, what
- * a stop came before, what an update of relations or a purge left undone. Told
- * by its words, as the sentences every run writes are (`run-notes.ts`), which
- * reads these with its own.
+ * a stop came before, what an update of relations or a purge left undone, what
+ * the control of a dataset and the verification of its load found. Told by its
+ * words, as the sentences every run writes are (`run-notes.ts`), which reads
+ * these with its own.
  */
 import { wording, type Wording, type WordingLists } from './wordings.js';
 
@@ -33,6 +34,19 @@ export const RESULT_LISTS: WordingLists = {
   ],
   /** The value a field is sent again with. */
   setTo: [wording('runNotes.load.setTo', '{{field}} set to "{{quoted}}"')],
+  /** The objects a load's verification counted otherwise than its contract. */
+  counted: [wording('runNotes.verdict.counted', '{{apiName}}: expected {{number}}, got {{done}}')],
+  /** Why records went unwritten, each with how many. */
+  unwritten: [
+    wording('runNotes.verdict.refused', '{{count}} refused by the target org'),
+    wording('runNotes.verdict.heldBack', '{{count}} held back for a parent the target org refused'),
+  ],
+  /** Objects, each with how many of its records. */
+  objectsWith: [
+    wording('runNotes.verdict.partOf', '{{apiName}} ({{number}} of {{of}} not loaded)'),
+    wording('runNotes.verdict.noneOf', '{{apiName}} ({{number}} not loaded)'),
+    wording('runNotes.verdict.outOf', '{{apiName}} ({{number}} of {{of}})'),
+  ],
 };
 
 /** Why a seed's template was refused, nothing written: a rule, a relation, objects in a circle. */
@@ -277,6 +291,123 @@ const LOAD_SENTENCES: readonly Wording[] = [
   ),
 ];
 
+const NO_LONGER_THERE =
+  '{{count}} record(s) it wrote or linked are no longer in the target — {{objects:objectsWith}}[|;]';
+const SINCE_EXTRACTED = 'Not checked: the dataset was extracted again since this load, so its ';
+const DATASET_GONE =
+  'Not checked: the dataset this load wrote is no longer in its folder — an extraction started ' +
+  'there since did not end, or the dataset was moved —, so its ';
+const LOAD_THE_NEW_ONE = ' cannot be checked. Load the new dataset to verify it.';
+const EXTRACT_AGAIN =
+  ' cannot be checked. Run the extraction again, then load the new dataset to verify it.';
+
+/**
+ * What the verification of a Frozen load found, check by check. A line of it
+ * holds several findings parted by a semicolon, which goes with the one before.
+ */
+const VERDICT_SENTENCES: readonly Wording[] = [
+  wording(
+    'runNotes.verdict.stable',
+    'Two identical consecutive measurements — org reads are stable',
+  ),
+  wording(
+    'runNotes.verdict.unstable',
+    'No two identical measurements within the attempt budget — org reads are transiently ' +
+      'inconsistent',
+  ),
+  wording('runNotes.verdict.countsMatch', 'All object counts match the counting contract'),
+  wording('runNotes.verdict.countsDiffer', 'Count mismatches — {{objects:counted}}'),
+  wording('runNotes.verdict.allIn', 'Every record the load had to write went in[|;]'),
+  wording(
+    'runNotes.verdict.allInThenGone',
+    `The load wrote every record it had to, and ${NO_LONGER_THERE}`,
+  ),
+  wording('runNotes.verdict.gone', NO_LONGER_THERE),
+  wording('runNotes.verdict.notLoaded', '{{count}} record(s) not loaded: {{reasons:unwritten}}.'),
+  wording(
+    'runNotes.verdict.wroteNoneOf',
+    'Objects the load wrote none of — {{objects:objectsWith}}[|;]',
+  ),
+  wording('runNotes.verdict.wrotePartOf', 'Objects it wrote part of — {{objects:objectsWith}}[|;]'),
+  wording(
+    'runNotes.verdict.notLoadable',
+    '{{count}} record(s) not loadable, as the simulation said — {{links}}',
+  ),
+  wording('runNotes.verdict.noOrphan', 'No orphans on the mandatory lookups of the graph'),
+  wording(
+    ['runNotes.verdict.orphans', 'runNotes.verdict.leftEmpty'],
+    'Orphans — {{text}}; Lookups the load left empty because the record they name was not ' +
+      'loaded — {{links}}',
+  ),
+  wording('runNotes.verdict.orphans', 'Orphans — {{text}}'),
+  wording(
+    'runNotes.verdict.leftEmpty',
+    'Lookups the load left empty because the record they name was not loaded — {{links}}',
+  ),
+  wording(
+    'runNotes.verdict.contactsHeld',
+    'All {{count}} person account(s) hold the contact the load linked',
+  ),
+  wording(
+    'runNotes.verdict.contactsMissing',
+    'Person accounts without the contact the load linked — accounts: {{names}}',
+  ),
+  wording('runNotes.verdict.keysPresent', 'All referential keys present in the org'),
+  wording('runNotes.verdict.keysMissing', 'Missing keys — {{links}}'),
+  wording(
+    'runNotes.verdict.keysSinceExtracted',
+    `${SINCE_EXTRACTED}presence keys${LOAD_THE_NEW_ONE}`,
+  ),
+  wording(
+    'runNotes.verdict.personsSinceExtracted',
+    `${SINCE_EXTRACTED}person accounts${LOAD_THE_NEW_ONE}`,
+  ),
+  wording('runNotes.verdict.keysDatasetGone', `${DATASET_GONE}presence keys${EXTRACT_AGAIN}`),
+  wording('runNotes.verdict.personsDatasetGone', `${DATASET_GONE}person accounts${EXTRACT_AGAIN}`),
+];
+
+/** What the control of an extracted dataset found left of the source's values. */
+const CONTROL_SENTENCES: readonly Wording[] = [
+  wording('runNotes.control.recordMissing', 'record missing from the frozen dataset'),
+  wording('runNotes.control.ownValueLeft', 'original value still present in its own field'),
+  wording(
+    'runNotes.control.valueInAnother',
+    'transversal leak: original value of "{{quoted}}" found in "{{field}}"',
+  ),
+  wording(
+    'runNotes.control.valueInText',
+    'transversal leak: original value of "{{quoted}}" left in the redacted text "{{field}}"',
+  ),
+  wording('runNotes.control.notCleared', 'residual value under "clear" generator'),
+  wording(
+    'runNotes.control.tooPrecise',
+    '{{apiName}} left in the value more than it lets the dataset say',
+  ),
+  wording(
+    'runNotes.control.emailInText',
+    'an email address outside example.invalid is left in the redacted text',
+  ),
+  wording('runNotes.control.format', 'format not conserved for {{apiName}}'),
+  wording('runNotes.control.idLeft', 'checksum-valid Salesforce ID survived the sweep'),
+  wording('runNotes.control.idInText', 'a record id is left within the redacted text'),
+];
+
+/** Why no record was kept for a combination of a Frozen selection. */
+const SELECTION_SENTENCES: readonly Wording[] = [
+  wording('runNotes.selection.noCandidate', 'no candidate record'),
+  wording('runNotes.selection.noEdgeCase', 'no record matches the edge-case marker'),
+  wording(
+    'runNotes.selection.noHealthy',
+    'no healthy candidate among the {{number}} probed (limit {{limit}})',
+  ),
+  wording('runNotes.selection.noneInDossier', 'no {{apiName}} record in this dossier'),
+];
+
+/** What a seed's scenario says of the file that would keep it for its tests. */
+const SCENARIO_SENTENCES: readonly Wording[] = [
+  wording('runNotes.scenario.runsNotKept', 'The runs are not kept in this window.'),
+];
+
 /** Every sentence of this file told by what surrounds the org's words, or by itself. */
 export const RESULT_SENTENCES: readonly Wording[] = [
   ...TEMPLATE_SENTENCES,
@@ -286,6 +417,10 @@ export const RESULT_SENTENCES: readonly Wording[] = [
   ...RELATION_SENTENCES,
   ...ANSWER_SENTENCES,
   ...LOAD_SENTENCES,
+  ...VERDICT_SENTENCES,
+  ...CONTROL_SENTENCES,
+  ...SELECTION_SENTENCES,
+  ...SCENARIO_SENTENCES,
 ];
 
 /** What a result says before the words of an org: asked last, as each takes in whatever follows it. */
@@ -331,4 +466,9 @@ export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
     'Not checked: not read back once the purge was through, to tell whether deleting a parent ' +
       'after it deleted it too — {{why}}',
   ),
+  wording(
+    'runNotes.selection.noHealthyLast',
+    'no healthy candidate among the {{number}} probed (limit {{limit}}) — last: {{why}}',
+  ),
+  wording('runNotes.selection.extractionFailed', 'extraction failed: {{why}}'),
 ];

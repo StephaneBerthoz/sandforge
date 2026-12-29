@@ -2337,7 +2337,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                           key={`${r.objectApiName}-${r.referenceId}`}
                           className="text-[11px] text-status-error"
                         >
-                          {r.objectApiName} {r.referenceId} → {r.status}: {r.detail}
+                          {r.objectApiName} {r.referenceId} → {r.status}: {noteText(r.detail)}
                         </li>
                       ))}
                     </ul>
@@ -2397,7 +2397,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   name: c.name,
                   passed: c.passed,
                   notChecked: c.notChecked === true,
-                  detail: c.detail,
+                  detail: noteText(c.detail),
                 }))}
                 keyExtractor={(row) => row.name as string}
               />

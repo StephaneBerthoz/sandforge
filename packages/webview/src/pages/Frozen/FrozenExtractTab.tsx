@@ -46,6 +46,7 @@ import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { orgsToPick } from '../../utils/orgFormatters';
+import { useRunNoteText } from '../../utils/rowNote';
 
 /** Draft row for one coverage axis. */
 interface AxisDraft {
@@ -171,6 +172,7 @@ export interface FrozenExtractTabProps {
  */
 export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchStatus }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
   const orgs = useOrgStore((s) => s.orgs);
   const status = useFrozenStore((s) => s.status);
@@ -392,7 +394,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
       object: v.objectApiName,
       referenceId: v.referenceId,
       field: v.field ?? '',
-      detail: v.detail,
+      detail: noteText(v.detail),
     })),
   );
 
@@ -806,7 +808,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                   <ul className="mt-1 flex flex-col gap-0.5">
                     {selection.uncovered.map((u) => (
                       <li key={u.combinationKey} className="text-[11px] text-text-secondary">
-                        {u.combinationKey} — {u.reason}
+                        {u.combinationKey} — {noteText(u.reason)}
                       </li>
                     ))}
                   </ul>

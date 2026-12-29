@@ -17,6 +17,7 @@ import { Select } from '../../../components/ui/Select';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { orgOptionLabel } from '../../../utils/orgFormatters';
+import { useRunNoteText } from '../../../utils/rowNote';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
 import { SeedContactPointRulesNotice } from '../SeedContactPointRulesNotice';
 import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';
@@ -72,6 +73,7 @@ const MAX_SEED = 2 ** 32 - 1;
  */
 export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClose }) => {
   const { t } = useTranslation();
+  const noteText = useRunNoteText();
   const scenario = useScenarioSeed(picked);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const { preparation, phase, result } = scenario;
@@ -504,7 +506,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                     {runInfo.companion.kind === 'none'
                       ? t('seed.scenario.results.noCase')
                       : t('seed.scenario.results.companionFailed', {
-                          message: runInfo.companion.message,
+                          message: noteText(runInfo.companion.message),
                         })}
                   </p>
                 )}

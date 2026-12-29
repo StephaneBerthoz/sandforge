@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
@@ -874,6 +874,61 @@ describe('FrozenPage', () => {
     expect(screen.getByText('Case-000001')).toBeDefined();
     // When it was checked, at the clock of who reads it.
     expect(within(result).getByText(atTheClock('2026-08-01T10:00:00Z', 'short'))).toBeDefined();
+  });
+
+  it('says what the control found, and why a combination has no root, in the language of the panel', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      useFrozenStore.setState({
+        selection: {
+          combinations: [{ combinationKey: 'type=RC', axisValues: { type: 'RC' } }],
+          uncovered: [
+            {
+              combinationKey: 'type=EXT',
+              reason:
+                'no healthy candidate among the 5 probed (limit 25) — last: no Quote record in ' +
+                'this dossier',
+            },
+          ],
+          volumetry: { measured: { Case: 12 }, total: 12, budgetMax: 2500 },
+          selectedAt: '2026-08-01T09:00:00Z',
+          selectionPath: '/tmp/sas/selection.json',
+        },
+        controlReport: {
+          passed: false,
+          author: 'test',
+          checkedAt: '2026-08-01T10:00:00Z',
+          checks: [
+            {
+              name: 'substitution',
+              passed: false,
+              violations: [
+                {
+                  check: 'substitution',
+                  objectApiName: 'Case',
+                  referenceId: 'Case-000001',
+                  field: 'Description',
+                  detail: 'transversal leak: original value of "Subject" found in "Description"',
+                },
+              ],
+            },
+          ],
+        },
+      });
+      render(<FrozenPage />);
+      const control = screen.getByTestId('frozen-control-result');
+      await within(control).findByText(
+        "fuite d'un champ à l'autre : la valeur d'origine de « Subject » se trouve dans « Description »",
+      );
+      expect(control.textContent).not.toContain('transversal leak');
+      expect(screen.getByTestId('frozen-selection-uncovered').textContent).toContain(
+        'type=EXT — aucun candidat complet parmi les 5 examinés (limite : 25). Le dernier : ' +
+          'aucun enregistrement Quote dans son dossier',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('dispatches frozen:load with the pilot flag', async () => {
@@ -2208,6 +2263,57 @@ describe('FrozenPage', () => {
     const result = screen.getByTestId('frozen-verify-result');
     expect(within(result).getByText('Partial')).toBeDefined();
     expect(within(result).getByText('1 record(s) not loaded')).toBeDefined();
+  });
+
+  it('says what each check of a load found in the language of the panel', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      useFrozenStore.setState({
+        tab: 'load',
+        status: statusFixture(),
+        verdict: {
+          status: 'failed',
+          checks: [
+            {
+              name: 'counts',
+              passed: false,
+              detail: 'Count mismatches — Account: expected 3, got 2; Contact: expected 10, got 9',
+            },
+            {
+              name: 'load',
+              passed: false,
+              detail:
+                '258 record(s) not loaded: 128 refused by the target org, 130 held back for a ' +
+                'parent the target org refused. Objects the load wrote none of — Account (3 not ' +
+                'loaded), Contract (125 not loaded); Objects it wrote part of — Contact (130 of ' +
+                '140 not loaded); 1 record(s) not loadable, as the simulation said — SlaProcess (1)',
+            },
+          ],
+          attempts: 2,
+          measuredAt: '2026-08-01T11:05:00Z',
+        },
+      });
+      render(<FrozenPage />);
+      await waitFor(() => expect(screen.getByTestId('frozen-verify-result')).toBeDefined());
+      const result = screen.getByTestId('frozen-verify-result');
+      await waitFor(() =>
+        expect(result.textContent).toContain(
+          "Des nombres d'enregistrements diffèrent : Account (3 attendus, 2 trouvés) ; Contact " +
+            '(10 attendus, 9 trouvés)',
+        ),
+      );
+      expect(result.textContent).toContain(
+        "258 enregistrements n'ont pas été chargés : 128 refusés par l'org cible ; 130 retenus " +
+          "à cause d'un parent que l'org cible a refusé. Objets dont le chargement n'a rien " +
+          'écrit : Account (non chargés : 3) ; Contract (non chargés : 125). Objets dont il ' +
+          "n'a écrit qu'une partie : Contact (non chargés : 130 sur 140). 1 enregistrement ne " +
+          "pouvait pas être chargé, comme la simulation l'avait dit : SlaProcess (1).",
+      );
+      expect(result.textContent).not.toMatch(/not loaded|expected/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says under a verdict that could not be written into the manifest why, and that it holds', async () => {

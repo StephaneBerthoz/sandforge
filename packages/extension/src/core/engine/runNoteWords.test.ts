@@ -83,6 +83,10 @@ const JOINED = [
   ": The target's automation",
   '. None can be written first: take one of these lookups out of the template.',
   ' was synced.',
+  '; Lookups the load left empty because the record they name was not loaded — ',
+  ') — last: ',
+  ' not sent in smaller calls: what the org has left today allowed the run none.',
+  ': at least ',
   ' were synced.',
 ];
 
@@ -219,13 +223,17 @@ const underAParent = (left: number | Error): Promise<Reported | undefined> =>
       return left;
     },
   });
-const underItself = (left: number | Error, isRoot: boolean): Promise<Reported | undefined> =>
+const underItself = (
+  left: number | Error,
+  isRoot: boolean,
+  ids: readonly string[] = [ACCOUNT_ID],
+): Promise<Reported | undefined> =>
   leftOutUnderItself({
     objectApiName: 'Account',
     field: 'ParentId',
     isRoot,
-    records: [{ Id: ACCOUNT_ID }],
-    reached: new Set([ACCOUNT_ID]),
+    records: ids.map((Id) => ({ Id })),
+    reached: new Set(ids),
     count: async () => {
       if (left instanceof Error) throw left;
       return left;
@@ -508,6 +516,12 @@ const TITLED: ReadonlyArray<
         await underAParent(new Error('no')),
         await underItself(1, true),
         await underItself(new Error('no'), true),
+        // More accounts than it asks the source about, one count for so many.
+        await underItself(
+          1,
+          true,
+          Array.from({ length: 20_000 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`),
+        ),
         ...archivedNotes(false),
       ),
     [
@@ -515,6 +529,7 @@ const TITLED: ReadonlyArray<
       'title.leftOut.notCounted',
       'title.leftOut.under',
       'title.leftOut.underNotCounted',
+      'title.leftOut.atLeastUnder',
       'title.archived',
     ],
   ],
@@ -576,7 +591,7 @@ const keysOf = (words: readonly SyncNoteWords[] | undefined): string[] | undefin
   words?.map(({ key }) => key.replace(/^runNotes\./, ''));
 
 describe('what a run writes on a results page, as the panel is told it', () => {
-  /** Every source that writes a sentence, the pieces of a text joined as they are said. */
+  /** Every source that writes a sentence, the pieces of a text joined as they are said, comments aside. */
   let written = '';
   beforeAll(() => {
     written = WRITERS.flatMap((dir) =>
@@ -585,12 +600,14 @@ describe('what a run writes on a results page, as the panel is told it', () => {
         .map((file) => readFileSync(path.join(SRC, dir, file), 'utf8')),
     )
       .join('\n')
+      .replace(/^\s*(?:\*|\/\*|\/\/).*\n/gm, '')
       .replace(/(['"`])\s*\+\s*(?:\/\/[^\n]*\n\s*)*(['"`])/g, '')
       .replace(/\\(['"`])/g, '$1');
   });
 
   /** The first part of `text` no source writes, taken as pieces of a telling length at least. */
   const unwritten = (text: string): string | undefined => {
+    if (written.includes(text)) return undefined;
     let at = 0;
     while (at < text.length) {
       let least = 0;
@@ -607,8 +624,10 @@ describe('what a run writes on a results page, as the panel is told it', () => {
   };
 
   it('is written word for word in the sources of the run', () => {
-    const lost = [...runNoteWordings(), ...runTitleWordings()]
-      .flatMap((said) => said.split(/\{\{[^}]*\}\}|\[[^\]]*\]/))
+    const parts = [...runNoteWordings(), ...runTitleWordings()].flatMap((said) =>
+      said.split(/\{\{[^}]*\}\}|\[[^\]]*\]/),
+    );
+    const lost = [...new Set(parts)]
       .filter((part) => part.trim().length >= TELLING && !JOINED.includes(part))
       .filter((part) => unwritten(part) !== undefined);
     expect(lost).toEqual([]);

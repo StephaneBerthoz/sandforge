@@ -547,6 +547,29 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     expect(sent('seed:scenario:agents')).toEqual([]);
   });
 
+  it('says why no test file can be written from a run not kept, in the language of the page', async () => {
+    i18n.addResourceBundle('es', 'translation', es, true, true);
+    render(
+      <ScenarioFlow
+        picked={{ pack: RETAIL_ORDERS_PACK, source: { kind: 'built-in' } }}
+        orgs={[DEV]}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('btn-scenario-continue'));
+    answer('seed:scenario:prepare', 'seed:scenario:prepare:response', { preparation: PREPARATION });
+    fireEvent.click(screen.getByTestId('btn-scenario-start'));
+    const message = 'The runs are not kept in this window.';
+    answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'failed', message }));
+    try {
+      await act(() => i18n.changeLanguage('es'));
+      const line = await screen.findByText(/Las ejecuciones no se conservan en esta ventana\./);
+      expect(line.textContent).not.toContain(message);
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
+  });
+
   it('seeds a drafted pack only once it is saved in the workspace', () => {
     render(
       <ScenarioFlow
