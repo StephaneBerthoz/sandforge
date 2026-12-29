@@ -48,6 +48,7 @@ import { ErrorResolver } from '../../modules/ai/ErrorResolver.js';
 import type { AIProvider } from '../../modules/ai/ErrorResolver.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
+import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
 
@@ -2968,6 +2969,44 @@ describe('SeedOpsHandler', () => {
       expect(kept.end).toBeUndefined();
       expect(kept.created).toEqual([
         { objectApiName: 'Account', ids: ['001000000000001', '001000000000002'] },
+      ]);
+    });
+
+    it('is noted by the id of its file, for its own removal from a terminal', async () => {
+      // Noted by its operation's id alone, the removal of the run by its file
+      // took it for another run of the extension beside it, and left what
+      // came late.
+      const org = '00D000000000084AAA';
+      const storage = mkdtempSync(join(tmpdir(), 'sandforge-seed-kept-'));
+      handler.setRunCreations(nodeSeedRunCreations(storage));
+      const create = vi.fn(async (batch: unknown[]) =>
+        batch.map((_, i) => ({ success: true, id: `003${String(i + 1).padStart(12, '0')}` })),
+      );
+      mockGetConn.mockResolvedValue({ sobject: () => ({ create }) } as never);
+      deps.services = {
+        isAIEnabled: () => false,
+        getSandforgeSetting: vi.fn(() => 200),
+        seedOrchestrator: vi.fn((seedDeps: SeedOrchestratorDependencies) => ({
+          execute: vi.fn(async () => {
+            await seedDeps.insert(org, 'Contact', [{ LastName: 'a' }], 200);
+            throw new Error('socket hang up');
+          }),
+        })),
+      } as unknown as HandlerDeps['services'];
+
+      await handler.handle(
+        inboundRequest({
+          id: 'seed-noted',
+          type: 'seed:execute',
+          timestamp: Date.now(),
+          payload: { orgId: org, template: validSeedTemplate(), dryRun: false },
+        }),
+      );
+
+      const [kept] = await nodeSeedRunCreations(storage).list();
+      rmSync(storage, { recursive: true, force: true });
+      expect(runsNotedIn(org)).toEqual([
+        expect.objectContaining({ id: kept.runId, action: 'seed_execute', ended: true }),
       ]);
     });
 

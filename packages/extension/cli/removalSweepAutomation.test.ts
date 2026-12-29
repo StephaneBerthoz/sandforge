@@ -921,8 +921,12 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
       beforeEach(async () => {
         if (name !== 'sandforge-clone') {
           action = name === 'sandforge-sync' ? 'sync_execute' : 'seed_execute';
-          const operationId = name === 'sandforge-sync' ? 'sandforge-sync-1' : 'cli-run-1';
-          begunIn('extension', action, ...SPAN, { operationId });
+          // A seed's file has an id of its own, a Sync's the id of its operation.
+          const named =
+            name === 'sandforge-sync'
+              ? { operationId: 'sandforge-sync-1' }
+              : { operationId: 'seed-execute-1', keptAs: 'cli-run-1' };
+          begunIn('extension', action, ...SPAN, named);
           return;
         }
         // A clone, by its journal in the editor's storage.

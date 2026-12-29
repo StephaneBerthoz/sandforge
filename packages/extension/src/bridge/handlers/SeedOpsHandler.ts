@@ -2420,9 +2420,11 @@ export class SeedOpsHandler implements DomainHandler {
     this.liveTracker?.register(operationId, 'seed', description, cleared.plannedRecords);
     // What its gate let it through to write, for a gate of the same org to
     // take off while it writes, until its entry ends it: two seeds at once
-    // did not see each other.
+    // did not see each other. With the id of its file, which its removal
+    // from a terminal knows it by.
+    const runId = crypto.randomUUID();
     noteRunBegun(
-      { action: 'seed_execute', orgId: cleared.run.orgId, operationId },
+      { action: 'seed_execute', orgId: cleared.run.orgId, operationId, keptAs: runId },
       { mb: cleared.storageMB, ...(cleared.rowBytes ? { rowBytes: cleared.rowBytes } : {}) },
     );
 
@@ -2435,6 +2437,7 @@ export class SeedOpsHandler implements DomainHandler {
       cleared.conn,
       cleared.run,
       operationId,
+      runId,
       abortController,
       failure,
       cleared.guardDecision,
@@ -2665,6 +2668,7 @@ export class SeedOpsHandler implements DomainHandler {
     conn: Awaited<ReturnType<typeof getJsforceConnection>>,
     payload: SeedRunPayload,
     operationId: string,
+    runId: string,
     abortController: AbortController,
     failure: OperationFailureContext,
     guardDecision?: GuardDecision,
@@ -2707,9 +2711,8 @@ export class SeedOpsHandler implements DomainHandler {
       // What the run creates, written down as each insert returns: a window
       // closed under the run, or a host that stopped, left what it had
       // inserted with nothing to take it back from, the run being kept once
-      // it ended. The orchestrator runs under this id, which its result and
+      // it ended. The orchestrator runs under its id, which its result and
       // the page's removal name.
-      const runId = crypto.randomUUID();
       // A pipeline's seed names its org by Organization Id too: run from the
       // command line (`sandforge pipeline`), its removal there is by an alias,
       // which reaches the org that Id names or is refused.
