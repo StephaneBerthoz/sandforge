@@ -369,7 +369,9 @@ describe('the bricks, as they send their requests to the org', () => {
   it('counts a give-back as it sends it, a chunk of 2,000 a call: its clock and its user, the reads by id, the updates with the read before each, and the stamps read back', async () => {
     const org = new MemoryRestoreOrg({}, { now: () => T0 });
     const accounts = ids('001', 450);
-    for (const id of accounts) org.add('Account', { Id: id, Name: 'Changed since' });
+    // Changed a while ago: one changed within the second is read once more.
+    const changed = new Date(T0 - 60_000).toISOString();
+    for (const id of accounts) org.add('Account', { Id: id, Name: 'Changed since' }, changed);
     const kept = accounts.map((id) => ({ Id: id, Name: 'At the checkpoint' }));
     const backups: BackupReader = {
       batches: async (_operationId, objectApiName, size) =>
@@ -1537,37 +1539,36 @@ describe('undoEstimate', () => {
         // Back from the bin: 4 accounts and 450 contacts, 4 batches of a bin
         // read, a live read and the undelete, no stamps said back.
         4 * 3 +
-        // What its undeletes restamped of what it gives back: the clock and
-        // the user once, then the 13 accounts and 5 contacts read before the
-        // first undelete and again before their give-back.
-        2 +
+        // What its undeletes restamped of what it gives back: the user once,
+        // then the 13 accounts and 5 contacts read before the first undelete
+        // and again before their give-back.
+        1 +
         (1 + 1) +
         (1 + 1) +
-        // Values back, a chunk of accounts, a chunk of contacts: each its
-        // clock, a read, an update with the read before it, and the records
-        // read again.
-        (1 + 1 + 2 + 1) +
-        (1 + 1 + 2 + 1),
+        // Values back: the clock once, then a chunk of accounts, a chunk of
+        // contacts, each a read, an update with the read before it, and the
+        // records read again.
+        1 +
+        (1 + 2 + 1) +
+        (1 + 2 + 1),
     );
     expect(estimate.records).toBe(20 + 455);
     expect(estimate.bytes).toBe(0);
   });
 
-  it('counts no read of the org’s clock per give-back of a rewind whose journal says it', () => {
-    const rewound = [
-      { objectApiName: 'Account', deleted: 0, broughtBack: 0, givenBack: 2_001 },
-      { objectApiName: 'Contact', deleted: 0, broughtBack: 0, givenBack: 5 },
-    ];
-    const asked = undoEstimate({ objects: CHECKPOINT, rewound, automationRequests: 0 });
-    const kept = undoEstimate({
-      objects: CHECKPOINT,
-      rewound,
-      automationRequests: 0,
-      orgClockKept: true,
-    });
+  it('counts one read of the org’s clock, however many give-backs go', () => {
+    const undoOf = (givenBack: number): number =>
+      undoEstimate({
+        objects: CHECKPOINT,
+        rewound: [{ objectApiName: 'Contact', deleted: 0, broughtBack: 0, givenBack }],
+        automationRequests: 0,
+      }).apiRequests;
 
-    // Two chunks of accounts, one of contacts.
-    expect(asked.apiRequests - kept.apiRequests).toBe(3);
+    // Beside the guard's four: the clock, then of each chunk of 2,000 its
+    // values read, its dates read again before each update, the updates, and
+    // its values read again once through.
+    expect(undoOf(2_000) - 4).toBe(1 + 10 + 10 + 10 + 10);
+    expect(undoOf(4_000) - 4).toBe(1 + 2 * (10 + 10 + 10 + 10));
   });
 
   it('sends nothing but the guard and the limits for a rewind that wrote nothing', () => {

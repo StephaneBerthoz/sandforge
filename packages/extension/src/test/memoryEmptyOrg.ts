@@ -29,6 +29,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import type { WriteCondition } from '../core/common/updateUnlessChanged.js';
 import { HARD_DELETE_NOT_ENABLED, type BulkDeleteAnswer } from '../core/removal/deleteRecords.js';
 import type { LostBulkJob } from '../modules/forge/lostBulkJobs.js';
 import type { EmptyOrg, EmptyQueryPage } from '../modules/dataops/empty/emptyOrg.js';
@@ -273,9 +274,13 @@ export class MemoryEmptyOrg implements EmptyOrg {
     );
   }
 
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown> {
+  update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
+  ): Promise<unknown> {
     this.requests += Math.max(1, Math.ceil(records.length / 200));
-    return this.memory.update(objectApiName, records);
+    return this.memory.update(objectApiName, records, condition);
   }
 
   async destroy(objectApiName: string, ids: string[]): Promise<unknown> {

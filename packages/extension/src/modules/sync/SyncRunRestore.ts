@@ -45,6 +45,14 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fieldsRefused, refusedWords, ValuesRefused } from '../../core/common/fieldsRefused.js';
 import { datedByStamp } from '../../core/common/readByStamp.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import { OrgClock } from '../../core/common/orgClock.js';
+import {
+  CHANGED_SINCE_REFUSAL,
+  readFrom,
+  updateUnlessChanged,
+  type RecordRead,
+} from '../../core/common/updateUnlessChanged.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
@@ -175,10 +183,14 @@ export interface SyncRestoreInput {
    * Reads the dates of the records of each call again right before it is
    * sent, and leaves, counted `keptChanged`, those someone other than these
    * users changed since the restore read them (`changedSinceRead`): they are
-   * read 2,000 together and written 200 at a time. Absent, what changed
-   * meanwhile is written over.
+   * read 2,000 together and written 200 at a time. Each call then writes over
+   * no change made since that read (`updateUnlessChanged`). Absent, the calls
+   * are held to the read of the records alone, and whatever the org dates
+   * after it is someone's: whose the writes are is not known.
    */
   readAgainBut?: readonly string[];
+  /** The clock of the org, when the caller follows it too: asked once for both. */
+  clock?: OrgClock;
   /**
    * The calls of the run that write records over and that the org may still be
    * running, read before (`runCallsNow`). Their records are left as they are,
@@ -294,13 +306,7 @@ export function writerOnce(
 
 /** The org's clock ahead of this machine's, in milliseconds; 0 when the org will not say. */
 export async function orgAheadOf(org: Pick<RemovalOrg, 'serverTime'>): Promise<number> {
-  const before = Date.now();
-  try {
-    const now = Date.parse(await org.serverTime());
-    return Number.isFinite(now) ? now - (before + Date.now()) / 2 : 0;
-  } catch {
-    return 0;
-  }
+  return new OrgClock(org).aheadMs();
 }
 
 /**
@@ -312,15 +318,17 @@ export async function orgAheadOf(org: Pick<RemovalOrg, 'serverTime'>): Promise<n
  * its removal's, or DataOps' of the run's backup — holds each record to.
  *
  * @param orgAheadMs - As {@link SyncRestoreInput.orgAheadMs}.
+ * @param clock - The org's, asked when `orgAheadMs` is not given.
  */
 export async function runEndOnOrgClock(
   org: Pick<RemovalOrg, 'serverTime'>,
   lastWriteAt: string | undefined,
   orgAheadMs?: number,
+  clock = new OrgClock(org),
 ): Promise<number> {
   const lastWrite = Date.parse(lastWriteAt ?? '');
   return Number.isFinite(lastWrite)
-    ? lastWrite + (orgAheadMs ?? (await orgAheadOf(org))) + CLOCK_LEEWAY_MS
+    ? lastWrite + (orgAheadMs ?? (await clock.aheadMs())) + CLOCK_LEEWAY_MS
     : Number.NEGATIVE_INFINITY;
 }
 
@@ -364,6 +372,31 @@ function allowedFieldsOf(
 interface UpdateAnswer {
   success?: boolean;
   errors?: Array<{ statusCode?: string; message?: string; fields?: unknown } | string>;
+}
+
+/** A record as an update sends it. */
+type ToWrite = Record<string, unknown> & { Id: string };
+
+/**
+ * Why a record was left that the writes of the restore set off a change of
+ * each time it was about to be written: a roll-up, a flow.
+ */
+const CHANGED_EACH_TIME =
+  "The org's own automation changed it again each time it was about to be given its values back, " +
+  `so it was left as it is (${CHANGED_SINCE_REFUSAL.statusCode}: ` +
+  `${CHANGED_SINCE_REFUSAL.message}). Run it again once that automation is through.`;
+
+/** What a read of the org says of `items`, by when it dates each record's last change. */
+function datesRead<T extends { record: ToWrite }>(
+  items: readonly T[],
+  read: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+): Map<T, RecordRead<ChangedSince>> {
+  return new Map(
+    items.map((item) => {
+      const row = read.get(recordKey(item.record.Id));
+      return [item, { at: Date.parse(String(row?.LastModifiedDate ?? '')) }] as const;
+    }),
+  );
 }
 
 /** What an update's answer said of each record, by its place. */
@@ -484,10 +517,11 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   let cancelled = false;
   if (plan.length === 0) return { objects, left, wrote, cancelled, stamps };
 
+  const clock = input.clock ?? new OrgClock(org);
   const runEnd =
     input.changedAfter !== undefined
       ? datedBefore(input.changedAfter)
-      : await runEndOnOrgClock(org, input.lastWriteAt, input.orgAheadMs);
+      : await runEndOnOrgClock(org, input.lastWriteAt, input.orgAheadMs, clock);
   const stampedBefore = new Map(
     Object.entries(input.stamps ?? {}).map(([id, date]) => [recordKey(id), Date.parse(date)]),
   );
@@ -595,6 +629,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       for (const field of Object.keys(values)) named.add(assertSoqlIdentifier(field));
     }
     const now = new Map<string, Record<string, unknown>>();
+    const readBegan = monotonicNow();
     /** Whether the object says who last changed its records. */
     let saysWho = true;
     const dated = datedByStamp(org, objectApiName);
@@ -655,7 +690,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     /** The records written back whose new date an earlier run of the target reads, by id. */
     const stamping = new Set<string>();
     /** When the writes began, by the org's clock, give or take the drift; read only when stamped. */
-    const writesFrom = stampsFor ? Date.now() + (await orgAheadOf(org)) - CLOCK_LEEWAY_MS : 0;
+    const writesFrom = stampsFor ? Date.now() + (await clock.aheadMs()) - CLOCK_LEEWAY_MS : 0;
     for (const [key, id] of wanted) {
       const current = now.get(key);
       if (!current) {
@@ -785,25 +820,6 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         refused(item.record, why);
       }
     };
-    const send = async (
-      batch: ReadonlyArray<Record<string, unknown> & { Id: string }>,
-    ): Promise<UpdateAnswer[]> => {
-      let answers: UpdateAnswer[];
-      try {
-        wrote = true;
-        answers = answersOf(await org.update(objectApiName, [...batch]), batch.length);
-      } catch (err: unknown) {
-        const words = extractErrorMessage(err);
-        return batch.map(() => ({ success: false, errors: [words] }));
-      }
-      // Read back at once: read once every call is through, the date of an edit
-      // made meanwhile as the same user is taken for the one given here.
-      const given = batch.flatMap(({ Id }, place) =>
-        answers[place]?.success === true && stamping.has(Id) ? [Id] : [],
-      );
-      Object.assign(stamps, await stampsWritten(org, object, given, writesFrom, writerOf));
-      return answers;
-    };
     /**
      * What an update is about to write over, kept before it is sent: the
      * values the records hold now of the fields it writes, as read just
@@ -838,68 +854,145 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     };
     /** The records the read before a call left out of it, by key: settled, no later call sends them. */
     const leftAlone = new Set<string>();
-    /**
-     * Of `items`, about to go in one call, those whose record no one else
-     * changed since it was read; the others are left as they are. When the
-     * org does not say, none goes: a change unread is not no change.
-     * Undefined once the restore is stopped, with nothing of them counted.
-     */
-    const asRead = async <T>(
+    /** Whether the records are held to their dates alone: whose a change is is not told. */
+    const byDate = !input.readAgainBut || !saysWho;
+    const ownKeys = new Set(byDate ? [] : input.readAgainBut?.map(recordKey));
+    /** Held to their dates, the records the restore wrote itself since it read them, by key. */
+    const ownDate = new Set<string>();
+    const redate = (key: string, date: string | undefined): void => {
+      now.set(key, { ...now.get(key), LastModifiedDate: date });
+    };
+    /** What the org dates `items` now, those someone else changed since they were read told. */
+    const datesOf = async <T extends { record: ToWrite }>(
       items: readonly T[],
-      recordOf: (item: T) => { Id: string },
-    ): Promise<T[] | undefined> => {
-      if (input.signal?.aborted) return undefined;
-      // Of an object that does not say who, a date moved since may be the
-      // restore's own doing: nothing told apart, as its reason says already.
-      if (!input.readAgainBut || input.includeChanged || !saysWho) return [...items];
-      const records = items.map(recordOf);
-      let changed: ReadonlyMap<string, ChangedSince>;
-      try {
-        changed = await changedSinceRead(
-          org,
-          object,
-          records.map(({ Id }): ReadRecord => ({ ...now.get(recordKey(Id)), Id })),
-          new Set(input.readAgainBut.map(recordKey)),
-        );
-      } catch (err: unknown) {
-        if (input.signal?.aborted) return undefined;
-        const words =
-          `Whether someone changed these ${records.length} ${objectApiName} record(s) since they ` +
-          `were read could not be read (${extractErrorMessage(err)}), so none of them was ` +
-          'written: what they hold now may be someone else’s.';
-        for (const record of records) {
-          leftAlone.add(recordKey(record.Id));
-          refused(record, words);
-        }
-        return [];
-      }
-      if (input.signal?.aborted) return undefined;
-      return items.filter((item) => {
-        const record = recordOf(item);
-        const since = changed.get(recordKey(record.Id));
-        if (!since) return true;
-        leftAlone.add(recordKey(record.Id));
-        tally.result.keptChanged++;
-        const id = wanted.get(recordKey(record.Id)) ?? record.Id;
-        input.onKept?.(id, since);
-        left.push(id);
-        return false;
+    ): Promise<Map<T, RecordRead<ChangedSince>>> => {
+      const dates = await changedSinceRead(
+        org,
+        object,
+        items.map(({ record: { Id } }): ReadRecord => ({ ...now.get(recordKey(Id)), Id })),
+        ownKeys,
+        !byDate,
+      );
+      return new Map(
+        items.flatMap((item) => {
+          const key = recordKey(item.record.Id);
+          const dated = dates.get(key);
+          if (!dated) return [];
+          if (Number.isFinite(dated.at) && ownDate.delete(key)) {
+            redate(key, new Date(dated.at).toISOString());
+          }
+          return [[item, dated] as const];
+        }),
+      );
+    };
+    /**
+     * Send `items` in one call, but those whose record someone else changed
+     * since it was read, up to the write itself: those are left as they are,
+     * and so is every one when the org does not say, a change unread being no
+     * proof of none.
+     *
+     * @param toWrite - What is sent of an item's record.
+     * @returns The org's answer to each of those it is to be settled by, and
+     *   the items not reached, the restore stopped before them.
+     */
+    const sendAsRead = async <T extends { record: ToWrite }>(
+      items: readonly T[],
+      toWrite: (item: T) => ToWrite,
+      keepFirst = false,
+    ): Promise<{ answers: Array<[T, UpdateAnswer]>; notReached: T[] }> => {
+      if (input.signal?.aborted) return { answers: [], notReached: [...items] };
+      const done = new Set<T>();
+      let kept = !keepFirst;
+      const leave = (item: T): void => {
+        leftAlone.add(recordKey(item.record.Id));
+        done.add(item);
+      };
+      const outcomes = await updateUnlessChanged<T, UpdateAnswer, ChangedSince>({
+        rows: items,
+        clock,
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.includeChanged
+          ? { read: { began: readBegan, of: new Map() } }
+          : byDate && !items.some(({ record }) => ownDate.has(recordKey(record.Id)))
+            ? { read: { began: readBegan, of: datesRead(items, now) } }
+            : {}),
+        readAgain: (rows) => readFrom(() => datesOf(rows)),
+        send: async (rows, condition) => {
+          if (!kept) {
+            if (!(await keptFirst(rows.map(({ record }) => record)))) {
+              for (const item of rows) done.add(item);
+              return undefined;
+            }
+            kept = true;
+          }
+          wrote = true;
+          const answers = answersOf(
+            await org.update(objectApiName, rows.map(toWrite), condition),
+            rows.length,
+          );
+          // Read back at once: read once every call is through, the date of an edit
+          // made meanwhile as the same user is taken for the one given here.
+          const given = rows.flatMap(({ record: { Id } }, place) =>
+            answers[place]?.success === true && stamping.has(Id) ? [Id] : [],
+          );
+          Object.assign(stamps, await stampsWritten(org, object, given, writesFrom, writerOf));
+          return answers;
+        },
       });
+      const answers: Array<[T, UpdateAnswer]> = [];
+      let unread: { words: string; items: T[] } | undefined;
+      for (const [item, outcome] of outcomes) {
+        if ('answer' in outcome) {
+          answers.push([item, outcome.answer]);
+          if (byDate && outcome.answer.success === true) {
+            const key = recordKey(item.record.Id);
+            ownDate.add(key);
+            redate(key, undefined);
+          }
+        } else if ('failed' in outcome) {
+          const errors = [extractErrorMessage(outcome.failed)];
+          answers.push([item, { success: false, errors }]);
+        } else if ('theirs' in outcome) {
+          leave(item);
+          tally.result.keptChanged++;
+          const id = wanted.get(recordKey(item.record.Id)) ?? item.record.Id;
+          input.onKept?.(id, outcome.theirs);
+          left.push(id);
+        } else if ('changing' in outcome) {
+          leave(item);
+          refused(item.record, CHANGED_EACH_TIME);
+        } else {
+          leave(item);
+          unread ??= { words: extractErrorMessage(outcome.unread), items: [] };
+          unread.items.push(item);
+        }
+      }
+      for (const { record } of unread?.items ?? []) {
+        refused(
+          record,
+          `Whether someone changed these ${unread?.items.length ?? 0} ${objectApiName} record(s) since they ` +
+            `were read could not be read (${unread?.words ?? ''}), so none of them was ` +
+            'written: what they hold now may be someone else’s.',
+        );
+      }
+      return {
+        answers,
+        notReached: items.filter((item) => !outcomes.has(item) && !done.has(item)),
+      };
     };
     for (let at = 0; at < updates.length; at += RECORDS_PER_CALL) {
-      const batch = await asRead(updates.slice(at, at + RECORDS_PER_CALL), (record) => record);
-      if (batch === undefined) {
-        cancelled = true;
-        const rest = updates.slice(at);
-        tally.result.notReached = (tally.result.notReached ?? 0) + rest.length;
-        left.push(...rest.map((record) => wanted.get(recordKey(record.Id)) ?? record.Id));
+      const items = updates
+        .slice(at, at + RECORDS_PER_CALL)
+        .map((record): Unsettled => ({ record, leftOut: [], given: false }));
+      const sent = await sendAsRead(items, ({ record }) => record, true);
+      for (const [item, answer] of sent.answers) answered(item, answer);
+      if (sent.notReached.length > 0) {
+        stopped([
+          ...sent.notReached.map(({ record }) => record),
+          ...updates.slice(at + RECORDS_PER_CALL),
+        ]);
         break;
       }
-      if (batch.length === 0 || !(await keptFirst(batch))) continue;
-      const answers = await send(batch);
-      answers.forEach((answer, place) => {
-        answered({ record: batch[place], leftOut: [], given: false }, answer);
-      });
     }
 
     // Until none is left: refused again, a record goes again without the
@@ -963,30 +1056,28 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         probing && probes.some(({ lookups }) => lookups.length > round);
         round++
       ) {
-        const sent = probes.filter((probe) => probe.lookups.length > round && untouched(probe));
-        for (let at = 0; at < sent.length; at += RECORDS_PER_CALL) {
-          const batch = await asRead(sent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
-          if (batch === undefined) {
-            stopped(probes.filter(untouched).map(({ record }) => record));
-            probing = false;
-            break;
-          }
-          if (batch.length === 0) continue;
-          const answers = await send(
-            batch.map(({ record, lookups }) => ({
+        const asked = probes.filter((probe) => probe.lookups.length > round && untouched(probe));
+        for (let at = 0; at < asked.length; at += RECORDS_PER_CALL) {
+          const sent = await sendAsRead(
+            asked.slice(at, at + RECORDS_PER_CALL),
+            ({ record, lookups }) => ({
               Id: record.Id,
               [lookups[round]]: record[lookups[round]],
-            })),
+            }),
           );
-          answers.forEach((answer, place) => {
-            const probe = batch[place];
+          for (const [probe, answer] of sent.answers) {
             const field = probe.lookups[round];
             if (answer.success === true) probe.written.push(field);
             else {
               const why = refusedWords(answer.errors, probe.record, [field]);
               probe.refusedAlone.push({ field, why });
             }
-          });
+          }
+          if (sent.notReached.length > 0) {
+            stopped(probes.filter(untouched).map(({ record }) => record));
+            probing = false;
+            break;
+          }
         }
       }
       for (const probe of probing ? probes.filter(untouched) : []) {
@@ -1009,14 +1100,19 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
 
       const resent = again.splice(0);
       for (let at = 0; at < resent.length; at += RECORDS_PER_CALL) {
-        const batch = await asRead(resent.slice(at, at + RECORDS_PER_CALL), ({ record }) => record);
-        if (batch === undefined) {
-          stopped(resent.slice(at).map(({ record }) => record));
+        const sent = await sendAsRead(
+          resent.slice(at, at + RECORDS_PER_CALL),
+          ({ record }) => record,
+        );
+        for (const [item, answer] of sent.answers) answered(item, answer);
+        if (sent.notReached.length > 0) {
+          stopped(
+            [...sent.notReached, ...resent.slice(at + RECORDS_PER_CALL)].map(
+              ({ record }) => record,
+            ),
+          );
           break;
         }
-        if (batch.length === 0) continue;
-        const answers = await send(batch.map(({ record }) => record));
-        answers.forEach((answer, place) => answered(batch[place], answer));
       }
     }
   }

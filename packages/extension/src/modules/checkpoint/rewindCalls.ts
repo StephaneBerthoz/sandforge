@@ -196,7 +196,7 @@ export function lastInsertOf(
 
 /** What a rewind writes its org through, but the undelete. */
 export interface RewindWrites {
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  update: RemovalOrg['update'];
   create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
   destroy(objectApiName: string, ids: string[]): Promise<unknown>;
   bulkDestroy?: RemovalOrg['bulkDestroy'];
@@ -231,9 +231,9 @@ export class CallNaming {
   /** `org`, each of its writes named before it goes. */
   over<T extends RewindWrites>(org: T): T {
     const naming = Object.create(org) as T;
-    naming.update = (objectApiName, records) =>
+    naming.update = (objectApiName, records, condition) =>
       this.goes({ doing: 'update', objectApiName, rows: records.length }, () =>
-        org.update(objectApiName, records),
+        org.update(objectApiName, records, condition),
       );
     naming.create = (objectApiName, records) =>
       this.goes({ doing: 'insert', objectApiName, rows: records.length }, () =>

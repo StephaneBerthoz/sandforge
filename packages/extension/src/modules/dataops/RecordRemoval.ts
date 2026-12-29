@@ -7,6 +7,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { askedWithArchived } from './archivedActivities.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 
@@ -23,7 +24,17 @@ export interface OrgSession {
     soql: string,
     options?: { scanAll?: boolean },
   ): Promise<{ totalSize: number; records: unknown[] }>;
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  /**
+   * Write `records` over the org's, in one call. Held to `condition`, those the
+   * org dates modified later are refused, each alone (`updateUnlessChanged`):
+   * whoever wraps an org passes it on, or a change made since they were read is
+   * written over.
+   */
+  update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
+  ): Promise<unknown>;
   destroy(objectApiName: string, ids: string[]): Promise<unknown>;
 }
 
@@ -47,11 +58,11 @@ export function orgSession(conn: Connection, context: string): OrgSession {
     },
     // A duplicate rule can block an edit as it blocks a create: an erasure, or
     // an order a removal drafts and gives its status back, would be refused.
-    update: (objectApiName, records) =>
+    update: (objectApiName, records, condition) =>
       conn
         .sobject(objectApiName)
         .update(records as Array<Record<string, unknown> & { Id: string }>, {
-          headers: recordWriteHeaders(),
+          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
         }),
     destroy: (objectApiName, ids) => conn.sobject(objectApiName).destroy(ids),
   };

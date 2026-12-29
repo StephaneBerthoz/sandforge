@@ -1701,14 +1701,14 @@ describe('an activated order a rewind makes again or keeps', () => {
     const t = await purgedSince();
     const diff = await previewed(t);
     const update = t.org.update.bind(t.org);
-    t.org.update = async (objectApiName, records) =>
+    t.org.update = async (objectApiName, records, condition) =>
       objectApiName === 'Order' && records.some((record) => record.Status === 'Activated')
         ? records.map((record) => ({
             id: record.Id,
             success: false,
             errors: [{ statusCode: 'FAILED_ACTIVATION', message: 'Choose a valid status.' }],
           }))
-        : update(objectApiName, records);
+        : update(objectApiName, records, condition);
 
     const result = resultOf(
       await rewound(t, diff.previewId, { request: { acceptRecreate: true } }),

@@ -2307,26 +2307,24 @@ export interface RewoundObject {
 }
 
 /**
- * SOAP calls one call of `restoreOverwrites` sends in an undo of a rewind
- * whose journal does not say how far ahead the org's clock was, whatever it
- * gives back: that clock, which the rewind's last write, dated by this
- * machine's, is read on. It says back no stamps, so it reads no user.
+ * SOAP calls an undo that gives values back sends once: the org's clock, which
+ * the writes that give them back are held to (`updateUnlessChanged`), and
+ * whatever else the undo dates is read on.
  */
-const UNDO_RESTORE_FIXED_REQUESTS = 1;
+const UNDO_CLOCK_REQUESTS = 1;
 
 /**
  * What an undo's give-back of `records` records of one object costs, a chunk
- * of {@link SNAPSHOT_CHUNK_IDS} a call of `restoreOverwrites`: per chunk, its
- * `fixed` calls, the org's values read by id in the object's column groups,
- * the updates, and before each its records' dates read again.
+ * of {@link SNAPSHOT_CHUNK_IDS} a call of `restoreOverwrites`: per chunk, the
+ * org's values read by id in the object's column groups, the updates, and
+ * before each its records' dates read again.
  */
-function undoGiveBackCalls(records: number, fields: readonly string[], fixed: number): Cost {
+function undoGiveBackCalls(records: number, fields: readonly string[]): Cost {
   let cost = NOTHING;
   for (let left = records; left > 0; left -= SNAPSHOT_CHUNK_IDS) {
     const chunk = Math.min(left, SNAPSHOT_CHUNK_IDS);
     cost = sum(
       cost,
-      calls(fixed, SECONDS_PER_SMALL_CALL),
       calls(readsById(chunk, fields), SECONDS_PER_READ),
       calls(batches(chunk), SECONDS_PER_READ),
       calls(runRequestsEstimate([{ rows: chunk }]), SECONDS_PER_WRITE),
@@ -2341,7 +2339,7 @@ function undoGiveBackCalls(records: number, fields: readonly string[], fixed: nu
  * come back, the rest after (`undoGiveBackCalls`); then every one read again
  * by id, a chunk at a time, once the undo is through.
  */
-function undoRestoreCost(object: RewoundObject, fields: readonly string[], fixed: number): Cost {
+function undoRestoreCost(object: RewoundObject, fields: readonly string[]): Cost {
   const held = Math.min(object.givenBackHeld ?? 0, object.givenBack);
   let reread = NOTHING;
   for (let left = object.givenBack; left > 0; left -= SNAPSHOT_CHUNK_IDS) {
@@ -2351,18 +2349,18 @@ function undoRestoreCost(object: RewoundObject, fields: readonly string[], fixed
     );
   }
   return sum(
-    undoGiveBackCalls(held, fields, fixed),
-    undoGiveBackCalls(object.givenBack - held, fields, fixed),
+    undoGiveBackCalls(held, fields),
+    undoGiveBackCalls(object.givenBack - held, fields),
     reread,
   );
 }
 
 /**
  * SOAP calls an undo sends once, before its first undelete, when it brings
- * records back and gives some back: the org's clock and its user, what the
- * records its undeletes restamp are read by.
+ * records back and gives some back: its user, who the records its undeletes
+ * restamp are read by, beside the clock ({@link UNDO_CLOCK_REQUESTS}).
  */
-const UNDO_RESTAMPED_FIXED_REQUESTS = 2;
+const UNDO_RESTAMPED_FIXED_REQUESTS = 1;
 
 /**
  * What reading what an undo's undeletes restamped of one object's records it
@@ -2395,11 +2393,6 @@ export interface UndoEstimateInput {
    * ({@link readBelowCost}). Absent, nothing is.
    */
   along?: ReadonlyArray<{ objectApiName: string; count: number }>;
-  /**
-   * Whether the rewind's journal says how far ahead the org's clock was
-   * (`SpooledUndoPlans.orgClockKept`): the give-back does not ask for it.
-   */
-  orgClockKept?: boolean;
 }
 
 /**
@@ -2459,12 +2452,9 @@ export function undoEstimate(
     // Saying back no stamps — an undo taken up again plans only what the one
     // before left — it reads neither the clock nor its user.
     undeleteCost(input.rewound.map((object) => object.deleted)),
+    gives ? calls(UNDO_CLOCK_REQUESTS, SECONDS_PER_SMALL_CALL) : NOTHING,
     ...input.rewound.map((object) =>
-      undoRestoreCost(
-        object,
-        fieldsOf.get(object.objectApiName) ?? [],
-        input.orgClockKept === true ? 0 : UNDO_RESTORE_FIXED_REQUESTS,
-      ),
+      undoRestoreCost(object, fieldsOf.get(object.objectApiName) ?? []),
     ),
   );
   return { records, apiRequests: cost.apiRequests, seconds: Math.ceil(cost.seconds), bytes: 0 };

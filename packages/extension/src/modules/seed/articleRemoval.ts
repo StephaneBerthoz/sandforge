@@ -110,7 +110,8 @@ export function withArticleRemoval(org: RemovalOrg, options: ArticleRemovalOptio
   return {
     query: (soql) => org.query(soql),
     queryDeleted: (soql) => org.queryDeleted(soql),
-    update: (objectApiName, records) => org.update(objectApiName, records),
+    update: (objectApiName, records, condition) =>
+      org.update(objectApiName, records, condition),
     serverTime: () => org.serverTime(),
     userId: () => org.userId(),
     describeGlobal: () => org.describeGlobal(),

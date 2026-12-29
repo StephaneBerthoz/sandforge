@@ -63,12 +63,12 @@ function renamed(org: RewindTestOrg): void {
 function asUpdate(org: RewindTestOrg, nth: number, then: () => void): void {
   const update = org.update.bind(org);
   let asked = 0;
-  org.update = async (objectApiName, records) => {
+  org.update = async (objectApiName, records, condition) => {
     if (++asked === nth) {
       clock.now += 1_000;
       then();
     }
-    return update(objectApiName, records);
+    return update(objectApiName, records, condition);
   };
 }
 
@@ -205,13 +205,57 @@ function historyLine(org: RewindTestOrg, n: number, Field: string, by: string): 
   });
 }
 
+describe('a rewind, when someone changes a record as its update is on its way', () => {
+  it('leaves it as they made it, refused by the org, and names it', async () => {
+    const t = await taken(undefined, withHistory());
+    clock.now = SINCE;
+    t.org.edit('Account', account(1), { Name: 'Renamed', Industry: 'Retail' });
+    t.org.edit('Account', account(2), { Name: 'Renamed too' });
+    const diff = await previewed(t);
+    asUpdate(t.org, 1, () => {
+      t.org.edit('Account', account(1), { Industry: 'Mining' }, COLLEAGUE);
+      historyLine(t.org, 1, 'Industry', COLLEAGUE);
+    });
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(t.org.all('Account').find((row) => row.Id === account(1))).toMatchObject({
+      Name: 'Renamed',
+      Industry: 'Mining',
+    });
+    // The other record of the call is written.
+    expect(t.org.all('Account').find((row) => row.Id === account(2))?.Name).toBe('Account two');
+    expect(result.status).toBe('unstable');
+    expect(result.residual).toEqual([
+      expect.objectContaining({
+        reason: 'changedDuringRewind',
+        by: COLLEAGUE,
+        count: 1,
+        ids: [account(1)],
+      }),
+    ]);
+    expect(result.restored).toEqual([
+      expect.objectContaining({ planned: 2, restored: 1, refused: 0, keptChanged: 1 }),
+    ]);
+    // Nothing was written over.
+    expect(result.writtenOver).toBeUndefined();
+  });
+});
+
 describe('a rewind, once it wrote over what someone changed in the moment before', () => {
+  /** An org that does not hold an update to the date it carries. */
+  const withoutCondition = (): RewindTestOrg => {
+    const org = withHistory();
+    org.takesConditions = false;
+    return org;
+  };
+
   /** An account renamed since, the colleague's industry set as the rewind's update goes. */
   async function overwritten(field = 'Industry'): Promise<{
     t: Taken;
     result: ReturnType<typeof resultOf>;
   }> {
-    const t = await taken(undefined, withHistory());
+    const t = await taken(undefined, withoutCondition());
     clock.now = SINCE;
     t.org.edit('Account', account(1), { Name: 'Renamed', Industry: 'Retail' });
     historyLine(t.org, 1, 'Name', COLLEAGUE);
@@ -227,7 +271,7 @@ describe('a rewind, once it wrote over what someone changed in the moment before
   it('names who changed the record, told by its field history, and is not a success', async () => {
     const { t, result } = await overwritten();
 
-    // The platform gives no way to write on a condition: the change is gone.
+    // Written over: the change is gone.
     expect(industryOf(t, 1)).toBe('Energy');
     expect(result.residual).toEqual([]);
     expect(result.status).toBe('unstable');
@@ -245,7 +289,7 @@ describe('a rewind, once it wrote over what someone changed in the moment before
   });
 
   it('says, stopped before it read that history, that a change it wrote over would not be named, and so does the rewind that takes it up', async () => {
-    const t = await taken(undefined, withHistory());
+    const t = await taken(undefined, withoutCondition());
     clock.now = SINCE;
     t.org.edit('Account', account(1), { Name: 'Renamed', Industry: 'Retail' });
     const diff = await previewed(t);

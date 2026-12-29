@@ -734,7 +734,7 @@ export interface RewindOrg extends TakeOrg {
     options?: { scanAll?: boolean },
   ): Promise<CountedPage & { totalSize: number }>;
   describe(objectApiName: string): Promise<unknown>;
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  update: RemovalOrg['update'];
   /**
    * Insert records of one object, 200 at most, each answered in their order:
    * what a rewind makes again of the records the recycle bin no longer gives
@@ -766,7 +766,8 @@ export function rewindOrgOf(conn: Connection): RewindOrg {
     serverTime: () => take.serverTime(),
     userId: () => take.userId(),
     describe: (objectApiName) => removal.describe(objectApiName),
-    update: (objectApiName, records) => removal.update(objectApiName, records),
+    update: (objectApiName, records, condition) =>
+      removal.update(objectApiName, records, condition),
     // A duplicate rule may hold a record made again for the one it was.
     create: (objectApiName, records) =>
       conn.sobject(objectApiName).create(records, { headers: recordWriteHeaders() }),
@@ -1813,7 +1814,8 @@ export function counted(
       serverTime: () => one(() => org.serverTime()),
       userId: () => one(() => org.userId()),
       describe: (objectApiName) => one(() => org.describe(objectApiName)),
-      update: (objectApiName, records) => one(() => org.update(objectApiName, records)),
+      update: (objectApiName, records, condition) =>
+        one(() => org.update(objectApiName, records, condition)),
       create: (objectApiName, records) => one(() => org.create(objectApiName, records)),
       destroy: (objectApiName, ids) => one(() => org.destroy(objectApiName, ids)),
       queryDeleted: (soql) => one(() => org.queryDeleted(soql)),

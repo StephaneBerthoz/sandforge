@@ -44,6 +44,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import type { WriteCondition } from '../core/common/updateUnlessChanged.js';
 import {
   MEMORY_ORG_USER,
   orgError,
@@ -494,8 +495,9 @@ export class MemoryFileOrg extends MemoryRestoreOrg {
   override async update(
     objectApiName: string,
     records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
   ): Promise<unknown> {
-    if (objectApiName !== FILE_LINK) return super.update(objectApiName, records);
+    if (objectApiName !== FILE_LINK) return super.update(objectApiName, records, condition);
     this.requests++;
     this.updates.push({ objectApiName, records: records.map((record) => ({ ...record })) });
     return records.map((record) => {

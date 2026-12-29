@@ -31,7 +31,11 @@ import type { CommandRunner } from '../scriptRunner.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { getJsforceConnection } from '../../src/core/connection/ConnectionHelper.js';
 import { TRIGGERS_SOQL } from '../../src/modules/forge/TargetAutomationReader.js';
-import { MEMORY_ORG_USER, type MemoryOrgRequest } from '../../src/test/memoryRemovalOrg.js';
+import {
+  conditionSent,
+  MEMORY_ORG_USER,
+  type MemoryOrgRequest,
+} from '../../src/test/memoryRemovalOrg.js';
 import { runInProcess, type EnvWorld } from './envWorld.js';
 
 /** The fields every object's describe gives, which a checkpoint reads each record's stamps by. */
@@ -275,7 +279,10 @@ export function runnerWithCheckpoints(
       queryMore: async () => page([]),
     },
     sobject: (objectApiName: string) => ({
-      update: (records: Array<Record<string, unknown>>) => org.update(objectApiName, records),
+      update: (
+        records: Array<Record<string, unknown>>,
+        options?: { headers?: Record<string, string> },
+      ) => org.update(objectApiName, records, conditionSent(options)),
       destroy: (ids: string[]) => org.destroy(objectApiName, ids),
     }),
     soap: {

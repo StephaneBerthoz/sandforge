@@ -97,9 +97,9 @@ function whileAsked(act: () => void): void {
 /** Runs `act` once the rewind's first update went through, as the org's automation answers a save. */
 function inAnswer(t: Taken, act: () => void): void {
   const update = t.org.update.bind(t.org);
-  t.org.update = async (objectApiName, records) => {
+  t.org.update = async (...call) => {
     t.org.update = update;
-    const answer = await update(objectApiName, records);
+    const answer = await update(...call);
     act();
     return answer;
   };

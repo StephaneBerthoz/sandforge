@@ -298,16 +298,21 @@ describe('tellingWhatItSends', () => {
       destroy: vi.fn(async () => Promise.reject(new Error('socket hang up'))),
     };
     const telling = tellingWhatItSends(session as never, sent) as unknown as typeof session & {
-      update(objectApiName: string, records: object[]): Promise<unknown>;
+      update(objectApiName: string, records: object[], condition: object): Promise<unknown>;
       destroy(objectApiName: string, ids: string[]): Promise<unknown>;
     };
     expect(telling.query).toBe(session.query);
 
-    await telling.update('Contact', [{ Id: '003000000000001AAA' }]);
+    const condition = { unmodifiedSince: Date.parse('2026-10-22T14:00:00.000Z') };
+    await telling.update('Contact', [{ Id: '003000000000001AAA' }], condition);
     await expect(telling.destroy('Lead', ['00Q000000000001AAA'])).rejects.toThrow('hang up');
 
     expect(seen).toEqual([['Contact']]);
-    expect(session.update).toHaveBeenCalledWith('Contact', [{ Id: '003000000000001AAA' }]);
+    expect(session.update).toHaveBeenCalledWith(
+      'Contact',
+      [{ Id: '003000000000001AAA' }],
+      condition,
+    );
     expect([...sent]).toEqual(['Contact', 'Lead']);
   });
 });

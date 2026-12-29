@@ -3,15 +3,16 @@
  * it, told once the rewind is through.
  *
  * A give-back reads the dates of its records again right before each write
- * (`changedSinceRead`), and leaves what someone changed. A change made
- * between that read and the write is written over, and the record does not
- * tell: a write makes its own date and its own user the record's
- * `LastModifiedDate`, `LastModifiedById` and `SystemModstamp`, and a REST
- * collection takes no condition on them. The one trace is the record's field
- * history, where the org keeps one: a line for each change of a field it
- * tracks, with who made it and when. Read back since the rewind began, the
- * lines of other users on records it gave their values back, dated no later
- * than its own write of them, are changes it may have written over.
+ * (`changedSinceRead`), leaves what someone changed, and holds the write to
+ * that read (`updateUnlessChanged`): the org refuses what was changed in
+ * between. An org that does not take that date, or does not tell its clock,
+ * may let one through, and the record does not tell: a write makes its own
+ * date and its own user the record's `LastModifiedDate`, `LastModifiedById`
+ * and `SystemModstamp`. The one trace is the record's field history, where the
+ * org keeps one: a line for each change of a field it tracks, with who made it
+ * and when. Read back since the rewind began, the lines of other users on
+ * records it gave their values back, dated no later than its own write of
+ * them, are changes it may have written over.
  *
  * A field the org keeps no history of leaves none, and nothing tells of it:
  * the help and the page say so. Nor is the history read once the rewind is

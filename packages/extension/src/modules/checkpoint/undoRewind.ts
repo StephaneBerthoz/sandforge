@@ -84,6 +84,7 @@ import {
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -929,6 +930,8 @@ async function undoFrom(
   // give-back. One someone changed before is theirs still, whoever the
   // undelete names its last modifier.
   const writerOf = writerOnce(org);
+  /** The org's clock, asked once for all the undo dates by it and holds its writes to. */
+  const clock = new OrgClock(org);
   /** When the undo's undeletes began, by the org's clock, give or take the drift. */
   let undeletesFrom: number | undefined;
   /** Of what it gives back, the records unchanged since the rewind when its undeletes began. */
@@ -962,7 +965,7 @@ async function undoFrom(
         },
         wrote: async () => ({
           start: Date.parse(read.head.startedAt),
-          end: await runEndOnOrgClock(org, lastWriteAt, orgAheadMs),
+          end: await runEndOnOrgClock(org, lastWriteAt, orgAheadMs, clock),
         }),
         users: writersOf(read),
         writer: writerOf,
@@ -1084,6 +1087,7 @@ async function undoFrom(
           org: reads,
           plan: [{ objectApiName, backup: plans.backup, ids: chunk }],
           backups: valuesBefore,
+          clock,
           ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
           ...(orgAheadMs !== undefined ? { orgAheadMs } : {}),
           includeChanged: false,
@@ -1113,7 +1117,7 @@ async function undoFrom(
       }
     }
     if (plans.bringBack.count > 0 && plans.giveBack.count > 0) {
-      const ahead = await orgAheadOf(org);
+      const ahead = await clock.aheadMs();
       aheadNow = ahead;
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;
       const rewindEnd = await runEndOnOrgClock(org, lastWriteAt, orgAheadMs ?? ahead);
@@ -1459,7 +1463,7 @@ async function undoFrom(
     ...(undeleted ? { undeleteLeft: undeleted.left } : {}),
     ...(undeleted && !undeleted.cancelled ? { undeletedAt: finishedAt } : {}),
   };
-  if (kept.any && !signal?.aborted) aheadNow ??= await orgAheadOf(org);
+  if (kept.any && !signal?.aborted) aheadNow ??= await clock.aheadMs();
   const onOrgClock = (at: number, leeway: number): number | undefined =>
     aheadNow === undefined ? undefined : at + aheadNow + leeway;
   kept.settle(onOrgClock(began, -CLOCK_LEEWAY_MS));

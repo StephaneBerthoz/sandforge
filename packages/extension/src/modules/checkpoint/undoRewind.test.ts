@@ -964,7 +964,6 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
-      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
       relationships,
     });
@@ -1008,7 +1007,6 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
-      orgClockKept: plans.orgClockKept,
       along: plans.goesWithParent.objects,
       automationRequests: 0,
       relationships,
@@ -1016,7 +1014,6 @@ describe('undoRewind, on the memory org', () => {
     const without = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
-      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
       relationships,
     });
@@ -1036,12 +1033,11 @@ describe('undoRewind, on the memory org', () => {
   });
 
   it.each([
-    // The clock, once a chunk.
-    ['does not say the org’s clock', undefined, 2],
-    ['says the org’s clock', 0, 0],
+    ['does not say the org’s clock', undefined],
+    ['says the org’s clock', 0],
   ])(
     'sends no removal for a rewind that brought nothing back, and gives back 2,000 records a call, as its estimate counts, from a journal that %s',
-    async (_, ahead, clockReads) => {
+    async (_, ahead) => {
       vi.setSystemTime(LONG_AGO);
       const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
       const accounts = Array.from({ length: 2_001 }, (_, n) => id('001', 100 + n));
@@ -1069,7 +1065,6 @@ describe('undoRewind, on the memory org', () => {
       const estimate = undoEstimate({
         objects: OBJECTS,
         rewound: rewoundObjects(plans),
-        orgClockKept: plans.orgClockKept,
         automationRequests: 0,
       });
       await plans.dispose();
@@ -1085,8 +1080,8 @@ describe('undoRewind, on the memory org', () => {
       expect(org.requests + org.soapCalls - sentBefore).toBe(
         estimate.apiRequests - actFixed.apiRequests,
       );
-      // No removal read the clock and the user.
-      expect(org.soapCalls - soapBefore).toBe(clockReads);
+      // The clock once, which its writes are held to; no removal read the user.
+      expect(org.soapCalls - soapBefore).toBe(1);
     },
   );
 
@@ -1140,7 +1135,6 @@ describe('undoRewind, on the memory org', () => {
     const estimate = undoEstimate({
       objects: OBJECTS,
       rewound: rewoundObjects(plans),
-      orgClockKept: plans.orgClockKept,
       automationRequests: 0,
     });
     await plans.dispose();

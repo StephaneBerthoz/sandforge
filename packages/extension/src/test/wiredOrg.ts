@@ -24,6 +24,7 @@ import { PassThrough } from 'node:stream';
 import { vi } from 'vitest';
 import type { Transport } from 'jsforce/lib/transport';
 
+import { conditionSent } from './memoryRemovalOrg.js';
 import { asOneOrg, type SlicedOrg } from './slicedOrg.js';
 
 /** The instance a wired org answers on. */
@@ -214,9 +215,12 @@ export class WiredOrg {
     try {
       return json(200, await this.rest(sent, path, soql));
     } catch (err: unknown) {
-      const { errorCode, message } = err as { errorCode?: string; message: string };
+      const refused = err as { errorCode?: string; statusCode?: number; message: string };
+      const { errorCode, message } = refused;
       if (errorCode === undefined) throw err;
-      return json(400, [{ errorCode, message: message.replace(`${errorCode}: `, '') }]);
+      return json(refused.statusCode ?? 400, [
+        { errorCode, message: message.replace(`${errorCode}: `, '') },
+      ]);
     }
   }
 
@@ -282,12 +286,22 @@ export class WiredOrg {
         Id: fields.Id ?? id,
       }));
       const { update } = this.one.sobject(type) as {
-        update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+        update: (
+          batch: Array<Record<string, unknown>>,
+          options: { headers?: Record<string, string> },
+        ) => Promise<unknown>;
       };
-      return update(batch);
+      return update(batch, { headers: sent.headers });
     }
-    // Of an object it holds no rows of, such as an object's field history.
+    // Of an object it holds no rows of, such as an object's field history. A
+    // date a delete carries has the org fail it whole, as it did live.
     if (path === '/composite/sobjects' && sent.method === 'DELETE') {
+      if (conditionSent(sent)) {
+        throw Object.assign(new Error('An unexpected error occurred.'), {
+          errorCode: 'UNKNOWN_EXCEPTION',
+          statusCode: 500,
+        });
+      }
       const ids = new URL(sent.url).searchParams.get('ids')?.split(',') ?? [];
       return ids.map((id) => ({ id, success: true, errors: [] }));
     }

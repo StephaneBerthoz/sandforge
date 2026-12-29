@@ -24,6 +24,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, isPersonAccountField } from '../../core/common/platformRecords.js';
 import { maskingEndOf, type MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { saveAnswersOf } from '../checkpoint/saveAnswers.js';
+import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import {
@@ -650,7 +651,7 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
 
 /** The writes of an org an act puts records back through. */
 interface WritesBack {
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  update: RemovalOrg['update'];
   create?(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
 }
 
@@ -671,7 +672,7 @@ export function tellingRuns<Org extends WritesBack>(
   heldAt?: string,
 ): { org: Org; undelete: (ids: string[]) => Promise<unknown> } {
   const told = Object.create(org) as Org;
-  told.update = async (objectApiName, records) => {
+  told.update = async (objectApiName, records, condition) => {
     await runs.before(
       objectApiName,
       records.flatMap(({ Id, ...fields }) =>
@@ -680,7 +681,7 @@ export function tellingRuns<Org extends WritesBack>(
       false,
       heldAt,
     );
-    return org.update(objectApiName, records);
+    return org.update(objectApiName, records, condition);
   };
   if (org.create) {
     told.create = async (objectApiName, records) => {

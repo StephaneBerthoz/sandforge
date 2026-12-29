@@ -117,6 +117,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
 import type { RemovalOrg } from '../modules/forge/ForgeRunRemoval.js';
 import { namedIn, parseSoql, selectFrom } from './memorySoql.js';
 import {
@@ -372,6 +373,14 @@ function keyOf(id: string): string {
 /** Whether `value` names the record keyed `key`. */
 function names(value: unknown, key: string): boolean {
   return typeof value === 'string' && value.length >= 15 && keyOf(value) === key;
+}
+
+/** What the headers an update was sent with hold it to: none, or the date of `conditionHeaders`. */
+export function conditionSent(
+  options: { headers?: Readonly<Record<string, string>> } | undefined,
+): WriteCondition | undefined {
+  const date = options?.headers?.['If-Unmodified-Since'];
+  return date === undefined ? undefined : { unmodifiedSince: Date.parse(date) };
 }
 
 /** `ms` as the org dates a write: to the second, truncated. */
@@ -1160,11 +1169,38 @@ export class MemoryRemovalOrg implements RemovalOrg {
     return writeAsTheOrg(objectApiName, kind, record, this.realDescribes, ASKED_BY);
   }
 
+  /**
+   * Whether an update is held to the date it carries, as `PATCH
+   * /composite/sobjects` is live (`updateUnlessChanged`). Off, the org writes
+   * whatever changed since: what one that does not take that date would do.
+   */
+  takesConditions = true;
+
+  /**
+   * The org's refusal of an update of a record it dates modified later than the
+   * date the update carries, as it answered it live: naming no field, the
+   * record left as it is. One dated that very second is written.
+   */
+  protected changeRefusal(
+    row: Readonly<MemoryRow> | undefined,
+    condition: WriteCondition | undefined,
+  ): { statusCode: string; message: string; fields: string[] } | undefined {
+    if (!row || !condition || !this.takesConditions) return undefined;
+    const at = Date.parse(String(row.LastModifiedDate ?? ''));
+    return at > condition.unmodifiedSince ? { ...CHANGED_SINCE_REFUSAL, fields: [] } : undefined;
+  }
+
   /** An update that writes nothing, but answers a field the org refuses to write. */
-  async update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown> {
+  async update(
+    objectApiName: string,
+    records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
+  ): Promise<unknown> {
     this.requests++;
     return records.flatMap((record) => {
-      const refused = this.realWriteRefusal(objectApiName, 'update', record);
+      const refused =
+        this.changeRefusal(this.liveRow(objectApiName, String(record.Id)), condition) ??
+        this.realWriteRefusal(objectApiName, 'update', record);
       return refused ? [{ id: record.Id, success: false, errors: [refused] }] : [];
     });
   }

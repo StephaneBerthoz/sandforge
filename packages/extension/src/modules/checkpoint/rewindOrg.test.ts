@@ -2395,8 +2395,8 @@ describe('rewindOrg: stopped, and taken up again', () => {
     const controller = new AbortController();
     // Stopped as the org answers its first update: the account given back.
     const update = t.org.update.bind(t.org);
-    t.org.update = async (objectApiName, records) => {
-      const answer = await update(objectApiName, records);
+    t.org.update = async (...call) => {
+      const answer = await update(...call);
       controller.abort();
       return answer;
     };

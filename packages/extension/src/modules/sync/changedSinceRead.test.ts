@@ -28,11 +28,14 @@ async function readNow(org: MemoryRestoreOrg, who = true): Promise<ReadRecord[]>
   return records as unknown as ReadRecord[];
 }
 
+/** Those someone else changed since they were read, by key. */
 const changed = async (org: MemoryRestoreOrg, read: ReadRecord[]): Promise<string[]> =>
-  [...(await changedSinceRead(org, 'Account', read, own)).keys()].sort();
+  [...(await changedSinceRead(org, 'Account', read, own))]
+    .flatMap(([key, { theirs }]) => (theirs ? [key] : []))
+    .sort();
 
 describe('changedSinceRead', () => {
-  it('names the record someone else changed since it was read, in one read of the call’s records, and none of the others', async () => {
+  it('dates every record of the call in one read, and tells which someone else changed since it was read', async () => {
     const { org, pass } = accounts();
     const read = await readNow(org);
     expect(await changed(org, read)).toEqual([]);
@@ -40,9 +43,12 @@ describe('changedSinceRead', () => {
     org.edit('Account', accountId(2), { Name: 'Theirs' }, COLLEAGUE);
 
     const before = org.requests;
+    const at = Date.parse('2026-10-22T14:00:00.000Z');
     expect(await changedSinceRead(org, 'Account', read, own)).toEqual(
       new Map([
-        [accountId(2).slice(0, 15), { by: COLLEAGUE, at: Date.parse('2026-10-22T14:00:01.000Z') }],
+        [accountId(1).slice(0, 15), { at }],
+        [accountId(2).slice(0, 15), { at: at + 1_000, theirs: { by: COLLEAGUE, at: at + 1_000 } }],
+        [accountId(3).slice(0, 15), { at }],
       ]),
     );
     expect(org.requests - before).toBe(1);
@@ -71,7 +77,24 @@ describe('changedSinceRead', () => {
     const read = await readNow(org);
     org.trash('Account', accountId(1), COLLEAGUE);
 
+    expect([...(await changedSinceRead(org, 'Account', read, own)).keys()]).toEqual([
+      accountId(2).slice(0, 15),
+      accountId(3).slice(0, 15),
+    ]);
     expect(await changed(org, read)).toEqual([]);
+  });
+
+  it('takes a record dated otherwise for someone’s, of an object that does not say who, and does not ask', async () => {
+    const { org, pass } = accounts();
+    org.missingFields.set('Account', new Set(['LastModifiedById']));
+    const read = await readNow(org, false);
+    pass(1_000);
+    org.edit('Account', accountId(1), { Name: 'Set by a flow' }, OWN);
+
+    const at = Date.parse('2026-10-22T14:00:01.000Z');
+    expect(
+      (await changedSinceRead(org, 'Account', read, own, false)).get(accountId(1).slice(0, 15)),
+    ).toEqual({ at, theirs: { at } });
   });
 
   it('throws when the org does not answer', async () => {

@@ -1875,7 +1875,8 @@ async function findTied(
       describe: async (name) => (await describes.now(name)) ?? org.describe(name),
       describeGlobal: () => org.describeGlobal(),
       destroy: (objectApiName, ids) => org.destroy(objectApiName, ids),
-      update: (objectApiName, records) => org.update(objectApiName, records),
+      update: (objectApiName, records, condition) =>
+        org.update(objectApiName, records, condition),
       serverTime: () => org.serverTime(),
       userId: () => org.userId(),
     };

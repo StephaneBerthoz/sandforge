@@ -51,7 +51,7 @@ export interface EmptyOrg extends EmptyPreviewOrg {
   userId(): Promise<string>;
   /** What the org's `/limits` answer. */
   limits(): Promise<unknown>;
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  update: DeletionOrg['update'];
   destroy(objectApiName: string, ids: string[]): Promise<unknown>;
   bulkDestroy?: DeletionOrg['bulkDestroy'];
   bulkHardDestroy?: DeletionOrg['bulkHardDestroy'];
@@ -187,7 +187,8 @@ export function emptyOrgOf(conn: Connection, orgId: string, context: string): Em
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     userId: async () => (await conn.soap.getUserInfo()).userId,
     limits: () => conn.request({ method: 'GET', url: '/limits' }),
-    update: (objectApiName, records) => deletion.update(objectApiName, records),
+    update: (objectApiName, records, condition) =>
+      deletion.update(objectApiName, records, condition),
     destroy: (objectApiName, ids) => deletion.destroy(objectApiName, ids),
     bulkDestroy: job('delete'),
     bulkHardDestroy: job('hardDelete'),

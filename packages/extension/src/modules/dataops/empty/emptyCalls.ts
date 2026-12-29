@@ -153,7 +153,8 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     };
   return {
     query: (soql, options) => org.query(soql, options),
-    update: (objectApiName, records) => org.update(objectApiName, records),
+    update: (objectApiName, records, condition) =>
+      org.update(objectApiName, records, condition),
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
       try {

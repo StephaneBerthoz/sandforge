@@ -54,8 +54,8 @@ export function historyWrittenSession(
 ): OrgSession {
   return {
     ...session,
-    update: async (objectApiName, records) => {
-      const answer = await session.update(objectApiName, records);
+    update: async (objectApiName, records, condition) => {
+      const answer = await session.update(objectApiName, records, condition);
       const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
       purge.add(
         objectApiName,

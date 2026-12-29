@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { vi } from 'vitest';
 import type { ForgeTargetAutomation, OrgCheckpoint, RewindDiff } from '@sandforge/shared';
 
+import type { WriteCondition } from '../core/common/updateUnlessChanged.js';
 import { getJsforceConnection } from '../core/connection/ConnectionHelper.js';
 import {
   openCheckpointStore,
@@ -268,8 +269,9 @@ export class RewindTestOrg extends MemoryRestoreOrg implements TakeOrg {
   override async update(
     objectApiName: string,
     records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
   ): Promise<unknown> {
-    const answer = await super.update(objectApiName, records);
+    const answer = await super.update(objectApiName, records, condition);
     if (objectApiName === 'Account') {
       for (const row of this.all('Account')) {
         if (row.IsPersonAccount !== true) continue;
@@ -333,8 +335,9 @@ export class PersonAccountTestOrg extends RewindTestOrg {
   override async update(
     objectApiName: string,
     records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
   ): Promise<unknown> {
-    const answer = await super.update(objectApiName, records);
+    const answer = await super.update(objectApiName, records, condition);
     for (const { Id } of records) this.inStep(objectApiName, String(Id));
     return answer;
   }

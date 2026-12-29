@@ -33,6 +33,9 @@
  *   `REQUIRED_FIELD_MISSING`, each naming the field, and one another row holds
  *   in a `unique` field, whatever its case, `DUPLICATE_VALUE`, the field named
  *   in the words alone.
+ * - A row that has a `LastModifiedDate` is dated by each write of it, and an
+ *   update that carries `If-Unmodified-Since` is refused the rows dated later,
+ *   each alone, as live.
  * - Past those, what the real org's describes refuse (`realDescribes.ts`) is
  *   refused too, unless the org is told to survey: a column the object does
  *   not have, a field no user may change.
@@ -48,7 +51,9 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import { CHANGED_SINCE_REFUSAL, type WriteCondition } from '../core/common/updateUnlessChanged.js';
 import { VERSION_FILTER_REFUSAL } from './memoryKnowledgeOrg.js';
+import { conditionSent, orgStamp } from './memoryRemovalOrg.js';
 import { realFieldTakes, writeAsTheOrg, type RealDescribesOptions } from './realDescribes.js';
 import { readAsTheOrg } from './realReads.js';
 
@@ -266,9 +271,17 @@ export class SlicedOrg {
       describe: (name?: string) =>
         rest(`/sobjects/${name ?? this.objectApiName}/describe`, () => this.describe()),
       sobject: () => ({
-        update: (batch: Array<Record<string, unknown>>) =>
+        update: (
+          batch: Array<Record<string, unknown>>,
+          options?: { headers?: Record<string, string> },
+        ) =>
           rest('/composite/sobjects', () =>
-            this.write('update', batch, (sent) => this.realWriteRefusal(sent)),
+            this.write(
+              'update',
+              batch,
+              (sent) => this.realWriteRefusal(sent),
+              conditionSent(options),
+            ),
           ),
         upsert: (batch: Array<Record<string, unknown>>) =>
           rest('/composite/sobjects', () =>
@@ -527,6 +540,7 @@ export class SlicedOrg {
     kind: 'update' | 'upsert',
     batch: Array<Record<string, unknown>>,
     unwritable: (sent: Record<string, unknown>) => ReturnType<typeof writeAsTheOrg>,
+    condition?: WriteCondition,
   ): Array<Record<string, unknown>> {
     const ids = batch.map((sent) => String(sent.Id));
     this.journal.push({ kind, ids });
@@ -557,6 +571,9 @@ export class SlicedOrg {
           errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] }],
         };
       }
+      if (condition && Date.parse(String(row.LastModifiedDate)) > condition.unmodifiedSince) {
+        return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
+      }
       const told = this.options.refuses?.(sent);
       if (told) {
         const errors = [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', fields: [], ...told }];
@@ -565,6 +582,7 @@ export class SlicedOrg {
       const real = unwritable(sent) ?? this.valueRefusal(sent);
       if (real) return { success: false, errors: [real] };
       Object.assign(row, sent);
+      if ('LastModifiedDate' in row) row.LastModifiedDate = orgStamp(this.now());
       return { success: true, id };
     });
     this.options.afterUpdate?.(ids);

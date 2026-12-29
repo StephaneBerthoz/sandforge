@@ -77,6 +77,24 @@ afterEach(() => {
 });
 
 /**
+ * Clock guard.
+ *
+ * What writes over records waits, up to a second, for the second they were
+ * last changed in to be over on the org's clock. No test waits for it: the
+ * wait is through at once, and time reads as having gone on by as much.
+ */
+vi.mock('../core/common/monotonic.js', () => {
+  let waited = 0;
+  return {
+    monotonicNow: () => performance.now() + waited,
+    pause: (ms: number, signal?: AbortSignal): Promise<void> => {
+      if (!signal?.aborted) waited += ms;
+      return Promise.resolve();
+    },
+  };
+});
+
+/**
  * Home folder guard.
  *
  * A test gives a home folder by its variable, `HOME` or `USERPROFILE`, which

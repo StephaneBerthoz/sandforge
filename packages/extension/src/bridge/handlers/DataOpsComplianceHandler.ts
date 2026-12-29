@@ -134,10 +134,10 @@ function saved(row: unknown): boolean {
 function watchedSession(session: OrgSession, watch: DuplicatesWatch): OrgSession {
   return {
     ...session,
-    update: async (objectApiName, records) => {
+    update: async (objectApiName, records, condition) => {
       watch.beforeWrite(objectApiName);
       try {
-        const answer = await session.update(objectApiName, records);
+        const answer = await session.update(objectApiName, records, condition);
         const rows: unknown[] = Array.isArray(answer) ? answer : [answer];
         watch.wrote(
           objectApiName,

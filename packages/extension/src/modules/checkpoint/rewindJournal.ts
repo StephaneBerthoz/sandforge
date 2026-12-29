@@ -2143,11 +2143,6 @@ export interface SpooledUndoPlans {
   /** The backup the values from before are kept in. */
   backup: string;
   /**
-   * Whether the journal says how far ahead the org's clock was as the rewind
-   * last wrote: the give-back does not ask for it.
-   */
-  orgClockKept: boolean;
-  /**
    * Of {@link giveBack}, the records whose values records the rewind deleted
    * held in place, by key, and per object how many and the objects whose
    * records held them: given back before those records come back.
@@ -2692,7 +2687,6 @@ export async function spoolUndoPlans(
       giveBack,
       giveBackKeys: given.keys,
       backup: facts.head.backup,
-      orgClockKept: facts.orgAheadMs !== undefined,
       held: {
         keys: held,
         objects: [...heldCounts].map(([objectApiName, count]) => ({

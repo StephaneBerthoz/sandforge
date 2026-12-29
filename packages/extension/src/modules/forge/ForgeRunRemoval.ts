@@ -2204,9 +2204,9 @@ export async function removeRunRecords(
           },
         }
       : {}),
-    update: (objectApiName, records) => {
+    update: (objectApiName, records, condition) => {
       wrote = true;
-      return org.update(objectApiName, records);
+      return org.update(objectApiName, records, condition);
     },
     serverTime: () => org.serverTime(),
     userId: () => org.userId(),

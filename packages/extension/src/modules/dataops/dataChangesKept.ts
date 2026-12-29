@@ -313,9 +313,9 @@ export function tellingWhatItSends<T extends Pick<OrgSession, 'update' | 'destro
 ): T {
   return {
     ...session,
-    update: (objectApiName, records) => {
+    update: (objectApiName, records, condition) => {
       sent.add(objectApiName);
-      return session.update(objectApiName, records);
+      return session.update(objectApiName, records, condition);
     },
     destroy: (objectApiName, ids) => {
       sent.add(objectApiName);

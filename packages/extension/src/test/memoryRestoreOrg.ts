@@ -18,6 +18,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import type { WriteCondition } from '../core/common/updateUnlessChanged.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from './memoryRemovalOrg.js';
 
 /**
@@ -252,6 +253,7 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
   override async update(
     objectApiName: string,
     records: Array<Record<string, unknown>>,
+    condition?: WriteCondition,
   ): Promise<unknown> {
     this.requests++;
     this.updates.push({ objectApiName, records: records.map((record) => ({ ...record })) });
@@ -285,6 +287,8 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
       );
       const row = this.liveRow(objectApiName, id);
       if (binned || !row) return { id, success: false, errors: [entityIsDeleted()] };
+      const changed = this.changeRefusal(row, condition);
+      if (changed) return { id, success: false, errors: [changed] };
       const real = this.realWriteRefusal(objectApiName, 'update', record);
       if (real) return { id, success: false, errors: [real] };
       // The record keeps its id, whichever length the update named it by.
