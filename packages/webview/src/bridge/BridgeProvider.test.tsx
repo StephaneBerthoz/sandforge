@@ -636,6 +636,13 @@ describe('BridgeProvider', () => {
     expect(
       messageOf('ORG_UNREADABLE', { failure: { code: 'notAdded', reason: { text: 'No rows' } } }),
     ).toBe("La connexion a réussi, mais l'org n'a pas pu être ajoutée : No rows");
+    expect(
+      messageOf('ORG_UNREADABLE', {
+        failure: { code: 'recordRefused', params: { org: 'uat' }, reason: { text: 'No rows' } },
+      }),
+    ).toMatch(
+      /^uat n'a pas montré son enregistrement Organization \(No rows\) : .* pas été ajoutée\.$/,
+    );
     expect(messageOf('ORG_SIGN_IN_FAILED', {})).toBe('Host words');
 
     await act(async () => {

@@ -47,6 +47,7 @@ const FAILURE_KEYS: Readonly<Record<OrgFailureCode, string>> = {
   signInOrgUnsaid: 'common.orgFailure.signInOrgUnsaid',
   signInNoReason: 'common.orgFailure.signInNoReason',
   notAdded: 'common.orgFailure.notAdded',
+  recordRefused: 'common.orgFailure.recordRefused',
   notAddedCliHolds: 'common.orgFailure.notAddedCliHolds',
   aliasRefused: 'common.orgFailure.aliasRefused',
   importRunning: 'common.orgFailure.importRunning',

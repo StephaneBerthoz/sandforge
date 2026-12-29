@@ -370,6 +370,17 @@ describe('OrgHandler', () => {
           'user SandForge connects as lacks: give it to them, or connect as a user who has it. ' +
           'The org was not added.',
       );
+      // For the page, and its notification, which say it in their language.
+      const failure = {
+        code: 'recordRefused',
+        params: { org: 'uat' },
+        reason: { text: "INVALID_TYPE: sObject type 'Organization' is not supported." },
+      };
+      expect(refused?.payload).toMatchObject({ failure });
+      expect(posted.find((message) => message.type === 'notification')?.payload).toMatchObject({
+        code: 'ORG_UNREADABLE',
+        failure,
+      });
       expect(deps.orgRegistry.saveOrg).not.toHaveBeenCalled();
     });
 

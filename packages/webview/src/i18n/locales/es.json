@@ -231,6 +231,7 @@
       "notReadBack": "No se pudo volver a leer la org: {{reason}}.",
       "signInNoReason": "La Salesforce CLI terminó el inicio de sesión sin decir por qué. Inicie la conexión de nuevo.",
       "notAdded": "El inicio de sesión funcionó, pero no se pudo añadir la org: {{reason}}",
+      "recordRefused": "{{org}} no mostró su registro Organization ({{reason}}): leerlo requiere el permiso View Setup and Configuration, que le falta al usuario con el que se conecta SandForge. Déselo, o conéctese con un usuario que lo tenga. La org no se añadió.",
       "notAddedCliHolds": "El inicio de sesión funcionó, pero no se pudo añadir la org ({{reason}}). Importar desde la Salesforce CLI la añade, sin otro inicio de sesión.",
       "aliasRefused": "La Salesforce CLI no acepta «{{alias}}» como alias: escríbalo con letras, cifras, puntos, guiones y guiones bajos, sin espacios.",
       "importRunning": "otra importación iniciada aquí sigue en curso. Vuelva a intentarlo cuando termine.",

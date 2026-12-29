@@ -220,6 +220,7 @@
       "notReadBack": "組織を読み直せませんでした: {{reason}}。",
       "signInNoReason": "Salesforce CLI が理由を示さずにログインを終了しました。もう一度ログインを開始してください。",
       "notAdded": "ログインはできましたが、組織を追加できませんでした: {{reason}}",
+      "recordRefused": "{{org}} は Organization レコードを表示しませんでした ({{reason}})。読み取りには View Setup and Configuration 権限が必要ですが、SandForge の接続ユーザーにはありません。その権限を付与するか、権限のあるユーザーで接続してください。組織は追加されていません。",
       "notAddedCliHolds": "ログインはできましたが、組織を追加できませんでした（{{reason}}）。「Salesforce CLI からインポート」を使うと、もう一度ログインせずに追加できます。",
       "aliasRefused": "Salesforce CLI では「{{alias}}」を別名に使用できません。空白を入れずに、英数字、ピリオド、ハイフン、アンダースコアで入力してください。",
       "importRunning": "ここから開始した別のインポートがまだ実行中です。終了してから、もう一度お試しください。",

@@ -951,17 +951,16 @@ export class OrgHandler implements DomainHandler {
         ? `${err.message} The org was not added.`
         : `Auth succeeded but org validation failed: ${extractErrorMessage(err)}`;
       this.deps.log(`[ERR] org:username-password: ${message}`);
-      if (untyped) {
-        sendNotification(this.deps, 'error', 'Validation Failed', message);
-        this.failConnect(msg, message, err.code);
-        return;
-      }
-      const facts: OrgFailureFacts = { failure: { code: 'notAdded', reason: orgReasonOf(err) } };
+      const facts: OrgFailureFacts = {
+        failure: untyped
+          ? { code: 'recordRefused', params: { org: err.orgName }, reason: orgReasonOf(err.cause) }
+          : { code: 'notAdded', reason: orgReasonOf(err) },
+      };
       sendNotification(this.deps, 'error', 'Validation Failed', message, {
         code: 'ORG_UNREADABLE',
         facts,
       });
-      this.failConnect(msg, message, 'ORG_VALIDATION_FAILED', facts);
+      this.failConnect(msg, message, untyped ? err.code : 'ORG_VALIDATION_FAILED', facts);
     }
   }
 

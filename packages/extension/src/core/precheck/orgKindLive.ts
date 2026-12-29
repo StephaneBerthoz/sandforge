@@ -132,7 +132,11 @@ export function untypedWords(orgName: string, err: unknown, cause: UntypedCause)
 export class OrgUntypedError extends Error {
   readonly code = 'ORG_UNTYPED';
 
-  constructor(orgName: string, err: unknown) {
+  /** @param orgName - The org, as its user calls it, for a page to name it in its words. */
+  constructor(
+    readonly orgName: string,
+    err: unknown,
+  ) {
     super(untypedWords(orgName, err, 'organizationRefused'), { cause: err });
     this.name = 'OrgUntypedError';
   }

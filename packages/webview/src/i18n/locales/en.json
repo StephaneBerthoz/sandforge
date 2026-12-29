@@ -231,6 +231,7 @@
       "notReadBack": "Reading the org back failed: {{reason}}.",
       "signInNoReason": "The Salesforce CLI ended the sign-in and did not say why. Start the sign-in again.",
       "notAdded": "The sign-in worked, but the org could not be added: {{reason}}",
+      "recordRefused": "{{org}} would not show its Organization record ({{reason}}): reading it takes the View Setup and Configuration permission, which the user SandForge connects as lacks: give it to them, or connect as a user who has it. The org was not added.",
       "notAddedCliHolds": "The sign-in worked, but the org could not be added ({{reason}}). Import from Salesforce CLI adds it, with no other sign-in.",
       "aliasRefused": "The Salesforce CLI does not take “{{alias}}” as an alias: write it with letters, digits, dots, dashes and underscores, with no space.",
       "importRunning": "another import started here is still running. Try again once it has ended.",

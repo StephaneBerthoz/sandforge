@@ -142,6 +142,8 @@ export type OrgFailureCode =
   | 'signInNoReason'
   /** The sign-in went through, and the org was not added: `reason` says why. */
   | 'notAdded'
+  /** The same, the user not let to read the org's Organization record: `reason` is the org's own. */
+  | 'recordRefused'
   /** The same of a sign-in the CLI keeps, which an import then brings in. */
   | 'notAddedCliHolds'
   | 'aliasRefused'
