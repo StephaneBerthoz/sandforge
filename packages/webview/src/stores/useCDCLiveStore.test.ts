@@ -276,6 +276,84 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionTargetOrgId).toBeNull();
   });
 
+  /** What the host says a session writes: Lead by its Id, held on a collision. */
+  const LEAD_APPLIED = {
+    objectApiName: 'Lead',
+    match: { kind: 'id' },
+    applyDeletes: false,
+    conflictStrategy: 'manual',
+  };
+
+  it('learns what a session writes, and between which orgs, from the host’s status', () => {
+    fromHost('realtime:status:response', {
+      status: 'syncing',
+      sessionId: 'session-1',
+      watchedObjects: ['Lead', 'Contact'],
+      sourceOrgId: 'org-src',
+      targetOrgId: 'org-tgt',
+      apply: [LEAD_APPLIED],
+      keepContactPoints: true,
+    });
+
+    let state = useCDCLiveStore.getState();
+    expect(state.sessionSourceOrgId).toBe('org-src');
+    expect(state.autoSyncObjects).toEqual({
+      Lead: {
+        enabled: true,
+        match: { kind: 'id' },
+        applyDeletes: false,
+        conflictStrategy: 'manual',
+      },
+    });
+    expect(state.keepContactPoints).toBe(true);
+
+    // A status that does not say it leaves what is known; another session's source is not this one's.
+    fromHost('realtime:status:response', { status: 'connecting', sessionId: 'session-1' });
+    expect(useCDCLiveStore.getState().sessionSourceOrgId).toBe('org-src');
+    expect(Object.keys(useCDCLiveStore.getState().autoSyncObjects)).toEqual(['Lead']);
+    fromHost('realtime:status:response', { status: 'syncing', sessionId: 'session-2' });
+    state = useCDCLiveStore.getState();
+    expect(state.sessionSourceOrgId).toBeNull();
+  });
+
+  it('leaves nothing ticked for the orgs picked when a session of others ends, and the choices of its own', () => {
+    const store = useCDCLiveStore.getState();
+    const running = {
+      status: 'syncing',
+      sessionId: 'session-1',
+      watchedObjects: ['Lead'],
+      sourceOrgId: 'org-src',
+      targetOrgId: 'org-tgt',
+      apply: [LEAD_APPLIED],
+    };
+    store.setOrgs('org-src', 'org-tgt');
+    fromHost('realtime:status:response', running);
+    fromHost('realtime:stopped', {});
+    expect(useCDCLiveStore.getState().watchedObjects).toEqual(['Lead']);
+    expect(Object.keys(useCDCLiveStore.getState().autoSyncObjects)).toEqual(['Lead']);
+
+    // Those of another pair would have been written to the target picked now.
+    for (const ending of ['stopped', 'gave up']) {
+      store.setOrgs('org-src', 'org-other');
+      fromHost('realtime:status:response', running);
+      expect(useCDCLiveStore.getState().watchedObjects).toEqual(['Lead']);
+      if (ending === 'stopped') fromHost('realtime:stopped', {});
+      else fromHost('realtime:status:response', { ...running, status: 'error', error: 'closed' });
+      expect(useCDCLiveStore.getState().watchedObjects).toEqual([]);
+      expect(useCDCLiveStore.getState().autoSyncObjects).toEqual({});
+    }
+  });
+
+  it('starts under no name of the session that gave up before it', () => {
+    fromHost('realtime:status:response', {
+      status: 'error',
+      sessionId: 'session-1',
+      error: 'closed',
+    });
+    useCDCLiveStore.getState().startStream();
+    expect(useCDCLiveStore.getState().sessionId).toBeNull();
+  });
+
   it('reads what the host refused and settled for off realtime:started', () => {
     window.dispatchEvent(
       new MessageEvent('message', {

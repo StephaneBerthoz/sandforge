@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { RealTimePublishingObject } from '@sandforge/shared';
+import { orgDisplayName, type RealTimePublishingObject } from '@sandforge/shared';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -13,6 +14,15 @@ import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 
 /** The standard channel every object selected in Setup → Change Data Capture publishes on. */
 const STANDARD_CHANNEL = 'ChangeEvents';
+
+/**
+ * An object the session watches, as its box is shown while the source org has
+ * not said what it publishes, or lists it no more: the session and its Stop
+ * wait for no answer of the org.
+ */
+function watchedAlone(objectApiName: string): RealTimePublishingObject {
+  return { objectApiName, channel: '', inTarget: true, externalIdFields: [], syncConfigs: [] };
+}
 
 /** Props for the RealTimeSyncPanel component. */
 export interface RealTimeSyncPanelProps {
@@ -31,6 +41,10 @@ export interface RealTimeSyncPanelProps {
  * with the metrics and CDCEventFeed (live event list), and says in the org's
  * own words what was refused and why a session stopped. Below, the earlier
  * sessions that wrote, each with its removal.
+ *
+ * A session that runs is shown whatever orgs are picked, with its Stop and
+ * what it writes: it lives in the host, and a page opened again since has no
+ * org picked, or others.
  */
 export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
   sourceOrgId,
@@ -43,7 +57,27 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
   const notes = useCDCLiveStore((s) => s.notes);
   const encryptedLeftOut = useCDCLiveStore((s) => s.encryptedLeftOut);
   const error = useCDCLiveStore((s) => s.error);
+  const sessionId = useCDCLiveStore((s) => s.sessionId);
+  const watchedObjects = useCDCLiveStore((s) => s.watchedObjects);
+  const autoSyncObjects = useCDCLiveStore((s) => s.autoSyncObjects);
+  const sessionSourceOrgId = useCDCLiveStore((s) => s.sessionSourceOrgId);
+  const sessionTargetOrgId = useCDCLiveStore((s) => s.sessionTargetOrgId);
+  const orgs = useOrgStore((s) => s.orgs);
   const pickedBoth = sourceOrgId !== '' && targetOrgId !== '';
+  const isStreaming = status === 'syncing' || status === 'paused';
+  /** Whether a session the host holds runs, or is connecting again. */
+  const running = sessionId !== null && (isStreaming || status === 'connecting');
+  /** Whether it runs between other orgs than those picked, or none are. */
+  const elsewhere =
+    running &&
+    sessionSourceOrgId !== null &&
+    (sessionSourceOrgId !== sourceOrgId || (sessionTargetOrgId ?? '') !== targetOrgId);
+  // What the boxes offer is the session's while it runs: the orgs picked meanwhile publish others.
+  const pair = elsewhere
+    ? { sourceOrgId: sessionSourceOrgId, targetOrgId: sessionTargetOrgId ?? '' }
+    : { sourceOrgId, targetOrgId };
+  const nameOf = (orgId: string | null, unnamed: string): string =>
+    orgDisplayName(orgs.find((org) => org.id === orgId)) || t(unnamed);
 
   useEffect(() => {
     setOrgs(sourceOrgId, targetOrgId);
@@ -56,15 +90,22 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
 
   const publishing = useBridgeQuery<{ objects: RealTimePublishingObject[] }>(
     'realtime:objects',
-    { sourceOrgId, targetOrgId },
-    { skip: !pickedBoth },
+    pair,
+    { skip: pair.sourceOrgId === '' || pair.targetOrgId === '' },
   );
-  const objects = publishing.data?.objects ?? [];
+  const published = publishing.data?.objects ?? [];
+  const objects = running
+    ? [
+        ...published,
+        ...watchedObjects
+          .filter((name) => !published.some((object) => object.objectApiName === name))
+          .map(watchedAlone),
+      ]
+    : published;
 
-  const isStreaming = status === 'syncing' || status === 'paused';
-
-  // What the sessions wrote stays removable whatever orgs are picked now.
-  if (!pickedBoth) {
+  // What the sessions wrote stays removable whatever orgs are picked now. One
+  // that gave up is said all the same: the changes it holds are to decide.
+  if (!pickedBoth && !running && error === null) {
     return (
       <div className="flex flex-col gap-(--sf-space-4)" data-testid="realtime-sync-panel">
         <p className="text-xs text-text-secondary" data-testid="realtime-pick-orgs">
@@ -77,6 +118,24 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
 
   return (
     <div className="flex flex-col gap-(--sf-space-4) h-full" data-testid="realtime-sync-panel">
+      {elsewhere && (
+        <p className="text-xs text-text-primary" data-testid="realtime-session-orgs" role="status">
+          {t(
+            watchedObjects.some((name) => autoSyncObjects[name]?.enabled)
+              ? 'sync.realtime.sessionWrites'
+              : 'sync.realtime.sessionWatches',
+            {
+              source: nameOf(sessionSourceOrgId, 'sync.realtime.theSource'),
+              target: nameOf(sessionTargetOrgId, 'sync.realtime.theTarget'),
+            },
+          )}
+        </p>
+      )}
+      {!pickedBoth && !running && (
+        <p className="text-xs text-text-secondary" data-testid="realtime-pick-orgs">
+          {t('sync.realtime.pickOrgs')}
+        </p>
+      )}
       {publishing.loading && (
         <p className="text-xs text-text-secondary" data-testid="realtime-objects-loading">
           {t('sync.realtime.loadingObjects')}
@@ -89,7 +148,7 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           data-testid="realtime-objects-error"
         />
       )}
-      {publishing.data && objects.length === 0 && (
+      {publishing.data && published.length === 0 && (
         <div
           className="flex flex-col gap-1 text-xs text-text-primary"
           data-testid="realtime-no-publishing"
@@ -98,7 +157,7 @@ export const RealTimeSyncPanel: React.FC<RealTimeSyncPanelProps> = ({
           <p className="text-text-secondary">{t('sync.realtime.howToEnable')}</p>
         </div>
       )}
-      {objects.length > 0 && <CDCSubscriptionPanel objects={objects} />}
+      {(objects.length > 0 || running) && <CDCSubscriptionPanel objects={objects} />}
 
       {error && (
         <ErrorBanner

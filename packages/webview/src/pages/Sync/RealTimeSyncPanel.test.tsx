@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { RealTimePublishingObject, UIConflict } from '@sandforge/shared';
 import '../../i18n';
 import { RealTimeSyncPanel } from './RealTimeSyncPanel';
@@ -82,6 +82,7 @@ describe('RealTimeSyncPanel', () => {
   beforeEach(() => {
     useCDCLiveStore.getState().reset();
     useConflictStore.setState({ conflicts: [] });
+    useOrgStore.setState({ orgs: [] });
     mockPostMessage.mockClear();
     queries.length = 0;
     objectsAnswer = { data: { objects: [LEAD] }, loading: false, error: null };
@@ -183,6 +184,145 @@ describe('RealTimeSyncPanel', () => {
     render(<RealTimeSyncPanel sourceOrgId="" targetOrgId="" />);
 
     await vi.waitFor(() => expect(queries).toContainEqual(asked));
+  });
+
+  /** What the host says of the session it holds, as its status names it. */
+  const sessionSaid = (payload: Record<string, unknown> = {}): void => {
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'realtime:status:response',
+            payload: {
+              status: 'syncing',
+              sessionId: 'session-1',
+              watchedObjects: ['Lead'],
+              sourceOrgId: 'org-src-001',
+              targetOrgId: 'org-tgt-001',
+              apply: [
+                {
+                  objectApiName: 'Lead',
+                  match: { kind: 'externalId', field: 'Ext__c' },
+                  applyDeletes: true,
+                  conflictStrategy: 'manual',
+                },
+              ],
+              ...payload,
+            },
+          },
+        }),
+      );
+    });
+  };
+  const ticked = (testId: string): boolean =>
+    (screen.getByTestId(testId) as HTMLInputElement).checked;
+
+  /*
+   * The page closed and opened again has no org picked: it asked for them and
+   * said nothing of the session, which went on writing with no Stop in sight.
+   */
+  it('shows the session that runs, its Stop and what it writes, before any org is picked', () => {
+    objectsAnswer = { data: null, loading: false, error: null };
+    useOrgStore.setState({
+      orgs: [
+        developerOrg({ id: 'org-src-001', alias: 'SRC-SB' }),
+        developerOrg({ id: 'org-tgt-001', alias: 'TGT-SB', orgId: '00Dxx0000005678AAA' }),
+      ],
+    });
+    render(<RealTimeSyncPanel sourceOrgId="" targetOrgId="" />);
+    expect(screen.getByTestId('realtime-pick-orgs')).toBeDefined();
+
+    sessionSaid({ keepContactPoints: true });
+
+    expect(screen.queryByTestId('realtime-pick-orgs')).toBeNull();
+    expect(screen.getByTestId('realtime-session-orgs').textContent).toBe(
+      'A session is running: it writes what changes in SRC-SB to TGT-SB.',
+    );
+    expect(ticked('cdc-object-checkbox-Lead')).toBe(true);
+    expect(ticked('cdc-autosync-toggle-Lead')).toBe(true);
+    expect(ticked('cdc-delete-toggle-Lead')).toBe(true);
+    const match = screen.getByTestId('cdc-match-select-Lead') as HTMLSelectElement;
+    expect(match.selectedOptions[0]?.textContent).toBe('External id Ext__c');
+    expect((screen.getByTestId('cdc-conflict-select-Lead') as HTMLSelectElement).value).toBe(
+      'manual',
+    );
+    expect(ticked('cdc-contact-points-toggle')).toBe(false);
+    // The boxes offer what the session's own source publishes.
+    expect(queries.filter(({ type }) => type === 'realtime:objects').at(-1)).toEqual({
+      type: 'realtime:objects',
+      payload: orgs,
+      skip: false,
+    });
+
+    mockPostMessage.mockClear();
+    fireEvent.click(screen.getByTestId('cdc-stop-btn'));
+    expect(mockPostMessage.mock.calls[0]?.[0]).toMatchObject({
+      payload: { type: 'realtime:stop', payload: { sessionId: 'session-1' } },
+    });
+  });
+
+  it('says the session runs between other orgs than those picked, and leaves none of its boxes ticked for them once it stops', () => {
+    render(<RealTimeSyncPanel sourceOrgId="org-other-1" targetOrgId="org-other-2" />);
+    sessionSaid();
+
+    // Neither org is known by name here.
+    expect(screen.getByTestId('realtime-session-orgs').textContent).toBe(
+      'A session is running: it writes what changes in the source org to the target org.',
+    );
+    expect(screen.getByTestId('cdc-stop-btn')).toBeDefined();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'realtime:stopped', payload: {} } }),
+      );
+    });
+    expect(screen.queryByTestId('realtime-session-orgs')).toBeNull();
+    expect(ticked('cdc-object-checkbox-Lead')).toBe(false);
+    expect(screen.queryByTestId('cdc-autosync-toggle-Lead')).toBeNull();
+    expect(queries.filter(({ type }) => type === 'realtime:objects').at(-1)?.payload).toEqual({
+      sourceOrgId: 'org-other-1',
+      targetOrgId: 'org-other-2',
+    });
+  });
+
+  it('shows the boxes of a session between the orgs picked as it writes them, and says a session that only shows as such', () => {
+    render(<RealTimeSyncPanel {...orgs} />);
+    sessionSaid();
+    expect(screen.queryByTestId('realtime-session-orgs')).toBeNull();
+    expect(ticked('cdc-autosync-toggle-Lead')).toBe(true);
+    cleanup();
+
+    render(<RealTimeSyncPanel sourceOrgId="" targetOrgId="" />);
+    sessionSaid({ apply: [], targetOrgId: undefined });
+    expect(screen.getByTestId('realtime-session-orgs').textContent).toBe(
+      'A session is running: it shows what changes in the source org, and writes nothing.',
+    );
+    expect(ticked('cdc-autosync-toggle-Lead')).toBe(false);
+  });
+
+  it('keeps the Stop of a session whose source lists nothing, or refuses to say', () => {
+    objectsAnswer = { data: { objects: [] }, loading: false, error: null };
+    const { rerender } = render(<RealTimeSyncPanel {...orgs} />);
+    sessionSaid();
+    expect(screen.getByTestId('realtime-no-publishing')).toBeDefined();
+    expect(screen.getByTestId('cdc-stop-btn')).toBeDefined();
+    expect(ticked('cdc-object-checkbox-Lead')).toBe(true);
+
+    objectsAnswer = { data: null, loading: false, error: 'INVALID_SESSION_ID: Session expired' };
+    rerender(<RealTimeSyncPanel {...orgs} />);
+    expect(screen.getByTestId('realtime-objects-error')).toBeDefined();
+    expect(screen.getByTestId('cdc-stop-btn')).toBeDefined();
+  });
+
+  it('says why a session gave up though no org is picked, and asks for them', () => {
+    render(<RealTimeSyncPanel sourceOrgId="" targetOrgId="" />);
+    sessionSaid({ status: 'error', error: 'The connection could not be reopened.' });
+
+    expect(screen.getByTestId('realtime-session-error').textContent).toContain(
+      'The connection could not be reopened.',
+    );
+    expect(screen.getByTestId('realtime-pick-orgs')).toBeDefined();
+    expect(screen.queryByTestId('cdc-stop-btn')).toBeNull();
   });
 
   it('says why nothing can be watched when the source publishes nothing', () => {

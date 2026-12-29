@@ -443,6 +443,48 @@ describe('RealtimeHandler', () => {
     await handler.dispose();
   });
 
+  /*
+   * The page opened again on a running session showed the objects it wrote as
+   * only watched, and nothing of it until the same orgs were picked again.
+   */
+  it('tells a panel opened again the source of the session and what it writes, answered and pushed', async () => {
+    const { handler, transport, ofType } = setup();
+    await handler.handle(start({ keepContactPoints: true }));
+    const said = {
+      sourceOrgId: 'org-source',
+      apply: [
+        {
+          objectApiName: 'Lead',
+          match: { kind: 'externalId', field: 'Ext__c' },
+          applyDeletes: false,
+          // The session's own answer to a collision, for an object that names none.
+          conflictStrategy: 'source_wins',
+        },
+      ],
+      keepContactPoints: true,
+    };
+
+    await handler.handle(request('realtime:status'));
+    expect(ofType('realtime:status:response').at(-1)?.payload).toMatchObject(said);
+    transport.goDown('401::Authentication invalid');
+    await vi.advanceTimersByTimeAsync(0);
+    const pushed = ofType('realtime:status:response').at(-1);
+    expect(pushed?.correlationId).toBeUndefined();
+    expect(pushed?.payload).toMatchObject(said);
+    await handler.dispose();
+  });
+
+  it('says a session that only shows what changes writes nothing', async () => {
+    const { handler, ofType } = setup();
+    await handler.handle(start({ apply: [] }));
+
+    await handler.handle(request('realtime:status'));
+    const { payload } = ofType('realtime:status:response').at(-1)!;
+    expect(payload).toMatchObject({ sourceOrgId: 'org-source', apply: [] });
+    expect(payload).not.toHaveProperty('keepContactPoints');
+    await handler.dispose();
+  });
+
   it('names nothing on its start when no field of what it writes is encrypted', async () => {
     const { handler, ofType } = setup();
 

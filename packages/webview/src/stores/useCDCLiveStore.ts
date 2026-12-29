@@ -110,6 +110,14 @@ export interface CDCLiveState {
    * when this panel asked for the session, whatever is picked since.
    */
   pendingTargetOrgId: string | null;
+  /** The source org the start request in flight names, as {@link pendingTargetOrgId}. */
+  pendingSourceOrgId: string | null;
+  /**
+   * The org the session reads the changes of, known as
+   * {@link sessionTargetOrgId} is: the page shows the session whatever orgs
+   * are picked.
+   */
+  sessionSourceOrgId: string | null;
   /**
    * The org the session writes to: as this panel asked for it on its start,
    * or as the host names it on `realtime:status:response` for one that
@@ -243,6 +251,31 @@ function applyEntries(
   });
 }
 
+/** What a session writes, as the choices its boxes show: {@link applyEntries}, read back. */
+function autoSyncOf(apply: readonly RealTimeApplyObject[]): Record<string, AutoSyncConfig> {
+  return Object.fromEntries(
+    apply.map(({ objectApiName, match, applyDeletes, conflictStrategy }) => [
+      objectApiName,
+      { enabled: true, match, applyDeletes, conflictStrategy: conflictStrategy ?? 'manual' },
+    ]),
+  );
+}
+
+/**
+ * What a session that ended leaves ticked, when it ran between other orgs than
+ * those picked: nothing. Its objects and the way it wrote them were no choice
+ * for the pair picked, which the next start writes to.
+ */
+function picksOfAnotherPair(): Partial<
+  Pick<CDCLiveState, 'watchedObjects' | 'autoSyncObjects' | 'keepContactPoints'>
+> {
+  const { sessionSourceOrgId, sessionTargetOrgId, sourceOrgId, targetOrgId } =
+    useCDCLiveStore.getState();
+  if (sessionSourceOrgId === null) return {};
+  const same = sessionSourceOrgId === sourceOrgId && sessionTargetOrgId === targetOrgId;
+  return same ? {} : { watchedObjects: [], autoSyncObjects: {}, keepContactPoints: false };
+}
+
 const initialState = {
   status: 'disconnected' as CDCConnectionStatus,
   watchedObjects: [] as string[],
@@ -253,6 +286,8 @@ const initialState = {
   targetOrgId: null as string | null,
   sessionId: null as string | null,
   pendingTargetOrgId: null as string | null,
+  pendingSourceOrgId: null as string | null,
+  sessionSourceOrgId: null as string | null,
   sessionTargetOrgId: null as string | null,
   refused: [] as RefusedObject[],
   notes: [] as string[],
@@ -372,7 +407,13 @@ export const useCDCLiveStore = create<CDCLiveState>((set, get) => ({
       // objects found by Id or an external id.
       ...(state.keepContactPoints ? { keepContactPoints: true } : {}),
     });
-    set({ pendingStartId: id, pendingTargetOrgId: state.targetOrgId || null });
+    set({
+      pendingStartId: id,
+      // One that gave up is over: its name would stop the one on its way.
+      sessionId: null,
+      pendingSourceOrgId: state.sourceOrgId || null,
+      pendingTargetOrgId: state.targetOrgId || null,
+    });
   },
 
   stopStream(): void {
@@ -463,8 +504,10 @@ function handleExtensionMessage(event: MessageEvent): void {
         // `realtime:stop` has to name the stream this opened. A refused start
         // opened none, so it leaves no id behind to stop.
         sessionId: opened ? (started?.sessionId ?? null) : null,
-        // The target the start asked for is the one the session writes to.
+        // The orgs the start asked for are those the session runs between.
+        sessionSourceOrgId: opened ? useCDCLiveStore.getState().pendingSourceOrgId : null,
         sessionTargetOrgId: opened ? useCDCLiveStore.getState().pendingTargetOrgId : null,
+        pendingSourceOrgId: null,
         pendingTargetOrgId: null,
         refused: started?.refused ?? [],
         notes: started?.notes ?? [],
@@ -476,7 +519,12 @@ function handleExtensionMessage(event: MessageEvent): void {
     }
     case 'realtime:stopped': {
       // The stream is closed; its id no longer names anything stoppable.
-      useCDCLiveStore.setState({ status: 'disconnected', sessionId: null, error: null });
+      useCDCLiveStore.setState({
+        status: 'disconnected',
+        sessionId: null,
+        error: null,
+        ...picksOfAnotherPair(),
+      });
       break;
     }
     case 'realtime:error': {
@@ -510,8 +558,8 @@ function handleExtensionMessage(event: MessageEvent): void {
       if (!response) break;
       // This is also how a reloaded webview learns the session the host still
       // has open — the id it needs to be able to stop it, what it watches, and
-      // the org it writes to. A response without one says nothing about the
-      // id, so it does not clear what is known.
+      // its orgs and what it writes. A response without one says nothing about
+      // the id, so it does not clear what is known.
       if (response.sessionId) {
         if (response.targetOrgId) {
           // The host's word on the session it holds, whoever started it: a
@@ -521,6 +569,19 @@ function handleExtensionMessage(event: MessageEvent): void {
           // A session other than the one this panel started, from a host that
           // does not name its target: the one recorded names another org.
           useCDCLiveStore.setState({ sessionTargetOrgId: null });
+        }
+        if (response.sourceOrgId) {
+          useCDCLiveStore.setState({ sessionSourceOrgId: response.sourceOrgId });
+        } else if (response.sessionId !== useCDCLiveStore.getState().sessionId) {
+          useCDCLiveStore.setState({ sessionSourceOrgId: null });
+        }
+        // What the session writes, and how, as its boxes show it: a panel
+        // opened again showed each of its objects as only watched.
+        if (response.apply) {
+          useCDCLiveStore.setState({
+            autoSyncObjects: autoSyncOf(response.apply),
+            keepContactPoints: response.keepContactPoints === true,
+          });
         }
         useCDCLiveStore.setState({ sessionId: response.sessionId });
         if (response.watchedObjects?.length > 0) {
@@ -542,6 +603,8 @@ function handleExtensionMessage(event: MessageEvent): void {
           // The host's words on a session that went wrong, and nothing once
           // it works again.
           error: response.error ?? null,
+          // One that gave up is over, though the changes it holds are kept.
+          ...(response.status === 'error' ? picksOfAnotherPair() : {}),
         });
       }
       break;

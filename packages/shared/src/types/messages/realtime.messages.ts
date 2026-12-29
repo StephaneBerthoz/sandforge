@@ -234,6 +234,16 @@ export interface RealTimeStatusResponse extends BaseMessage {
      * again since knows it from here alone. Absent while no session is held.
      */
     targetOrgId?: string;
+    /** The org the session reads the changes of. Absent while no session is held. */
+    sourceOrgId?: string;
+    /**
+     * The objects the session writes, and how: how their record is found,
+     * whether deletions follow, what a collision comes to; empty for one that
+     * only shows what changes. Absent while no session is held.
+     */
+    apply?: RealTimeApplyObject[];
+    /** Set when the session writes emails and phone numbers as the source holds them. */
+    keepContactPoints?: true;
     /**
      * The changes the session still holds for a decision, oldest first, the
      * latest of them when they are many, for a panel opened again since they

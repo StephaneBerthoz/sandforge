@@ -3,6 +3,7 @@ import type {
   ConflictStrategy,
   GuardDecision,
   PayloadOf,
+  RealTimeApplyObject,
   RealTimeHeldChange,
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
@@ -253,13 +254,35 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
   };
 }
 
+/** What a session was asked for: the orgs it runs between, and what it writes. */
+interface SessionAsked {
+  sourceOrgId: string;
+  targetOrgId: string;
+  /** The objects it writes, and how, each with what a collision comes to. */
+  apply: RealTimeApplyObject[];
+  keepContactPoints: boolean;
+}
+
 /**
- * The org a session writes to, as its status names it: a page opened again
- * since the session started knows it from there alone. None for a session
- * started with no target.
+ * What a session was asked for, as its status says it: a page opened again
+ * since the session started knows it from there alone. No target for a session
+ * started with none.
  */
-function targetNamed(targetOrgId: string): { targetOrgId?: string } {
-  return targetOrgId !== '' ? { targetOrgId } : {};
+function askedNamed({
+  sourceOrgId,
+  targetOrgId,
+  apply,
+  keepContactPoints,
+}: SessionAsked): Pick<
+  PayloadOf<'realtime:status:response'>,
+  'sourceOrgId' | 'targetOrgId' | 'apply' | 'keepContactPoints'
+> {
+  return {
+    sourceOrgId,
+    ...(targetOrgId !== '' ? { targetOrgId } : {}),
+    apply,
+    ...(keepContactPoints ? { keepContactPoints: true } : {}),
+  };
 }
 
 /** Most decisions applied in part a notification names; the others are counted. */
@@ -284,13 +307,11 @@ function heldAsShown(change: HeldChange): RealTimeHeldChange {
 }
 
 /** The session of the window, with what cancels it and what reports its end. */
-interface RunningSession {
+interface RunningSession extends SessionAsked {
   session: RealtimeSession;
   abort: AbortController;
   /** The request that started it, whose id the audit trail records it under. */
   operationId: string;
-  sourceOrgId: string;
-  targetOrgId: string;
   /** The guard's decision on its writes; absent for a session that only watches. */
   guard?: GuardDecision;
   /** Settles the operation the registry lists: with an error when the session failed. */
@@ -486,15 +507,15 @@ export class RealtimeHandler implements DomainHandler {
   /**
    * A session that changed state on its own — its connection lost, back, or
    * given up on — tells the page on the channel the page reads status from,
-   * with the org it writes to, as an answer to `realtime:status` names it.
-   * Nothing asked, so nothing is correlated.
+   * with its orgs and what it writes, as an answer to `realtime:status` names
+   * them. Nothing asked, so nothing is correlated.
    */
-  private pushStatus(snapshot: SessionSnapshot, targetOrgId: string): void {
+  private pushStatus(snapshot: SessionSnapshot, asked: SessionAsked): void {
     const message: BaseMessage & { payload: PayloadOf<'realtime:status:response'> } = {
       id: this.deps.nextId(),
       type: 'realtime:status:response',
       timestamp: Date.now(),
-      payload: { ...snapshot, ...targetNamed(targetOrgId) },
+      payload: { ...snapshot, ...askedNamed(asked) },
     };
     this.deps.broker.postToWebview(message);
   }
@@ -515,14 +536,15 @@ export class RealtimeHandler implements DomainHandler {
   private statusPayload(): PayloadOf<'realtime:status:response'> {
     if (!this.current) return { status: 'disconnected', watchedObjects: [] };
     // A panel opened again learns what the session's changes go without too,
-    // and the org it writes to: its decisions on held changes name that org.
+    // the orgs it runs between and what it writes: its page shows the session
+    // whatever orgs are picked, and its decisions on held changes name its target.
     const masked = this.current.encryptedLeftOut ?? [];
     // Pushed once as each was held: without them here, a panel opened again
     // left them undecided, and the session's stop dropped them.
     const held = this.current.session.heldChanges().slice(-HELD_SHOWN_MAX);
     return {
       ...this.current.session.snapshot(),
-      ...targetNamed(this.current.targetOrgId),
+      ...askedNamed(this.current),
       ...(masked.length > 0 ? { encryptedLeftOut: masked } : {}),
       ...(held.length > 0 ? { held: held.map(heldAsShown) } : {}),
     };
@@ -649,6 +671,15 @@ export class RealtimeHandler implements DomainHandler {
         return;
       }
 
+      const asked: SessionAsked = {
+        sourceOrgId: parsed.sourceOrgId,
+        targetOrgId: parsed.targetOrgId,
+        apply: parsed.apply.map((apply) => ({
+          ...apply,
+          conflictStrategy: apply.conflictStrategy ?? parsed.conflictStrategy,
+        })),
+        keepContactPoints: parsed.keepContactPoints === true,
+      };
       const abort = new AbortController();
       const ownWrites = new OwnWriteLedger();
       const source = this.access.reader(parsed.sourceOrgId);
@@ -794,7 +825,7 @@ export class RealtimeHandler implements DomainHandler {
               // the page took its target for the next session's.
               const held = (): boolean => this.current?.session === session;
               if (snapshot.status !== 'error') {
-                if (held()) this.pushStatus(snapshot, parsed.targetOrgId);
+                if (held()) this.pushStatus(snapshot, asked);
                 return;
               }
               // A session that gave up reconnecting ends its operation
@@ -802,7 +833,7 @@ export class RealtimeHandler implements DomainHandler {
               // tab lists it for removal as it hears.
               finish(snapshot.error);
               void endRun().then(() => {
-                if (held()) this.pushStatus(snapshot, parsed.targetOrgId);
+                if (held()) this.pushStatus(snapshot, asked);
               });
             },
           },
@@ -813,8 +844,7 @@ export class RealtimeHandler implements DomainHandler {
         session,
         abort,
         operationId: msg.id,
-        sourceOrgId: parsed.sourceOrgId,
-        targetOrgId: parsed.targetOrgId,
+        ...asked,
         guard: decision,
         finish: (error) => finish(error),
         detach: () => {},

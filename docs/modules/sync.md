@@ -361,6 +361,12 @@ Before execution, the Review step shows:
   the record. A session
   that writes asks the Production Guard first, a deletion counting as
   destructive.
+- **A session runs with the page closed** -- Closing the Sync page stops
+  nothing. Opened again, the tab shows the session with its Stop, the objects
+  it watches, those it writes and how, whatever orgs are picked, none
+  included; between other orgs than those picked, it names the session's own.
+  Once that session has stopped, none of its objects stays ticked for the orgs
+  picked. A session that is connecting again can be stopped too.
 - **The relation of a contact with its own account** -- in an org with Contacts
   to Multiple Accounts, each org makes the direct relation of a contact and its
   account (`AccountContactRelation`) itself, under an Id of its own. A change of

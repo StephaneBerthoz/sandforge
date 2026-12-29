@@ -251,6 +251,48 @@ describe('CDCSubscriptionPanel', () => {
     expect(lastSent().type).toBe('realtime:stop');
   });
 
+  it('stops a session connecting again, once the host named it, and none on its way', () => {
+    useCDCLiveStore.getState().setStatus('connecting');
+    const { rerender } = render(<CDCSubscriptionPanel objects={OBJECTS} />);
+    expect((screen.getByTestId('cdc-stop-btn') as HTMLButtonElement).disabled).toBe(true);
+
+    useCDCLiveStore.setState({ sessionId: 'session-1' });
+    rerender(<CDCSubscriptionPanel objects={OBJECTS} />);
+    fireEvent.click(screen.getByTestId('cdc-stop-btn'));
+    expect(lastSent()).toMatchObject({
+      type: 'realtime:stop',
+      payload: { sessionId: 'session-1' },
+    });
+  });
+
+  it('shows how a session finds its records though the source lists no such field or mapping', () => {
+    useCDCLiveStore.setState({
+      status: 'syncing',
+      watchedObjects: ['Contact', 'Lead'],
+      autoSyncObjects: {
+        Contact: {
+          enabled: true,
+          conflictStrategy: 'source_wins',
+          match: { kind: 'externalId', field: 'Key__c' },
+          applyDeletes: false,
+        },
+        Lead: {
+          enabled: true,
+          conflictStrategy: 'source_wins',
+          match: { kind: 'syncConfig', configId: 'cfg-gone' },
+          applyDeletes: false,
+        },
+      },
+    });
+    render(<CDCSubscriptionPanel objects={OBJECTS} />);
+
+    const shown = (object: string): string | null | undefined =>
+      (screen.getByTestId(`cdc-match-select-${object}`) as HTMLSelectElement).selectedOptions[0]
+        ?.textContent;
+    expect(shown('Contact')).toBe('External id Key__c');
+    expect(shown('Lead')).toBe('Mapping of saved sync “cfg-gone”');
+  });
+
   it('freezes what a session watches and writes while it runs', () => {
     useCDCLiveStore.getState().setWatchedObjects(['Lead']);
     useCDCLiveStore.getState().toggleAutoSync('Lead', { kind: 'id' });

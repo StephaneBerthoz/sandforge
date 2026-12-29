@@ -86,9 +86,11 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
   const setKeepContactPoints = useCDCLiveStore((s) => s.setKeepContactPoints);
   const startStream = useCDCLiveStore((s) => s.startStream);
   const stopStream = useCDCLiveStore((s) => s.stopStream);
+  const sessionId = useCDCLiveStore((s) => s.sessionId);
 
   const isStreaming = status === 'syncing' || status === 'connecting' || status === 'paused';
-  const isConnecting = status === 'connecting';
+  // A session on its way has no name to stop it by yet; one connecting again has.
+  const isStarting = status === 'connecting' && sessionId === null;
   /** Whether the session writes: a watched object has Auto-Sync on. */
   const writes = watchedObjects.some((objectName) => autoSyncObjects[objectName]?.enabled);
   const byName = React.useMemo(
@@ -101,18 +103,31 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
     [t],
   );
 
-  /** The ways the target record of an object's change can be found. */
-  const matchOptions = (object: RealTimePublishingObject) => [
-    ...object.externalIdFields.map((field) => ({
-      value: matchValue({ kind: 'externalId', field }),
-      label: t('sync.realtime.match.externalId', { field }),
-    })),
-    ...object.syncConfigs.map((config) => ({
-      value: matchValue({ kind: 'syncConfig', configId: config.id }),
-      label: t('sync.realtime.match.syncConfig', { name: config.name }),
-    })),
-    { value: matchValue({ kind: 'id' }), label: t('sync.realtime.match.id') },
-  ];
+  /**
+   * The ways the target record of an object's change can be found, the one
+   * `picked` among them: a session's is shown though the source org has not
+   * said what the object offers.
+   */
+  const matchOptions = (object: RealTimePublishingObject, picked: RealTimeMatch | null) => {
+    const { externalIdFields: fields, syncConfigs: configs } = object;
+    const field =
+      picked?.kind === 'externalId' && !fields.includes(picked.field) ? [picked.field] : [];
+    const config =
+      picked?.kind === 'syncConfig' && !configs.some(({ id }) => id === picked.configId)
+        ? [{ id: picked.configId, name: picked.configId }]
+        : [];
+    return [
+      ...[...fields, ...field].map((name) => ({
+        value: matchValue({ kind: 'externalId', field: name }),
+        label: t('sync.realtime.match.externalId', { field: name }),
+      })),
+      ...[...configs, ...config].map(({ id, name }) => ({
+        value: matchValue({ kind: 'syncConfig', configId: id }),
+        label: t('sync.realtime.match.syncConfig', { name }),
+      })),
+      { value: matchValue({ kind: 'id' }), label: t('sync.realtime.match.id') },
+    ];
+  };
 
   /** Toggle an object in the watched list. */
   const handleObjectToggle = (objectName: string, checked: boolean): void => {
@@ -149,7 +164,7 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
               variant="secondary"
               size="sm"
               onClick={stopStream}
-              disabled={isConnecting}
+              disabled={isStarting}
               data-testid="cdc-stop-btn"
             >
               {t('sync.realtime.stop')}
@@ -176,9 +191,11 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
                   data-testid={`cdc-object-checkbox-${object.objectApiName}`}
                 />
                 {object.objectApiName}{' '}
-                <span className="text-text-secondary">
-                  {t('sync.realtime.channel', { channel: object.channel })}
-                </span>
+                {object.channel !== '' && (
+                  <span className="text-text-secondary">
+                    {t('sync.realtime.channel', { channel: object.channel })}
+                  </span>
+                )}
               </label>
             ))}
           </div>
@@ -250,7 +267,7 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
                     {config && object && (
                       <>
                         <Select
-                          options={matchOptions(object)}
+                          options={matchOptions(object, config.match)}
                           value={config.match ? matchValue(config.match) : ''}
                           onChange={(e) => setMatch(objectName, matchOf(e.target.value))}
                           disabled={isStreaming}
