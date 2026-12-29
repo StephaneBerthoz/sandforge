@@ -322,10 +322,13 @@ function provenSpans(
       spans.push({ start, end, token: replacementOf(value) });
     }
   }
+  // A last name alone, and the first name beside it, after what the record
+  // itself holds there: its middle name, the company of that name.
+  const alone: Span[] = [];
   if (run) {
     const apart = [...spans.map(({ start, end }) => [start, end] as const), ...links];
-    for (const { start, end, replacement } of run.foundIn(text, apart)) {
-      spans.push({ start, end, token: replacement });
+    for (const { start, end, replacement, last, beside } of run.foundIn(text, apart)) {
+      (last === undefined && !beside ? spans : alone).push({ start, end, token: replacement });
     }
   }
   const ibans = ibansOf(text);
@@ -403,6 +406,7 @@ function provenSpans(
       add(start, end - start, replacementOf(company));
     }
   }
+  spans.push(...alone);
   spans.sort((a, b) => a.start - b.start || b.end - a.end);
   const kept: Span[] = [];
   let at = 0;

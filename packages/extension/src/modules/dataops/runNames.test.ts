@@ -52,8 +52,9 @@ describe('RunNames, the people of a run in a text', () => {
 
   it.each([
     'Marie called',
-    'Mrs Dupont called',
-    'M. Dupont called',
+    'Dupont called',
+    'Mrs Dupontel called',
+    'M. Dupont-Martin called',
     'Marie and Dupont',
     'Marie a dit Dupont',
     'Anne-Marie Dupont called',
@@ -161,7 +162,7 @@ describe('RunNames, the people of a run in a text', () => {
   it.each([
     ['Service', 'Client', 'Appeler le service client'],
     ['Main', 'Contact', 'the main contact is out'],
-    ['M.', 'Dupont', 'M. Dupont called'],
+    ['M.', 'Dupont', 'M Dupond called, Dupont called'],
     ['Unknown', 'Unknown', 'unknown unknown'],
     ['Will', 'Price', 'we will price this tomorrow'],
     ['Plan', 'B', 'our plan B'],
@@ -191,9 +192,14 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
-  it('keeps no one the run writes as read, nor someone with no first name', () => {
+  it('keeps no one the run writes as read, nor someone with no last name', () => {
     const names = naming('Marie', 'Dupont', { first: 'Marie', last: 'Dupont' });
-    names.addPerson({ id: OTHER, first: null, last: 'Dupont' }, () => ({ first: '', last: '' }));
+    names.addPerson({ id: OTHER, first: null, last: 'Dupont' }, () => ({
+      first: '',
+      last: 'Dupont',
+    }));
+    names.addPerson({ id: CASE, first: 'Marie', last: null }, () => ({ first: '', last: '' }));
+    names.addPerson({ id: ACCOUNT, first: null, last: 'X' }, () => ({ first: '', last: '' }));
     expect(names.size).toBe(0);
     expect(names.empty).toBe(true);
   });
@@ -247,12 +253,11 @@ describe('RunNames, the people of a run in a text', () => {
     for (const about of [{ WhoId: OTHER }, {}]) {
       expect(read(names, 'Rappeler Marie demain', about)).toBe('Rappeler Marie demain');
     }
-    // What says another thing, a last name alone, an address and a link stay.
+    // What says another thing, an address and a link stay.
     for (const text of [
       'elle se marie demain',
       'Rappeler Jean-Marie, Marie-Claude',
       'Livraison à Sainte-Marie',
-      'Mme Dupont a appelé',
       'https://example.com/?for=Marie',
     ]) {
       expect(read(names, text, task), text).toBe(text);

@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import { RunNames, type NameWritten } from './runNames.js';
+import { redactShortText } from './shortTextRedaction.js';
+import { redactText } from './textRedaction.js';
+
+const digest = (): string => 'a'.repeat(64);
+
+const ASTRID = '003000000000001AAA';
+const OTHER = '003000000000002AAA';
+const CASE = '500000000000001AAA';
+const ABOUT = { Id: CASE, ContactId: ASTRID };
+
+/** The names of a run that writes "Grace Ashfield" for the person given. */
+function naming(
+  first: string | null,
+  last: string,
+  written: NameWritten = { first: 'Grace', last: 'Ashfield' },
+): RunNames {
+  const names = new RunNames();
+  names.addPerson({ id: ASTRID, first, last }, () => written);
+  return names;
+}
+
+/** A text of a record, as a long text and as a short one. */
+function read(names: RunNames, text: string, record: Record<string, unknown> = ABOUT): string {
+  const around = names.around(record);
+  const long = redactText(text, { names: around, digest });
+  if (!text.includes('<')) {
+    expect(redactShortText(text, { names: around, digest }), text).toBe(long);
+  }
+  return long;
+}
+
+const doubts = (names: RunNames, text: string, record: Record<string, unknown> = ABOUT): string[] =>
+  names.doubtsIn(text, record).map(({ start, end }) => text.slice(start, end));
+
+describe('the last name alone of whoever a text is about', () => {
+  it('goes from a case about a contact, whose own record is given another one', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    expect(read(names, 'Mme Lindqvist signale un colis perdu, la rappeler')).toBe(
+      'Mme Ashfield signale un colis perdu, la rappeler',
+    );
+    // On her own record, by either length of its id, and on a task about her.
+    for (const record of [{ Id: ASTRID }, { Id: ASTRID.slice(0, 15) }, { WhoId: ASTRID }]) {
+      expect(read(names, 'lindqvist a rappelé', record)).toBe('Ashfield a rappelé');
+    }
+    // On a record about someone else, or no one, nothing says whose it is.
+    for (const record of [{ ContactId: OTHER }, {}]) {
+      expect(read(names, 'lindqvist a rappelé, vu Lindqvist', record)).toBe(
+        'lindqvist a rappelé, vu Lindqvist',
+      );
+    }
+  });
+
+  it('is read with its hyphens, its particles, its accents and what shows a possession', () => {
+    const cases: Array<[last: string, text: string, expected: string]> = [
+      ['Lindqvist', "Lindqvist's order, LINDQVIST’S", "Ashfield's order, Ashfield’S"],
+      ['Lindqvist', 'Lindqvists Paket, Frau Lindqvists', 'Ashfields Paket, Frau Ashfields'],
+      ['Klein', 'das ist Kleins Paket', 'das ist Ashfields Paket'],
+      ['Lefèvre', 'LEFEVRE, lefèvre, Lefe\u0300vre', 'Ashfield, Ashfield, Ashfield'],
+      ['de la Fontenelle', 'M. De La Fontenelle, Mme Fontenelle', 'M. Ashfield, Mme Ashfield'],
+      ["O'Brien", 'O’Brien called, o&#39;brien', 'Ashfield called, Ashfield'],
+      ['Garcia Lopez', 'Sra. Garcia, Lopez Garcia, Lopez', 'Sra. Ashfield, Ashfield, Ashfield'],
+      ['Lindqvist', 'Mme Lindqvist-Berg', 'Mme Ashfield-Berg'],
+      ['Lindqvist', "l'appel d'Lindqvist", "l'appel d'Ashfield"],
+      ['Иванова', 'Звонила Иванова', 'Звонила Ashfield'],
+    ];
+    for (const [last, text, expected] of cases) {
+      expect(redactText(text, { names: naming('Astrid', last).around(ABOUT), digest }), text).toBe(
+        expected,
+      );
+    }
+  });
+
+  it('stays within another name, a street, an address and a link', () => {
+    const names = naming('Astrid', 'Martin');
+    for (const text of [
+      'la rue Saint-Martin, 12 rue Martin',
+      'Martinez, Martins, StMartin',
+      'https://example.com/martin?for=Martin',
+      "O'Martin",
+    ]) {
+      expect(read(names, text), text).toBe(text);
+    }
+    expect(read(naming('Anne', 'Cook'), 'a Thomas Cook voucher')).toBe('a Thomas Cook voucher');
+  });
+
+  it('is found for someone with no first name, or a service for one', () => {
+    for (const first of [null, '', 'Service', '[unknown]']) {
+      const names = naming(first, 'Lindqvist');
+      expect(names.size).toBe(1);
+      expect(read(names, 'Mme Lindqvist, puis lindqvist')).toBe('Mme Ashfield, puis Ashfield');
+    }
+  });
+
+  it('says no one where its field holds a service or a test, but after a civility', () => {
+    const names = naming('Service', 'Client');
+    expect(read(names, 'Appeler le Service Client, Client mécontent')).toBe(
+      'Appeler le Service Client, Client mécontent',
+    );
+    expect(read(naming('Astrid', 'Kunde'), 'Kunde ruft an, Frau Kunde')).toBe(
+      'Kunde ruft an, Frau Ashfield',
+    );
+  });
+
+  it('is what the run writes, and the token where it writes nothing', () => {
+    expect(read(naming('Astrid', 'Lindqvist', { first: 'X', last: null }), 'Mme Lindqvist')).toBe(
+      'Mme [REDACTED]',
+    );
+    // Written as read, it stays.
+    const kept = naming('Astrid', 'Lindqvist', { first: 'Grace', last: 'Lindqvist' });
+    expect(read(kept, 'Mme Lindqvist')).toBe('Mme Lindqvist');
+  });
+
+  it('is written after a full name and before a first name alone', () => {
+    const names = naming('Martin', 'Lindqvist');
+    names.addPerson({ id: OTHER, first: 'Paul', last: 'Martin' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    const about = { ContactId: ASTRID, WhoId: OTHER };
+    expect(read(names, 'Paul Martin; M. Martin; Martin Lindqvist; avec Martin', about)).toBe(
+      'Sam Birch; M. Birch; Grace Ashfield; avec Grace',
+    );
+  });
+
+  it('is found for the fifty-first person of one name on their own record', () => {
+    const names = new RunNames();
+    for (let at = 0; at < 60; at++) {
+      names.addPerson(
+        { id: `003${String(at).padStart(12, '0')}`, first: 'Astrid', last: 'Lindqvist' },
+        () => ({ first: `First${at}`, last: `Last${at}` }),
+      );
+    }
+    expect(names.size).toBe(60);
+    expect(read(names, 'lindqvist et Astrid', { ContactId: '003000000000055' })).toBe(
+      'Last55 et First55',
+    );
+  });
+
+  it('is found for whoever wrote in, where their address says the name is theirs', () => {
+    const names = new RunNames();
+    const record = { Id: CASE };
+    names.addSender(
+      [CASE],
+      'Astrid Lindqvist',
+      () => 'Grace Ashfield',
+      'astrid.lindqvist@a.example',
+    );
+    expect(read(names, 'Mme Lindqvist rappellera, lindqvist aussi', record)).toBe(
+      'Mme Ashfield rappellera, Ashfield aussi',
+    );
+    // A name no address proves may be a tool's: after a civility alone.
+    const tool = new RunNames();
+    tool.addSender([CASE], 'Microsoft Teams', () => 'Grace Ashfield', 'noreply@a.example');
+    expect(read(tool, 'Teams is down, Mr Teams called', record)).toBe(
+      'Teams is down, Mr Ashfield called',
+    );
+  });
+});
+
+describe('a last name that is a word as well, in a text about its person', () => {
+  it.each([
+    [
+      'Petit',
+      'M. Petit et son petit colis. Petit a rappelé.',
+      'M. Ashfield et son petit colis. Ashfield a rappelé.',
+    ],
+    ['Long', 'Ask Long about the long call', 'Ask Ashfield about the long call'],
+    ['Rose', 'the rose garden of Rose', 'the rose garden of Ashfield'],
+    ['Young', 'call young tomorrow, a young team', 'call Ashfield tomorrow, a young team'],
+    ['Klein', 'klein hat angerufen, ein klein wenig', 'Ashfield hat angerufen, ein klein wenig'],
+    ['Costa', 'Contato: Costa. A costa do cliente', 'Contato: Ashfield. A costa do cliente'],
+    ['May', 'May called on May 5, back in May', 'Ashfield called on May 5, back in May'],
+    ['Page', 'Page called about Page 3', 'Ashfield called about Page 3'],
+    ['Paris', '75008 Paris, vu Paris hier', '75008 Paris, vu Ashfield hier'],
+    ['Le', 'Mme Le et le client de Mme Le Goff', 'Mme Ashfield et le client de Mme Le Goff'],
+    ['Li', 'avec Li, li-ion', 'avec Ashfield, li-ion'],
+  ])('%s: %s', (last, text, expected) => {
+    expect(read(naming('Astrid', last), text)).toBe(expected);
+  });
+
+  it('is left and said where nothing beside it tells which', () => {
+    for (const [last, text, left] of [
+      ['Long', 'Long call with the client', 'Long'],
+      ['Petit', 'Petit colis perdu', 'Petit'],
+      ['Petit', 'colis de petit perdu', 'petit'],
+      ['PETIT', 'PETIT COLIS PERDU', 'PETIT'],
+      ['Price', 'Price confirmed by phone', 'Price'],
+      ['de la Tour', 'Vu Tour ce matin', 'Tour'],
+    ]) {
+      const names = naming('Astrid', last);
+      expect(read(names, text), text).toBe(text);
+      expect(doubts(names, text), text).toEqual([left]);
+      // In a text about someone else, it is the word.
+      expect(doubts(names, text, { ContactId: OTHER }), text).toEqual([]);
+    }
+    // What the sentence says as a word is in no doubt.
+    expect(doubts(naming('Astrid', 'Long'), 'It took a long time. Better')).toEqual([]);
+    expect(doubts(naming('Astrid', 'Page'), 'Voir Page 3')).toEqual([]);
+  });
+});
+
+describe('a last name in a text of Japanese', () => {
+  it('goes from a text about its person, with what it is called by or not', () => {
+    const names = naming('太郎', '佐藤');
+    expect(read(names, '佐藤様から電話がありました。佐藤さんに連絡')).toBe(
+      'Ashfield様から電話がありました。Ashfieldさんに連絡',
+    );
+    expect(read(names, '佐藤から電話')).toBe('Ashfieldから電話');
+    expect(read(names, '佐藤太郎様、佐藤太郎に連絡')).toBe(
+      'Ashfield Grace様、Ashfield Graceに連絡',
+    );
+    expect(read(naming('Astrid', 'Lindqvist'), 'Lindqvist様から電話')).toBe('Ashfield様から電話');
+  });
+
+  it('stays within a longer name, a place and a word', () => {
+    expect(read(naming('花子', '林'), '林様、小林様、森林の写真')).toBe(
+      'Ashfield様、小林様、森林の写真',
+    );
+    expect(read(naming('花子', '山口'), '山口県の山口様')).toBe('山口県のAshfield様');
+  });
+});

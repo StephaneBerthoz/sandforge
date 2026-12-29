@@ -329,7 +329,7 @@ describe('a first name that is a verb as well', () => {
     ['Will', 'Power', 'she will power on the server'],
     ['Will', 'Cook', 'The team will cook on Friday.'],
     ['Will', 'Do', 'Will do, thanks'],
-    ['Will', 'Müller', 'Mrs Müller will call back tomorrow, Müller, will you confirm?'],
+    ['Will', 'Müller', 'Müller will call back tomorrow, Müller, will you confirm?'],
     ['Will', 'Smith', 'smith will send the contract; Smith will undertake the work'],
     ['Drew', 'Miller', 'Miller drew up the plan'],
     ['May', 'Brown', 'May brown spots appear on the leather?'],
@@ -377,7 +377,6 @@ describe('a first name that is a verb as well', () => {
     ['Will', 'Best', 'We will best serve you. I will best do it'],
     ['Will', 'Long', 'This will long remain, how long will it take'],
     ['Will', 'Power', 'it will power on, the heater will power on, you will power it'],
-    ['Will', 'Müller', 'that will müller'],
     ['Will', 'Price', 'the price will go up'],
     ['May', 'Best', 'it may best suit you'],
   ])(
@@ -387,6 +386,11 @@ describe('a first name that is a verb as well', () => {
       expect(read(first, last, text, true)).toBe(text);
     },
   );
+
+  it('takes the last name alone after them where it is no word, in a text about its person', () => {
+    expect(read('Will', 'Müller', 'that will müller')).toBe('that will müller');
+    expect(read('Will', 'Müller', 'that will müller', true)).toBe('that will Ashbury');
+  });
 
   it.each([
     ['Will', 'Best', 'will best serve you, the tool will best withstand it'],

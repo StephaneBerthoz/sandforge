@@ -1,0 +1,238 @@
+/**
+ * The last names a run looks for alone: those of the people a text's record
+ * is about, wherever they stand and say their person (`lastNameAlone`).
+ *
+ * A last name of several words is looked for whole, "de la Tour", and by each
+ * of its words a person is called by: "Mme Garcia" is Ana Garcia Lopez. With
+ * the "s" of a possession, "Lindqvists Paket", it is theirs too.
+ *
+ * A text is looked up for them word by word: its cost does not grow with the
+ * people held.
+ *
+ * Held for the time of a run, and never written, said nor logged.
+ */
+
+import type { SaysThere } from './besideAWordName.js';
+import { mayBeACivility, mayBeAnHonorific } from './civilities.js';
+import { isAGermanWord, isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
+import { isFirstNameToo } from './commonWordNames.js';
+import { CAPITAL } from './firstNameAlone.js';
+import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastNameAlone.js';
+import type { NamedInText } from './textRedaction.js';
+
+/** The most words of a last name. */
+const MOST_WORDS = 6;
+
+/** The fewest letters of a word of a last name looked for by itself, and of one that takes an "s". */
+const PART_FEWEST = 3;
+const STEM_FEWEST = 4;
+
+/** A last name of someone, and what the run writes for it. */
+export interface LastName {
+  /** Its words, folded, a space between two. */
+  readonly last: string;
+  readonly written: string | null;
+  /** Whether it says no one but after a civility: "Service", or whoever wrote in under a name no address proves. */
+  readonly titled?: true;
+}
+
+/** A last name, or a word of one, as a text is looked up for it. */
+interface Looked extends NamedInText {
+  readonly of: LastName;
+}
+
+/** The last names a text is looked up for, by their first word. */
+export type LastNamesLooked = ReadonlyMap<string, readonly Looked[]>;
+
+/** A text read word by word, as these names are looked for in it. */
+export interface TextRead {
+  readonly count: number;
+  readonly words: readonly string[];
+  readonly starts: readonly number[];
+  readonly ends: readonly number[];
+  /** The text, its spaces and hyphens written as such. */
+  readonly plain: string;
+  /** What stood right before it, of a part of a rich text. */
+  readonly ahead: string;
+  /** Whether one of its words may be an honorific, "Sato-san". */
+  readonly hasAnHonorific: boolean;
+  /** Whether a word is the rest of one shortened, or is joined to another by an apostrophe. */
+  isCutBefore(at: number): boolean;
+  /** The name of `length` words that starts at a word, joined as a name's are. */
+  name(at: number, length: number): string | undefined;
+}
+
+/** A last name found alone at a word of a text. */
+export interface LastNameFound {
+  of: LastName;
+  /** The word past its end. */
+  end: number;
+  /** Where it ends in the text, the "s" of a possession out of it. */
+  until: number;
+}
+
+/** What a last name is accepted for: its person, or a word that may be them as well. */
+type Accepts = (says: SaysThere | undefined) => boolean;
+export const SURELY: Accepts = (says) => says === 'person';
+export const MAYBE: Accepts = (says) => says === 'person' || says === 'either';
+
+/** The words a person is called by of a last name of several: "Garcia" and "Lopez", "Tour" of "de la Tour". */
+function partsOf(words: readonly string[]): string[] {
+  if (words.length < 2) return [];
+  return words.filter(
+    (word) => word.length >= PART_FEWEST && !isAParticle(word) && readsAs(word) !== 'small',
+  );
+}
+
+/** Take a last name, whole and by its parts, among those a text is looked up for. */
+function look(looked: Map<string, Looked[]>, of: LastName): void {
+  const add = (words: readonly string[]): void => {
+    const same = looked.get(words[0]);
+    const one: Looked = { words, written: of.written, of };
+    if (same) same.push(one);
+    else looked.set(words[0], [one]);
+  };
+  const words = of.last.split(' ');
+  add(words);
+  for (const part of partsOf(words)) add([part]);
+}
+
+/** Last names as a text is looked up for them. */
+export function lookedUp(lasts: Iterable<LastName>): LastNamesLooked {
+  const looked = new Map<string, Looked[]>();
+  for (const last of lasts) look(looked, last);
+  return looked;
+}
+
+/** The last names of a run: see the module's comment. */
+export class LastNamesOfTheRun {
+  /** By the id of their person's record. */
+  private readonly byId = new Map<string, LastName>();
+
+  /** Whether it holds the last name of a record. */
+  has(id: string): boolean {
+    return this.byId.has(id);
+  }
+
+  /**
+   * Take the last name of someone.
+   *
+   * @param id - The key of their record; absent, of no record a text may be about.
+   * @param words - The words of the last name, folded.
+   */
+  add(id: string | undefined, words: readonly string[], written: string | null): void {
+    const last = words.join(' ');
+    const one: LastName = { last, written, ...(isNoOnesName(words) ? { titled: true } : {}) };
+    if (id !== undefined && !this.byId.has(id)) this.byId.set(id, one);
+  }
+
+  /** The last name of a record's person. */
+  of(id: string): LastName | undefined {
+    return this.byId.get(id);
+  }
+
+  /** The last name of someone the text's record is about that stands after a civility at a word. */
+  afterACivility(
+    read: TextRead,
+    at: number,
+    about: LastNamesLooked,
+    accepts: Accepts,
+  ): LastNameFound | undefined {
+    if (!mayBeCalledByTheirName(read, at)) return undefined;
+    return longestAt(read, at, about, (there) => accepts(saysAfterACivility(there, true)));
+  }
+}
+
+/** Whether what stands beside a word may call someone by it: the word before it, or an honorific after. */
+function mayBeCalledByTheirName(read: TextRead, at: number): boolean {
+  const { words, count } = read;
+  if (read.hasAnHonorific) {
+    for (let next = at + 1; next < count && next <= at + MOST_WORDS; next++) {
+      if (mayBeAnHonorific(words[next])) return true;
+    }
+  }
+  if (at === 0) return read.ahead !== '';
+  return mayBeACivility(words[at - 1]);
+}
+
+/** A last name without the "s" of a possession; none for a short one, or one that another last name is made from, "Martins". */
+function stemOf(name: string): string | undefined {
+  if (!name.endsWith('s') || name.length <= STEM_FEWEST) return undefined;
+  const stem = name.slice(0, -1);
+  if (isFirstNameToo(stem) || stem.endsWith('s')) return undefined;
+  const last = stem.slice(stem.lastIndexOf(' ') + 1);
+  return readsAs(last) === 'name' || isAGermanWord(last) ? stem : undefined;
+}
+
+/** A last name found, as it is asked about. */
+function thereOf(read: TextRead, at: number, { of, end, until }: LastNameFound): LastNameThere {
+  const { plain, starts, words, ahead } = read;
+  const name = words.slice(at, end);
+  if (until < read.ends[end - 1]) name[name.length - 1] = name[name.length - 1].slice(0, -1);
+  const part = name.length < of.last.split(' ').length;
+  return { text: plain, start: starts[at], end: until, words: name, part, ahead };
+}
+
+/** Where a last name looked for ends, when it stands at a word. */
+function endOf(read: TextRead, at: number, { words, of }: Looked): LastNameFound | undefined {
+  const { length } = words;
+  const name = read.name(at, length);
+  if (name === undefined) return undefined;
+  let end = at + length;
+  if (name === words.join(' ')) {
+    // Two of its words side by side are one name, in their order or not: "Lopez Garcia".
+    const whole = length === 1 ? of.last.split(' ') : [];
+    for (let next = end; whole.includes(read.words[next]); next++) {
+      if (read.name(at, next + 1 - at) === undefined) break;
+      if (!isAParticle(read.words[next])) end = next + 1;
+    }
+    return { of, end, until: read.ends[end - 1] };
+  }
+  const stem = stemOf(name);
+  if (stem === undefined || stem !== words.join(' ')) return undefined;
+  // "Kleins Paket" with its capital alone: "kleins" is no word of a sentence, nor a name.
+  if (
+    readsAs(words[length - 1]) !== 'name' &&
+    !CAPITAL.test(read.plain.slice(read.starts[at], read.ends[at]))
+  ) {
+    return undefined;
+  }
+  return { of, end, until: read.ends[end - 1] - 1 };
+}
+
+/** The longest of the last names looked for that stands at a word and is accepted there. */
+function longestAt(
+  read: TextRead,
+  at: number,
+  looked: LastNamesLooked,
+  accepts: (there: LastNameThere, of: LastName) => boolean,
+): LastNameFound | undefined {
+  if (looked.size === 0) return undefined;
+  const word = read.words[at];
+  const stem = word.endsWith('s') ? looked.get(word.slice(0, -1)) : undefined;
+  const same = looked.get(word);
+  if (!same && !stem) return undefined;
+  let best: LastNameFound | undefined;
+  for (const one of [...(same ?? []), ...(stem ?? [])]) {
+    const found = endOf(read, at, one);
+    if (!found || (best && found.end <= best.end)) continue;
+    if (accepts(thereOf(read, at, found), one.of)) best = found;
+  }
+  return best;
+}
+
+/** The last name of someone a text's record is about, which says them at a word without a civility. */
+export function lastNameAloneAt(
+  read: TextRead,
+  at: number,
+  about: LastNamesLooked,
+  accepts: Accepts,
+): LastNameFound | undefined {
+  if (about.size === 0 || read.isCutBefore(at)) return undefined;
+  return longestAt(
+    read,
+    at,
+    about,
+    (there, { titled }) => titled !== true && accepts(saysInTheirText(there)),
+  );
+}

@@ -54,7 +54,7 @@ import {
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
-import { saysTheWord } from './firstNameAlone.js';
+import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
 import { isFirstNameField } from './firstNameFields.js';
 import { addressesIn } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
@@ -134,6 +134,10 @@ export interface NameFound {
   replacement: string;
   /** Of a first name found alone, its words, without their case nor their accents. */
   alone?: string;
+  /** Of a last name found alone, the words of its person's, so written. */
+  last?: string;
+  /** Of the first name of someone else beside a last name found alone, "Tor Lindqvist". */
+  beside?: true;
 }
 
 /** Someone a text has named, by the first name it gives them: its words, folded, and what is written for it. */
@@ -151,16 +155,19 @@ export interface NamesAround {
   readonly companies: readonly KnownValue[];
   /**
    * The names of the run's people in a text, none over another: full ones, and
-   * the first name alone of those the record is about.
+   * the first or the last name alone of those the record is about.
    *
    * @param apart - What no name is looked for in, start and end: an address, a link.
-   * @param named - Whom the other parts of the text name, whose first name it
+   * @param named - Whom the other parts of the text name, whose names alone it
    *   is read for again; those this part names are put among them.
+   * @param ahead - What stands right before it on its line, of a part of a
+   *   rich text: "Mme " before "<b>Lindqvist</b>".
    */
   foundIn: (
     text: string,
     apart: ReadonlyArray<readonly [number, number]>,
     named?: NamedInText[],
+    ahead?: string,
   ) => NameFound[];
 }
 
@@ -456,6 +463,8 @@ interface Known {
   names?: NamesAround;
   /** Whom the text names, one part of a rich text after another. */
   named: NamedInText[];
+  /** What stands on the same line right before the part read, of a rich text cut at its tags. */
+  ahead: string;
   /** The companies among them that a text may name without their legal form. */
   shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
@@ -759,6 +768,7 @@ function knownOf({
     words: [],
     addresses,
     named: [],
+    ahead: '',
     shorts: (names?.companies ?? []).flatMap((company) =>
       company.short === undefined
         ? []
@@ -1236,7 +1246,7 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     const addresses = found
       .filter(({ rank }) => rank === 0)
       .map(({ start, end }): [number, number] => [start, end]);
-    const names = known.names.foundIn(text, [...addresses, ...links], known.named);
+    const names = known.names.foundIn(text, [...addresses, ...links], known.named, known.ahead);
     for (const { start, end, replacement } of names) {
       add(start, end - start, 1, replacement);
     }
@@ -1306,6 +1316,16 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   return redacted + written.slice(writtenAt(at));
 }
 
+/** A tag that ends no line: what stands before it goes on after it, "Mme <b>Petit</b>". */
+const WITHIN_A_LINE =
+  /^<\/?(?:a|abbr|b|big|cite|code|del|em|font|i|ins|mark|s|small|span|strike|strong|sub|sup|u)(?![a-z0-9])/i;
+
+/** How much of a part is read for its last words, each entity of it among them. */
+const LINE_REACH = 4 * BESIDE_REACH;
+
+/** The end of a line, as far as a name is read by what stands before it. */
+const lineBefore = (text: string): string => text.slice(-BESIDE_REACH).replace(/^[^]*[\r\n]/, '');
+
 /** A tag with the values of its attributes redacted, its names and its layout kept. */
 function redactTag(tag: string, known: Known, digest: (input: string) => string): string {
   if (tag.startsWith('<!--')) {
@@ -1336,12 +1356,20 @@ export function redactText(text: string, options: RedactionOptions): string {
   const read = (): string => {
     let written = '';
     let at = 0;
+    let ahead = '';
     for (const { index, found: tag } of tags) {
-      written +=
-        redactPlain(text.slice(at, index), known, options.digest) +
-        redactTag(tag, known, options.digest);
+      const part = text.slice(at, index);
+      known.ahead = ahead;
+      written += redactPlain(part, known, options.digest);
+      ahead =
+        known.names && WITHIN_A_LINE.test(tag)
+          ? lineBefore(ahead + readable(part.slice(-LINE_REACH)).text)
+          : '';
+      known.ahead = '';
+      written += redactTag(tag, known, options.digest);
       at = index + tag.length;
     }
+    known.ahead = ahead;
     return written + redactPlain(text.slice(at), known, options.digest);
   };
   let redacted = read();

@@ -56,6 +56,9 @@ const JOINED_AFTER = /^-\p{Lu}/u;
 const SAINT =
   /(?<![\p{L}\p{M}\p{N}])(?:saints?|saintes?|ste?|san|santa|santo|s[aã]o|sankt)[.\s-]+$/iu;
 
+/** Whether what stands before a name makes a saint of it: "Saint-Martin", "San Pedro". */
+export const isASaintBefore = (before: string): boolean => SAINT.test(before);
+
 /** What makes a title of the word before it, whichever the word: "Dean of Students". */
 export const OF = /^\s+of\s/i;
 
