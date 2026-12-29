@@ -4,6 +4,7 @@ import type { CompareDataComparison } from '@sandforge/shared';
 import { COMPARE_DATA_TIMEOUT_MS } from '@sandforge/shared';
 import '../../i18n';
 import { useAppStore } from '../../stores/useAppStore';
+import { ALL_COMPONENT_TYPES } from './CategorySelector';
 import { DataComparison, readDataComparison } from './DataComparison';
 
 /** What the query answers. */
@@ -146,6 +147,14 @@ describe('DataComparison', () => {
     expect(screen.getByTestId('data-setting-Endpoints__c').textContent).toContain(
       'Setup › Custom Settings › Manage fills it',
     );
+  });
+
+  it('names the box to tick for a missing record type as the metadata comparison labels it', () => {
+    mockAnswer = { data: { data: differing() }, loading: false, error: null };
+    renderSection();
+    fireEvent.click(screen.getByTestId('data-compare-run'));
+    const hint = screen.getByTestId('data-record-type-Account.Partner').textContent;
+    expect(ALL_COMPONENT_TYPES).toContain(/with (.+?) ticked/.exec(hint)?.[1]);
   });
 
   it('says the target holds what the source holds when nothing is missing', () => {
