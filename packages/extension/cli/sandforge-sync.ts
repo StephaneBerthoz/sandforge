@@ -2185,11 +2185,10 @@ function linkedOfTheResult(
 }
 
 /**
- * The lines the command prints of what an object's write did that no refusal
- * says: the records linked to one the target holds rather than written, those
- * written without lookups they held, with why, those given lookups at an
- * object written after them, those written again without the fields the target
- * refused, and those sent again for a lock. Every one, whatever was refused.
+ * What the command prints of an object's write that no refusal says: records
+ * linked to one the target holds rather than written, those without lookups
+ * they held, with why, or given them after an object written later, those
+ * written again without the fields refused, or sent again for a lock.
  */
 export function objectWrittenLines(
   result: Pick<
