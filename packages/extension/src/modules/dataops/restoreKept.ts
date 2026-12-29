@@ -43,6 +43,8 @@ export interface MaskingLeft {
   fields: string[];
   /** Of them, those the backup went back without, when there are any: the org lets no one write them. */
   leftOut?: string[];
+  /** Of them, those the org refused a value of, on a few records: the others hold their first one. */
+  refused?: string[];
   /** Set when all of it was written and some of it not read back as written, and why. */
   unproven?: Unproven;
 }
@@ -59,6 +61,8 @@ export class RestoreKept {
   private readonly put = new Map<string, { fields: Set<string>; rows: RowsDigest }>();
   /** The fields the rows went back without, `object.field` in lower case. */
   private readonly without = new Set<string>();
+  /** The fields the org refused a value of, `object.field` in lower case. */
+  private readonly notTaken = new Set<string>();
   private readonly begun = new Set<string>();
   /** When it began to write. */
   private began: string | undefined;
@@ -95,6 +99,14 @@ export class RestoreKept {
         put.fields.add(`${objectApiName}.${name}`);
       }
     }
+  }
+
+  /**
+   * As it ends, the fields the org refused a value of, `Object.Field`: a
+   * record still holds its masked one there, and they go on counting.
+   */
+  refused(fields: readonly string[]): void {
+    for (const field of fields) this.notTaken.add(field.toLowerCase());
   }
 
   /** Before each write of `objectApiName`, its rows told: kept once. */
@@ -147,7 +159,9 @@ export class RestoreKept {
     const of = run ?? (back || others === false ? set?.setId : undefined);
     if (!whole || of === undefined) return undefined;
     const put = [...this.put];
-    const fields = put.flatMap(([, { fields: named }]) => [...named]);
+    const fields = put
+      .flatMap(([, { fields: named }]) => [...named])
+      .filter((field) => !this.notTaken.has(field.toLowerCase()));
     if (fields.length > 0 && others !== false && !unproven) {
       await this.line({
         kind: 'restored',
@@ -165,11 +179,13 @@ export class RestoreKept {
     // Lifted before, it says nothing of what this one could not read back.
     if (left === undefined || (unproven && left.length === 0)) return undefined;
     const leftOut = left.filter((field) => this.without.has(field.toLowerCase()));
+    const refused = left.filter((field) => this.notTaken.has(field.toLowerCase()));
     return {
       of,
       inSlices: run === undefined,
       fields: left,
       ...(leftOut.length > 0 ? { leftOut } : {}),
+      ...(refused.length > 0 ? { refused } : {}),
       ...(unproven ? { unproven } : {}),
     };
   }

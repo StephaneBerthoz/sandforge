@@ -47,6 +47,14 @@ describe('the exit codes of the command lines', () => {
         notHeld: { total: 1, objects: [] },
       }),
     ).toBe(3);
+    // Put back but for a value the org no longer takes, on the records it names.
+    expect(
+      restoreExitCode({
+        status: 'partial',
+        totalFailed: 0,
+        valuesRefused: { total: 2, fields: [] },
+      }),
+    ).toBe(3);
     // Written back in an encrypted field its user reads masked: nothing went wrong.
     const masked = {
       status: 'success',

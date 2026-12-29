@@ -2454,7 +2454,9 @@ describe('sandforge-checkpoint rewind', () => {
     expect(stderr).toContain(
       "DEV-SB is back at 'Before UAT' but for 1 record(s) that still differ",
     );
-    expect(stderr).toMatch(/ {2}Account 1 — refused: .*Name must say who owns it/);
+    expect(stderr).toMatch(
+      / {2}Account 1 \[001000000000002AAA\] — refused: .*Name must say who owns it/,
+    );
     // It wrote the rest: its undo is offered.
     expect(answer.undo?.until).toEqual(expect.any(String));
     expect(stderr).toContain('  undo it until ');

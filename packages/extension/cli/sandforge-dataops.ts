@@ -37,6 +37,7 @@ import {
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
+  restoreRefusedLines,
   maskingStore,
   restoreErasedSince,
   restoreGoneRefusal,
@@ -2223,6 +2224,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     }
     log(String(answer.payload?.message ?? ''));
     for (const line of restoredSliceLines(answer.payload ?? {})) log(line);
+    for (const line of restoreRefusedLines(answer.payload ?? {})) log(line);
     if (restoreInterrupted && answer.payload?.cancelled !== true) {
       process.stderr.write(`${saidLine(stopCutNothingLine('the restore'))}\n`);
     } else if (restoreInterrupted) {

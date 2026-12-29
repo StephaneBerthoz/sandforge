@@ -8,6 +8,7 @@ import type {
   BackupSummary,
   BackupStatus,
   RewindErasedSince,
+  ValueRefused,
 } from '@sandforge/shared';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -27,6 +28,7 @@ import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { MaskingVerify } from './MaskingVerify';
 import { RestoreErasedSince } from './RestoreErasedSince';
+import { RestoreValuesRefused } from './RestoreValuesRefused';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
@@ -56,6 +58,8 @@ export interface RestoreCounts {
   notHeld?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
   /** Rows written back whose encrypted fields the user reads masked, so were not read back. */
   notReadBack?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
+  /** Values of the backup the org refused, per field: their records went back without them. */
+  valuesRefused?: readonly ValueRefused[];
   /**
    * Of a set of slices, the slices written back, and those restored before,
    * which the restore did not write again.
@@ -69,10 +73,12 @@ export interface RestoreCounts {
   /**
    * Why it still counts, when that is known: the fields the restore could not
    * write, whether slices put back before hold other values now, whether what
-   * it wrote could not be read again, and the encrypted fields read masked.
+   * it wrote could not be read again, the encrypted fields read masked, and
+   * the fields the org refused a value of.
    */
   maskingCounts?: {
     leftOut?: readonly string[];
+    refused?: readonly string[];
     slicesBefore?: boolean;
     unproven?: boolean;
     readMasked?: readonly string[];
@@ -537,6 +543,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         ...(maskingCounts?.leftOut
           ? [t('dataops.slices.set.leftOut', { fields: maskingCounts.leftOut.join(', ') })]
           : []),
+        ...(maskingCounts?.refused
+          ? [t('dataops.slices.set.refused', { fields: maskingCounts.refused.join(', ') })]
+          : []),
       ];
 
   return (
@@ -672,6 +681,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
               .join(', '),
           })}
         </p>
+      )}
+
+      {lastRestore?.valuesRefused && !isRestoring && (
+        <RestoreValuesRefused values={lastRestore.valuesRefused} />
       )}
 
       {/* With none, the way to take one: Create backup, beside the template

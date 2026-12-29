@@ -30,6 +30,7 @@ import type {
 } from '../../constants/saved-anonymization-templates.js';
 import type { MaskingTemplateGaps } from '../maskingTemplates.types.js';
 import type { CheckpointEmails, RewindErasedSince } from '../checkpoint.types.js';
+import type { ValueRefused } from '../sync.types.js';
 import type {
   DataOpsEmptyDeleteMode,
   DataOpsEmptyLeftOut,
@@ -877,8 +878,17 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     totalUnchanged?: number;
     /** The restore was asked to write every row back, without comparing. */
     rewriteAll?: boolean;
-    /** Why the org refused rows, per object. */
-    errors: Array<{ objectApiName: string; message: string }>;
+    /** Why the org refused rows, per object, a few of them, each by its record's Id. */
+    errors: Array<{ objectApiName: string; message: string; id?: string }>;
+    /**
+     * Values of the backup the org no longer takes — an email address of its
+     * own sample data, a picklist value deactivated since —: `total` records
+     * keep what they hold in that field, their other fields put back and
+     * counted in `totalRestored`, but for the `nothingElse` of them that had
+     * no other to put back, counted nowhere else. Per field and reason, with
+     * the records' Ids. The restore is partial. Absent when it took them all.
+     */
+    valuesRefused?: { total: number; nothingElse?: number; fields: ValueRefused[] };
     /** Of a Sync run's backup, the restore was asked to include the records changed since the run. */
     includeChanged?: boolean;
     /** What the restore's mute assigned, kept quiet and left running, when it was asked to mute. */
@@ -943,6 +953,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       failed: number;
       unchanged: number;
       broughtBack?: number;
+      /** Records left short of a value the org no longer takes; absent when none. */
+      valuesRefused?: number;
       skipped?: true;
     }>;
     /**
@@ -963,6 +975,11 @@ export interface DataOpsRollbackResponse extends BaseMessage {
        * them now: restoring again changes nothing of them.
        */
       leftOut?: string[];
+      /**
+       * Of them, those the org refused a value of (`valuesRefused`): the
+       * records named there hold a masked one, the others their first.
+       */
+      refused?: string[];
       /**
        * Set when records of the slices put back before hold other values now,
        * or could not all be read again: the set written back whole mends it.

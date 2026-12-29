@@ -353,8 +353,8 @@ export async function restoreErasedSince(
 
 /**
  * What a restore of a set of slices says of each slice it reached: what it
- * wrote back, what the org refused, what it held already, and what came back
- * from the recycle bin when some did; a slice put back before, which it did
+ * wrote back, what the org refused, what it held already, what came back
+ * from the recycle bin and what is short of a value when some are; a slice put back before, which it did
  * not read again, said so. None for a snapshot.
  */
 export function restoredSliceLines(payload: Record<string, unknown>): string[] {
@@ -368,6 +368,7 @@ export function restoredSliceLines(payload: Record<string, unknown>): string[] {
       failed: number;
       unchanged: number;
       broughtBack?: number;
+      valuesRefused?: number;
       skipped?: true;
     }>
   ).map((s) =>
@@ -376,8 +377,28 @@ export function restoredSliceLines(payload: Record<string, unknown>): string[] {
         '(--slice or --rewrite-all puts it back again)'
       : `  slice ${s.index}  ${s.objectApiName}  put back ${s.restored}  refused ${s.failed}  ` +
         `unchanged ${s.unchanged}` +
-        (s.broughtBack ? `  from the recycle bin ${s.broughtBack}` : ''),
+        (s.broughtBack ? `  from the recycle bin ${s.broughtBack}` : '') +
+        (s.valuesRefused ? `  short of a value ${s.valuesRefused}` : ''),
   );
+}
+
+/**
+ * What a restore says of the rows the org refused: each one the answer names,
+ * by its Id, with the org's words, and how many more there are. None when it
+ * refused none; the values it no longer takes are in the restore's message.
+ */
+export function restoreRefusedLines(payload: Record<string, unknown>): string[] {
+  const errors = Array.isArray(payload['errors'])
+    ? (payload['errors'] as Array<{ objectApiName: string; message: string; id?: string }>)
+    : [];
+  const more = Number(payload['totalFailed'] ?? 0) - errors.length;
+  return [
+    ...errors.map(
+      ({ objectApiName, id, message }) =>
+        `  refused ${objectApiName}${id === undefined ? '' : ` ${id}`}: ${message}`,
+    ),
+    ...(errors.length > 0 && more > 0 ? [`  and ${more} more refused`] : []),
+  ];
 }
 
 /** The sets of slices the store keeps, every org's. */

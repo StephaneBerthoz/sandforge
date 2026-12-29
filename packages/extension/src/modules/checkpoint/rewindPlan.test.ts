@@ -1137,7 +1137,9 @@ describe('a rewind’s plan: values a child it deletes holds in place (gate G1)'
       refused: 1,
     });
     expect(early.objects[0].reasons).toEqual([
-      'FIELD_INTEGRITY_EXCEPTION: Cannot change pricebook on opportunity with line items',
+      'Opportunity.Pricebook2Id: the value from before is no longer taken ' +
+        '(FIELD_INTEGRITY_EXCEPTION: Cannot change pricebook on opportunity with line items) — ' +
+        'left as the run wrote it',
     ]);
     expect(world.row('Opportunity', parent)).toMatchObject({ Pricebook2Id: bookId(2) });
   });

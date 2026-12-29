@@ -54,6 +54,7 @@ import { readCreatedByRunUser } from './CreatedByRunUser';
 import { readMaskingObjectNotes } from './MaskingObjectNotes';
 import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
+import { valuesRefusedOf } from './RestoreValuesRefused';
 import { readMaskingEnded } from './MaskingEnded';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
@@ -211,11 +212,13 @@ function maskingCountsOf(value: unknown): RestoreCounts['maskingCounts'] {
   const named = (of: unknown): string[] =>
     Array.isArray(of) ? of.filter((field): field is string => typeof field === 'string') : [];
   const [leftOut, readMasked] = [named(counts.leftOut), named(counts.readMasked)];
+  const refused = named(counts.refused);
   return {
     ...(leftOut.length > 0 ? { leftOut } : {}),
     ...(counts.slicesBefore === true ? { slicesBefore: true } : {}),
     ...(counts.unproven === true ? { unproven: true } : {}),
     ...(readMasked.length > 0 ? { readMasked } : {}),
+    ...(refused.length > 0 ? { refused } : {}),
   };
 }
 
@@ -884,6 +887,7 @@ export const DataOpsPage: React.FC = () => {
   const keptChanged = keptChangedOf(restored?.keptChanged);
   const notHeld = notHeldOf(restored?.notHeld);
   const notReadBack = notHeldOf(restored?.notReadBack);
+  const valuesRefused = valuesRefusedOf(restored?.valuesRefused);
   const restoredSlices = restoredSlicesOf(restored?.slices);
   const maskingCounts = maskingCountsOf(restored?.maskingCounts);
   const lastRestore =
@@ -901,6 +905,7 @@ export const DataOpsPage: React.FC = () => {
           ...(keptChanged ? { keptChanged } : {}),
           ...(notHeld ? { notHeld } : {}),
           ...(notReadBack ? { notReadBack } : {}),
+          ...(valuesRefused ? { valuesRefused } : {}),
           ...(restoredSlices ? { slices: restoredSlices } : {}),
           ...(typeof restored.maskingLifted === 'boolean'
             ? { maskingLifted: restored.maskingLifted }

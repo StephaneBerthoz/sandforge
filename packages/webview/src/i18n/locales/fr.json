@@ -3093,6 +3093,7 @@
     "restoreIncludeChanged": "Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution",
     "restoreKeptChanged": "Laissés tels quels, modifiés ou supprimés depuis l'exécution Sync : {{objects}}. Pour les remettre aussi, cochez « Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution » et restaurez à nouveau.",
     "restoreNotHeld": "Réécrits, mais l'org contient d'autres valeurs à la relecture : son automatisation (un Flow avant enregistrement, un déclencheur Apex, une mise à jour de champ de workflow) les a remises. Non comptés comme restaurés : {{objects}}.",
+    "restoreValuesRefused": "L'org a refusé ces valeurs de la sauvegarde. Les enregistrements ci-dessous gardent ce que le champ contient aujourd'hui, et leurs autres champs sont revenus. Saisissez vous-même dans ce champ une valeur que l'org accepte : la sauvegarde garde celle d'avant.",
     "restoreNotReadBack": "Réécrits, mais non relus : l'utilisateur avec lequel SandForge se connecte lit ces champs chiffrés masqués, ou l'org n'a pas dit s'il a l'autorisation « Afficher les données chiffrées » (View Encrypted Data). Rien ici ne dit donc ce qu'ils contiennent maintenant. Comptés comme restaurés : {{objects}}.",
     "restoreRunNotKept": "L'exécution Sync à laquelle appartient cette sauvegarde n'est plus gardée sur cette machine : on ne sait pas quand elle a écrit pour la dernière fois, et chaque enregistrement compte comme modifié depuis.",
     "selectTemplate": "Sélectionner un modèle",
@@ -3754,6 +3755,7 @@
         "lifted": "Ce masquage est levé : chaque enregistrement qu'il avait réécrit contient de nouveau ses premières valeurs, toutes relues. Un retour arrière, son annulation et un rejeu ne posent plus la question.",
         "notLifted": "Toutes les tranches sont restaurées, mais ce masquage compte encore : des enregistrements restaurés avant contiennent d'autres valeurs aujourd'hui, ou n'ont pas tous pu être relus. Restaurez l'ensemble avec « Réécrire chaque ligne de la sauvegarde » coché pour tout remettre.",
         "leftOut": "La restauration n'a pas pu écrire {{fields}} : l'org n'y laisse plus personne écrire. Ce masquage y compte encore, et restaurer de nouveau n'y changera rien. Un retour arrière, son annulation et un rejeu posent encore la question ; cocher la case qui l'accompagne les laisse continuer.",
+        "refused": "Ce masquage compte encore pour les valeurs de {{fields}} que l'org a refusées, sur ces seuls enregistrements. Un retour arrière, son annulation et un rejeu posent encore la question ; cocher la case qui l'accompagne les laisse continuer.",
         "unproven": "Ce que cette restauration a écrit n'a pas pu être entièrement relu : ce masquage compte donc encore. Dès que ce sera possible, restaurez avec « Réécrire chaque ligne de la sauvegarde » coché : tout est écrit, puis relu.",
         "readMasked": "L'utilisateur avec lequel SandForge se connecte peut lire {{fields}} masqués, et rien ne prouve alors que ces valeurs sont revenues. Donnez-lui l'autorisation « Afficher les données chiffrées » (View Encrypted Data) avant de restaurer de nouveau."
       },

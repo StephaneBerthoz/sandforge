@@ -35,6 +35,7 @@ import {
   maxAgeDaysOf,
   openBackupStore,
   restoredSliceLines,
+  restoreRefusedLines,
   restoreErasedSince,
   restoreGoneRefusal,
   restoreTargetOf,
@@ -744,6 +745,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const payload = (answer?.payload ?? {}) as Record<string, unknown>;
     if (typeof payload.message === 'string') log(payload.message);
     for (const line of restoredSliceLines(payload)) log(line);
+    for (const line of restoreRefusedLines(payload)) log(line);
     // Rows the org refused, or a snapshot holding part of the records, left
     // values as they are: the restore exited 0 as one that put them all back.
     if (answer) endWith(restoreExitCode(payload));

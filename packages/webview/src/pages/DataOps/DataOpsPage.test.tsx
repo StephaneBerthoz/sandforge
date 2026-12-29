@@ -2049,6 +2049,34 @@ describe('DataOpsPage', () => {
       expect(screen.getByTestId('restore-not-held').textContent).toContain('Contact 1 (Title)');
     });
 
+    it('names the values the org refused, their records and what the masking counts for, from its answer', () => {
+      const reason = 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>';
+      const ids = ['003000000000001AAA', '003000000000002AAA'];
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'partial',
+          totalRestored: 2,
+          totalFailed: 0,
+          totalUnchanged: 0,
+          valuesRefused: {
+            total: 2,
+            fields: [{ objectApiName: 'Contact', field: 'Email', reason, count: 2, ids }],
+          },
+          maskingLifted: false,
+          maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+        },
+      };
+      selectBackup();
+
+      const said = screen.getByTestId('restore-values-refused').textContent;
+      expect(said).toContain(`Contact.Email: ${ids.join(', ')}`);
+      expect(said).toContain(reason);
+      expect(screen.getByTestId('restore-masking').textContent).toBe(
+        en.dataops.slices.set.refused.replace('{{fields}}', 'Contact.Email'),
+      );
+    });
+
     it('says apart the encrypted fields its user reads masked, and accuses no automation of them', () => {
       mockRollbackMutationState = {
         ...mockRollbackMutationState,

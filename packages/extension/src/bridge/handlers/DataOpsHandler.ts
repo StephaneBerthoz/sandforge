@@ -169,6 +169,7 @@ import {
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
+import { ValuesNotPutBack, type RowAnswer } from '../../modules/dataops/putBackWithout.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
@@ -699,14 +700,16 @@ function writeTier(
   return guardTierOf(org);
 }
 
-/** Append a bounded sample of what the org said about a rejected row. */
+/** Append a bounded sample of what the org said about a rejected row, and which it is. */
 function collectDmlError(
-  sink: Array<{ objectApiName: string; message: string }>,
+  sink: Array<{ objectApiName: string; message: string; id?: string }>,
   objectApiName: string,
-  errors: Array<{ message: string }> | undefined,
+  errors: readonly unknown[] | undefined,
+  id?: unknown,
 ): void {
   if (sink.length >= DML_ERROR_SAMPLE_LIMIT) return;
-  sink.push({ objectApiName, message: formatSaveError(errors?.[0] ?? 'Unknown DML error') });
+  const message = formatSaveError(errors?.[0] ?? 'Unknown DML error');
+  sink.push({ objectApiName, message, ...(typeof id === 'string' ? { id } : {}) });
 }
 
 /**
@@ -4304,6 +4307,7 @@ export class DataOpsHandler implements DomainHandler {
         failed: number;
         unchanged: number;
         broughtBack?: number;
+        valuesRefused?: number;
         skipped?: true;
       }> = asSet.skipped ?? [];
       unrecorded = true;
@@ -4335,7 +4339,9 @@ export class DataOpsHandler implements DomainHandler {
       let totalUnchanged = 0;
       /** Rows it wrote that the org holds otherwise once read again: its automation set them. */
       const notHeld = new NotHeldTally();
-      const restoreErrors: Array<{ objectApiName: string; message: string }> = [];
+      /** Values the org no longer takes: their records go back without them. */
+      const notTaken = new ValuesNotPutBack(this.deps.log);
+      const restoreErrors: Array<{ objectApiName: string; message: string; id?: string }> = [];
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
       // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
@@ -4473,13 +4479,15 @@ export class DataOpsHandler implements DomainHandler {
 
         await broughtBack.before(obj);
 
-        type JsforceResult = { success: boolean; id?: string; errors?: Array<{ message: string }> };
         failure.batchSize = RESTORE_BATCH_SIZE;
         let successCount = 0;
         let failureCount = 0;
         let unchangedCount = 0;
         /** Of the rows the org said it saved, those it holds otherwise once read again. */
         let notHeldCount = 0;
+        /** Rows it left short of a value the org no longer takes. */
+        let shortCount = 0;
+        let aloneCount = 0;
         let backCount = 0;
         let read = 0;
         for await (const batch of batches) {
@@ -4512,45 +4520,50 @@ export class DataOpsHandler implements DomainHandler {
           if (toWrite.length === 0) continue;
           await putBack.before(safeObj, rowsPutBack(toWrite, differs));
           await forCheckpoints.beforeWrite(safeObj);
-          duplicatesWatch.beforeWrite(safeObj);
-          let results: JsforceResult[];
-          try {
-            results = (await conn
-              .sobject(safeObj)
-              .upsert(toWrite as Array<Record<string, unknown> & { Id: string }>, 'Id', {
-                headers: recordWriteHeaders(),
-              })) as unknown as JsforceResult[];
-          } catch (err: unknown) {
-            // No answer came: the org may have put back any row of it, and a
-            // duplicate rule reported it.
-            if (whatTheWriteLeft(err) === 'may-have-written') {
-              duplicatesWatch.wrote(
-                safeObj,
-                toWrite.map((row) => row.Id),
-              );
+          const watch = duplicatesWatch;
+          const sendRows = async (rows: Array<Record<string, unknown>>): Promise<RowAnswer[]> => {
+            watch.beforeWrite(safeObj);
+            let results: RowAnswer | RowAnswer[];
+            try {
+              results = (await conn
+                .sobject(safeObj)
+                .upsert(rows as Array<Record<string, unknown> & { Id: string }>, 'Id', {
+                  headers: recordWriteHeaders(),
+                })) as RowAnswer | RowAnswer[];
+            } catch (err: unknown) {
+              // No answer came: the org may have put back any row of it, and a
+              // duplicate rule reported it.
+              if (whatTheWriteLeft(err) === 'may-have-written') {
+                watch.wrote(
+                  safeObj,
+                  rows.map((row) => row.Id),
+                );
+              }
+              throw err;
             }
-            throw err;
-          }
-          const arr = Array.isArray(results) ? results : [results];
-          duplicatesWatch.wrote(
-            safeObj,
-            arr.flatMap((r, at) => (r.success ? [toWrite[at]?.Id] : [])),
-          );
-          // Only the successes used to be counted, so a row the org refused
-          // (validation rule, required field, trigger) vanished between the
-          // upsert and the report. `errors` was declared above and read by
-          // no one.
-          for (const r of arr) {
-            if (r.success) {
-              successCount++;
-              continue;
-            }
-            failureCount++;
-            collectDmlError(restoreErrors, safeObj, r.errors);
+            const arr = Array.isArray(results) ? results : [results];
+            watch.wrote(
+              safeObj,
+              arr.flatMap((r, at) => (r.success ? [rows[at]?.Id] : [])),
+            );
+            return arr;
+          };
+          // A row refused for a value it held goes back without it; one refused
+          // for anything else is counted, with what the org said of it.
+          const { saved, refused, short, alone } = await notTaken.write(safeObj, toWrite, {
+            send: sendRows,
+            differs,
+            compare: (rows) => rowsToRestore(orgRows, safeObj, rows),
+          });
+          successCount += saved.length;
+          failureCount += refused.length;
+          shortCount += short;
+          aloneCount += alone;
+          for (const { row, errors } of refused) {
+            collectDmlError(restoreErrors, safeObj, errors, row.Id);
           }
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
-          const saved = arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : []));
           const after = await heldAfterWrite(orgRows, safeObj, saved, readMasked);
           if (after.unread !== undefined) {
             this.deps.log(
@@ -4576,11 +4589,12 @@ export class DataOpsHandler implements DomainHandler {
         // or was just brought back from the recycle bin — so it updates.
         // A row the org already held as the backup does was not written.
         const counts = restored.find((c) => c.objectApiName === safeObj);
+        const failed = failureCount + aloneCount;
         if (counts) {
           counts.updated += successCount;
-          counts.failed += failureCount;
+          counts.failed += failed;
         } else {
-          restored.push({ ...emptyCounts(safeObj), updated: successCount, failed: failureCount });
+          restored.push({ ...emptyCounts(safeObj), updated: successCount, failed });
         }
         if (obj.slice) {
           sliceResults.push({
@@ -4590,10 +4604,11 @@ export class DataOpsHandler implements DomainHandler {
             failed: failureCount,
             unchanged: unchangedCount,
             ...(backCount > 0 ? { broughtBack: backCount } : {}),
+            ...(shortCount > 0 ? { valuesRefused: shortCount } : {}),
           });
           // Noted once it is written back whole: after a cancel, or rows the
           // org refused or holds otherwise, the same restore takes it up again.
-          if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
+          if (!cancelled && restoreSet && failureCount + notHeldCount + shortCount === 0) {
             obj.slice.restoredAt = new Date().toISOString();
             obj.slice.state = 'restored';
             restoreSet.lastActivityAt = obj.slice.restoredAt;
@@ -4634,12 +4649,13 @@ export class DataOpsHandler implements DomainHandler {
       const ran = dmlStatus(totalRestored + notHeld.total() + totalBroughtBack, totalFailed);
       // Records left holding the run's values make a restore partial, as they
       // make the run's removal in Sync; so do rows the org's automation set
-      // again as they were written.
-      const status =
+      // again as they were written, and values it no longer takes.
+      const all =
         (cancelled && totalFailed === 0) ||
         ((totalKeptChanged > 0 || notHeld.total() > 0) && ran === 'success')
           ? 'partial'
           : ran;
+      const status = notTaken.total() > 0 && all === 'success' ? 'partial' : all;
       if (run) {
         unrecorded = false;
         // Stopped by the user: cancelled once it wrote or had a row refused,
@@ -4647,7 +4663,7 @@ export class DataOpsHandler implements DomainHandler {
         recordWriteRun(this.deps, {
           ...run,
           ...(cancelled
-            ? totalRestored + totalFailed + totalBroughtBack > 0
+            ? totalRestored + totalFailed + totalBroughtBack + notTaken.total() > 0
               ? { outcome: 'cancelled' as const }
               : { outcome: 'stopped' as const, code: RUN_CANCELLED }
             : { outcome: status }),
@@ -4694,12 +4710,13 @@ export class DataOpsHandler implements DomainHandler {
           : totalFailed > 0
             ? `Rollback ${status}: ${fromTheBin.words(totalRestored, '')}, ` +
               `${totalFailed} rejected by the org`
-            : // Records held back, changed since the Sync run, or set again by
-              // the org's automation: partial, as its status says, and not completed.
-              totalKeptChanged > 0 || notHeld.total() > 0
+            : // Records held back, changed since the Sync run, set again by the
+              // org's automation or short of a value: partial, and not completed.
+              status === 'partial'
               ? `Rollback partial: ${fromTheBin.words(totalRestored, 'records ')}`
               : `Rollback completed: ${fromTheBin.words(totalRestored, 'records ')}`) +
         notHeld.sentence() +
+        notTaken.sentence() +
         (totalUnchanged > 0
           ? `; ${totalUnchanged} already held the backup's values and were not written` +
             fromTheBin.unwrittenWords()
@@ -4717,7 +4734,9 @@ export class DataOpsHandler implements DomainHandler {
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
           this.firstBackupRecord(id, object, backupMeta),
         ));
-      const back = status === 'success' && shortfall === '';
+      // Short of a value the org no longer takes, all it could give back is back.
+      const back = all === 'success' && shortfall === '';
+      forCheckpoints.refused(notTaken.fields());
       const whole = back && (notHeld.allHeld() || { readMasked: notHeld.notReadBack() });
       const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
       const notLookedFor = comingBack.notes();
@@ -4758,6 +4777,7 @@ export class DataOpsHandler implements DomainHandler {
           : {}),
         ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
         ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
+        ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
         errors: restoreErrors,
         ...(shortfall !== '' ? { partial: true } : {}),
         ...(cancelled ? { cancelled: true } : {}),
@@ -4777,6 +4797,7 @@ export class DataOpsHandler implements DomainHandler {
         cancelled ||
         totalKeptChanged > 0 ||
         notHeld.sentence() !== '' ||
+        notTaken.total() > 0 ||
         leaves !== undefined ||
         (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||

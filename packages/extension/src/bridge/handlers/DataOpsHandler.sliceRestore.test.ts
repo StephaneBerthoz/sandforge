@@ -443,6 +443,154 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     }
   });
 
+  describe('of records that held a value the org refuses to write back', () => {
+    /** An address of Salesforce's own sample data, which it does not take back. */
+    const SAMPLE = 'someone@expressl&t.net';
+    const REASON = 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>';
+    const masked = async (): Promise<string[]> =>
+      (await dataChangesOfOrg(ORG_ID)).flatMap((mark) =>
+        mark.kind === 'masked' ? mark.fields : [],
+      );
+    const answer = () => last('dataops:rollback:response')?.payload;
+    const restore = (id: string, more: Record<string, unknown> = {}) =>
+      send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1', ...more }, id);
+    const sentTo = (org: SlicedOrg): string[][] =>
+      org.journal.flatMap((call) => (call.kind === 'upsert' ? [call.ids ?? []] : []));
+
+    /** 250 contacts masked in three slices, two of which held such an address. */
+    async function maskedWithSamples(): Promise<{ org: SlicedOrg; rows: SlicedRow[] }> {
+      settings['backup.maxRecordsPerObject'] = 100;
+      const rows = contactsOf(250);
+      for (const n of [5, 107]) rows[n - 1].Email = SAMPLE;
+      const org = orgOf(rows);
+      const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+      await send('dataops:anonymize', { ...asked, snapshot: true, slices: true }, 'run-1');
+      expect(await masked()).toContain('Contact.Email');
+      org.notTaken.set('Email', {
+        value: SAMPLE,
+        statusCode: 'INVALID_EMAIL_ADDRESS',
+        message: `Email: invalid email address: ${SAMPLE}`,
+      });
+      return { org, rows };
+    }
+
+    it('puts back their other fields, names the one refused with their Ids, and the masking counts for that field alone', async () => {
+      const { org, rows } = await maskedWithSamples();
+      const address = org.row(idOf(5))?.Email;
+      expect(address).not.toBe(SAMPLE);
+
+      await restore('rb-1');
+
+      for (const row of rows) {
+        const held = row.Email === SAMPLE ? { Email: org.row(row.Id)?.Email } : {};
+        expect(valuesOf(org.row(row.Id))).toEqual({ ...valuesOf(row), ...held });
+      }
+      expect(org.row(idOf(5))?.Email).toBe(address);
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 250,
+        totalFailed: 0,
+        errors: [],
+        valuesRefused: {
+          total: 2,
+          fields: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              reason: REASON,
+              count: 2,
+              ids: [idOf(5), idOf(107)],
+            },
+          ],
+        },
+        slices: [
+          { index: 1, restored: 100, failed: 0, valuesRefused: 1 },
+          { index: 2, restored: 100, failed: 0, valuesRefused: 1 },
+          { index: 3, restored: 50, failed: 0 },
+        ],
+        maskingLifted: false,
+        maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+      });
+      const said = String(answer()?.message);
+      expect(said).toContain(`Contact.Email: ${idOf(5)}, ${idOf(107)}`);
+      expect(said).toContain(REASON);
+      expect(said).toContain('still counts, for Contact.Email of those records alone');
+      expect(JSON.stringify(answer())).not.toContain(SAMPLE);
+      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      expect(await masked()).toEqual(['Contact.Email']);
+    });
+
+    it('asked again, sends those records alone, their one field, and says the same; lifted once the org takes it', async () => {
+      const { org } = await maskedWithSamples();
+      await restore('rb-1');
+      const sent = sentTo(org).length;
+
+      await restore('rb-2');
+
+      // The slice with none refused is not read again.
+      expect(sentTo(org).slice(sent)).toEqual([[idOf(5)], [idOf(107)]]);
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 0,
+        totalFailed: 0,
+        totalUnchanged: 198,
+        valuesRefused: { total: 2, nothingElse: 2, fields: [{ ids: [idOf(5), idOf(107)] }] },
+        maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+      });
+
+      org.notTaken.clear();
+      await restore('rb-3');
+      expect(answer()).toMatchObject({ status: 'success', totalRestored: 2, maskingLifted: true });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+      expect(await masked()).toEqual([]);
+      expect(org.row(idOf(107))?.Email).toBe(SAMPLE);
+    });
+
+    it('says the same of the snapshot of a run, and once more when the same line is run again', async () => {
+      const rows = contactsOf(20);
+      rows[4].Email = SAMPLE;
+      const org = orgOf(rows);
+      const asked = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+      await send('dataops:anonymize', { ...asked, snapshot: true }, 'run-1');
+      const { operationId } = last('dataops:anonymize:response')?.payload.snapshot as {
+        operationId: string;
+      };
+      org.notTaken.set('Email', {
+        value: SAMPLE,
+        statusCode: 'INVALID_EMAIL_ADDRESS',
+        message: `Email: invalid email address: ${SAMPLE}`,
+      });
+      for (const [id, restored] of [
+        ['rb-1', 20],
+        ['rb-2', 0],
+      ] as const) {
+        await restore(id, { operationId });
+        expect(answer()).toMatchObject({
+          status: 'partial',
+          totalRestored: restored,
+          valuesRefused: { total: 1, fields: [{ field: 'Email', reason: REASON, ids: [idOf(5)] }] },
+          maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+        });
+        expect(await masked()).toEqual(['Contact.Email']);
+      }
+    });
+
+    it('written back whole, does not take for refused an address the org holds already', async () => {
+      const { org } = await maskedWithSamples();
+      // Put back by hand, before the org stopped taking it.
+      Object.assign(org.row(idOf(5)) ?? {}, { Email: SAMPLE });
+
+      await restore('rb-1', { rewriteAll: true });
+
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 250,
+        valuesRefused: { total: 1, fields: [{ field: 'Email', count: 1, ids: [idOf(107)] }] },
+      });
+      expect(org.row(idOf(5))?.FirstName).toBe('First5');
+    });
+  });
+
   describe('of a masking the previews of the org ask about', () => {
     /** The fields the org's checkpoints still count as masked. */
     const masked = async (): Promise<string[]> =>

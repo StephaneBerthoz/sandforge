@@ -60,8 +60,8 @@ export function dryRunExit(refusals: readonly unknown[], ended: number = DONE_EX
  * The exit code of a DataOps restore, from its answer: 1 when it put nothing
  * back, 3 when the org refused some rows, the snapshot held part of the
  * records, records of a Sync run's snapshot changed since the run were held
- * back, or rows written back are held otherwise once read again, whose
- * values then stay as they are.
+ * back, rows written back are held otherwise once read again, or the org no
+ * longer takes a value of some, whose values then stay as they are.
  */
 export function restoreExitCode(answer: {
   status?: unknown;
@@ -69,6 +69,7 @@ export function restoreExitCode(answer: {
   partial?: unknown;
   keptChanged?: unknown;
   notHeld?: unknown;
+  valuesRefused?: unknown;
 }): number {
   if (answer.status === 'failure') return FAILED_EXIT;
   if (Number(answer.totalFailed ?? 0) > 0 || answer.partial === true) return PARTIAL_EXIT;
@@ -76,6 +77,8 @@ export function restoreExitCode(answer: {
   if (answer.keptChanged !== undefined) return PARTIAL_EXIT;
   // Set again by the org's automation as they were written: the restore said success.
   if (answer.notHeld !== undefined) return PARTIAL_EXIT;
+  // Every other value is back, and the records named are short of this one.
+  if (answer.valuesRefused !== undefined) return PARTIAL_EXIT;
   return DONE_EXIT;
 }
 

@@ -272,6 +272,32 @@ describe('saidOfMasking', () => {
     );
   });
 
+  it('says a masking counts for the values the org refused alone, and what lets the previews go on', () => {
+    const short = { ...counting, refused: ['Contact.Email'] };
+    expect(saidOfMasking(short, undefined, true)).toBe(
+      'Every other value of this backup is back: the masking of set set-1 still counts, for ' +
+        'Contact.Email of those records alone, and a rewind, an undo and a replay still ask ' +
+        'about it. --accept-unmask lets a rewind, an undo or a replay go on.',
+    );
+    expect(saidOfMasking(short, { proven: true }, false)).toContain(
+      'Ticking the box of its question lets',
+    );
+    expect(maskingAnswerOf(short, undefined)).toEqual({
+      maskingLifted: false,
+      maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+    });
+    // Beside what else keeps it counting, that is said, and what mends it.
+    expect(saidOfMasking(short, { proven: false, otherwise }, true)).toContain('--rewrite-all');
+    const both = {
+      ...short,
+      fields: ['Contact.Email', 'Contact.Phone'],
+      leftOut: ['Contact.Phone'],
+    };
+    expect(saidOfMasking(both, undefined, true)).toContain(
+      'The org lets no one write Contact.Phone now',
+    );
+  });
+
   const readMasked = {
     total: 2,
     objects: [{ objectApiName: 'Contact', count: 2, fields: ['Secret__c'] }],

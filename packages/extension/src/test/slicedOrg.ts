@@ -25,8 +25,9 @@
  * - An encrypted field of `encryptedUnseen` is answered masked, as a user
  *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
- *   update of a row in `refuse` is refused with its words, and one whose
- *   values `rule` does not take with those it answers, as a validation rule's.
+ *   update of a row in `refuse` is refused with its words, one whose values
+ *   `rule` does not take with those it answers, as a validation rule's, and one
+ *   that sends a value of `notTaken` with its error, which names the field.
  * - Past those, what the real org's describes refuse (`realDescribes.ts`) is
  *   refused too, unless the org is told to survey: a column the object does
  *   not have, a field no user may change.
@@ -169,6 +170,12 @@ export class SlicedOrg {
   readonly received: string[] = [];
   /** Rows whose update the org refuses, with its words. */
   readonly refuse = new Map<string, string>();
+  /**
+   * Values it does not take, by field: a row sent with one is refused whole,
+   * its error naming the field, as Salesforce refuses an address of its own
+   * sample data.
+   */
+  readonly notTaken = new Map<string, { value: unknown; statusCode: string; message: string }>();
   /** What jsforce keeps of the org's last answer of its API usage. */
   limitInfo: { apiUsage?: { used: number; limit: number } } | undefined;
   readonly version = '62.0';
@@ -462,6 +469,17 @@ export class SlicedOrg {
         return {
           success: false,
           errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: refused }],
+        };
+      }
+      const notTaken = [...this.notTaken].filter(([field, { value }]) => sent[field] === value);
+      if (notTaken.length > 0) {
+        return {
+          success: false,
+          errors: notTaken.map(([field, { statusCode, message }]) => ({
+            statusCode,
+            message,
+            fields: [field],
+          })),
         };
       }
       const row = this.rows.find((r) => r.Id === id);

@@ -196,12 +196,22 @@ export function saidOfMasking(
           'again, each read back. A rewind, an undo and a replay no longer ask about it.';
   }
   const asks = `the ${masking} still counts, and a rewind, an undo and a replay still ask about it`;
+  const goOn =
+    `${onCommandLine ? '--accept-unmask' : 'Ticking the box of its question'} lets a rewind, an ` +
+    'undo or a replay go on';
   // A restore writes no field the org lets no one write: no other would put it back either.
   const unwritable = left.leftOut
     ? ` The org lets no one write ${left.leftOut.join(', ')} now: this restore left that as it ` +
-      `is, and so would another. ${onCommandLine ? '--accept-unmask' : 'Ticking the box of its question'} ` +
-      'lets a rewind, an undo or a replay go on.'
+      `is, and so would another. ${goOn}.`
     : '';
+  const refused = left.refused ?? [];
+  if (refused.length === left.fields.length && !left.unproven && parts?.proven !== false) {
+    return (
+      `Every other value of this backup is back: the ${masking} still counts, for ` +
+      `${refused.join(', ')} of those records alone, and a rewind, an undo and a replay still ` +
+      `ask about it. ${goOn}.`
+    );
+  }
   const whole = left.inSlices ? 'the whole set' : 'it all';
   const rewrite = onCommandLine
     ? `--restore ${left.of} --rewrite-all puts ${whole} back`
@@ -257,7 +267,7 @@ export function maskingAnswerOf(
   parts: RestoredInParts | undefined,
 ): Pick<DataOpsRollbackResponse['payload'], 'maskingLifted' | 'maskingCounts'> {
   if (left === undefined) return {};
-  const { fields, leftOut, unproven } = left;
+  const { fields, leftOut, refused, unproven } = left;
   if (fields.length === 0) return { maskingLifted: true };
   const before = parts?.proven === false ? parts : undefined;
   const readMasked = (unproven?.readMasked ?? before?.readMasked)?.objects.flatMap((o) =>
@@ -268,6 +278,7 @@ export function maskingAnswerOf(
     maskingCounts: {
       fields,
       ...(leftOut ? { leftOut } : {}),
+      ...(refused ? { refused } : {}),
       ...(before ? { slicesBefore: true as const } : {}),
       ...(unproven ? { unproven: true as const } : {}),
       ...(readMasked ? { readMasked } : {}),

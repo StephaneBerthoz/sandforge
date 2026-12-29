@@ -8,6 +8,7 @@ import {
   expiredLine,
   openBackupStore,
   restoredSliceLines,
+  restoreRefusedLines,
   restoreTargetOf,
   setLine,
   toolStoreOf,
@@ -259,15 +260,33 @@ describe('what a restore and a listing read of a set of slices, from the store a
             failed: 0,
             unchanged: 100,
             broughtBack: 40,
+            valuesRefused: 2,
           },
         ],
       }),
     ).toEqual([
       '  slice 1  Contact  put back 3  refused 1  unchanged 96',
       '  slice 2  Contact  put back before, not read again (--slice or --rewrite-all puts it back again)',
-      '  slice 3  Contact  put back 0  refused 0  unchanged 100  from the recycle bin 40',
+      '  slice 3  Contact  put back 0  refused 0  unchanged 100  from the recycle bin 40  short of a value 2',
     ]);
     expect(restoredSliceLines({ message: 'a snapshot' })).toEqual([]);
+  });
+
+  it('names each row a restore was refused, by its Id, and counts those it does not', () => {
+    const locked = { objectApiName: 'Contact', message: 'UNABLE_TO_LOCK_ROW: locked' };
+    expect(
+      restoreRefusedLines({
+        totalFailed: 12,
+        errors: [{ ...locked, id: '003000000000001AAA' }, locked],
+      }),
+    ).toEqual([
+      '  refused Contact 003000000000001AAA: UNABLE_TO_LOCK_ROW: locked',
+      '  refused Contact: UNABLE_TO_LOCK_ROW: locked',
+      '  and 10 more refused',
+    ]);
+    expect(restoreRefusedLines({ totalFailed: 1, errors: [locked] })).toHaveLength(1);
+    expect(restoreRefusedLines({ totalFailed: 0, errors: [] })).toEqual([]);
+    expect(restoreRefusedLines({ message: 'a refusal of the whole restore' })).toEqual([]);
   });
 
   it('reads every value a flag is given, the flag given again', () => {

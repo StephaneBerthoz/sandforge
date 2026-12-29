@@ -77,7 +77,7 @@ describe('fieldsRefused', () => {
   });
 
   it('names only fields that were sent, each once', () => {
-    fc.assert(
+    void fc.assert(
       fc.property(
         fc.dictionary(fc.stringMatching(/^[A-Za-z]{1,8}(__c)?$/), fc.string()),
         fc.array(

@@ -3093,6 +3093,7 @@
     "restoreIncludeChanged": "Also restore the records changed or deleted since the run",
     "restoreKeptChanged": "Left as they are, changed or deleted since the Sync run: {{objects}}. To put them back too, tick “Also restore the records changed or deleted since the run” and restore again.",
     "restoreNotHeld": "Written back, but the org holds other values once read again: its automation (a before-save Flow, an Apex trigger, a workflow field update) set them again. Not counted as restored: {{objects}}.",
+    "restoreValuesRefused": "The org refused these values of the backup. The records below keep what the field holds now, and their other fields are back. Give the field a value the org takes by hand: the backup keeps the one from before.",
     "restoreNotReadBack": "Written back, not read back: the user SandForge connects as reads these encrypted fields masked, or could not be asked whether it has View Encrypted Data, so nothing here tells what they hold now. Counted as restored: {{objects}}.",
     "restoreRunNotKept": "The Sync run this backup belongs to is no longer kept on this machine, so when it last wrote is unknown: every record reads as changed since it.",
     "selectTemplate": "Select a template",
@@ -3754,6 +3755,7 @@
         "lifted": "This masking is lifted: every record it wrote over holds its first values again, each read back. A rewind, its undo and a replay no longer ask about it.",
         "notLifted": "Every slice is back, but this masking still counts: records put back before hold other values now, or could not all be read again. Restore the set with “Write every row of the backup back” ticked to put it all back.",
         "leftOut": "The restore could not write {{fields}}: the org no longer lets anyone write there. This masking still counts there, and restoring again will not change that. A rewind, its undo and a replay still ask about it; ticking the box of their question lets them go on.",
+        "refused": "This masking still counts for the values of {{fields}} the org refused, on those records alone. A rewind, its undo and a replay still ask about it; ticking the box of their question lets them go on.",
         "unproven": "What this restore wrote could not all be read again, so this masking still counts. Once it can be, restore it with “Write every row of the backup back” ticked: it is written, then read again.",
         "readMasked": "The user SandForge connects as may read {{fields}} masked, and nothing then proves those values are back. Give that user the View Encrypted Data permission before restoring again."
       },

@@ -106,6 +106,20 @@ describe('RestoreKept', () => {
     ]);
   });
 
+  it('leaves counting the fields the org refused a value of, whatever their case, and says which', async () => {
+    const { kept, changes } = restoring({}, ['Contact.Email']);
+    kept.rows('Contact', CONTACTS, new Set());
+    kept.refused(['contact.email']);
+
+    expect(await kept.ended(true, [{}])).toEqual({
+      of: 'run-1',
+      inSlices: false,
+      fields: ['Contact.Email'],
+      refused: ['Contact.Email'],
+    });
+    expect(changes()).toMatchObject([{ kind: 'restored', fields: ['Contact.Title'] }]);
+  });
+
   it('says when it began to write, until when the masking had held whole', async () => {
     const { kept, changes } = restoring();
     const before = Date.now();
