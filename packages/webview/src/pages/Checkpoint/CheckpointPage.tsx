@@ -33,6 +33,7 @@ import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { formatNumber } from '../../utils/formatters';
+import { orgsToPick } from '../../utils/orgsToPick';
 import { CheckpointList } from './CheckpointList';
 import {
   ExportCheckpoint,
@@ -165,7 +166,7 @@ export const CheckpointPage: React.FC = () => {
     );
   }
 
-  const connected = orgs.filter((org) => org.status === 'connected');
+  const pickable = orgsToPick(orgs, currentOrg?.id);
   let body: React.ReactNode;
   if (!currentOrg) {
     body = <p className="text-sm text-text-primary">{t('checkpoint.noOrg')}</p>;
@@ -200,11 +201,11 @@ export const CheckpointPage: React.FC = () => {
         subtitle={t('moduleSummary.checkpoint')}
         icon="history"
         actions={
-          connected.length > 0 ? (
+          pickable.length > 0 ? (
             <OrgDropdown
               value={currentOrg?.id ?? ''}
               onChange={selectOrg}
-              orgs={connected}
+              orgs={pickable}
               ariaLabel={t('checkpoint.orgPicker')}
               testId="checkpoint-org"
             />

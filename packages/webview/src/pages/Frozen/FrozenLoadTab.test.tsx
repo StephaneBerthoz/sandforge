@@ -1611,6 +1611,28 @@ describe('FrozenLoadTab', () => {
       expect(screen.queryByTestId('frozen-load-mute')).toBeNull();
     });
 
+    // Its session ended once it was picked, or before the notice of a load
+    // cut short opened the tab on it: the picker said to select an org while
+    // Run load was about to write into that one.
+    it('names the target picked once its session has ended, as Run load does', () => {
+      const target = ORGS[1];
+      target.status = 'expired';
+      try {
+        useFrozenStore.setState({ targetOrgId: 'org-qa' });
+        render(tab());
+
+        const picker = screen.getByTestId('frozen-load-target');
+        expect(picker.textContent).toContain('QA-SANDBOX');
+        expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+        fireEvent.click(picker);
+        expect(
+          screen.getByTestId('frozen-load-target-option-org-qa').getAttribute('aria-current'),
+        ).toBe('true');
+      } finally {
+        target.status = 'connected';
+      }
+    });
+
     it("lists the dataset's source org without offering it, and says why beside it", () => {
       useFrozenStore.setState({
         targetOrgId: '',

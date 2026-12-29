@@ -12,6 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { copiesProductionData, guardTierOf, isCurrencyCode } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { orgsToPick } from '../../utils/orgsToPick';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, megabytes, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
 
@@ -187,7 +188,8 @@ export function replayObjectsOf(checkpoint: Pick<OrgCheckpoint, 'objects'>): Rep
 export interface ReplayTargets {
   /**
    * Sandboxes, scratch orgs and Developer Edition orgs that are connected,
-   * those marked Staging among them: the refreshed one first.
+   * those marked Staging among them, and the one picked whatever became of
+   * its session: the refreshed one first.
    */
   offered: SalesforceOrg[];
   /** The checkpoint's own org, listed and not offered: Rewind brings it back instead. */
@@ -206,14 +208,18 @@ export interface ReplayTargets {
  * load goes into, and the sandboxes marked Staging, set apart by their ids —
  * never a production org —, the page's org first when the checkpoint is of it
  * before a refresh, and set apart when the checkpoint still rewinds it.
+ *
+ * @param pickedId - The org picked as the target, offered though its session
+ *   ended since: the replay is still into it, and still asks its name typed
+ *   when it is marked Staging.
  */
 export function replayTargetsOf(
   orgs: readonly SalesforceOrg[],
   pageOrg: SalesforceOrg,
   entry: Pick<CheckpointListEntry, 'valid' | 'why'>,
+  pickedId?: string,
 ): ReplayTargets {
-  const connected = orgs.filter((org) => org.status === 'connected');
-  const writable = connected.filter((org) => {
+  const writable = orgsToPick(orgs, pickedId).filter((org) => {
     const tier = guardTierOf(org);
     return tier === 'development' || tier === 'scratch' || tier === 'staging';
   });

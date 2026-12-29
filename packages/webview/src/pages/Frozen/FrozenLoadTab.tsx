@@ -79,6 +79,7 @@ import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeS
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
+import { orgsToPick } from '../../utils/orgsToPick';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 
@@ -475,7 +476,6 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const effectiveTarget = targetOrgId;
   const sourceOrgId = status?.manifest?.source.orgId;
   const targetIsSource = effectiveTarget !== '' && effectiveTarget === sourceOrgId;
-  const connectedOrgs = orgs.filter((o) => o.status === 'connected');
   const ids = {
     pickTarget: useId(),
     pilotHint: useId(),
@@ -886,7 +886,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   dismissRefusal();
                   setTargetOrgId(orgId);
                 }}
-                orgs={connectedOrgs}
+                orgs={orgsToPick(orgs, effectiveTarget)}
                 ariaLabel={t('frozen.load.targetOrg')}
                 testId="frozen-load-target"
                 // The dataset's source is listed, not offered: a load never goes back into it.

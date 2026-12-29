@@ -45,6 +45,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { orgsToPick } from '../../utils/orgsToPick';
 
 /** Draft row for one coverage axis. */
 interface AxisDraft {
@@ -255,10 +256,9 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
    * it is connected. Picked here, the side panel's org stays as it is: the
    * load's target is picked on its own tab the same way.
    */
-  const connectedOrgs = orgs.filter((org) => org.status === 'connected');
   const sourceOrgId =
     pickedSource ||
-    (connectedOrgs.some((org) => org.id === selectedOrgId) ? (selectedOrgId ?? '') : '');
+    (orgs.find((org) => org.id === selectedOrgId && org.status === 'connected')?.id ?? '');
   const noSource = sourceOrgId === '';
   const sourceAlias = orgDisplayName(
     orgs.find((org) => org.id === sourceOrgId),
@@ -726,7 +726,7 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
               <OrgDropdown
                 value={sourceOrgId}
                 onChange={setSourceOrgId}
-                orgs={connectedOrgs}
+                orgs={orgsToPick(orgs, sourceOrgId)}
                 ariaLabel={t('frozen.extract.sourceOrg')}
                 testId="frozen-source-org"
               />

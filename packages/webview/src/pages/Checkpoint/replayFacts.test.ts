@@ -223,6 +223,14 @@ describe('the orgs a replay goes into', () => {
     expect(targets.staging).toEqual(['org-uat']);
   });
 
+  it('keeps the org picked once its session has ended, still marked Staging, and offers no other such org', () => {
+    const ended = orgs.map((org) => ({ ...org, status: 'expired' as const }));
+    const targets = replayTargetsOf(ended, page, { valid: false, why: 'refreshed' }, 'org-uat');
+    expect(targets.offered.map((org) => org.id)).toEqual(['org-uat']);
+    expect(targets.staging).toEqual(['org-uat']);
+    expect(targets.refreshed).toBeUndefined();
+  });
+
   it('finds a checkpoint’s replay into a registered org', () => {
     const entry = listEntry(readyCheckpoint(), {
       replays: [{ target: { organizationId: '00D000000000022EAA', orgId: 'org-qa' }, inPlace: 3 }],

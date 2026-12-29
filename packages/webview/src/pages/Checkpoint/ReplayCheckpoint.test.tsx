@@ -244,6 +244,19 @@ describe('ReplayCheckpoint', () => {
     expect(screen.getByTestId('checkpoint-replay-mask')).not.toBeChecked();
   });
 
+  it('names the target picked once its session has ended, the only one there is included', () => {
+    renderReplay();
+    for (const orgs of [
+      [{ ...DEV, status: 'expired' as const }, QA],
+      [{ ...DEV, status: 'expired' as const }],
+    ]) {
+      act(() => useOrgStore.setState({ orgs }));
+      const picker = screen.getByTestId('checkpoint-replay-target');
+      expect(picker.textContent).toContain('DEV-SB');
+      expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+    }
+  });
+
   it('goes back to the list from ← Checkpoints above its heading, held while the replay runs', () => {
     const { onClose } = renderReplay();
     const back = screen.getByTestId('checkpoint-replay-close');

@@ -173,6 +173,21 @@ describe('CheckpointPage', () => {
     expect(screen.getByTestId('checkpoint-list-loading')).toBeInTheDocument();
   });
 
+  it('names the org whose checkpoints it lists once its session has ended', () => {
+    useOrgStore.setState({
+      orgs: [
+        developerOrg({ status: 'expired' }),
+        developerOrg({ id: 'org-scratch', alias: 'QA-SCRATCH', orgType: 'Scratch' }),
+      ],
+      selectedOrgId: 'org-dev',
+    });
+    render(<CheckpointPage />);
+
+    const picker = screen.getByTestId('checkpoint-org');
+    expect(picker.textContent).toContain(developerOrg().alias);
+    expect(picker.getAttribute('aria-label')).toContain('Session Expired');
+  });
+
   it('deletes a checkpoint confirmed, lists the org again and keeps the keyboard in the list', () => {
     render(<CheckpointPage />);
     answerList();

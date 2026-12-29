@@ -136,8 +136,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   const ids = { heading: useId(), objects: useId(), replayHint: useId(), targetLabel: useId() };
   const { checkpoint } = entry;
   const pageOrgName = orgDisplayName(org);
-  const targets = replayTargetsOf(orgs, org, entry);
-  const [targetOrgId, setTargetOrgId] = useState<string>(targets.refreshed?.id ?? '');
+  const [targetOrgId, setTargetOrgId] = useState<string>(
+    () => replayTargetsOf(orgs, org, entry).refreshed?.id ?? '',
+  );
+  const targets = replayTargetsOf(orgs, org, entry, targetOrgId);
   // `sandforge.anonymization.mode`: in `everything`, a replay that masks
   // masks every personal field, and masks by default.
   const mode = defaultRunMode(useAnonymizationModeStore((s) => s.setting));
