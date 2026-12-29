@@ -342,6 +342,13 @@ test.describe('Demo video', () => {
         requests: 1,
         refused: [],
       });
+      await forge.answer('forge:texts-like-names:request', 'forge:texts-like-names:response', {
+        rowsMost: 200,
+        objects: CLONE.map(([objectApiName, rows]) => ({ objectApiName, rows, fields: [] })),
+        requests: CLONE.length,
+        refused: [],
+        notRead: [],
+      });
       await stage.roll(400);
       await stage.scrollTo(forge.at('forge-review'), { top: 14 });
       await stage.say(say.review);
