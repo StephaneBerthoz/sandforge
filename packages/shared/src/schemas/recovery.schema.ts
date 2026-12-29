@@ -585,7 +585,8 @@ export type RecoveryUsersList = z.infer<typeof recoveryUsersListSchema>;
  * a malformed request, an org not registered or not connected, an org that is
  * not a sandbox, scratch org or Developer Edition — refused before anything is
  * read —, an org that changed between a simulation and its run, a handoff
- * note to open again that is no longer on this machine, a stop, or a failure.
+ * note to open again that is no longer on this machine, a stop, a file the
+ * disk did not take, said by `why` and `path`, or a failure.
  */
 export const RECOVERY_ERROR_CODES = [
   'INVALID_PAYLOAD',
@@ -595,17 +596,24 @@ export const RECOVERY_ERROR_CODES = [
   'ORG_CHANGED',
   'NOTE_NOT_FOUND',
   'CANCELLED',
+  'SAVE_REFUSED',
   'FAILED',
 ] as const;
 
 export type RecoveryErrorCode = (typeof RECOVERY_ERROR_CODES)[number];
 
-/** `recovery:error`: the code, the English for the log, and the step it is of, when one. */
+/**
+ * `recovery:error`: the code, the English for the log, the step it is of,
+ * when one, and with `SAVE_REFUSED` why the disk refused which file, by its
+ * name alone.
+ */
 export const recoveryErrorPayloadSchema = z.strictObject({
   code: z.enum(RECOVERY_ERROR_CODES),
   message: z.string().min(1).max(4_000),
   retryable: z.boolean(),
   step: z.enum(RECOVERY_STEP_IDS).optional(),
+  why: z.enum(['denied', 'full', 'missing', 'inUse', 'notOnDisk', 'other']).optional(),
+  path: z.string().min(1).max(4_096).optional(),
 });
 
 export type RecoveryErrorPayload = z.infer<typeof recoveryErrorPayloadSchema>;

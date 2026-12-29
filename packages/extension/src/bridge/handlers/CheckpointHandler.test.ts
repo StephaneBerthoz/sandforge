@@ -3768,7 +3768,12 @@ describe('CheckpointHandler — Export… and Import… on the page', () => {
 
     const answer = answerOf(h, 'wv-export-1');
     expect(answer.type).toBe('checkpoint:error');
-    expect(answer.payload.message).toEqual(expect.stringContaining('ENOENT'));
+    expect(answer.payload).toMatchObject({
+      code: 'SAVE_REFUSED',
+      message: expect.stringContaining('ENOENT'),
+      why: 'missing',
+      path: 'before-uat.sfcheckpoint',
+    });
     expect(JSON.stringify(h.posted).includes(dir)).toBe(false);
     expect(JSON.stringify(h.logs).includes(dir)).toBe(false);
   });

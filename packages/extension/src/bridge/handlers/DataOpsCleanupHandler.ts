@@ -80,7 +80,7 @@ export class DataOpsCleanupHandler implements DomainHandler {
     private readonly deps: HandlerDeps,
     saveDialog?: SaveDialogAdapter,
   ) {
-    this.saveDialog = saveDialog ?? new SaveDialogAdapter();
+    this.saveDialog = saveDialog ?? new SaveDialogAdapter(null, 'home');
   }
 
   /** Inject the tracker the Monitor's Live Operations lists runs from. */

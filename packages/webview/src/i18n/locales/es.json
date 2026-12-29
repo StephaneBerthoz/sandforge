@@ -275,6 +275,14 @@
       "readCut_other": "{{object}}: la lectura del origen se detuvo en {{count}} registros, así que esta sincronización copia una parte del objeto, no el objeto entero. Para copiar el resto, suba sandforge.sync.maxRecordsPerObject (50.000 como máximo), o léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",
       "readCutAtMost_one": "{{object}}: la lectura del origen se detuvo en {{count}} registro, lo máximo que una ejecución guarda de un objeto, así que esta sincronización copia una parte del objeto, no el objeto entero. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",
       "readCutAtMost_other": "{{object}}: la lectura del origen se detuvo en {{count}} registros, lo máximo que una ejecución guarda de un objeto, así que esta sincronización copia una parte del objeto, no el objeto entero. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino."
+    },
+    "saveRefused": {
+      "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",
+      "full": "No se guardó nada: el disco no tiene más espacio para {{path}}. Libere espacio en él o guarde de nuevo en otro disco.",
+      "missing": "No se guardó nada: la carpeta de {{path}} no existe. Guarde de nuevo en una carpeta que exista.",
+      "inUse": "No se guardó nada: otro programa tiene abierto {{path}}. Ciérrelo en ese programa o guarde con otro nombre.",
+      "notOnDisk": "No se guardó nada: {{path}} no está en el disco del equipo en el que se ejecuta SandForge. Elija una carpeta de ese disco.",
+      "other": "No se guardó nada: el disco rechazó {{path}} ({{reason}}). Guarde de nuevo en otra carpeta."
     }
   },
   "status": {
@@ -4298,7 +4306,7 @@
         "cron": "bash, iniciado por cron",
         "taskScheduler": "PowerShell, iniciado por el Programador de tareas",
         "githubActions": "Flujo de trabajo de GitHub Actions",
-        "beside": "Se guarda después, como {{launcher}}, en la carpeta de {{file}} y con ese nombre: ejecuta el archivo desde su propia carpeta.",
+        "beside": "Se guarda después, como {{launcher}}, en la carpeta de {{file}}: ejecuta el archivo desde su propia carpeta, con el nombre con que usted lo guarde.",
         "github": "Se guarda después, como {{launcher}}: haga commit de él en .github/workflows de un repositorio privado, con {{file}} en la raíz del repositorio. Sus primeras líneas nombran el secreto con el que inicia sesión cada org.",
         "noSchedule": "El pipeline no tiene programación: el lanzador lo ejecuta cuando se inicia, a mano o desde un programador que usted configure.",
         "line": {
@@ -4338,13 +4346,13 @@
         "launcher": "Lanzador guardado: {{path}}",
         "handedOver": "Su programación está desactivada en VS Code: {{runner}} lo inicia a partir de ahora, una vez que su línea, su tarea o su flujo de trabajo esté en su sitio.",
         "withheld": {
-          "renamed": "La programación sigue activa en VS Code: el archivo se guardó como {{name}} y el lanzador ejecuta {{file}}. Vuelva a guardar el archivo con ese nombre y luego exporte de nuevo para traspasar la programación.",
           "apart": "La programación sigue activa en VS Code: el lanzador se guardó en otra carpeta que el archivo y ejecuta el archivo desde la suya. Guárdelos juntos y luego exporte de nuevo para traspasar la programación."
         }
       },
       "stopped": {
         "cancelledFile": "No se guardó nada: se cerró el cuadro Guardar.",
         "cancelledLauncher": "El lanzador no se guardó: se cerró el cuadro Guardar. La programación sigue activa en VS Code.",
+        "changed": "El lanzador no se guardó, y la programación sigue activa en VS Code: el pipeline cambió mientras se guardaba su archivo. Expórtelo de nuevo, para que el archivo y el lanzador sean del mismo pipeline.",
         "errorFile": "El archivo del pipeline no se guardó, ni nada después:",
         "errorLauncher": "El lanzador no se guardó, y la programación sigue activa en VS Code:",
         "errorHandOver": "Los archivos se guardaron, pero el pipeline no se guardó con su programación desactivada: VS Code lo sigue iniciando."

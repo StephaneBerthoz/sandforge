@@ -108,6 +108,19 @@ export function pwshQuote(text: string): string {
   return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, (quote) => quote + quote)}'`;
 }
 
+/**
+ * The name of a file as a line a person copies holds it: as it is when no
+ * shell reads anything in it, quoted as `quote` does otherwise.
+ */
+function typedName(name: string, quote: (text: string) => string): string {
+  return /^[\w][\w.-]*$/.test(name) ? name : quote(name);
+}
+
+/** A name in a line of the crontab, whose command cron ends at a bare `%`. */
+function crontabName(name: string): string {
+  return typedName(name, bashQuote).replaceAll('%', '\\%');
+}
+
 /** A scalar as YAML reads it as it is: a JSON string is a double-quoted YAML scalar. */
 function yamlQuote(text: string): string {
   return JSON.stringify(text);
@@ -117,7 +130,7 @@ function yamlQuote(text: string): string {
 function baseNameOf(fileName: string): string {
   return fileName.endsWith(PIPELINE_FILE_SUFFIX)
     ? fileName.slice(0, -PIPELINE_FILE_SUFFIX.length)
-    : fileName.replace(/\.json$/, '');
+    : fileName.replace(/\.json$/i, '');
 }
 
 /** The secret a workflow reads an org's sign-in from, by its alias. */
@@ -156,19 +169,23 @@ function driftLines(schedule: Extract<PipelineLauncherSchedule, { kind: 'line' }
 }
 
 /** The command a launcher runs, as the dialog and the comments name it. */
-function runCommand(input: LauncherInput): string {
-  return `npx -y sandforge@${input.sandforgeVersion} pipeline run --file ${input.fileName}`;
+function runCommand(input: LauncherInput, quote: (text: string) => string): string {
+  return `npx -y sandforge@${input.sandforgeVersion} pipeline run --file ${typedName(input.fileName, quote)}`;
 }
 
 /** The comment lines every launcher opens with: what it is, what it needs, and what it does. */
-function header(input: LauncherInput, needs: string[]): string[] {
+function header(
+  input: LauncherInput,
+  needs: string[],
+  quote: (text: string) => string = bashQuote,
+): string[] {
   return [
     `SandForge pipeline "${oneLine(input.pipelineName)}", run from its file with VS Code closed.`,
     `Exported by SandForge ${input.sandforgeVersion} on ${input.exportedAt}.`,
     '',
     ...needs,
     '',
-    `It runs: ${runCommand(input)}`,
+    `It runs: ${runCommand(input, quote)}`,
     "Exit code: the run's. 0 completed; 1 failed; 2 refused before its first step, nothing",
     'ran; 3 completed with a step that failed; 129, 130 or 143 stopped by a signal; and 127',
     'when Node.js or the Salesforce CLI is not found.',
@@ -180,6 +197,7 @@ function answeredAhead(
   input: LauncherInput,
   comment: string,
   line: (flag: string, value: string) => string,
+  quote: (text: string) => string = bashQuote,
 ): string[] {
   const lines: string[] = [];
   if (input.approvals.length > 0) {
@@ -202,7 +220,7 @@ function answeredAhead(
   if (input.rewinds.length > 0) {
     lines.push(
       `${comment} A Rewind step runs once its org's alias is confirmed: by`,
-      `${comment} "npx -y sandforge@${input.sandforgeVersion} pipeline confirm --file ${input.fileName}"`,
+      `${comment} "npx -y sandforge@${input.sandforgeVersion} pipeline confirm --file ${typedName(input.fileName, quote)}"`,
       `${comment} at a terminal of this machine, or here. Its checkpoint must be kept on this machine.`,
     );
     for (const rewind of input.rewinds) {
@@ -327,7 +345,7 @@ export function bashLauncher(raw: LauncherInput): PipelineLauncher {
       : schedule.kind === 'line'
         ? [
             `Its schedule, as a line of this machine's crontab (crontab -e), read in ${schedule.timezone}:`,
-            `  ${schedule.text} /bin/bash /path/to/${fileName}`,
+            `  ${schedule.text} /bin/bash /path/to/${crontabName(fileName)}`,
             ...(schedule.offsetMinutes !== 0
               ? [
                   `The pipeline's schedule, ${input.schedule?.cron} in ${input.schedule?.timezone}, moved by ` +
@@ -456,7 +474,10 @@ export function bashLauncher(raw: LauncherInput): PipelineLauncher {
       ? {
           schedule:
             schedule.kind === 'line'
-              ? { ...schedule, text: `${schedule.text} /bin/bash /path/to/${fileName}` }
+              ? {
+                  ...schedule,
+                  text: `${schedule.text} /bin/bash /path/to/${crontabName(fileName)}`,
+                }
               : schedule,
         }
       : {}),
@@ -564,7 +585,7 @@ export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
   ];
   const orgSlots = unaliased(input);
   const lines: string[] = [
-    ...header(input, needs).map((line) => (line === '' ? '#' : `# ${line}`)),
+    ...header(input, needs, pwshQuote).map((line) => (line === '' ? '#' : `# ${line}`)),
     "$ErrorActionPreference = 'Continue'",
     '',
     '$here = Split-Path -Parent $MyInvocation.MyCommand.Path',
@@ -652,7 +673,12 @@ export function pwshLauncher(raw: LauncherInput): PipelineLauncher {
     ...input.variables.map(
       (variable) => `$runArgs += @('--var-env', ${pwshQuote(`${variable.name}=${variable.env}`)})`,
     ),
-    ...answeredAhead(input, '#', (flag, value) => `$runArgs += @('${flag}', ${pwshQuote(value)})`),
+    ...answeredAhead(
+      input,
+      '#',
+      (flag, value) => `$runArgs += @('${flag}', ${pwshQuote(value)})`,
+      pwshQuote,
+    ),
     '',
     "Say 'start'",
     `& npx -y ${pwshQuote(`sandforge@${input.sandforgeVersion}`)} @runArgs *>> $log`,

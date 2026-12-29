@@ -4,8 +4,12 @@ import type { RecoveryErrorCode } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { recoveryErrorCodeOf } from './useRecoveryBridge';
 
-/** The words of each code of `recovery:error`: the extension's English goes to its log. */
-const ERROR_KEY: Record<RecoveryErrorCode, string> = {
+/**
+ * The words of each code of `recovery:error`: the extension's English goes to
+ * its log. A file the disk did not take is worded for every page alike, by
+ * the hook that reads the answer.
+ */
+const ERROR_KEY: Record<Exclude<RecoveryErrorCode, 'SAVE_REFUSED'>, string> = {
   INVALID_PAYLOAD: 'recovery.error.INVALID_PAYLOAD',
   ORG_NOT_FOUND: 'recovery.error.ORG_NOT_FOUND',
   NOT_CONNECTED: 'recovery.error.NOT_CONNECTED',
@@ -54,7 +58,9 @@ export const RecoveryError: React.FC<RecoveryErrorProps> = ({
       data-code={code ?? undefined}
     >
       <span className="flex-1 min-w-0 wrap-break-word">
-        {code ? t(codeKeys?.[code] ?? ERROR_KEY[code], { alias }) : error}
+        {code && code !== 'SAVE_REFUSED'
+          ? t(codeKeys?.[code] ?? ERROR_KEY[code], { alias })
+          : error}
       </span>
       {onRetry && (
         <Button size="sm" variant="secondary" onClick={onRetry} data-testid={`${testId}-retry`}>

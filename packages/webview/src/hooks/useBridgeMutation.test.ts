@@ -410,6 +410,32 @@ describe('useBridgeMutation', () => {
       expect(result.current.errorCode).toBe('TEMPLATE_NOT_FOUND');
     });
 
+    it('says why the disk did not take an export in the panel’s language', async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      const { result } = renderHook(() =>
+        useBridgeMutation('backup:export', { errorType: 'dataops:error' }),
+      );
+
+      act(() => {
+        result.current.mutate({ orgId: 'org-1', operationId: 'op-1' });
+      });
+      act(() => {
+        replyToLastRequest('dataops:error', {
+          message: 'ENOSPC: no space left on device, write',
+          code: 'SAVE_REFUSED',
+          retryable: false,
+          why: 'full',
+          path: '/mnt/usb/backup.json',
+        });
+      });
+
+      expect(result.current.error).toBe(
+        "Rien n'a été enregistré : le disque n'a plus de place pour /mnt/usb/backup.json. " +
+          "Libérez de l'espace, ou enregistrez de nouveau sur un autre disque.",
+      );
+    });
+
     it('says an Autopilot request its module was not loaded for in the panel’s language', async () => {
       i18n.addResourceBundle('fr', 'translation', fr, true, true);
       await i18n.changeLanguage('fr');

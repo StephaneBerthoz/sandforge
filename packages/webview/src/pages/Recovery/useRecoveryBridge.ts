@@ -34,6 +34,7 @@ const RECOVERY_ERROR_CODES: ReadonlySet<string> = new Set<RecoveryErrorCode>([
   'ORG_CHANGED',
   'NOTE_NOT_FOUND',
   'CANCELLED',
+  'SAVE_REFUSED',
   'FAILED',
 ]);
 

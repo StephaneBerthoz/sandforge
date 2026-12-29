@@ -85,6 +85,7 @@ import {
   checkpointUndoPayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
+import { SaveRefusedError, namedRefusal } from '../../adapters/fs/saveRefusal.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
@@ -2180,6 +2181,7 @@ export class CheckpointHandler implements DomainHandler {
     );
     if (!parsed) return;
     const paths: string[] = [];
+    let file: string | undefined;
     try {
       const dialogs = this.fileDialogs('export');
       const m = await this.modules();
@@ -2195,6 +2197,7 @@ export class CheckpointHandler implements DomainHandler {
         this.respond(msg, 'checkpoint:export:response', { status: 'cancelled', checkpointId });
         return;
       }
+      file = out;
       paths.push(out);
       const replaces = await lstat(out).then(
         () => true,
@@ -2209,7 +2212,13 @@ export class CheckpointHandler implements DomainHandler {
         out: written,
         sandforgeVersion: dialogs.sandforgeVersion,
       });
-      if (!answer.exported) throw new Refused(answer.refusal.code, answer.refusal.message);
+      if (!answer.exported) {
+        const { code, message } = answer.refusal;
+        // The checkpoint's own files not read is no refusal of the place picked.
+        const ofThePlace = code === 'EXPORT_ERROR' && !message.includes(store.root);
+        const refused = ofThePlace ? namedRefusal(new Error(message), out) : undefined;
+        throw refused ?? new Refused(code, message);
+      }
       if (replaces) {
         try {
           await rename(written, out);
@@ -2228,6 +2237,14 @@ export class CheckpointHandler implements DomainHandler {
         bytes: answer.bytes,
       });
     } catch (err: unknown) {
+      const refused =
+        err instanceof SaveRefusedError || file === undefined ? err : namedRefusal(err, file);
+      if (refused instanceof SaveRefusedError) {
+        sendHandlerError(this.deps, msg.type, 'checkpoint:error', msg, refused, {
+          retryable: true,
+        });
+        return;
+      }
       this.fail(msg, this.pathless(err, paths, 'EXPORT_ERROR'), 'EXPORT_ERROR');
     }
   }

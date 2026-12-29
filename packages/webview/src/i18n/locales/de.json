@@ -275,6 +275,14 @@
       "readCut_other": "{{object}}: Das Lesen der Quelle endete bei {{count}} Datensätzen, daher kopiert diese Synchronisierung einen Teil des Objekts, nicht das ganze. Um den Rest zu kopieren, erhöhen Sie sandforge.sync.maxRecordsPerObject (höchstens 50.000) oder lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
       "readCutAtMost_one": "{{object}}: Das Lesen der Quelle endete bei {{count}} Datensatz, dem Höchsten, das ein Lauf von einem Objekt hält, daher kopiert diese Synchronisierung einen Teil des Objekts, nicht das ganze. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
       "readCutAtMost_other": "{{object}}: Das Lesen der Quelle endete bei {{count}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält, daher kopiert diese Synchronisierung einen Teil des Objekts, nicht das ganze. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt."
+    },
+    "saveRefused": {
+      "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
+      "full": "Es wurde nichts gespeichert: Auf dem Datenträger ist kein Platz mehr für {{path}}. Geben Sie dort Speicherplatz frei, oder speichern Sie erneut auf einem anderen Datenträger.",
+      "missing": "Es wurde nichts gespeichert: Den Ordner von {{path}} gibt es nicht. Speichern Sie erneut in einem vorhandenen Ordner.",
+      "inUse": "Es wurde nichts gespeichert: Ein anderes Programm hält {{path}} geöffnet. Schließen Sie die Datei dort, oder speichern Sie unter einem anderen Namen.",
+      "notOnDisk": "Es wurde nichts gespeichert: {{path}} liegt nicht auf dem Datenträger des Rechners, auf dem SandForge läuft. Wählen Sie dort einen Ordner.",
+      "other": "Es wurde nichts gespeichert: Der Datenträger hat {{path}} abgelehnt ({{reason}}). Speichern Sie erneut in einem anderen Ordner."
     }
   },
   "status": {
@@ -4298,7 +4306,7 @@
         "cron": "bash, gestartet von cron",
         "taskScheduler": "PowerShell, gestartet von der Aufgabenplanung",
         "githubActions": "GitHub Actions-Workflow",
-        "beside": "Als Zweites gespeichert, als {{launcher}}, im Ordner von {{file}}, dessen Name bleibt: Er führt die Datei aus seinem eigenen Ordner aus.",
+        "beside": "Als Zweites gespeichert, als {{launcher}}, im Ordner von {{file}}: Er führt die Datei aus seinem eigenen Ordner aus, unter dem Namen, unter dem Sie sie speichern.",
         "github": "Als Zweites gespeichert, als {{launcher}}: Committen Sie ihn unter .github/workflows eines privaten Repositorys, mit {{file}} im Stammverzeichnis des Repositorys. Seine ersten Zeilen nennen das Secret, mit dem sich jede Org anmeldet.",
         "noSchedule": "Die Pipeline hat keinen Zeitplan: Der Starter führt sie aus, wenn er gestartet wird, von Hand oder von einem Planer, den Sie einrichten.",
         "line": {
@@ -4338,13 +4346,13 @@
         "launcher": "Starter gespeichert: {{path}}",
         "handedOver": "Sein Zeitplan ist in VS Code ausgeschaltet. Ab jetzt startet ihn {{runner}}, sobald seine Zeile, seine Aufgabe oder sein Workflow eingerichtet ist.",
         "withheld": {
-          "renamed": "Der Zeitplan bleibt in VS Code eingeschaltet: Die Datei wurde als {{name}} gespeichert, und der Starter führt {{file}} aus. Speichern Sie die Datei erneut unter diesem Namen und exportieren Sie dann erneut, um den Zeitplan zu übergeben.",
           "apart": "Der Zeitplan bleibt in VS Code eingeschaltet: Der Starter wurde in einem anderen Ordner als die Datei gespeichert und führt die Datei aus seinem eigenen aus. Speichern Sie beide nebeneinander und exportieren Sie dann erneut, um den Zeitplan zu übergeben."
         }
       },
       "stopped": {
         "cancelledFile": "Nichts wurde gespeichert: Der Speichern-Dialog wurde geschlossen.",
         "cancelledLauncher": "Der Starter wurde nicht gespeichert: Der Speichern-Dialog wurde geschlossen. Der Zeitplan bleibt in VS Code eingeschaltet.",
+        "changed": "Der Starter wurde nicht gespeichert, und der Zeitplan bleibt in VS Code eingeschaltet: Die Pipeline wurde geändert, während ihre Datei gespeichert wurde. Exportieren Sie sie erneut, damit Datei und Starter zur selben Pipeline gehören.",
         "errorFile": "Die Pipeline-Datei wurde nicht gespeichert, und nichts danach:",
         "errorLauncher": "Der Starter wurde nicht gespeichert, und der Zeitplan bleibt in VS Code eingeschaltet:",
         "errorHandOver": "Die Dateien wurden gespeichert, aber die Pipeline wurde nicht mit ausgeschaltetem Zeitplan gespeichert: VS Code startet sie weiterhin."

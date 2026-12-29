@@ -820,6 +820,22 @@ describe('RecoveryHandler — the testers carried as users.json', () => {
     expect(dialogs.pickUsersExport).toHaveBeenCalledWith('users.json');
   });
 
+  it('says why the disk did not take the list, by its name and never its folder', async () => {
+    dialogs.pickUsersExport.mockResolvedValueOnce(join(dir, 'gone', 'users.json'));
+    const deps = depsOf();
+    await handlerOf(deps).handle(
+      request('recovery:users:config:export', { orgId: 'entry-uat', config: RESTORE_JANE.config }),
+    );
+    const error = errorOf(deps);
+    expect(error).toMatchObject({
+      code: 'SAVE_REFUSED',
+      why: 'missing',
+      path: 'users.json',
+      step: 'users',
+    });
+    expect(JSON.stringify(error)).not.toContain(dir);
+  });
+
   it('reads the list the person picks, keeps it for the sandbox, and refuses a file that is not one', async () => {
     const good = join(dir, 'testers.json');
     writeFileSync(good, JSON.stringify(RESTORE_JANE.config));

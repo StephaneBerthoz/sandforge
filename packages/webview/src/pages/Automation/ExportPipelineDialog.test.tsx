@@ -380,6 +380,7 @@ describe('ExportPipelineDialog', () => {
     });
     expect(sh.payload).toEqual({
       suggestedName: 'nightly-reset.sh',
+      beside: '/home/me/pipelines/nightly-reset.sandforge-pipeline.json',
       content: '# cron launcher',
       extensions: ['sh'],
     });
@@ -457,29 +458,71 @@ describe('ExportPipelineDialog', () => {
 
     saveWith(
       { status: 'saved', path: '/home/me/pipelines/nightly-reset.sandforge-pipeline.json' },
-      { status: 'error', message: 'EACCES: permission denied' },
+      {
+        status: 'error',
+        message: 'EACCES: permission denied',
+        why: 'denied',
+        path: '/nightly-reset.sh',
+      },
     );
 
     expect(sent('pipeline:save')).toHaveLength(0);
     const stopped = screen.getByTestId('export-stopped').textContent ?? '';
     expect(stopped).toContain('The launcher was not saved, and the schedule stays on in VS Code:');
-    expect(stopped).toContain('EACCES: permission denied');
+    expect(stopped).toContain('your user may not write /nightly-reset.sh');
+    expect(stopped).not.toContain('EACCES');
   });
 
-  it('keeps the schedule when the file was saved under another name than the launcher runs', () => {
-    const { onHandedOver } = openExported();
-    fireEvent.click(screen.getByTestId('export-launcher-cron'));
+  describe('a file saved under another name', () => {
+    /** The file saved as `uat nights.json`, and what the extension makes of that name. */
+    function savedAsAnother(digest = DIGEST) {
+      const opened = openExported();
+      fireEvent.click(screen.getByTestId('export-launcher-cron'));
+      fireEvent.click(screen.getByTestId('export-save'));
+      answer('file:save:response', sent('file:save')[0].id, {
+        status: 'saved',
+        path: '/home/me/pipelines/uat nights.json',
+      });
+      const asked = sent('pipeline:export').at(-1)!;
+      const made = exported({ fileName: 'uat nights.json', digest });
+      if (!made.exported) throw new Error('refused');
+      answer('pipeline:export:response', asked.id, {
+        ...made,
+        launchers: {
+          ...made.launchers,
+          cron: { ...made.launchers.cron, fileName: 'uat nights.sh', text: '# runs uat nights' },
+        },
+      });
+      return { ...opened, asked };
+    }
 
-    saveWith(
-      { status: 'saved', path: '/home/me/pipelines/renamed.json' },
-      { status: 'saved', path: '/home/me/pipelines/nightly-reset.sh' },
-    );
+    it('has its launcher made for that name, offered beside it, and hands it the schedule', () => {
+      const { asked } = savedAsAnother();
+      expect(asked.payload).toEqual({ pipelineId: 'pipe-1', savedAs: 'uat nights.json' });
+      const sh = sent('file:save')[1];
+      expect(sh.payload).toEqual({
+        suggestedName: 'uat nights.sh',
+        beside: '/home/me/pipelines/uat nights.json',
+        content: '# runs uat nights',
+        extensions: ['sh'],
+      });
+      answer('file:save:response', sh.id, {
+        status: 'saved',
+        path: '/home/me/pipelines/uat nights.sh',
+      });
+      const config = sent('pipeline:save')[0].payload.config as PipelineDefinition;
+      expect(config.runsOutside).toMatchObject({ runner: 'cron', file: 'uat nights.json' });
+    });
 
-    expect(sent('pipeline:save')).toHaveLength(0);
-    expect(onHandedOver).not.toHaveBeenCalled();
-    expect(screen.getByTestId('export-withheld').textContent).toContain(
-      'the file was saved as renamed.json, and the launcher runs nightly-reset.sandforge-pipeline.json',
-    );
+    it('gets no launcher of a pipeline changed meanwhile, and says to export it again', () => {
+      const { onHandedOver } = savedAsAnother(`sha256:${'d'.repeat(64)}`);
+      expect(sent('file:save')).toHaveLength(1);
+      expect(sent('pipeline:save')).toHaveLength(0);
+      expect(onHandedOver).not.toHaveBeenCalled();
+      expect(screen.getByTestId('export-stopped').textContent).toContain(
+        'the pipeline was changed while its file was being saved',
+      );
+    });
   });
 
   it('keeps the schedule when cron’s launcher was saved apart from the file it runs from beside it', () => {

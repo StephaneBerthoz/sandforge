@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { fileSavePayloadSchema } from '../validatePayload.js';
 import type { HandlerDeps, DomainHandler, InboundRequest } from './HandlerTypes.js';
@@ -67,14 +69,17 @@ export class FileHandler implements DomainHandler {
     const parsed = result.data;
 
     const outcome = await this.saveDialog.save(
-      parsed.suggestedName,
+      parsed.beside === undefined
+        ? parsed.suggestedName
+        : join(dirname(parsed.beside), parsed.suggestedName),
       parsed.content,
       parsed.extensions,
     );
 
     // The path is never logged: an export destination is the user's business,
     // and the output channel is not a place to record where they keep things.
-    this.deps.log(`[FileHandler] save ${outcome.status}`);
+    const why = outcome.status === 'error' && outcome.why ? ` (${outcome.why})` : '';
+    this.deps.log(`[FileHandler] save ${outcome.status}${why}`);
     this.deps.broker.postToWebview(buildResponse(this.deps, msg, 'file:save:response', outcome));
   }
 }

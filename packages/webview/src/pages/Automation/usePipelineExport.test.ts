@@ -8,8 +8,6 @@ import {
   handedOverPipeline,
 } from './usePipelineExport';
 
-const EXPORTED = { fileName: 'nightly.sandforge-pipeline.json' };
-
 const OUTSIDE: PipelineRunsOutside = {
   since: '2026-11-20T08:00:00.000Z',
   runner: 'cron',
@@ -27,14 +25,9 @@ describe('usePipelineExport', () => {
   });
 
   it('withholds the hand-over from a launcher that would not find its file', () => {
-    // Renamed in the Save dialog: the launcher runs the file by the name the export gave it.
-    expect(
-      handOverWithheld(EXPORTED, 'cron', '/home/me/x/other.json', '/home/me/x/nightly.sh'),
-    ).toBe('renamed');
     // Apart: bash and PowerShell run the file from their own folder.
     expect(
       handOverWithheld(
-        EXPORTED,
         'taskScheduler',
         'C:\\a\\nightly.sandforge-pipeline.json',
         'C:\\b\\nightly.ps1',
@@ -42,7 +35,6 @@ describe('usePipelineExport', () => {
     ).toBe('apart');
     expect(
       handOverWithheld(
-        EXPORTED,
         'cron',
         '/home/me/x/nightly.sandforge-pipeline.json',
         '/home/me/x/nightly.sh',
@@ -51,7 +43,6 @@ describe('usePipelineExport', () => {
     // A workflow is committed under .github/workflows, the file at the root.
     expect(
       handOverWithheld(
-        EXPORTED,
         'githubActions',
         '/repo/nightly.sandforge-pipeline.json',
         '/repo/.github/workflows/nightly.yml',

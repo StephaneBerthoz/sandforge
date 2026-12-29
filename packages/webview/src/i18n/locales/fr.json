@@ -275,6 +275,14 @@
       "readCut_other": "{{object}} : la lecture de la source s'est arrêtée à {{count}} enregistrements, et cette synchronisation copie une partie de l'objet, pas l'objet entier. Pour copier le reste, relevez sandforge.sync.maxRecordsPerObject (50 000 au plus), ou lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution. Pour copier plutôt un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
       "readCutAtMost_one": "{{object}} : la lecture de la source s'est arrêtée à {{count}} enregistrement, le plus qu'une exécution tienne d'un objet, et cette synchronisation copie une partie de l'objet, pas l'objet entier. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution. Pour copier plutôt un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
       "readCutAtMost_other": "{{object}} : la lecture de la source s'est arrêtée à {{count}} enregistrements, le plus qu'une exécution tienne d'un objet, et cette synchronisation copie une partie de l'objet, pas l'objet entier. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution. Pour copier plutôt un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible."
+    },
+    "saveRefused": {
+      "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",
+      "full": "Rien n'a été enregistré : le disque n'a plus de place pour {{path}}. Libérez de l'espace, ou enregistrez de nouveau sur un autre disque.",
+      "missing": "Rien n'a été enregistré : le dossier de {{path}} n'existe pas. Enregistrez de nouveau dans un dossier qui existe.",
+      "inUse": "Rien n'a été enregistré : un autre programme tient {{path}} ouvert. Fermez-le dans ce programme, ou enregistrez sous un autre nom.",
+      "notOnDisk": "Rien n'a été enregistré : {{path}} n'est pas sur le disque de la machine où tourne SandForge. Choisissez-y un dossier.",
+      "other": "Rien n'a été enregistré : le disque a refusé {{path}} ({{reason}}). Enregistrez de nouveau dans un autre dossier."
     }
   },
   "status": {
@@ -4298,7 +4306,7 @@
         "cron": "bash, lancé par cron",
         "taskScheduler": "PowerShell, lancé par le Planificateur de tâches",
         "githubActions": "Workflow GitHub Actions",
-        "beside": "Enregistré ensuite, sous {{launcher}}, dans le dossier de {{file}}, dont le nom est gardé : il exécute le fichier depuis son propre dossier.",
+        "beside": "Enregistré ensuite, sous {{launcher}}, dans le dossier de {{file}} : il exécute le fichier depuis son propre dossier, sous le nom que vous lui donnez à l'enregistrement.",
         "github": "Enregistré ensuite, sous {{launcher}} : commitez-le sous .github/workflows d'un dépôt privé, avec {{file}} à la racine du dépôt. Ses premières lignes nomment le secret par lequel chaque org se connecte.",
         "noSchedule": "Le pipeline n'a pas de planification : le lanceur l'exécute quand on le lance, à la main ou depuis un planificateur que vous réglez.",
         "line": {
@@ -4338,13 +4346,13 @@
         "launcher": "Lanceur enregistré : {{path}}",
         "handedOver": "Sa planification est coupée dans VS Code : {{runner}} le lance désormais, une fois sa ligne, sa tâche ou son workflow en place.",
         "withheld": {
-          "renamed": "La planification reste active dans VS Code : le fichier a été enregistré sous {{name}}, et le lanceur exécute {{file}}. Enregistrez de nouveau le fichier sous ce nom, puis exportez à nouveau pour confier la planification.",
           "apart": "La planification reste active dans VS Code : le lanceur a été enregistré dans un autre dossier que le fichier, et exécute le fichier depuis le sien. Enregistrez-les côte à côte, puis exportez à nouveau pour confier la planification."
         }
       },
       "stopped": {
         "cancelledFile": "Rien n'a été enregistré : la fenêtre d'enregistrement a été fermée.",
         "cancelledLauncher": "Le lanceur n'a pas été enregistré : la fenêtre d'enregistrement a été fermée. La planification reste active dans VS Code.",
+        "changed": "Le lanceur n'a pas été enregistré, et la planification reste active dans VS Code : le pipeline a changé pendant l'enregistrement de son fichier. Exportez-le de nouveau, pour un fichier et un lanceur du même pipeline.",
         "errorFile": "Le fichier de pipeline n'a pas été enregistré, ni rien après lui :",
         "errorLauncher": "Le lanceur n'a pas été enregistré, et la planification reste active dans VS Code :",
         "errorHandOver": "Les fichiers ont été enregistrés, mais le pipeline n'a pas été enregistré avec sa planification coupée : VS Code le lance toujours."

@@ -22,7 +22,6 @@ import { stepTypeLabel } from './stepTypeLabel';
 import { runnerWords } from './pipelineOutside';
 import {
   usePipelineExport,
-  baseNameOf,
   type ExportLauncherChoice,
   type ExportSaveProgress,
 } from './usePipelineExport';
@@ -267,10 +266,7 @@ const LauncherFacts: React.FC<{ exported: PipelineExport; launcher: PipelineLaun
 };
 
 /** What the saves did, or where they stopped and why: each file saved is named with its path. */
-const SaveOutcome: React.FC<{ exported: PipelineExport; progress: ExportSaveProgress }> = ({
-  exported,
-  progress,
-}) => {
+const SaveOutcome: React.FC<{ progress: ExportSaveProgress }> = ({ progress }) => {
   const { t } = useTranslation();
   const { stopped } = progress;
   return (
@@ -299,14 +295,6 @@ const SaveOutcome: React.FC<{ exported: PipelineExport; progress: ExportSaveProg
           })}
         </p>
       )}
-      {progress.withheld === 'renamed' && progress.filePath && (
-        <p data-testid="export-withheld">
-          {t('automation.export.saved.withheld.renamed', {
-            name: baseNameOf(progress.filePath),
-            file: exported.fileName,
-          })}
-        </p>
-      )}
       {progress.withheld === 'apart' && (
         <p data-testid="export-withheld">{t('automation.export.saved.withheld.apart')}</p>
       )}
@@ -317,6 +305,9 @@ const SaveOutcome: React.FC<{ exported: PipelineExport; progress: ExportSaveProg
             : t('automation.export.stopped.cancelledLauncher')}
         </p>
       )}
+      {stopped?.reason === 'changed' && (
+        <p data-testid="export-stopped">{t('automation.export.stopped.changed')}</p>
+      )}
       {stopped?.reason === 'error' && (
         <p data-testid="export-stopped">
           {stopped.at === 'file'
@@ -324,7 +315,7 @@ const SaveOutcome: React.FC<{ exported: PipelineExport; progress: ExportSaveProg
             : stopped.at === 'launcher'
               ? t('automation.export.stopped.errorLauncher')
               : t('automation.export.stopped.errorHandOver')}
-          {stopped.message && <span className="block font-mono">{stopped.message}</span>}
+          {stopped.message && <span className="block">{stopped.message}</span>}
         </p>
       )}
     </div>
@@ -622,7 +613,7 @@ export const ExportPipelineDialog: React.FC<ExportPipelineDialogProps> = ({
           handOverOffered={handOverOffered}
           locked={busy || finished}
         />
-        {progress.phase !== 'idle' && <SaveOutcome exported={outcome} progress={progress} />}
+        {progress.phase !== 'idle' && <SaveOutcome progress={progress} />}
       </div>
     );
   }

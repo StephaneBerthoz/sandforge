@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BaseMessage, ForgeClassificationResult, ForgeGraph } from '@sandforge/shared';
@@ -238,12 +238,12 @@ describe('ForgeAsApexHandler', () => {
     );
   });
 
-  it('opens the dialog on the folder of a window with no project, and on the name alone with none', async () => {
+  it('opens the dialog on the folder of a window with no project, and on the home folder with none', async () => {
     pick = async () => undefined;
     await ask();
     folders = [];
     await ask(ASKED, 'req-2');
-    expect(opened).toEqual([join(root, 'CaseTestSetup.cls'), 'CaseTestSetup.cls']);
+    expect(opened).toEqual([join(root, 'CaseTestSetup.cls'), join(homedir(), 'CaseTestSetup.cls')]);
   });
 
   it('writes nothing when a personal field could not be anonymized, and keeps the class it would replace', async () => {

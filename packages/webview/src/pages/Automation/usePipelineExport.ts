@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  FileSaveResponse,
   PipelineDefinition,
-  PipelineExport,
   PipelineExportOutcome,
+  PipelineLauncher,
   PipelineOutsideRunner,
   PipelineRunsOutside,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { SAVE_DIALOG_WAIT_MS } from '../../hooks/useFileSave';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { saveRefusedWords } from '../../utils/saveRefused';
+import { useTranslation } from 'react-i18next';
 
 /** What the host answers to `file:save`. */
-export type FileSaveOutcome =
-  | { status: 'saved'; path: string }
-  | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+export type FileSaveOutcome = FileSaveResponse['payload'];
 
 /** How long the page waits on a Save dialog, as every export does: see `useFileSave`. */
 export { SAVE_DIALOG_WAIT_MS };
@@ -27,11 +27,11 @@ export type ExportSaveStep = 'file' | 'launcher' | 'handOver';
 
 /**
  * Why a hand-over was not made though the launcher was saved: the launcher
- * runs the file by the name the export gave it, from its own folder, and the
- * file was saved under another name, or in another folder. Its schedule then
- * stays on in VS Code: switched off, nothing would start the pipeline at all.
+ * runs the file from its own folder, and was saved in another. Its schedule
+ * then stays on in VS Code: switched off, nothing would start the pipeline at
+ * all.
  */
-export type HandOverWithheld = 'renamed' | 'apart';
+export type HandOverWithheld = 'apart';
 
 /** Where the saves of an export are, and what each left. */
 export interface ExportSaveProgress {
@@ -44,8 +44,12 @@ export interface ExportSaveProgress {
   handedOver?: PipelineRunsOutside;
   /** Why the hand-over asked for was not made. */
   withheld?: HandOverWithheld;
-  /** Where the saves stopped, and why: nothing after that step was saved. */
-  stopped?: { at: ExportSaveStep; reason: 'cancelled' | 'error'; message?: string };
+  /**
+   * Where the saves stopped, and why: nothing after that step was saved.
+   * `changed`: the pipeline was saved again while its file was being saved,
+   * and a launcher made now would be another pipeline's.
+   */
+  stopped?: { at: ExportSaveStep; reason: 'cancelled' | 'error' | 'changed'; message?: string };
 }
 
 /** What the person chose in the dialog: the launcher, and whether it takes the schedule over. */
@@ -66,18 +70,16 @@ export function folderOf(path: string): string {
 
 /**
  * Whether a launcher saved at `launcherPath` finds the pipeline file saved at
- * `filePath`: by the name the export gave the file, and, for the launchers
- * that run beside it, in the same folder. A GitHub Actions workflow is
- * committed under `.github/workflows` and the file at the repository's root:
- * where both were saved here says nothing of where they will be.
+ * `filePath`, whose name it runs: in the same folder, for the launchers that
+ * run beside it. A GitHub Actions workflow is committed under
+ * `.github/workflows` and the file at the repository's root: where both were
+ * saved here says nothing of where they will be.
  */
 export function handOverWithheld(
-  exported: Pick<PipelineExport, 'fileName'>,
   runner: PipelineOutsideRunner,
   filePath: string,
   launcherPath: string,
 ): HandOverWithheld | undefined {
-  if (baseNameOf(filePath) !== exported.fileName) return 'renamed';
   if (runner !== 'githubActions' && folderOf(filePath) !== folderOf(launcherPath)) return 'apart';
   return undefined;
 }
@@ -108,7 +110,9 @@ export function handedOverPipeline(
  * The export of a saved pipeline, then its saves: `pipeline:export` as the
  * dialog opens, which writes nothing; then, once the person says so, the
  * pipeline file through the Save dialog (`file:save`), the launcher beside
- * it, and the hand-over of its schedule (`pipeline:save`). Each waits for the
+ * it, made for the name the file was given there when it is another
+ * (`pipeline:export` once more), and the hand-over of its schedule
+ * (`pipeline:save`). Each waits for the
  * one before it to be saved: a Save dialog closed, or a save refused, stops
  * there and says so, and nothing after it is saved — above all, a schedule is
  * never switched off for a launcher that was not saved.
@@ -120,7 +124,10 @@ export function usePipelineExport(
   pipeline: PipelineDefinition,
   onHandedOver: (saved: PipelineDefinition) => void,
 ): {
-  /** The export, or why it was not made; null while it is read. */
+  /**
+   * The export, or why it was not made; null while it is read. Of a file saved
+   * under another name, the export that names it so.
+   */
   outcome: PipelineExportOutcome | null;
   /** Why the export could not be asked for or answered: a timeout, a refused request. */
   error: string | null;
@@ -128,7 +135,10 @@ export function usePipelineExport(
   save: (plan: ExportSavePlan) => void;
   progress: ExportSaveProgress;
 } {
+  const { t } = useTranslation();
   const exportRequest = useBridgeMutation<PipelineExportOutcome>('pipeline:export');
+  /** The export of the same pipeline for the name its file was saved under. */
+  const renamedRequest = useBridgeMutation<PipelineExportOutcome>('pipeline:export');
   const fileSave = useBridgeMutation<FileSaveOutcome>('file:save', {
     responseType: 'file:save:response',
     timeoutMs: SAVE_DIALOG_WAIT_MS,
@@ -151,7 +161,7 @@ export function usePipelineExport(
   const exported = outcome?.exported ? outcome : undefined;
 
   const stop = useCallback(
-    (at: ExportSaveStep, reason: 'cancelled' | 'error', message?: string) => {
+    (at: ExportSaveStep, reason: 'cancelled' | 'error' | 'changed', message?: string) => {
       setProgress((previous) => ({
         ...previous,
         phase: 'stopped',
@@ -162,13 +172,15 @@ export function usePipelineExport(
   );
   /** Where a Save dialog's answer other than a save leaves the saves. */
   const notSaved = (at: ExportSaveStep, answer: Exclude<FileSaveOutcome, { status: 'saved' }>) => {
-    if (answer.status === 'error') stop(at, 'error', answer.message);
+    if (answer.status === 'error') stop(at, 'error', saveRefusedWords(answer, t));
     else stop(at, 'cancelled');
   };
 
+  const forgetRenamed = renamedRequest.reset;
   const save = useCallback(
     (next: ExportSavePlan) => {
       if (!exported) return;
+      forgetRenamed();
       setPlan(next);
       setProgress({ phase: 'file' });
       fileSave.mutate({
@@ -177,8 +189,18 @@ export function usePipelineExport(
         extensions: ['json'],
       });
     },
-    [exported, fileSave],
+    [exported, fileSave, forgetRenamed],
   );
+
+  /** Offer the launcher `made` beside the file saved at `filePath`. */
+  const saveLauncher = (made: PipelineLauncher, filePath: string) => {
+    launcherSave.mutate({
+      suggestedName: made.fileName,
+      beside: filePath,
+      content: made.text,
+      extensions: [made.fileName.slice(made.fileName.lastIndexOf('.') + 1)],
+    });
+  };
 
   const onFileSaved = useLatestRef((answer: FileSaveOutcome) => {
     if (progress.phase !== 'file') return;
@@ -193,15 +215,24 @@ export function usePipelineExport(
       return;
     }
     setProgress({ phase: 'launcher', filePath: answer.path });
-    launcherSave.mutate({
-      suggestedName: launcher.fileName,
-      content: launcher.text,
-      extensions: [launcher.fileName.slice(launcher.fileName.lastIndexOf('.') + 1)],
-    });
+    // The launcher runs its file by its name: the one it was saved under.
+    const savedAs = baseNameOf(answer.path);
+    if (savedAs === exported?.fileName) saveLauncher(launcher, answer.path);
+    else renamedRequest.mutate({ pipelineId, savedAs });
   });
   useEffect(() => {
     if (fileSave.data) onFileSaved.current(fileSave.data);
   }, [fileSave.data, onFileSaved]);
+
+  const onRenamed = useLatestRef((answer: PipelineExportOutcome) => {
+    if (progress.phase !== 'launcher' || !plan || plan.launcher === 'none') return;
+    if (!answer.exported) stop('launcher', 'error', answer.message);
+    else if (answer.digest !== exported?.digest) stop('launcher', 'changed');
+    else saveLauncher(answer.launchers[plan.launcher], progress.filePath ?? '');
+  });
+  useEffect(() => {
+    if (renamedRequest.data) onRenamed.current(renamedRequest.data);
+  }, [renamedRequest.data, onRenamed]);
 
   const onLauncherSaved = useLatestRef((answer: FileSaveOutcome) => {
     if (progress.phase !== 'launcher') return;
@@ -215,7 +246,7 @@ export function usePipelineExport(
       setProgress({ phase: 'done', filePath, launcherPath: answer.path });
       return;
     }
-    const withheld = handOverWithheld(exported, runner, filePath, answer.path);
+    const withheld = handOverWithheld(runner, filePath, answer.path);
     if (withheld) {
       setProgress({ phase: 'done', filePath, launcherPath: answer.path, withheld });
       return;
@@ -263,11 +294,16 @@ export function usePipelineExport(
     if (fileSave.error) failed.current('file', fileSave.error);
   }, [fileSave.error, failed]);
   useEffect(() => {
+    if (renamedRequest.error) failed.current('launcher', renamedRequest.error);
+  }, [renamedRequest.error, failed]);
+  useEffect(() => {
     if (launcherSave.error) failed.current('launcher', launcherSave.error);
   }, [launcherSave.error, failed]);
   useEffect(() => {
     if (handOverSave.error) failed.current('handOver', handOverSave.error);
   }, [handOverSave.error, failed]);
 
-  return { outcome, error: exportRequest.error, save, progress };
+  const renamed = renamedRequest.data;
+  const same = renamed?.exported === true && renamed.digest === exported?.digest;
+  return { outcome: same ? renamed : outcome, error: exportRequest.error, save, progress };
 }

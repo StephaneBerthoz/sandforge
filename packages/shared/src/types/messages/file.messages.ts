@@ -26,6 +26,12 @@ export interface FileSaveRequest extends BaseMessage {
   payload: {
     /** Pre-filled name in the Save dialog, e.g. `sandforge-limits-2026-09-09.csv`. */
     suggestedName: string;
+    /**
+     * The file just saved this one goes beside, by the path its save answered:
+     * the dialog opens in its folder. Left out, it opens in the project's
+     * folder, or in the home folder of a window with none.
+     */
+    beside?: string;
     /** File contents. Text only: every current caller exports CSV, JSON or a log. */
     content: string;
     /**
@@ -37,6 +43,25 @@ export interface FileSaveRequest extends BaseMessage {
 }
 
 /**
+ * What a disk refuses a file for, which the page says with what to do about
+ * it: a place the user may not write, a disk with no room left, a folder that
+ * is not there, a file another program holds, a place that is on no disk, or
+ * anything else, said in the disk's own words.
+ */
+export type SaveRefusedWhy = 'denied' | 'full' | 'missing' | 'inUse' | 'notOnDisk' | 'other';
+
+/** A file that was not written. */
+export interface SaveRefused {
+  status: 'error';
+  /** The words of the error, in English. */
+  message: string;
+  /** Why the disk refused it; absent where what the file was made of failed. */
+  why?: SaveRefusedWhy;
+  /** Where it was to go, with `why`. */
+  path?: string;
+}
+
+/**
  * Outcome of a save.
  *
  * `cancelled` is a first-class answer, not an error: dismissing the dialog is a
@@ -45,8 +70,5 @@ export interface FileSaveRequest extends BaseMessage {
  */
 export interface FileSaveResponse extends BaseMessage {
   type: 'file:save:response';
-  payload:
-    | { status: 'saved'; path: string }
-    | { status: 'cancelled' }
-    | { status: 'error'; message: string };
+  payload: { status: 'saved'; path: string } | { status: 'cancelled' } | SaveRefused;
 }

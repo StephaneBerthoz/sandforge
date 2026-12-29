@@ -249,6 +249,7 @@
   "Export the testers list as users.json": "テスターの一覧を users.json としてエクスポート",
   "Import the testers list from a users.json": "users.json からテスターの一覧をインポート",
   "Export": "エクスポート",
+  "Save": "保存",
   "Import a checkpoint file": "チェックポイントファイルをインポート",
   "Import": "インポート",
   "All files": "すべてのファイル",

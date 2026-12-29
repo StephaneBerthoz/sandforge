@@ -166,8 +166,8 @@ describe('AutomationHandler beside the command line', () => {
     await send('pipeline:save', { id: pipeline['id'], config: pipeline });
   }
 
-  async function exportOf(pipelineId: string): Promise<PipelineExportOutcome> {
-    await send('pipeline:export', { pipelineId });
+  async function exportOf(pipelineId: string, savedAs?: string): Promise<PipelineExportOutcome> {
+    await send('pipeline:export', { pipelineId, ...(savedAs === undefined ? {} : { savedAs }) });
     const [answer] = posted(deps, 'pipeline:export:response').slice(-1) as Array<
       BaseMessage & { payload: PipelineExportOutcome }
     >;
@@ -206,6 +206,30 @@ describe('AutomationHandler beside the command line', () => {
   });
 
   describe('pipeline:export', () => {
+    it('makes the launchers run the file by the name it was saved under, the file the same', async () => {
+      handler.setSandforgeVersion('1.81.0');
+      await save(definition([BACKUP]));
+      const first = await exportOf('pipe-1');
+      const renamed = await exportOf('pipe-1', 'uat-nights.sandforge-pipeline.json');
+      if (!first.exported || !renamed.exported) throw new Error('refused');
+      expect(renamed.digest).toBe(first.digest);
+      expect(renamed.fileName).toBe('uat-nights.sandforge-pipeline.json');
+      for (const launcher of Object.values(renamed.launchers)) {
+        expect(launcher.fileName).toMatch(/^uat-nights\.(sh|ps1|yml)$/);
+        expect(launcher.text).toContain('uat-nights.sandforge-pipeline.json');
+        expect(launcher.text).not.toContain('nightly-reset');
+      }
+    });
+
+    it('takes a file name alone as the name it was saved under, never a path nor a line break', async () => {
+      handler.setSandforgeVersion('1.81.0');
+      await save(definition([BACKUP]));
+      for (const savedAs of ['../up.json', 'a\\b.json', 'two\nlines.json']) {
+        await send('pipeline:export', { pipelineId: 'pipe-1', savedAs });
+        expect(lastError().message).toContain('savedAs');
+      }
+    });
+
     it('exports the pipeline as saved, each step checked where it sits as the editor checks it, and no username', async () => {
       handler.setSandforgeVersion('1.81.0');
       await save(

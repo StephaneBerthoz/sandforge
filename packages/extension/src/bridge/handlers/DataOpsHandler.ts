@@ -305,6 +305,7 @@ import type {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { ABORTED_BEFORE_START } from '../../modules/audit/auditTrail.js';
 import { listLive } from './liveRun.js';
@@ -1425,7 +1426,7 @@ export class DataOpsHandler implements DomainHandler {
     private readonly deps: HandlerDeps,
     saveDialog?: SaveDialogAdapter,
   ) {
-    this.saveDialog = saveDialog ?? new SaveDialogAdapter();
+    this.saveDialog = saveDialog ?? new SaveDialogAdapter(null, 'home');
   }
 
   /** The masking templates the user saved, kept in the config store. */
@@ -3708,7 +3709,13 @@ export class DataOpsHandler implements DomainHandler {
       ['json'],
     );
     if (saved.status === 'error') {
-      sendHandlerError(this.deps, 'backup:export', 'dataops:error', msg, new Error(saved.message));
+      sendHandlerError(
+        this.deps,
+        'backup:export',
+        'dataops:error',
+        msg,
+        new SaveRefusedError(saved),
+      );
       return;
     }
 

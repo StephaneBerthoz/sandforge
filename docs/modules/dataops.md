@@ -52,7 +52,9 @@ the work: **Masking**, **Backups**, **Personal data**, **Cleanup** and
 **Create backup**, beside the template on the Masking tab, takes a copy of the
 objects a masking run writes over. The **Backups** tab lists every backup of
 the org on this machine, one list, each backup with **Restore…**, **Export**
-and **Delete**:
+and **Delete**. The save box of **Export** opens in your home folder, not in
+the project's: the file holds the records of the org, and a project's folder
+is often shared:
 
 - The objects follow the templates: a backup reads the objects the template
   picked on the Masking tab masks or, with none picked, every object a

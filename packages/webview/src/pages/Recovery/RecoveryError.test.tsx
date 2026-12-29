@@ -9,6 +9,7 @@ import { RecoveryError } from './RecoveryError';
 describe('RecoveryError', () => {
   it('words every code of the domain, never the English the extension logs', () => {
     for (const code of RECOVERY_ERROR_CODES) {
+      if (code === 'SAVE_REFUSED') continue;
       const { unmount } = render(
         <RecoveryError error="English from the host" errorCode={code} alias="UAT" testId="e" />,
       );
@@ -18,6 +19,13 @@ describe('RecoveryError', () => {
       expect(screen.getByRole('alert')).not.toHaveTextContent('English from the host');
       unmount();
     }
+  });
+
+  it('says a file the disk did not take in the words the hook gave it, which name the file', () => {
+    render(
+      <RecoveryError error="Nothing was saved" errorCode="SAVE_REFUSED" alias="UAT" testId="e" />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Nothing was saved');
   });
 
   it('says the bridge’s own words for an error that carried no code of the domain', () => {

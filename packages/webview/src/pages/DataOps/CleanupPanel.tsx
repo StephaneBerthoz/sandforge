@@ -12,6 +12,7 @@ import type {
   CleanupScanResult,
   DataOpsAutomationObject,
   DataQualityScanTarget,
+  FileSaveResponse,
   RemovalOutcome,
   RemovalPlanObject,
 } from '@sandforge/shared';
@@ -22,6 +23,7 @@ import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { formatNumber } from '../../utils/formatters';
+import { saveRefusedWords } from '../../utils/saveRefused';
 import { CleanupObjectResult } from './CleanupObjectResult';
 import { ObjectPicker } from './ObjectPicker';
 import { RemovalOutcomeView, RemovalPlanView } from './RemovalPlanView';
@@ -69,10 +71,7 @@ interface ExportAnswer {
   recommended?: number;
   /** Where the next export carries on, when there are more. */
   next?: CleanupExportCursor;
-  saved:
-    | { status: 'saved'; path: string }
-    | { status: 'cancelled' }
-    | { status: 'error'; message: string };
+  saved: FileSaveResponse['payload'];
 }
 
 /** Where an export carries on, as the last one answered: the page hands it back as it came. */
@@ -369,7 +368,7 @@ export const CleanupPanel: React.FC<CleanupPanelProps> = ({ orgId, orgName, onAc
             limit: number(CLEANUP_ACTION_LIMIT),
           })}`}
         {exportStatus?.saved.status === 'cancelled' && t('dataops.dsr.exportCancelled')}
-        {exportStatus?.saved.status === 'error' && exportStatus.saved.message}
+        {exportStatus?.saved.status === 'error' && saveRefusedWords(exportStatus.saved, t)}
       </p>
       {/* Past the records the last export took: run again, an export took
           the same first records again. */}

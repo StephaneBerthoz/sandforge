@@ -16,6 +16,7 @@ import {
   translateError,
   orgDisplayName,
 } from '@sandforge/shared';
+import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
 import type { Say } from '../../core/common/say.js';
 import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
@@ -681,7 +682,9 @@ export function sendHandlerError(
   const said = extractErrorMessage(err);
   const message = connection?.message ?? said;
   const orphan = UNCORRELATED in origin;
-  const given = options.code ?? 'UNKNOWN';
+  // A file the disk did not take: the page says why, and what to do about it.
+  const { why, path } = err instanceof SaveRefusedError ? err.refused : {};
+  const given = why !== undefined ? 'SAVE_REFUSED' : (options.code ?? 'UNKNOWN');
   const code = CATCH_ALL_CODE.test(given) ? (connection?.code ?? given) : given;
   if (!orphan) {
     noteHintShownInPanel(deps.broker, message, code);
@@ -707,6 +710,7 @@ export function sendHandlerError(
       ...(connection ? { orgId: connection.orgId } : {}),
       // Offers Reconnect on that org, under whatever code the error came.
       ...(connection?.sessionEnded ? { sessionEnded: true } : {}),
+      ...(why !== undefined ? { why, path } : {}),
       ...options.extraPayload,
     },
   };

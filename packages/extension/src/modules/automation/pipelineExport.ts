@@ -71,6 +71,11 @@ export interface ExportedOrgSource {
 export interface PipelineExportInput {
   /** The pipeline as saved, never as the page holds it. */
   pipeline: PipelineDefinition;
+  /**
+   * The name its file was saved under, which its launchers run; the name the
+   * export gives it when it is not saved yet.
+   */
+  savedAs?: string;
   /** A registered org, by the id the registry gave it. */
   org(orgId: string): ExportedOrgSource | undefined;
   /** A saved Sync configuration, as stored, by id. */
@@ -425,7 +430,7 @@ function gather(input: PipelineExportInput): Gathered | PipelineExportOutcome {
 
   return {
     pipelineId,
-    fileName: pipelineFileNameOf(pipeline.name),
+    fileName: input.savedAs ?? pipelineFileNameOf(pipeline.name),
     schedule,
     orgs,
     cliHolds,

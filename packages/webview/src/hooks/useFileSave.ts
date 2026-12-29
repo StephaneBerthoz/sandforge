@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
+import type { FileSaveResponse } from '@sandforge/shared';
 
+import { saveRefusedWords } from '../utils/saveRefused';
 import { useBridgeMutation } from './useBridgeMutation';
 import { useNotificationStore } from '../stores/useNotificationStore';
 import { useTranslation } from 'react-i18next';
@@ -13,10 +15,7 @@ import { useTranslation } from 'react-i18next';
 export const SAVE_DIALOG_WAIT_MS = 15 * 60_000;
 
 /** What the host answers to `file:save`. */
-type SaveOutcome =
-  | { status: 'saved'; path: string }
-  | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+type SaveOutcome = FileSaveResponse['payload'];
 
 /**
  * Save an export through the extension host, and report what actually happened.
@@ -58,7 +57,7 @@ export function useFileSave(): {
       addNotification({
         level: 'error',
         title: t('common.export'),
-        message: outcome.message,
+        message: saveRefusedWords(outcome, t),
       });
       return;
     }

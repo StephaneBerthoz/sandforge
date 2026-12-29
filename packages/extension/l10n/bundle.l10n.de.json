@@ -249,6 +249,7 @@
   "Export the testers list as users.json": "Testerliste als users.json exportieren",
   "Import the testers list from a users.json": "Testerliste aus einer users.json importieren",
   "Export": "Exportieren",
+  "Save": "Speichern",
   "Import a checkpoint file": "Prüfpunkt-Datei importieren",
   "Import": "Importieren",
   "All files": "Alle Dateien",

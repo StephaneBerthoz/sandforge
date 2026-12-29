@@ -525,6 +525,8 @@ export const fileSavePayloadSchema = z.object({
     // The dialog pre-fills this; a path separator in it would silently move
     // where the dialog opens.
     .refine((n) => !n.includes('/') && !n.includes('\\'), 'suggestedName must not contain a path'),
+  // The file just saved the dialog opens beside, by the path its save answered.
+  beside: z.string().min(1).max(4096).refine(isAbsolute, 'beside must be a whole path').optional(),
   content: z.string().max(32 * 1024 * 1024),
   extensions: z
     .array(z.string().regex(/^[A-Za-z0-9]+$/))
@@ -2605,7 +2607,15 @@ export const savedPipelineSchema = pipelineRunPayloadSchema.shape.pipeline.exten
   runsOutside: pipelineRunsOutsideSchema.optional(),
 });
 /** `pipeline:export` — the saved pipeline to export, by the id it was saved under. */
-export const pipelineExportPayloadSchema = z.object({ pipelineId: opaqueIdSchema });
+export const pipelineExportPayloadSchema = z.object({
+  pipelineId: opaqueIdSchema,
+  savedAs: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((name) => !/[/\\\p{Cc}\u2028\u2029]/u.test(name), 'savedAs must be a file name')
+    .optional(),
+});
 export const pipelineSavePayloadSchema = z.object({
   // Empty id stays legal: the handler falls back to crypto.randomUUID().
   id: z.string().max(200),

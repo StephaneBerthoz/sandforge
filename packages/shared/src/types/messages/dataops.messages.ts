@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { SaveRefused } from './file.messages.js';
 import type { ReadAs } from '../common.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
@@ -1190,10 +1191,7 @@ export interface DataOpsSubjectExportResponse extends BaseMessage {
   payload: {
     requestId: string;
     records: number;
-    saved:
-      | { status: 'saved'; path: string }
-      | { status: 'cancelled' }
-      | { status: 'error'; message: string };
+    saved: { status: 'saved'; path: string } | { status: 'cancelled' } | SaveRefused;
   };
 }
 
@@ -1308,10 +1306,7 @@ export interface DataOpsCleanupExportResponse extends BaseMessage {
     recommended: number;
     /** Where the next export carries on, when there are more: the page sends it back as `after`. */
     next?: { skip: number; id?: string; modified?: string };
-    saved:
-      | { status: 'saved'; path: string }
-      | { status: 'cancelled' }
-      | { status: 'error'; message: string };
+    saved: { status: 'saved'; path: string } | { status: 'cancelled' } | SaveRefused;
   };
 }
 

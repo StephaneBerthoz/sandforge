@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PayloadOf, SyncHistoryEntry } from '@sandforge/shared';
+import { saveRefusedWords } from '../utils/saveRefused';
 import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
 import i18n from '../i18n';
@@ -85,7 +86,7 @@ function announceSave(outcome: PayloadOf<'file:save:response'> | undefined): voi
     addNotification({
       level: 'error',
       title: i18n.t('common.export'),
-      message: outcome.message,
+      message: saveRefusedWords(outcome, (key, vars) => i18n.t(key, vars)),
     });
   }
 }

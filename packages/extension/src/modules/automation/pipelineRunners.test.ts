@@ -552,6 +552,50 @@ describe('the GitHub Actions workflow of a pipeline', () => {
   });
 });
 
+/** A name a person may give the file in the save box, with what a shell reads in it. */
+const CHOSEN = "week's reset $HOME 100%.json";
+
+describe('the launchers of a file saved under another name', () => {
+  const chosen = () => launcherInput({ fileName: CHOSEN });
+
+  it.skipIf(NO_BASH)('run that very file, whatever its name holds', () => {
+    const dir = scratch();
+    const { fileName, text } = bashLauncher(chosen());
+    writeFileSync(join(dir, fileName), text);
+    const bin = bareBin(dir);
+    const said = fakeTools(bin, 0);
+    const ran = runBash(join(dir, fileName), dir, bin, {
+      ORG_ALIAS_1: 'DEV',
+      SANDFORGE_VAR_APITOKEN: 'x',
+    });
+    expect(ran.status, ran.stderr).toBe(0);
+    const args = readFileSync(said, 'utf8').split('\n');
+    expect(args[args.indexOf('--file') + 1]).toBe(join(realpathSync(dir), CHOSEN));
+  });
+
+  it('name it in their comments as a shell takes it, and escape the % cron ends a line at', () => {
+    const { fileName, schedule, text } = bashLauncher(chosen());
+    expect(fileName).toBe("week's reset $HOME 100%.sh");
+    expect(text).toContain(`pipeline run --file 'week'\\''s reset $HOME 100%.json'`);
+    expect(schedule).toMatchObject({
+      text: `0 1 * * * /bin/bash /path/to/'week'\\''s reset $HOME 100\\%.sh'`,
+    });
+    const pwsh = pwshLauncher(chosen());
+    expect(pwsh.fileName).toBe("week's reset $HOME 100%.ps1");
+    expect(pwsh.text).toContain("$file = Join-Path $here 'week''s reset $HOME 100%.json'");
+    expect(pwsh.text).toContain("pipeline run --file 'week''s reset $HOME 100%.json'");
+    expect(githubActionsWorkflow(chosen()).text).toContain(
+      `args=(pipeline run --file 'week'\\''s reset $HOME 100%.json'`,
+    );
+  });
+
+  it('leave a plain name as it is', () => {
+    const { schedule, text } = bashLauncher(launcherInput({ fileName: 'nightly_2.json' }));
+    expect(text).toContain('pipeline run --file nightly_2.json');
+    expect(schedule).toMatchObject({ text: '0 1 * * * /bin/bash /path/to/nightly_2.sh' });
+  });
+});
+
 describe('the launchers of an export', () => {
   it('are one for each runner, each saying the release and the file it runs', () => {
     const launchers = pipelineLaunchers(launcherInput());

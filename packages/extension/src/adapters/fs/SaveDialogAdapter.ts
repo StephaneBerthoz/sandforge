@@ -3,29 +3,39 @@
 // included. The real API is fetched lazily in `defaultHost()`, the same way
 // AnthropicAdapter defers its SDK.
 import type * as vscode from 'vscode';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+
+import type { SaveRefused } from '@sandforge/shared';
+
+import { SaveRefusedError, saveRefusalOf } from './saveRefusal.js';
 
 /** What a save attempt produced, mirroring the `file:save:response` payload. */
-export type SaveOutcome =
-  | { status: 'saved'; path: string }
-  | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+export type SaveOutcome = { status: 'saved'; path: string } | { status: 'cancelled' } | SaveRefused;
 
 /** What a save written a piece at a time produced: as {@link SaveOutcome}, with what the writing returned. */
 export type StreamedSaveOutcome<T> =
   | { status: 'saved'; path: string; result: T }
   | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+  | SaveRefused;
 
 /** Where the user would save a file whose content is not known yet. */
 export type PickOutcome =
   | { status: 'picked'; path: string }
   | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+  | SaveRefused;
+
+/**
+ * The folder a dialog opens in: the project's, or the home folder. A file
+ * that holds records of an org opens in the home folder whatever is open: one
+ * saved in a repository is one commit away from going wherever it goes.
+ */
+export type OpensIn = 'project' | 'home';
 
 /** A file being written a piece at a time, at the place the user picked. */
 export interface SaveFileWriter {
   /** Add text to the end of the file. */
-  write(text: string): Promise<void>;
+  write(text: string | Uint8Array): Promise<void>;
   /** The file is whole: it is now at the place picked. */
   close(): Promise<void>;
   /** The file is not whole: nothing of it is left at the place picked. */
@@ -37,6 +47,10 @@ export interface SaveDialogHost {
   showSaveDialog(options: vscode.SaveDialogOptions): Thenable<vscode.Uri | undefined>;
   writeFile(uri: vscode.Uri, content: Uint8Array): Thenable<void>;
   fileUri(fsPath: string): vscode.Uri;
+  /** `name` in the first folder of the window, or undefined when none is open. */
+  inProject?(name: string): vscode.Uri | undefined;
+  /** What the dialog's button says, in the language of the window. */
+  saveLabel?: string;
   /** Open a file to write a piece at a time, at the place picked. */
   openFile(uri: vscode.Uri): Promise<SaveFileWriter>;
 }
@@ -55,7 +69,7 @@ async function openDiskFile(fsPath: string): Promise<SaveFileWriter> {
   let closed = false;
   return {
     write: async (text) => {
-      const bytes = Buffer.from(text, 'utf8');
+      const bytes = typeof text === 'string' ? Buffer.from(text, 'utf8') : text;
       // A write may take fewer bytes than it was handed.
       for (let offset = 0; offset < bytes.length;) {
         const { bytesWritten } = await handle.write(bytes, offset, bytes.length - offset, null);
@@ -81,13 +95,13 @@ async function openDiskFile(fsPath: string): Promise<SaveFileWriter> {
  * handed to VS Code whole once the writing ends.
  */
 function heldFile(write: (content: Uint8Array) => Thenable<void>): SaveFileWriter {
-  const pieces: string[] = [];
+  const pieces: Uint8Array[] = [];
   return {
     write: async (text) => {
-      pieces.push(text);
+      pieces.push(typeof text === 'string' ? Buffer.from(text, 'utf8') : text);
     },
     close: async () => {
-      await write(new TextEncoder().encode(pieces.join('')));
+      await write(Buffer.concat(pieces));
     },
     abort: async () => {
       pieces.length = 0;
@@ -112,7 +126,14 @@ function heldFile(write: (content: Uint8Array) => Thenable<void>): SaveFileWrite
 export class SaveDialogAdapter {
   private readonly host: SaveDialogHost | null;
 
-  constructor(host?: SaveDialogHost) {
+  /**
+   * @param host - Injected for tests; the real VS Code dialog when left out.
+   * @param opensIn - Where its dialogs open: see {@link OpensIn}.
+   */
+  constructor(
+    host?: SaveDialogHost | null,
+    private readonly opensIn: OpensIn = 'project',
+  ) {
     this.host = host ?? null;
   }
 
@@ -121,8 +142,25 @@ export class SaveDialogAdapter {
     const vscode = await import('vscode');
     return {
       showSaveDialog: (options) => vscode.window.showSaveDialog(options),
-      writeFile: (uri, content) => vscode.workspace.fs.writeFile(uri, content),
+      writeFile: async (uri, content) => {
+        if (uri.scheme !== 'file') return vscode.workspace.fs.writeFile(uri, content);
+        // Whole or not at all: a disk that fills up part way left a file cut
+        // off under the name given, over whatever it held before.
+        const file = await openDiskFile(uri.fsPath);
+        try {
+          await file.write(content);
+          await file.close();
+        } catch (err: unknown) {
+          await file.abort().catch(() => undefined);
+          throw err;
+        }
+      },
       fileUri: (fsPath) => vscode.Uri.file(fsPath),
+      inProject: (name) => {
+        const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+        return folder && vscode.Uri.joinPath(folder, name);
+      },
+      saveLabel: vscode.l10n.t('Save'),
       openFile: async (uri) =>
         uri.scheme === 'file'
           ? openDiskFile(uri.fsPath)
@@ -143,16 +181,27 @@ export class SaveDialogAdapter {
         : undefined;
   }
 
-  /** Ask where to save: the place picked, or undefined when the dialog was dismissed. */
-  private static ask(
+  /**
+   * Ask where to save: the place picked, or undefined when the dialog was
+   * dismissed. A name alone opened the dialog at the root of the disk, where
+   * VS Code's own simple dialog, the one of WSL, SSH and Codespaces, then
+   * saved it: refused, or written where nobody looks.
+   */
+  private ask(
     host: SaveDialogHost,
     suggestedName: string,
     extensions?: string[],
   ): Thenable<vscode.Uri | undefined> {
     const filters = SaveDialogAdapter.filtersOf(suggestedName, extensions);
+    const inProject =
+      this.opensIn === 'project' && !isAbsolute(suggestedName)
+        ? host.inProject?.(suggestedName)
+        : undefined;
     return host.showSaveDialog({
-      saveLabel: 'Save',
-      defaultUri: host.fileUri(suggestedName),
+      saveLabel: host.saveLabel ?? 'Save',
+      defaultUri:
+        inProject ??
+        host.fileUri(isAbsolute(suggestedName) ? suggestedName : join(homedir(), suggestedName)),
       ...(filters ? { filters } : {}),
     });
   }
@@ -170,10 +219,15 @@ export class SaveDialogAdapter {
   async pick(suggestedName: string, extensions?: string[]): Promise<PickOutcome> {
     const host = this.host ?? (await this.defaultHost());
     try {
-      const uri = await SaveDialogAdapter.ask(host, suggestedName, extensions);
+      const uri = await this.ask(host, suggestedName, extensions);
       if (!uri) return { status: 'cancelled' };
       if (uri.scheme !== 'file') {
-        return { status: 'error', message: 'Pick a folder on the disk: nothing was written.' };
+        return {
+          status: 'error',
+          message: 'Pick a folder on the disk: nothing was written.',
+          why: 'notOnDisk',
+          path: uri.fsPath,
+        };
       }
       return { status: 'picked', path: uri.fsPath };
     } catch (err) {
@@ -184,7 +238,7 @@ export class SaveDialogAdapter {
   /**
    * Ask where to save, then write there.
    *
-   * @param suggestedName - Pre-filled name in the dialog.
+   * @param suggestedName - As for {@link pick}.
    * @param content - UTF-8 text to write.
    * @param extensions - Extensions offered by the filter, without the dot.
    *   Falls back to the one in `suggestedName`.
@@ -195,10 +249,14 @@ export class SaveDialogAdapter {
   async save(suggestedName: string, content: string, extensions?: string[]): Promise<SaveOutcome> {
     const host = this.host ?? (await this.defaultHost());
     try {
-      const uri = await SaveDialogAdapter.ask(host, suggestedName, extensions);
+      const uri = await this.ask(host, suggestedName, extensions);
       if (!uri) return { status: 'cancelled' };
 
-      await host.writeFile(uri, new TextEncoder().encode(content));
+      try {
+        await host.writeFile(uri, new TextEncoder().encode(content));
+      } catch (err: unknown) {
+        return saveRefusalOf(err, uri.fsPath);
+      }
       return { status: 'saved', path: uri.fsPath };
     } catch (err) {
       return { status: 'error', message: err instanceof Error ? err.message : String(err) };
@@ -227,17 +285,23 @@ export class SaveDialogAdapter {
     const host = this.host ?? (await this.defaultHost());
     let file: SaveFileWriter | undefined;
     try {
-      const uri = await SaveDialogAdapter.ask(host, suggestedName, extensions);
+      const uri = await this.ask(host, suggestedName, extensions);
       if (!uri) return { status: 'cancelled' };
 
-      const opened = await host.openFile(uri);
+      // What the disk refuses is told apart from what `write` throws of its
+      // own, a backup damaged: only the first is lifted by another place.
+      const refusedBy = (err: unknown): never => {
+        throw new SaveRefusedError(saveRefusalOf(err, uri.fsPath));
+      };
+      const opened = await host.openFile(uri).catch(refusedBy);
       file = opened;
-      const result = await write((text) => opened.write(text));
-      await opened.close();
+      const result = await write((text) => opened.write(text).catch(refusedBy));
+      await opened.close().catch(refusedBy);
       file = undefined;
       return { status: 'saved', path: uri.fsPath, result };
     } catch (err) {
       await file?.abort().catch(() => undefined);
+      if (err instanceof SaveRefusedError) return err.refused;
       return { status: 'error', message: err instanceof Error ? err.message : String(err) };
     }
   }

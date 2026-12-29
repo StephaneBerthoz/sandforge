@@ -12,6 +12,7 @@ import {
 import { formatNumber } from '../utils/formatters';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
+import { saveRefusedWords } from '../utils/saveRefused';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { storageCountedWords } from '../utils/storageCounted';
@@ -234,6 +235,14 @@ function guardRefusal(
     return i18n.t('common.refusal.guardBlocked', { reason });
   }
   if (code === 'GUARD_DECLINED') return i18n.t('common.refusal.guardDeclined');
+  // An export its disk refused, by why it did: the disk's words are English.
+  if (code === 'SAVE_REFUSED') {
+    const { why, path } = payload;
+    return saveRefusedWords(
+      { message: message ?? '', why, ...(typeof path === 'string' ? { path } : {}) },
+      (key, vars) => i18n.t(key, vars),
+    );
+  }
   // Not the guard's, but worded in English the same way and shown as it came.
   if (code === 'TEMPLATE_NOT_FOUND') return i18n.t('common.refusal.templateNotFound');
   // The panel reads the rules again on any end of a run, and lists them.

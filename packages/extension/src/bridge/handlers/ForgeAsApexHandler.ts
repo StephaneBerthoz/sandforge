@@ -4,6 +4,7 @@ import * as z from 'zod';
 import { ALIAS_PLACEHOLDER, aliasWordOf } from '@sandforge/shared';
 import type { ForgeRecordAsApexResponse } from '@sandforge/shared';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { SaveRefusedError, saveRefusalOf } from '../../adapters/fs/saveRefusal.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { ForgeExecutorDeps } from '../../modules/forge/ForgeExecutor.js';
 import type { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
@@ -81,6 +82,15 @@ async function loadModules() {
 }
 
 type Modules = Awaited<ReturnType<typeof loadModules>>;
+
+/** What `write` made of the file at `path`; what the disk refuses of it is thrown as such. */
+function writtenAt<T>(path: string, write: () => T): T {
+  try {
+    return write();
+  } catch (err: unknown) {
+    throw new SaveRefusedError(saveRefusalOf(err, path));
+  }
+}
 
 /** Where the class goes, and whether the user chose to write over the one there. */
 interface Place {
@@ -257,7 +267,9 @@ export class ForgeAsApexHandler implements DomainHandler {
     );
     if (signal.aborted) return undefined;
     if (!made.ok) throw new Refused(made.code, made.message);
-    const { cls } = modules.writeApexFiles(place.dir, made, place.replace);
+    const { cls } = writtenAt(join(place.dir, `${place.className}.cls`), () =>
+      modules.writeApexFiles(place.dir, made, place.replace),
+    );
     await this.openInEditor(cls).catch((err: unknown) => {
       this.deps.log(`The class was written and not opened: ${extractErrorMessage(err)}`);
     });
@@ -314,7 +326,7 @@ export class ForgeAsApexHandler implements DomainHandler {
           );
     const picked = await this.saveDialog.pick(suggested, ['cls']);
     if (picked.status === 'cancelled') return undefined;
-    if (picked.status === 'error') throw new Refused('AS_APEX_ERROR', picked.message, true);
+    if (picked.status === 'error') throw new SaveRefusedError(picked);
     const className = basename(picked.path).replace(/\.cls$/i, '');
     if (!modules.isApexClassName(className)) {
       throw new Refused(

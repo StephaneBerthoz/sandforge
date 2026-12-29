@@ -1,3 +1,5 @@
+import { resolve, sep } from 'node:path';
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { FileHandler } from './FileHandler.js';
@@ -62,6 +64,46 @@ describe('FileHandler', () => {
       status: 'saved',
       path: '/home/u/export.csv',
     });
+  });
+
+  it('opens the dialog beside the file just saved, and answers why the disk refused, its path out of the log', async () => {
+    const refused = {
+      status: 'error',
+      message: 'EACCES: permission denied',
+      why: 'denied',
+      path: resolve(sep, 'nightly.sh'),
+    };
+    save.mockResolvedValue(refused);
+    await handler.handle(
+      inboundRequest({
+        id: 'req-beside',
+        type: 'file:save',
+        timestamp: Date.now(),
+        payload: {
+          suggestedName: 'nightly.sh',
+          beside: resolve(sep, 'pipelines', 'my nightly.json'),
+          content: '#',
+        },
+      } as BaseMessage),
+    );
+    expect(save).toHaveBeenCalledWith(resolve(sep, 'pipelines', 'nightly.sh'), '#', undefined);
+    expect(posted()[0].payload).toEqual(refused);
+    const logged = vi.mocked(deps.log).mock.calls.map(([line]) => line);
+    expect(logged).toContain('[FileHandler] save error (denied)');
+    expect(logged.join('\n')).not.toContain('nightly.sh');
+  });
+
+  it('takes no place to open beside that is not a whole path', async () => {
+    await handler.handle(
+      inboundRequest({
+        id: 'req-rel',
+        type: 'file:save',
+        timestamp: Date.now(),
+        payload: { suggestedName: 'nightly.sh', beside: '../../elsewhere', content: '#' },
+      } as BaseMessage),
+    );
+    expect(save).not.toHaveBeenCalled();
+    expect(posted()[0].payload.status).toBe('error');
   });
 
   /**

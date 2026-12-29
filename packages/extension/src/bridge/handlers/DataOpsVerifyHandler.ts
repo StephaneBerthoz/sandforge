@@ -11,6 +11,7 @@ import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js'
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
@@ -304,7 +305,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
         ? await this.saveDialog.save(`${name}.json`, text, ['json'])
         : await this.saveDialog.save(`${name}.md`, attestationMarkdown(verification), ['md']);
     if (saved.status === 'error') {
-      sendHandlerError(this.deps, msg.type, 'dataops:error', msg, new Error(saved.message));
+      sendHandlerError(this.deps, msg.type, 'dataops:error', msg, new SaveRefusedError(saved));
       return;
     }
     const response = buildResponse(this.deps, msg, 'dataops:anonymize:verify:export:response', {

@@ -304,7 +304,11 @@ export interface PipelineDeleteResponse extends BaseMessage {
  */
 export interface PipelineExportRequest extends BaseMessage {
   type: 'pipeline:export';
-  payload: { pipelineId: string };
+  payload: {
+    pipelineId: string;
+    /** The name the file was saved under, once it is: the launchers of the answer run it. */
+    savedAs?: string;
+  };
 }
 
 /** The pipeline exported, or why it was not (see {@link PipelineExportOutcome}). */

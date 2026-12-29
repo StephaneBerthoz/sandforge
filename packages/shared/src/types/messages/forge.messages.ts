@@ -1,4 +1,5 @@
 import type { BaseMessage } from './base.messages.js';
+import type { SaveRefused } from './file.messages.js';
 import type {
   ForgeAnonymizationCategory,
   ForgeClassificationResult,
@@ -841,10 +842,7 @@ export interface ForgeVerifyMaskingErrorMessage extends BaseMessage {
  */
 export interface ForgeExportIdsResponse extends BaseMessage {
   type: 'forge:export-ids:response';
-  payload:
-    | { status: 'saved'; path: string; rows: number }
-    | { status: 'cancelled' }
-    | { status: 'error'; message: string };
+  payload: { status: 'saved'; path: string; rows: number } | { status: 'cancelled' } | SaveRefused;
 }
 
 /** `forge:export-ids:error`. Extension -> WebView (emitted via sendHandlerError). */

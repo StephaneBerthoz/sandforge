@@ -1672,8 +1672,10 @@ export class AutomationHandler implements DomainHandler {
    * variable does where VS Code is not, and its launchers. Each step is
    * checked where it sits, as the editor checks it before a run; nothing is
    * written, and no org is asked anything.
+   *
+   * @param savedAs - The name its file was saved under, which its launchers run.
    */
-  async exportPipeline(pipelineId: string): Promise<PipelineExportOutcome> {
+  async exportPipeline(pipelineId: string, savedAs?: string): Promise<PipelineExportOutcome> {
     const saved = this.savedPipeline(pipelineId);
     if (!saved) {
       return {
@@ -1704,6 +1706,7 @@ export class AutomationHandler implements DomainHandler {
       stepRefusal: (step, index) =>
         stepExecutor.check(step, { steps: saved.steps, index, declared }),
       problems: orchestrator.check(saved),
+      ...(savedAs !== undefined ? { savedAs } : {}),
       // The command line checks a file through its export on the machine it runs on.
       checkedWhereItRuns: this.deps.services?.runsFrom === 'commandLine',
     });
@@ -1715,7 +1718,7 @@ export class AutomationHandler implements DomainHandler {
     const parsed = validatePayload(pipelineExportPayloadSchema, msg, 'pipeline:error', this.deps);
     if (!parsed) return;
     try {
-      const outcome = await this.exportPipeline(parsed.pipelineId);
+      const outcome = await this.exportPipeline(parsed.pipelineId, parsed.savedAs);
       const response = buildResponse(this.deps, msg, 'pipeline:export:response', outcome);
       this.deps.broker.postToWebview(response);
       this.deps.log(

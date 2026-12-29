@@ -275,6 +275,14 @@
       "readCut_other": "{{object}}: the read of the source stopped at {{count}} records, so this sync copies part of the object, not the whole. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge, with Depth ALL and Records per object set to A sample that fits the target.",
       "readCutAtMost_one": "{{object}}: the read of the source stopped at {{count}} record, the most a run holds of an object, so this sync copies part of the object, not the whole. To copy the rest, read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge, with Depth ALL and Records per object set to A sample that fits the target.",
       "readCutAtMost_other": "{{object}}: the read of the source stopped at {{count}} records, the most a run holds of an object, so this sync copies part of the object, not the whole. To copy the rest, read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge, with Depth ALL and Records per object set to A sample that fits the target."
+    },
+    "saveRefused": {
+      "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",
+      "full": "Nothing was saved: the disk has no room left for {{path}}. Free some space on it, or save it again on another disk.",
+      "missing": "Nothing was saved: the folder of {{path}} is not there. Save it again in a folder that is.",
+      "inUse": "Nothing was saved: another program holds {{path}} open. Close it there, or save under another name.",
+      "notOnDisk": "Nothing was saved: {{path}} is not on the disk of the machine SandForge runs on. Pick a folder there.",
+      "other": "Nothing was saved: the disk refused {{path}} ({{reason}}). Save it again in another folder."
     }
   },
   "status": {
@@ -4298,7 +4306,7 @@
         "cron": "bash, started by cron",
         "taskScheduler": "PowerShell, started by Task Scheduler",
         "githubActions": "GitHub Actions workflow",
-        "beside": "Saved second, as {{launcher}}, in the folder of {{file}} and with that name kept: it runs the file from its own folder.",
+        "beside": "Saved second, as {{launcher}}, in the folder of {{file}}: it runs the file from its own folder, by the name you save it under.",
         "github": "Saved second, as {{launcher}}: commit it under .github/workflows of a private repository, with {{file}} at the repository's root. Its first lines name the secret each org signs in from.",
         "noSchedule": "The pipeline has no schedule: the launcher runs it when it is started, by hand or from a scheduler you set.",
         "line": {
@@ -4338,13 +4346,13 @@
         "launcher": "Launcher saved: {{path}}",
         "handedOver": "Its schedule is off in VS Code: {{runner}} starts it from now on, once its line, its task or its workflow is in place.",
         "withheld": {
-          "renamed": "The schedule stays on in VS Code: the file was saved as {{name}}, and the launcher runs {{file}}. Save the file again under that name, then export again to hand the schedule over.",
           "apart": "The schedule stays on in VS Code: the launcher was saved in another folder than the file, and runs the file from its own. Save them side by side, then export again to hand the schedule over."
         }
       },
       "stopped": {
         "cancelledFile": "Nothing was saved: the Save dialog was closed.",
         "cancelledLauncher": "The launcher was not saved: the Save dialog was closed. The schedule stays on in VS Code.",
+        "changed": "The launcher was not saved, and the schedule stays on in VS Code: the pipeline was changed while its file was being saved. Export it again, for a file and a launcher of the same pipeline.",
         "errorFile": "The pipeline file was not saved, nor anything after it:",
         "errorLauncher": "The launcher was not saved, and the schedule stays on in VS Code:",
         "errorHandOver": "The files were saved, but the pipeline was not saved with its schedule off: VS Code still starts it."

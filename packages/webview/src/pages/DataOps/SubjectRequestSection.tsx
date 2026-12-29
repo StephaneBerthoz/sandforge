@@ -13,6 +13,7 @@ import type {
   BaseMessage,
   CopiesHolding,
   DataOpsAutomationObject,
+  FileSaveResponse,
   MaskingHistoryObject,
   MaskingHistoryRun,
   MutedAutomation,
@@ -32,6 +33,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { formatNumber } from '../../utils/formatters';
+import { saveRefusedWords } from '../../utils/saveRefused';
 import { RemovalOutcomeView, RemovalPlanView, plannedRecords } from './RemovalPlanView';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
@@ -66,10 +68,7 @@ export interface SubjectRequestSectionProps {
 interface ExportAnswer {
   requestId: string;
   records: number;
-  saved:
-    | { status: 'saved'; path: string }
-    | { status: 'cancelled' }
-    | { status: 'error'; message: string };
+  saved: FileSaveResponse['payload'];
 }
 
 /** What `dataops:dsr:erase` answers. */
@@ -514,7 +513,7 @@ export const SubjectRequestSection: React.FC<SubjectRequestSectionProps> = ({
                       path: exportStatus.path,
                     })}
                   {exportStatus?.status === 'cancelled' && t('dataops.dsr.exportCancelled')}
-                  {exportStatus?.status === 'error' && exportStatus.message}
+                  {exportStatus?.status === 'error' && saveRefusedWords(exportStatus, t)}
                 </p>
                 {exportRecords.error && (
                   <ErrorBanner

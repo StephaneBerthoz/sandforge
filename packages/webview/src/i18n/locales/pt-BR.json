@@ -275,6 +275,14 @@
       "readCut_other": "{{object}}: a leitura da origem parou em {{count}} registros, então esta sincronização copia uma parte do objeto, não o objeto inteiro. Para copiar o restante, aumente sandforge.sync.maxRecordsPerObject (50.000 no máximo), ou leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
       "readCutAtMost_one": "{{object}}: a leitura da origem parou em {{count}} registro, o máximo que uma execução mantém de um objeto, então esta sincronização copia uma parte do objeto, não o objeto inteiro. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
       "readCutAtMost_other": "{{object}}: a leitura da origem parou em {{count}} registros, o máximo que uma execução mantém de um objeto, então esta sincronização copia uma parte do objeto, não o objeto inteiro. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino."
+    },
+    "saveRefused": {
+      "denied": "Nada foi salvo: seu usuário não pode gravar {{path}}. Salve de novo em uma pasta sua, por exemplo a sua pasta pessoal.",
+      "full": "Nada foi salvo: o disco não tem mais espaço para {{path}}. Libere espaço nele ou salve de novo em outro disco.",
+      "missing": "Nada foi salvo: a pasta de {{path}} não existe. Salve de novo em uma pasta que exista.",
+      "inUse": "Nada foi salvo: outro programa mantém {{path}} aberto. Feche o arquivo nesse programa ou salve com outro nome.",
+      "notOnDisk": "Nada foi salvo: {{path}} não está no disco da máquina em que o SandForge é executado. Escolha uma pasta desse disco.",
+      "other": "Nada foi salvo: o disco recusou {{path}} ({{reason}}). Salve de novo em outra pasta."
     }
   },
   "status": {
@@ -4298,7 +4306,7 @@
         "cron": "bash, iniciado pelo cron",
         "taskScheduler": "PowerShell, iniciado pelo Agendador de Tarefas",
         "githubActions": "Fluxo de trabalho do GitHub Actions",
-        "beside": "Salvo em seguida, como {{launcher}}, na pasta de {{file}} e com esse nome mantido: ele executa o arquivo a partir da própria pasta.",
+        "beside": "Salvo em seguida, como {{launcher}}, na pasta de {{file}}: ele executa o arquivo a partir da própria pasta, com o nome que você der ao salvar.",
         "github": "Salvo em seguida, como {{launcher}}: faça commit dele em .github/workflows de um repositório privado, com {{file}} na raiz do repositório. As primeiras linhas dele citam o segredo com que cada org entra.",
         "noSchedule": "O pipeline não tem agendamento: o iniciador o executa quando é iniciado, à mão ou por um agendador que você configurar.",
         "line": {
@@ -4338,13 +4346,13 @@
         "launcher": "Iniciador salvo: {{path}}",
         "handedOver": "O agendamento dele está desligado no VS Code: de agora em diante, ele é iniciado pelo {{runner}}, depois que a linha, a tarefa ou o fluxo de trabalho estiver no lugar.",
         "withheld": {
-          "renamed": "O agendamento continua ligado no VS Code: o arquivo foi salvo como {{name}}, e o iniciador executa {{file}}. Salve o arquivo de novo com esse nome e exporte de novo para passar o agendamento.",
           "apart": "O agendamento continua ligado no VS Code: o iniciador foi salvo em outra pasta que não a do arquivo, e executa o arquivo a partir da própria. Salve os dois lado a lado e exporte de novo para passar o agendamento."
         }
       },
       "stopped": {
         "cancelledFile": "Nada foi salvo: a janela Salvar foi fechada.",
         "cancelledLauncher": "O iniciador não foi salvo: a janela Salvar foi fechada. O agendamento continua ligado no VS Code.",
+        "changed": "O iniciador não foi salvo, e o agendamento continua ligado no VS Code: o pipeline mudou enquanto o arquivo dele era salvo. Exporte de novo, para um arquivo e um iniciador do mesmo pipeline.",
         "errorFile": "O arquivo do pipeline não foi salvo, nem nada depois dele:",
         "errorLauncher": "O iniciador não foi salvo, e o agendamento continua ligado no VS Code:",
         "errorHandOver": "Os arquivos foram salvos, mas o pipeline não foi salvo com o agendamento desligado: o VS Code ainda o inicia."

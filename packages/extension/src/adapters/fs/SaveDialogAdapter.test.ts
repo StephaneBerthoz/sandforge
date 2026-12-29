@@ -1,5 +1,5 @@
 import { mkdtemp, readFile, readdir, rm, writeFile as writeDiskFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -9,8 +9,15 @@ import * as vscode from 'vscode';
 // the file written on disk injects a host; the module still has to resolve.
 vi.mock('vscode', () => ({
   window: { showSaveDialog: vi.fn() },
-  workspace: { fs: { writeFile: vi.fn() } },
-  Uri: { file: (fsPath: string) => ({ fsPath }) },
+  workspace: { fs: { writeFile: vi.fn() }, workspaceFolders: undefined },
+  Uri: {
+    file: (fsPath: string) => ({ scheme: 'file', fsPath }),
+    joinPath: (folder: { fsPath: string }, name: string) => ({
+      scheme: 'file',
+      fsPath: `${folder.fsPath}/${name}`,
+    }),
+  },
+  l10n: { t: (text: string) => `${text}, in the window's language` },
 }));
 
 import { SaveDialogAdapter, type SaveDialogHost } from './SaveDialogAdapter.js';
@@ -80,7 +87,12 @@ describe('SaveDialogAdapter', () => {
     [
       'a place no path reaches',
       { scheme: 'vscode-vfs', fsPath: '/repo/CaseTestSetup.cls' },
-      { status: 'error', message: 'Pick a folder on the disk: nothing was written.' },
+      {
+        status: 'error',
+        message: 'Pick a folder on the disk: nothing was written.',
+        why: 'notOnDisk',
+        path: '/repo/CaseTestSetup.cls',
+      },
     ],
   ])('says %s apart when only picking', async (_what, uri, outcome) => {
     const { host } = makeHost({ showSaveDialog: vi.fn().mockResolvedValue(uri) });
@@ -94,7 +106,50 @@ describe('SaveDialogAdapter', () => {
 
     const outcome = await new SaveDialogAdapter(host).save('limits.csv', 'x');
 
-    expect(outcome).toEqual({ status: 'error', message: 'EACCES: permission denied' });
+    expect(outcome).toEqual({
+      status: 'error',
+      message: 'EACCES: permission denied',
+      why: 'denied',
+      path: '/home/u/limits.csv',
+    });
+  });
+
+  describe('where its dialog opens', () => {
+    /** The options the real dialog was opened with. */
+    const opened = () => vi.mocked(vscode.window.showSaveDialog).mock.calls.at(-1)?.[0];
+    const inWindow = (folder: string | undefined): void => {
+      vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(undefined);
+      Object.assign(vscode.workspace, {
+        workspaceFolders: folder === undefined ? undefined : [{ uri: { fsPath: folder } }],
+      });
+    };
+    afterEach(() => inWindow(undefined));
+
+    it('opens in the folder open in the window, its button in the window’s language', async () => {
+      inWindow('/work/project');
+      await new SaveDialogAdapter().save('limits.csv', 'x');
+      expect(opened()?.defaultUri?.fsPath).toBe('/work/project/limits.csv');
+      expect(opened()?.saveLabel).toBe("Save, in the window's language");
+    });
+
+    it('opens in the home folder when no folder is open, never at the root of the disk', async () => {
+      inWindow(undefined);
+      await new SaveDialogAdapter().save('limits.csv', 'x');
+      expect(opened()?.defaultUri?.fsPath).toBe(path.join(homedir(), 'limits.csv'));
+    });
+
+    it('opens in the home folder whatever is open, for a file that holds records of an org', async () => {
+      inWindow('/work/project');
+      await new SaveDialogAdapter(null, 'home').saveStream('backup.json', async () => 1);
+      expect(opened()?.defaultUri?.fsPath).toBe(path.join(homedir(), 'backup.json'));
+    });
+
+    it('opens in the folder of a whole path', async () => {
+      inWindow('/work/project');
+      const whole = path.resolve(path.sep, 'elsewhere', 'nightly.sh');
+      await new SaveDialogAdapter().save(whole, 'x');
+      expect(opened()?.defaultUri?.fsPath).toBe(whole);
+    });
   });
 
   it('offers the explicit extension filter when one is given', async () => {
@@ -112,7 +167,7 @@ describe('SaveDialogAdapter', () => {
 
     expect(showSaveDialog.mock.calls[0][0].filters).toEqual({ CSV: ['csv'] });
     expect(showSaveDialog.mock.calls[0][0].defaultUri.fsPath).toBe(
-      'sandforge-limits-2026-09-09.csv',
+      path.join(homedir(), 'sandforge-limits-2026-09-09.csv'),
     );
   });
 
@@ -173,6 +228,24 @@ describe('SaveDialogAdapter.saveStream', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('tells what the disk refused apart from what the writing threw of its own', async () => {
+    const file = openedFile();
+    file.write.mockRejectedValueOnce(new Error('ENOSPC: no space left on device, write'));
+    const { host } = makeHost({ openFile: vi.fn().mockResolvedValue(file) });
+
+    const outcome = await new SaveDialogAdapter(host).saveStream('backup.json', (append) =>
+      append('{"a":'),
+    );
+
+    expect(outcome).toEqual({
+      status: 'error',
+      message: 'ENOSPC: no space left on device, write',
+      why: 'full',
+      path: '/home/u/limits.csv',
+    });
+    expect(file.abort).toHaveBeenCalledTimes(1);
+  });
+
   it('abandons the file, and says why, when the writing fails part-way', async () => {
     const file = openedFile();
     const { host } = makeHost({ openFile: vi.fn().mockResolvedValue(file) });
@@ -222,6 +295,26 @@ describe('SaveDialogAdapter.saveStream', () => {
       expect(outcome).toEqual({ status: 'saved', path: target, result: 'done' });
       expect(await readFile(target, 'utf8')).toBe(`{"pieces":["${big}"]}\n`);
       expect(await readdir(dir)).toEqual(['backup.json']);
+    });
+
+    it('writes a file saved whole there too, and says the folder that is not there', async () => {
+      dir = await mkdtemp(path.join(tmpdir(), 'sandforge-save-'));
+      const target = path.join(dir, 'limits.csv');
+      pick(target);
+      expect(await new SaveDialogAdapter().save('limits.csv', 'é,1')).toEqual({
+        status: 'saved',
+        path: target,
+      });
+      expect(await readFile(target, 'utf8')).toBe('é,1');
+      expect(await readdir(dir)).toEqual(['limits.csv']);
+
+      const gone = path.join(dir, 'gone', 'limits.csv');
+      pick(gone);
+      expect(await new SaveDialogAdapter().save('limits.csv', 'x')).toMatchObject({
+        status: 'error',
+        why: 'missing',
+        path: gone,
+      });
     });
 
     it('leaves the file picked as it was when the writing fails part-way', async () => {

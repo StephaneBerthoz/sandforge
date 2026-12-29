@@ -26,6 +26,7 @@ import {
   type UsersApplyAnswer,
   type UsersPlanAnswer,
 } from '@sandforge/shared';
+import { namedRefusal } from '../../adapters/fs/saveRefusal.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { orgNotReachedOf } from '../../core/common/orgNotReached.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -817,7 +818,14 @@ export class RecoveryHandler implements DomainHandler {
         fileName: basename(file),
       });
     } catch (err: unknown) {
-      this.fail(msg, this.pathless(err, file), 'users');
+      const refused = file === undefined ? undefined : namedRefusal(err, file);
+      if (refused === undefined) this.fail(msg, this.pathless(err, file), 'users');
+      else {
+        sendHandlerError(this.deps, msg.type, 'recovery:error', msg, refused, {
+          retryable: true,
+          extraPayload: { step: 'users' },
+        });
+      }
     }
   }
 

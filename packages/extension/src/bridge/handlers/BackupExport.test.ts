@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import * as path from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -159,7 +160,7 @@ describe('backup:export', () => {
     await handler.handle(msg('backup:export', { orgId: 'org-1', operationId: 'op-1' }));
 
     expect(host.showSaveDialog.mock.calls[0][0].defaultUri.fsPath).toBe(
-      'sandforge-backup-op-1.json',
+      path.join(homedir(), 'sandforge-backup-op-1.json'),
     );
     // Never more than one batch of the backup handed over at once.
     expect(writes.map(recordsIn).filter((n) => n > 0)).toEqual([200, 200, 50, 2]);

@@ -127,6 +127,7 @@ import {
   type ForgeShortfalls,
 } from './forgeOutcome';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { saveRefusedWords } from '../../utils/saveRefused';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -960,7 +961,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             message: t('common.exportSaved', { path: exported.path }),
             autoDismissMs: 4000,
           }
-        : { level: 'error', title: t('common.export'), message: exported.message },
+        : { level: 'error', title: t('common.export'), message: saveRefusedWords(exported, t) },
     );
   }, [exported, addNotification, t]);
   const exportError = idsExport.error;
