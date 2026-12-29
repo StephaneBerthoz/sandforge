@@ -61,6 +61,8 @@ const mockResumeRunMutate = vi.fn();
 let resumeRunCode: string | null = null;
 /** The extension's words for that refusal, when a test gives them. */
 let resumeRunError: string | null = null;
+/** What that refusal carries, when a test gives it: a run at work, by name. */
+let resumeRunPayload: Record<string, unknown> | null = null;
 
 /** The extension's answer to the last `sync:pause`, as the page sees it. */
 let pauseReply: { success: boolean; operationId: string; paused: boolean; error?: string } | null =
@@ -150,6 +152,7 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
         loading: false,
         error: resumeRunCode ? (resumeRunError ?? 'refused') : null,
         errorCode: resumeRunCode,
+        errorPayload: resumeRunPayload,
         reset: vi.fn(),
       };
     }
@@ -181,6 +184,7 @@ describe('MonitorPage live-operation controls', () => {
     mockResumeMutate.mockClear();
     mockResumeRunMutate.mockClear();
     resumeRunError = null;
+    resumeRunPayload = null;
     resumeRunCode = null;
     abortReply = null;
     pauseReply = null;
@@ -255,6 +259,31 @@ describe('MonitorPage live-operation controls', () => {
         'on Organizations if its session expired, then resume the run again. Nothing was written.',
     );
   });
+
+  it.each(['RESUME_UNAVAILABLE', 'RUN_WRITING'])(
+    'names the run still at work a resume waits for, refused as %s',
+    (code) => {
+      const { rerender } = render(<MonitorPage />);
+      fireEvent.click(screen.getByTestId('resume-run-op-5'));
+
+      resumeRunCode = code;
+      resumeRunPayload = {
+        writing: {
+          by: 'commandLine',
+          since: '2026-11-14T14:02:00.000Z',
+          pid: 4242,
+          host: 'laptop',
+        },
+      };
+      rerender(<MonitorPage />);
+
+      const [notification] = useNotificationStore.getState().notifications;
+      expect(notification?.title).toBe('The clone could not be taken up');
+      expect(notification?.message).toMatch(
+        /^The run still writes, started from a command line on .* \(process 4242 on laptop\): try again once it has ended, or stop it with Ctrl-C in its terminal\.$/,
+      );
+    },
+  );
 
   it('says a resume refused because its journal could not be opened, with the folder and why', () => {
     const { rerender } = render(<MonitorPage />);

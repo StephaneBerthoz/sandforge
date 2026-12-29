@@ -339,6 +339,15 @@
       "notAloneFailed": "Pas renvoyé seul, ce qui dirait quel enregistrement la règle a trouvé : l'appel d'avant a échoué pour une raison qui n'est celle d'aucun enregistrement ({{why}}). Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de doublons de la cible pendant que l'exécution écrit.",
       "aloneInVain": "Renvoyé seul, ce qui dirait quel enregistrement la règle a trouvé, il a échoué pour une autre raison ({{why}}). Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de doublons de la cible pendant que l'exécution écrit."
     },
+    "runWriting": {
+      "here": "une exécution de cette fenêtre écrit encore, qui reprend celle-ci là où elle s'était arrêtée : réessayez une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge.",
+      "commandLine": "l'exécution écrit encore, lancée d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : réessayez une fois qu'elle sera terminée, ou arrêtez-la par Ctrl-C dans son terminal.",
+      "editor": "l'exécution écrit encore, lancée dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : réessayez une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge où elle tourne.",
+      "removalCommandLine": "un retrait de cette exécution est en cours, lancé d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : réessayez une fois qu'il sera terminé, ou arrêtez-le par Ctrl-C dans son terminal.",
+      "removalEditor": "un retrait de cette exécution est en cours, lancé dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : réessayez une fois qu'il sera terminé.",
+      "lockLeft": "Si aucune exécution de SandForge n'est en cours sur {{host}}, ni dans un terminal, ni dans une fenêtre VS Code, ni dans un serveur MCP, supprimez {{file}}.",
+      "lockUnread": "impossible de savoir si une exécution écrit encore : son verrou, dans {{folder}}, n'a pas pu être lu ({{said}}). Réessayez quand ce dossier sera lisible."
+    },
     "saveRefused": {
       "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",
       "full": "Rien n'a été enregistré : le disque n'a plus de place pour {{path}}. Libérez de l'espace, ou enregistrez de nouveau sur un autre disque.",
@@ -9372,14 +9381,7 @@
       "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
       "listRefused": {
         "notInHistory": "l'historique de Forge ne contient plus cette exécution : ce que l'automatisation de la cible a créé ne se distingue pas de ce que l'exécution a écrit. Retirez ses enregistrements sans le balayage.",
-        "timedOut": "l'org a mis trop de temps à répondre. Décochez le balayage puis cochez-le de nouveau pour relancer la lecture.",
-        "writingHere": "une exécution de cette fenêtre écrit encore, qui reprend celle-ci là où elle s'était arrêtée : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge.",
-        "writingCommandLine": "l'exécution écrit encore, lancée d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la par Ctrl-C dans son terminal.",
-        "writingEditor": "l'exécution écrit encore, lancée dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge où elle tourne.",
-        "removingCommandLine": "un retrait de cette exécution est en cours, lancé d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'il sera terminé, ou arrêtez-le par Ctrl-C dans son terminal.",
-        "removingEditor": "un retrait de cette exécution est en cours, lancé dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'il sera terminé.",
-        "lockLeft": "Si aucune exécution de SandForge n'est en cours sur {{host}}, ni dans un terminal, ni dans une fenêtre VS Code, ni dans un serveur MCP, supprimez {{file}}.",
-        "lockUnread": "impossible de savoir si une exécution écrit encore : son verrou, dans {{folder}}, n'a pas pu être lu ({{said}}). Réessayez quand ce dossier sera lisible."
+        "timedOut": "l'org a mis trop de temps à répondre. Décochez le balayage puis cochez-le de nouveau pour relancer la lecture."
       },
       "callStays": {
         "notRead": "Le balayage n'a rien lu dans {{org}}.",

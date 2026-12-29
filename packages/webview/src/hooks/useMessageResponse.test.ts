@@ -1194,6 +1194,38 @@ describe('useMessageResponse', () => {
       expect(result.current.error).not.toContain(said);
     });
 
+    it.each(['RUN_WRITING', 'RESUME_UNAVAILABLE', 'RETRY_UNAVAILABLE'])(
+      'names the run at work a removal, a resume or a retry waits for, refused as %s',
+      (code) => {
+        const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+        const answered = (payload: Record<string, unknown>): string | null => {
+          act(() => {
+            result.current.setLoading(true);
+            result.current.listen('req-1');
+          });
+          act(() => {
+            simulateResponse(
+              'org:error',
+              { message: 'The English of the log.', code, ...payload },
+              'req-1',
+            );
+          });
+          return result.current.error;
+        };
+
+        expect(
+          answered({
+            writing: { by: 'editor', since: '2026-11-14T14:02:00.000Z', pid: 12345, host: 'pc' },
+          }),
+        ).toMatch(
+          /^The run still writes, started in VS Code on .* \(process 12345 on pc\): try again/,
+        );
+        // A host that names none is shown as it came.
+        expect(answered({})).toBe('The English of the log.');
+        expect(answered({ writing: 'a run' })).toBe('The English of the log.');
+      },
+    );
+
     it('says a Sync or Seed run stopped as it took its checkpoint in the interface language, and no other cancel so', () => {
       const said =
         'The run was stopped while it took the checkpoint first: in the English of the log.';

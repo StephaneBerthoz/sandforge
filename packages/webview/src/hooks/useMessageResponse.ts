@@ -17,6 +17,7 @@ import { maskingStoppedWords } from '../utils/maskingStopped';
 import { restoreErasedWords } from '../utils/restoreErased';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
+import { runWritingSentence } from '../utils/runWritingWords';
 import { storageCountedWords } from '../utils/storageCounted';
 
 /**
@@ -144,6 +145,10 @@ function guardRefusal(
   // the CLI. The error catalogue words them, what happened and what to do.
   const worded = panelRefusalWords(code, payload, (key) => i18n.t(key));
   if (worded !== undefined) return worded;
+  // A removal, a resume or a retry that waits for a run still writing: which
+  // one, since when and how to stop it, that the host names in English.
+  const writing = runWritingSentence(payload.writing, (key, options) => i18n.t(key, options));
+  if (writing !== undefined) return writing;
   // A seed its records' data storage stopped before the first write, with the
   // figures the host measured: the host's sentence is English.
   if (code === 'SEED_STORAGE_EXCEEDED') {

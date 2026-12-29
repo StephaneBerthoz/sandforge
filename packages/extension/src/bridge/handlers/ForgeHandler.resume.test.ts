@@ -1619,6 +1619,37 @@ describe('a run taken up where it stopped', () => {
         targetHolding([{ Id: NEW_CONTACT, ...SENT }]);
         expect((await retried('wv-again'))?.writtenBefore).toEqual({ [CONTACT]: NEW_CONTACT });
       });
+
+      it('waits for the run that still writes its journal, named to the page', async () => {
+        await ranWithACallLost();
+        vi.spyOn(locks, 'opened').mockReturnValueOnce({
+          holder: () => undefined,
+          take: () => ({
+            busy: {
+              pid: 4242,
+              host: 'elsewhere',
+              hostStartedAt: '2026-11-14T08:00:00.000Z',
+              acquiredAt: '2026-11-14T14:02:00.000Z',
+              journalId: 'forge-run-kept',
+              ranFrom: 'commandLine',
+              target: 'DEV',
+            },
+          }),
+        });
+
+        expect(await retried()).toBeUndefined();
+
+        expect(refusal('wv-retry')).toMatchObject({
+          code: 'RETRY_UNAVAILABLE',
+          message: expect.stringContaining('two runs would write the same records'),
+          writing: {
+            by: 'commandLine',
+            since: '2026-11-14T14:02:00.000Z',
+            pid: 4242,
+            host: 'elsewhere',
+          },
+        });
+      });
     });
   });
 });

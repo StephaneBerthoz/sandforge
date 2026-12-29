@@ -339,6 +339,15 @@
       "notAloneFailed": "Not sent again on its own, which says the record the rule matched: the call before it failed for a reason that is no record's ({{why}}). To have it written as a new record, turn the target's duplicate rule off while the run writes.",
       "aloneInVain": "Sent again on its own, which says the record the rule matched, it failed for another reason ({{why}}). To have it written as a new record, turn the target's duplicate rule off while the run writes."
     },
+    "runWriting": {
+      "here": "a run of this window still writes, taking this one up where it stopped: try again once it has ended, or stop it on the Forge page.",
+      "commandLine": "the run still writes, started from a command line on {{since}} (process {{pid}} on {{host}}): try again once it has ended, or stop it with Ctrl-C in its terminal.",
+      "editor": "the run still writes, started in VS Code on {{since}} (process {{pid}} on {{host}}): try again once it has ended, or stop it on the Forge page that runs it.",
+      "removalCommandLine": "a removal of this run is under way, started from a command line on {{since}} (process {{pid}} on {{host}}): try again once it has ended, or stop it with Ctrl-C in its terminal.",
+      "removalEditor": "a removal of this run is under way, started in VS Code on {{since}} (process {{pid}} on {{host}}): try again once it has ended.",
+      "lockLeft": "If no SandForge run is under way on {{host}}, in a terminal, a VS Code window or an MCP server, delete {{file}}.",
+      "lockUnread": "whether a run still writes cannot be told, its lock in {{folder}} could not be read ({{said}}). Try again once that folder can be read."
+    },
     "saveRefused": {
       "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",
       "full": "Nothing was saved: the disk has no room left for {{path}}. Free some space on it, or save it again on another disk.",
@@ -9372,14 +9381,7 @@
       "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has deleted. Delete them with “Sweep first” ticked: the list is read again before you confirm.",
       "listRefused": {
         "notInHistory": "Forge's history no longer holds this run: what the target's automation made cannot be told from what the run wrote. Remove its records without the sweep.",
-        "timedOut": "the org took too long to answer. Untick the sweep and tick it again to read it once more.",
-        "writingHere": "a run of this window still writes, taking this one up where it stopped: read the sweep once it has ended, or stop it on the Forge page.",
-        "writingCommandLine": "the run still writes, started from a command line on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it with Ctrl-C in its terminal.",
-        "writingEditor": "the run still writes, started in VS Code on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it on the Forge page that runs it.",
-        "removingCommandLine": "a removal of this run is under way, started from a command line on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it with Ctrl-C in its terminal.",
-        "removingEditor": "a removal of this run is under way, started in VS Code on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended.",
-        "lockLeft": "If no SandForge run is under way on {{host}}, in a terminal, a VS Code window or an MCP server, delete {{file}}.",
-        "lockUnread": "whether a run still writes cannot be told, its lock in {{folder}} could not be read ({{said}}). Try again once that folder can be read."
+        "timedOut": "the org took too long to answer. Untick the sweep and tick it again to read it once more."
       },
       "callStays": {
         "notRead": "The sweep read nothing in {{org}}.",

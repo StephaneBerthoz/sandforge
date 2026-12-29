@@ -29,7 +29,43 @@ const THEN = {
   remove:
     'A removal now would delete under it what it goes on writing; delete its records once it has ended.',
   resume: 'Taken up now, two runs would write the same journal; resume it once it has ended.',
+  retry: 'Retried now, two runs would write the same records; retry it once it has ended.',
 } as const;
+
+/** What is asked of a run while another may write its journal. */
+export type JournalAct = keyof typeof THEN;
+
+/** The run that holds a journal's lock, as a page names it. */
+function writingOf(holder: ForgeRunLockHolder): ForgeRunWriting {
+  return {
+    by: holder.ranFrom,
+    ...(holder.removes ? { removes: true } : {}),
+    since: holder.acquiredAt,
+    pid: holder.pid,
+    host: holder.host,
+    ...(holder.lockFile !== undefined ? { lockFile: holder.lockFile } : {}),
+  };
+}
+
+/** Why `act` waits for the run that holds the journal's lock. */
+export function heldBy(act: JournalAct, holder: ForgeRunLockHolder): JournalBusy {
+  return {
+    said:
+      `${capitalized(forgeRunWritingWords(holder))}. ${THEN[act]} ` +
+      `${capitalized(forgeRunStopWords(holder))}. Nothing was read or written.`,
+    writing: writingOf(holder),
+  };
+}
+
+/** Why a part that takes a run up does not write the journal another run holds. */
+export function takenUpWhileHeld(holder: ForgeRunLockHolder): JournalBusy {
+  return {
+    said:
+      `${capitalized(forgeRunWritingWords(holder))}: taken up now, two runs would ` +
+      `write it; ${forgeRunStopWords(holder)}, then resume it. Nothing was written.`,
+    writing: writingOf(holder),
+  };
+}
 
 /**
  * Whether a run still writes the journal of a run to remove, to list or to
@@ -41,7 +77,7 @@ const THEN = {
  * @param holderOf - Who holds its lock, as `ForgeJournalLocks.holder` reads it.
  */
 export function journalBusyOf(
-  act: keyof typeof THEN,
+  act: JournalAct,
   here: boolean,
   path: string | undefined,
   holderOf: (path: string) => ForgeRunLockHolder | undefined,
@@ -69,20 +105,7 @@ export function journalBusyOf(
       writing: { by: 'unread', folder: dirname(path), said },
     };
   }
-  if (!holder) return undefined;
-  return {
-    said:
-      `${capitalized(forgeRunWritingWords(holder))}. ${then} ` +
-      `${capitalized(forgeRunStopWords(holder))}. Nothing was read or written.`,
-    writing: {
-      by: holder.ranFrom,
-      ...(holder.removes ? { removes: true } : {}),
-      since: holder.acquiredAt,
-      pid: holder.pid,
-      host: holder.host,
-      ...(holder.lockFile !== undefined ? { lockFile: holder.lockFile } : {}),
-    },
-  };
+  return holder && heldBy(act, holder);
 }
 
 function capitalized(words: string): string {

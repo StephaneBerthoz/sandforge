@@ -755,6 +755,13 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       ranFrom: 'commandLine',
       target: 'TGT',
     };
+    /** That run as a page is told it, to say it in its language. */
+    const CLI_RUN_NAMED = {
+      by: 'commandLine',
+      since: '2026-11-14T14:02:00.000Z',
+      pid: 4242,
+      host: 'elsewhere',
+    };
 
     /** Locks held by nobody, recording what this window takes and lets go. */
     function freeLocks(): ForgeJournalLocks & { taken: string[]; released: string[] } {
@@ -825,7 +832,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
 
       await execute(recordsConfig());
 
-      expect(lastError()['code']).toBe('RUN_WRITING');
+      expect(lastError()).toMatchObject({ code: 'RUN_WRITING', writing: CLI_RUN_NAMED });
       expect(org.inserted.size).toBe(0);
     });
 
@@ -844,6 +851,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
           'under it what it goes on writing; delete its records once it has ended. Stop it with ' +
           'Ctrl-C in the terminal it runs in, or let it end. Nothing was read or written.',
       );
+      expect(refusal['writing']).toEqual(CLI_RUN_NAMED);
       expect(holder.mock.calls[0]?.[0]).toContain('forge-run-kept');
     });
 
@@ -855,12 +863,19 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
 
       expect(lastError('forge:undo-sweep:error')).toMatchObject({
         code: 'RUN_WRITING',
-        writing: {
-          by: 'commandLine',
-          since: '2026-11-14T14:02:00.000Z',
-          pid: 4242,
-          host: 'elsewhere',
-        },
+        writing: CLI_RUN_NAMED,
+      });
+    });
+
+    it('names it too to the page that asks what the target’s automation does under a removal', async () => {
+      const forgeId = await ranOnce();
+      handler.setJournalLocks({ holder: () => CLI_RUN, take: () => ({ busy: CLI_RUN }) });
+
+      await send('forge:undo-automation:request', { forgeId });
+
+      expect(lastError('forge:undo-automation:error')).toMatchObject({
+        code: 'RUN_WRITING',
+        writing: CLI_RUN_NAMED,
       });
     });
 
@@ -878,6 +893,11 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       const refusal = lastError('forge:undo:error');
       expect(refusal['code']).toBe('RUN_WRITING');
       expect(String(refusal['message'])).toContain('EACCES: permission denied');
+      expect(refusal['writing']).toEqual({
+        by: 'unread',
+        folder: expect.stringContaining('forge-runs'),
+        said: 'EACCES: permission denied',
+      });
     });
 
     it('goes on to the removal when nobody holds the lock', async () => {
@@ -920,6 +940,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(String(refusal['message'])).toContain(
         'The run forge-run-kept still writes this journal: started from the command line to TGT',
       );
+      expect(refusal['writing']).toEqual(CLI_RUN_NAMED);
       expect(org.statements.length).toBe(statementsBefore);
     });
 
@@ -940,6 +961,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
           'write the same journal; resume it once it has ended. Stop it on the Forge page that ' +
           'runs it, or let it end.',
       );
+      expect(refusal['writing']).toEqual({ ...CLI_RUN_NAMED, by: 'editor' });
     });
   });
   describe('the journal’s lock, read and taken through the command line’s own lock file', () => {

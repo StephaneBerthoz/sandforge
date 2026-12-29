@@ -727,6 +727,11 @@ export interface ForgeExecuteErrorMessage extends BaseMessage {
      * Absent otherwise.
      */
     sampleOffer?: WholeOrgSampleBudget;
+    /**
+     * The run at work a retry, a resume or the part taking a run up waits for,
+     * when that is why it was refused.
+     */
+    writing?: ForgeRunWriting;
   };
 }
 
@@ -790,10 +795,13 @@ export interface ForgeUndoResponse extends BaseMessage {
   payload: { result: ForgeUndoResult; operationId: string };
 }
 
-/** `forge:undo:error`. Extension -> WebView (emitted via sendHandlerError). */
+/**
+ * `forge:undo:error`. Extension -> WebView (emitted via sendHandlerError).
+ * `writing` names the run at work, under `RUN_WRITING`.
+ */
 export interface ForgeUndoErrorMessage extends BaseMessage {
   type: 'forge:undo:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean; writing?: ForgeRunWriting };
 }
 
 /**
@@ -1081,10 +1089,13 @@ export interface ForgeUndoBesideErrorMessage extends BaseMessage {
   payload: { message: string; code: string; retryable: boolean };
 }
 
-/** `forge:undo-automation:error`. Extension -> WebView (emitted via sendHandlerError). */
+/**
+ * `forge:undo-automation:error`. Extension -> WebView (emitted via
+ * sendHandlerError). `writing` names the run at work, under `RUN_WRITING`.
+ */
 export interface ForgeUndoAutomationErrorMessage extends BaseMessage {
   type: 'forge:undo-automation:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean; writing?: ForgeRunWriting };
 }
 
 /**

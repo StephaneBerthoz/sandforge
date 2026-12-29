@@ -339,6 +339,15 @@
       "notAloneFailed": "Não reenviado sozinho, o que diria qual registro a regra encontrou: a chamada anterior falhou por um motivo que não é de nenhum registro ({{why}}). Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava.",
       "aloneInVain": "Reenviado sozinho, o que diria qual registro a regra encontrou, falhou por outro motivo ({{why}}). Para que seja gravado como um novo registro, desative a regra de duplicidade do destino enquanto a execução grava."
     },
+    "runWriting": {
+      "here": "uma execução desta janela ainda grava, retomando esta de onde parou: tente de novo quando ela terminar, ou pare-a na página do Forge.",
+      "commandLine": "a execução ainda grava, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): tente de novo quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
+      "editor": "a execução ainda grava, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): tente de novo quando ela terminar, ou pare-a na página do Forge que a executa.",
+      "removalCommandLine": "há uma remoção desta execução em andamento, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): tente de novo quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
+      "removalEditor": "há uma remoção desta execução em andamento, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): tente de novo quando ela terminar.",
+      "lockLeft": "Se não há nenhuma execução do SandForge em andamento em {{host}}, nem em um terminal, nem em uma janela do VS Code, nem em um servidor MCP, exclua {{file}}.",
+      "lockUnread": "não se sabe se uma execução ainda grava: não foi possível ler o bloqueio dela, em {{folder}} ({{said}}). Tente de novo quando essa pasta puder ser lida."
+    },
     "saveRefused": {
       "denied": "Nada foi salvo: seu usuário não pode gravar {{path}}. Salve de novo em uma pasta sua, por exemplo a sua pasta pessoal.",
       "full": "Nada foi salvo: o disco não tem mais espaço para {{path}}. Libere espaço nele ou salve de novo em outro disco.",
@@ -9372,14 +9381,7 @@
       "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
       "listRefused": {
         "notInHistory": "o histórico do Forge não contém mais esta execução: o que a automação do destino criou não se distingue do que a execução gravou. Remova os registros dela sem a varredura.",
-        "timedOut": "a org demorou demais para responder. Desmarque a varredura e marque-a de novo para ler outra vez.",
-        "writingHere": "uma execução desta janela ainda grava, retomando esta de onde parou: leia a varredura quando ela terminar, ou pare-a na página do Forge.",
-        "writingCommandLine": "a execução ainda grava, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
-        "writingEditor": "a execução ainda grava, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a na página do Forge que a executa.",
-        "removingCommandLine": "há uma remoção desta execução em andamento, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
-        "removingEditor": "há uma remoção desta execução em andamento, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar.",
-        "lockLeft": "Se não há nenhuma execução do SandForge em andamento em {{host}}, nem em um terminal, nem em uma janela do VS Code, nem em um servidor MCP, exclua {{file}}.",
-        "lockUnread": "não se sabe se uma execução ainda grava: não foi possível ler o bloqueio dela, em {{folder}} ({{said}}). Tente de novo quando essa pasta puder ser lida."
+        "timedOut": "a org demorou demais para responder. Desmarque a varredura e marque-a de novo para ler outra vez."
       },
       "callStays": {
         "notRead": "A varredura não leu nada em {{org}}.",

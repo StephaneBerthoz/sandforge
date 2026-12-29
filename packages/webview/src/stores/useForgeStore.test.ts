@@ -1776,6 +1776,21 @@ describe('useForgeStore', () => {
       );
     });
 
+    it('names the run still at work a resume or a retry waits for, in the interface language', () => {
+      runOnScreen();
+      post('forge:execute:error', 'wv-run-1', {
+        message: 'The run run-1 still writes this journal: started from the command line to TGT.',
+        code: 'RESUME_UNAVAILABLE',
+        writing: { by: 'thisWindow' },
+      });
+      expect(getState().runError).toEqual({
+        message:
+          'A run of this window still writes, taking this one up where it stopped: try again once it has ended, or stop it on the Forge page.',
+        code: 'RESUME_UNAVAILABLE',
+        stoppedRun: null,
+      });
+    });
+
     it('keeps no code when the error carries none', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', { message: 'Insert failed', code: '' });

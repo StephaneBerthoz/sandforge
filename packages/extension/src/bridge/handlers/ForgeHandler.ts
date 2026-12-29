@@ -18,6 +18,7 @@ import type {
   ForgeUndoObjectResult,
   ForgeUndoResult,
   ForgeRunObjectRecords,
+  ForgeRunWriting,
   ForgeTargetAutomation,
   ForgeRehearsal,
   ForgeRehearsalProgress,
@@ -332,7 +333,6 @@ import {
   removedInItsLine,
 } from '../../modules/forge/runRetried.js';
 import {
-  RETRIED_WHILE_WRITTEN,
   runToRetry,
   targetUnreadForRetry,
   withoutRowsSettled,
@@ -382,9 +382,7 @@ import {
   sampleBudgetTermsOf,
 } from '../../modules/forge/sample/sampleBudget.js';
 import {
-  forgeRunStopWords,
   forgeRunWriting,
-  forgeRunWritingWords,
   lockForgeRun,
   type ForgeRunLockHolder,
 } from '../../modules/forge/ForgeRunLock.js';
@@ -421,7 +419,13 @@ import {
   type ForgeRunResumeHead,
 } from '../../modules/forge/ForgeRunJournal.js';
 import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
-import { journalBusyOf, type JournalBusy } from '../../modules/forge/journalBusy.js';
+import {
+  heldBy,
+  journalBusyOf,
+  takenUpWhileHeld,
+  type JournalAct,
+  type JournalBusy,
+} from '../../modules/forge/journalBusy.js';
 import { laterPartsReader } from '../../modules/forge/laterPartsOfRun.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
 import { CallsOut } from '../../modules/sync/callsOut.js';
@@ -650,6 +654,8 @@ class ForgeRunRefusal extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** The run at work it is refused for, for the page to name it. */
+    readonly writing?: ForgeRunWriting,
   ) {
     super(message);
     this.name = 'ForgeRunRefusal';
@@ -1178,11 +1184,6 @@ const RUN_JOURNAL_LOCKS: ForgeJournalLocks = {
     return 'busy' in taken ? taken : { release: () => taken.lock.release() };
   },
 };
-
-/** `text` with its first letter in capital. */
-function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /**
  * The requests sent for a run besides its executor's, both orgs alike, as its
@@ -2818,7 +2819,10 @@ export class ForgeHandler implements DomainHandler {
           'forge:execute:error',
           msg,
           new Error(base.refused),
-          { code: RETRY_UNAVAILABLE },
+          {
+            code: RETRY_UNAVAILABLE,
+            ...(base.writing ? { extraPayload: { writing: base.writing } } : {}),
+          },
         );
         return;
       }
@@ -3602,11 +3606,8 @@ export class ForgeHandler implements DomainHandler {
           logger.warn(`Forge run journal: its lock not taken (${extractErrorMessage(err)})`);
         }
         if (taken && 'busy' in taken) {
-          throw new ForgeRunRefusal(
-            RUN_WRITING,
-            `${capitalized(forgeRunWritingWords(taken.busy))}: taken up now, two runs would ` +
-              `write it; ${forgeRunStopWords(taken.busy)}, then resume it. Nothing was written.`,
-          );
+          const { said, writing } = takenUpWhileHeld(taken.busy);
+          throw new ForgeRunRefusal(RUN_WRITING, said, writing);
         }
         journalLock = taken;
         journalId = id;
@@ -4366,7 +4367,9 @@ export class ForgeHandler implements DomainHandler {
               }
             : checkpointTaken
               ? { extraPayload: taken }
-              : {}),
+              : error instanceof ForgeRunRefusal && error.writing
+                ? { extraPayload: { writing: error.writing } }
+                : {}),
       });
       if (cancelled) {
         // Aborted in the registry already when the cancel came through it,
@@ -6261,7 +6264,8 @@ export class ForgeHandler implements DomainHandler {
     // Asked with the sweep: what it lists as made late, or tied to nothing of the run, goes too.
     const sweepLate = sweep && parsed.sweepLate === true;
     const sweepUntied = sweep && parsed.sweepUntied === true;
-    const refuse = (message: string, code: string): void => this.refuseUndo(msg, message, code);
+    const refuse = (message: string, code: string, writing?: ForgeRunWriting): void =>
+      this.refuseUndo(msg, message, code, writing);
 
     let entry = this.loadHistory().find((e) => e.forgeId === forgeId);
     // A run the history no longer lists is taken back from the plan kept of
@@ -6284,7 +6288,7 @@ export class ForgeHandler implements DomainHandler {
     if (journalId) {
       const busy = this.journalBusy(journalId, 'remove');
       if (busy) {
-        refuse(busy.said, RUN_WRITING);
+        refuse(busy.said, RUN_WRITING, busy.writing);
         return;
       }
       if (this.removing.has(forgeId)) {
@@ -6296,7 +6300,7 @@ export class ForgeHandler implements DomainHandler {
       }
       const taken = this.lockToRemove(journalId, target);
       if (taken && 'busy' in taken) {
-        refuse(taken.busy, RUN_WRITING);
+        refuse(taken.busy.said, RUN_WRITING, taken.busy.writing);
         return;
       }
       if (taken) held.lock = taken;
@@ -6760,8 +6764,8 @@ export class ForgeHandler implements DomainHandler {
   private async lostCallsLookedFor(entry: ForgeExecutionResult): Promise<LostCallsLookedFor> {
     const { forgeId, journalId, targetOrgId } = entry;
     if (!journalId || !targetOrgId || !entry.idRemapCreated) return { entry };
-    const lock = this.lockToRemove(journalId, targetOrgId, RETRIED_WHILE_WRITTEN);
-    if (lock && 'busy' in lock) return { refused: lock.busy };
+    const lock = this.lockToRemove(journalId, targetOrgId, 'retry');
+    if (lock && 'busy' in lock) return { refused: lock.busy.said, writing: lock.busy.writing };
     try {
       const asked = { forgeId, journalId, targetOrgId, entry };
       const run = { ...asked, removedBefore: false, retry: true as const };
@@ -6970,7 +6974,7 @@ export class ForgeHandler implements DomainHandler {
         targetOrgId: string;
         end: { status: ForgeRunPartEndStatus; forgeId: string };
       }
-    | { refused: string; targetOrgId?: string }
+    | { refused: string; targetOrgId?: string; writing?: ForgeRunWriting }
   > {
     const history = this.loadHistory();
     const entry = history.find((e) => e.forgeId === forgeId);
@@ -6995,7 +6999,7 @@ export class ForgeHandler implements DomainHandler {
       return { refused: 'This run is being taken up already.', targetOrgId };
     }
     const busy = this.journalBusy(entry.journalId, 'resume');
-    if (busy) return { refused: busy.said, targetOrgId };
+    if (busy) return { refused: busy.said, targetOrgId, writing: busy.writing };
     const end = await journal.lastEnd(entry.journalId);
     if (!end || end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) {
       return {
@@ -7039,7 +7043,12 @@ export class ForgeHandler implements DomainHandler {
   private async handleResumeRun(msg: InboundRequest): Promise<void> {
     const parsed = parsePayload(resumeRunPayloadSchema, msg, 'forge:execute:error', this.deps);
     if (!parsed) return;
-    const refuse = (code: string, message: string, targetOrgId?: string): void => {
+    const refuse = (
+      code: string,
+      message: string,
+      targetOrgId?: string,
+      writing?: ForgeRunWriting,
+    ): void => {
       if (targetOrgId) {
         recordWriteRun(this.deps, {
           action: 'forge_execute',
@@ -7052,11 +7061,12 @@ export class ForgeHandler implements DomainHandler {
       }
       sendHandlerError(this.deps, 'forge:execute', 'forge:execute:error', msg, new Error(message), {
         code,
+        ...(writing ? { extraPayload: { writing } } : {}),
       });
     };
     const found = await this.runToResume(parsed.forgeId);
     if ('refused' in found) {
-      refuse(RESUME_UNAVAILABLE, found.refused, found.targetOrgId);
+      refuse(RESUME_UNAVAILABLE, found.refused, found.targetOrgId, found.writing);
       return;
     }
     const { entry, journalId, head, targetOrgId, end } = found;
@@ -7260,9 +7270,15 @@ export class ForgeHandler implements DomainHandler {
   }
 
   /** Answer a `forge:undo` that removes nothing, on its error channel. */
-  private refuseUndo(msg: InboundRequest, message: string, code: string): void {
+  private refuseUndo(
+    msg: InboundRequest,
+    message: string,
+    code: string,
+    writing?: ForgeRunWriting,
+  ): void {
     sendHandlerError(this.deps, 'forge:undo', 'forge:undo:error', msg, new Error(message), {
       code,
+      ...(writing ? { extraPayload: { writing } } : {}),
     });
   }
 
@@ -8994,13 +9010,13 @@ export class ForgeHandler implements DomainHandler {
    * written costs the removal its lock, as it costs a run, and is said in
    * the log. Nothing when the window keeps no journals.
    *
-   * @param why - What going on would do under the run at work, and when to come back.
+   * @param act - What is asked of the run, which says why it waits.
    */
   private lockToRemove(
     journalId: string,
     targetOrgId: string | undefined,
-    why = 'A removal now would delete under it what it goes on writing; delete its records once it has ended.',
-  ): { release(): void } | { busy: string } | undefined {
+    act: JournalAct = 'remove',
+  ): { release(): void } | { busy: JournalBusy } | undefined {
     const journal = this.runJournal;
     if (!journal) return undefined;
     let taken: { release(): void } | { busy: ForgeRunLockHolder };
@@ -9018,12 +9034,7 @@ export class ForgeHandler implements DomainHandler {
       );
       return undefined;
     }
-    if (!('busy' in taken)) return taken;
-    return {
-      busy:
-        `${capitalized(forgeRunWritingWords(taken.busy))}. ${why} ` +
-        `${capitalized(forgeRunStopWords(taken.busy))}. Nothing was read or written.`,
-    };
+    return 'busy' in taken ? { busy: heldBy(act, taken.busy) } : taken;
   }
 
   /**
@@ -9809,16 +9820,14 @@ export class ForgeHandler implements DomainHandler {
       this.deps,
     );
     if (!parsed) return;
-    const refuse = (error: Error, code: string): void =>
+    const refuse = (error: Error, code: string, writing?: ForgeRunWriting): void =>
       sendHandlerError(
         this.deps,
         'forge:undo-automation',
         'forge:undo-automation:error',
         msg,
         error,
-        {
-          code,
-        },
+        { code, ...(writing ? { extraPayload: { writing } } : {}) },
       );
     const reader = this.targetAutomation;
     if (!reader) {
@@ -9833,7 +9842,7 @@ export class ForgeHandler implements DomainHandler {
     // The objects of a run still writing are not those its removal would take.
     const busy = entry.journalId ? this.journalBusy(entry.journalId, 'remove') : undefined;
     if (busy) {
-      refuse(new Error(busy.said), RUN_WRITING);
+      refuse(new Error(busy.said), RUN_WRITING, busy.writing);
       return;
     }
     const targetOrgId = entry.targetOrgId;

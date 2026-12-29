@@ -20,6 +20,7 @@ import { useAnomalyScan } from '../../hooks/useAIFeatures';
 import { cn } from '../../theme';
 import { ORG_TYPE_STYLES, ORG_TYPE_STYLE_DEFAULT } from '../../theme/orgStyles';
 import { orgTypeLabel } from '../../utils/orgFormatters';
+import { runWritingSentence } from '../../utils/runWritingWords';
 import { Badge } from '../../components/ui/Badge';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
 import { Button } from '../../components/ui/Button';
@@ -337,20 +338,24 @@ export const MonitorPage: React.FC = () => {
   });
   const resumeRunCode = resumeRunMutation.errorCode;
   const resumeRunError = resumeRunMutation.error;
+  const resumeRunWriting = resumeRunMutation.errorPayload?.writing;
   useEffect(() => {
     const key = resumeRunCode ? RESUME_REFUSAL_KEYS[resumeRunCode] : undefined;
-    if (!key) return;
     const hostSaid =
       resumeRunCode && RESUME_REFUSALS_SAID_BY_HOST.has(resumeRunCode) && resumeRunError
         ? ` ${resumeRunError}`
         : '';
+    // Waiting for a run still at work: which one, and how to stop it, where
+    // the code's own words list every reason a run cannot be taken up.
+    const message = runWritingSentence(resumeRunWriting, t) ?? (key && `${t(key)}${hostSaid}`);
+    if (!message) return;
     addNotification({
       level: 'warning',
       category: 'monitor',
       title: t('monitor.liveOps.resumeRunRefused'),
-      message: `${t(key)}${hostSaid}`,
+      message,
     });
-  }, [resumeRunCode, resumeRunError, addNotification, t]);
+  }, [resumeRunCode, resumeRunError, resumeRunWriting, addNotification, t]);
   const resumeForgeRun = resumeRunMutation.mutate;
   const resetPause = pauseMutation.reset;
   const resetResume = resumeMutation.reset;

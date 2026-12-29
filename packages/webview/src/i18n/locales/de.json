@@ -339,6 +339,15 @@
       "notAloneFailed": "Nicht allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde: Der Aufruf davor scheiterte aus einem Grund, der an keinem Datensatz liegt ({{why}}). Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
       "aloneInVain": "Allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde, scheiterte er aus einem anderen Grund ({{why}}). Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt."
     },
+    "runWriting": {
+      "here": "Ein Durchlauf dieses Fensters schreibt noch und setzt diesen dort fort, wo er angehalten hat: Versuchen Sie es erneut, sobald er beendet ist, oder stoppen Sie ihn auf der Forge-Seite.",
+      "commandLine": "Der Durchlauf schreibt noch, am {{since}} von einer Befehlszeile gestartet (Prozess {{pid}} auf {{host}}): Versuchen Sie es erneut, sobald er beendet ist, oder stoppen Sie ihn mit Strg+C in seinem Terminal.",
+      "editor": "Der Durchlauf schreibt noch, am {{since}} in VS Code gestartet (Prozess {{pid}} auf {{host}}): Versuchen Sie es erneut, sobald er beendet ist, oder stoppen Sie ihn auf der Forge-Seite, die ihn ausführt.",
+      "removalCommandLine": "Ein Entfernen dieses Durchlaufs läuft, am {{since}} von einer Befehlszeile gestartet (Prozess {{pid}} auf {{host}}): Versuchen Sie es erneut, sobald es beendet ist, oder stoppen Sie es mit Strg+C in seinem Terminal.",
+      "removalEditor": "Ein Entfernen dieses Durchlaufs läuft, am {{since}} in VS Code gestartet (Prozess {{pid}} auf {{host}}): Versuchen Sie es erneut, sobald es beendet ist.",
+      "lockLeft": "Wenn auf {{host}} kein SandForge-Durchlauf läuft, weder in einem Terminal noch in einem VS-Code-Fenster noch in einem MCP-Server, löschen Sie {{file}}.",
+      "lockUnread": "Ob noch ein Durchlauf schreibt, ist nicht bekannt: Seine Sperre in {{folder}} konnte nicht gelesen werden ({{said}}). Versuchen Sie es erneut, sobald der Ordner lesbar ist."
+    },
     "saveRefused": {
       "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
       "full": "Es wurde nichts gespeichert: Auf dem Datenträger ist kein Platz mehr für {{path}}. Geben Sie dort Speicherplatz frei, oder speichern Sie erneut auf einem anderen Datenträger.",
@@ -9372,14 +9381,7 @@
       "left_other": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensätze in {{org}}, die noch kein Entfernen genommen hat. Entfernen Sie sie mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen.",
       "listRefused": {
         "notInHistory": "Der Verlauf von Forge enthält diesen Durchlauf nicht mehr: Was die Automatisierung des Ziels erstellt hat, lässt sich nicht von dem unterscheiden, was der Durchlauf geschrieben hat. Entfernen Sie seine Datensätze ohne das Aufräumen.",
-        "timedOut": "Die Org hat zu lange nicht geantwortet. Wählen Sie das Aufräumen ab und wieder an, um es erneut zu lesen.",
-        "writingHere": "Ein Durchlauf dieses Fensters schreibt noch und setzt diesen dort fort, wo er angehalten hat: Lesen Sie das Aufräumen, sobald er beendet ist, oder stoppen Sie ihn auf der Forge-Seite.",
-        "writingCommandLine": "Der Durchlauf schreibt noch, am {{since}} von einer Befehlszeile gestartet (Prozess {{pid}} auf {{host}}): Lesen Sie das Aufräumen, sobald er beendet ist, oder stoppen Sie ihn mit Strg+C in seinem Terminal.",
-        "writingEditor": "Der Durchlauf schreibt noch, am {{since}} in VS Code gestartet (Prozess {{pid}} auf {{host}}): Lesen Sie das Aufräumen, sobald er beendet ist, oder stoppen Sie ihn auf der Forge-Seite, die ihn ausführt.",
-        "removingCommandLine": "Ein Entfernen dieses Durchlaufs läuft, am {{since}} von einer Befehlszeile gestartet (Prozess {{pid}} auf {{host}}): Lesen Sie das Aufräumen, sobald es beendet ist, oder stoppen Sie es mit Strg+C in seinem Terminal.",
-        "removingEditor": "Ein Entfernen dieses Durchlaufs läuft, am {{since}} in VS Code gestartet (Prozess {{pid}} auf {{host}}): Lesen Sie das Aufräumen, sobald es beendet ist.",
-        "lockLeft": "Wenn auf {{host}} kein SandForge-Durchlauf läuft, weder in einem Terminal noch in einem VS-Code-Fenster noch in einem MCP-Server, löschen Sie {{file}}.",
-        "lockUnread": "Ob noch ein Durchlauf schreibt, ist nicht bekannt: Seine Sperre in {{folder}} konnte nicht gelesen werden ({{said}}). Versuchen Sie es erneut, sobald der Ordner lesbar ist."
+        "timedOut": "Die Org hat zu lange nicht geantwortet. Wählen Sie das Aufräumen ab und wieder an, um es erneut zu lesen."
       },
       "callStays": {
         "notRead": "Das Aufräumen hat in {{org}} nichts gelesen.",

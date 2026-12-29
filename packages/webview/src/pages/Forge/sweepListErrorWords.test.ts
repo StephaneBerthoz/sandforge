@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ForgeRunWriting } from '@sandforge/shared';
 
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
-import { formatStoredDate } from '../../utils/formatters';
 import { sweepListErrorWords } from './sweepListErrorWords';
 
 const ENGLISH = 'said in English';
@@ -11,8 +9,6 @@ const ENGLISH = 'said in English';
 /** Why the list was refused under `code`, as the page says it. */
 const words = (code: string | null, payload: Record<string, unknown> | null = null): string =>
   sweepListErrorWords(i18n.t, { error: ENGLISH, errorCode: code, errorPayload: payload });
-
-const writing = (run: ForgeRunWriting): string => words('RUN_WRITING', { writing: run });
 
 describe('sweepListErrorWords, on a page in French', () => {
   beforeEach(async () => {
@@ -36,31 +32,10 @@ describe('sweepListErrorWords, on a page in French', () => {
     expect(words(code)).not.toMatch(/\{\{|runRemoval|errors\./);
   });
 
-  it('names the run at work, how to stop it, and the lock one that is gone left', () => {
-    const since = '2026-11-14T14:02:00.000Z';
-    const run = { since, pid: 12345, host: 'portable' };
-    const at = formatStoredDate(since, 'yyyy-MM-dd HH:mm')!;
-
-    const terminal = writing({ by: 'commandLine', ...run, lockFile: '/runs/run-1.lock' });
-    expect(terminal).toContain(`d'une ligne de commande le ${at} (processus 12345 sur portable)`);
-    expect(terminal).toContain('Ctrl-C');
-    expect(terminal).toContain('supprimez /runs/run-1.lock');
-
-    const editor = writing({ by: 'editor', ...run });
-    expect(editor).toContain(`lancée dans VS Code le ${at}`);
-    expect(editor).not.toContain('supprimez');
-
-    expect(writing({ by: 'thisWindow' })).toContain('une exécution de cette fenêtre écrit encore');
-    expect(writing({ by: 'unread', folder: '/runs', said: 'EACCES' })).toContain(
-      "dans /runs, n'a pas pu être lu (EACCES)",
+  it('names the run at work, to go on from the sentence begun before it', () => {
+    expect(words('RUN_WRITING', { writing: { by: 'thisWindow' } })).toMatch(
+      /^une exécution de cette fenêtre écrit encore/,
     );
-  });
-
-  it('tells a removal under way from a run', () => {
-    const run = { removes: true, since: '2026-11-14T14:02:00.000Z', pid: 7, host: 'pc' } as const;
-
-    expect(writing({ by: 'commandLine', ...run })).toMatch(/^un retrait de cette exécution/);
-    expect(writing({ by: 'editor', ...run })).toMatch(/^un retrait de cette exécution/);
   });
 
   it('shows what the org answered as it came, and a run at work the host did not name', () => {

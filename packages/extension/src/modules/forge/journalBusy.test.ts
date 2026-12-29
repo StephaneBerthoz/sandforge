@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ForgeRunLockHolder } from './ForgeRunLock.js';
-import { journalBusyOf } from './journalBusy.js';
+import { heldBy, journalBusyOf, takenUpWhileHeld } from './journalBusy.js';
 
 const PATH = '/storage/forge-runs/run-1.ndjson';
 
@@ -78,5 +78,35 @@ describe('journalBusyOf', () => {
       said: 'EACCES: permission denied',
     });
     expect(busy?.said).toContain('whether a run still writes it is not known');
+  });
+});
+
+describe('heldBy', () => {
+  const NAMED = {
+    by: 'commandLine',
+    since: '2026-11-14T14:02:00.000Z',
+    pid: 4242,
+    host: 'laptop',
+    lockFile: '/storage/forge-runs/run-1.lock',
+  };
+
+  it('says of a lock another run took what the reading of that lock says', () => {
+    expect(heldBy('remove', HOLDER)).toEqual(journalBusyOf('remove', false, PATH, () => HOLDER));
+  });
+
+  it('says what a retry would do under it, and names it to the page', () => {
+    const busy = heldBy('retry', HOLDER);
+
+    expect(busy.said).toContain('Retried now, two runs would write the same records');
+    expect(busy.writing).toEqual(NAMED);
+  });
+
+  it('refuses the part that would write the journal itself, the same run named', () => {
+    const busy = takenUpWhileHeld(HOLDER);
+
+    expect(busy.said).toMatch(
+      /^The run run-1 still writes this journal: .*: taken up now, two runs would write it; stop it .*, then resume it\. Nothing was written\.$/,
+    );
+    expect(busy.writing).toEqual(NAMED);
   });
 });

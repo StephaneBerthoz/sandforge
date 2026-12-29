@@ -339,6 +339,15 @@
       "notAloneFailed": "No reenviado solo, lo que diría qué registro encontró la regla: la llamada anterior falló por un motivo que no es de ningún registro ({{why}}). Para que se escriba como un registro nuevo, desactive la regla de duplicados del destino mientras la ejecución escribe.",
       "aloneInVain": "Reenviado solo, lo que diría qué registro encontró la regla, falló por otro motivo ({{why}}). Para que se escriba como un registro nuevo, desactive la regla de duplicados del destino mientras la ejecución escribe."
     },
+    "runWriting": {
+      "here": "una ejecución de esta ventana todavía escribe, y retoma esta donde se detuvo: vuelva a intentarlo cuando haya terminado, o deténgala en la página de Forge.",
+      "commandLine": "la ejecución todavía escribe, iniciada desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): vuelva a intentarlo cuando haya terminado, o deténgala con Ctrl-C en su terminal.",
+      "editor": "la ejecución todavía escribe, iniciada en VS Code el {{since}} (proceso {{pid}} en {{host}}): vuelva a intentarlo cuando haya terminado, o deténgala en la página de Forge que la ejecuta.",
+      "removalCommandLine": "hay en curso un retiro de esta ejecución, iniciado desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): vuelva a intentarlo cuando haya terminado, o deténgalo con Ctrl-C en su terminal.",
+      "removalEditor": "hay en curso un retiro de esta ejecución, iniciado en VS Code el {{since}} (proceso {{pid}} en {{host}}): vuelva a intentarlo cuando haya terminado.",
+      "lockLeft": "Si no hay ninguna ejecución de SandForge en curso en {{host}}, ni en un terminal, ni en una ventana de VS Code, ni en un servidor MCP, elimine {{file}}.",
+      "lockUnread": "no se sabe si una ejecución todavía escribe: no se pudo leer su bloqueo, en {{folder}} ({{said}}). Vuelva a intentarlo cuando esa carpeta se pueda leer."
+    },
     "saveRefused": {
       "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",
       "full": "No se guardó nada: el disco no tiene más espacio para {{path}}. Libere espacio en él o guarde de nuevo en otro disco.",
@@ -9372,14 +9381,7 @@
       "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
       "listRefused": {
         "notInHistory": "el historial de Forge ya no contiene esta ejecución: lo que creó la automatización del destino no se distingue de lo que escribió la ejecución. Quite sus registros sin el barrido.",
-        "timedOut": "la org tardó demasiado en responder. Desmarque el barrido y vuelva a marcarlo para leerlo de nuevo.",
-        "writingHere": "una ejecución de esta ventana todavía escribe, y retoma esta donde se detuvo: lea el barrido cuando haya terminado, o deténgala en la página de Forge.",
-        "writingCommandLine": "la ejecución todavía escribe, iniciada desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgala con Ctrl-C en su terminal.",
-        "writingEditor": "la ejecución todavía escribe, iniciada en VS Code el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgala en la página de Forge que la ejecuta.",
-        "removingCommandLine": "hay en curso un retiro de esta ejecución, iniciado desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgalo con Ctrl-C en su terminal.",
-        "removingEditor": "hay en curso un retiro de esta ejecución, iniciado en VS Code el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado.",
-        "lockLeft": "Si no hay ninguna ejecución de SandForge en curso en {{host}}, ni en un terminal, ni en una ventana de VS Code, ni en un servidor MCP, elimine {{file}}.",
-        "lockUnread": "no se sabe si una ejecución todavía escribe: no se pudo leer su bloqueo, en {{folder}} ({{said}}). Vuelva a intentarlo cuando esa carpeta se pueda leer."
+        "timedOut": "la org tardó demasiado en responder. Desmarque el barrido y vuelva a marcarlo para leerlo de nuevo."
       },
       "callStays": {
         "notRead": "El barrido no leyó nada en {{org}}.",

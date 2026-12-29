@@ -10,7 +10,7 @@
  * again; those known not to be there are written; the user is asked about the
  * others before anything is written.
  */
-import type { ForgeExecutionResult } from '@sandforge/shared';
+import type { ForgeExecutionResult, ForgeRunWriting } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
@@ -39,7 +39,7 @@ export interface RunToRetry {
 /** The run to retry once the calls it never had an answer of were looked for, or why it is not retried. */
 export type LostCallsLookedFor =
   | { entry: ForgeExecutionResult; reconciled?: InFlightReconciliation }
-  | { refused: string };
+  | { refused: string; writing?: ForgeRunWriting };
 
 /** Where the retry reads the runs before it. */
 export interface RetrySources {
@@ -58,10 +58,6 @@ const ROOTS_OF_THE_RUN_RETRIED_GONE =
   'The run to retry cloned the records its query chose, and neither its journal nor its entry ' +
   'in the history keeps them any more: retried, it would write the records its query chooses ' +
   'now, which may be others. Run the clone again from Review.';
-
-/** What a retry would do while another run still writes the journal of the run it retries. */
-export const RETRIED_WHILE_WRITTEN =
-  'Retried now, two runs would write the same records; retry it once it has ended.';
 
 /** Why a retry waits for the target to answer the search of the calls, and what to do about it. */
 export function targetUnreadForRetry(org: string, why: string): string {
@@ -90,7 +86,7 @@ export async function runToRetry(
   forgeId: string,
   targetOrgId: string,
   sources: RetrySources,
-): Promise<RunToRetry | { refused: string }> {
+): Promise<RunToRetry | { refused: string; writing?: ForgeRunWriting }> {
   const { history, withIdsOf } = sources;
   const entry = history.find((e) => e.forgeId === forgeId);
   if (!entry) {

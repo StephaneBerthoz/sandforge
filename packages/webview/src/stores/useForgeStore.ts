@@ -54,6 +54,7 @@ import {
 } from '../utils/forgePersonalFields';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
 import { muteRefusalWords } from '../utils/muteRefusal';
+import { runWritingSentence } from '../utils/runWritingWords';
 import {
   panelRefusalWords,
   runCheckpointEstimateOf,
@@ -2291,6 +2292,7 @@ function takeRunMessage(event: MessageEvent): void {
       result?: unknown;
       choices?: ForgeResumedChoices;
       checkpoint?: unknown;
+      writing?: unknown;
     };
     store.takeResumedChoices(data.correlationId, payload.choices);
     // The code says what kind of failure it was, whatever words the message
@@ -2302,9 +2304,11 @@ function takeRunMessage(event: MessageEvent): void {
     // A mute refused before the first write, in the interface language: the
     // host words it in English. So a run refused for its emails, once its
     // lease left a sender running: the host's words name the command line's
-    // flag. Every other code keeps the page it has.
+    // flag. So a resume or a retry that waits for a run still writing, named
+    // with how to stop it. Every other code keeps the page it has.
     const message =
       muteRefusalWords(code, said, (key, options) => i18n.t(key, options)) ??
+      runWritingSentence(payload.writing, (key, options) => i18n.t(key, options)) ??
       (code === 'EMAILS_NOT_ACCEPTED'
         ? panelRefusalWords(code, payload, (key) => i18n.t(key))
         : undefined) ??
