@@ -3864,6 +3864,25 @@ describe('the duplicate record sets the target’s rules made with what a sweep 
     ).toMatchObject({ found: 1, deleted: 0, keptDependents: 1, heldBy: ['DuplicateRecordItem'] });
   });
 
+  it('ends well when it kept only a set changed since, nobody’s record, and says it kept it', async () => {
+    const org = tiedOrg();
+    withSets(org);
+    const set = org.row('DuplicateRecordSet', MIXED)!;
+    set.LastModifiedDate = LONG_AFTER;
+    set.LastModifiedById = COLLEAGUE;
+    const parts = sweepParts(org, tiedInput(), NO_SPANS);
+
+    await parts.first();
+    await org.destroy('Case', [CASE]);
+    await parts.afterRemoval();
+
+    expect(org.ids('DuplicateRecordSet')).toContain(MIXED);
+    expect(
+      parts.result().objects.find((o) => o.objectApiName === 'DuplicateRecordSet'),
+    ).toMatchObject({ found: 1, deleted: 0, keptChanged: 1 });
+    expect(parts.result().status).toBe('success');
+  });
+
   it('takes a set that reports one record neither the run’s nor found beside them: once they go, it reports that record alone', async () => {
     const org = tiedOrg();
     withSets(org);

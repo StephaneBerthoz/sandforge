@@ -293,6 +293,27 @@ describe('the world of the environment’s tests', () => {
     expect(plain.records('AccountContactRelation')).toEqual([]);
   });
 
+  it('reports contacts saved with one last name into a set of the org’s own when told to, the next into the same', async () => {
+    const world = new EnvWorld({ scratch: true, reportsAlikeContacts: true });
+    const plain = new EnvWorld({ scratch: true });
+
+    const first = world.makeContact({ LastName: 'Alike' });
+    world.makeContact({ LastName: 'Other' });
+    expect(world.records('DuplicateRecordSet')).toEqual([]);
+    const others = [1, 2].map(() => world.makeContact({ LastName: 'Alike' }));
+    others.forEach(() => plain.makeContact({ LastName: 'Alike' }));
+
+    const [set, ...more] = world.records('DuplicateRecordSet');
+    expect(more).toEqual([]);
+    expect(
+      world
+        .records('DuplicateRecordItem')
+        .map((item) => [item['DuplicateRecordSetId'], item['RecordId']]),
+    ).toEqual([first, ...others].map((contact) => [set['Id'], contact]));
+    expect(set['CreatedById']).not.toBe(world.records('Contact')[0]['CreatedById']);
+    expect(plain.records('DuplicateRecordSet')).toEqual([]);
+  });
+
   it('hands a removal its org with the methods on it, so that a sweep that spreads it still reads', async () => {
     const world = new EnvWorld({ scratch: true });
     const [account] = world.copyIn('Account', [{ Name: 'Held' }]);

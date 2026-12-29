@@ -114,7 +114,11 @@ import {
   type ChangesWhileWriting,
   type FoundChange,
 } from './changedWhileWriting.js';
-import { DUPLICATE_SET_OBJECT, duplicateSetsRead } from './duplicateRecordSets.js';
+import {
+  DUPLICATE_SET_OBJECT,
+  duplicateSetsRead,
+  keptAgainstTheEnd,
+} from './duplicateRecordSets.js';
 import { handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
@@ -2819,9 +2823,7 @@ function sweepStatus(
   const left =
     waiting ||
     classLeft ||
-    objects.some(
-      (object) => object.keptChanged + (object.keptDependents ?? 0) + object.refused > 0,
-    );
+    objects.some((object) => keptAgainstTheEnd(object) + object.refused > 0);
   if (!left) return 'success';
   return objects.some((object) => object.deleted > 0) ? 'partial' : 'failure';
 }

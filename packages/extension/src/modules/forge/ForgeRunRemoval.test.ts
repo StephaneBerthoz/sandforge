@@ -5282,6 +5282,58 @@ describe('removeRunRecords — the duplicate record sets the target’s rules ma
     });
   });
 
+  it('leaves a set that reports two records that stay, no part of its plan nor of its counts', async () => {
+    // The contact a Frozen reload had deactivated, and the one it wrote again:
+    // their set, held by the first one's item, refused every reload after it.
+    const { org, plan } = withSets();
+    const staying = new Set([id('003', 1), id('003', 2)]);
+
+    const { preview } = await removeRunRecords(
+      org,
+      plan,
+      options({
+        runUserId: RUN_USER,
+        previewOnly: true,
+        previewHeld: true,
+        keptInPlace: staying,
+      }),
+    );
+
+    expect(preview?.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Account']);
+    expect(preview?.objects[0]).toMatchObject({ planned: 2, keptInPlace: 2 });
+    for (const contact of org.rows.get('Contact') ?? []) contact.LastModifiedDate = AFTER_RUN;
+
+    const outcome = await removeRunRecords(org, plan, options({ runUserId: RUN_USER }));
+
+    expect(org.has('DuplicateRecordSet', SET)).toBe(true);
+    expect(outcome.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Account']);
+  });
+
+  it.each([
+    ['takes', 'two seconds after the run', '2026-09-20T10:05:02.000+0000', 1],
+    ['keeps', 'an hour after it, as someone may have', AFTER_RUN, 0],
+  ])(
+    '%s a set that reports a record the org held beside one it takes, reported there %s',
+    async (_does, _when, CreatedDate, deleted) => {
+      const { org, plan } = withSets();
+      // An org that lays the items out, as one read for real did: they are read.
+      org.notWorked.clear();
+      const items = org.rows.get('DuplicateRecordItem') ?? [];
+      items[1].RecordId = id('003', 7);
+      for (const item of items) Object.assign(item, { CreatedDate, CreatedById: AUTOMATED });
+
+      const outcome = await removeRunRecords(org, plan, options({ runUserId: RUN_USER }));
+
+      expect(org.has('DuplicateRecordSet', SET)).toBe(deleted === 0);
+      expect(outcome.objects.find((o) => o.objectApiName === 'DuplicateRecordSet')).toMatchObject({
+        planned: 1,
+        deleted,
+        keptDependents: 1 - deleted,
+      });
+      expect(removalStatus(outcome.objects, outcome.cancelled)).toBe('success');
+    },
+  );
+
   it('looks for none without the run’s user, nor in a rewind’s removal', async () => {
     const { org, plan } = withSets();
     const rewound = withSets().org;

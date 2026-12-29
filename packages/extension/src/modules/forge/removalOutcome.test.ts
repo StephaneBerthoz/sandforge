@@ -72,6 +72,16 @@ describe('removalStatus', () => {
     );
   });
 
+  it('is a success when it kept only a set of records alike, nobody’s record, and is not when the org refused one', () => {
+    const contacts = object({ deleted: 2 });
+    const set = (more: Partial<ForgeUndoObjectResult>) =>
+      object({ objectApiName: 'DuplicateRecordSet', planned: 1, ...more });
+
+    expect(removalStatus([contacts, set({ keptChanged: 1 })], false)).toBe('success');
+    expect(removalStatus([contacts, set({ keptDependents: 1 })], false)).toBe('success');
+    expect(removalStatus([contacts, set({ refused: 1 })], false)).toBe('partial');
+  });
+
   it('is cancelled when it was stopped, whatever it did by then', () => {
     expect(removalStatus([object({ deleted: 3 })], true)).toBe('cancelled');
   });

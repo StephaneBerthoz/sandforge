@@ -8,6 +8,7 @@
 import { heldUnreadOf } from '@sandforge/shared';
 import { ACCOUNT_CONTACT_RELATION, CONTACT, EMAIL_MESSAGE, TASK, contactRolesOf, madeWithItsOpportunity, tasksWrittenWithEmails } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
@@ -65,6 +66,9 @@ function sweptWords(
  * of them, or for a record kept so under it. The preview, told of those
  * ({@link deactivatedInPlace}), counts them apart (`keptInPlace`), changed
  * since the load or not, unless a record that stays hangs from them.
+ *
+ * A set in which the target's duplicate rules report records alike is
+ * nobody's, and the purge deletes none: it leaves nothing.
  */
 export function leftByRemovalOf(
   previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
@@ -74,6 +78,7 @@ export function leftByRemovalOf(
   const byObject = new Map<string, { left: number; why: Set<string> }>();
   for (const { objects } of previews) {
     for (const object of objects) {
+      if (object.objectApiName === DUPLICATE_SET_OBJECT) continue;
       const byAutomation = object.heldByAutomation ?? 0;
       const unread = heldUnreadOf(object);
       const held = Math.max(0, (object.keptDependents ?? 0) - unread - (swept ? byAutomation : 0));

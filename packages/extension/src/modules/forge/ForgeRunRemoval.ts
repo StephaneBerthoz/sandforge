@@ -130,7 +130,12 @@ import {
   underOtherPartsRead,
   type OtherPartsParents,
 } from './underOtherParts.js';
-import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
+import {
+  DUPLICATE_SET_OBJECT,
+  duplicateSetsRead,
+  modifiedOf,
+  type DuplicateSetRead,
+} from './duplicateRecordSets.js';
 import { withinAPause, type Stretch } from '../sync/writingTimes.js';
 import {
   DEPENDENTS_READ_LIMIT,
@@ -407,7 +412,12 @@ interface PlatformAdded {
  *   others, written up to two seconds after the record, into a set the org
  *   already held. Cloning an account alone, it came after the run's last
  *   write and held the account. It is bookkeeping about the run's record,
- *   whenever it was written: the org deletes it with the record.
+ *   whenever it was written: the org deletes it with the record. Nor does it
+ *   hold a set the removal takes, whichever record it names, when made in the
+ *   time such a set is ({@link MADE_WITHIN_MS}): the contact a Frozen reload
+ *   deactivated and the one it wrote again had a set of their own, which the
+ *   item of the first, two seconds after the load, held. One added later may
+ *   be someone's, and holds it.
  * - `ContentVersion`: a file's version, made with the file — the first one
  *   makes it — or as a new version of it, which moves the file's own dates
  *   (P-A6, a scratch org). A version of a file of the run's comes and goes
@@ -452,8 +462,11 @@ const PLATFORM_ADDED: Readonly<Record<string, PlatformAdded>> = {
     },
   },
   DuplicateRecordItem: {
-    ends: ['RecordId'],
-    cameWithRun: (row, runRecords) => isRunRecord(row.RecordId, runRecords),
+    ends: ['RecordId', 'DuplicateRecordSetId'],
+    cameWithRun: (row, runRecords, { spans }) =>
+      isRunRecord(row.RecordId, runRecords) ||
+      (isRunRecord(row.DuplicateRecordSetId, runRecords) &&
+        spans.some(({ end }) => epochOf(row.CreatedDate) <= end + MADE_WITHIN_MS)),
   },
   AccountContactRelation: {
     ends: ['ContactId', 'IsDirect'],
@@ -2297,10 +2310,11 @@ export async function removeRunRecords(
   // with the copies and taken as they are: left, they stayed empty. Read only
   // when the run's user is known, the last modifier of the sets its records
   // went in, and never by a rewind, whose plan reads what it deletes.
-  /** The ids of the sets it reads so and takes, said with its outcome. */
+  /** The ids of the sets it reads so, said with its outcome. */
   const duplicateSets: string[] = [];
+  let sets: SetOfThePart[] = [];
   if (options.runUserId && options.alongAccepted !== true) {
-    const sets = await setsOfParts(session, records, spans, options.runUserId);
+    sets = await setsOfParts(session, records, spans, options.runUserId);
     if (
       sets.length > 0 &&
       !records.objects.some((object) => object.objectApiName === DUPLICATE_SET_OBJECT) &&
@@ -2475,6 +2489,32 @@ export async function removeRunRecords(
       !keptAsChanged(key)
     );
   };
+  // A set that reports two records or more that stay is no longer the run's:
+  // it stays, no part of what the removal takes or leaves. Read as the run's,
+  // the one that reported the contact a Frozen reload had deactivated with the
+  // one it wrote again was held, and refused every reload after it.
+  const inPlace = new Set([...(options.keptInPlace ?? [])].map(recordKey));
+  const remains = (key: string): boolean =>
+    inPlace.has(key) ||
+    keptAsChanged(key) ||
+    undeletableNames.has(objectOfPrefix.get(key.slice(0, 3)) ?? '');
+  const setsLeft = new Set(
+    sets.flatMap(({ id, names, others }) =>
+      duplicateSets.includes(id) && others + names.filter(remains).length > 1
+        ? [recordKey(id)]
+        : [],
+    ),
+  );
+  if (setsLeft.size > 0) {
+    records = withoutSets(records, setsLeft);
+    copiesCount.set(DUPLICATE_SET_OBJECT, sets.length - setsLeft.size);
+    total = records.objects.reduce((sum, object) => sum + object.count, 0);
+    order = order.flatMap((object) =>
+      object.objectApiName === DUPLICATE_SET_OBJECT
+        ? records.objects.filter(({ objectApiName }) => objectApiName === DUPLICATE_SET_OBJECT)
+        : [object],
+    );
+  }
   /** The run's own records under those it keeps, read before anything goes. */
   const underKept: UnderKept = options.sayTakenUnderKept
     ? await underKeptRead(
@@ -2542,7 +2582,6 @@ export async function removeRunRecords(
     /** The run's records the preview would not send: they stay, and hold their parents. */
     const notSent = new Set<string>();
     const kept = new Set<string>();
-    const inPlace = new Set([...(options.keptInPlace ?? [])].map(recordKey));
     let held: PreviewReading['held'];
     if (options.previewHeld === true) {
       const previewed: PreviewedRemoval = {
@@ -4132,6 +4171,28 @@ async function* everyRecordOf(records: RunRecords): AsyncGenerator<ForgeRunObjec
   }
 }
 
+/** A set the target's duplicate rules made, as a removal takes it: with its part, and what it reports. */
+type SetOfThePart = PlatformCopy & { part: number } & Pick<DuplicateSetRead, 'names' | 'others'>;
+
+/** `records` without the duplicate record sets `left` names by key, the only records of their object. */
+function withoutSets(records: RunRecords, left: ReadonlySet<string>): RunRecords {
+  return {
+    objects: records.objects.flatMap((object) => {
+      if (object.objectApiName !== DUPLICATE_SET_OBJECT) return [object];
+      const count = object.count - left.size;
+      return count > 0 ? [{ ...object, count }] : [];
+    }),
+    pages: async function* (objectApiName) {
+      for await (const page of records.pages(objectApiName)) {
+        yield objectApiName === DUPLICATE_SET_OBJECT
+          ? page.filter((id) => !left.has(recordKey(id)))
+          : page;
+      }
+    },
+    has: (key) => !left.has(key) && records.has(key),
+  };
+}
+
 /**
  * The sets the target's duplicate rules made as the parts of the run wrote
  * (`duplicateSetsRead`), each with the part it is read against: the last one
@@ -4144,8 +4205,8 @@ async function setsOfParts(
   records: RunRecords,
   spans: readonly PartSpan[],
   user: string,
-): Promise<Array<PlatformCopy & { part: number }>> {
-  const sets = new Map<string, PlatformCopy & { part: number }>();
+): Promise<SetOfThePart[]> {
+  const sets = new Map<string, SetOfThePart>();
   const written = writtenIn(spans);
   for (const made of written) {
     const run = { has: (key: string) => records.has(key), start: made.start, end: made.end, user };
@@ -4165,6 +4226,8 @@ async function setsOfParts(
         // as one left alone since that end, which it is read against.
         modified: modified <= during.end ? Math.min(modified, end) : modified,
         part: during.part,
+        names: set.names,
+        others: set.others,
       });
     }
   }

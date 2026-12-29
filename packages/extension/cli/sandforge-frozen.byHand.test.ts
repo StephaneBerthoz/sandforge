@@ -239,3 +239,37 @@ describe('load --reload over a contact made by hand under an account of the load
     expect(accounts()).toContain(account);
   });
 });
+
+describe('load --reload over what earlier reloads left deactivated', () => {
+  it('goes on at each reload in an org whose duplicate rule reports the contact it writes with the one it deactivated', async () => {
+    world = new EnvWorld({ scratch: true, relatesContacts: true, reportsAlikeContacts: true });
+    await frozen(0, 'load');
+    const first = await frozen(600, 'load', '--reload');
+    const reported = world.records('DuplicateRecordItem').length;
+
+    const second = await frozen(600, 'load', '--reload');
+    const third = await frozen(600, 'load', '--reload');
+
+    expect(first.code, first.said).toBe(0);
+    // Two contacts, each reported with the one the reload wrote again.
+    expect(reported).toBe(4);
+    expect(second.refused).toBeUndefined();
+    expect(second.code, second.said).toBe(0);
+    expect(third.code, third.said).toBe(0);
+    expect(world.records('DuplicateRecordSet')).toHaveLength(2);
+    expect(world.records('Contact')).toHaveLength(8);
+  });
+
+  it('removes such a reload whole, the sets that report its contacts with it, and is no partial removal', async () => {
+    world = new EnvWorld({ scratch: true, relatesContacts: true, reportsAlikeContacts: true });
+    await frozen(0, 'load');
+    await frozen(600, 'load', '--reload');
+
+    const removed = await frozen(600, 'remove');
+
+    expect(removed.said).not.toMatch(/DuplicateRecordItem/);
+    expect(removed.code, removed.said).toBe(0);
+    expect(world.records('DuplicateRecordSet')).toEqual([]);
+    expect(world.records('Contact')).toHaveLength(2);
+  });
+});

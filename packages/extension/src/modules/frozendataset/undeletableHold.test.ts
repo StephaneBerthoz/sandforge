@@ -144,6 +144,11 @@ describe('leftByRemovalOf', () => {
     expect(leftByRemovalOf(inPlace, false, DECLARED)).toEqual([]);
   });
 
+  it('counts no set in which the target reports records alike, nobody’s record', () => {
+    const set = { keptChanged: 1, keptDependents: 2, heldBy: ['DuplicateRecordItem'] };
+    expect(leftByRemovalOf([{ objects: [previewed('DuplicateRecordSet', set)] }])).toEqual([]);
+  });
+
   it('tells what someone else changed as the load wrote from what changed since', () => {
     const changed = [{ objects: [previewed('Contact', { keptChanged: 3, keptChangedDuring: 1 })] }];
 

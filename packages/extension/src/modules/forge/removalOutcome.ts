@@ -17,13 +17,14 @@ import {
 } from '@sandforge/shared';
 
 import { emptyCounts } from '../audit/auditTrail.js';
+import { keptAgainstTheEnd } from './duplicateRecordSets.js';
 
 /**
  * Records of a removal's objects that may be left in the org: kept, refused,
  * or out of the sight of the user it ran as — never taken for removed.
  */
 function leftInOrg(object: ForgeUndoObjectResult): number {
-  return object.keptChanged + object.keptDependents + object.refused + (object.notVisible ?? 0);
+  return keptAgainstTheEnd(object) + object.refused + (object.notVisible ?? 0);
 }
 
 /**

@@ -24,6 +24,7 @@ import type {
   EnvStepResult,
 } from '@sandforge/shared';
 import { z } from 'zod';
+import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
 import { commandOf, typedWord } from '../invocation.js';
 import type { ModeOfRun } from './envEverything.js';
 import type { EnvFileResource } from './envFile.js';
@@ -162,9 +163,15 @@ export interface LeftInLess {
   free: boolean;
 }
 
-/** {@link LeftInLess} of the previews of the runs {@link runsInLess} names. */
+/**
+ * {@link LeftInLess} of the previews of the runs {@link runsInLess} names. A
+ * set in which the org's duplicate rules report records alike is none of
+ * them: it names records, and holds no personal data of theirs.
+ */
 export function leftInLess(previews: ReadonlyArray<Pick<EnvPreviewRead, 'preview'>>): LeftInLess {
-  const objects = previews.flatMap(({ preview }) => preview.objects);
+  const objects = previews.flatMap(({ preview }) =>
+    preview.objects.filter((object) => object.objectApiName !== DUPLICATE_SET_OBJECT),
+  );
   const keptOf = (object: (typeof objects)[number]): number =>
     object.keptChanged + (object.keptDependents ?? 0) + object.undeletable;
   const kept = summedLeft(

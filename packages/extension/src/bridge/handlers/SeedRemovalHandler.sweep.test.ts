@@ -675,15 +675,16 @@ describe('a sweep asked with the removal of a Seed run', () => {
 
         expect(errors()).toEqual([]);
         expect(tied.ids('Contact')).toEqual([OTHER_CONTACT]);
-        // The run's set goes; the shared one stays, its other contact's report in it.
-        expect(tied.ids('DuplicateRecordSet')).toEqual([SHARED]);
+        // The run's set goes, and so does the shared one: the org reported
+        // one contact in it beside the run's, as the seed went in.
+        expect(tied.ids('DuplicateRecordSet')).toEqual([]);
         expect(
           answer()?.objects.filter((object) => object.objectApiName === 'DuplicateRecordSet'),
         ).toEqual([
           expect.objectContaining({
             planned: 2,
-            deleted: 1,
-            keptDependents: 1,
+            deleted: 2,
+            keptDependents: 0,
             alreadyGone: 0,
             platformCopies: 2,
           }),
@@ -820,7 +821,7 @@ describe('a sweep asked with the removal of a Seed run', () => {
           // Made long after the seed, the set is outside the window the
           // removal reads the seed's sets in; the pass after the deletes
           // takes it, and did so once the lease was given back. The shared
-          // set the removal reads stays, its other contact's report in it.
+          // set goes with the seed's records, as the removal reads it.
           tied.shape('DuplicateRecordSet', {
             children: [
               {
@@ -848,7 +849,7 @@ describe('a sweep asked with the removal of a Seed run', () => {
           );
 
           expect(errors()).toEqual([]);
-          expect(tied.ids('DuplicateRecordSet')).toEqual([SHARED]);
+          expect(tied.ids('DuplicateRecordSet')).toEqual([]);
           expect(answer()?.objects.at(-1)).toMatchObject({
             objectApiName: 'DuplicateRecordSet',
             deleted: 1,

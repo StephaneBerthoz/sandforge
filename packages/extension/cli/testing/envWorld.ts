@@ -166,6 +166,8 @@ const PREFIX: Readonly<Record<string, string>> = {
   Product2: '01t',
   Follow_Up__c: 'a0F',
   AccountContactRelation: '07k',
+  DuplicateRecordSet: '0GK',
+  DuplicateRecordItem: '0GL',
 };
 
 /** The type a rule's field is described with; a text for what a rule draws as one. */
@@ -315,6 +317,52 @@ const CHILDREN_WITH_RELATIONS: Readonly<Record<string, readonly MemoryChild[]>> 
   Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
 };
 
+/** What an org's duplicate rule writes of contacts it finds alike: a set, and an item for each. */
+const ALIKE_SET = 'DuplicateRecordSet';
+const ALIKE_ITEM = 'DuplicateRecordItem';
+
+const ALIKE_FIELDS: Readonly<Record<string, readonly WorldField[]>> = {
+  [ALIKE_SET]: [{ name: 'Id', type: 'id', createable: false, nillable: false, length: 18 }],
+  [ALIKE_ITEM]: [
+    { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+    ...[
+      ['DuplicateRecordSetId', ALIKE_SET, 'DuplicateRecordSet'],
+      ['RecordId', 'Contact', 'Record'],
+    ].map(([name, object, relationshipName]) => ({
+      name,
+      type: 'reference',
+      createable: true,
+      nillable: false,
+      length: 18,
+      referenceTo: [object],
+      relationshipName,
+    })),
+  ],
+};
+
+/** Each item deleted along with its set, and with the contact it names. */
+const ALIKE_CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
+  [ALIKE_SET]: [{ childSObject: ALIKE_ITEM, field: 'DuplicateRecordSetId', cascadeDelete: true }],
+  Contact: [{ childSObject: ALIKE_ITEM, field: 'RecordId', cascadeDelete: true }],
+};
+
+/** The org's Automated Process user, who writes them, a moment after the save. */
+const AUTOMATED_USER = '005000000000009AAA';
+const REPORTED_AFTER_MS = 2_000;
+
+/** Two objects' child relationships as one, each object's of both. */
+function bothChildren(
+  one: Readonly<Record<string, readonly MemoryChild[]>>,
+  other: Readonly<Record<string, readonly MemoryChild[]>>,
+): Record<string, readonly MemoryChild[]> {
+  return Object.fromEntries(
+    [...new Set([...Object.keys(one), ...Object.keys(other)])].map((name) => [
+      name,
+      [...(one[name] ?? []), ...(other[name] ?? [])],
+    ]),
+  );
+}
+
 /**
  * The org to fill, whose describes say records may be deleted, but those of
  * an object a test puts in `undeletable`: a sweep reads no object they do not
@@ -389,6 +437,12 @@ export interface EnvWorldOptions {
    * unless told, that says they are active. It has person accounts too.
    */
   relatesContacts?: true;
+  /**
+   * Set for an org whose duplicate rule on contacts alerts, as Salesforce's
+   * own does: it reports a contact saved with the last name of another into a
+   * set, by its Automated Process user, two seconds after the save.
+   */
+  reportsAlikeContacts?: true;
   /** A Seed template the org takes whole: its objects described, and the standard price book held. */
   template?: SeedTemplate;
 }
@@ -454,13 +508,17 @@ export class EnvWorld {
             [RELATION]: RELATION_FIELDS,
           }
         : {}),
+      ...(options.reportsAlikeContacts ? ALIKE_FIELDS : {}),
       ...(options.template !== undefined ? objectsOf(options.template) : {}),
     };
-    this.children = options.opensFollowUps
+    const children = options.opensFollowUps
       ? CHILDREN_WITH_FOLLOW_UPS
       : options.relatesContacts
         ? CHILDREN_WITH_RELATIONS
         : CHILDREN;
+    this.children = options.reportsAlikeContacts
+      ? bothChildren(children, ALIKE_CHILDREN)
+      : children;
     this.organizationId = options.organizationId ?? '00D000000000009AAA';
     this.sourceOrganizationId = options.source?.organizationId ?? SOURCE_ORG_ID;
     // Its updates made, as a rewind's give-back sends them (`envCheckpointWorld.ts`).
@@ -643,6 +701,30 @@ export class EnvWorld {
     };
   }
 
+  /** What the org's duplicate rule does as a contact is saved: see {@link EnvWorldOptions.reportsAlikeContacts}. */
+  private reportAlike(contactId: string): void {
+    const contacts = this.org.all('Contact');
+    const name = contacts.find((contact) => contact['Id'] === contactId)?.['LastName'];
+    const alike = contacts.filter((contact) => contact['LastName'] === name);
+    if (alike.length < 2) return;
+    const at = orgStamp(Date.now() + REPORTED_AFTER_MS);
+    const users = { CreatedById: AUTOMATED_USER, LastModifiedById: AUTOMATED_USER };
+    const written = (object: string): string =>
+      `${PREFIX[object]}${String(this.made++).padStart(12, '0')}AAA`;
+    const items = this.org.all(ALIKE_ITEM);
+    const reported = new Map(items.map((item) => [item['RecordId'], item['DuplicateRecordSetId']]));
+    let set = alike.map((contact) => reported.get(contact['Id'])).find((id) => id !== undefined);
+    if (set === undefined) {
+      set = written(ALIKE_SET);
+      this.org.add(ALIKE_SET, { Id: String(set), ...users }, at);
+    }
+    for (const { Id: record } of alike) {
+      if (reported.has(record)) continue;
+      const row = { Id: written(ALIKE_ITEM), DuplicateRecordSetId: set, RecordId: record };
+      this.org.add(ALIKE_ITEM, { ...row, ...users }, at);
+    }
+  }
+
   /** A contact as an org with Contacts to Multiple Accounts takes it: its relation written with it. */
   private takeContact(row: MemoryRow, by: string): void {
     const at = orgStamp(Date.now());
@@ -653,6 +735,7 @@ export class EnvWorld {
       { ...(related ? { [ACTIVE_FIELD.name]: true } : {}), ...row, ...users },
       at,
     );
+    if (this.options.reportsAlikeContacts) this.reportAlike(row.Id);
     if (!related || typeof row['AccountId'] !== 'string') return;
     this.org.add(
       RELATION,
@@ -665,6 +748,13 @@ export class EnvWorld {
       },
       at,
     );
+  }
+
+  /** A person account and its contact are one record: a change of the contact dates the account too. */
+  private dateItsAccount(contactId: string): void {
+    const contact = this.records('Contact').find(({ Id }) => Id === contactId);
+    if (contact?.['IsPersonAccount'] !== true) return;
+    this.org.edit('Account', String(contact['AccountId']), {});
   }
 
   /** What the org's flow does as a contact is written: a follow-up on it, by the user who wrote it. */
@@ -701,7 +791,10 @@ export class EnvWorld {
               };
             }
             const id = `${PREFIX[objectApiName] ?? '0xx'}${String(this.made++).padStart(12, '0')}AAA`;
-            if (this.options.relatesContacts && objectApiName === 'Contact') {
+            if (
+              (this.options.relatesContacts || this.options.reportsAlikeContacts) &&
+              objectApiName === 'Contact'
+            ) {
               this.takeContact({ ...record, Id: id }, MEMORY_ORG_USER);
               return { success: true, id, errors: [] };
             }
@@ -726,6 +819,7 @@ export class EnvWorld {
             this.onUpdate?.(objectApiName);
             const { Id: id, ...values } = record;
             this.org.edit(objectApiName, String(id), values);
+            if (objectApiName === 'Contact') this.dateItsAccount(String(id));
             return { success: true, id: String(id), errors: [] };
           }),
         // What a restore of a masking's snapshot sends: its values written

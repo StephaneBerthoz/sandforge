@@ -204,6 +204,11 @@ describe('what those runs left', () => {
     expect(leftInLess([preview({ toDelete: 1, keptDependents: undefined })]).free).toBe(false);
   });
 
+  it('is no set in which the org reports records alike, which holds no personal data', () => {
+    const set = { objectApiName: 'DuplicateRecordSet', toDelete: 1, keptChanged: 1 };
+    expect(leftInLess([preview(set)])).toEqual({ kept: [], present: [], free: true });
+  });
+
   /** The plan of `resource`, applied in run 1 with nothing asked, then in run 2 as it is now. */
   const planned = (
     resource: Record<string, unknown>,

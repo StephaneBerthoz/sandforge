@@ -72,6 +72,22 @@ function epochOf(value: unknown): number {
   return typeof value === 'string' ? Date.parse(value) : Number.NaN;
 }
 
+/**
+ * How many of an object's records that a removal or a sweep kept count
+ * against how it ended: none of a set's, kept as someone modified it since.
+ * It is nobody's record, and nothing is lost by leaving it; it is said kept
+ * all the same, and a removal that includes what was changed since takes it.
+ */
+export function keptAgainstTheEnd(object: {
+  readonly objectApiName: string;
+  readonly keptChanged: number;
+  readonly keptDependents?: number;
+}): number {
+  return object.objectApiName === DUPLICATE_SET_OBJECT
+    ? 0
+    : object.keptChanged + (object.keptDependents ?? 0);
+}
+
 /** What {@link duplicateSetsOf} tells the run's sets by. */
 export interface DuplicateSetsRun {
   /** Whether a record, by key, is one the removal takes. */
@@ -103,6 +119,8 @@ export interface DuplicateSetRead {
   modifiedBy?: string;
   /** The records its items still name, by their first fifteen characters. */
   names: string[];
+  /** How many of the records its items name are not the run's: one at most. */
+  others: number;
   /**
    * When the latest of its items was made, by the org's clock: the platform
    * restamps a set as it reports a record into it. Absent when it holds none.
@@ -217,6 +235,7 @@ export async function duplicateSetsRead(
               ? { modifiedBy: row.LastModifiedById }
               : {}),
             names: names.get(recordKey(row.Id)) ?? [],
+            others: others.get(recordKey(row.Id))?.size ?? 0,
             ...(itemsMade.has(recordKey(row.Id))
               ? { itemsMade: itemsMade.get(recordKey(row.Id)) }
               : {}),

@@ -1282,22 +1282,21 @@ describe('sandforge-sync --remove', () => {
       expect(stdout).toContain('removal: SUCCESS');
     });
 
-    it('keeps the set it says kept, changed since the run, once its items are gone, and says it once', async () => {
+    it('keeps the set it says kept, changed since the run, once its items are gone, says it once, and is no partial removal', async () => {
       // Someone worked on the set after the run: the removal keeps it, as it
       // keeps any record changed since, and the pass that takes the sets the
-      // deletes left empty no longer deletes it behind that line.
+      // deletes left empty no longer deletes it behind that line. It is
+      // nobody's record: the removal took all the run created.
       org.edit('DuplicateRecordSet', SET, {}, fakeId('005', 9));
-      stubExit();
 
-      await expect(main(argv('--remove', file, '--target', 'TGT', '--json'))).rejects.toThrow(
-        'exit 3',
-      );
+      await main(argv('--remove', file, '--target', 'TGT', '--json'));
 
       expect(org.all('Contact')).toEqual([]);
       expect(org.all('DuplicateRecordSet').map((row) => row.Id)).toEqual([SET]);
       const { result } = JSON.parse(stdout) as {
-        result: { objects: Array<Record<string, unknown>> };
+        result: { status: string; objects: Array<Record<string, unknown>> };
       };
+      expect(result.status).toBe('success');
       expect(result.objects.filter((o) => o.objectApiName === 'DuplicateRecordSet')).toEqual([
         expect.objectContaining({ planned: 1, deleted: 0, keptChanged: 1, platformCopies: 1 }),
       ]);
