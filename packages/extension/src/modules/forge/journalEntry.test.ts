@@ -14,11 +14,11 @@ import {
 } from './ForgeRunJournal.js';
 import { journalRefusedNote, ForgeJournalRefusedError } from './forgeAborted.js';
 import {
-  entryOfLastPart,
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
   planWithRowsFound,
+  toldItsEndAgain,
 } from './journalEntry.js';
 import { whatTheLineLeft } from './runRetried.js';
 
@@ -50,7 +50,7 @@ function journalRead(alike: number): ForgeRunJournalRead {
   };
 }
 
-describe('entryOfLastPart', () => {
+describe('toldItsEndAgain', () => {
   const kept = (entry: Partial<ForgeExecutionResult>): ForgeExecutionResult[] => [
     {
       forgeId: 'forge-1',
@@ -73,14 +73,21 @@ describe('entryOfLastPart', () => {
     ['a cancel stopped it', { cancelled: true as const }, 'cancelled'],
     ['a closed window stopped it', { interrupted: true as const }, 'interrupted'],
     ['it ended, some of its rows refused', {}, 'success'],
-  ])('gives the end the history says of the part: %s', (_how, entry, end) => {
-    expect(entryOfLastPart(kept(entry), journalRead(0))).toEqual({ forgeId: 'forge-1', end });
+  ])('tells the journal the end the history says of the part: %s', async (_how, entry, end) => {
+    const stop = vi.fn().mockResolvedValue(undefined);
+    expect(await toldItsEndAgain({ stop }, kept(entry), journalRead(0))).toBe(true);
+    expect(stop.mock.calls).toEqual([['forge-run', end, 'forge-1']]);
   });
 
-  it('finds none for another part of the journal, or another run', () => {
-    expect(entryOfLastPart(kept({}), { ...journalRead(0), parts: 2 })).toBeUndefined();
-    expect(entryOfLastPart(kept({ journalId: 'other' }), journalRead(0))).toBeUndefined();
-    expect(entryOfLastPart([], journalRead(0))).toBeUndefined();
+  it('tells it nothing of another part of the journal, or another run', async () => {
+    const stop = vi.fn();
+    const later = { ...journalRead(0), parts: 2 };
+    expect(await toldItsEndAgain({ stop }, kept({}), later)).toBe(false);
+    expect(await toldItsEndAgain({ stop }, kept({ journalId: 'other' }), journalRead(0))).toBe(
+      false,
+    );
+    expect(await toldItsEndAgain({ stop }, [], journalRead(0))).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
   });
 });
 

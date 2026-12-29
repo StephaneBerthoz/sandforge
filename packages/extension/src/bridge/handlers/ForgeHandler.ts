@@ -423,11 +423,11 @@ import {
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
 import {
-  entryOfLastPart,
   entryWithRowsFound,
   heardInEntry,
   interruptedRunOf,
   planWithRowsFound,
+  toldItsEndAgain,
 } from '../../modules/forge/journalEntry.js';
 import {
   relationsAuditObjects,
@@ -6920,11 +6920,7 @@ export class ForgeHandler implements DomainHandler {
           continue;
         }
         // In the history already, its end refused by a full disk: told it again.
-        const listed = entryOfLastPart(this.loadHistory(), read);
-        if (listed) {
-          await journal.stop(read.journalId, listed.end, listed.forgeId);
-          continue;
-        }
+        if (await toldItsEndAgain(journal, this.loadHistory(), read)) continue;
         // A window closed during the run's first insert call left no record
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.

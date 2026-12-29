@@ -302,7 +302,7 @@ export function planWithRowsFound(
  * as a run a closed window stopped, the run was listed a second time,
  * interrupted, and once more at each listing while the disk stayed full.
  */
-export function entryOfLastPart(
+function entryOfLastPart(
   history: readonly ForgeExecutionResult[],
   read: Pick<ForgeRunJournalRead, 'journalId' | 'parts'>,
 ): { forgeId: string; end: ForgeRunPartEnd } | undefined {
@@ -324,4 +324,20 @@ export function entryOfLastPart(
           ? 'failure'
           : 'success',
   };
+}
+
+/**
+ * Tell a journal the end the history says of its last part, when the history
+ * holds that part. A disk that has room again takes it then.
+ *
+ * @returns Whether the history held it: such a run is not listed once more.
+ */
+export async function toldItsEndAgain(
+  journal: Pick<ForgeRunJournal, 'stop'>,
+  history: readonly ForgeExecutionResult[],
+  read: Pick<ForgeRunJournalRead, 'journalId' | 'parts'>,
+): Promise<boolean> {
+  const listed = entryOfLastPart(history, read);
+  if (listed) await journal.stop(read.journalId, listed.end, listed.forgeId);
+  return listed !== undefined;
 }

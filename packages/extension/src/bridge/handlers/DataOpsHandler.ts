@@ -305,9 +305,9 @@ import type {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
-import { SaveRefusedError } from '../../adapters/fs/saveRefusal.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { ABORTED_BEFORE_START } from '../../modules/audit/auditTrail.js';
+import { answerBackupExport } from './backupExportAnswer.js';
 import { listLive } from './liveRun.js';
 import type { LiveRun } from './liveRun.js';
 import { payloadText, WritingOrgs } from './writingOrgs.js';
@@ -3708,33 +3708,7 @@ export class DataOpsHandler implements DomainHandler {
         ),
       ['json'],
     );
-    if (saved.status === 'error') {
-      sendHandlerError(
-        this.deps,
-        'backup:export',
-        'dataops:error',
-        msg,
-        new SaveRefusedError(saved),
-      );
-      return;
-    }
-
-    const response = buildResponse(
-      this.deps,
-      msg,
-      'backup:export:result',
-      saved.status === 'saved'
-        ? {
-            operationId: parsed.operationId,
-            status: 'saved' as const,
-            path: saved.path,
-            objects: saved.result,
-          }
-        : { operationId: parsed.operationId, status: 'cancelled' as const },
-    );
-    this.deps.broker.postToWebview(response);
-    // Not the path: where a person keeps an export is theirs.
-    this.deps.log(`[TX] ${response.type} id=${response.id} ${saved.status}`);
+    answerBackupExport(this.deps, msg, parsed.operationId, saved);
   }
 
   /**
