@@ -1,25 +1,65 @@
 import type { ForgeTemplate, ForgeTemplateFields } from '../types/forge.types.js';
 import type { RunAnonymizationMode } from './anonymization-mode.js';
 
+/** What of a template says which personal fields a run of it anonymizes. */
+type ListedFields = {
+  config: Pick<ForgeTemplate['config'], 'anonymizePII' | 'anonymizationMode'>;
+  anonymization?: Pick<NonNullable<ForgeTemplate['anonymization']>, 'fields'>;
+};
+
+/**
+ * Whether the fields a template lists were chosen among all the mode
+ * `everything` finds: saved from a run in it, whose lists say what that run
+ * copied as it was. One saved in it before 1.96.0 says nothing of these: its
+ * run may have been held to the fields of a standard one, and nobody had left
+ * the others.
+ */
+export function forgeTemplateChoseAmongAll({ config, anonymization }: ListedFields): boolean {
+  const fields = anonymization?.fields ?? [];
+  return (
+    config.anonymizePII &&
+    config.anonymizationMode === 'everything' &&
+    fields.length > 0 &&
+    fields.every(({ asRead }) => asRead !== undefined)
+  );
+}
+
+/**
+ * Whether the lists of a template name no personal field at all, and nobody
+ * is said to have taken one out. Before 1.96.0, a run that anonymized could
+ * start from the graph of one that did not, which selected none, and a
+ * template saved from it holds a list of nothing for each of its objects.
+ */
+export function forgeTemplateNamesNone(
+  fields: readonly ForgeTemplateFields[] | null | undefined,
+): boolean {
+  return (
+    fields !== undefined &&
+    fields !== null &&
+    fields.length > 0 &&
+    fields.every(({ fieldNames, asRead }) => fieldNames.length === 0 && !asRead?.length)
+  );
+}
+
 /**
  * The objects whose list of personal fields a run sets aside, of the template
- * it takes: none but in the mode `everything`, and none of a template saved in
- * that mode, whose author chose among all the mode finds.
+ * it takes: in the mode `everything`, all of a template that did not choose
+ * among what the mode finds ({@link forgeTemplateChoseAmongAll}); in either,
+ * all of one that names none ({@link forgeTemplateNamesNone}).
  *
  * A template saved in `standard` lists the fields `standard` found: held to
  * it, a run asked for everything copied every other personal field of those
  * objects as it is, the name of each account among them.
  */
 export function forgeTemplateObjectsSetAside(
-  template: {
-    config: Pick<ForgeTemplate['config'], 'anonymizePII' | 'anonymizationMode'>;
-    anonymization?: Pick<NonNullable<ForgeTemplate['anonymization']>, 'fields'>;
-  },
+  template: ListedFields,
   mode: RunAnonymizationMode,
 ): string[] {
-  const { anonymizePII, anonymizationMode } = template.config;
-  if (mode !== 'everything' || (anonymizePII && anonymizationMode === 'everything')) return [];
-  return [...new Set((template.anonymization?.fields ?? []).map((entry) => entry.objectApiName))];
+  const fields = template.anonymization?.fields ?? [];
+  const setAside =
+    (mode === 'everything' && !forgeTemplateChoseAmongAll(template)) ||
+    forgeTemplateNamesNone(fields);
+  return setAside ? [...new Set(fields.map((entry) => entry.objectApiName))] : [];
 }
 
 /**
@@ -40,10 +80,10 @@ export function forgeTemplateFieldsAsRead(
  * The fields of an object a run of a template anonymizes, of those it finds
  * personal there: those the template lists.
  *
- * In the mode `everything`, all but those its run copied as they were, once
- * the template names them: held to its list, a field found personal since — an
- * admin added it, or SandForge names it now — was copied as the source holds
- * it by a run asked for everything.
+ * In the mode `everything`, all but those its run copied as they were: held to
+ * its list, a field found personal since — an admin added it, or SandForge
+ * names it now — was copied as the source holds it by a run asked for
+ * everything. A template that does not say what its run copied leaves none.
  *
  * @param found - The personal fields the run finds on the object.
  */
@@ -52,8 +92,8 @@ export function forgeTemplateSelection(
   { fieldNames, asRead }: Pick<ForgeTemplateFields, 'fieldNames' | 'asRead'>,
   mode: RunAnonymizationMode | undefined,
 ): string[] {
-  if (mode === 'everything' && asRead !== undefined) {
-    const left = new Set(asRead);
+  if (mode === 'everything') {
+    const left = new Set(asRead ?? []);
     return found.filter((field) => !left.has(field));
   }
   const personal = new Set(found);

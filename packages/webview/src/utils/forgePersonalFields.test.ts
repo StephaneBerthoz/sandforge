@@ -15,6 +15,7 @@ import {
   personalFieldsReadAfter,
   personalFieldsReadSaid,
   withClassificationBefore,
+  withFieldsOfRun,
   withPersonalFieldsRead,
 } from './forgePersonalFields';
 
@@ -337,5 +338,39 @@ describe('withClassificationBefore', () => {
 
   it('says nothing of the objects of a read that does not name them', () => {
     expect(withClassificationBefore(undefined, now)).not.toHaveProperty('readFor');
+  });
+});
+
+describe('withFieldsOfRun', () => {
+  const shown = graphOf(
+    node('Contact', { anonymizeFields: [], status: 'done' }),
+    node('Lead', { anonymizeFields: [] }),
+  );
+  const facts = { Email: { type: 'email' } } as unknown as ForgeGraphNode['piiFieldFacts'];
+  const ran = graphOf(
+    node('Contact', {
+      piiFields: ['Email', 'Phone', 'LastName'],
+      anonymizeFields: ['Email', 'Phone', 'LastName'],
+      piiFieldFacts: facts,
+    }),
+  );
+
+  it('gives the graph on screen the fields of the run that ended, and leaves the rest of it', () => {
+    const graph = withFieldsOfRun(shown, { graph: { ...ran, leftAsChosen: true } });
+
+    expect(graph?.nodes[0]).toEqual({
+      ...shown.nodes[0],
+      piiFields: ['Email', 'Phone', 'LastName'],
+      anonymizeFields: ['Email', 'Phone', 'LastName'],
+      piiFieldFacts: facts,
+    });
+    // An object the run's graph does not hold keeps its own.
+    expect(graph?.nodes[1]).toEqual(shown.nodes[1]);
+  });
+
+  it('leaves it as it is after a run that does not say which it left, or none', () => {
+    expect(withFieldsOfRun(shown, { graph: ran })).toBe(shown);
+    expect(withFieldsOfRun(shown, undefined)).toBe(shown);
+    expect(withFieldsOfRun(null, { graph: { ...ran, leftAsChosen: true } })).toBeNull();
   });
 });

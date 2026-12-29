@@ -61,6 +61,7 @@ import { z } from 'zod';
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_TOTAL_DEFAULT,
+  forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
   type EnvDocumentPath,
   type EnvForgeAnonymize,
@@ -436,10 +437,10 @@ export function forgeRootsPlanFileOf(
  * none, it was refused at the plan, the way out the refusal named being this
  * very key, and said "written as read" once the file accepted real data,
  * where the clone anonymized it. One whose `fields` names an object
- * anonymizes there only the fields it lists (`withTemplateFields`), a list
- * of none included: any other personal field of that object is written as
- * read ({@link objectsOfItsFields}). A template the panel exported from a run
- * that anonymized names them so for every object it wrote.
+ * anonymizes there only the fields it lists (`withTemplateFields`): any other
+ * personal field of that object is written as read
+ * ({@link objectsOfItsFields}). A template the panel exported from a run that
+ * anonymized names them so for every object it wrote.
  */
 export function forgeAnonymizes(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>): boolean {
   if (run.wholeOrg) return run.wholeOrg.anonymize;
@@ -447,13 +448,21 @@ export function forgeAnonymizes(run: Pick<EnvForgeRun, 'template' | 'wholeOrg'>)
 }
 
 /**
- * The objects a forge resource's anonymize names fields of (`fields`): on
- * each, the clone anonymizes those fields alone. None names no object, and
- * keeps nothing as read: an object it does not name keeps every personal
- * field the clone finds.
+ * The objects a forge resource's anonymize keeps to the fields it names
+ * (`fields`): the clone may write another personal field of each as read. An
+ * object it does not name has every personal field the clone finds
+ * anonymized, and so do all of them when the clone sets the lists aside
+ * (`forgeTemplateObjectsSetAside`), or when they say, in the mode everything,
+ * that nothing was left as read.
  */
-function objectsOfItsFields(run: Pick<EnvForgeRun, 'template'>): string[] {
-  return [...new Set((run.template?.anonymization?.fields ?? []).map((f) => f.objectApiName))];
+function objectsOfItsFields({ template }: Pick<EnvForgeRun, 'template'>): string[] {
+  if (!template) return [];
+  const mode = template.config.anonymizationMode ?? 'standard';
+  if (forgeTemplateObjectsSetAside(template, mode).length > 0) return [];
+  const held = (template.anonymization?.fields ?? []).filter(
+    ({ asRead }) => mode !== 'everything' || asRead?.length !== 0,
+  );
+  return [...new Set(held.map((entry) => entry.objectApiName))];
 }
 
 /**

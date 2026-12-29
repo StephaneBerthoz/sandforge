@@ -363,7 +363,9 @@ export {
   forgeClassificationInMode,
 } from './utils/org-classification.js';
 export {
+  forgeTemplateChoseAmongAll,
   forgeTemplateFieldsAsRead,
+  forgeTemplateNamesNone,
   forgeTemplateSelection,
   forgeTemplateObjectsSetAside,
 } from './utils/forge-template-fields.js';

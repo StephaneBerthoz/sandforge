@@ -58,6 +58,7 @@ import {
   anonymizationOfPlan,
   cloneAnonymizationLines,
   cloneAnonymizationOf,
+  fieldsNotListedLines,
   fieldsSetAsideLine,
   personalDataWords,
   type CloneAnonymization,
@@ -5938,7 +5939,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   if (classification) {
     for (const line of forgeClassificationLines(classification, args.fieldExclusions)) say(line);
   }
-  if (args.anonymize) say(anonymizedFieldsLine(anonymizedFieldsOf(graph)));
+  const fieldsAnonymized = anonymizedFieldsOf(graph);
+  if (args.anonymize) say(anonymizedFieldsLine(fieldsAnonymized));
+  for (const line of fieldsNotListedLines(args.fieldsSetAside, fieldsAnonymized)) say(line);
   // What it copies as it is though it may be personal: its lines, its JSON and its question say it.
   const sourceFieldsOf = async (object: string) =>
     adaptDescribe(await describe(args.source, object)).fields;

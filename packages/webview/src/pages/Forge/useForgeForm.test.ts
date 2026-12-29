@@ -1543,6 +1543,10 @@ describe('applying a saved template', () => {
           anonymizePII: true,
           anonymizationMode: 'everything' as const,
         },
+        anonymization: {
+          rules: {},
+          fields: [{ objectApiName: 'Contact', fieldNames: ['Email'], asRead: [] }],
+        },
       };
       applyThen(saved, () => undefined);
 
@@ -1582,11 +1586,17 @@ describe('applying a saved template', () => {
     });
 
     it.each([
-      ['a standard run are set aside', undefined, ['Email', 'MobilePhone', 'LastName']],
-      ['a run of that mode are kept', 'everything' as const, ['Email']],
+      ['a standard run are set aside', undefined, true, ['Email', 'MobilePhone', 'LastName']],
+      ['a run of that mode are kept', 'everything' as const, true, ['Email']],
+      [
+        'one of that mode that does not say what it left are set aside',
+        'everything' as const,
+        false,
+        ['Email', 'MobilePhone', 'LastName'],
+      ],
     ])(
       'in a run that anonymizes everything, its preset and fields chosen in %s',
-      (_label, anonymizationMode, expected) => {
+      (_label, anonymizationMode, says, expected) => {
         useAnonymizationModeStore.setState({ setting: 'everything' });
         onTestFinished(() => useAnonymizationModeStore.setState({ setting: undefined }));
         const found = ['Email', 'MobilePhone', 'LastName'];
@@ -1603,7 +1613,7 @@ describe('applying a saved template', () => {
               {
                 objectApiName: 'Contact',
                 fieldNames: ['Email'],
-                asRead: ['MobilePhone', 'LastName'],
+                ...(says ? { asRead: ['MobilePhone', 'LastName'] } : {}),
               },
             ],
             presetId: 'preset:gdpr-default',

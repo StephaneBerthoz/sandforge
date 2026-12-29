@@ -376,7 +376,7 @@ describe('--template and everything asked for', () => {
 
   it.each(ASKED)(
     'sets aside, with %s, the fields a template of the mode standard lists, and says so by its name',
-    (_label, flags, variable) => {
+    (asked, flags, variable) => {
       if (variable !== undefined) vi.stubEnv('SANDFORGE_ANONYMIZATION', variable);
 
       const args = parseArgs(argv('--template', fileOf('tpl.json', TEMPLATE), ...flags));
@@ -390,25 +390,56 @@ describe('--template and everything asked for', () => {
       expect(choicesLines(args)).toContain(
         '  fields to anonymize: the list the template "Accounts with their cases" holds for ' +
           'Account is set aside, everything being asked for: the run anonymizes there what ' +
-          'SandForge recognizes as personal. Without that, the list holds',
+          `SandForge recognizes as personal. Without ${asked}, that list applies.`,
       );
       // The methods its author chose are kept.
       expect(args.anonymizationRules).toEqual({ phone: 'redact' });
     },
   );
 
-  it('keeps the fields a template saved in the mode everything lists: its author unticked the others', () => {
+  it('sets aside too the fields a template saved in the mode everything lists, when it does not say what its run left: that run may have been held to those of a standard one', () => {
     const saved = {
       ...TEMPLATE,
       config: { ...TEMPLATE.config, anonymizationMode: 'everything' },
     };
 
-    const args = parseArgs(argv('--template', fileOf('tpl.json', saved), '--anonymize-everything'));
+    const args = parseArgs(argv('--template', fileOf('tpl.json', saved)));
 
+    expect(args.anonymizationMode).toBe('everything');
     expect(withTemplateFields(NAMED, args.anonymizeFields).nodes[0]?.anonymizeFields).toEqual([
       'Phone',
+      'Fax',
+      'Name',
     ]);
-    expect(choicesLines(args).join('\n')).not.toContain('set aside');
+    // No option has the list apply: the mode is the template's own.
+    expect(choicesLines(args)).toContain(
+      '  fields to anonymize: the list the template "Accounts with their cases" holds for ' +
+        'Account is set aside, everything being asked for: the run anonymizes there what ' +
+        'SandForge recognizes as personal.',
+    );
+  });
+
+  it('sets aside the lists of a template that names no field at all, whatever the mode, and says it names none', () => {
+    const saved = {
+      ...TEMPLATE,
+      anonymization: { rules: {}, fields: [{ objectApiName: 'Account', fieldNames: [] }] },
+    };
+    const path = fileOf('tpl.json', saved);
+
+    const args = parseArgs(argv('--template', path));
+
+    expect(args.anonymizationMode).toBe('standard');
+    expect(withTemplateFields(GRAPH, args.anonymizeFields).nodes[0]?.anonymizeFields).toEqual([
+      'Phone',
+      'Fax',
+    ]);
+    expect(choicesLines(args)).toContain(
+      '  fields to anonymize: the template "Accounts with their cases" names none on Account: ' +
+        'the run anonymizes there what SandForge recognizes as personal.',
+    );
+    // A run that anonymizes nothing has nothing to say of it.
+    const asRead = parseArgs(argv('--template', path, '--no-anonymize'));
+    expect(choicesLines(asRead).join('\n')).not.toContain('fields to anonymize');
   });
 
   it('anonymizes what is found personal since the template was saved, but what its run left as it was', () => {

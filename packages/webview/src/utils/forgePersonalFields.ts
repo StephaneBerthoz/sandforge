@@ -62,6 +62,38 @@ export function graphToReadAgain(graph: ForgeGraph): ForgeGraph {
   return again;
 }
 
+/**
+ * `graph`, the one on screen, with the personal fields the run that just
+ * ended went by, where it says which it left. A run taken up from one an
+ * earlier version kept had them read again as it began, and the screen still
+ * held the graph of that one: a template saved from its results named no
+ * field, or said that the person had left every one.
+ */
+export function withFieldsOfRun(
+  graph: ForgeGraph | null,
+  run: Pick<ForgeExecutionResult, 'graph'> | undefined,
+): ForgeGraph | null {
+  if (!graph || run?.graph?.leftAsChosen !== true) return graph;
+  const { classification } = run.graph;
+  const nodes = new Map(run.graph.nodes.map((node) => [node.objectApiName, node]));
+  return {
+    ...graph,
+    ...(classification ? { classification } : {}),
+    nodes: graph.nodes.map((node) => {
+      const said = nodes.get(node.objectApiName);
+      if (!said) return node;
+      return {
+        ...node,
+        piiFields: [...said.piiFields],
+        anonymizeFields: [...said.anonymizeFields],
+        ...(said.piiFieldFacts ? { piiFieldFacts: said.piiFieldFacts } : {}),
+        ...(said.orgClassified ? { orgClassified: said.orgClassified } : {}),
+        ...(said.optOuts ? { optOuts: [...said.optOuts] } : {}),
+      };
+    }),
+  };
+}
+
 /** The run whose graph the next one takes again, as the history keeps it. */
 type LastRun = Pick<ForgeExecutionResult, 'config' | 'graph' | 'sourceOrgId'>;
 

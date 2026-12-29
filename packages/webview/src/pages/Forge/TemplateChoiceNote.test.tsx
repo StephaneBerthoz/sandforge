@@ -49,6 +49,22 @@ describe('TemplateChoiceNote', () => {
     expect(screen.getByTestId('forge-template-choice')).toBeDefined();
   });
 
+  it('says nothing of a template that names no field, whose lists the runs set aside, but for its preset', () => {
+    useForgeStore
+      .getState()
+      .setAnonymizeFieldChoices(
+        [{ objectApiName: 'Contact', fieldNames: [] }],
+        'standard',
+        'Open cases',
+      );
+    const { rerender } = render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
+    expect(screen.getByTestId('forge-template-choice')).toBeDefined();
+
+    useForgeStore.getState().setAnonymizationPresetId('');
+    rerender(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
+    expect(screen.queryByTestId('forge-template-choice')).toBeNull();
+  });
+
   it('names a preset picked on Review of a run before, on every tab, and lets it go', () => {
     useForgeStore.getState().setAnonymizeFieldChoices(null);
     render(<TemplateChoiceNote onTemplateTab everything={false} />);

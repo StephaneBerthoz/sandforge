@@ -1,4 +1,8 @@
-import { findForgeAnonymizationPreset, forgeTemplateSelection } from '@sandforge/shared';
+import {
+  findForgeAnonymizationPreset,
+  forgeTemplateNamesNone,
+  forgeTemplateSelection,
+} from '@sandforge/shared';
 import type {
   BaseMessage,
   ForgeClassificationResult,
@@ -66,11 +70,13 @@ const STOPPED_DISCOVERY_KEYS: ReadonlyMap<string, string> = new Map([
  * objects the run's config leaves out are left out of the graph as it lands.
  *
  * In the mode `everything`, the preset and the fields of a template saved in
- * another are set aside, as `sandforge clone --template` sets them: chosen
- * among fewer fields, they had the names of accounts copied as they are. So
- * is a preset picked on Review of a run in another mode, which stays with the
- * form for the next run. The name of either is kept for Review to say it
- * (`templateSetAside`, `presetSetAside`).
+ * another, or in it before 1.96.0, are set aside, as `sandforge clone
+ * --template` sets them: chosen among fewer fields, they had the names of
+ * accounts copied as they are. So is a preset picked on Review of a run in
+ * another mode, which stays with the form for the next run. In either mode, so
+ * are the lists of a template that names no field at all, saved from a run
+ * that had selected none. The name of each is kept for Review to say it
+ * (`templateSetAside`, `presetSetAside`, `templateNamedNone`).
  */
 export function adoptDiscoveredGraph(graph: ForgeGraph): void {
   useForgeStore.getState().setGraph(graph);
@@ -98,6 +104,10 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
     applyAnonymizationPreset(preset.rules);
   }
   if (!anonymizeFieldChoices) return;
+  if (forgeTemplateNamesNone(anonymizeFieldChoices)) {
+    useForgeStore.setState({ templateNamedNone: anonymizeChoicesFrom });
+    return;
+  }
   const found = new Map(graph.nodes.map((node) => [node.objectApiName, node.piiFields]));
   applyAnonymizationPreset(
     anonymizeFieldChoices.map((choice) => ({

@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { X, Check, Pencil, Trash2, Download, Upload } from 'lucide-react';
 import {
   BUILTIN_FORGE_TEMPLATES,
+  forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
   orgDisplayName,
 } from '@sandforge/shared';
@@ -40,6 +41,8 @@ interface AppliedTemplate {
   targetLabel: string;
   /** Whether the setting has the runs go in a mode that sets its list of fields aside. */
   fieldsSetAside: boolean;
+  /** Whether it anonymizes and names no field to do it on, which has its lists set aside in either mode. */
+  namesNone: boolean;
 }
 
 /** The name an org is shown under. */
@@ -100,6 +103,7 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
       targetLabel: org ? orgLabel(org) : '',
       fieldsSetAside:
         tpl.config.anonymizePII && forgeTemplateObjectsSetAside(tpl, defaultMode).length > 0,
+      namesNone: tpl.config.anonymizePII && forgeTemplateNamesNone(tpl.anonymization?.fields),
     });
   };
 
@@ -424,7 +428,9 @@ export const ForgeTemplatePanel: React.FC<ForgeTemplatePanelProps> = ({
           {applied.target === 'set' &&
             ` ${t('forge.savedTemplate.targetSet', { org: applied.targetLabel })}`}
           {applied.target === 'missing' && ` ${t('forge.savedTemplate.targetMissing')}`}
-          {applied.fieldsSetAside && ` ${t('forge.savedTemplate.fieldsSetAside')}`}
+          {applied.namesNone
+            ? ` ${t('forge.savedTemplate.namesNone')}`
+            : applied.fieldsSetAside && ` ${t('forge.savedTemplate.fieldsSetAside')}`}
         </p>
       )}
     </div>

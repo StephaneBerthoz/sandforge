@@ -14,6 +14,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   type ForgeClassificationRead,
   type ForgeGraphNode,
+  type ForgeTemplateFields,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
 import {
@@ -260,19 +261,58 @@ export interface CloneAnonymization {
   optOuts?: Readonly<Record<string, readonly string[]>>;
 }
 
-/**
- * What a clone in the mode everything says of a template whose list of fields
- * it sets aside, among the choices the template brings.
- */
-export function fieldsSetAsideLine(aside: {
+/** The template whose lists of fields a clone sets aside. */
+export interface FieldsSetAside {
+  /** Its name. */
   template: string;
-  objects: readonly string[];
-}): string {
+  /** The lists it holds, by object: what a run of a version before 1.96.0 was held to. */
+  fields: readonly ForgeTemplateFields[];
+  /** Set when they name no field at all: set aside in either mode. */
+  namesNone?: true;
+  /** What asks for everything of the run; none when the template does, saved in that mode. */
+  askedBy: readonly string[];
+}
+
+/** What such a clone says of these lists, among the choices the template brings. */
+export function fieldsSetAsideLine({
+  template,
+  fields,
+  namesNone,
+  askedBy,
+}: FieldsSetAside): string {
+  const objects = [...new Set(fields.map((entry) => entry.objectApiName))].join(', ');
+  const instead = 'the run anonymizes there what SandForge recognizes as personal.';
+  if (namesNone) {
+    return `  fields to anonymize: the template "${template}" names none on ${objects}: ${instead}`;
+  }
   return (
-    `  fields to anonymize: the list the template "${aside.template}" holds for ` +
-    `${aside.objects.join(', ')} is set aside, everything being asked for: the run anonymizes ` +
-    'there what SandForge recognizes as personal. Without that, the list holds'
+    `  fields to anonymize: the list the template "${template}" holds for ${objects} is set ` +
+    `aside, everything being asked for: ${instead}` +
+    `${askedBy.length === 0 ? '' : ` Without ${askedBy.join(' and ')}, that list applies.`}`
   );
+}
+
+/**
+ * The fields such a clone anonymizes that the template does not list, by the
+ * objects it lists: those a person who saved it may have taken out to be
+ * copied as they are, and those the run it was saved from never named. None of
+ * a template that names no field, whose line says it, nor of a clone that sets
+ * no list aside.
+ *
+ * @param anonymized - The fields the clone anonymizes, by object.
+ */
+export function fieldsNotListedLines(
+  setAside: FieldsSetAside | undefined,
+  anonymized: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  if (!setAside || setAside.namesNone) return [];
+  const { template, fields } = setAside;
+  const objects = fields.flatMap(({ objectApiName, fieldNames }) => {
+    const names = (anonymized[objectApiName] ?? []).filter((name) => !fieldNames.includes(name));
+    return names.length > 0 ? [`  ${objectApiName}: ${names.join(', ')}`] : [];
+  });
+  if (objects.length === 0) return [];
+  return [`among them, those the template "${template}" does not list:`, ...objects];
 }
 
 /**

@@ -19,7 +19,7 @@ export interface ReviewFieldsAsReadProps {
 export const ReviewFieldsAsRead: React.FC<ReviewFieldsAsReadProps> = ({ picked }) => {
   const { t } = useTranslation();
   const template = useForgeStore((s) => s.anonymizeChoicesFrom);
-  const setAside = useForgeStore((s) => s.templateSetAside);
+  const setAside = useForgeStore((s) => s.templateSetAside ?? s.templateNamedNone);
   const keepsContactPoints = useForgeStore((s) => s.config?.keepContactPoints === true);
   const takeThemAll = (): void => {
     const { graph, applyAnonymizationPreset, dropTemplateChoice, setAnonymizationPresetId } =

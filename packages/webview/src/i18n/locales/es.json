@@ -5712,6 +5712,7 @@
       "targetSet": "Org de destino fijada en {{org}}.",
       "targetMissing": "La org en la que escribió no está conectada aquí: elija una org de destino.",
       "fieldsSetAside": "Ha elegido anonimizar todo de forma predeterminada: la lista de campos personales que guarda esta plantilla se deja de lado y la ejecución anonimiza lo que SandForge reconoce en esos objetos.",
+      "namesNone": "No nombra ningún campo personal en ningún objeto: sus listas se dejan de lado y la ejecución se guía por los campos personales que lee en cada objeto.",
       "import": "Importar una plantilla",
       "export": "Exportar",
       "exportLabel": "Exportar {{name}} a un archivo",
@@ -6570,7 +6571,8 @@
         "decisions_other": "Quedan {{count}} decisiones."
       },
       "nothingWritten": "No se escribe nada hasta que pulse {{action}}.",
-      "templateSetAside": "Esta ejecución anonimiza todo, y «{{name}}» se guardó a partir de una que no lo hacía: su preajuste y su lista de campos personales se dejan de lado, y la ejecución anonimiza lo que SandForge reconoce en cada objeto.",
+      "templateSetAside": "Esta ejecución anonimiza todo, y «{{name}}» se guardó a partir de una que no lo hacía, o con una versión anterior a la 1.96.0: su preajuste y su lista de campos personales se dejan de lado, y la ejecución anonimiza lo que SandForge reconoce en cada objeto.",
+      "templateNamedNone": "«{{name}}» no nombra ningún campo personal en ningún objeto: sus listas se dejan de lado, y esta ejecución se guía por los campos personales que leyó en cada objeto.",
       "presetSetAside": "Esta ejecución anonimiza todo, y el preajuste «{{name}}» se eligió para una que no lo hacía: se deja de lado, y la ejecución anonimiza lo que SandForge reconoce en cada objeto.",
       "leftUnsaid": "La última ejecución copió estos campos personales tal como los tiene el origen y no dice si alguien los había desmarcado. Esta ejecución los anonimiza: desmarque, en su objeto, el que quiera copiar tal cual.",
       "state": {

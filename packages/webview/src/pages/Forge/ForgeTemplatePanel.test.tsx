@@ -156,11 +156,27 @@ describe('ForgeTemplatePanel', () => {
 
       useAnonymizationModeStore.setState({ setting: 'everything' });
       expect(said(LISTING)).toContain(aside);
+      const everything = { ...LISTING.config, anonymizationMode: 'everything' as const };
+      const fields = [{ objectApiName: 'Case', fieldNames: ['Subject'], asRead: [] }];
       expect(
-        said({ ...LISTING, config: { ...LISTING.config, anonymizationMode: 'everything' } }),
+        said({ ...LISTING, config: everything, anonymization: { rules: {}, fields } }),
       ).not.toContain(aside);
+      // Saved in that mode by a version that did not say what its run left.
+      expect(said({ ...LISTING, config: everything })).toContain(aside);
       // One that does not anonymize leaves the switch off: nothing is replaced for it to say.
       expect(said({ ...LISTING, config: SAVED.config })).not.toContain(aside);
+    });
+
+    it('says in either mode that a template names no personal field', () => {
+      const none = i18n.t('forge.savedTemplate.namesNone');
+      const fields = [{ objectApiName: 'Case', fieldNames: [] }];
+      const naming = { ...LISTING, anonymization: { rules: {}, fields } };
+      expect(said(LISTING)).not.toContain(none);
+      expect(said(naming)).toContain(none);
+
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      expect(said(naming)).toContain(none);
+      expect(said({ ...naming, config: SAVED.config })).not.toContain(none);
     });
   });
 

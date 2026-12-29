@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import type { ForgeTemplate } from '@sandforge/shared';
 import { forgeRunAnonymization, startInRunMode, templateModeOf } from './forgeRunMode';
 
 const mockPostMessage = vi.fn();
@@ -40,16 +41,22 @@ describe('templateModeOf', () => {
     batchSize: 'auto' as const,
   };
 
-  it('is everything of a template saved from a run that anonymized everything, and no other', () => {
-    expect(templateModeOf({ config: { ...config, anonymizationMode: 'everything' } })).toBe(
-      'everything',
+  it('is everything of a template saved from a run that anonymized everything and says what it left, and of no other', () => {
+    const everything = { ...config, anonymizationMode: 'everything' as const };
+    const listing = (asRead?: string[]): Pick<ForgeTemplate, 'anonymization'> => ({
+      anonymization: {
+        rules: {},
+        fields: [{ objectApiName: 'Contact', fieldNames: ['Email'], ...(asRead && { asRead }) }],
+      },
+    });
+
+    expect(templateModeOf({ config: everything, ...listing([]) })).toBe('everything');
+    // Saved before 1.96.0, its run may have been held to the list of another.
+    expect(templateModeOf({ config: everything, ...listing() })).toBe('standard');
+    expect(templateModeOf({ config, ...listing(['Phone']) })).toBe('standard');
+    expect(templateModeOf({ config: { ...everything, anonymizePII: false }, ...listing([]) })).toBe(
+      'standard',
     );
-    expect(templateModeOf({ config })).toBe('standard');
-    expect(
-      templateModeOf({
-        config: { ...config, anonymizePII: false, anonymizationMode: 'everything' },
-      }),
-    ).toBe('standard');
   });
 });
 

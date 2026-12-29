@@ -1,3 +1,4 @@
+import { forgeTemplateChoseAmongAll } from '@sandforge/shared';
 import type { ForgeConfig, ForgeTemplate, RunAnonymizationMode } from '@sandforge/shared';
 
 import { startInMode } from '../../stores/useAnonymizationModeStore';
@@ -26,10 +27,16 @@ export function forgeRunAnonymization(
   return { anonymizePII: answered || anonymize, anonymizationMode: 'everything' };
 }
 
-/** The mode a template was saved in: `everything` of a run that anonymized in it. */
-export function templateModeOf(template: Pick<ForgeTemplate, 'config'>): RunAnonymizationMode {
-  const { anonymizePII, anonymizationMode } = template.config;
-  return anonymizePII && anonymizationMode === 'everything' ? 'everything' : 'standard';
+/**
+ * The mode whose fields a template chose its preset and its lists among:
+ * `everything` of a run in it that says which it left as they were, and of no
+ * other. One saved in it before 1.96.0 does not say, and its run may have been
+ * held to the choices of a standard one.
+ */
+export function templateModeOf(
+  template: Pick<ForgeTemplate, 'config' | 'anonymization'>,
+): RunAnonymizationMode {
+  return forgeTemplateChoseAmongAll(template) ? 'everything' : 'standard';
 }
 
 /**

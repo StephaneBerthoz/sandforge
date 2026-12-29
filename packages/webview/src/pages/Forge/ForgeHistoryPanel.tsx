@@ -263,7 +263,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       targetOrgId: entry.targetOrgId,
     };
     forge.setConfig(config);
-    forge.setGraph(entry.graph);
+    forge.takeRunUp(entry);
     forge.resetNodeStatuses();
     const requestId = sendBridgeMessage<ForgeResumeRunRequest['payload']>('forge:resume-run', {
       forgeId: entry.forgeId,

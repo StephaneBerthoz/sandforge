@@ -181,9 +181,46 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(copied()).toEqual(['Flag_3__c', 'Flag_4__c']);
   });
 
+  it.each([
+    ['standard', CONFIG, ['Email', 'Title', 'Description']],
+    ['everything', EVERYTHING, ['Email', 'Title', 'Description']],
+  ] as const)(
+    'reads the fields again in the mode %s where the template names none on any object, and keeps its name for Review to say',
+    (_mode, config, expected) => {
+      // Saved from a run that started from a graph selecting none.
+      const store = useForgeStore.getState();
+      store.setAnonymizationPresetId('');
+      const choices = [{ objectApiName: 'Contact', fieldNames: [] }];
+      store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
+      store.setConfig(config);
+
+      adoptDiscoveredGraph(DISCOVERED);
+
+      expect(selected()).toEqual(expected);
+      const { templateSetAside, templateNamedNone } = useForgeStore.getState();
+      expect(templateSetAside ?? templateNamedNone).toBe('Open cases');
+      useForgeStore.getState().setGraph(DISCOVERED);
+      expect(useForgeStore.getState().templateNamedNone).toBeNull();
+    },
+  );
+
+  it('holds a standard run to the preset of a template that names no field', () => {
+    const store = useForgeStore.getState();
+    const choices = [{ objectApiName: 'Contact', fieldNames: [] }];
+    store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
+    store.setConfig(CONFIG);
+
+    adoptDiscoveredGraph(DISCOVERED);
+
+    expect(selected()).toEqual(['Email']);
+    expect(useForgeStore.getState().templateNamedNone).toBe('Open cases');
+  });
+
   it('keeps those of a template saved in the mode, and those of any in a standard run', () => {
     const store = useForgeStore.getState();
-    const choices = [{ objectApiName: 'Contact', fieldNames: ['Email', 'Title'] }];
+    const choices = [
+      { objectApiName: 'Contact', fieldNames: ['Email', 'Title'], asRead: ['Description'] },
+    ];
     store.setAnonymizeFieldChoices(choices, 'everything');
     store.setConfig(EVERYTHING);
     adoptDiscoveredGraph(DISCOVERED);

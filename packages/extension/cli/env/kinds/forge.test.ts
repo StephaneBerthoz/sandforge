@@ -506,13 +506,75 @@ describe('a forge resource whose source is a production org', () => {
         rules: {},
         fields: ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c', 'G__c'].map((objectApiName) => ({
           objectApiName,
-          fieldNames: [],
+          fieldNames: ['Email__c'],
         })),
       },
     });
     expect(realDataRefusal(many, 'the uat org (PROD)', production)).toContain(
       'names the fields it anonymizes on A__c, B__c, C__c, D__c, E__c and 2 more (fields)',
     );
+  });
+
+  it.each([
+    ['that names no field on any object', { fields: [{ objectApiName: 'Lead', fieldNames: [] }] }],
+    [
+      'saved with everything anonymized, that does not say what its run left',
+      { everything: true, fields: [{ objectApiName: 'Lead', fieldNames: ['Email'] }] },
+    ],
+    [
+      'saved with everything anonymized, that says its run left nothing',
+      { everything: true, fields: [{ objectApiName: 'Lead', fieldNames: ['Email'], asRead: [] }] },
+    ],
+  ])(
+    'takes a template %s for one that anonymizes each personal field, as the clone does',
+    (_case, { everything, fields }: { everything?: boolean; fields: object[] }) => {
+      const saved = {
+        ...ENTRY,
+        config: {
+          ...ENTRY.config,
+          anonymizePII: true,
+          ...(everything ? { anonymizationMode: 'everything' } : {}),
+        },
+        anonymization: { rules: {}, fields },
+      };
+      const run = converted({
+        kind: 'forge',
+        source: 'uat',
+        tables: [{ object: 'Case' }],
+        template: { file: templates([saved]), id: ENTRY.id },
+      });
+
+      expect(forgeAnonymizes(run)).toBe(true);
+    },
+  );
+
+  it('takes one that says its run copied a field as it was for one that does not anonymize it', () => {
+    const saved = {
+      ...ENTRY,
+      config: { ...ENTRY.config, anonymizePII: true, anonymizationMode: 'everything' },
+      anonymization: {
+        rules: {},
+        fields: [
+          { objectApiName: 'Contact', fieldNames: ['Email'], asRead: [] },
+          { objectApiName: 'Lead', fieldNames: ['Email'], asRead: ['Name'] },
+        ],
+      },
+    };
+    const run = converted({
+      kind: 'forge',
+      source: 'uat',
+      tables: [{ object: 'Case' }],
+      template: { file: templates([saved]), id: ENTRY.id },
+    });
+
+    expect(forgeAnonymizes(run)).toBe(false);
+    expect(
+      realDataRefusal(run, 'the uat org (PROD)', {
+        id: '00D000000000007AAA',
+        sandbox: false,
+        edition: 'Enterprise Edition',
+      }),
+    ).toContain('names the fields it anonymizes on Lead (fields)');
   });
 
   it('takes an anonymization that sets no method for what the clone makes of it: each category by its default method, and says what it replaces and leaves', () => {

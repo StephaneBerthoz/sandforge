@@ -46,6 +46,7 @@ import {
   forgeSampleStrataSchema,
   forgeSampleWindowBound,
   forgeTemplateFieldsAsRead,
+  forgeTemplateNamesNone,
   forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
   soqlRootIssueWords,
@@ -75,6 +76,8 @@ import {
   forgeAnonymizationChoicesSchema,
 } from '@sandforge/shared';
 import type { RunCheckpointRequest } from '@sandforge/shared';
+import type { FieldsSetAside } from '../anonymizationWords.js';
+import { ownOptionWords } from '../relayWords.js';
 import { refusedLine } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
 import { saidLine, saidLines } from '../saidLine.js';
@@ -248,11 +251,8 @@ export interface CliArgs extends StagingArgs {
   anonymizeFields: ForgeTemplateFields[] | undefined;
   /** The personal fields `--config` has the run copy as they are, by object; undefined = none. */
   fieldsAsRead?: Record<string, string[]>;
-  /**
-   * The template whose list of fields the run sets aside, and the objects it
-   * lists them on: a run in the mode everything, of a template saved in another.
-   */
-  fieldsSetAside?: { template: string; objects: string[] };
+  /** The template whose lists of fields the run sets aside: `forgeTemplateObjectsSetAside`. */
+  fieldsSetAside?: FieldsSetAside;
   /** The file the run's choices were read from, as its output names it. */
   choicesFrom: { flag: ChoicesFlag; path: string } | undefined;
   /**
@@ -934,10 +934,13 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          of --anonymize-everything when saved from a run in
                          it —, contact points and orphan parents, each unless
                          its flag is given. The personal fields it lists are
-                         the ones anonymized on their objects, but where the
-                         run is asked for everything and the template was not
-                         saved in that mode: its list is then set aside, and
-                         a line says so. Its record is cloned when --record is not
+                         the ones anonymized on their objects. Its list is
+                         set aside, and a line says so, when it names none,
+                         and in a run asked for everything unless the template
+                         says what its own run in that mode left as it was,
+                         as those saved since 1.96.0 do: the run then names
+                         the fields it anonymizes that the list does not
+                         hold. Its record is cloned when --record is not
                          given; a template of a query needs --record, or
                          --object. Not with --config.
   --remap-csv <file>     write the source→target ID remap table to a CSV
@@ -2736,13 +2739,42 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // refused of every clone, not of those alone that would have gone by it.
   const asked = lineRunMode(has(ANONYMIZE_EVERYTHING_FLAG) || templateEverything, env);
   const anonymizationMode: RunAnonymizationMode = has('--no-anonymize') ? 'standard' : asked;
-  // The list of a template saved in `standard` would have the other personal
-  // fields of its objects copied as read: set aside, as an environment does.
-  const setAside = template ? forgeTemplateObjectsSetAside(template, anonymizationMode) : [];
   const anonymization = choices?.kind === 'config' ? choices.anonymization : undefined;
+  const anonymize =
+    !has('--no-anonymize') &&
+    (has('--anonymize') ||
+      anonymizationMode === 'everything' ||
+      anonymization !== undefined ||
+      template?.config.anonymizePII === true);
+  // The list of a template saved in `standard`, or of one that does not say
+  // what its run in everything left, would have the other personal fields of
+  // its objects copied as read: set aside, as an environment does. So is one
+  // that names none.
+  const setAside =
+    template && anonymize ? forgeTemplateObjectsSetAside(template, anonymizationMode) : [];
+  const fieldsSetAside: FieldsSetAside | undefined =
+    template && setAside.length > 0
+      ? {
+          template: template.name,
+          fields: template.anonymization?.fields ?? [],
+          ...(forgeTemplateNamesNone(template.anonymization?.fields)
+            ? { namesNone: true as const }
+            : {}),
+          askedBy: templateEverything
+            ? []
+            : [
+                ...(has(ANONYMIZE_EVERYTHING_FLAG)
+                  ? [ownOptionWords(ANONYMIZE_EVERYTHING_FLAG)]
+                  : []),
+                ...(lineRunMode(false, env) === 'everything'
+                  ? [`${ANONYMIZATION_ENV}=everything`]
+                  : []),
+              ],
+        }
+      : undefined;
   const fieldsAsRead =
     anonymization?.fieldsAsRead ??
-    (setAside.length > 0 ? undefined : forgeTemplateFieldsAsRead(template?.anonymization?.fields));
+    (fieldsSetAside ? undefined : forgeTemplateFieldsAsRead(template?.anonymization?.fields));
   // A file that says how to anonymize asks for it: read and not used, its
   // methods would read as those of the run.
   if (anonymization && has('--no-anonymize')) {
@@ -2752,12 +2784,6 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     );
     process.exit(2);
   }
-  const anonymize =
-    !has('--no-anonymize') &&
-    (has('--anonymize') ||
-      anonymizationMode === 'everything' ||
-      anonymization !== undefined ||
-      template?.config.anonymizePII === true);
   const keepContactPoints =
     has('--keep-contact-points') || template?.config.keepContactPoints === true;
   const files = fileCopyArgs(args, anonymize);
@@ -2861,11 +2887,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     rehearse: has('--rehearse'),
     decisions,
     anonymizationRules: { ...template?.anonymization?.rules, ...anonymization?.rules },
-    anonymizeFields: setAside.length > 0 ? undefined : template?.anonymization?.fields,
+    anonymizeFields: fieldsSetAside ? undefined : template?.anonymization?.fields,
     ...(fieldsAsRead ? { fieldsAsRead } : {}),
-    ...(template && setAside.length > 0
-      ? { fieldsSetAside: { template: template.name, objects: setAside } }
-      : {}),
+    ...(fieldsSetAside ? { fieldsSetAside } : {}),
     choicesFrom: choicesFlag && choicesPath ? { flag: choicesFlag, path: choicesPath } : undefined,
     audit: auditArg(args),
     resume: resumeArg(args),

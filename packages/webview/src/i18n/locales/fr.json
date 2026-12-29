@@ -5712,6 +5712,7 @@
       "targetSet": "Org cible réglée sur {{org}}.",
       "targetMissing": "L'org dans laquelle il a écrit n'est pas connectée ici : choisissez une org cible.",
       "fieldsSetAside": "Vous avez choisi de tout anonymiser par défaut : la liste de champs personnels que garde ce modèle est mise de côté, et l'exécution anonymise ce que SandForge reconnaît sur ces objets.",
+      "namesNone": "Il ne nomme aucun champ personnel, sur aucun objet : ses listes sont mises de côté, et l'exécution s'en tient aux champs personnels qu'elle lit sur chaque objet.",
       "import": "Importer un modèle",
       "export": "Exporter",
       "exportLabel": "Exporter {{name}} dans un fichier",
@@ -6570,7 +6571,8 @@
         "decisions_other": "Il reste {{count}} décisions."
       },
       "nothingWritten": "Rien n'est écrit tant que vous n'appuyez pas sur {{action}}.",
-      "templateSetAside": "Cette exécution anonymise tout, et « {{name}} » vient d'une exécution qui ne le faisait pas : son préréglage et sa liste de champs personnels sont mis de côté, et l'exécution anonymise ce que SandForge reconnaît sur chaque objet.",
+      "templateSetAside": "Cette exécution anonymise tout, et « {{name}} » vient d'une exécution qui ne le faisait pas, ou d'une version antérieure à la 1.96.0 : son préréglage et sa liste de champs personnels sont mis de côté, et l'exécution anonymise ce que SandForge reconnaît sur chaque objet.",
+      "templateNamedNone": "« {{name}} » ne nomme aucun champ personnel, sur aucun objet : ses listes sont mises de côté, et cette exécution s'en tient aux champs personnels qu'elle a lus sur chaque objet.",
       "presetSetAside": "Cette exécution anonymise tout, et le préréglage « {{name}} » a été choisi pour une exécution qui ne le faisait pas : il est mis de côté, et l'exécution anonymise ce que SandForge reconnaît sur chaque objet.",
       "leftUnsaid": "La dernière exécution a copié ces champs personnels tels que la source les contient, sans dire si quelqu'un les avait décochés. Cette exécution les anonymise : décochez, sur son objet, celui à copier tel quel.",
       "state": {

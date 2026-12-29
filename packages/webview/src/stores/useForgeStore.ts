@@ -48,6 +48,7 @@ import {
   leftUnsaidBy,
   personalFieldsReadAfter,
   withClassificationBefore,
+  withFieldsOfRun,
   withPersonalFieldsRead,
   type PersonalFieldsRead,
 } from '../utils/forgePersonalFields';
@@ -384,6 +385,29 @@ function withoutTemplateChoice(
   };
 }
 
+/** `graph`, of the past run `run`, as the next run takes it: its personal fields to read again. */
+function toReadAgain(
+  state: Pick<ForgeState, 'config' | 'anonymizeChoicesFrom'>,
+  run: ForgeExecutionResult,
+  graph: ForgeGraph,
+): Partial<ForgeState> {
+  const left = leftAsReadBy(run, state.config);
+  return {
+    graph: withExcludedLeftOut(graphToReadAgain(graph), state.config?.excludedObjects),
+    templateSetAside: null,
+    templateNamedNone: null,
+    presetSetAside: null,
+    leftAsReadAgain: left,
+    leftUnsaid: leftUnsaidBy(run, state.config),
+    personalFieldsRead: { reading: true, notRead: [] },
+    takenUp: null,
+    // The run takes the choices of the last one, not a template's.
+    ...withoutTemplateChoice(state),
+    // Review names no preset over fields it did not choose.
+    ...(Object.keys(left).length === 0 ? { anonymizationPresetId: '' } : {}),
+  };
+}
+
 /** Every node back to idle, keeping what discovery said went wrong with each. */
 function idleNodes(nodes: ForgeGraphNode[]): ForgeGraphNode[] {
   return nodes.map((n: ForgeGraphNode) => ({
@@ -521,9 +545,11 @@ const INITIAL_STATE = {
   anonymizeChoicesOf: null as RunAnonymizationMode | null,
   anonymizeChoicesFrom: null as string | null,
   templateSetAside: null as string | null,
+  templateNamedNone: null as string | null,
   presetSetAside: null as string | null,
   leftAsReadAgain: null as Record<string, string[]> | null,
   leftUnsaid: null as Record<string, string[]> | null,
+  takenUp: null as ForgeExecutionResult | null,
   personalFieldsRead: null as PersonalFieldsRead | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
@@ -628,9 +654,10 @@ export interface ForgeState {
    */
   anonymizeFieldChoices: ForgeAnonymizeFieldChoice[] | null;
   /**
-   * The mode the template whose preset and fields these are was saved in, null
-   * for no template's. Chosen among what `standard` finds, they are set aside
-   * by a run in the mode `everything` (`adoptDiscoveredGraph`).
+   * The mode whose fields the template chose its preset and its lists among
+   * (`templateModeOf`), null when no template chose any. Chosen among what
+   * `standard` finds, they are set aside by a run in the mode `everything`
+   * (`adoptDiscoveredGraph`).
    */
   anonymizeChoicesOf: RunAnonymizationMode | null;
   /** The name of that template, null when it brought neither a preset nor fields. */
@@ -642,6 +669,8 @@ export interface ForgeState {
    * the setting is `ask`, once the template was applied.
    */
   templateSetAside: string | null;
+  /** The name of the template whose lists that run set aside for naming no field at all, null when none. */
+  templateNamedNone: string | null;
   /** The preset picked on Review of another run that the run of this graph set aside, null when none. */
   presetSetAside: string | null;
   /**
@@ -654,6 +683,12 @@ export interface ForgeState {
    * object (`leftUnsaidBy`): this run anonymizes them, and Review names them.
    */
   leftUnsaid: Record<string, string[]> | null;
+  /**
+   * The past run the one on screen takes up from the history, whose graph this
+   * is; null for any other. Its Review reads the personal fields again
+   * (`reviewAgain`).
+   */
+  takenUp: ForgeExecutionResult | null;
   /**
    * Where the read of the personal fields of this graph stands, when no
    * discovery of this run named them: a past run's taken again, a starter
@@ -770,7 +805,9 @@ export interface ForgeState {
   showStoppedRun: () => void;
   /**
    * Leave the run that stopped for the Review it was started from, with the
-   * graph as discovery left it for the next run.
+   * graph as discovery left it for the next run. Of a run that took up one a
+   * version before 1.96.0 kept, the personal fields are read again: that run's
+   * graph may select none, and the next run would copy them as they are.
    */
   reviewAgain: () => void;
   /**
@@ -998,6 +1035,8 @@ export interface ForgeState {
    * out of that run stay out, of a run in the same mode (`leftAsReadBy`).
    */
   takeGraphAgain: (run: ForgeExecutionResult) => void;
+  /** Show the graph of a past run while the extension takes that run up where it stopped. */
+  takeRunUp: (run: ForgeExecutionResult) => void;
   /** Transition to a new wizard phase. */
   setPhase: (phase: ForgePhase) => void;
   /**
@@ -1297,10 +1336,12 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) => ({
       graph: withExcludedLeftOut(graph, state.config?.excludedObjects),
       templateSetAside: null,
+      templateNamedNone: null,
       presetSetAside: null,
       leftAsReadAgain: null,
       leftUnsaid: null,
       personalFieldsRead: null,
+      takenUp: null,
     }));
   },
 
@@ -1309,21 +1350,12 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   },
 
   takeGraphAgain(run: ForgeExecutionResult): void {
-    set((state) => {
-      const left = leftAsReadBy(run, state.config);
-      return {
-        graph: withExcludedLeftOut(graphToReadAgain(run.graph), state.config?.excludedObjects),
-        templateSetAside: null,
-        presetSetAside: null,
-        leftAsReadAgain: left,
-        leftUnsaid: leftUnsaidBy(run, state.config),
-        personalFieldsRead: { reading: true, notRead: [] },
-        // The run takes the choices of the last one, not a template's.
-        ...withoutTemplateChoice(state),
-        // Review names no preset over fields it did not choose.
-        ...(Object.keys(left).length === 0 ? { anonymizationPresetId: '' } : {}),
-      };
-    });
+    set((state) => toReadAgain(state, run, run.graph));
+  },
+
+  takeRunUp(run: ForgeExecutionResult): void {
+    get().setGraph(run.graph);
+    set({ takenUp: run });
   },
 
   setPhase(phase: ForgePhase): void {
@@ -1488,6 +1520,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       return {
         phase: 'results' as ForgePhase,
         result: stopped,
+        graph: withFieldsOfRun(state.graph, stopped),
         history: [stopped, ...state.history].slice(0, MAX_HISTORY),
       };
     });
@@ -1501,11 +1534,20 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   reviewAgain(): void {
     set((state) => {
       if (state.phase !== 'execution' || !state.runError) return state;
+      // The graph of a run it took up that does not say which personal fields
+      // its person left: a new run is not to go by them.
+      const run = state.retrying ? state.result : state.takenUp;
+      const unsaid =
+        run !== null && run.graph.leftAsChosen !== true && state.config?.anonymizePII === true;
       return {
         phase: 'review' as ForgePhase,
         runError: null,
         runClock: null,
-        ...(state.graph ? { graph: { ...state.graph, nodes: idleNodes(state.graph.nodes) } } : {}),
+        ...(state.graph
+          ? unsaid
+            ? { ...toReadAgain(state, run, state.graph), plan: null, planAsked: null }
+            : { graph: { ...state.graph, nodes: idleNodes(state.graph.nodes) } }
+          : {}),
         statusesBeyondGraph: {},
         retrying: null,
       };
@@ -1793,6 +1835,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       return {
         phase: 'results' as ForgePhase,
         result: result ?? null,
+        graph: withFieldsOfRun(state.graph, result),
         stopRequestedAt: null,
         runClock: endedClock(state.runClock),
         sampling: null,

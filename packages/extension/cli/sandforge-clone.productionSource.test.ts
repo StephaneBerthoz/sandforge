@@ -505,8 +505,8 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
   ])(
     'is refused from a production org when its fields leave an object’s personal fields as read, and said so once accepted: its anonymize %s',
     async (_case, rules) => {
-      // Contact named with none of its fields: the clone anonymizes none of them.
-      const anonymize = { rules, fields: [{ objectApiName: 'Contact', fieldNames: [] }] };
+      // Contact named with its email alone: the clone leaves its names.
+      const anonymize = { rules, fields: [{ objectApiName: 'Contact', fieldNames: ['Email'] }] };
       const refused = runOf({ ...base, accept: undefined, anonymize }).rest;
       const accepted = runOf({ ...base, anonymize }).rest;
 
@@ -529,6 +529,18 @@ describe('a forge resource whose anonymize sets no method, or names the fields i
       expect(note).not.toContain('every personal field');
     },
   );
+
+  it('anonymizes each personal field when its fields name none on any object, as the plan says', async () => {
+    const anonymize = { rules: {}, fields: [{ objectApiName: 'Contact', fieldNames: [] }] };
+    const { rest } = runOf({ ...base, accept: undefined, anonymize });
+
+    const anonymized = await written({ ...base, anonymize });
+
+    expect(anonymized).toHaveLength(2);
+    for (const name of ['One', 'One bis']) expect(anonymized).not.toContain(name);
+    expect(forgeAnonymizes(rest)).toBe(true);
+    expect(realDataRefusal(rest, 'the uat org (SRC)', PRODUCTION_ORG)).toBeUndefined();
+  });
 
   it('names the template a resource takes its fields from, and the way out the file has: an anonymize of its own', async () => {
     // A template the panel exported from a run that anonymized: its

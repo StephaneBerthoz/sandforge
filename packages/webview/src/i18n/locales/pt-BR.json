@@ -5712,6 +5712,7 @@
       "targetSet": "Org de destino definida como {{org}}.",
       "targetMissing": "A org em que ele gravou não está conectada aqui: escolha uma org de destino.",
       "fieldsSetAside": "Você escolheu anonimizar tudo por padrão: a lista de campos pessoais que este modelo guarda é deixada de lado, e a execução anonimiza o que o SandForge reconhece nesses objetos.",
+      "namesNone": "Ele não cita nenhum campo pessoal em nenhum objeto: as listas dele são deixadas de lado, e a execução segue os campos pessoais que lê em cada objeto.",
       "import": "Importar um modelo",
       "export": "Exportar",
       "exportLabel": "Exportar {{name}} para um arquivo",
@@ -6570,7 +6571,8 @@
         "decisions_other": "Restam {{count}} decisões."
       },
       "nothingWritten": "Nada é gravado até você pressionar {{action}}.",
-      "templateSetAside": "Esta execução anonimiza tudo, e “{{name}}” foi salvo a partir de uma que não fazia isso: a predefinição e a lista de campos pessoais dele são deixadas de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
+      "templateSetAside": "Esta execução anonimiza tudo, e “{{name}}” foi salvo a partir de uma que não fazia isso, ou por uma versão anterior à 1.96.0: a predefinição e a lista de campos pessoais dele são deixadas de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
+      "templateNamedNone": "“{{name}}” não cita nenhum campo pessoal em nenhum objeto: as listas dele são deixadas de lado, e esta execução segue os campos pessoais que leu em cada objeto.",
       "presetSetAside": "Esta execução anonimiza tudo, e a predefinição “{{name}}” foi escolhida para uma que não fazia isso: ela é deixada de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
       "leftUnsaid": "A última execução copiou estes campos pessoais como a origem os mantém e não diz se alguém os havia desmarcado. Esta execução os anonimiza: desmarque, no objeto dele, o que quiser copiar como está.",
       "state": {

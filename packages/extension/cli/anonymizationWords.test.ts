@@ -6,6 +6,8 @@ import {
   cloneAnonymizationLines,
   cloneAnonymizationOf,
   copiedFieldsLines,
+  fieldsNotListedLines,
+  fieldsSetAsideLine,
   personalDataWords,
   optOutsCopiedOf,
   personalFieldsCopiedOf,
@@ -281,6 +283,60 @@ describe('anonymizationOfPlan', () => {
       optOuts: { Account: ['Refus_Contact__c'] },
     });
     expect(anonymizationOfPlan(undefined, [])).toBeUndefined();
+  });
+});
+
+describe('the lists of a template a clone sets aside', () => {
+  const aside = {
+    template: 'Accounts',
+    fields: [
+      { objectApiName: 'Account', fieldNames: ['Phone'] },
+      { objectApiName: 'Contact', fieldNames: ['Email', 'LastName'] },
+    ],
+    askedBy: [],
+  };
+
+  it('are said with what would have them apply, all of it, and with nothing where the template asks for everything', () => {
+    const said =
+      '  fields to anonymize: the list the template "Accounts" holds for Account, Contact is set ' +
+      'aside, everything being asked for: the run anonymizes there what SandForge recognizes as ' +
+      'personal.';
+
+    expect(fieldsSetAsideLine(aside)).toBe(said);
+    const askedBy = ['--anonymize-everything', 'SANDFORGE_ANONYMIZATION=everything'];
+    expect(fieldsSetAsideLine({ ...aside, askedBy })).toBe(
+      `${said} Without --anonymize-everything and SANDFORGE_ANONYMIZATION=everything, that list applies.`,
+    );
+  });
+
+  it('are told apart from what the clone anonymizes, by object, and not where they named it all', () => {
+    const anonymized = {
+      Account: ['Description', 'Name', 'Phone'],
+      Contact: ['Email', 'LastName'],
+      Lead: ['Email'],
+    };
+
+    expect(fieldsNotListedLines(aside, anonymized)).toEqual([
+      'among them, those the template "Accounts" does not list:',
+      '  Account: Description, Name',
+    ]);
+    expect(fieldsNotListedLines(aside, { Contact: ['Email'] })).toEqual([]);
+  });
+
+  it('are said to name none when they do, once', () => {
+    const none = {
+      ...aside,
+      fields: [{ objectApiName: 'Account', fieldNames: [] }],
+      namesNone: true as const,
+      askedBy: ['--anonymize-everything'],
+    };
+
+    expect(fieldsSetAsideLine(none)).toBe(
+      '  fields to anonymize: the template "Accounts" names none on Account: the run anonymizes ' +
+        'there what SandForge recognizes as personal.',
+    );
+    expect(fieldsNotListedLines(none, { Account: ['Name'] })).toEqual([]);
+    expect(fieldsNotListedLines(undefined, { Account: ['Name'] })).toEqual([]);
   });
 });
 

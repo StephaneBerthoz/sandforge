@@ -5712,6 +5712,7 @@
       "targetSet": "Target org set to {{org}}.",
       "targetMissing": "The org it wrote to is not connected here: pick a target org.",
       "fieldsSetAside": "You chose to anonymize everything by default: the list of personal fields this template keeps is set aside, and the run anonymizes what SandForge recognizes on those objects.",
+      "namesNone": "It names no personal field on any object: its lists are set aside, and the run goes by the personal fields it reads on each object.",
       "import": "Import a template",
       "export": "Export",
       "exportLabel": "Export {{name}} to a file",
@@ -6570,7 +6571,8 @@
         "decisions_other": "{{count}} decisions are left."
       },
       "nothingWritten": "Nothing is written until you press {{action}}.",
-      "templateSetAside": "This run anonymizes everything, and “{{name}}” was saved from one that did not: its preset and its list of personal fields are set aside, and the run anonymizes what SandForge recognizes on each object.",
+      "templateSetAside": "This run anonymizes everything, and “{{name}}” was saved from one that did not, or by a version before 1.96.0: its preset and its list of personal fields are set aside, and the run anonymizes what SandForge recognizes on each object.",
+      "templateNamedNone": "“{{name}}” names no personal field on any object: its lists are set aside, and this run goes by the personal fields it read on each object.",
       "presetSetAside": "This run anonymizes everything, and the preset “{{name}}” was picked for one that did not: it is set aside, and the run anonymizes what SandForge recognizes on each object.",
       "leftUnsaid": "The last run copied these personal fields as the source holds them, and does not say whether someone had unticked them. This run anonymizes them: untick, on its object, one to copy as it is.",
       "state": {

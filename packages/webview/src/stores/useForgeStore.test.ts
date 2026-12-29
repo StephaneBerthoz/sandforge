@@ -1181,6 +1181,32 @@ describe('useForgeStore', () => {
       expect(getState().history.map((r) => r.forgeId)).toEqual(['forge-answered']);
     });
 
+    it('keeps on its results the personal fields the run went by, not those of the run it took up', () => {
+      // Resumed from the history, the page held the graph of a run that had
+      // selected none: a template saved from the results named none either.
+      getState().setConfig(createMockConfig({ anonymizePII: true }));
+      const contact = createMockNode({ objectApiName: 'Contact', piiFields: ['Email'] });
+      runOnScreen();
+      getState().takeRunUp(createMockResult({ graph: createMockGraph([contact]) }));
+
+      answer(
+        'wv-run-1',
+        createMockResult({
+          graph: {
+            ...createMockGraph([
+              { ...contact, piiFields: ['Email', 'Phone'], anonymizeFields: ['Email'] },
+            ]),
+            leftAsChosen: true,
+          },
+        }),
+      );
+
+      expect(getState().graph?.nodes[0]).toMatchObject({
+        piiFields: ['Email', 'Phone'],
+        anonymizeFields: ['Email'],
+      });
+    });
+
     // Resumed from the history after its window closed, the run's Retry went
     // with no file, no mute, and other methods than its records had.
     it.each(['forge:execute:response', 'forge:execute:error'] as const)(
@@ -1820,6 +1846,40 @@ describe('useForgeStore', () => {
       expect(getState().graph?.nodes[1].errors).toEqual([
         'Record count unavailable: INVALID_TYPE_FOR_OPERATION',
       ]);
+    });
+
+    it('reads the personal fields again on the Review of a run taken up from one that did not say which it left', () => {
+      // Its question declined, the run went back to Review with the graph of
+      // the run it took up, which selected none: Execute then copied them all.
+      const spoiled = createMockResult({
+        config: createMockConfig({ anonymizePII: true }),
+        graph: createMockGraph([
+          createMockNode({ objectApiName: 'Contact', piiFields: ['Email'], anonymizeFields: [] }),
+        ]),
+      });
+      const back = (run: ForgeExecutionResult): void => {
+        getState().setConfig(createMockConfig({ anonymizePII: true }));
+        getState().takeRunUp(run);
+        getState().setPhase('execution');
+        getState().setExecutionRequestId('wv-run-1');
+        stopped('Declined');
+        getState().reviewAgain();
+      };
+
+      back(spoiled);
+
+      expect(getState()).toMatchObject({
+        phase: 'review',
+        personalFieldsRead: { reading: true, notRead: [] },
+        // Its plan, asked for again, brings them.
+        planAsked: null,
+        graph: { nodes: [{ fieldCount: 0, piiFields: [], anonymizeFields: [] }] },
+      });
+
+      // One that says so: Review shows what its person chose.
+      back({ ...spoiled, graph: { ...spoiled.graph, leftAsChosen: true } });
+      expect(getState().personalFieldsRead).toBeNull();
+      expect(getState().graph?.nodes[0]).toMatchObject({ piiFields: ['Email'], fieldCount: 20 });
     });
 
     it('leaves a run under way on its screen', () => {

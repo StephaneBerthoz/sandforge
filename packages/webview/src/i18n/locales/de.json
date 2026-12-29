@@ -5712,6 +5712,7 @@
       "targetSet": "Ziel-Org auf {{org}} gesetzt.",
       "targetMissing": "Die Org, in die sie geschrieben hat, ist hier nicht verbunden: Wählen Sie eine Ziel-Org.",
       "fieldsSetAside": "Sie haben gewählt, standardmäßig alles zu anonymisieren: Die Liste personenbezogener Felder dieser Vorlage bleibt unberücksichtigt, und der Durchlauf anonymisiert, was SandForge auf diesen Objekten erkennt.",
+      "namesNone": "Sie nennt auf keinem Objekt ein personenbezogenes Feld: Ihre Listen bleiben unberücksichtigt, und der Durchlauf richtet sich nach den personenbezogenen Feldern, die er auf jedem Objekt liest.",
       "import": "Vorlage importieren",
       "export": "Exportieren",
       "exportLabel": "{{name}} in eine Datei exportieren",
@@ -6570,7 +6571,8 @@
         "decisions_other": "{{count}} Entscheidungen bleiben offen."
       },
       "nothingWritten": "Nichts wird geschrieben, bis Sie {{action}} drücken.",
-      "templateSetAside": "Dieser Lauf anonymisiert alles, und „{{name}}“ stammt aus einem Lauf, der das nicht tat: Die Voreinstellung und die Liste personenbezogener Felder dieser Vorlage bleiben unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
+      "templateSetAside": "Dieser Lauf anonymisiert alles, und „{{name}}“ stammt aus einem Lauf, der das nicht tat, oder aus einer Version vor 1.96.0: Die Voreinstellung und die Liste personenbezogener Felder dieser Vorlage bleiben unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
+      "templateNamedNone": "„{{name}}“ nennt auf keinem Objekt ein personenbezogenes Feld: Die Listen dieser Vorlage bleiben unberücksichtigt, und dieser Lauf richtet sich nach den personenbezogenen Feldern, die er auf jedem Objekt gelesen hat.",
       "presetSetAside": "Dieser Lauf anonymisiert alles, und die Voreinstellung „{{name}}“ wurde für einen Lauf gewählt, der das nicht tat: Sie bleibt unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
       "leftUnsaid": "Der letzte Lauf hat diese personenbezogenen Felder so kopiert, wie die Quelle sie enthält, und sagt nicht, ob jemand sie abgewählt hatte. Dieser Lauf anonymisiert sie: Wählen Sie auf seinem Objekt ab, was unverändert kopiert werden soll.",
       "state": {
