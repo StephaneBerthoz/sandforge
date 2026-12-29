@@ -7,9 +7,11 @@
  *
  * Looked up once refused, not before the write as the selling models are: a
  * reload writes again the prices an earlier load made, at the dataset's
- * amounts, once it purged them.
+ * amounts, once it purged them. A selling model is not looked up again here:
+ * one still refused had no match, or a key the rules had cleared.
  */
 
+import { isPricebookEntry } from '@sandforge/shared';
 import { recordsBehindRefusals } from '../../core/common/recordsBehindRefusals.js';
 import type { PerObjectLoadResult } from './loadTypes.js';
 
@@ -40,7 +42,7 @@ export async function linkDuplicatesHeld({
   created,
 }: DuplicatesHeld): Promise<void> {
   const skipped = result.skippedDuplicates;
-  if (skipped.length === 0) return;
+  if (skipped.length === 0 || !isPricebookEntry(result.objectApiName)) return;
   const held = await recordsBehindRefusals(
     skipped.map(({ errors }) => ({ success: false, errors: [...errors.slice(0, 1)] })),
     {
