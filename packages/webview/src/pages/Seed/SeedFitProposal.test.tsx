@@ -281,6 +281,12 @@ describe('SeedFitProposalCard', () => {
             ...salesCloudOnADeveloperEdition().budget,
             notCounted: [
               { objectApiName: 'Contact', kind: 'notRead', name: 'Welcome Email' },
+              {
+                objectApiName: 'Contact',
+                kind: 'notRead',
+                name: 'Reminder',
+                hiddenByPackage: 'shelter_kit',
+              },
               { objectApiName: 'Account', kind: 'share', name: 'AccountShare' },
             ],
           },
@@ -306,6 +312,7 @@ describe('SeedFitProposalCard', () => {
         .map((item) => item.textContent),
     ).toEqual([
       'Not counted: what “Welcome Email” on Contact creates, as it could not be read.',
+      'Not counted: what “Reminder” (hidden by the package shelter_kit) on Contact creates, as it could not be read.',
       'Not counted: the AccountShare rows the flows on Account create.',
     ]);
   });

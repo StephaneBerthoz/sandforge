@@ -282,6 +282,36 @@ describe('SeedAutomationNotice', () => {
     );
   });
 
+  it('says of a flow not read the package that hides it, or the flows it calls that were not read', () => {
+    const plain = trapPreview().objects[0]?.entries[1];
+    if (!plain) throw new Error('no entry');
+    const entries = [
+      { ...plain, name: 'Refused', creates: [], unread: true },
+      { ...plain, name: 'Hidden', creates: [], unread: true, hiddenByPackage: 'shelter_kit' },
+      {
+        ...plain,
+        name: 'Calling',
+        creates: [],
+        unread: true,
+        callsUnread: [{ name: 'Remind', hiddenByPackage: 'shelter_kit' }, { name: 'Gone' }],
+      },
+    ];
+    render(
+      <SeedAutomationNotice
+        automation={read(trapPreview({ objects: [{ objectApiName: 'Contact', entries }] }))}
+        orgName="my-dev-org"
+        records={CRM}
+      />,
+    );
+    const said = (name: string) =>
+      screen.getByTestId(`seed-automation-entry-Contact-${name}`).textContent;
+    expect(said('Refused')).toBe('Flow “Refused”what it does was not read');
+    expect(said('Hidden')).toBe('Flow “Hidden”hidden by the package shelter_kit');
+    expect(said('Calling')).toBe(
+      'Flow “Calling”calls Remind (hidden by the package shelter_kit), Gone, not read',
+    );
+  });
+
   it('says no alert counted among the single emails when only a flow sends, its single emails counted as workflow emails too', () => {
     // A Developer Edition counts a flow's single emails against its workflow
     // emails too: a workflow email counted is no alert.

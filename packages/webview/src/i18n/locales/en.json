@@ -123,6 +123,7 @@
       "workflow": "Workflow emails"
     },
     "quoted": "“{{name}}”",
+    "hiddenByPackage": "{{name}} (hidden by the package {{package}})",
     "orgType": {
       "prod": "PROD",
       "scratch": "SCRATCH",
@@ -1565,6 +1566,9 @@
       "notForHolder": "not for a user with {{permission}}",
       "quietForYou": "quiet for this seed: you hold {{permission}}",
       "notRead": "what it does was not read",
+      "hiddenByPackage": "hidden by the package {{package}}",
+      "callsUnread_one": "calls {{names}}, not read",
+      "callsUnread_other": "calls {{names}}, not read",
       "bypassSet": "Assigned to you, {{permission}} keeps quiet what names it: the permission set {{set}} holds it.",
       "bypassNoSet": "Assigned to you, {{permission}} keeps quiet what names it: no permission set of {{org}} was found that holds it.",
       "bypassHeld": "You hold {{permissions}}: what names it stays quiet for this seed.",

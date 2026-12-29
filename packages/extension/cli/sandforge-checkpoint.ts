@@ -639,7 +639,8 @@ JSON (--json), one value on stdout:
                      flow whose definition was refused, or a managed package hides — its
                      emails not counted, which --accept-automation covers; deliverability,
                      when something that still runs may send an email: {reading: {level: all
-                     or withheld} or {unread}, senders: [{objectApiName, kind, name, why}]},
+                     or withheld} or {unread}, senders: [{objectApiName, kind, name, why,
+                     hiddenByPackage?}]},
                      which --accept-emails answers for all and unread;
                      diff.objects[].schemaDrift, of an object whose fields changed since:
                      {removed, added, changed, hidden?, uncertain?: {fields, reason?}}, removed

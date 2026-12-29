@@ -22,7 +22,7 @@ import { SeedOpsHandler } from './SeedOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { EMAIL_NOT_PERMITTED } from '../../modules/forge/targetDeliverability.js';
@@ -346,7 +346,14 @@ describe('SeedOpsHandler — a seed on the emails of what still runs', () => {
     expect(question()).toMatchObject({
       deliverability: {
         reading: { level: 'all' },
-        senders: [{ objectApiName: 'Contact', name: HIDDEN_FLOW_LABEL, why: 'notRead' }],
+        senders: [
+          {
+            objectApiName: 'Contact',
+            name: HIDDEN_FLOW_LABEL,
+            why: 'notRead',
+            hiddenByPackage: HIDING_PACKAGE,
+          },
+        ],
       },
     });
     expect(create).not.toHaveBeenCalled();

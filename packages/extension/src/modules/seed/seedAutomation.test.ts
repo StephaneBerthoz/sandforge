@@ -9,6 +9,7 @@ import {
   type SeedAutomationRead,
 } from './seedAutomation.js';
 import { seedWritesOfObjects } from './seedFit.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 
 /** A flow of the target that runs after a contact is saved. */
 function contactFlow(overrides: Partial<ForgeTargetFlow>): ForgeTargetFlow {
@@ -553,8 +554,52 @@ describe('seedEmailGate', () => {
       }),
     );
     expect(seedEmailGate(read(automation), CRM_COUNTS, 'my-dev-org').unknown).toEqual([
-      'the emails of "Partner Notice" on Contact are not counted: what it does was not read',
+      'the emails of "Remind" (called by "Partner Notice") on Contact are not counted: what it ' +
+        'does was not read',
     ]);
+  });
+
+  it('names the package that hides a flow, one that starts or one that is called, its emails not counted', async () => {
+    // It said "what it does was not read" of a definition no user of the org
+    // reads, and nothing of the package: a reader looked for a permission.
+    const [hiding] = (await readHiddenFlowOn(['Contact'])).objects;
+    const automation = trapAutomation({ held: true, ruleBypass: true });
+    automation.objects[0]?.flows.push(
+      ...(hiding?.flows ?? []),
+      contactFlow({
+        apiName: 'Partner_Notice',
+        label: 'Partner Notice',
+        callsUnread: [{ name: 'Remind', hiddenByPackage: HIDING_PACKAGE }],
+      }),
+    );
+
+    expect(seedEmailGate(read(automation), CRM_COUNTS, 'my-dev-org').unknown).toEqual([
+      `the emails of "${HIDDEN_FLOW_LABEL}" (hidden by the package ${HIDING_PACKAGE}) on Contact ` +
+        `and "Remind" (hidden by the package ${HIDING_PACKAGE}, called by "Partner Notice") on ` +
+        'Contact are not counted: what they do was not read',
+    ]);
+    const preview = seedAutomationPreview(automation, 'TGT', DE_LIMITS);
+    const entries = preview.objects[0]?.entries ?? [];
+    expect(entries.find((entry) => entry.name === HIDDEN_FLOW_LABEL)).toMatchObject({
+      unread: true,
+      hiddenByPackage: HIDING_PACKAGE,
+    });
+    expect(entries.find((entry) => entry.name === 'Partner Notice')).toMatchObject({
+      unread: true,
+      callsUnread: [{ name: 'Remind', hiddenByPackage: HIDING_PACKAGE }],
+    });
+    expect(entries.find((entry) => entry.name === 'Follow Up Task')).not.toHaveProperty(
+      'hiddenByPackage',
+    );
+    const said = seedAutomationLines({ preview }, 'TGT').join('\n');
+    expect(said).toContain(
+      `flow "${HIDDEN_FLOW_LABEL}" (after save; hidden by the package ${HIDING_PACKAGE}: what it ` +
+        'does was not read)',
+    );
+    expect(said).toContain(
+      `flow "Partner Notice" (after save; it calls Remind (hidden by the package ${HIDING_PACKAGE}), ` +
+        'not read)',
+    );
   });
 
   it('names a flow fired after the save whose definition was refused, its emails not counted', () => {

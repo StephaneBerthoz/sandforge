@@ -1931,7 +1931,12 @@ function notCountedWords(entry: StorageRoomNotCounted): string {
     case 'trigger':
       return `what Apex trigger ${entry.name} on ${entry.objectApiName} creates`;
     case 'notRead':
-      return `what "${entry.name}" on ${entry.objectApiName} creates: it was not read`;
+      return (
+        `what "${entry.name}" on ${entry.objectApiName} creates: it ` +
+        (entry.hiddenByPackage === undefined
+          ? 'was not read'
+          : `is hidden by the package ${entry.hiddenByPackage}`)
+      );
     case 'share':
       return `the ${entry.name} rows the flows of ${entry.objectApiName} create`;
   }

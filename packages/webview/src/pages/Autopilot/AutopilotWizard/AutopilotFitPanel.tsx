@@ -14,6 +14,7 @@ import { SEED_MAX_RECORDS_PER_OBJECT } from '@sandforge/shared';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { formatNumber, roundedUpMegabytes, shareRoundedDown } from '../../../utils/formatters';
+import { withItsPackage } from '../../../utils/listWords';
 import { storageCountedWords } from '../../../utils/storageCounted';
 
 /*
@@ -420,7 +421,13 @@ export const AutopilotFitReportView = React.forwardRef<
             <li key={`${entry.objectApiName}-${entry.kind}-${entry.name}`}>
               {t(NOT_COUNTED_KEYS[entry.kind], {
                 name:
-                  entry.kind === 'notRead' ? t('common.quoted', { name: entry.name }) : entry.name,
+                  entry.kind === 'notRead'
+                    ? withItsPackage(
+                        t,
+                        t('common.quoted', { name: entry.name }),
+                        entry.hiddenByPackage,
+                      )
+                    : entry.name,
                 object: entry.objectApiName,
               })}
             </li>

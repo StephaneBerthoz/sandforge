@@ -123,6 +123,7 @@
       "workflow": "E-mails de fluxo de trabalho"
     },
     "quoted": "“{{name}}”",
+    "hiddenByPackage": "{{name}} (ocultado pelo pacote {{package}})",
     "orgType": {
       "prod": "PROD",
       "scratch": "SCRATCH",
@@ -1565,6 +1566,9 @@
       "notForHolder": "não para um usuário com {{permission}}",
       "quietForYou": "silencioso para este seed: você tem {{permission}}",
       "notRead": "o que ele faz não foi lido",
+      "hiddenByPackage": "ocultado pelo pacote {{package}}",
+      "callsUnread_one": "chama {{names}}, não lido",
+      "callsUnread_other": "chama {{names}}, não lidos",
       "bypassSet": "Atribuída a você, {{permission}} silencia o que a nomeia: o conjunto de permissões {{set}} a contém.",
       "bypassNoSet": "Atribuída a você, {{permission}} silencia o que a nomeia: nenhum conjunto de permissões de {{org}} que a contenha foi encontrado.",
       "bypassHeld": "Você tem {{permissions}}: o que a nomeia fica em silêncio para este seed.",

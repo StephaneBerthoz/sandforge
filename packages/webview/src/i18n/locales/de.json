@@ -123,6 +123,7 @@
       "workflow": "Workflow-E-Mails"
     },
     "quoted": "„{{name}}“",
+    "hiddenByPackage": "{{name}} (vom Paket {{package}} verborgen)",
     "orgType": {
       "prod": "PROD",
       "scratch": "SCRATCH",
@@ -1565,6 +1566,9 @@
       "notForHolder": "nicht für einen Benutzer mit {{permission}}",
       "quietForYou": "für diesen Seed still: Sie haben {{permission}}",
       "notRead": "nicht gelesen",
+      "hiddenByPackage": "vom Paket {{package}} verborgen",
+      "callsUnread_one": "ruft {{names}} auf, nicht gelesen",
+      "callsUnread_other": "ruft {{names}} auf, nicht gelesen",
       "bypassSet": "Ihnen zugewiesen, hält {{permission}} still, was sie nennt: Der Berechtigungssatz {{set}} enthält sie.",
       "bypassNoSet": "Ihnen zugewiesen, hält {{permission}} still, was sie nennt: In {{org}} wurde kein Berechtigungssatz gefunden, der sie enthält.",
       "bypassHeld": "Sie haben {{permissions}}: Was sie nennt, bleibt für diesen Seed still.",

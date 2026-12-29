@@ -2,6 +2,7 @@ import type { MutedAutomation, MutePlan } from '../utils/automation-mute.js';
 import type { RequiredFieldUnmapped } from '../utils/required-fields.js';
 import type { UUID, ISODateString, ApiName, StorageFitBudget } from './common.types.js';
 import type {
+  ForgeCalledFlowUnread,
   ForgeContactPointKind,
   ForgeContactPointRefusal,
   ForgeEmailLimit,
@@ -877,6 +878,10 @@ export interface SeedAutomationEntry {
   keptQuiet: boolean;
   /** Its start condition, or its definition, could not be read: what it does is not known. */
   unread: boolean;
+  /** Of one unread, the package, by its namespace, that hides its definition. Absent for any other. */
+  hiddenByPackage?: string;
+  /** The flows it calls whose definition could not be read, each with the package that hides it; absent for none. */
+  callsUnread?: ForgeCalledFlowUnread[];
 }
 
 /** What runs as a seed creates the records of one object. */

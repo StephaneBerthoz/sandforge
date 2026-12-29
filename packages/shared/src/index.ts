@@ -393,6 +393,8 @@ export {
   firedOnRemovalStepsOf,
   firedOnWriteOf,
   heldBypassPermissionsOf,
+  hiddenBy,
+  hidingPackageOf,
   notAllRead,
   removalBypassesOf,
   removalRisksOf,

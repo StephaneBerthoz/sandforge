@@ -15,7 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
-import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import { answeringDeliverability, type DeliverabilityLevel } from '../../test/deliverabilityOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -289,7 +289,15 @@ describe('autopilot:execute, the emails of what still runs', () => {
     expect(questions[0]).toMatchObject({
       deliverability: {
         reading: { level: 'all' },
-        senders: [{ objectApiName: 'Lead', kind: 'flow', name: HIDDEN_FLOW_LABEL, why: 'notRead' }],
+        senders: [
+          {
+            objectApiName: 'Lead',
+            kind: 'flow',
+            name: HIDDEN_FLOW_LABEL,
+            why: 'notRead',
+            hiddenByPackage: HIDING_PACKAGE,
+          },
+        ],
       },
     });
     expect(executePlan).not.toHaveBeenCalled();

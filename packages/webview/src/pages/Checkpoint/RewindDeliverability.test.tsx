@@ -255,6 +255,24 @@ describe('RewindDeliverability', () => {
     );
   });
 
+  it('names the package that hides what a sender does', () => {
+    render(
+      <RewindDeliverability
+        ask={{
+          verdict: 'asks',
+          senders: [{ ...ALERT, why: 'notRead', hiddenByPackage: 'shelter_kit' }],
+          unlisted: false,
+        }}
+        reading={{ level: 'all' }}
+        orgName="DEV-SB"
+        testId="emails"
+      />,
+    );
+    expect(screen.getByTestId('emails-reading').textContent).toContain(
+      'Flow “Account Gone Alert” on Account (hidden by the package shelter_kit).',
+    );
+  });
+
   it('gives the org’s own reason when it would not say, and names what could not be read', () => {
     render(
       <RewindDeliverability

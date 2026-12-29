@@ -119,7 +119,14 @@ export function seedMutePlanOf(preview: SeedAutomationPreview): MutePlan {
       }
       stillRuns.push({
         ...named,
-        why: lacking.length > 0 ? 'noPermissionSet' : entry.unread ? 'notRead' : 'noBypass',
+        why:
+          entry.hiddenByPackage !== undefined
+            ? 'managedPackage'
+            : lacking.length > 0
+              ? 'noPermissionSet'
+              : entry.unread
+                ? 'notRead'
+                : 'noBypass',
       });
     }
   }

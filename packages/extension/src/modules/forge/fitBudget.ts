@@ -24,6 +24,8 @@
 
 import {
   BYTES_PER_MB,
+  hiddenBy,
+  hidingPackageOf,
   notAllRead,
   type StillRunning,
   type StorageFitBudget,
@@ -261,7 +263,12 @@ export function automationRoomOf(
     }
     // What a flow it calls creates may be unread where its own creates are known.
     if (notAllRead(entry.flow)) {
-      named({ objectApiName: entry.objectApiName, kind: 'notRead', name: entry.name });
+      named({
+        objectApiName: entry.objectApiName,
+        kind: 'notRead',
+        name: entry.name,
+        ...hiddenBy(hidingPackageOf(entry.flow)),
+      });
     }
     for (const created of entry.flow.creates ?? []) {
       if (PLATFORM_EVENT.test(created)) continue;

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { EmailDeliverability, EmailSender } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber } from '../../utils/formatters';
-import { listWords } from '../../utils/listWords';
+import { listWords, withItsPackage } from '../../utils/listWords';
 
 /** How a sender of emails is named, by its kind. */
 const SENDER_KEYS: Readonly<Record<EmailSender['kind'], string>> = {
@@ -60,6 +60,9 @@ export const RunDeliverabilityLine: React.FC<RunDeliverabilityLineProps> = ({
         name: sender.name,
         object: sender.objectApiName,
       });
+      if (sender.hiddenByPackage !== undefined) {
+        return withItsPackage(t, named, sender.hiddenByPackage);
+      }
       const why = SENDER_WHY_KEYS[sender.why];
       return why !== undefined ? t(why, { sender: named }) : named;
     }),

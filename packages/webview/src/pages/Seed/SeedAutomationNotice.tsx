@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MailWarning, Workflow } from 'lucide-react';
@@ -10,7 +11,7 @@ import { seedEmailEstimates } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatNumber, uiLocale } from '../../utils/formatters';
-import { listWords } from '../../utils/listWords';
+import { listWords, withItsPackage } from '../../utils/listWords';
 import { emailsCountedFor, seedMutePlanOf, type SeedAutomationState } from './useSeedAutomation';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { muteOffered } from '../../utils/muteOffer';
@@ -36,6 +37,21 @@ const MESSAGE_KEYS: Readonly<Record<SeedAutomationEntry['messages'][number], str
   outbound: 'seed.automation.outbound',
   sms: 'seed.automation.sms',
 };
+
+/** Why what an entry does is not known: the package that hides it, the flows it calls that were not read, or no more. */
+function whyUnread({ hiddenByPackage, callsUnread }: SeedAutomationEntry, t: TFunction): string {
+  if (callsUnread !== undefined) {
+    return t('seed.automation.callsUnread', {
+      count: callsUnread.length,
+      names: callsUnread
+        .map((called) => withItsPackage(t, called.name, called.hiddenByPackage))
+        .join(', '),
+    });
+  }
+  return hiddenByPackage === undefined
+    ? t('seed.automation.notRead')
+    : t('seed.automation.hiddenByPackage', { package: hiddenByPackage });
+}
 
 /** Props for {@link SeedAutomationNotice}. */
 export interface SeedAutomationNoticeProps {
@@ -228,7 +244,7 @@ export const SeedAutomationNotice: React.FC<SeedAutomationNoticeProps> = ({
                           })}
                         </Badge>
                       )}
-                      {entry.unread && <Badge>{t('seed.automation.notRead')}</Badge>}
+                      {entry.unread && <Badge>{whyUnread(entry, t)}</Badge>}
                     </li>
                   ))}
                 </ul>

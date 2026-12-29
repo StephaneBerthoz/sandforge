@@ -16,6 +16,8 @@ import {
   firedOnRemovalStepsOf,
   firedOnWriteOf,
   heldBypassPermissionsOf,
+  hiddenBy,
+  hidingPackageOf,
   notAllRead,
   removalBypassesOf,
   removalRisksOf,
@@ -284,7 +286,38 @@ describe('emailSendersOf', () => {
       { objectApiName: 'Contact', kind: 'workflowRule', name: 'Welcome rule', why: 'email' },
       { objectApiName: 'Contact', kind: 'flow', name: 'Welcome email', why: 'email' },
       { objectApiName: 'Contact', kind: 'flow', name: 'Past the bound', why: 'notRead' },
-      { objectApiName: 'Contact', kind: 'flow', name: 'Packaged', why: 'notRead' },
+      {
+        objectApiName: 'Contact',
+        kind: 'flow',
+        name: 'Packaged',
+        why: 'notRead',
+        hiddenByPackage: 'pkg',
+      },
+    ]);
+  });
+
+  it('names the package that hides a definition: the one the read found, or the namespace of its name', () => {
+    const named = [
+      flow({ condition: 'unreadable', hiddenByPackage: 'shelter_kit' }),
+      flow({ condition: 'unreadable', apiName: 'pkg__Packaged' }),
+      // Refused for another reason, past the bound, or read.
+      flow({ condition: 'unreadable', apiName: 'Refused' }),
+      flow({ condition: 'notRead', apiName: 'pkg__Past_The_Bound' }),
+      flow({ apiName: 'pkg__Template' }),
+    ];
+    expect(named.map(hidingPackageOf)).toEqual([
+      'shelter_kit',
+      'pkg',
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(named.map(hidingPackageOf).map(hiddenBy)).toEqual([
+      { hiddenByPackage: 'shelter_kit' },
+      { hiddenByPackage: 'pkg' },
+      {},
+      {},
+      {},
     ]);
   });
 
@@ -299,7 +332,13 @@ describe('emailSendersOf', () => {
 
     expect(sendersOf([contact], inserts)).toEqual([
       { objectApiName: 'Contact', kind: 'flow', name: 'On contact', why: 'email' },
-      { objectApiName: 'Contact', kind: 'flow', name: 'Remind', why: 'notRead' },
+      {
+        objectApiName: 'Contact',
+        kind: 'flow',
+        name: 'Remind',
+        why: 'notRead',
+        hiddenByPackage: 'pkg',
+      },
       { objectApiName: 'Contact', kind: 'flow', name: 'Gone', why: 'notRead' },
     ]);
     expect([calling, quiet, flow({ condition: 'notRead' }), flow({})].map(notAllRead)).toEqual([

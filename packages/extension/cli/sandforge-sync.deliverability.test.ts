@@ -48,6 +48,7 @@ import {
 import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { endingSession } from './testing/endedSession.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
 import {
   answeringDeliverability,
   type DeliverabilityLevel,
@@ -349,6 +350,33 @@ describe('sandforge-sync --accept-emails', () => {
       '  deliverability: System email only or No access — none of the emails its flows, ' +
         'processes, workflow rules and Apex send goes out',
     );
+  });
+
+  it('names the package that hides what a flow does, in its refusal and its --json', async () => {
+    const events: string[] = [];
+    orgs(events, 'all');
+    readAutomation.mockResolvedValue(await readHiddenFlowOn(['Account']));
+
+    expect(await exitOf(argv('--dry-run', '--json'))).toBe(1);
+
+    const printed = JSON.parse(out.join('')) as {
+      simulation: SyncSimulationResult;
+      wouldBeRefused?: string[];
+    };
+    expect(printed.simulation.writeCheck?.deliverability?.senders).toEqual([
+      {
+        objectApiName: 'Account',
+        kind: 'flow',
+        name: HIDDEN_FLOW_LABEL,
+        why: 'notRead',
+        hiddenByPackage: HIDING_PACKAGE,
+      },
+    ]);
+    expect(printed.wouldBeRefused).toEqual([
+      expect.stringContaining(
+        `flow "${HIDDEN_FLOW_LABEL}" (hidden by the package ${HIDING_PACKAGE}) on Account`,
+      ),
+    ]);
   });
 
   it('reads nothing of it when nothing that runs sends an email', async () => {

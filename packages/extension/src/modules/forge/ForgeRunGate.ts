@@ -35,6 +35,7 @@ import {
   forgeRunGateStopOf,
   heldBypassPermissionsOf,
   isForgeRunGateCode,
+  hidingPackageOf,
   notAllRead,
 } from '@sandforge/shared';
 import type {
@@ -58,7 +59,6 @@ import type {
   ForgeRunGateCode,
   ForgeRunGateStop,
   ForgeTargetAutomation,
-  ForgeTargetFlow,
   RunCheckpointEstimate,
   RunCheckpointTaken,
   RunDeliverability,
@@ -3216,23 +3216,6 @@ function emailSendersUnread(
 /** The flows, processes and rules of an object a reason names before it says how many more there are. */
 const SENDERS_NAMED = 10;
 
-/**
- * The package that installed a flow or a process the read could not take, by
- * its namespace: the one the read found hides it (`hiddenByPackage`), or what
- * its API name holds before two underscores, which a flow's own name never
- * does. Two orgs answered for a flow a package runs after the save of its
- * object: one named its active version `<its name>-1`, in no form an id takes;
- * the other gave a version by its id with a definition emptied of all it does.
- * No user reads either, and what it sends is never counted. Undefined for any
- * other.
- */
-function packageOf(flow: ForgeTargetFlow): string | undefined {
-  if (flow.condition !== 'unreadable') return undefined;
-  if (flow.hiddenByPackage !== undefined) return flow.hiddenByPackage;
-  const at = flow.apiName.indexOf('__');
-  return at > 0 ? flow.apiName.slice(0, at) : undefined;
-}
-
 /** How a flow called that could not be read is named, with what calls it. */
 const calledBy =
   (caller: string) =>
@@ -3275,7 +3258,7 @@ function sendersNotReadOf(
     );
     const names = [...unread].flatMap((flow) => {
       if (flow.condition === 'read') return (flow.callsUnread ?? []).map(calledBy(flow.label));
-      const installedBy = packageOf(flow);
+      const installedBy = hidingPackageOf(flow);
       return installedBy !== undefined
         ? `${flow.label} (hidden by the package ${installedBy})`
         : flow.label;
@@ -3511,6 +3494,13 @@ const SENDER_WHY_WORDS: Readonly<Record<EmailSender['why'], string>> = {
   assignment: ' (applied: it can mail the owner it assigns)',
 };
 
+/** What follows a sender's name: the package that hides what it does, where one does, or why it counts. */
+function senderWhy({ why, hiddenByPackage }: EmailSender): string {
+  return hiddenByPackage === undefined
+    ? SENDER_WHY_WORDS[why]
+    : ` (hidden by the package ${hiddenByPackage})`;
+}
+
 /** `a`, `a and b`, `a, b and c`. */
 function inWords(items: readonly string[]): string {
   if (items.length <= 1) return items.join('');
@@ -3526,7 +3516,7 @@ function sendersWords(senders: readonly EmailSender[]): string {
   const byObject = new Map<string, string[]>();
   for (const sender of senders) {
     const names = byObject.get(sender.objectApiName) ?? [];
-    names.push(`${SENDER_KIND_WORDS[sender.kind]} "${sender.name}"${SENDER_WHY_WORDS[sender.why]}`);
+    names.push(`${SENDER_KIND_WORDS[sender.kind]} "${sender.name}"${senderWhy(sender)}`);
     byObject.set(sender.objectApiName, names);
   }
   return [...byObject]

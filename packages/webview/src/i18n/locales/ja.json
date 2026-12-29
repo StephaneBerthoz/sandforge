@@ -113,6 +113,7 @@
       "workflow": "ワークフローメール"
     },
     "quoted": "「{{name}}」",
+    "hiddenByPackage": "{{name}} (パッケージ {{package}} が定義を非公開にしています)",
     "orgType": {
       "prod": "本番",
       "scratch": "SCRATCH",
@@ -1445,6 +1446,8 @@
       "notForHolder": "{{permission}}を持つユーザーには実行されない",
       "quietForYou": "このシードでは実行されない：{{permission}}を保有しています",
       "notRead": "処理内容は読み取られていません",
+      "hiddenByPackage": "パッケージ {{package}} が定義を非公開にしています",
+      "callsUnread_other": "{{names}} を呼び出しますが、その定義は読み取られていません",
       "bypassSet": "{{permission}}をあなたに割り当てると、それを指定しているものは実行されません。権限セット{{set}}に含まれています。",
       "bypassNoSet": "{{permission}}をあなたに割り当てると、それを指定しているものは実行されません。{{org}}にはそれを含む権限セットが見つかりませんでした。",
       "bypassHeld": "{{permissions}}を保有しているため、それを指定しているものはこのシードでは実行されません。",

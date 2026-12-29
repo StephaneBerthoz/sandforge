@@ -85,6 +85,14 @@ describe('RunDeliverabilityLine', () => {
     );
   });
 
+  it('names the package that hides what a sender does', () => {
+    renderLine({ level: 'all' }, [{ ...FLOW, why: 'notRead', hiddenByPackage: 'shelter_kit' }]);
+
+    const said = screen.getByTestId('line-reading').textContent;
+    expect(said).toContain('Flow “Welcome email” on Contact (hidden by the package shelter_kit).');
+    expect(said).not.toContain('its definition was not read');
+  });
+
   it('says what could not be read alone, where no sender is listed', () => {
     renderLine({ level: 'all' }, [], true);
 

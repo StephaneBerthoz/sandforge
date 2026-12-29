@@ -9,6 +9,7 @@ import {
 } from '@sandforge/shared';
 
 import { STORAGE_ROUNDING_MARGIN_MB, apiBudgetCheckOf } from './ForgeRunGate.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../../test/hiddenFlowOrg.js';
 import {
   automationRoomOf,
   bytesLimitOf,
@@ -297,6 +298,22 @@ describe('automationRoomOf', () => {
       ],
       notCounted: [{ objectApiName: 'Account', kind: 'notRead', name: 'Calling' }],
     });
+  });
+
+  it('names the package that hides what a flow it could not read creates', async () => {
+    const room = automationRoomOf(
+      stillRunningOf(await readHiddenFlowOn(['Account']), undefined),
+      insertsAndUpdates,
+    );
+
+    expect(room.notCounted).toEqual([
+      {
+        objectApiName: 'Account',
+        kind: 'notRead',
+        name: HIDDEN_FLOW_LABEL,
+        hiddenByPackage: HIDING_PACKAGE,
+      },
+    ]);
   });
 
   it('leaves a platform event out, and names a sharing row, a trigger and a flow not read without counting them', () => {

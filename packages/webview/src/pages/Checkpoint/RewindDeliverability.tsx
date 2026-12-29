@@ -11,7 +11,7 @@ import {
   type RunDeliverability,
 } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import { listWords } from '../../utils/listWords';
+import { listWords, withItsPackage } from '../../utils/listWords';
 
 /**
  * The parts of the org's automation that send emails: one the read was
@@ -171,6 +171,9 @@ export const RewindDeliverability: React.FC<RewindDeliverabilityProps> = ({
         name: sender.name,
         object: sender.objectApiName,
       });
+      if (sender.hiddenByPackage !== undefined) {
+        return withItsPackage(t, named, sender.hiddenByPackage);
+      }
       return sender.why === 'notRead'
         ? t('checkpoint.preview.deliverability.notRead', { sender: named })
         : named;

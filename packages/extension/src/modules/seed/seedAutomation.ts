@@ -32,6 +32,8 @@ import {
   blindedBy,
   bypassAssignmentsOf,
   emailsPerInsertOf,
+  hiddenBy,
+  hidingPackageOf,
   mutedAutomationOf,
   mutePermissionsOf,
   mutePlanOf,
@@ -54,6 +56,7 @@ import {
   type EmailCheck,
   type EmailLimit,
 } from '../forge/ForgeRunGate.js';
+import { calledUnreadWords } from '../forge/TargetAutomationReader.js';
 import { runEmailsOf, type DeliverabilityRead } from '../forge/targetDeliverability.js';
 import { productionEndpointsLines } from '../audit/runEndpoints.js';
 import { seedWritesOfObjects, type SeedWrites } from './seedFit.js';
@@ -87,6 +90,10 @@ function entriesOnInsert(object: ForgeTargetObjectAutomation): SeedAutomationEnt
         .map(({ name, held }) => (held === undefined ? { name } : { name, held })),
       keptQuiet: entry.keptQuiet === true,
       unread: flow !== undefined && notAllRead(flow),
+      ...(flow !== undefined ? hiddenBy(hidingPackageOf(flow)) : {}),
+      ...(flow?.callsUnread !== undefined
+        ? { callsUnread: flow.callsUnread.map((called) => ({ ...called })) }
+        : {}),
     };
   });
 }
@@ -245,6 +252,21 @@ function listed(items: readonly string[], last = 'and'): string {
   return `${items.slice(0, -1).join(', ')}, ${last} ${items[items.length - 1]}`;
 }
 
+/**
+ * What of an entry unread was not read, as the emails not counted name it:
+ * itself, or the flows it calls, each with the package that hides it.
+ */
+function notReadNames({ name, hiddenByPackage, callsUnread }: SeedAutomationEntry): string[] {
+  const hidden = (by: string | undefined): string[] =>
+    by === undefined ? [] : [`hidden by the package ${by}`];
+  const noted = (what: string, notes: string[]): string =>
+    `"${what}"${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+  if (callsUnread === undefined) return [noted(name, hidden(hiddenByPackage))];
+  return callsUnread.map((called) =>
+    noted(called.name, [...hidden(called.hiddenByPackage), `called by "${name}"`]),
+  );
+}
+
 /** What a refusal for the emails names: the first limit past what is left, and the ways out. */
 export interface SeedEmailRefusalFigures {
   org: string;
@@ -322,7 +344,9 @@ export function seedEmailGate(
     created.has(object.objectApiName)
       ? object.entries
           .filter((entry) => entry.unread && !entry.keptQuiet && entry.when !== 'before')
-          .map((entry) => `"${entry.name}" on ${object.objectApiName}`)
+          .flatMap((entry) =>
+            notReadNames(entry).map((name) => `${name} on ${object.objectApiName}`),
+          )
       : [],
   );
   const unknown = [
@@ -429,6 +453,16 @@ const MESSAGE_WORDS: Readonly<Record<SeedAutomationEntry['messages'][number], st
   sms: 'text messages',
 };
 
+/** Why what an entry does is not known, in the words a clone's lines say it: what hides it, or what it calls. */
+function unreadWords({ hiddenByPackage, callsUnread }: SeedAutomationEntry): string {
+  if (callsUnread !== undefined) {
+    return `it calls ${callsUnread.map(calledUnreadWords).join(', ')}, not read`;
+  }
+  return hiddenByPackage === undefined
+    ? 'what it does was not read'
+    : `hidden by the package ${hiddenByPackage}: what it does was not read`;
+}
+
 /** What the command line says of one flow, trigger, process or rule a seed's inserts fire. */
 function entryWords(entry: SeedAutomationEntry): string {
   const held = (b: { held?: boolean }): string =>
@@ -443,7 +477,7 @@ function entryWords(entry: SeedAutomationEntry): string {
       ? [`not for a user with ${entry.bypasses.map((b) => b.name + held(b)).join(', ')}`]
       : []),
     ...(entry.keptQuiet ? ['quiet for this seed'] : []),
-    ...(entry.unread ? ['what it does was not read'] : []),
+    ...(entry.unread ? [unreadWords(entry)] : []),
   ];
   return `${KIND_WORDS[entry.kind](entry.name)} (${notes.join('; ')})`;
 }

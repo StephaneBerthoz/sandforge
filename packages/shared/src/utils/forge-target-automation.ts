@@ -345,6 +345,30 @@ export function notAllRead(flow: Pick<ForgeTargetFlow, 'condition' | 'callsUnrea
 }
 
 /**
+ * The package that installed a flow or a process the read could not take, by
+ * its namespace: the one the read found hides it (`hiddenByPackage`), or what
+ * its API name holds before two underscores, which a flow's own name never
+ * does. Two orgs answered for a flow a package runs after the save of its
+ * object: one named its active version `<its name>-1`, in no form an id takes;
+ * the other gave a version by its id with a definition emptied of all it does.
+ * No user reads either, and what it sends is never counted. Undefined for any
+ * other.
+ */
+export function hidingPackageOf(
+  flow: Pick<ForgeTargetFlow, 'apiName' | 'condition' | 'hiddenByPackage'>,
+): string | undefined {
+  if (flow.condition !== 'unreadable') return undefined;
+  if (flow.hiddenByPackage !== undefined) return flow.hiddenByPackage;
+  const at = flow.apiName.indexOf('__');
+  return at > 0 ? flow.apiName.slice(0, at) : undefined;
+}
+
+/** `hiddenByPackage` of what a package hides, as each list of a run's automation says it: nothing for any other. */
+export function hiddenBy(namespace: string | undefined): { hiddenByPackage?: string } {
+  return namespace === undefined ? {} : { hiddenByPackage: namespace };
+}
+
+/**
  * What of the target's automation may send an email as a run writes, from
  * what still runs once its mute's plan holds (`stillRunningOf`): the one list
  * the run reads the org's deliverability for, and asks about when the org
@@ -354,7 +378,8 @@ export function notAllRead(flow: Pick<ForgeTargetFlow, 'condition' | 'callsUnrea
  * - a flow, a process or a workflow rule with an email action — a Send Email,
  *   an email alert — on whichever path of it (`email`);
  * - one whose definition was not read — refused, past the read's bound, or
- *   hidden by the package that installed it — which may send one (`notRead`);
+ *   hidden by the package that installed it, which it names
+ *   (`hiddenByPackage`) — which may send one (`notRead`);
  *   and a flow it calls whose definition was not, under that flow's name.
  *   One that runs before the save sends nothing, and is not among them; one
  *   that runs before a delete may, and is;
@@ -402,10 +427,11 @@ export function emailSendersOf(
           kind: entry.kind,
           name: entry.name,
           why: sends ? 'email' : 'notRead',
+          ...(sends ? {} : hiddenBy(hidingPackageOf(flow))),
         });
       }
-      for (const { name } of flow.callsUnread ?? []) {
-        add({ objectApiName, kind: 'flow', name, why: 'notRead' });
+      for (const { name, hiddenByPackage } of flow.callsUnread ?? []) {
+        add({ objectApiName, kind: 'flow', name, why: 'notRead', ...hiddenBy(hiddenByPackage) });
       }
     }
     const written =

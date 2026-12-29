@@ -272,6 +272,7 @@ describe('seedMutePlanOf', () => {
           entry({ kind: 'trigger', name: 'ContactTrigger', bypasses: [{ name: 'Skip_Flows' }] }),
           entry({ name: 'Orphan', bypasses: [{ name: 'No_Set', held: false }] }),
           entry({ name: 'Unread', unread: true }),
+          entry({ name: 'Packaged', unread: true, hiddenByPackage: 'shelter_kit' }),
           entry({ name: 'Plain' }),
           // Quiet already for the user: in neither list.
           entry({ name: 'Quiet', keptQuiet: true, bypasses: [{ name: 'Skip_Flows', held: true }] }),
@@ -289,6 +290,7 @@ describe('seedMutePlanOf', () => {
       ['ContactTrigger', 'noBypass'],
       ['Orphan', 'noPermissionSet'],
       ['Unread', 'notRead'],
+      ['Packaged', 'managedPackage'],
       ['Plain', 'noBypass'],
     ]);
   });

@@ -4925,6 +4925,8 @@ export interface EmailSender {
   /** The flow's, process's or rule's label. */
   name: string;
   why: 'email' | 'notRead' | 'assignment';
+  /** Of one `notRead`, the package, by its namespace, that hides its definition. Absent for any other. */
+  hiddenByPackage?: string;
 }
 
 /**

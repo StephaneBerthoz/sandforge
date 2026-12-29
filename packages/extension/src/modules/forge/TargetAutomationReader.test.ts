@@ -1687,7 +1687,13 @@ describe('TargetAutomationReader', () => {
       const automation = await new TargetAutomationReader(deps).read('tgt', ['Task']);
 
       expect(emailSendersOf(stillRunningOf(automation, undefined))).toEqual([
-        { objectApiName: 'Task', kind: 'flow', name: 'Remind', why: 'notRead' },
+        {
+          objectApiName: 'Task',
+          kind: 'flow',
+          name: 'Remind',
+          why: 'notRead',
+          hiddenByPackage: 'shelter_kit',
+        },
         { objectApiName: 'Task', kind: 'flow', name: 'Archived_flow', why: 'notRead' },
       ]);
       expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
@@ -1747,7 +1753,13 @@ describe('TargetAutomationReader', () => {
         // said not counted, its package named; the plan says it is hidden.
         const running = stillRunningOf(automation, undefined);
         expect(emailSendersOf(running)).toEqual([
-          { objectApiName: 'Task', kind: 'flow', name: 'Move on', why: 'notRead' },
+          {
+            objectApiName: 'Task',
+            kind: 'flow',
+            name: 'Move on',
+            why: 'notRead',
+            hiddenByPackage: 'shelter_kit',
+          },
         ]);
         expect(emailsUncountedOf(automation, insertsOf(plan))).toBe(
           'the definition of Move on (hidden by the package shelter_kit) on Task',
@@ -1908,7 +1920,13 @@ describe('TargetAutomationReader', () => {
         }),
       ]);
       expect(emailSendersOf(stillRunningOf(automation, undefined))).toEqual([
-        { objectApiName: 'Task', kind: 'workflowRule', name: 'shelter_kit.Remind', why: 'notRead' },
+        {
+          objectApiName: 'Task',
+          kind: 'workflowRule',
+          name: 'shelter_kit.Remind',
+          why: 'notRead',
+          hiddenByPackage: 'shelter_kit',
+        },
       ]);
     });
   });

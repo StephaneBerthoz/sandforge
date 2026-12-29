@@ -54,6 +54,7 @@ import {
 import { forgetRefusedSessions } from '../src/core/connection/refusedSession.js';
 import { muteForRun } from '../src/modules/forge/AutomationMuteLease.js';
 import { endingSession } from './testing/endedSession.js';
+import { HIDDEN_FLOW_LABEL, HIDING_PACKAGE, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
 import { EMAIL_NOT_PERMITTED } from '../src/modules/forge/targetDeliverability.js';
 
 /** A field as the fake org describes it. */
@@ -509,6 +510,33 @@ describe('sandforge-seed --accept-emails', () => {
     expect(JSON.parse(stdout.join('')).emails.deliverability.reading).toEqual({
       unread: 'SandForge runs no Apex in a production org',
     });
+  });
+
+  it('names the package that hides what a flow does, in its line, its refusal and its --json', async () => {
+    fakeOrg();
+    const hiding = await readHiddenFlowOn(['Contact', 'Account']);
+    automationOf = () => hiding;
+
+    await main(argv('--dry-run', '--json'));
+
+    const said = stderr.join('');
+    expect(said).toContain(
+      `flow "${HIDDEN_FLOW_LABEL}" (after save; hidden by the package ${HIDING_PACKAGE}: what it ` +
+        'does was not read)',
+    );
+    const summary = JSON.parse(stdout.join('')) as {
+      automation: unknown;
+      wouldBeRefused: string[];
+      emails: { deliverability: { senders: unknown[] } };
+    };
+    expect(summary.wouldBeRefused).toEqual([
+      expect.stringContaining(
+        `flow "${HIDDEN_FLOW_LABEL}" (hidden by the package ${HIDING_PACKAGE}) on Contact`,
+      ),
+    ]);
+    expect(summary.emails.deliverability.senders).toEqual([
+      expect.objectContaining({ why: 'notRead', hiddenByPackage: HIDING_PACKAGE }),
+    ]);
   });
 
   it('reads nothing of an org whose automation sends nothing', async () => {

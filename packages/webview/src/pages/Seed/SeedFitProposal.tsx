@@ -9,6 +9,7 @@ import type {
 import { Button } from '../../components/ui/Button';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { formatNumber, roundedUpMegabytes, shareRoundedDown } from '../../utils/formatters';
+import { withItsPackage } from '../../utils/listWords';
 import { storageCountedWords } from '../../utils/storageCounted';
 
 /**
@@ -64,7 +65,8 @@ export function isSeedFitProposal(value: unknown): value is SeedFitProposal {
             isString(entry.objectApiName) &&
             isString(entry.name) &&
             isString(entry.kind) &&
-            NOT_COUNTED.includes(entry.kind),
+            NOT_COUNTED.includes(entry.kind) &&
+            isOptional(entry.hiddenByPackage, isString),
         ),
     ) &&
     value.objects.length > 0 &&
@@ -248,7 +250,11 @@ export const SeedFitProposalCard: React.FC<SeedFitProposalCardProps> = ({
                   {t(NOT_COUNTED_KEYS[entry.kind], {
                     name:
                       entry.kind === 'notRead'
-                        ? t('common.quoted', { name: entry.name })
+                        ? withItsPackage(
+                            t,
+                            t('common.quoted', { name: entry.name }),
+                            entry.hiddenByPackage,
+                          )
                         : entry.name,
                     object: entry.objectApiName,
                   })}

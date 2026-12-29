@@ -2440,6 +2440,36 @@ describe("a run's question on the emails the target delivers (localized)", () =>
     ]);
   });
 
+  it('names the package that hides what a sender does, in each language of the extension', () => {
+    const hidden: WriteConfirmation = {
+      ...delivered,
+      deliverability: {
+        reading: { level: 'all' },
+        senders: (['flow', 'process', 'workflowRule'] as const).map((kind) => ({
+          objectApiName: 'Contact',
+          kind,
+          name: 'Packaged',
+          why: 'notRead',
+          hiddenByPackage: 'shelter_kit',
+        })),
+      },
+    };
+    expect(runQuestionDetail(hidden).split('\n').slice(3, 6)).toEqual([
+      '• Contact: Flow "Packaged", hidden by the package shelter_kit',
+      '• Contact: process "Packaged", hidden by the package shelter_kit',
+      '• Contact: workflow rule "Packaged", hidden by the package shelter_kit',
+    ]);
+    for (const locale of ['fr', 'de', 'es', 'pt-br', 'ja']) {
+      l10nBundle.current = bundleOf(locale);
+      const lines = runQuestionDetail(hidden).split('\n').slice(3, 6);
+      expect(new Set(lines).size, locale).toBe(3);
+      for (const line of lines) {
+        expect(line, locale).toContain('shelter_kit');
+        expect(line, locale).not.toContain('hidden by');
+      }
+    }
+  });
+
   it('says the emails reach the addresses the records keep, when they keep them', () => {
     expect(runQuestionDetail(kept)).toContain(
       'They go to the addresses the records and the alerts name: those of the records the run writes, as they hold them, the owners of the records, the records already in DEV, and an address an alert names.',

@@ -349,6 +349,8 @@ export interface StorageRoomNotCounted {
   kind: 'trigger' | 'notRead' | 'share';
   /** The trigger's name, the flow's, process's or rule's label, or the sharing object's API name. */
   name: string;
+  /** Of one `notRead`, the package, by its namespace, that hides its definition. Absent for any other. */
+  hiddenByPackage?: string;
 }
 
 /**

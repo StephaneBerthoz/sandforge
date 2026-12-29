@@ -348,13 +348,35 @@ function assignCommands(question: RunConfirmation): string[] {
 }
 
 /** A sender of emails as the question lists it, by its kind and why it counts. */
-function senderLine({ objectApiName, kind, name, why }: EmailSender): string {
+function senderLine({ objectApiName, kind, name, why, hiddenByPackage }: EmailSender): string {
   if (kind === 'assignmentRule') {
     return vscode.l10n.t(
       '• {0}: assignment rule "{1}", which can mail the owner it assigns',
       objectApiName,
       name,
     );
+  }
+  if (hiddenByPackage !== undefined) {
+    return kind === 'flow'
+      ? vscode.l10n.t(
+          '• {0}: Flow "{1}", hidden by the package {2}',
+          objectApiName,
+          name,
+          hiddenByPackage,
+        )
+      : kind === 'process'
+        ? vscode.l10n.t(
+            '• {0}: process "{1}", hidden by the package {2}',
+            objectApiName,
+            name,
+            hiddenByPackage,
+          )
+        : vscode.l10n.t(
+            '• {0}: workflow rule "{1}", hidden by the package {2}',
+            objectApiName,
+            name,
+            hiddenByPackage,
+          );
   }
   if (why === 'notRead') {
     return kind === 'flow'

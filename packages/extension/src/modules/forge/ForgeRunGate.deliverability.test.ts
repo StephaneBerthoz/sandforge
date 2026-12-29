@@ -191,6 +191,15 @@ describe('the refusal of a run for its emails', () => {
     );
   });
 
+  it('names the package that hides what a sender does, in the place of a definition not read', () => {
+    const hidden: EmailSender = { ...PACKAGED, hiddenByPackage: 'shelter_kit' };
+    for (const run of ['seed', 'sync'] as const) {
+      const message = deliverabilityGate(input({ senders: [hidden], run })).stop?.message;
+      expect(message).toContain('flow "Packaged" (hidden by the package shelter_kit) on Contact');
+      expect(message).not.toContain('its definition was not read');
+    }
+  });
+
   it('names each run as its command does', () => {
     const said = (run: DeliverabilityRun): string | undefined =>
       deliverabilityGate(input({ run })).stop?.message;
