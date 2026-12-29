@@ -889,9 +889,8 @@ configuration leaves as they are the records an earlier run of it copied that
 are still in the target, and inserts the others; one that inserts what an
 earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN), and one
 started while another run of it goes on, sharing its --store, is too
-(SYNC_ALREADY_RUNNING). So is a run that matches an object on a field an
-earlier run into the same org anonymized (SYNC_KEY_ANONYMIZED): it would
-write the copies that run made a second time.
+(SYNC_ALREADY_RUNNING). So is an upsert on a field an earlier run into the
+org anonymized, whose copies it would write again (SYNC_KEY_ANONYMIZED).
 
 ${orgReactionHelp()}
 
@@ -3044,7 +3043,6 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       args.target,
       saved && args.store !== undefined ? resolvePath(args.store) : undefined,
     ),
-    // What an anonymizing run leaves as read, matched on, before its first write.
     onKeysToLeave: (keys) => keysToLeaveLines(keys).forEach((line) => say(`anonymize: ${line}`)),
     ...(fileDeps ? { files: fileDeps } : {}),
     // A saved configuration's watermarks, kept in its store, and what a delta
