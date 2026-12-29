@@ -482,6 +482,22 @@ mask:
   failed, records never reached as not sent; a run you cancelled as
   cancelled, or as stopped under `RUN_CANCELLED` when it had masked nothing
   and the org had refused nothing) and in the output log.
+- **A phone or an email the org refuses.** A format rule of the org -- a phone
+  written `+33 X XX XX XX XX`, an address that ends in two to four letters --
+  can refuse what the template writes, `********6789` or a made-up address,
+  and with it the whole record, which kept its name and its address. A record
+  refused for its phone or its email is sent again: the phone as a number kept
+  for fiction, in the layout of the one it replaces, then in up to three other
+  layouts; the email as an address that reaches nobody, then the same under
+  `.test`. When the org refuses each of them, the field is emptied, if it may
+  be empty, and the rest of the record is masked. A rule that names no field
+  has every phone and email of the record written so. What the org takes at
+  once is written as the template says, and a record refused for another field
+  stays refused. The result says, field by field, how many records hold a
+  fictional number or another address, and how many nothing (`contactPoints`,
+  their first 2,000 Ids in `contactPointIds`, in `--json`). A dry run cannot
+  tell which will be: only the org's answer does. Each try is one more update
+  of the refused records, counted with the run's requests
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's
   active duplicate rules then match the masked records with each other. Before

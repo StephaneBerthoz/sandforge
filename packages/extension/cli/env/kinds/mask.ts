@@ -861,6 +861,7 @@ function withoutLeftIds(payload: Record<string, unknown>): Record<string, unknow
   const counts = ({
     notInSnapshotIds: _ids,
     createdDuringIds: _late,
+    contactPointIds: _points,
     ...rest
   }: Record<string, unknown>) => rest;
   return {

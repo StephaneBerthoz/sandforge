@@ -210,6 +210,12 @@ import {
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
 import type { LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
 import {
+  MaskedContactPoints,
+  contactPointsSentence,
+  fictionalNumbersOf,
+  type UpdateAnswer,
+} from '../../modules/dataops/maskedContactPoints.js';
+import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
 } from '../../modules/dataops/createdMeanwhile.js';
@@ -6934,6 +6940,7 @@ export class DataOpsHandler implements DomainHandler {
         : this.journals.firstWrite({ runId: operationId, carriesOn, orgId, templateId }, journal);
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
+      let fictionalNumbers: ReturnType<typeof fictionalNumbersOf> | undefined;
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;
 
@@ -7349,6 +7356,12 @@ export class DataOpsHandler implements DomainHandler {
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
+        const contactPoints = new MaskedContactPoints(
+          (await described.describe(safeObj)).fields,
+          new Set(maskedRules.map((rule) => rule.fieldApiName)),
+          runKey,
+          (fictionalNumbers ??= fictionalNumbersOf(runKey)),
+        );
         await copies?.of(tally);
         if (inSet) {
           await this.sliceRowsOf(safeObj, replies.voice).stillWhole(inSet.slices, progress);
@@ -7409,11 +7422,6 @@ export class DataOpsHandler implements DomainHandler {
             else tally.nothingToMask++;
           });
 
-          type JsforceResult = {
-            success: boolean;
-            id?: string;
-            errors?: Array<{ message: string; statusCode?: string; errorCode?: string }>;
-          };
           for (let bi = 0; bi < payloads.length; bi += MASKING_BATCH_SIZE) {
             await forCheckpoints.beforeWrite(safeObj, sliceSet?.setId ?? carriesOn);
             // A cancel stops the run before each batch, with what the batches
@@ -7431,19 +7439,31 @@ export class DataOpsHandler implements DomainHandler {
             // The waiver the restore's upsert sends: a duplicate rule can block
             // an edit as it blocks a create, and a masked record that the rule
             // refuses keeps its real values.
-            let updateResults: JsforceResult[];
-            // When it went out: the org's clock, read once the org saved a
-            // record of an object a duplicate rule covers, is dated back to
-            // it, and what the rule writes from then on is read as the run ends.
-            watch.beforeWrite(safeObj);
-            firstWrite?.before();
-            journal?.sent(progress, batch);
-            try {
-              updateResults = (await conn
+            const send = async (rows: Array<Record<string, unknown>>): Promise<UpdateAnswer[]> => {
+              // When it went out: the org's clock, read once the org saved a
+              // record of an object a duplicate rule covers, is dated back to
+              // it, and what the rule writes from then on is read as the run ends.
+              watch.beforeWrite(safeObj);
+              firstWrite?.before();
+              // The whole batch, as it stands: killed here, a resume reads each row of it back.
+              journal?.sent(progress, batch);
+              const answered = (await conn
                 .sobject(objectName)
-                .update(batch as Array<Record<string, unknown> & { Id: string }>, {
+                .update(rows as Array<Record<string, unknown> & { Id: string }>, {
                   headers: recordWriteHeaders(),
-                })) as unknown as JsforceResult[];
+                })) as unknown as UpdateAnswer | UpdateAnswer[];
+              noteApiUsage(`dataops:anonymize update ${safeObj}`);
+              return Array.isArray(answered) ? answered : [answered];
+            };
+            let answers: UpdateAnswer[] = [];
+            /** Why a refused phone or email could not be sent again: said once the batch is counted. */
+            let unsent: { err: unknown } | undefined;
+            try {
+              answers = await send(batch);
+              const originals = new Map(records.map((record) => [record.Id, record]));
+              const originalOf = (id: unknown): Record<string, unknown> | undefined =>
+                originals.get(id);
+              await contactPoints.sendAgain(batch, answers, originalOf, send, halted, tally);
             } catch (err: unknown) {
               // The request went out and no answer came: the org may have
               // masked any row of it, each committed on its own, and a resume
@@ -7459,14 +7479,14 @@ export class DataOpsHandler implements DomainHandler {
                   safeObj,
                   batch.map((row) => row.Id),
                 );
+                throw err;
               }
-              throw err;
+              if (answers.length === 0) throw err;
+              unsent = { err };
             }
-            noteApiUsage(`dataops:anonymize update ${safeObj}`);
             // Same dropped count as the restore: a record the org refuses keeps
             // its real PII, and reporting only the successes hid exactly that.
             const refusedIds: string[] = [];
-            const answers = Array.isArray(updateResults) ? updateResults : [updateResults];
             watch.wrote(
               safeObj,
               answers.flatMap((r, i) => (r.success ? [batch[i]?.Id] : [])),
@@ -7495,6 +7515,7 @@ export class DataOpsHandler implements DomainHandler {
             onAnswered(batch, refusedIds);
             journal?.answered(progress, batch, refusedIds);
             reportProgress(objectName, tally);
+            if (unsent) throw unsent.err;
           }
           // Rows that held nothing to mask are done with all the same.
           if (payloads.length === 0) reportProgress(objectName, tally);
@@ -7854,6 +7875,7 @@ export class DataOpsHandler implements DomainHandler {
         (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
+        contactPointsSentence(tallies) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');

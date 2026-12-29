@@ -25,7 +25,8 @@
  * - An encrypted field of `encryptedUnseen` is answered masked, as a user
  *   without View Encrypted Data reads it, and the org says that user has it not.
  * - An update of a row deleted since is refused `ENTITY_IS_DELETED`; an
- *   update of a row in `refuse` is refused with its words.
+ *   update of a row in `refuse` is refused with its words, and one whose
+ *   values `rule` does not take with those it answers, as a validation rule's.
  * - Past those, what the real org's describes refuse (`realDescribes.ts`) is
  *   refused too, unless the org is told to survey: a column the object does
  *   not have, a field no user may change.
@@ -85,6 +86,8 @@ export interface SlicedOrgOptions {
   limits?: { Max: number; Remaining: number };
   /** Called with each statement before the org answers it: what a test writes from, between two reads. */
   beforeQuery?: (soql: string) => void;
+  /** A validation rule of the org: its words for the values it does not take, on no field. */
+  rule?: (sent: Readonly<Record<string, unknown>>) => string | undefined;
   /** Called after each update answered, with the ids it sent. */
   afterUpdate?: (ids: readonly string[]) => void;
   /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
@@ -205,6 +208,7 @@ export class SlicedOrg {
                   : 'string'),
           createable: this.takes(name, 'create'),
           updateable: this.takes(name, 'update'),
+          nillable: name !== 'Id' && name !== 'LastName',
           // What an administrator may not write either, no permission opens.
           permissionable: this.takes(name, 'create') || this.takes(name, 'update'),
         })),
@@ -385,7 +389,7 @@ export class SlicedOrg {
     this.journal.push({ kind, ids });
     const results = batch.map((sent) => {
       const id = String(sent.Id);
-      const refused = this.refuse.get(id);
+      const refused = this.refuse.get(id) ?? this.options.rule?.(sent);
       if (refused !== undefined) {
         return {
           success: false,

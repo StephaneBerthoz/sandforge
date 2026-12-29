@@ -391,6 +391,58 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(new BackupSetStore(config).openFor('org-1', MASK.templateId)).toBeUndefined();
   });
 
+  it('masks a contact whose phone a rule of the org refuses as the template writes it, under a number kept for fiction, and says so', async () => {
+    const rows = contactsOf(250);
+    for (const [i, row] of rows.entries()) {
+      row.Phone = `+33 1 00 00 ${String(i)
+        .padStart(4, '0')
+        .replace(/(..)(..)/, '$1 $2')}`;
+    }
+    // Its phone in no layout the rule takes: emptied.
+    rows[1].Phone = 'extension 12';
+    const org = orgOf(rows, {
+      types: { Phone: 'phone', Email: 'email' },
+      rule: ({ Phone }) =>
+        Phone === undefined || Phone === null || /^\+33 \d( \d\d){4}$/.test(String(Phone))
+          ? undefined
+          : 'Phone must be written +33 X XX XX XX XX',
+    });
+    const held = rows.map((row) => ({ ...row }));
+    settings = { 'backup.maxRecordsPerObject': 100 };
+
+    await send('dataops:anonymize', MASK);
+
+    const result = last('dataops:anonymize:response')?.payload as Record<string, unknown>;
+    expect(result).toMatchObject({
+      status: 'success',
+      recordsProcessed: 250,
+      recordsFailed: 0,
+      objects: [
+        {
+          failed: 0,
+          contactPoints: expect.arrayContaining([
+            { field: 'Phone', kind: 'phone', otherForm: 249, emptied: 1 },
+          ]) as unknown,
+          contactPointIds: { emptied: [idOf(2)] },
+        },
+      ],
+      errors: [],
+      slices: { state: 'done' },
+    });
+    expect(String(result.message)).toContain(
+      'Contact.Phone, 249 record(s) hold a number kept for fiction, 1 hold nothing there',
+    );
+    for (const [at, { Id, LastName, Email }] of held.entries()) {
+      const now = org.row(Id);
+      if (at === 1) expect(now?.Phone).toBeNull();
+      else expect(now?.Phone).toMatch(/^\+33 6 39 98 \d\d \d\d$/);
+      expect(now?.LastName).not.toBe(LastName);
+      expect(now?.Email).not.toBe(Email);
+    }
+    // Every record of the slices is masked: the verification finds none left.
+    expect((await verification()).verdict).toBe('clean');
+  });
+
   it('refuses before the guard an object past the snapshot without slices, naming them in the words of who asks (T2)', async () => {
     const org = orgOf(contactsOf(2500));
 

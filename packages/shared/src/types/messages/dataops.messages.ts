@@ -938,6 +938,20 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       createdDuring?: number;
       createdDuringIds?: string[];
       createdByRunUser?: number;
+      /**
+       * The phone and email fields the org refused as the template writes
+       * them, and, of the records masked all the same, how many hold a number
+       * or an address kept for fiction there instead, and how many nothing.
+       * Absent when it refused none.
+       */
+      contactPoints?: Array<{
+        field: string;
+        kind: 'email' | 'phone';
+        otherForm: number;
+        emptied: number;
+      }>;
+      /** The Ids of those records, the first 2,000 of each. */
+      contactPointIds?: { otherForm: string[]; emptied: string[] };
     }>;
     message: string;
     /** Why the org refused them, per object. */

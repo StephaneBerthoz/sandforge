@@ -6,6 +6,7 @@
 import type { AuditObjectCounts, AuditOutcome } from '@sandforge/shared';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
+import type { ContactPointsWritten } from './maskedContactPoints.js';
 import type { ReadBackCount } from './maskingResume.js';
 
 /** What a masking run did to one object, counted against the rows it held, and read back. */
@@ -74,6 +75,8 @@ export interface MaskingTally extends ReadBackCount {
   settledSince?: number;
   /** Rows the snapshot holds that had left the filter of the run, or the org, when it read them. */
   leftSince?: number;
+  /** Rows masked whose phone or email the org took written another way than the template's. */
+  contactPoints?: ContactPointsWritten;
 }
 
 /**
@@ -215,6 +218,8 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   createdDuring?: number;
   createdDuringIds?: string[];
   createdByRunUser?: number;
+  contactPoints?: ContactPointsWritten['fields'];
+  contactPointIds?: { otherForm: string[]; emptied: string[] };
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -231,6 +236,15 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
       : {}),
     ...(t.createdByRunUser !== undefined && (t.notInSnapshot ?? 0) + cameSince(t) > 0
       ? { createdByRunUser: t.createdByRunUser }
+      : {}),
+    ...(t.contactPoints
+      ? {
+          contactPoints: t.contactPoints.fields,
+          contactPointIds: {
+            otherForm: t.contactPoints.otherFormIds,
+            emptied: t.contactPoints.emptiedIds,
+          },
+        }
       : {}),
   }));
 }

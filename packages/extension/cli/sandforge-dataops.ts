@@ -323,6 +323,14 @@ read: the DataOps panel lists them. It writes and deletes nothing. Exit codes of
 copies: 0 named, whatever it found; 3 a folder that could not be read, whose
 copies are not counted.
 
+A record the org refuses for its phone or its email as the template writes it, by
+a format rule most often, is sent again: a phone as a number kept for fiction, in
+the layout of the one it replaces then in others, an email as an address that
+reaches nobody. Every form refused, the field is emptied, when it may be empty,
+so that the rest of the record is masked. The run says of how many records, field
+by field, and names them under --json (contactPoints, contactPointIds). A dry run
+cannot tell: only the org's answer does.
+
 A run takes a snapshot of the records it masks, their masked fields as they are,
 before its first write, writes nothing unless it was read whole, and masks only
 the records it holds. A record created between the snapshot and the end of the

@@ -1674,7 +1674,12 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
       // Counts and names: the Ids stay with the run, not in a pipeline's history.
       objects: result.objects.map(
-        ({ notInSnapshotIds: _ids, createdDuringIds: _late, ...counts }) => counts,
+        ({
+          notInSnapshotIds: _ids,
+          createdDuringIds: _late,
+          contactPointIds: _points,
+          ...counts
+        }) => counts,
       ),
       message: result.message,
       errors: result.errors,

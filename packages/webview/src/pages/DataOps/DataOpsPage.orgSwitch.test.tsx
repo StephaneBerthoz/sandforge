@@ -217,6 +217,7 @@ describe('DataOpsPage once another org is picked', () => {
           createdDuring: 2,
           createdDuringIds: [],
           createdByRunUser: 1,
+          contactPoints: [{ field: 'Phone', kind: 'phone', otherForm: 2, emptied: 0 }],
         },
         { objectApiName: 'Lead', notMasked: 0 },
       ],
@@ -228,11 +229,13 @@ describe('DataOpsPage once another org is picked', () => {
       'created in Lead while',
     );
     expect(screen.getByTestId('anonymize-created-by-run-user')).toHaveTextContent('Contact 1');
+    expect(screen.getByTestId('anonymize-object-notes')).toHaveTextContent('Contact.Phone');
 
     await pick('org-2');
     expect(screen.queryByTestId('anonymize-created-during')).not.toBeInTheDocument();
     expect(screen.queryByTestId('anonymize-created-untold')).not.toBeInTheDocument();
     expect(screen.queryByTestId('anonymize-created-by-run-user')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('anonymize-object-notes')).not.toBeInTheDocument();
   });
 
   it('names the org a masking under way writes to, its stop kept, while another is shown', async () => {

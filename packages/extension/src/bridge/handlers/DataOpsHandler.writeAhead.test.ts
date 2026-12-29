@@ -135,6 +135,8 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     byIdReads: number;
     hung: Promise<void>;
     refuses: (n: number) => boolean;
+    /** What a rule says of the values it does not take. */
+    rule?: (sent: Record<string, unknown>) => string | undefined;
   } = {
     ...(hangOn !== undefined ? { update: hangOn } : {}),
     lands: true,
@@ -202,6 +204,13 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
           ],
         };
       }
+      const ruled = hangs.rule?.(sent);
+      if (ruled !== undefined) {
+        return {
+          success: false,
+          errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: ruled }],
+        };
+      }
       Object.assign(rows.find((row) => row.Id === sent.Id) ?? {}, sent);
       return { success: true, id: sent.Id };
     });
@@ -224,7 +233,15 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
       fields: FIELDS.map((name) => ({
         name,
         label: name,
-        type: name === 'Id' ? 'id' : name === 'CreatedDate' ? 'datetime' : 'string',
+        type:
+          name === 'Id'
+            ? 'id'
+            : name === 'CreatedDate'
+              ? 'datetime'
+              : hangs.rule && name === 'Phone'
+                ? 'phone'
+                : 'string',
+        nillable: name !== 'Id' && name !== 'LastName',
         createable: name !== 'Id' && name !== 'CreatedDate',
         updateable: name !== 'Id' && name !== 'CreatedDate',
       })),
@@ -269,6 +286,10 @@ function contactsOrg(count: number, hangOn?: number, empty = 0) {
     /** From now on, the org refuses the update of the rows `rule` says, by their number. */
     refuse(rule: (n: number) => boolean): void {
       hangs.refuses = rule;
+    },
+    /** From now on, a validation rule refuses the values `rule` has words for. */
+    holdTo(rule: (sent: Record<string, unknown>) => string | undefined): void {
+      hangs.rule = rule;
     },
     /** From now on, every call answers. */
     answerAll(): void {
@@ -435,6 +456,37 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(journals()).toEqual([]);
     await next.send('dataops:anonymize:coverage', MASK, 'coverage-after');
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
+  });
+
+  it('masks once the rows of a run killed as it sent again those a rule refused: the ones taken before it, and the ones it sent', async () => {
+    const org = contactsOrg(4, 2);
+    org.holdTo(({ Id, Phone }) =>
+      Id === idOf(1) || /^\+33 \d( \d\d){4}$/.test(String(Phone))
+        ? undefined
+        : 'Phone must be written +33 X XX XX XX XX',
+    );
+    for (const [i, row] of org.rows.entries()) row.Phone = `+33 1 00 00 00 ${10 + i}`;
+    vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+    const killed = processOver();
+    void killed.send('dataops:anonymize', MASK, 'run-1');
+    await org.hung;
+    // The first row went at the first call, the three others at the second.
+    expect(org.updates.map((ids) => ids.length)).toEqual([4, 3]);
+    expect(unmasked(org.rows)).toBe(0);
+    const landed = org.rows.map((row) => ({ ...row }));
+    org.answerAll();
+
+    const next = processOver();
+    const offered = await offeredBy(next, MASK, 'coverage');
+    await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+
+    expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsNotMasked: 0,
+      alreadyMasked: 4,
+    });
+    expect(org.updates).toHaveLength(2);
+    expect(org.rows).toEqual(landed);
   });
 
   it('leaves beside the org’s checkpoints no masking without an end once a resume of the run killed, or a run of every record, went through', async () => {

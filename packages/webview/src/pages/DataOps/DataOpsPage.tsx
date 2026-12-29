@@ -51,6 +51,7 @@ import {
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
 import { inPageWords } from './automaticTemplateWords';
 import { readCreatedByRunUser } from './CreatedByRunUser';
+import { readMaskingObjectNotes } from './MaskingObjectNotes';
 import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import type { TemplateDraft } from './TemplateFromOrg';
@@ -1213,6 +1214,7 @@ export const DataOpsPage: React.FC = () => {
               leftNotKept={maskedHere && anonymizeAnswer?.leftNotKept === true}
               createdDuringRun={readCreatedDuringRun(maskedHere ? anonymizeAnswer : null)}
               createdByRunUser={readCreatedByRunUser(maskedHere ? anonymizeAnswer : null)}
+              objectNotes={readMaskingObjectNotes(maskedHere ? anonymizeAnswer : null)}
               onOpenRestore={openBackupsOn}
               {...(verifyFrom !== undefined ? { verifyFrom } : {})}
               snapshotRefused={maskedHere && anonymizeMutation.errorCode === 'SNAPSHOT_NOT_TAKEN'}

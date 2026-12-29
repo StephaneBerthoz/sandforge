@@ -32,6 +32,7 @@ import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser';
+import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
@@ -154,6 +155,8 @@ export interface AnonymizePanelProps {
   createdDuringRun?: CreatedDuringRunSaid;
   /** Of the records it left, those the user it writes as created. */
   createdByRunUser?: CreatedByRunUserSaid;
+  /** What it says of its objects beside what it masked and left. */
+  objectNotes?: MaskingObjectNotesSaid;
   /** Open Backups on that snapshot. */
   onOpenRestore?: (operationId: string) => void;
   /** Whether the last run was refused because its snapshot could not be taken. */
@@ -668,6 +671,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   leftNotKept = false,
   createdDuringRun,
   createdByRunUser,
+  objectNotes,
   onOpenRestore,
   snapshotRefused = false,
   snapshotRefusedFields = [],
@@ -1142,6 +1146,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {!isApplying && <LeftWithoutCopy objects={leftWithoutCopy} notKept={leftNotKept} />}
                 {!isApplying && createdDuringRun && <CreatedDuringRun said={createdDuringRun} />}
                 {!isApplying && createdByRunUser && <CreatedByRunUser said={createdByRunUser} />}
+                {!isApplying && objectNotes && <MaskingObjectNotes said={objectNotes} />}
                 {/* Whether the run left anything, read against what it kept. */}
                 {verifyFrom !== undefined &&
                   !isApplying &&
