@@ -772,8 +772,9 @@ export interface FrozenPerObjectLoadResult {
   writtenWithoutFields?: FrozenWrittenWithoutFields;
   /**
    * Of the records reused, those the platform wrote itself with a record the
-   * load inserted — a contact's role, with its opportunity — linked to rather
-   * than sent beside them. Absent when there was none.
+   * load inserted — a contact's role with its opportunity, its relation with
+   * its own account, an email's task — linked to rather than sent beside
+   * them. Absent when there was none.
    */
   writtenByThePlatform?: number;
   /**
@@ -1125,10 +1126,8 @@ export interface FrozenLoadPlanObject {
   fromFiles: number;
   /**
    * Records the load would send to be inserted. The target may still refuse
-   * some, or skip one as a duplicate; and a contact's direct relation or an
-   * email's task counted here is linked instead to the one the platform
-   * writes, once its contact or email is in. The contact role the platform
-   * writes with an opportunity is not counted here: see `writtenByThePlatform`.
+   * some, or skip one as a duplicate. Those the platform writes itself with
+   * their parent are not counted here: see `writtenByThePlatform`.
    */
   toInsert: number;
   /** Records a reload would find in the target by their identity keys, and link. */
@@ -1140,8 +1139,9 @@ export interface FrozenLoadPlanObject {
   reusedFromCatalog: number;
   /**
    * Records the platform writes itself with their parent, which the load
-   * links once that parent is in, given the fields it lacks: the role of the
-   * contact an opportunity the load inserts goes in with. Absent when none.
+   * links once that parent is in, given the fields they lack: the role of the
+   * contact an opportunity the load inserts goes in with, the relation of a
+   * contact with its own account, the task of an email. Absent when none.
    */
   writtenByThePlatform?: number;
   /**

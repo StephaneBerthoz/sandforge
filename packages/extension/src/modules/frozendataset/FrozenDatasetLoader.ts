@@ -3197,10 +3197,8 @@ export class FrozenDatasetLoader {
           fixedAtInsert.get(objectApiName) ?? new Set(),
         );
       }
-      /** The contact roles linked to the one the platform wrote with their opportunity. */
-      let rolesThePlatformWrote = 0;
       if (objectApiName === OPPORTUNITY_CONTACT_ROLE) {
-        const roles = await this.matchContactRolesWrittenWithOpportunities(options, {
+        flagsNotKept = await this.matchContactRolesWrittenWithOpportunities(options, {
           working,
           aligned,
           refIndex,
@@ -3210,9 +3208,12 @@ export class FrozenDatasetLoader {
           pendingFk,
           fixedAtInsert: fixedAtInsert.get(objectApiName) ?? new Set(),
         });
-        rolesThePlatformWrote = roles.linked;
-        flagsNotKept = roles.note;
       }
+      /** Of its records, those linked to what the platform wrote with one the load inserted. */
+      const writtenByThePlatform = aligned.filter(({ referenceId }) => {
+        const along = withTheirRecord.get(referenceId);
+        return along !== undefined && !reused.has(along);
+      }).length;
       const lifecycle = STATUS_LIFECYCLES[objectApiName];
       let startingRecords = lifecycle
         ? await this.startAsDrafts(orgId, objectApiName, lifecycle, rows, deferredStatuses)
@@ -3332,9 +3333,7 @@ export class FrozenDatasetLoader {
       endTheObjectWritten = undefined;
       if (objectApiName === CONTACT) settleTheContactsSent();
       objectResult = withPersonContacts(objectResult);
-      if (rolesThePlatformWrote > 0) {
-        objectResult = { ...objectResult, writtenByThePlatform: rolesThePlatformWrote };
-      }
+      if (writtenByThePlatform > 0) objectResult = { ...objectResult, writtenByThePlatform };
       if (directRelations) objectResult = { ...objectResult, directRelations };
       /*
        * Stopped at the email object — before its insert, or before a call of
@@ -5571,7 +5570,7 @@ export class FrozenDatasetLoader {
    * nothing tells apart, and the line says so. A role made after the
    * opportunity is never the platform's (`platformRolesOf`).
    *
-   * @returns How many roles were linked, and what the object's line says of them.
+   * @returns What the object's line says of them; undefined when it says nothing.
    */
   private async matchContactRolesWrittenWithOpportunities(
     options: FrozenLoadOptions,
@@ -5586,7 +5585,7 @@ export class FrozenDatasetLoader {
       /** The role's fields no update can set, as the target describes it. */
       fixedAtInsert: ReadonlySet<string>;
     },
-  ): Promise<{ linked: number; note?: string }> {
+  ): Promise<string | undefined> {
     const { aligned, refIndex, mapping, reused } = turn;
     const idOf = (value: unknown): string | undefined =>
       typeof value === 'string' ? mapping.get(value) : undefined;
@@ -5598,7 +5597,7 @@ export class FrozenDatasetLoader {
       const contact = idOf(opportunity.fields[CONTACT_FIELD]);
       if (id && contact && !reused.has(opportunity.referenceId)) contactOf.set(id, contact);
     }
-    if (contactOf.size === 0) return { linked: 0 };
+    if (contactOf.size === 0) return undefined;
     // Compared in the target's ids, which the platform's role names: ids
     // match on their first fifteen characters, which two referenceIds of one
     // object can share (`Opportunity-000001`, `Opportunity-000002`).
@@ -5610,7 +5609,7 @@ export class FrozenDatasetLoader {
     const chosen = rolesThePlatformWrites(rows, (opportunity) => contactOf.get(opportunity)).filter(
       (index) => !reused.has(aligned[index].referenceId),
     );
-    if (chosen.length === 0) return { linked: 0 };
+    if (chosen.length === 0) return undefined;
 
     /** The fields of a row the platform's role is given, the lookups in the target's ids; the rest owed. */
     const givenOf = (
@@ -5657,7 +5656,7 @@ export class FrozenDatasetLoader {
     const { found: records, alike } = platformRolesOf(paired, held);
     // Several made with the opportunity: none is linked, the role goes in as read, said.
     const madeAlike = alike.length > 0 ? rolesMadeAlikeWords(alike.length) : undefined;
-    if (records.size === 0) return madeAlike ? { linked: 0, note: madeAlike } : { linked: 0 };
+    if (records.size === 0) return madeAlike;
     const and = (note: string): string => (madeAlike ? `${note}; ${madeAlike}` : note);
 
     const updates: Array<Record<string, unknown> & { Id: string }> = [];
@@ -5674,17 +5673,13 @@ export class FrozenDatasetLoader {
       );
       if (lacking.length > 0) updates.push({ Id: id, ...Object.fromEntries(lacking) });
     }
-    const linked = records.size;
-    const written = `${linked} written by the platform with ${writtenWithWords(OPPORTUNITY_CONTACT_ROLE)}`;
-    if (updates.length === 0) return { linked, note: and(written) };
+    const written = `${records.size} written by the platform with ${writtenWithWords(OPPORTUNITY_CONTACT_ROLE)}`;
+    if (updates.length === 0) return and(written);
     const without = (count: number, why: string): string =>
       `${written}, ${count} of them left as it wrote ${count === 1 ? 'it' : 'them'}, without the ` +
       `fields of the source's role: ${why}`;
     if (options.signal?.aborted) {
-      return {
-        linked,
-        note: and(without(updates.length, 'the load was cancelled before the update')),
-      };
+      return and(without(updates.length, 'the load was cancelled before the update'));
     }
     await this.checkGuard(options, 'update', OPPORTUNITY_CONTACT_ROLE, updates.length);
     const outcomes = await this.updateRecords(options.orgId, OPPORTUNITY_CONTACT_ROLE, updates);
@@ -5693,8 +5688,8 @@ export class FrozenDatasetLoader {
       if (outcome?.success) return [];
       return [outcome ? outcome.errors.join('; ') || 'refused' : 'no answer came for it'];
     });
-    if (refused.length === 0) return { linked, note: and(written) };
-    return { linked, note: and(without(refused.length, refused[0])) };
+    if (refused.length === 0) return and(written);
+    return and(without(refused.length, refused[0]));
   }
 
   /**

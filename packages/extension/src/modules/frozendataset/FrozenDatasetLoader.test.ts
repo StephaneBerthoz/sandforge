@@ -8034,6 +8034,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
       fromFiles: 1,
       inserted: 0,
       reused: 1,
+      writtenByThePlatform: 1,
       failed: [],
     });
     expect(report.pass2.unresolved).toEqual([]);

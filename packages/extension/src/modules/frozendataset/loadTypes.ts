@@ -503,8 +503,8 @@ export interface PerObjectLoadResult {
   /**
    * Of the records reused, those the platform wrote itself with a record the
    * load inserted — a contact's role, written with the opportunity it went in
-   * with — and the load linked to rather than sent beside them. Absent when
-   * there was none.
+   * with, its relation with its own account, an email's task — and the load
+   * linked to rather than sent beside them. Absent when there was none.
    */
   writtenByThePlatform?: number;
   /**

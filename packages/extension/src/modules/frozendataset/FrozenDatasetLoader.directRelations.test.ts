@@ -250,6 +250,7 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
     expect(ofRelations(report.perObject)).toMatchObject({
       inserted: 0,
       reused: 3,
+      writtenByThePlatform: 3,
       failed: [],
       directRelations: { records: 3, given: 2 },
     });
@@ -335,6 +336,8 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
       given: 1,
       kept: { records: 1, fields: ['IsActive', 'Roles'] },
     });
+    // That of the contact it wrote alone: the other was the target's already.
+    expect(ofRelations(report.perObject)?.writtenByThePlatform).toBe(1);
   });
 
   it('stops at the cancel before the update, and says the relations kept what the target made', async () => {
