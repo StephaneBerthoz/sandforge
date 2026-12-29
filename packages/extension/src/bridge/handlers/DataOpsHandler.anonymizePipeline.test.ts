@@ -700,6 +700,7 @@ describe('DataOpsHandler.anonymizeForPipeline', () => {
       expect(result).toEqual({
         ...page,
         snapshot: { operationId: expect.stringMatching(/-snapshot$/), totalRecords: 3 },
+        valuesKeptIn: result.snapshot?.operationId,
       });
       expect(result.snapshot?.operationId).not.toBe(
         (page?.snapshot as { operationId: string }).operationId,

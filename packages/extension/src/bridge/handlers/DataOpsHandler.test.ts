@@ -3964,9 +3964,13 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
       const startedAt = expect.any(String);
       expect(runs.map((one) => [one.operationId, one.outcome, one.details])).toEqual(
         expect.arrayContaining([
-          ['run-1', 'cancelled', { organizationId, startedAt }],
-          ['run-2', 'cancelled', { organizationId, resumes: 'run-1', startedAt }],
-          ['run-3', 'success', { organizationId, resumes: 'run-1', startedAt }],
+          ['run-1', 'cancelled', { organizationId, keptNoValues: true, startedAt }],
+          [
+            'run-2',
+            'cancelled',
+            { organizationId, resumes: 'run-1', keptNoValues: true, startedAt },
+          ],
+          ['run-3', 'success', { organizationId, resumes: 'run-1', keptNoValues: true, startedAt }],
         ]),
       );
       expect(runs).toHaveLength(3);
