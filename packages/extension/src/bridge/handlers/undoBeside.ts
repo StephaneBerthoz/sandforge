@@ -5,7 +5,7 @@
  * against, by the same records, dates and stamps of the part. Read only.
  */
 
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   forgeRemovalPlanLeft,
   forgeRunCountsCreated,
