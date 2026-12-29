@@ -196,7 +196,8 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
 
     expect(await clone('--summary', summary)).toBe(0);
 
-    expect(said.filter((line) => line.includes('[waiting] Contact: '))).toHaveLength(3);
+    // Three waits a pass: the org answers the read between the two, and may take the next update.
+    expect(said.filter((line) => line.includes('[waiting] Contact: '))).toHaveLength(6);
     expect(said).toContain('status:  partial');
     const journal = journalSaid();
     expect(said).toContain(

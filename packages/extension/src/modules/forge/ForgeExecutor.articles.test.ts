@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishArticleVersion } from '../../core/common/articlePublication.js';
+import { shortWaits } from '../../test/droppingOrg.js';
 import { graphNode, graphOf, idField, textField } from '../../test/keptTargetOrg.js';
 import { ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryKnowledgeOrg.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
@@ -46,8 +47,13 @@ interface Run {
   options?: ExecuteOptions;
   /** An account is cloned after the articles, and the target's session ends as it is written. */
   lostAtAccount?: boolean;
-  /** Told of each article published, by its rank and its id, before it is. */
-  onPublish?: (executor: ForgeExecutor, nth: number, id: string) => void | Promise<void>;
+  /** Told of each article published, by its rank and its id, before it is; `again` when it was sent before. */
+  onPublish?: (
+    executor: ForgeExecutor,
+    nth: number,
+    id: string,
+    again: boolean,
+  ) => void | Promise<void>;
 }
 
 /** Clone `rows` into `org`: its summary, whether it went to its end or stopped, and its lines. */
@@ -57,7 +63,8 @@ async function clone(
   { options, lostAtAccount = false, onPublish }: Run = {},
 ): Promise<{ summary: ExecutionSummary; said: string[]; stopped: boolean }> {
   const said: string[] = [];
-  let nth = 0;
+  /** The articles sent to be published, by their rank: one sent again keeps its own. */
+  const sent: string[] = [];
   const executor: ForgeExecutor = new ForgeExecutor({
     describeFields: async () => FIELDS,
     queryRecords: async (orgId, soql) => {
@@ -80,7 +87,9 @@ async function clone(
       );
     },
     publishArticle: async (_org, _object, { Id }) => {
-      await onPublish?.(executor, ++nth, Id);
+      const again = sent.includes(Id);
+      if (!again) sent.push(Id);
+      await onPublish?.(executor, sent.indexOf(Id) + 1, Id, again);
       await publishArticleVersion(org, Id);
     },
   });
@@ -252,6 +261,7 @@ describe('the removal of a clone stopped while it published its articles', () =>
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -261,8 +271,8 @@ describe('the removal of a clone stopped while it published its articles', () =>
    * the kill left.
    *
    * @param answers - By its rank, what the target does of a publication other
-   *   than publish it: refuse it, or publish it and lose the answer; or that a
-   *   colleague changes the first article as it goes.
+   *   than publish it: refuse it, or publish it and lose the answer, however
+   *   often it is sent; or that a colleague changes the first article as it goes.
    */
   async function killedAtTheLast(answers: Record<number, 'refused' | 'lost' | 'colleague'> = {}) {
     const org = new MemoryKnowledgeOrg({}, { now: () => Date.now() });
@@ -274,7 +284,10 @@ describe('the removal of a clone stopped while it published its articles', () =>
     const rows = articles('Online', 'Online', 'Online', 'Online', 'Online');
     await clone(org, rows, {
       options: { stream: { store } },
-      onPublish: async (_executor, nth, id) => {
+      onPublish: async (_executor, nth, id, again) => {
+        if (answers[nth] === 'lost' && again) {
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        }
         vi.setSystemTime(Date.now() + BETWEEN_MS);
         // Killed with this call out, which the target then takes or not.
         if (nth === rows.length) {
@@ -329,6 +342,7 @@ describe('the removal of a clone stopped while it published its articles', () =>
   });
 
   it('takes them all when the last answers were a refusal and a call lost', async () => {
+    vi.stubGlobal('setTimeout', shortWaits());
     const run = await killedAtTheLast({ 3: 'lost', 4: 'refused', 5: 'refused' });
     expect(held(run.org).online).toHaveLength(3);
 
