@@ -243,7 +243,7 @@ import {
 } from './removal/keptWords.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
-import { undeletedLines } from './removal/undeletedLines.js';
+import { overwritesUnderwayWords, undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import {
@@ -3957,6 +3957,7 @@ export function restoredLines(
       o.notKept > 0
         ? `${o.notKept} whose values from before are no longer kept (their backup was deleted, or past its retention)`
         : '',
+      overwritesUnderwayWords(o),
       (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',
       (o.restoredWithout ?? 0) > 0
         ? `${o.restoredWithout} given back but for fields the org no longer takes, which keep the run's values`

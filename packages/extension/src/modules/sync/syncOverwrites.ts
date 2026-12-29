@@ -29,6 +29,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from '../../core/common/soqlValidator.js';
+import type { CallLine } from '../../core/engine/callLines.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { UnmatchedWrites } from './unmatchedWrites.js';
@@ -54,7 +55,10 @@ export interface SyncOverwriteKeeperDeps {
   query: (soql: string) => Promise<Array<Record<string, unknown>>>;
   backup: OverwriteBackup;
   /** The run's recorder: the records written over go into its file by id. */
-  recorder: Pick<SyncCreationRecorder, 'overwriting' | 'overwrote' | 'flush' | 'unkept'>;
+  recorder: Pick<
+    SyncCreationRecorder,
+    'overwriting' | 'overwriteOpened' | 'overwrote' | 'overwriteBroke' | 'flush' | 'unkept'
+  >;
   /**
    * What the target says of the object's fields, the describe the write reads
    * too: a field holding a file's content is not read. Absent, every field
@@ -84,6 +88,17 @@ export interface SyncOverwriteKeeper {
     rows: ReadonlyArray<Record<string, unknown>>,
     externalIdField?: string,
   ): Promise<string | undefined>;
+  /**
+   * The call {@link before} was asked of is the Bulk API job `jobId`, which
+   * the org has just opened: the line that names it, when the call writes over
+   * records the run's file names, waited for before the job is closed.
+   */
+  opened(objectName: string, jobId: string): CallLine;
+  /**
+   * The call broke once it was out: each record it names may be written, and
+   * stays named, whatever the answer its rows are then given says.
+   */
+  broke(objectName: string): void;
   /**
    * A call answered, one outcome per row it sent: what it wrote over, and what
    * it created; `unmatched`, what it wrote that no row was matched to.
@@ -439,13 +454,15 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
   const created = new Set<string>();
   /**
    * Per object, the call under way that names records: the record each row
-   * reaches, those named, and the fields it kept of each.
+   * reaches, those named, how many of the others the run writes again, and
+   * the fields it kept of each.
    */
   const calls = new Map<
     string,
     {
       reaches: Array<string | undefined>;
       named: string[];
+      again: number;
       added: ReadonlyMap<string, ReadonlySet<string>>;
     }
   >();
@@ -499,9 +516,21 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
     return fields;
   };
 
+  /** Whether the run's file names records of the call of `objectName` under way. */
+  const inItsFile = (objectName: string): boolean => {
+    const call = calls.get(objectName);
+    return call !== undefined && call.named.length + call.again > 0;
+  };
+  const broke = (objectName: string): void => {
+    const named = inItsFile(objectName);
+    calls.delete(objectName);
+    if (named) deps.recorder.overwriteBroke?.(objectName);
+  };
+
   return {
     before: async (objectName, operation, rows, externalIdField) => {
-      calls.delete(objectName);
+      // One left there answered nothing: a job that could not be read back.
+      broke(objectName);
       if ((operation !== 'update' && operation !== 'upsert') || rows.length === 0) return undefined;
       const keyField = operation === 'update' ? 'Id' : (externalIdField ?? 'Id');
       const byId = keyField === 'Id';
@@ -603,8 +632,22 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
             deps.recorder.unkept?.(objectName, fresh, deps.viewsEncrypted?.unread?.());
           }
         }
+        // Of a record whose values are kept already, the file says it is
+        // written again: the org may still be writing it as the run is taken back.
+        const again = [
+          ...new Map(
+            reaches.flatMap((id): Array<[string, string]> => {
+              const key = id === undefined ? '' : recordKey(id);
+              return id === undefined || keeping.has(key) || !ofObject.has(key) ? [] : [[key, id]];
+            }),
+          ).values(),
+        ];
         if (keeping.size === 0) {
-          calls.set(objectName, { reaches, named: [], added: new Map() });
+          // The line that says the call goes follows it, and is waited for.
+          if (again.length > 0) {
+            deps.recorder.overwriting?.(objectName, deps.backup.id, [], undefined, again);
+          }
+          calls.set(objectName, { reaches, named: [], again: again.length, added: new Map() });
           return undefined;
         }
 
@@ -639,7 +682,10 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           if (stamp) stamps.push(stamp);
         }
         stampedOf.set(objectName, firstStamped);
-        if (stamps.length > 0)
+        if (again.length > 0) {
+          const held = stamps.length > 0 ? stamps : undefined;
+          deps.recorder.overwriting?.(objectName, deps.backup.id, named, held, again);
+        } else if (stamps.length > 0)
           deps.recorder.overwriting?.(objectName, deps.backup.id, named, stamps);
         else deps.recorder.overwriting?.(objectName, deps.backup.id, named);
         const unkept = await deps.recorder.flush();
@@ -655,12 +701,15 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           ofObject.set(key, known);
         }
         kept.set(objectName, ofObject);
-        calls.set(objectName, { reaches, named, added: fieldsOf });
+        calls.set(objectName, { reaches, named, again: again.length, added: fieldsOf });
         return undefined;
       } catch (err: unknown) {
         return refusalOf(objectName, rows.length, err);
       }
     },
+    opened: (objectName, jobId) =>
+      inItsFile(objectName) ? deps.recorder.overwriteOpened?.(objectName, jobId) : undefined,
+    broke,
     answered: (objectName, operation, outcomes, unmatched) => {
       if (operation === 'insert' || operation === 'upsert') {
         for (const outcome of outcomes) {
@@ -677,7 +726,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
       for (const id of unmatched?.created ?? []) created.add(recordKey(id));
       const call = calls.get(objectName);
       calls.delete(objectName);
-      if (!call || call.named.length === 0) return;
+      if (!call || call.named.length + call.again === 0) return;
       // Written over: a row the target took, onto the record it reaches. A
       // row it created — the record was gone by then — wrote over nothing.
       const written = new Set<string>();

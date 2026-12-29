@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
-import { callsStillRunning, UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
+import {
+  readUnansweredCalls,
+  runCallsNow,
+  UnansweredCalls,
+  type RunningCallsOrg,
+  type UnansweredCall,
+} from './unansweredCalls.js';
 
 const C1 = '003000000000001AAA';
 const C2 = '003000000000002AAA';
@@ -19,6 +25,7 @@ const call = (more: Partial<UnansweredCall> = {}): UnansweredCall => ({
 function jobsIn(
   state: string,
   createdDate = minutesAgo(1),
+  systemModstamp?: string,
 ): { ingestJobs: IngestJobReading; aborted: () => number } {
   const abort = vi.fn(async () => undefined);
   return {
@@ -26,7 +33,11 @@ function jobsIn(
     ingestJobs: {
       bulk2: {
         job: () => ({
-          check: async () => ({ state, createdDate }),
+          check: async () => ({
+            state,
+            createdDate,
+            ...(systemModstamp ? { systemModstamp } : {}),
+          }),
           getSuccessfulResults: async () => [],
           abort,
         }),
@@ -36,6 +47,37 @@ function jobsIn(
 }
 
 describe('UnansweredCalls', () => {
+  it('counts a call that writes records over once a line says it goes, dated by its last try', () => {
+    const calls = new UnansweredCalls();
+    calls.toWrite('Contact', [C1], 'a');
+    calls.toWrite('Contact', [C2], 'a');
+    // Cancelled before it went.
+    expect(calls.read()).toEqual([]);
+    calls.sent('Contact', 'b');
+    calls.sent('Contact', 'c');
+    expect(calls.read()).toEqual([{ objectApiName: 'Contact', ids: [C1, C2], at: 'c' }]);
+    calls.opened('Contact', JOB);
+    calls.sent('Contact', 'd');
+    expect(calls.read()).toEqual([{ objectApiName: 'Contact', ids: [C1, C2], at: 'c', job: JOB }]);
+    calls.answered('Contact', 'e');
+    calls.sent('Contact', 'f');
+    expect(calls.read()).toEqual([]);
+  });
+
+  it('keeps one that broke as it went, whatever the calls after it are answered', () => {
+    const calls = new UnansweredCalls();
+    calls.toWrite('Contact', [C1], 'a');
+    calls.sent('Contact', 'b');
+    calls.broke('Contact');
+    calls.sent('Contact', 'c');
+    calls.toWrite('Contact', [C1], 'd');
+    calls.sent('Contact', 'd');
+    calls.answered('Contact', 'e');
+    // An answer longer than a line takes several, of one date.
+    calls.answered('Contact', 'e');
+    expect(calls.read()).toEqual([{ objectApiName: 'Contact', ids: [C1], at: 'b' }]);
+  });
+
   it('keeps the calls no answer followed, a call tried again as one, dated by its last try', () => {
     const calls = new UnansweredCalls();
     calls.named('Contact', [C1], 'a');
@@ -47,9 +89,9 @@ describe('UnansweredCalls', () => {
       { objectApiName: 'Case', ids: [C2], at: 'c', job: JOB },
     ]);
     calls.named('Contact', [C2], 'd');
-    calls.answered('Contact');
-    calls.answered('Case');
-    calls.answered('Lead');
+    calls.answered('Contact', 'e');
+    calls.answered('Case', 'e');
+    calls.answered('Lead', 'e');
     expect(calls.read()).toEqual([{ objectApiName: 'Contact', ids: [C1], at: 'b' }]);
   });
 
@@ -62,7 +104,14 @@ describe('UnansweredCalls', () => {
   });
 });
 
-describe('callsStillRunning', () => {
+/** Of `calls` that delete records, those still running. */
+const callsStillRunning = async (
+  calls: readonly UnansweredCall[],
+  org: RunningCallsOrg,
+  options: Parameters<typeof readUnansweredCalls>[3],
+) => (await readUnansweredCalls(calls, 'delete', org, options)).running;
+
+describe('readUnansweredCalls', () => {
   const now = () => NOW;
   const serverTime = async (): Promise<string> => new Date(NOW).toISOString();
 
@@ -165,5 +214,60 @@ describe('callsStillRunning', () => {
     expect(await callsStillRunning([sent], { serverTime }, { now })).toHaveLength(1);
     const old = call({ job: JOB, at: minutesAgo(8 * 24 * 60) });
     expect(await callsStillRunning([old], { serverTime, ingestJobs: lost }, { now })).toEqual([]);
+  });
+
+  it('says of a call that writes records over that it writes, and when the last job that ended did', async () => {
+    const serving = { serverTime };
+    const { running } = await readUnansweredCalls([call()], 'update', serving, { now });
+    expect(running[0].why).toContain('their update got no answer');
+    const sent = call({ job: JOB });
+    const job = async (state: string) =>
+      readUnansweredCalls([sent], 'update', { serverTime, ...jobsIn(state) }, { now });
+    expect((await job('InProgress')).running[0].why).toBe(
+      `Bulk API job ${JOB} is still writing them in the org: ask again once it has ended`,
+    );
+    expect(await job('JobComplete')).toEqual({ running: [] });
+    const dated = { serverTime, ...jobsIn('JobComplete', minutesAgo(1), minutesAgo(0.5)) };
+    expect(await readUnansweredCalls([sent], 'update', dated, { now })).toEqual({
+      running: [],
+      jobsEndedAt: minutesAgo(0.5),
+    });
+  });
+});
+
+describe('runCallsNow', () => {
+  const serverTime = async (): Promise<string> => new Date().toISOString();
+  const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it('asks nothing of a run whose calls were all answered, and hands it back as it is', async () => {
+    const asked = vi.fn(serverTime);
+    const run = { lastWriteAt: ago(5) };
+    const now = await runCallsNow(run, { serverTime: asked });
+    expect(now).toEqual({ run, deleting: [], overwriting: [] });
+    expect(now.run).toBe(run);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('dates the run by the end of the job that ran on after it, less how far ahead the org stood', async () => {
+    const run = {
+      lastWriteAt: ago(5),
+      overwritesOpen: [call({ job: JOB, at: ago(5) })],
+      clock: [{ at: ago(5), ahead: 60_000 }],
+    };
+    const ended = ago(2);
+    const { ingestJobs } = jobsIn('JobComplete', ago(4), ended);
+    const { run: dated } = await runCallsNow(run, { serverTime, ingestJobs });
+    expect(dated.lastWriteAt).toBe(new Date(Date.parse(ended) - 60_000).toISOString());
+    expect(run.lastWriteAt).not.toBe(dated.lastWriteAt);
+  });
+
+  it('tells apart what deletes and what writes over', async () => {
+    const run = {
+      deletesOpen: [call({ at: ago(1) })],
+      overwritesOpen: [call({ at: ago(2), ids: [C2] })],
+    };
+    const { deleting, overwriting } = await runCallsNow(run, { serverTime });
+    expect(deleting.map((one) => one.call)).toEqual(run.deletesOpen);
+    expect(overwriting.map((one) => one.call)).toEqual(run.overwritesOpen);
   });
 });

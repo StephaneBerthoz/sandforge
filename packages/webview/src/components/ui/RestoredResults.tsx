@@ -13,7 +13,9 @@ import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLi
 /**
  * The keys of what {@link RestoredResult} says. The title takes `{{org}}`;
  * the line of an object takes `{{object}}`, `{{restored}}` and `{{planned}}`;
- * each count left takes `{{n}}` and `{{org}}`.
+ * each count left takes `{{n}}` and `{{org}}`, and `underwayUntil` `{{date}}`
+ * beside. The two of the records the org may still be writing are a run's
+ * removal's: a rewind and its undo wait for such a call before they begin.
  */
 export interface RestoredResultWords {
   title: string;
@@ -26,6 +28,10 @@ export interface RestoredResultWords {
   notKept: string;
   notReached: string;
   restoredWithout: string;
+  /** Records the org may still be writing, left for the next removal. */
+  underway?: string;
+  /** The same, when it is known from when that removal finds them written. */
+  underwayUntil?: string;
 }
 
 /**
@@ -68,12 +74,12 @@ function leftSaid(t: TFunction, org: string, counts: readonly CountSaid[]): stri
   );
 }
 
-/** The records the org may still be deleting, said with when to come back for them, when known. */
+/** The records the org may still be deleting or writing, said with when to come back for them, when known. */
 function underwaySaid(
   t: TFunction,
   org: string,
-  { underway = 0, retryAt }: SyncUndeleteObjectResult,
-  words: UndeletedResultWords,
+  { underway = 0, retryAt }: Pick<SyncUndeleteObjectResult, 'underway' | 'retryAt'>,
+  words: Pick<UndeletedResultWords, 'underway' | 'underwayUntil'>,
 ): string[] {
   if (underway === 0) return [];
   const n = formatNumber(underway);
@@ -160,7 +166,7 @@ export interface RestoredResultProps {
  * the records holding their earlier values again, and those it left, with
  * why — changed since, or by someone else while it was still writing, gone,
  * refused, no longer kept, not reached, given back but for fields the org no
- * longer takes. The words are the caller's, so that the removal of a Sync run
+ * longer takes, still being written. The words are the caller's, so that the removal of a Sync run
  * and a rewind each say these counts their own way.
  */
 export const RestoredResult: React.FC<RestoredResultProps> = ({
@@ -187,7 +193,7 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({
       [object.notKept, words.notKept],
       [object.notReached ?? 0, words.notReached],
       [object.restoredWithout ?? 0, words.restoredWithout],
-    ]),
+    ]).concat(underwaySaid(t, org, object, words)),
     reasons: object.reasons,
     ...(object.redatedByAutomation ? { redated: object.redatedByAutomation } : {}),
   }));

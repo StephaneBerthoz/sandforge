@@ -1,5 +1,5 @@
-import type { SyncUndeleteObjectResult } from '@sandforge/shared';
-import type { CallStillRunning } from '../../src/modules/sync/unansweredCalls.js';
+import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
+import type { RunCallsNow } from '../../src/modules/sync/unansweredCalls.js';
 
 /**
  * What a removal brought back from the recycle bin of what the run deleted,
@@ -25,11 +25,31 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
   });
 }
 
-/** What a preview notes of the deletes of the run the org may still be running, one by one. */
-export function deletesUnderwayNotes(running: readonly CallStillRunning[]): string[] {
-  return running.map(
-    ({ call, why }) =>
-      `${call.ids.length} ${call.objectApiName} record(s) the run was deleting as it stopped ` +
-      `would not all come back now, and those left out stay for the next removal: ${why}`,
-  );
+/** Of what the run wrote over, those the org may still be writing, said; empty when none. */
+export function overwritesUnderwayWords(object: Pick<SyncRestoreObjectResult, 'underway'>): string {
+  return (object.underway ?? 0) > 0
+    ? `${object.underway} the org may still be writing, left for the next removal to give back`
+    : '';
+}
+
+/**
+ * What a preview notes of the calls of the run the org may still be running,
+ * one by one: those that delete records, and those that write them over.
+ */
+export function callsUnderwayNotes({
+  deleting,
+  overwriting,
+}: Pick<RunCallsNow<unknown>, 'deleting' | 'overwriting'>): string[] {
+  return [
+    ...deleting.map(
+      ({ call, why }) =>
+        `${call.ids.length} ${call.objectApiName} record(s) the run was deleting as it stopped ` +
+        `would not all come back now, and those left out stay for the next removal: ${why}`,
+    ),
+    ...overwriting.map(
+      ({ call, why }) =>
+        `${call.ids.length} ${call.objectApiName} record(s) the run was writing over as it ` +
+        `stopped would not be given back now, and stay for the next removal: ${why}`,
+    ),
+  ];
 }

@@ -51,6 +51,7 @@ import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/For
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
 import { changedSinceRead, type ReadRecord } from './changedSinceRead.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
+import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 import { byAPerson, type WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The backups a restore reads the values from before of: the DataOps store (`BackupRecordStore`). */
@@ -170,6 +171,13 @@ export interface SyncRestoreInput {
    * meanwhile is written over.
    */
   readAgainBut?: readonly string[];
+  /**
+   * The calls of the run that write records over and that the org may still be
+   * running, read before (`runCallsNow`). Their records are left as they are,
+   * and stay to put back: given their values from before now, they would be
+   * written over once more as the call reaches them.
+   */
+  stillRunning?: readonly CallStillRunning[];
   /** Stops the restore before its next call to the org. */
   signal?: AbortSignal;
 }
@@ -177,7 +185,10 @@ export interface SyncRestoreInput {
 /** What a restore did. */
 export interface SyncRestoreOutcome {
   objects: SyncRestoreObjectResult[];
-  /** The records still to put back: changed since and left, refused, not reached. */
+  /**
+   * The records still to put back: changed since and left, refused, not
+   * reached, or in a call of the run the org may still be running.
+   */
   left: string[];
   /** Whether it wrote to the org. */
   wrote: boolean;
@@ -489,8 +500,11 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   // Told to take what changed, it gives those back too: whose they are is not asked.
   const meanwhile = input.includeChanged ? undefined : input.meanwhile;
 
-  for (const { objectApiName, backup, ids } of plan) {
-    const tally = new ObjectRestore(objectApiName, ids.length);
+  /** The call of the run each record is of, of those the org may still be running. */
+  const running = callOfRecord(input.stillRunning);
+
+  for (const { objectApiName, backup, ids: planned } of plan) {
+    const tally = new ObjectRestore(objectApiName, planned.length);
     objects.push(tally.result);
     const masked = input.unkept?.find((object) => object.objectApiName === objectApiName);
     if (masked && masked.fields.length > 0) {
@@ -505,10 +519,22 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     }
     if (cancelled || input.signal?.aborted) {
       cancelled = true;
-      tally.result.notReached = ids.length;
-      left.push(...ids);
+      tally.result.notReached = planned.length;
+      left.push(...planned);
       continue;
     }
+    const ids: string[] = [];
+    for (const id of planned) {
+      const one = running.get(recordKey(id));
+      if (!one) {
+        ids.push(id);
+        continue;
+      }
+      countUnderway(tally.result, one);
+      tally.reason(one.why);
+      left.push(id);
+    }
+    if (ids.length === 0) continue;
     const object = assertSoqlIdentifier(objectApiName);
     const wanted = new Map(ids.map((id) => [recordKey(id), id]));
     const allowed = input.fields ? allowedFieldsOf(input.fields, objectApiName) : undefined;

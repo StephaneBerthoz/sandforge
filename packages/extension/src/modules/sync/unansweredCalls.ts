@@ -1,7 +1,7 @@
 /**
- * The calls of a run that named, before they went, the records they delete
- * and that no line of its file answers (`SyncRunCreations`, `deleting`), and
- * which of them the org may still be running.
+ * The calls of a run that named, before they went, the records they delete or
+ * write over and that no line of its file answers (`SyncRunCreations`,
+ * `deleting`, `overwriting`), and which of them the org may still be running.
  *
  * A process killed during such a call, or a connection that broke, leaves the
  * org to go on with it: a Bulk API job runs to its end once it is closed,
@@ -10,7 +10,9 @@
  * one it has yet to delete. Counted as back in the org already, as the first
  * removal of a run killed during a job of 250 contacts counted them all, it
  * went to the recycle bin seconds later, and no removal of the run looked for
- * it again.
+ * it again. So with a record given back its values from before while an update
+ * of the run is still to write it: they are written over once more, and the
+ * removal has them for given back.
  */
 
 import {
@@ -25,7 +27,7 @@ import { aheadAt, type ClockReading } from './clockReadings.js';
 /** How long the org keeps a Bulk API job it has ended: one it no longer holds past this has ended. */
 export const JOB_KEPT_MS = 7 * 24 * 60 * 60_000;
 
-/** A call that named the records it deletes, no line of the run's file answering it. */
+/** A call that named the records it deletes or writes over, no line of the run's file answering it. */
 export interface UnansweredCall {
   objectApiName: string;
   /** The records it was sent, in their order. */
@@ -44,17 +46,24 @@ function sentThe(call: UnansweredCall, ids: readonly string[]): boolean {
 /** The calls no line answers, as the lines of a run's file are read one after the other. */
 export class UnansweredCalls {
   private readonly open = new Map<string, UnansweredCall[]>();
+  /** Per object, the records a call about to go names, until a line says it goes. */
+  private readonly toGo = new Map<string, Pick<UnansweredCall, 'ids' | 'at'>>();
+  /** Those that broke once out: no line that follows is of theirs. */
+  private readonly over = new Set<UnansweredCall>();
+  /** The date of each object's last answer, none once a call of it was named since. */
+  private readonly answers = new Map<string, string>();
 
   /**
-   * A line names records a call is about to delete. The lines of one call
-   * carry one date; a call tried again names its records once more, and is
-   * dated by its last try.
+   * A line names records a call that goes at once deletes. The lines of one
+   * call carry one date; a call tried again names its records once more, and
+   * is dated by its last try.
    */
   named(objectApiName: string, ids: readonly string[], at: string): void {
+    this.answers.delete(objectApiName);
     const calls = this.open.get(objectApiName) ?? [];
     this.open.set(objectApiName, calls);
-    const last = calls.at(-1);
-    if (last && last.job === undefined) {
+    const last = this.goingOf(objectApiName);
+    if (last) {
       if (sentThe(last, ids)) {
         last.at = at;
         return;
@@ -67,15 +76,54 @@ export class UnansweredCalls {
     calls.push({ objectApiName, ids: [...ids], at });
   }
 
+  /**
+   * A line names records a call would write over: it goes once a line after
+   * these says so ({@link sent}). A run cancelled in between sent nothing.
+   */
+  toWrite(objectApiName: string, ids: readonly string[], at: string): void {
+    const named = this.toGo.get(objectApiName);
+    if (named?.at === at) for (const id of ids) named.ids.push(id);
+    else this.toGo.set(objectApiName, { ids: [...ids], at });
+  }
+
+  /** The object's call goes at `at`: the one {@link toWrite} named, or the last again. */
+  sent(objectApiName: string, at: string): void {
+    const named = this.toGo.get(objectApiName);
+    if (named) {
+      this.toGo.delete(objectApiName);
+      this.named(objectApiName, named.ids, at);
+      return;
+    }
+    const last = this.goingOf(objectApiName);
+    if (last) last.at = at;
+  }
+
+  /** The object's last call broke once it was out: it stays without an answer, whatever comes after. */
+  broke(objectApiName: string): void {
+    const last = this.open.get(objectApiName)?.at(-1);
+    if (last) this.over.add(last);
+  }
+
   /** The org opened the Bulk API job the object's last call is. */
   opened(objectApiName: string, job: string): void {
     const last = this.open.get(objectApiName)?.at(-1);
     if (last) last.job = job;
   }
 
-  /** The object's last call answered: one before it that broke stays without an answer. */
-  answered(objectApiName: string): void {
-    this.open.get(objectApiName)?.pop();
+  /**
+   * The object's last call answered, at `at`: one before it that broke stays
+   * without an answer. An answer longer than a line takes several, of one date.
+   */
+  answered(objectApiName: string, at: string): void {
+    if (this.answers.get(objectApiName) === at) return;
+    this.answers.set(objectApiName, at);
+    if (!this.toGo.delete(objectApiName)) this.open.get(objectApiName)?.pop();
+  }
+
+  /** The object's last call, while a line may still be of it: no job yet, and not broken. */
+  private goingOf(objectApiName: string): UnansweredCall | undefined {
+    const last = this.open.get(objectApiName)?.at(-1);
+    return last === undefined || last.job !== undefined || this.over.has(last) ? undefined : last;
   }
 
   /** Those left without an answer, per object, in the order they went. */
@@ -93,6 +141,28 @@ export interface CallStillRunning {
   retryAt?: string;
 }
 
+/** What a read of the calls no line answers found. */
+export interface UnansweredRead {
+  /** Those the org may still be running, in the order given. */
+  running: CallStillRunning[];
+  /**
+   * When the org ended the last of the Bulk API jobs that have ended, by the
+   * clock of the machine that sent them: they wrote until then. Absent when
+   * none has, or the org does not date it.
+   */
+  jobsEndedAt?: string;
+}
+
+/** Of the calls of a run no line answers, those the org may still be running as it is taken back. */
+export interface RunCallsNow<Run> {
+  /** The run, dated by the last write of a job that ran on after it. */
+  run: Run;
+  /** Those that delete records. */
+  deleting: CallStillRunning[];
+  /** Those that write records over. */
+  overwriting: CallStillRunning[];
+}
+
 /** What tells whether the org is still running a call: its clock, and its Bulk API jobs. */
 export interface RunningCallsOrg {
   serverTime?: () => Promise<string>;
@@ -100,22 +170,28 @@ export interface RunningCallsOrg {
 }
 
 /**
- * Those of `calls` the org may still be running, read from it now: a Bulk API
+ * Which of `calls` the org may still be running, read from it now: a Bulk API
  * job by its id, a REST call by when it went.
  *
  * Asked before the records are read: what a call found ended here has deleted
  * is in the recycle bin by then. A job that cannot be read back is taken for
  * running until the org would keep it no longer ({@link JOB_KEPT_MS}).
  *
+ * @param doing - What they do to the records they name.
  * @param options - `clock`, what the run's file says of the org's clock;
  *   `leaveOpen` for a read that writes nothing, which aborts no job left open.
  */
-export async function callsStillRunning(
+export async function readUnansweredCalls(
   calls: readonly UnansweredCall[],
+  doing: 'delete' | 'update',
   org: RunningCallsOrg,
   options: { clock?: readonly ClockReading[]; leaveOpen?: true; now?: () => number } = {},
-): Promise<CallStillRunning[]> {
-  if (calls.length === 0) return [];
+): Promise<UnansweredRead> {
+  if (calls.length === 0) return { running: [] };
+  const words =
+    doing === 'delete'
+      ? { does: 'deletes', doing: 'deleting' }
+      : { does: 'writes', doing: 'writing' };
   const now = options.now ?? (() => Date.now());
   /** How far the org's clock stands ahead of this machine's now, asked once; 0 untold. */
   let asked: Promise<number> | undefined;
@@ -132,19 +208,22 @@ export async function callsStillRunning(
     return asked;
   };
   const running: CallStillRunning[] = [];
+  let jobsEnded = Number.NEGATIVE_INFINITY;
   for (const call of calls) {
     const ahead = await aheadNow();
-    const sentAt = Date.parse(call.at) + (aheadAt(options.clock, call.at) ?? ahead);
+    /** How far the org's clock stood ahead of this machine's as the call went. */
+    const aheadThen = aheadAt(options.clock, call.at) ?? ahead;
+    const sentAt = Date.parse(call.at) + aheadThen;
     const orgNow = now() + ahead;
     if (call.job === undefined) {
-      // No job named: a REST call, or a job never closed, which deletes nothing.
+      // No job named: a REST call, or a job never closed, which writes nothing.
       const leftMs = callLeftMs(sentAt, orgNow);
       if (leftMs === 0) continue;
       const retryAt = endsAt(leftMs, now());
       running.push({
         call,
         retryAt,
-        why: `their delete got no answer: ${mayStillRunWords(retryAt, leftMs)}`,
+        why: `their ${doing} got no answer: ${mayStillRunWords(retryAt, leftMs)}`,
       });
       continue;
     }
@@ -156,7 +235,12 @@ export async function callsStillRunning(
           ...(options.leaveOpen ? { leaveOpen: true as const } : {}),
         })
       : { state: 'unread' as const, reason: 'jobs are not read here' };
-    if (read.state === 'ended' || read.state === 'never-closed') continue;
+    if (read.state === 'ended') {
+      const ended = Date.parse(read.info.systemModstamp ?? '') - aheadThen;
+      if (ended > jobsEnded) jobsEnded = ended;
+      continue;
+    }
+    if (read.state === 'never-closed') continue;
     if (read.state === 'running') {
       running.push(
         read.openUntil !== undefined
@@ -164,12 +248,12 @@ export async function callsStillRunning(
               call,
               retryAt: read.openUntil,
               why:
-                `${job}, which deletes them, is open and never closed: it deletes nothing unless ` +
-                `it is closed, and is ended when read again from ${read.openUntil}`,
+                `${job}, which ${words.does} them, is open and never closed: it ${words.does} nothing ` +
+                `unless it is closed, and is ended when read again from ${read.openUntil}`,
             }
           : {
               call,
-              why: `${job} is still deleting them in the org: ask again once it has ended`,
+              why: `${job} is still ${words.doing} them in the org: ask again once it has ended`,
             },
       );
       continue;
@@ -179,12 +263,74 @@ export async function callsStillRunning(
     running.push({
       call,
       why:
-        `${job}, which deletes them, could not be read back (${read.reason}), and may still be ` +
+        `${job}, which ${words.does} them, could not be read back (${read.reason}), and may still be ` +
         'running: ask again once the org answers for it' +
         (Number.isFinite(until)
           ? `, or from ${endsAt(until - orgNow, now())}, when no job of that day is left`
           : ''),
     });
   }
-  return running;
+  return {
+    running,
+    ...(Number.isFinite(jobsEnded) ? { jobsEndedAt: new Date(jobsEnded).toISOString() } : {}),
+  };
+}
+
+/** One more record of an object the org may still be running a call over, in what is said of it. */
+export function countUnderway(
+  result: { underway?: number; retryAt?: string },
+  { retryAt }: Pick<CallStillRunning, 'retryAt'>,
+): void {
+  result.underway = (result.underway ?? 0) + 1;
+  if (retryAt !== undefined && !(Date.parse(retryAt) <= Date.parse(result.retryAt ?? ''))) {
+    result.retryAt = retryAt;
+  }
+}
+
+/** The call each record is of, by its first fifteen characters, of those the org may still be running. */
+export function callOfRecord(
+  running: readonly CallStillRunning[] = [],
+): ReadonlyMap<string, CallStillRunning> {
+  return new Map(
+    running.flatMap((one) =>
+      one.call.ids.map((id): [string, CallStillRunning] => [id.slice(0, 15), one]),
+    ),
+  );
+}
+
+/**
+ * What the org still runs of a run being taken back, asked before anything of
+ * the run is read. A call found running here is left alone, though it ended
+ * a moment later: the next removal takes what it leaves.
+ *
+ * A Bulk API job the run left running wrote after the run's last line. The
+ * records it wrote, dated by it, read as changed since the run by someone, and
+ * its removal kept them: the run's last write is that job's end.
+ */
+export async function runCallsNow<
+  Run extends {
+    deletesOpen?: readonly UnansweredCall[];
+    overwritesOpen?: readonly UnansweredCall[];
+    clock?: readonly ClockReading[];
+    lastWriteAt?: string;
+  },
+>(run: Run, org: RunningCallsOrg, options: { leaveOpen?: true } = {}): Promise<RunCallsNow<Run>> {
+  const read = (
+    calls: readonly UnansweredCall[] = [],
+    doing: 'delete' | 'update',
+  ): Promise<UnansweredRead> =>
+    readUnansweredCalls(calls, doing, org, {
+      ...(run.clock ? { clock: run.clock } : {}),
+      ...options,
+    });
+  const deletes = await read(run.deletesOpen, 'delete');
+  const overwrites = await read(run.overwritesOpen, 'update');
+  const last = [run.lastWriteAt, deletes.jobsEndedAt, overwrites.jobsEndedAt]
+    .filter((at) => at !== undefined)
+    .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a), run.lastWriteAt ?? '');
+  return {
+    run: last === (run.lastWriteAt ?? '') ? run : { ...run, lastWriteAt: last },
+    deleting: deletes.running,
+    overwriting: overwrites.running,
+  };
 }

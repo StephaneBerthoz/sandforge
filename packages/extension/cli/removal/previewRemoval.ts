@@ -42,7 +42,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../../src/modules/sync/SyncRunCreations.js';
-import { callsStillRunning } from '../../src/modules/sync/unansweredCalls.js';
+import { callOfRecord, runCallsNow } from '../../src/modules/sync/unansweredCalls.js';
 import {
   inFlightCallJson,
   inFlightCallLine,
@@ -68,7 +68,7 @@ import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
-import { deletesUnderwayNotes } from './undeletedLines.js';
+import { callsUnderwayNotes } from './undeletedLines.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
   sweepClassOptions,
@@ -321,7 +321,8 @@ export interface PreviewCommand {
  */
 function backOf(
   back: PreviewBack | undefined,
-  read: readonly GivenBackPreview[] = [],
+  /** What it read of them: absent, it read none; those the org may still be writing are left out. */
+  read?: readonly GivenBackPreview[],
 ): Pick<RunRemovalPreview, 'giveBack' | 'bringBack'> {
   if (!back) return {};
   const upTo = (objects: PreviewBack['giveBack']) =>
@@ -331,7 +332,7 @@ function backOf(
       ? {
           giveBack: {
             objects:
-              read.length > 0
+              read !== undefined
                 ? read.map(({ objectApiName, planned, ...counts }) => ({
                     objectApiName,
                     upTo: planned,
@@ -482,16 +483,13 @@ export async function previewRemoval(
   const refusals: RunRefusal[] = [];
   const production = command.productionRefusal(args.target, org);
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
-  // Those the run was deleting as it stopped, and that the org may still be: a
-  // removal leaves them for the next one, and this preview counts them in.
-  if ((back?.bringBack.length ?? 0) > 0) {
-    const running = await callsStillRunning(
-      run.deletesOpen ?? [],
-      removalOrg(conn, `${command.name} --remove --preview`),
-      { ...(run.clock ? { clock: run.clock } : {}), leaveOpen: true },
-    );
-    notes.push(...deletesUnderwayNotes(running));
-  }
+  // Those the run was deleting or writing over as it stopped, and that the org
+  // may still be: a removal leaves them for the next one.
+  const calls = await runCallsNow(run, removalOrg(conn, `${command.name} --remove --preview`), {
+    leaveOpen: true,
+  });
+  notes.push(...callsUnderwayNotes(calls));
+  const beingWritten = callOfRecord(calls.overwriting);
   // With --sweep, what it would take, found and listed as the removal's own
   // finds it before its first delete; nothing is deleted. What it takes holds
   // no record of the run back.
@@ -573,7 +571,7 @@ export async function previewRemoval(
   let read: Awaited<ReturnType<typeof previewSyncRun>>;
   try {
     read = await previewSyncRun({
-      run,
+      run: calls.run,
       org: givenBackHere(removalOrg(conn, `${command.name} --remove --preview`)),
       includeChanged: args.includeChanged,
       // The user the run wrote as: the sets the target's duplicate rules made
@@ -582,7 +580,14 @@ export async function previewRemoval(
       // the removal that followed deleted the set too.
       ...(subject.runUserId ? { runUserId: subject.runUserId } : {}),
       ...(wouldTake ? { automationMade: wouldTake } : {}),
-      ...(back ? { givesBack: back.giveBack } : {}),
+      ...(back
+        ? {
+            givesBack: back.giveBack.map(({ objectApiName, ids }) => ({
+              objectApiName,
+              ids: ids.filter((id) => !beingWritten.has(id.slice(0, 15))),
+            })),
+          }
+        : {}),
       signal: stop.signal,
     });
   } finally {

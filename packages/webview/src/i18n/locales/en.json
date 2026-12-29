@@ -8871,6 +8871,8 @@
       "undeletedGone": "no longer in the recycle bin, gone for good: {{n}}",
       "undeletedUnderway": "still being deleted in {{org}}, left for the next removal: {{n}}",
       "undeletedUnderwayUntil": "still being deleted in {{org}}, for a removal from {{date}} to bring back: {{n}}",
+      "restoredUnderway": "may still be written by the run in {{org}}, left for the next removal: {{n}}",
+      "restoredUnderwayUntil": "may still be written by the run in {{org}}, for a removal from {{date}} to give back: {{n}}",
       "restoredWithout": "given back but for fields {{org}} no longer takes, which keep the run's values: {{n}}",
       "notKeptEncrypted": "Not kept, encrypted: {{fields}}. The run's user cannot view encrypted data, and read their values from before masked: a removal leaves them as the run wrote them.",
       "notKeptEncryptedUnread": "Not kept, encrypted: {{fields}}. Whether the run's user can view encrypted data could not be read ({{reason}}), and their values from before may have been masks: a removal leaves them as the run wrote them.",

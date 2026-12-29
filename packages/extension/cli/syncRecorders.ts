@@ -173,6 +173,10 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       lastWrite = new Date().toISOString();
       times.wrote(lastWrite);
     },
+    overwriteBroke: (objectApiName) => {
+      overwrites.broke(objectApiName);
+      lastWrite = new Date().toISOString();
+    },
     // What a delta run deleted as the source had: the summary carried a bare
     // count, and a removal from the summary alone never brought them back.
     // A write of the run, dated as the run's file dates it.
@@ -250,13 +254,20 @@ export function bothRecorders(
       summary.touched?.(objectApiName, rows);
       file.touched?.(objectApiName, rows);
     },
-    overwriting: (objectApiName, backup, ids, held) => {
+    overwriting: (objectApiName, backup, ids, held, again) => {
       summary.overwriting?.(objectApiName, backup, ids);
-      file.overwriting?.(objectApiName, backup, ids, held);
+      file.overwriting?.(objectApiName, backup, ids, held, again);
     },
+    // The job an update or an upsert is, named in the run's file before the job is closed.
+    overwriteOpened: (objectApiName, job) => file.overwriteOpened?.(objectApiName, job),
     overwrote: (objectApiName, notWritten) => {
       summary.overwrote?.(objectApiName, notWritten);
       file.overwrote?.(objectApiName, notWritten);
+    },
+    // Its answer never came back: each record it names may be written over.
+    overwriteBroke: (objectApiName) => {
+      summary.overwriteBroke?.(objectApiName);
+      file.overwriteBroke?.(objectApiName);
     },
     // Each record a delete is sent, named in the run's file before the call
     // goes: the summary dates the call, and keeps the records once deleted.

@@ -495,7 +495,8 @@ function deletedByTheTryBefore(outcome: OperationOutcome | undefined): boolean {
  * Given the run's keeper of what it writes over (`syncOverwrites`), each call
  * that writes records asks it first, and tells it how it answered: an update
  * or an upsert that reaches records the target holds keeps their values
- * before it goes, and is not sent when they could not be kept.
+ * before it goes, and is not sent when they could not be kept. One that broke
+ * once out may have written them: they stay among those the run wrote over.
  */
 export function syncWriterCalls(
   recorder: Pick<
@@ -509,7 +510,8 @@ export function syncWriterCalls(
     | 'deleteAnswered'
     | 'deleteBroke'
   >,
-  overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'>,
+  overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'> &
+    Partial<Pick<SyncOverwriteKeeper, 'opened' | 'broke'>>,
 ): WriterCalls {
   const creates = (operation: BulkOperation): boolean =>
     operation === 'insert' || operation === 'upsert';
@@ -542,17 +544,19 @@ export function syncWriterCalls(
       return named;
     },
     opened: (objectName, operation, rows, jobId) => {
-      if (creates(operation)) {
-        return recorder.sending?.(objectName, rows, {
-          job: jobId,
-          ...(operation === 'upsert' ? { upsert: true } : {}),
-        });
+      if (operation === 'delete') {
+        return deleting.has(objectName) ? recorder.deleteOpened?.(objectName, jobId) : undefined;
       }
-      return operation === 'delete' && deleting.has(objectName)
-        ? recorder.deleteOpened?.(objectName, jobId)
-        : undefined;
+      const over = operation === 'insert' ? undefined : overwrites?.opened?.(objectName, jobId);
+      if (!creates(operation)) return over;
+      const sent = recorder.sending?.(objectName, rows, {
+        job: jobId,
+        ...(operation === 'upsert' ? { upsert: true } : {}),
+      });
+      return bothLines(over, sent);
     },
     broken: (objectName, operation, rows) => {
+      overwrites?.broke?.(objectName);
       if (creates(operation)) recorder.broken?.(objectName, rows);
       // Its answer never came back: each record it names may be deleted, and stays named.
       else if (deleting.delete(objectName)) recorder.deleteBroke?.(objectName, rows);

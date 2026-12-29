@@ -8871,6 +8871,8 @@
       "undeletedGone": "nicht mehr im Papierkorb, endgültig weg: {{n}}",
       "undeletedUnderway": "werden in {{org}} noch gelöscht, der nächsten Entfernung überlassen: {{n}}",
       "undeletedUnderwayUntil": "werden in {{org}} noch gelöscht, von einer Entfernung ab {{date}} wiederherzustellen: {{n}}",
+      "restoredUnderway": "werden vom Lauf in {{org}} möglicherweise noch geschrieben, der nächsten Entfernung überlassen: {{n}}",
+      "restoredUnderwayUntil": "werden vom Lauf in {{org}} möglicherweise noch geschrieben, von einer Entfernung ab {{date}} zurückzugeben: {{n}}",
       "restoredWithout": "zurückgegeben bis auf Felder, die {{org}} nicht mehr annimmt und die die Werte des Laufs behalten: {{n}}",
       "notKeptEncrypted": "Nicht aufbewahrt, verschlüsselt: {{fields}}. Der Benutzer des Laufs kann verschlüsselte Daten nicht sehen und hat ihre vorherigen Werte maskiert gelesen: Ein Entfernen lässt sie so, wie der Lauf sie geschrieben hat.",
       "notKeptEncryptedUnread": "Nicht aufbewahrt, verschlüsselt: {{fields}}. SandForge konnte nicht lesen, ob der Benutzer des Laufs verschlüsselte Daten sehen kann ({{reason}}), und ihre vorherigen Werte waren möglicherweise Masken: Ein Entfernen lässt sie so, wie der Lauf sie geschrieben hat.",

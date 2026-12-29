@@ -590,6 +590,37 @@ const overwritingSchema = z.object({
 });
 
 /**
+ * A line once the org opened the Bulk API job an `overwriting` line's call is,
+ * an upsert's too, before anything of the job is closed: as
+ * {@link deletingJobSchema} does for a delete.
+ */
+const overwritingJobSchema = z.object({
+  overwritingJob: z.object({ object: objectSchema, job: idSchema, at: dateSchema }),
+});
+
+/**
+ * A line, after a call's `overwriting` ones and of their date, naming the
+ * records it writes whose values from before are kept already, of every field
+ * it writes: a Realtime session writes one record many times over. Nothing
+ * more is kept of them; a removal is told the org may still be writing them.
+ */
+const overwritingAgainSchema = z.object({
+  overwritingAgain: z.object({
+    object: objectSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
+    at: dateSchema,
+  }),
+});
+
+/**
+ * A line once a call that writes records over broke once it was out: each it
+ * names may be written, whatever the calls after it are answered.
+ */
+const overwriteBrokeSchema = z.object({
+  overwriteBroke: z.object({ object: objectSchema, at: dateSchema }),
+});
+
+/**
  * The answer of a call an `overwriting` line named records of: the ones it
  * did not write — the target refused them — which the run did not write over,
  * none when it wrote them all; and when, as a write of the run.
@@ -644,7 +675,7 @@ const deletingSchema = z.object({
  * written, and on disk, before anything of the job is closed: the job runs on
  * to its end whatever becomes of the run, and until a line answers it, a
  * removal reads it by this id before it takes a record still in the org for
- * one that came back (`callsStillRunning`).
+ * one that came back (`readUnansweredCalls`).
  */
 const deletingJobSchema = z.object({
   deletingJob: z.object({ object: objectSchema, job: idSchema, at: dateSchema }),
@@ -1039,6 +1070,12 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   overwritten?: SyncRunOverwritten[];
   /**
+   * Of the calls that write over {@link overwritten}, those no line answers,
+   * as {@link deletesOpen} has those that delete: what the org may still be
+   * writing as the run is taken back.
+   */
+  overwritesOpen?: UnansweredCall[];
+  /**
    * Of the records it wrote over or deleted, when the org last dated each
    * modified before the run first wrote it, and by whom (`LastModifiedDate`,
    * `LastModifiedById`), by the first fifteen characters of its id. A record
@@ -1068,7 +1105,7 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    * Of the calls that delete {@link deleted}, those no line answers — the run
    * was killed during it, or it broke once out —, with the Bulk API job each
    * is when the org opened one: what the org may still be deleting as the run
-   * is taken back (`callsStillRunning`). Absent when each was answered.
+   * is taken back (`readUnansweredCalls`). Absent when each was answered.
    */
   deletesOpen?: UnansweredCall[];
   /**
@@ -1220,8 +1257,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const notComingBack = new Map<string, string[]>();
   /** Of its deletes, those no line answers. */
   const openDeletes = new UnansweredCalls();
-  /** The object and the date of the answer last read, none since a delete was named. */
-  let lastAnswer = '';
+  /** Of its calls that write records over, those no line answers. */
+  const openOverwrites = new UnansweredCalls();
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
@@ -1255,7 +1292,31 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       wrote(at);
       times.wrote(at);
       overwrites.candidates(object, backup, ids);
+      openOverwrites.toWrite(object, ids, at);
       noteHeld(held);
+      continue;
+    }
+    const overwritingAgain = overwritingAgainSchema.safeParse(value);
+    if (overwritingAgain.success) {
+      const { object, ids, at } = overwritingAgain.data.overwritingAgain;
+      wrote(at);
+      times.wrote(at);
+      openOverwrites.toWrite(object, ids, at);
+      continue;
+    }
+    const overwriteBroke = overwriteBrokeSchema.safeParse(value);
+    if (overwriteBroke.success) {
+      const { object, at } = overwriteBroke.data.overwriteBroke;
+      wrote(at, false);
+      times.wrote(at);
+      overwrites.broke(object);
+      openOverwrites.broke(object);
+      continue;
+    }
+    const overwritingJob = overwritingJobSchema.safeParse(value);
+    if (overwritingJob.success) {
+      const { object, job } = overwritingJob.data.overwritingJob;
+      openOverwrites.opened(object, job);
       continue;
     }
     const overwrote = overwroteSchema.safeParse(value);
@@ -1264,6 +1325,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       wrote(at, false);
       times.wrote(at);
       overwrites.answer(object, notWritten);
+      openOverwrites.answered(object, at);
       continue;
     }
     const writing = writingSchema.safeParse(value);
@@ -1271,7 +1333,10 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       const { object, at, answered } = writing.data.writing;
       wrote(at);
       if (answered) times.answered(`update ${object}`, at);
-      else times.went(`update ${object}`, at);
+      else {
+        times.went(`update ${object}`, at);
+        openOverwrites.sent(object, at);
+      }
       continue;
     }
     const unkept = unkeptSchema.safeParse(value);
@@ -1312,7 +1377,6 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       noteHeld(held);
       deletions.candidates(object, '', ids);
       openDeletes.named(object, ids, at);
-      lastAnswer = '';
       continue;
     }
     const deletingJob = deletingJobSchema.safeParse(value);
@@ -1327,10 +1391,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       wrote(at, false);
       times.answered(`delete ${object}`, at);
       deletions.answer(object, notDeleted);
-      // An answer longer than a line takes several, of one date.
-      const answer = `${object} ${at}`;
-      if (answer !== lastAnswer) openDeletes.answered(object);
-      lastAnswer = answer;
+      openDeletes.answered(object, at);
       continue;
     }
     const gone = notComingBackSchema.safeParse(value);
@@ -1352,6 +1413,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
         ...(upsert ? { upsert } : {}),
       };
       if (job !== undefined) jobs.set(job, inFlight);
+      if (upsert) openOverwrites.sent(object, at);
       continue;
     }
     const broken = brokenSchema.safeParse(value);
@@ -1457,6 +1519,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const overwritten = overwrites.read();
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   const deletesOpen = openDeletes.read();
+  const overwritesOpen = openOverwrites.read();
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1475,6 +1538,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ),
     ...(copies.size > 0 ? { copies: Object.fromEntries(copies) } : {}),
     ...(overwritten.length > 0 ? { overwritten } : {}),
+    ...(overwritesOpen.length > 0 ? { overwritesOpen } : {}),
     ...(heldBefore.size > 0 ? { heldBefore: Object.fromEntries(heldBefore) } : {}),
     ...(unkeptByObject.size > 0
       ? {
@@ -1571,6 +1635,14 @@ export class OverwritesRead {
       pending.ids.delete(key);
       if (!this.written.has(key)) entry?.ids.delete(key);
     }
+  }
+
+  /**
+   * The call broke once it was out: each record it named may be written, and
+   * stays named though a later call names it and does not write it.
+   */
+  broke(object: string): void {
+    for (const key of this.pending.get(object)?.ids ?? []) this.written.add(key);
   }
 
   /** The records of each object named and not taken back, in the order first named. */
@@ -1912,18 +1984,34 @@ export interface SyncCreationRecorder {
    * @param held - Of the records the run had not written yet, when the org
    *   last dated each modified, and by whom, as read before the call
    *   (`SyncRunKept.heldBefore`).
+   * @param again - The records the call writes whose values from before are
+   *   kept already, of every field it writes: named so that a removal is told
+   *   the org may still be writing them.
    */
   overwriting?(
     objectApiName: string,
     backup: string,
     ids: readonly string[],
     held?: ReadonlyArray<HeldStamp>,
+    again?: readonly string[],
   ): void;
+  /**
+   * The call {@link overwriting} named records of is the Bulk API job `job`,
+   * which the org has just opened.
+   *
+   * @returns The promise of the line that names it, as {@link deleteOpened}'s.
+   */
+  overwriteOpened?(objectApiName: string, job: string): CallLine;
   /**
    * The call {@link overwriting} named records of answered: `notWritten` are
    * those it did not write, none when it wrote them all.
    */
   overwrote?(objectApiName: string, notWritten: readonly string[]): void;
+  /**
+   * The call {@link overwriting} named records of broke once it was out: each
+   * may be written, and its removal gives each its values from before.
+   */
+  overwriteBroke?(objectApiName: string): void;
   /**
    * The run is about to have its writer delete `ids` of `objectApiName`,
    * records of the target the source had deleted, which its removal brings
@@ -2393,12 +2481,13 @@ export class SyncRunCreations {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return;
         append({ touched: { object: objectApiName, rows, at: new Date().toISOString() } });
       },
-      overwriting: (objectApiName, backup, ids, held) => {
+      overwriting: (objectApiName, backup, ids, held, again = []) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
         if (!backupIdSchema.safeParse(backup).success) return;
         const valid = ids.filter((id) => idSchema.safeParse(id).success);
-        if (valid.length === 0) return;
-        overwrites.candidates(objectApiName, backup, valid);
+        const over = again.filter((id) => idSchema.safeParse(id).success);
+        if (valid.length === 0 && over.length === 0) return;
+        if (valid.length > 0) overwrites.candidates(objectApiName, backup, valid);
         const at = new Date().toISOString();
         const heldOf = heldInLines(held);
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
@@ -2407,6 +2496,16 @@ export class SyncRunCreations {
             overwriting: { object: objectApiName, backup, ids: lineIds, ...heldOf(lineIds), at },
           });
         }
+        for (let from = 0; from < over.length; from += IDS_PER_LINE) {
+          const lineIds = over.slice(from, from + IDS_PER_LINE);
+          append({ overwritingAgain: { object: objectApiName, ids: lineIds, at } });
+        }
+      },
+      overwriteOpened: (objectApiName, job) => {
+        const line = overwritingJobSchema.safeParse({
+          overwritingJob: { object: objectApiName, job, at: new Date().toISOString() },
+        });
+        return line.success ? append(line.data) : undefined;
       },
       overwrote: (objectApiName, notWritten) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
@@ -2422,6 +2521,11 @@ export class SyncRunCreations {
             },
           });
         }
+      },
+      overwriteBroke: (objectApiName) => {
+        if (!objectSchema.safeParse(objectApiName).success) return;
+        overwrites.broke(objectApiName);
+        append({ overwriteBroke: { object: objectApiName, at: new Date().toISOString() } });
       },
       toDelete: (objectApiName, ids, held) => {
         if (!objectSchema.safeParse(objectApiName).success) return;

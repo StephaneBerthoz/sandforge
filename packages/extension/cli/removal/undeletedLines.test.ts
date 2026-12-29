@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { deletesUnderwayNotes, undeletedLines } from './undeletedLines.js';
+import { callsUnderwayNotes, overwritesUnderwayWords, undeletedLines } from './undeletedLines.js';
 
 describe('undeletedLines', () => {
   it('says per object what the run deleted that was brought back, and what stays deleted', () => {
@@ -44,23 +44,27 @@ describe('undeletedLines', () => {
   });
 });
 
-describe('deletesUnderwayNotes', () => {
+describe('overwritesUnderwayWords', () => {
+  it('says how many the org may still be writing, and nothing of none', () => {
+    expect(overwritesUnderwayWords({})).toBe('');
+    expect(overwritesUnderwayWords({ underway: 250 })).toBe(
+      '250 the org may still be writing, left for the next removal to give back',
+    );
+  });
+});
+
+describe('callsUnderwayNotes', () => {
   it('says of each call how many records a removal would leave for the next one, and why', () => {
-    expect(deletesUnderwayNotes([])).toEqual([]);
-    expect(
-      deletesUnderwayNotes([
-        {
-          call: {
-            objectApiName: 'Contact',
-            ids: ['003000000000001AAA'],
-            at: '2026-12-01T08:00:00Z',
-          },
-          why: 'ask again once it has ended',
-        },
-      ]),
-    ).toEqual([
+    const one = {
+      call: { objectApiName: 'Contact', ids: ['003000000000001AAA'], at: '2026-12-01T08:00:00Z' },
+      why: 'ask again once it has ended',
+    };
+    expect(callsUnderwayNotes({ deleting: [], overwriting: [] })).toEqual([]);
+    expect(callsUnderwayNotes({ deleting: [one], overwriting: [one] })).toEqual([
       '1 Contact record(s) the run was deleting as it stopped would not all come back now, and ' +
         'those left out stay for the next removal: ask again once it has ended',
+      '1 Contact record(s) the run was writing over as it stopped would not be given back now, ' +
+        'and stay for the next removal: ask again once it has ended',
     ]);
   });
 });

@@ -28,7 +28,7 @@ import { KEPT_IN_BIN_WORDS, NOT_IN_BIN } from '../../core/removal/recycleBin.js'
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
-import type { CallStillRunning } from './unansweredCalls.js';
+import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 
 /** Take records out of the recycle bin by their ids: jsforce's `conn.soap.undelete`. */
 export type UndeleteCall = (ids: string[]) => Promise<unknown>;
@@ -56,8 +56,8 @@ export interface SyncUndeleteInput {
    */
   settleNotInBin?: true;
   /**
-   * The deletes of the run the org may still be running, read right before
-   * (`callsStillRunning`). What a Bulk API job still runs over is not touched;
+   * The deletes of the run the org may still be running, read before
+   * (`runCallsNow`). What a Bulk API job still runs over is not touched;
    * of a REST call, what is in the recycle bin comes back, and what is not is
    * yet to be deleted. Either way it stays to bring back.
    */
@@ -209,11 +209,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       ? Date.now() + (await orgAheadOf({ serverTime })) - CLOCK_LEEWAY_MS
       : Number.NaN;
   /** The delete of each record the org may still be running, by its first fifteen characters. */
-  const running = new Map(
-    (input.stillRunning ?? []).flatMap((one) =>
-      one.call.ids.map((id): [string, CallStillRunning] => [recordKey(id), one]),
-    ),
-  );
+  const running = callOfRecord(input.stillRunning);
   for (const { objectApiName, ids: planned } of input.plan) {
     const result: SyncUndeleteObjectResult = {
       objectApiName,
@@ -231,12 +227,9 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       }
     };
     /** Left for the next removal: the org may still be deleting it. */
-    const toCome = (id: string, { why, retryAt }: CallStillRunning): void => {
-      result.underway = (result.underway ?? 0) + 1;
-      if (retryAt !== undefined && !(Date.parse(retryAt) <= Date.parse(result.retryAt ?? ''))) {
-        result.retryAt = retryAt;
-      }
-      reason(why);
+    const toCome = (id: string, one: CallStillRunning): void => {
+      countUnderway(result, one);
+      reason(one.why);
       left.push(id);
     };
     const ids: string[] = [];

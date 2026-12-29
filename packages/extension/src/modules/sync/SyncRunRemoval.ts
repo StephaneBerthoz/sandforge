@@ -77,7 +77,7 @@ import {
 } from './SyncRunUndelete.js';
 import { aheadAt } from './clockReadings.js';
 import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
-import { callsStillRunning } from './unansweredCalls.js';
+import { runCallsNow } from './unansweredCalls.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
@@ -441,7 +441,10 @@ function objectsTaken(objects: readonly ForgeUndoObjectResult[]): string[] {
  *   that fails outright is thrown, as Forge's removal throws it.
  */
 export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRunRemovalOutcome> {
-  const { run, includeChanged } = input;
+  const { includeChanged } = input;
+  // Read first: what a call that has ended by now did is read as done, and
+  // what one still running names is left to the next removal.
+  const { run, deleting, overwriting } = await runCallsNow(input.run, input.org);
   const again = input.again === true;
   const plan = syncRemovalPlan(run, again);
   const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
@@ -529,17 +532,12 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             const undeletesFrom = unchanged
               ? Date.now() + (await orgAheadOf(input.org)) - CLOCK_LEEWAY_MS
               : 0;
-            // Read before its records: what a call that ended has deleted is
-            // in the recycle bin by then.
-            const stillRunning = await callsStillRunning(run.deletesOpen ?? [], input.org, {
-              ...(run.clock ? { clock: run.clock } : {}),
-            });
             undeleted = await undeleteRunDeletions({
               org: input.org,
               plan: bringBack,
               undelete,
               settleNotInBin: true,
-              ...(stillRunning.length > 0 ? { stillRunning } : {}),
+              ...(deleting.length > 0 ? { stillRunning: deleting } : {}),
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
@@ -577,6 +575,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
                 ? { encryptedUnread: run.encryptedUnread }
                 : {}),
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
+              ...(overwriting.length > 0 ? { stillRunning: overwriting } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
           }
@@ -1194,8 +1193,8 @@ export function heldBeforeTheRun(run: SyncRunKept): DataChange {
 
 /**
  * Records a restore left holding the run's values, all or some of them:
- * changed since, refused, no longer kept, not reached, given back but for
- * fields the target no longer takes.
+ * changed since, refused, no longer kept, not reached, in a call the org may
+ * still be running, given back but for fields the target no longer takes.
  */
 function leftOver(object: SyncRestoreObjectResult): number {
   return (
@@ -1203,6 +1202,7 @@ function leftOver(object: SyncRestoreObjectResult): number {
     object.refused +
     object.notKept +
     (object.notReached ?? 0) +
+    (object.underway ?? 0) +
     (object.restoredWithout ?? 0)
   );
 }
@@ -1235,7 +1235,8 @@ export function withUndelete(
 /**
  * How a removal ended once what it gave back is counted with what it
  * deleted: a success only when it left nothing holding the run's values
- * either; partial when it deleted or gave back something, and left the rest.
+ * either; partial when it deleted or gave back something, and left the rest,
+ * or left some the org may still be writing, which the next removal gives back.
  * A checkpoint's rewind and its undo end by it as a Sync run's removal does.
  */
 export function withRestore(
@@ -1249,6 +1250,8 @@ export function withRestore(
   if (status === 'success' && !backLeft) return 'success';
   const did =
     deleted.some((object) => object.deleted > 0) ||
-    restored.objects.some((object) => object.restored + (object.restoredWithout ?? 0) > 0);
+    restored.objects.some(
+      (object) => object.restored + (object.restoredWithout ?? 0) + (object.underway ?? 0) > 0,
+    );
   return did ? 'partial' : 'failure';
 }

@@ -1518,6 +1518,51 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     ]);
   });
 
+  it('names the job an update is, and keeps open the one no line answers, and those that broke', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const JOB = '750000000000001AAA';
+    const open = async () => {
+      await recorder.flush();
+      return (await store.get('run-1'))?.overwritesOpen;
+    };
+    const apart = () => new Promise((resolve) => setTimeout(resolve, 2));
+
+    recorder.overwriting?.('Account', 'before-1', [G1]);
+    // Named, and not yet sent.
+    expect(await open()).toBeUndefined();
+    await recorder.writing?.('Account', 1);
+    await recorder.overwriteOpened?.('Account', JOB);
+    expect(fileOf(files)).toContain(`{"overwritingJob":{"object":"Account","job":"${JOB}"`);
+    expect(await open()).toEqual([
+      { objectApiName: 'Account', ids: [G1], at: expect.any(String), job: JOB },
+    ]);
+    recorder.overwrote?.('Account', []);
+    expect(await open()).toBeUndefined();
+
+    // Written again, its values kept already: named all the same.
+    await apart();
+    recorder.overwriting?.('Account', 'before-1', [G2], undefined, [G1]);
+    await recorder.writing?.('Account', 2);
+    expect(await open()).toEqual([
+      { objectApiName: 'Account', ids: [G2, G1], at: expect.any(String) },
+    ]);
+    recorder.overwriteBroke?.('Account');
+    // The call after it is refused for a record the broken one may have written.
+    await apart();
+    recorder.overwriting?.('Account', 'before-1', [G2, G3]);
+    await recorder.writing?.('Account', 2);
+    recorder.overwrote?.('Account', [G2, G3]);
+    expect(await open()).toEqual([
+      { objectApiName: 'Account', ids: [G2, G1], at: expect.any(String) },
+    ]);
+    expect((await store.get('run-1'))?.overwritten).toEqual([
+      { objectApiName: 'Account', backup: 'before-1', ids: [G1, G2] },
+    ]);
+    expect(recorder.overwrittenCount?.()).toBe(2);
+  });
+
   it('names none of a delete its removal does not bring back, dated as before', async () => {
     const { files, deps } = memoryDisk();
     const recorder = new SyncRunCreations(deps).recorder(start('run-1'));

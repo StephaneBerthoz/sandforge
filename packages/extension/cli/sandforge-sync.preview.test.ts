@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
@@ -262,6 +262,45 @@ describe('sandforge-sync --remove --preview', () => {
     stdout = '';
     await main(argv('--remove', second ?? '', '--target', 'TGT', '--preview', '--json'));
     expect(stdout).not.toContain('written again by a later run');
+  });
+
+  it('leaves out of what it would give back what the org may still be writing over, as the removal then leaves it', async () => {
+    const runId = await runThatWroteOver();
+    // As the run left its file when the answer of that call never came back.
+    const file = join(runsDir(), `${runId}.ndjson`);
+    const lines = readFileSync(file, 'utf8').split('\n');
+    const unanswered = lines.filter((line) => !line.startsWith('{"overwrote":'));
+    expect(unanswered).toHaveLength(lines.length - 1);
+    writeFileSync(file, unanswered.join('\n'));
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const answer = JSON.parse(stdout) as {
+      preview: { giveBack: { objects: unknown[]; notKept: number } };
+      notes: string[];
+    };
+    expect(answer.preview.giveBack).toEqual({
+      ...answer.preview.giveBack,
+      objects: [],
+      notKept: 0,
+    });
+    expect(answer.notes[0]).toMatch(
+      /^1 Account record\(s\) the run was writing over as it stopped would not be given back now, and stay for the next removal: their update got no answer: .*ask again from /,
+    );
+
+    stdout = '';
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+
+    const { result } = JSON.parse(stdout) as {
+      result: { status: string; restored: Array<Record<string, unknown>> };
+    };
+    expect(result.status).toBe('partial');
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 0, underway: 1 }),
+    ]);
+    expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
   });
 
   it('says it on lines without --json, giving back before deleting', async () => {

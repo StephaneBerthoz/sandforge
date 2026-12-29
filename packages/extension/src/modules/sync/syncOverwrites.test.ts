@@ -159,7 +159,9 @@ describe('syncOverwriteKeeper', () => {
     // A second pass sets a lookup, and writes the name again: only the new field is kept.
     await keeper.before('Account', 'update', [{ Id: A1, Name: 'After 1', Fax: '+1' }]);
     keeper.answered('Account', 'update', [{ id: A1, success: true, errors: [] }]);
-    // A third call writing only what was kept names nothing.
+    // A third call writing only what was kept keeps nothing more, and says it
+    // writes the record again: the org may still be writing it as the run is
+    // taken back.
     await keeper.before('Account', 'update', [{ Id: A1, Name: 'After 1' }]);
     keeper.answered('Account', 'update', [{ id: A1, success: true, errors: [] }]);
 
@@ -167,7 +169,50 @@ describe('syncOverwriteKeeper', () => {
       [{ Id: A1, Name: 'Before 1' }],
       [{ Id: A1, Fax: null }],
     ]);
-    expect(lines).toHaveLength(4);
+    expect(lines).toHaveLength(6);
+    expect(lines.slice(4)).toEqual([
+      `overwriting Account ${BACKUP} `,
+      'overwrote Account not written: ',
+    ]);
+    expect(recorder.overwriting).toHaveBeenLastCalledWith('Account', BACKUP, [], undefined, [A1]);
+  });
+
+  it('names the job of a call whose records the run’s file names, and says of one that broke that it did', async () => {
+    const { query } = target();
+    const { backup, lines, recorder } = keeping();
+    const overwriteOpened = vi.fn(async () => undefined);
+    const overwriteBroke = vi.fn((object: string) => lines.push(`broke ${object}`));
+    const keeper = syncOverwriteKeeper({
+      query,
+      backup,
+      recorder: { ...recorder, overwriteOpened, overwriteBroke },
+    });
+
+    await keeper.before('Account', 'update', [{ Id: A1, Name: 'After 1' }]);
+    await keeper.opened('Account', '750000000000001AAA');
+    expect(overwriteOpened).toHaveBeenCalledWith('Account', '750000000000001AAA');
+    keeper.broke('Account');
+    // The answer its rows are then given says nothing of what the org did with them.
+    keeper.answered('Account', 'update', [{ success: false, errors: ['socket hang up'] }]);
+    expect(lines).toEqual([`overwriting Account ${BACKUP} ${A1}`, 'broke Account']);
+
+    // A job that could not be read back answered nothing: said as the next call comes.
+    await keeper.before('Account', 'update', [{ Id: A2, Name: 'After 2' }]);
+    await keeper.before('Account', 'update', [{ Id: A3, Name: 'After 3' }]);
+    expect(lines.slice(2)).toEqual([
+      `overwriting Account ${BACKUP} ${A2}`,
+      'broke Account',
+      `overwriting Account ${BACKUP} ${A3}`,
+    ]);
+
+    // Of a call that names nothing, neither.
+    keeper.answered('Account', 'update', [{ id: A3, success: true, errors: [] }]);
+    await keeper.before('Account', 'insert', [{ Name: 'New' }]);
+    overwriteOpened.mockClear();
+    expect(keeper.opened('Account', '750000000000002AAA')).toBeUndefined();
+    keeper.broke('Account');
+    expect(overwriteOpened).not.toHaveBeenCalled();
+    expect(lines.filter((line) => line === 'broke Account')).toHaveLength(2);
   });
 
   it('names again a record a refused call did not write, once its rows go again without a field', async () => {

@@ -1056,9 +1056,25 @@ export interface SyncRestoreObjectResult {
    * `sandforge.backup.maxAgeDays` — and that no removal can put back.
    */
   notKept: number;
+  /**
+   * Records the run was writing over as it stopped, or as its connection
+   * broke, and that the org may still be writing: left as they are for the
+   * next removal to give back. {@link reasons} says the call or the Bulk API
+   * job. Absent when none.
+   */
+  underway?: number;
+  /**
+   * Of {@link underway}, when the org has ended the last of those calls at
+   * the latest, ISO 8601. Absent when that cannot be told, as of a job still
+   * running.
+   */
+  retryAt?: ISODateString;
   /** Records a stop kept the removal from reaching. Absent when none. */
   notReached?: number;
-  /** Why records were refused, in the target's words, a few of each. */
+  /**
+   * Why records were refused, in the target's words, a few of each, and which
+   * call the org may still be running.
+   */
   reasons: string[];
 }
 

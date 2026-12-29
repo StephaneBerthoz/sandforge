@@ -8871,6 +8871,8 @@
       "undeletedGone": "não estão mais na lixeira, perdidos de vez: {{n}}",
       "undeletedUnderway": "ainda sendo excluídos em {{org}}, deixados para a próxima remoção: {{n}}",
       "undeletedUnderwayUntil": "ainda sendo excluídos em {{org}}, a recuperar por uma remoção a partir de {{date}}: {{n}}",
+      "restoredUnderway": "talvez ainda sendo gravados pela execução em {{org}}, deixados para a próxima remoção: {{n}}",
+      "restoredUnderwayUntil": "talvez ainda sendo gravados pela execução em {{org}}, a devolver por uma remoção a partir de {{date}}: {{n}}",
       "restoredWithout": "devolvidos exceto os campos que {{org}} não aceita mais, que mantêm os valores da execução: {{n}}",
       "notKeptEncrypted": "Não guardados, criptografados: {{fields}}. O usuário da execução não pode ver dados criptografados e leu seus valores anteriores mascarados: uma remoção os deixa como a execução os gravou.",
       "notKeptEncryptedUnread": "Não guardados, criptografados: {{fields}}. O SandForge não conseguiu ler se o usuário da execução pode ver dados criptografados ({{reason}}), e seus valores anteriores podiam ser máscaras: uma remoção os deixa como a execução os gravou.",

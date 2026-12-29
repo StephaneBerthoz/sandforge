@@ -20,6 +20,8 @@ const SYNC_RESTORED: RestoredResultWords = {
   notKept: 'runRemoval.sync.restoredNotKept',
   notReached: 'runRemoval.sync.restoredNotReached',
   restoredWithout: 'runRemoval.sync.restoredWithout',
+  underway: 'runRemoval.sync.restoredUnderway',
+  underwayUntil: 'runRemoval.sync.restoredUnderwayUntil',
 };
 
 const SYNC_UNDELETED: UndeletedResultWords = {
@@ -128,6 +130,32 @@ describe('RestoredResult', () => {
     );
     expect(screen.getByTestId('results-restored-Case').textContent).toBe(
       'Case: 1 of 1 given back their values from before the run',
+    );
+  });
+
+  it('says those the run may still be writing in the org, with when to come back for them when it is known', () => {
+    render(
+      <RestoredResult
+        restored={[
+          restoredOf({ restored: 0, underway: 1234 }),
+          restoredOf({
+            objectApiName: 'Case',
+            restored: 0,
+            underway: 2,
+            retryAt: new Date(2026, 11, 1, 8, 30).toISOString(),
+          }),
+        ]}
+        org="DEV-SB"
+        words={SYNC_RESTORED}
+        testId="results-restored"
+      />,
+    );
+
+    expect(screen.getByTestId('results-restored-Account').textContent).toContain(
+      ' · may still be written by the run in DEV-SB, left for the next removal: 1,234',
+    );
+    expect(screen.getByTestId('results-restored-Case').textContent).toContain(
+      ' · may still be written by the run in DEV-SB, for a removal from 2026-12-01 08:30 to give back: 2',
     );
   });
 

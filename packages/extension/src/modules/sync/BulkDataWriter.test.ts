@@ -1714,6 +1714,47 @@ describe('syncWriterCalls', () => {
     expect(keeper.answered).toHaveBeenCalledWith('Account', 'update', answer);
     expect(syncWriterCalls(recorder).before).toBeUndefined();
   });
+
+  it('tells the keeper the job of an update or an upsert, before the line of its rows, and a call that broke before its answer', async () => {
+    const said: string[] = [];
+    const keeper = {
+      before: vi.fn(async () => undefined),
+      opened: vi.fn(async (object: string, job: string) => {
+        said.push(`over ${object} ${job}`);
+      }),
+      broke: vi.fn((object: string) => {
+        said.push(`broke ${object}`);
+      }),
+      answered: vi.fn((object: string) => {
+        said.push(`answered ${object}`);
+      }),
+    };
+    const calls = syncWriterCalls(
+      {
+        sending: async (object, _rows, call) => {
+          said.push(`sending ${object} ${call?.job ?? ''}`);
+        },
+        answered: () => undefined,
+        writing: () => undefined,
+      },
+      keeper,
+    );
+
+    await calls.opened?.('Account', 'update', 1, 'J1');
+    await calls.opened?.('Account', 'upsert', 1, 'J2');
+    await calls.opened?.('Account', 'insert', 1, 'J3');
+    calls.broken?.('Account', 'update', 1);
+    calls.answered('Account', 'update', [{ success: false, errors: ['socket hang up'] }]);
+
+    expect(said).toEqual([
+      'over Account J1',
+      'over Account J2',
+      'sending Account J2',
+      'sending Account J3',
+      'broke Account',
+      'answered Account',
+    ]);
+  });
 });
 
 describe("a Sync run's write of rows a duplicate rule refused in a Bulk API job", () => {

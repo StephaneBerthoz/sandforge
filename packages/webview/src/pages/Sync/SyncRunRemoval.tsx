@@ -592,6 +592,8 @@ const RESTORED_WORDS: RestoredResultWords = {
   notKept: 'runRemoval.sync.restoredNotKept',
   notReached: 'runRemoval.sync.restoredNotReached',
   restoredWithout: 'runRemoval.sync.restoredWithout',
+  underway: 'runRemoval.sync.restoredUnderway',
+  underwayUntil: 'runRemoval.sync.restoredUnderwayUntil',
 };
 
 /** What the card says of what a removal brought back from the recycle bin of what the run deleted. */
