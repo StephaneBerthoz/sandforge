@@ -24,6 +24,7 @@ export const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
   'restricted-picklist': 'a restricted picklist refused its value',
   'lookup-filter': 'a lookup filter refused the record it names',
   'inactive-owner': 'the target holds the owner it names inactive',
+  'invalid-email': 'the target does not take its value as an email address',
 };
 
 /**
@@ -43,6 +44,7 @@ const REFUSALS = {
   'restricted-picklist': 'restricted-picklist',
   'lookup-filter': 'lookup-filter',
   'inactive-owner': 'inactive-owner',
+  'invalid-email': 'invalid-email',
 } as const satisfies { [Refusal in ForgeFieldRefusal]: Refusal };
 
 /** `result.fileContentFieldsLeftOut` of a clone: by object, the fields it left out of every record. */

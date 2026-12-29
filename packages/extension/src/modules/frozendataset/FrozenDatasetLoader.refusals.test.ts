@@ -496,6 +496,38 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
     const ADDRESS_TAKEN = 'someone@example.com';
     const unnamed = (): SaveErrorDetail => ({ ...ruleRefusal('', RULE.message), fields: [] });
 
+    it('writes it without an address the target does not take for one, its number as it was', async () => {
+      const address = 'someone@expressl&t.net';
+      const { calls, account } = await load(
+        (row) =>
+          row.Contact_Email__c === address
+            ? {
+                statusCode: 'INVALID_EMAIL_ADDRESS',
+                message: `Contact Email: invalid email address: ${address}`,
+                fields: ['Contact_Email__c'],
+              }
+            : undefined,
+        { more: { Contact_Email__c: address } },
+      );
+
+      expect(calls[1]).toEqual([{ Name: 'Anon One', Phone: NUMBER }]);
+      expect(account).toMatchObject({
+        inserted: 2,
+        failed: [],
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Contact_Email__c',
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS: Contact Email: invalid email address: <value>',
+              rows: 1,
+            },
+          ],
+        },
+      });
+    });
+
     it('writes it under .test, its number as it was, for a rule at the top of the page that reads the address', async () => {
       const { calls, account, contact, progress, org } = await load((row) =>
         String(row.Contact_Email__c).endsWith('.invalid') ? unnamed() : undefined,

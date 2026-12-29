@@ -945,25 +945,36 @@ const REFUSER: Readonly<Record<ForgeFieldRefusal, string>> = {
   'validation-rule': 'a validation rule',
   'restricted-picklist': 'a restricted picklist',
   'lookup-filter': 'a lookup filter',
-  'inactive-owner': 'the target, the owner being inactive there',
+  'inactive-owner': 'the owner being inactive there',
+  'invalid-email': 'the email address being none it takes',
 };
+
+/** Those the target refuses itself, by no rule of its own. */
+const REFUSED_BY_ITSELF: ReadonlySet<ForgeFieldRefusal> = new Set([
+  'inactive-owner',
+  'invalid-email',
+]);
 
 /**
  * What refused the fields of `leftOut`, as the line of their write without
  * them says it: the rules of the target, then the target itself when it held
- * the owner inactive, set apart by a comma as the line goes on after it.
+ * the owner inactive or did not take an address, set apart by commas as the
+ * line goes on after it.
  */
 function whatRefused(leftOut: readonly FieldToLeaveOut[]): string {
   const by = new Set(leftOut.map((f) => f.refusedBy));
-  const named = (Object.keys(REFUSER) as ForgeFieldRefusal[])
-    .filter((refusal) => refusal !== 'inactive-owner' && by.has(refusal))
-    .map((refusal) => REFUSER[refusal]);
+  const saidOf = (itself: boolean): string[] =>
+    (Object.keys(REFUSER) as ForgeFieldRefusal[])
+      .filter((refusal) => by.has(refusal) && REFUSED_BY_ITSELF.has(refusal) === itself)
+      .map((refusal) => REFUSER[refusal]);
+  const named = saidOf(false);
+  const why = saidOf(true);
   const said =
     named.length > 1 ? `${named.slice(0, -1).join(', ')} or ${named[named.length - 1]}` : named[0];
   const rules = said === undefined ? undefined : `${said} of the target`;
-  if (!by.has('inactive-owner')) return rules ?? `${REFUSER['validation-rule']} of the target`;
-  const owner = `${REFUSER['inactive-owner']},`;
-  return rules === undefined ? owner : `${rules} or ${owner}`;
+  if (why.length === 0) return rules ?? `${REFUSER['validation-rule']} of the target`;
+  const itself = `the target, ${why.join(' and ')},`;
+  return rules === undefined ? itself : `${rules} or ${itself}`;
 }
 
 /**
@@ -980,9 +991,10 @@ function ownerMapped(write: NodeWrite, payload: Record<string, unknown>): boolea
 
 /**
  * The fields to write a refused row again without, each with what refused it
- * and the refusal that named it: a validation rule's, a restricted picklist's
- * or — for a lookup the target lets be empty — a lookup filter's refusal of
- * fields the row gives a value to, on the rules of `refusedFields`. A result
+ * and the refusal that named it: a validation rule's, a restricted picklist's,
+ * an email address's or — for a lookup the target lets be empty — a lookup
+ * filter's refusal of fields the row gives a value to, on the rules of
+ * `refusedFields`. A result
  * whose details do not answer its errors one for one says less than the row
  * was refused for, and nothing is left out. A parent copied from outside the
  * graph is written again on the same rule (`OrphanExpander`), an inactive
@@ -2799,8 +2811,9 @@ export class BatchWriter {
     }
     // Refused on fields a validation rule named — a phone the target wants
     // in another format — on a restricted picklist's value its record type
-    // does not take, on a lookup its filter refuses the record of, or for an
-    // owner the target holds inactive, the row went down, and every record
+    // does not take, on a lookup its filter refuses the record of, on an email
+    // address the target does not take, or for an owner it holds inactive, the
+    // row went down, and every record
     // hanging from it failed or was skipped for want of it. Written again
     // without them once the calls are through, it is in the target, short of
     // a value — or owned by the user the run writes as. A second refusal, on

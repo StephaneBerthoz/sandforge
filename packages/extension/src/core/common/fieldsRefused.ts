@@ -23,25 +23,22 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from './existingRecordMatch.js';
-import { INACTIVE_OWNER_REFUSAL, RESTRICTED_PICKLIST_REFUSAL } from './refusedFields.js';
+import {
+  INACTIVE_OWNER_REFUSAL,
+  namesOfField,
+  RESTRICTED_PICKLIST_REFUSAL,
+  wordsWithoutValues,
+} from './refusedFields.js';
 
 /** The code of a value another record holds already, in a field where no two may be the same. */
 const DUPLICATE_VALUE = 'DUPLICATE_VALUE';
-
-/** How a person account names a field of its contact: `PersonEmail`. */
-const PERSON_PREFIX = 'person';
 
 /** The Ids kept of the records a value was refused on; the rest are counted. */
 export const IDS_KEPT_PER_VALUE = 200;
 
 /** The key of `sent` an org names: whatever its case, and a person account's field by its contact's name. */
 function keyNamed(keys: ReadonlyMap<string, string>, named: string): string | undefined {
-  const wanted = named.toLowerCase();
-  return (
-    keys.get(wanted) ??
-    keys.get(`${PERSON_PREFIX}${wanted}`) ??
-    (wanted.startsWith(PERSON_PREFIX) ? keys.get(wanted.slice(PERSON_PREFIX.length)) : undefined)
-  );
+  return namesOfField(named).flatMap((name) => keys.get(name) ?? [])[0];
 }
 
 /** The fields of `sent` one error is about: see {@link fieldsRefused}. */
@@ -80,12 +77,6 @@ export function fieldsRefused(
   return [...new Set((errors ?? []).flatMap((error) => fieldsOf(saveErrorDetail(error), keys)))];
 }
 
-/** Characters under which a value is too common in a sentence to be looked for in one. */
-const SHORTEST_VALUE_LEFT_OUT = 3;
-
-/** What stands in a refusal's words for the value they quote. */
-const VALUE = '<value>';
-
 /**
  * Why the org refused `sent`, in its words, `CODE: message`: of its first error
  * on one of `fields`, or of its first. The value of such a field its words
@@ -107,48 +98,13 @@ export function refusedWords(
   if (detail === undefined) return 'The org gave no reason.';
   let { message } = detail;
   if (detail.statusCode !== RESTRICTED_PICKLIST_REFUSAL) {
-    const quoted = fields
-      .flatMap((field) => {
-        const value = sent[field];
-        return typeof value === 'string' ? [value, escaped(value)] : [];
-      })
-      .filter((value) => value.trim().length >= SHORTEST_VALUE_LEFT_OUT)
-      // The longest first: a short one inside it would leave the rest of it said.
-      .sort((a, b) => b.length - a.length);
-    for (const value of quoted) message = withoutValue(message, value);
+    message = wordsWithoutValues(
+      message,
+      fields.map((field) => sent[field]),
+    );
   }
   if (detail.statusCode === NO_STATUS_CODE) return message || 'The org gave no reason.';
   return message ? codeAndMessage({ ...detail, message }) : detail.statusCode;
-}
-
-/** `message` with `value` out of it, where it stands as a word of its own. */
-function withoutValue(message: string, value: string): string {
-  let out = '';
-  let from = 0;
-  for (;;) {
-    const at = message.indexOf(value, from);
-    if (at < 0) return out + message.slice(from);
-    const end = at + value.length;
-    const inWord =
-      (isWord(message[at - 1]) && isWord(value[0])) ||
-      (isWord(message[end]) && isWord(value.at(-1)));
-    out += message.slice(from, at) + (inWord ? value : VALUE);
-    from = end;
-  }
-}
-
-function isWord(character: string | undefined): boolean {
-  return character !== undefined && /[\p{L}\p{N}_]/u.test(character);
-}
-
-/** A value as the org may write it in a message that ends up on a page. */
-function escaped(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }
 
 /**

@@ -50,6 +50,7 @@ import {
 import {
   PHONE_FORMS,
   formsOutcome,
+  refusesAContactPoint,
   type FormOutcome,
   type FormsTried,
 } from '../forge/stages/contactPointForms.js';
@@ -3491,7 +3492,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         const step = goesAgainWith(refusedRow, {
           named: (details) => {
             const named = refusedFields(details, record, undefined);
-            return named?.every((f) => f.refusedBy === 'validation-rule' && fieldOf(f.field))
+            return named?.every((f) => refusesAContactPoint(f.refusedBy) && fieldOf(f.field))
               ? named
               : undefined;
           },

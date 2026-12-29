@@ -2176,8 +2176,8 @@ describe('sandforge-clone contact points', () => {
     );
 
     expect(lines.slice(-2)).toEqual([
-      '  refused under the first form by a validation rule of the target, written under another ' +
-        'that reaches no one, or without the field once every form was refused:',
+      '  refused by the target under the first form, written under another that reaches no one, ' +
+        'or without the field once every form was refused:',
       '    Contact.Phone  2 in another layout of the same fictional number, 1 without it',
     ]);
   });

@@ -8326,7 +8326,7 @@
       },
       "writtenWithoutFields": {
         "title": "Erneut ohne ein von der Ziel-Org abgelehntes Feld geschrieben",
-        "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln oder eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — einer, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das. Der Ladevorgang hat jeden Datensatz ohne diese Felder erneut geschrieben, mit einer anderen Form einer E-Mail-Adresse oder Telefonnummer, die niemanden erreicht, oder mit dem Wert, den die Auswahllistenregel des Felds festlegt: Der Datensatz ist in der Ziel-Org, ohne den Wert, den das eingefrorene Dataset für diese Felder enthält.",
+        "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln oder eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — einer, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das. Der Ladevorgang hat jeden Datensatz ohne diese Felder erneut geschrieben, mit einer anderen Form einer E-Mail-Adresse oder Telefonnummer, die niemanden erreicht, oder mit dem Wert, den die Auswahllistenregel des Felds festlegt: Der Datensatz ist in der Ziel-Org, ohne den Wert, den das eingefrorene Dataset für diese Felder enthält. Ein Datensatz mit einer E-Mail-Adresse, die die Ziel-Org nicht annimmt, wurde ohne diese Adresse geschrieben.",
         "refusedBy": "Abgelehnt von",
         "written": "Geschrieben",
         "leftOut": "ohne das Feld",
@@ -9447,7 +9447,7 @@
       "keepWarning": "E-Mails und Telefonnummern werden so geschrieben, wie die Quelle sie enthält: Flows, Trigger und E-Mail-Benachrichtigungen der Ziel-Org können dann echten Personen E-Mails oder SMS senden.",
       "keepHint": "Aus: Der Klon schreibt jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie sendet, niemanden erreicht. Das gilt nicht für die Inhaber der Datensätze, die bereits in der Ziel-Org vorhandenen Datensätze und eine Adresse, die eine Benachrichtigung nennt.",
       "neutralizedUnlessKept": "E-Mails und Telefonnummern werden neutralisiert (.invalid, fiktive Nummern), es sei denn, Sie aktivieren „E-Mails und Telefonnummern unverändert lassen“.",
-      "refusedForms": "Eine Validierungsregel der Ziel-Org hat die erste Form einiger davon abgelehnt. Diese Datensätze wurden erneut in einer anderen Form geschrieben, die niemanden erreicht — eine Adresse unter .test, eine Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer — oder ohne das Feld, nachdem jede Form abgelehnt wurde:",
+      "refusedForms": "Die Ziel-Org hat die erste Form einiger davon abgelehnt. Diese Datensätze wurden erneut in einer anderen Form geschrieben, die niemanden erreicht — eine Adresse unter .test, eine Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer — oder ohne das Feld, nachdem jede Form abgelehnt wurde:",
       "refusedOtherForm_one": "{{count}} Datensatz in einer anderen Form",
       "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
       "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
@@ -9511,11 +9511,12 @@
     "encryptedLeftOutUnread": "{{fields}}: verschlüsselte Felder. SandForge konnte nicht lesen, ob der Benutzer, mit dem es die Quell-Org liest, die Berechtigung View Encrypted Data hat ({{reason}}): aus jedem geschriebenen Datensatz weggelassen, da es Masken sein können. Führen Sie es erneut aus, sobald die Org antwortet.",
     "writtenWithoutFields": {
       "title": "Ohne ein Feld geschrieben, das die Ziel-Org abgelehnt hat",
-      "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Suchfilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt.",
+      "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Suchfilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt. Ein Datensatz mit einer E-Mail-Adresse, die die Ziel-Org nicht annimmt, wurde ohne diese Adresse geschrieben.",
       "byValidationRule": "von einer Validierungsregel abgelehnt",
       "byRestrictedPicklist": "Wert von einer eingeschränkten Auswahlliste abgelehnt",
       "byLookupFilter": "genannter Datensatz von einem Suchfilter abgelehnt",
-      "byInactiveOwner": "Inhaber von der Ziel-Org abgelehnt, da dort inaktiv"
+      "byInactiveOwner": "Inhaber von der Ziel-Org abgelehnt, da dort inaktiv",
+      "byInvalidEmail": "Wert von der Ziel-Org nicht als E-Mail-Adresse angenommen"
     },
     "articles": {
       "title": "Knowledge-Artikel",

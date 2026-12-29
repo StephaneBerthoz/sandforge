@@ -168,7 +168,8 @@ ForgeOrchestrator.execute(graph, config)
        │       the target writes with its account: see "Person accounts");
        │       a row a validation rule, a restricted picklist or the lookup
        │       filter of a lookup the target lets be empty refuses on fields
-       │       it names is sent again without them, three rounds at most —
+       │       it names, or refused for an email address the target does not
+       │       take, is sent again without them, three rounds at most —
        │       and a required parent copied from outside the graph once, its
        │       picklist values checked first; a call that never reached the
        │       target, and a row it could not lock a record for, go again
@@ -1128,13 +1129,15 @@ field: Gold [Rating__c]`. What reads the code still reads it first.
 
 A row a validation rule of the target refuses (`FIELD_CUSTOM_VALIDATION_EXCEPTION`)
 on fields it names, a restricted picklist refuses for a value the check above
-let through (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`, naming the field), or
-the lookup filter of a lookup refuses for the record it names
-(`FIELD_FILTER_VALIDATION_EXCEPTION`), is sent again without them, once the
+let through (`INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST`, naming the field), the
+lookup filter of a lookup refuses for the record it names
+(`FIELD_FILTER_VALIDATION_EXCEPTION`), or the target refuses for an email
+address it does not take for one (`INVALID_EMAIL_ADDRESS`, a person account's
+named as its contact's), is sent again without them, once the
 object's calls are through: rows of several calls go together, as many to a
 call as the first write sent, through the same insert or upsert and after the
 same cancel checkpoint, and each call counts among the run's. Only a refusal
-whose every error is one of the three, each naming a field the row gives a
+whose every error is one of the four, each naming a field the row gives a
 value to — other than the external id an upsert matches on — is retried, and
 one that holds several leaves out every field they name. A lookup a filter
 refused is left out only when the target's describe lets it be empty: one the
@@ -1156,7 +1159,8 @@ field: Yes`, or `…, 1 written without Preferred_Account__c: a lookup filter of
 the target refused the record it names, FIELD_FILTER_VALIDATION_EXCEPTION: …`),
 the result lists it per object and field under `writtenWithoutFields`, each
 field with what refused it in `refusedBy` (`validation-rule`,
-`restricted-picklist` or `lookup-filter`; a run recorded before a picklist's
+`restricted-picklist`, `lookup-filter`, `inactive-owner` or `invalid-email`,
+whose words say `<value>` for the address; a run recorded before a picklist's
 refusal was written again has none, and was a rule's), and the audit entry
 counts the rows so written, never their values. A row refused again on fields
 the refusals before did not name — a second rule speaking once the first is

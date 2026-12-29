@@ -34,6 +34,7 @@ import { unreachableFieldsOf } from '../forge/stages/ContactPointNeutralizer.js'
 import {
   PHONE_FORMS,
   formsOutcome,
+  refusesAContactPoint,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
@@ -266,13 +267,14 @@ export async function sendInOtherForms(
       const refused = asRefused(outcome, index);
       const tries = { tried: formsTried[index], rules: points.rules };
       const step = goesAgainWith(refused, {
-        // A field the import did not make unreachable, or a refusal that is no
-        // validation rule's, is the row's refusal, as before.
+        // A field the import did not make unreachable, or a refusal that is
+        // neither a validation rule's nor of an address the target does not
+        // take in any form, is the row's refusal.
         named: (details) => {
           const fields = refusedFields(details, record, points.matchField);
           const ours = fields?.every(
             ({ field, refusedBy }) =>
-              refusedBy === 'validation-rule' && points.fieldOf(field) !== undefined,
+              refusesAContactPoint(refusedBy) && points.fieldOf(field) !== undefined,
           );
           return ours ? fields : undefined;
         },

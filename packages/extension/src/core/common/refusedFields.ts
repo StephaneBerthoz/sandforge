@@ -17,6 +17,10 @@
  * what hung from those rows failed with them. The refusal tells; written again
  * without the fields it named, the row goes in, short of a value.
  *
+ * An address the target does not take for one is refused so too
+ * (`INVALID_EMAIL_ADDRESS`): `someone@expressl&t.net`, which Salesforce put
+ * itself on a contact of its sample data, lost the contact with it.
+ *
  * Forge's batch writer and Frozen's loader decide alike which fields a row goes
  * again without, and count alike the rows that went in so. A lookup is left
  * out only by a caller that knows which lookups the target lets be empty:
@@ -136,11 +140,19 @@ function inactiveOwnerLeftOut(
   return { field, refusedBy: 'inactive-owner', reason: codeAndMessage(detail) };
 }
 
+/**
+ * The code a target refuses an email address with that it does not take for
+ * one, whatever org held it. Its words quote the address, which is somebody's
+ * and different on each row: it is left out of them.
+ */
+export const INVALID_EMAIL_REFUSAL = 'INVALID_EMAIL_ADDRESS';
+
 /** What refused a row on the fields its error named, by the code it refused with. */
 const REFUSED_BY: ReadonlyMap<string, ForgeFieldRefusal> = new Map([
   [VALIDATION_RULE_REFUSAL, 'validation-rule'],
   [RESTRICTED_PICKLIST_REFUSAL, 'restricted-picklist'],
   [LOOKUP_FILTER_REFUSAL, 'lookup-filter'],
+  [INVALID_EMAIL_REFUSAL, 'invalid-email'],
 ]);
 
 /** A field a row goes without, what refused it, and the refusal that named it. */
@@ -165,22 +177,111 @@ function holdsValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }
 
+/** How a person account names a field of its contact: `PersonEmail`. */
+const PERSON_PREFIX = 'person';
+
+/**
+ * The names, in lower case, a row may hold a field the platform named under:
+ * its own, then a person account's for its contact's field, `PersonEmail` for
+ * `Email`, or the reverse. A custom field has its own name alone.
+ */
+export function namesOfField(named: string): string[] {
+  const name = named.toLowerCase();
+  if (name.endsWith('__c')) return [name];
+  return [
+    name,
+    `${PERSON_PREFIX}${name}`,
+    ...(name.startsWith(PERSON_PREFIX) ? [name.slice(PERSON_PREFIX.length)] : []),
+  ];
+}
+
 /**
  * The key of `payload` the platform named, when the payload gives it a value.
  * An API name ignores case, and a payload built from the source's describe
- * need not spell a field as the target's names it.
+ * need not spell a field as the target's names it; a person account's field is
+ * named as its contact's.
  */
 export function heldKeyOf(payload: Record<string, unknown>, named: string): string | undefined {
-  const wanted = named.toLowerCase();
-  return Object.keys(payload).find(
-    (key) => key.toLowerCase() === wanted && holdsValue(payload[key]),
+  const held = Object.keys(payload).filter((key) => holdsValue(payload[key]));
+  return namesOfField(named).flatMap(
+    (name) => held.find((key) => key.toLowerCase() === name) ?? [],
+  )[0];
+}
+
+/** Characters under which a value is too common in a sentence to be looked for in one. */
+const SHORTEST_VALUE_LEFT_OUT = 3;
+
+/** What stands in a refusal's words for the value they quote. */
+const VALUE = '<value>';
+
+/** `message` with `<value>` in the place of each of `values` it quotes. */
+export function wordsWithoutValues(message: string, values: readonly unknown[]): string {
+  return (
+    values
+      .flatMap((value) => (typeof value === 'string' ? [value, escaped(value)] : []))
+      .filter((value) => value.trim().length >= SHORTEST_VALUE_LEFT_OUT)
+      // The longest first: a short one inside it would leave the rest of it said.
+      .sort((a, b) => b.length - a.length)
+      .reduce(withoutValue, message)
   );
+}
+
+/** `message` with `value` out of it, where it stands as a word of its own. */
+function withoutValue(message: string, value: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const at = message.indexOf(value, from);
+    if (at < 0) return out + message.slice(from);
+    const end = at + value.length;
+    const inWord =
+      (isWord(message[at - 1]) && isWord(value[0])) ||
+      (isWord(message[end]) && isWord(value.at(-1)));
+    out += message.slice(from, at) + (inWord ? value : VALUE);
+    from = end;
+  }
+}
+
+function isWord(character: string | undefined): boolean {
+  return character !== undefined && /[\p{L}\p{N}_]/u.test(character);
+}
+
+/** A value as the org may write it in a message that ends up on a page. */
+function escaped(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * The words of a refusal, as a result says them. Those of an address the
+ * target does not take go without it: the whole value, or the one of a list
+ * they quote.
+ */
+function reasonOf(
+  detail: SaveErrorDetail,
+  payload: Readonly<Record<string, unknown>>,
+  held: readonly string[],
+): string {
+  if (detail.statusCode !== INVALID_EMAIL_REFUSAL) return codeAndMessage(detail);
+  const words = wordsWithoutValues(
+    detail.message,
+    held.map((field) => payload[field]),
+  );
+  return codeAndMessage({
+    ...detail,
+    message: words.replace(/[^\s:;,"'[\]()]*@[^\s;,"'[\]()]*/g, VALUE),
+  });
 }
 
 /**
  * The fields to write a refused row again without, each with what refused it
  * and the refusal that named it: only when every error of the refusal is a
- * validation rule's, a restricted picklist's or a lookup filter's, and each
+ * validation rule's, a restricted picklist's, a lookup filter's or an email
+ * address's the target does not take, and each
  * names a field the row gives a value to — for a lookup filter, a lookup the
  * target lets be empty; a refusal that holds several leaves out every field
  * they name. Nothing otherwise — an error that names no field, or only fields
@@ -239,7 +340,7 @@ export function refusedFields(
     }
     for (const field of held) {
       if (!leftOut.has(field)) {
-        leftOut.set(field, { field, refusedBy, reason: codeAndMessage(detail) });
+        leftOut.set(field, { field, refusedBy, reason: reasonOf(detail, payload, held) });
       }
     }
   }
@@ -297,6 +398,7 @@ const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
   'restricted-picklist': 'a restricted picklist of the target refused its value',
   'lookup-filter': 'a lookup filter of the target refused the record it names',
   'inactive-owner': 'the target holds the owner it names inactive',
+  'invalid-email': 'the target does not take its value as an email address',
 };
 
 /**

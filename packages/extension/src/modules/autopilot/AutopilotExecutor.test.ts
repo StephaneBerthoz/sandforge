@@ -5584,6 +5584,37 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     ]);
   });
 
+  it('writes the contact without an address the target takes in no form, and says so', async () => {
+    const detail = {
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message: 'invalid email address',
+      fields: ['Email'],
+    };
+    const calls: Record<string, unknown>[] = [];
+
+    const result = await runAgainst(async (_object, records) =>
+      records.map((record, i): SaveOutcome => {
+        calls.push({ ...record });
+        return 'Email' in record
+          ? {
+              id: '',
+              success: false,
+              errors: [`${detail.statusCode}: ${detail.message}`],
+              errorDetails: [detail],
+            }
+          : { id: `003T${i}`, success: true, errors: [] };
+      }),
+    );
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).not.toHaveProperty('Email');
+    expect(calls[1].Phone).toBe(calls[0].Phone);
+    expect(result.objectOutcomes?.['Contact']).toMatchObject({ written: 1, failed: 0 });
+    expect(result.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 0, withoutField: 1 },
+    ]);
+  });
+
   describe('a contact a validation rule refuses without naming a field', () => {
     const NO_INVALID = {
       object: 'Contact',

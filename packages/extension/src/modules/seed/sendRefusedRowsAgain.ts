@@ -114,7 +114,7 @@ export interface SeedRefusals {
 
 /**
  * Send again, without the fields the target named, the rows it refused for a
- * validation rule, a restricted picklist or a lookup filter.
+ * validation rule, a restricted picklist or an email address it does not take.
  *
  * @param send - The insert, given the rows to write; it answers per row.
  * @param records - The rows of the first insert, in the order sent.
@@ -305,7 +305,7 @@ export function drawnFormsNote(forms: readonly DrawnFormsOutcome[] | undefined):
     return `${field}: ${otherForm} written ${other}, ${withoutField} without it`;
   });
   return (
-    'A validation rule of the target refused the first form of an address or a phone ' +
+    'The target refused the first form of an address or a phone ' +
     `number the seed drew, which reaches no one — ${said.join('; ')}.`
   );
 }

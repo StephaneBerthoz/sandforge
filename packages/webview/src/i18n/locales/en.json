@@ -8326,7 +8326,7 @@
       },
       "writtenWithoutFields": {
         "title": "Written again without a field the target org refused",
-        "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, or a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells. The load wrote each record again without those fields, with another form of an email or a phone number that reaches no one, or with the value the field's picklist rule declares: the record is in the target org, without the value the dataset holds.",
+        "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, or a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells. The load wrote each record again without those fields, with another form of an email or a phone number that reaches no one, or with the value the field's picklist rule declares: the record is in the target org, without the value the dataset holds. A record with an email address the target org does not take went in without that address.",
         "refusedBy": "Refused by",
         "written": "Written",
         "leftOut": "without the field",
@@ -9447,7 +9447,7 @@
       "keepWarning": "Emails and phone numbers will be written as the source holds them: the target org's flows, triggers and email alerts may then email or text real people.",
       "keepHint": "Off, the clone writes every email address under .invalid and every phone number as a fictional one, so what the target org's automation sends to them reaches no one. That leaves out the records' owners, the records already in the target org and an address an alert names.",
       "neutralizedUnlessKept": "Emails and phone numbers are neutralized (.invalid, fictional numbers) unless you tick Keep emails and phone numbers as they are.",
-      "refusedForms": "A validation rule of the target org refused the first form of some of them. Those records went in again under another form that reaches no one — an address under .test, a phone number in another layout of the same fictional number — or without the field once every form was refused:",
+      "refusedForms": "The target org refused the first form of some of them. Those records went in again under another form that reaches no one — an address under .test, a phone number in another layout of the same fictional number — or without the field once every form was refused:",
       "refusedOtherForm_one": "{{count}} record under another form",
       "refusedOtherForm_other": "{{count}} records under another form",
       "refusedWithoutField_one": "{{count}} record without the field",
@@ -9511,11 +9511,12 @@
     "encryptedLeftOutUnread": "{{fields}}: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read ({{reason}}): left out of every record written, as they may be masks. Run it again once the org answers.",
     "writtenWithoutFields": {
       "title": "Written without a field the target org refused",
-      "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells — or the lookup filter of a lookup it lets be empty, which does not take the record the lookup names. The clone wrote each record again without those fields: the record is in the target org, without the value the source holds for them. A record the target refused for its owner, inactive there, was written again without it: the user the clone writes as owns it.",
+      "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells — or the lookup filter of a lookup it lets be empty, which does not take the record the lookup names. The clone wrote each record again without those fields: the record is in the target org, without the value the source holds for them. A record the target refused for its owner, inactive there, was written again without it: the user the clone writes as owns it. A record with an email address the target org does not take went in without that address.",
       "byValidationRule": "a validation rule refused it",
       "byRestrictedPicklist": "a restricted picklist refused its value",
       "byLookupFilter": "a lookup filter refused the record it names",
-      "byInactiveOwner": "the target refused its owner, inactive there"
+      "byInactiveOwner": "the target refused its owner, inactive there",
+      "byInvalidEmail": "the target org does not take its value as an email address"
     },
     "articles": {
       "title": "Knowledge articles",

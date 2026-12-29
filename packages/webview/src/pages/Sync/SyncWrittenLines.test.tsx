@@ -370,6 +370,12 @@ describe('SyncWrittenLines', () => {
             reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
             rows: 2,
           },
+          {
+            field: 'Email',
+            refusedBy: 'invalid-email' as const,
+            reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
+            rows: 1,
+          },
         ],
       },
     };
@@ -382,6 +388,10 @@ describe('SyncWrittenLines', () => {
     expect(screen.getByTestId('lines-withoutFields-Phone').textContent).toBe(
       "Phone, left out of 2 records: a validation rule refused it. The target's words: " +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
+    );
+    expect(screen.getByTestId('lines-withoutFields-Email').textContent).toBe(
+      'Email, left out of 1 record: the target org does not take its value as an email address. ' +
+        "The target's words: INVALID_EMAIL_ADDRESS: invalid email address: <value>",
     );
   });
 

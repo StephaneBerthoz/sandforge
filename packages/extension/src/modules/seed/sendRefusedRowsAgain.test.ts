@@ -84,6 +84,42 @@ describe('sendRefusedRowsAgain', () => {
     expect(unsent).toEqual([]);
   });
 
+  it('writes a row refused for an email address the target does not take again without it', async () => {
+    const address = 'someone@expressl&t.net';
+    const send = vi.fn(async (rows: Record<string, unknown>[]) =>
+      answer(
+        rows.map((row): InsertedRow =>
+          row.Email === address
+            ? refused({
+                statusCode: 'INVALID_EMAIL_ADDRESS',
+                message: `Email: invalid email address: ${address}`,
+                fields: ['Email'],
+              })
+            : { id: '003000000000000001' },
+        ),
+      ),
+    );
+    const records = [{ LastName: 'A', Email: address, Title: 'Buyer' }];
+
+    const { result, written } = await sendRefusedRowsAgain(
+      send,
+      records,
+      await send(records),
+      new Set(),
+    );
+
+    expect(send.mock.calls[1][0]).toEqual([{ LastName: 'A', Title: 'Buyer' }]);
+    expect(result.successIds).toHaveLength(1);
+    expect(written?.fields).toEqual([
+      {
+        field: 'Email',
+        refusedBy: 'invalid-email',
+        reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+        rows: 1,
+      },
+    ]);
+  });
+
   it('goes again a second time for the next field the target names, never a third', async () => {
     // The target names one refusal at a time: the phone first, then the mobile.
     const send = ruledTarget();

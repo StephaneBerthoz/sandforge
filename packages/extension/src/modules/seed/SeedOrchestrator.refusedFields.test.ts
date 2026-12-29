@@ -123,7 +123,7 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
       '10 record(s) written again without the fields the target refused them on, 10 written ' +
         'without Phone: a validation rule of the target refused it, ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33 X XX XX XX XX.',
-      'A validation rule of the target refused the first form of an address or a phone ' +
+      'The target refused the first form of an address or a phone ' +
         'number the seed drew, which reaches no one — Phone: 0 written in another layout of ' +
         'the same fictional number, 10 without it.',
     ]);
@@ -161,7 +161,7 @@ describe('SeedOrchestrator — a target that refuses the phone it is given', () 
       { field: 'Phone', kind: 'phone', otherForm: 3, withoutField: 0 },
     ]);
     expect(contact.notes).toEqual([
-      'A validation rule of the target refused the first form of an address or a phone ' +
+      'The target refused the first form of an address or a phone ' +
         'number the seed drew, which reaches no one — Phone: 3 written in another layout of ' +
         'the same fictional number, 0 without it.',
     ]);

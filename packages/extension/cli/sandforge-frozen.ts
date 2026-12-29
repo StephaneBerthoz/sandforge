@@ -47,13 +47,14 @@
  * pnpm build:shared.
  */
 
-import { leftOutEncrypted } from './clone/fieldsLeftEmpty.js';
+import { leftOutEncrypted, REFUSED_IT } from './clone/fieldsLeftEmpty.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import type { Connection } from 'jsforce';
 import type {
   ForgeAutomationWrite,
+  ForgeFieldRefusal,
   ForgeRemovalSteps,
   ForgeSweepListing,
   ForgeRunObjectRecords,
@@ -2179,7 +2180,7 @@ export function messageLines(
             rows: number;
             fields: Array<{
               field: string;
-              refusedBy?: string;
+              refusedBy?: ForgeFieldRefusal;
               reason: string;
               rows: number;
               replacedWith?: string;
@@ -2287,8 +2288,8 @@ export function messageLines(
       ]) {
         lines.push(`  ${left.objectApiName}: ${left.note}`);
       }
-      // Refused by a validation rule on the fields it named, or by a
-      // restricted picklist on their value, and written again without them —
+      // Refused on the fields the target named, by a validation rule or a
+      // restricted picklist of its own among others, and written again without them —
       // with the value the declared picklist rule gives, or with another form
       // of an address or a number: in the target, each short of a value the
       // dataset held. Each field says which refused it.
@@ -2297,8 +2298,7 @@ export function messageLines(
       );
       if (withoutFields.length > 0) {
         lines.push(
-          'written again without a field a validation rule or a restricted picklist refused ' +
-            `(${withoutFields.length} object(s)):`,
+          `written again without a field the target refused (${withoutFields.length} object(s)):`,
         );
         for (const { objectApiName, writtenWithoutFields } of withoutFields) {
           for (const {
@@ -2309,17 +2309,13 @@ export function messageLines(
             replacedWith,
             otherForm,
           } of writtenWithoutFields?.fields ?? []) {
-            const by =
-              refusedBy === 'restricted-picklist'
-                ? 'a restricted picklist refused its value'
-                : 'a validation rule refused it';
             const instead = otherForm
               ? ' — written in another form that reaches no one'
               : replacedWith === undefined
                 ? ''
                 : ` — written with "${replacedWith}", as its picklist rule declares`;
             lines.push(
-              `  ${objectApiName}.${field}  ${rows} record(s) — ${by}${instead} — ${reason}`,
+              `  ${objectApiName}.${field}  ${rows} record(s) — ${REFUSED_IT[refusedBy ?? 'validation-rule']}${instead} — ${reason}`,
             );
           }
         }

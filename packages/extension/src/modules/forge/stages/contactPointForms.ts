@@ -33,6 +33,7 @@ import type {
   ForgeContactPointKind,
   ForgeContactPointRead,
   ForgeContactPointsReport,
+  ForgeFieldRefusal,
 } from '@sandforge/shared';
 import type { FieldToLeaveOut } from '../../../core/common/refusedFields.js';
 import { LOCALE_DATA, isReservedEmailDomain } from '../../seed/LocaleData.js';
@@ -285,6 +286,15 @@ export function requiredFieldsOf(
   );
 }
 
+/**
+ * Whether what refused a field is one a run that sends again nothing but its
+ * contact points answers: a validation rule, by the value's other forms, or an
+ * address the target takes in none of them, by going without it.
+ */
+export function refusesAContactPoint(refusedBy: ForgeFieldRefusal): boolean {
+  return refusedBy === 'validation-rule' || refusedBy === 'invalid-email';
+}
+
 /** What a row refused on its fields goes again with: see {@link nextForms}. */
 export interface FormsStep {
   /** The fields given their next form, with it. */
@@ -392,9 +402,8 @@ function otherFormWords(kind: ForgeContactPointKind): string {
 }
 
 /**
- * The lines a command prints, under what it neutralized, of the rows a
- * validation rule of the target refused under the first form: field by field,
- * how many went in under another form that reaches no one, and how many
+ * The lines a command prints, under what it neutralized, of the rows the
+ * target refused under the first form: field by field, how many went in under another form that reaches no one, and how many
  * without the field. Nothing when the target refused none.
  */
 export function refusedFormsLines(
@@ -403,8 +412,8 @@ export function refusedFormsLines(
   const refused = report?.refusedForms ?? [];
   if (refused.length === 0) return [];
   return [
-    'refused under the first form by a validation rule of the target, written under another ' +
-      'that reaches no one, or without the field once every form was refused:',
+    'refused by the target under the first form, written under another that reaches no one, or ' +
+      'without the field once every form was refused:',
     ...refused.map(
       ({ objectApiName, field, kind, otherForm, withoutField }) =>
         `  ${objectApiName}.${field}  ${otherForm} ${otherFormWords(kind)}, ` +

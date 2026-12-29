@@ -94,6 +94,25 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(gap.detail?.['writtenWithoutTheField']).toBe(true);
   });
 
+  it('take an address the target does not take as a warning too, and never say the address', () => {
+    const [gap] = rehearsalGaps([
+      refused('Contact', { LastName: 'Roe', Email: 'someone@expressl&t.net' }, [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'Email: invalid email address: someone@expressl&t.net',
+          fields: ['Email'],
+        },
+      ]),
+    ]);
+    expect(gap).toMatchObject({
+      severity: 'warning',
+      defaultDecision: 'leave_empty',
+      field: 'Email',
+    });
+    expect(gap.detail?.['writtenWithoutTheField']).toBe(true);
+    expect(JSON.stringify(gap)).not.toContain('expressl');
+  });
+
   it('name the validation rule a refusal is of, by the message and the field the target gives it', () => {
     const refusal = refused('Account', { Phone: '0102030405' }, [
       {

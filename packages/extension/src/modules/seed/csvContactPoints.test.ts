@@ -194,6 +194,35 @@ describe('sendAgain', () => {
     ]);
   });
 
+  it('sends a row whose address the target takes in no form again without it at once, and says so', async () => {
+    // The part the import adds makes no address of a value that was none.
+    const points = await contactPoints().read;
+    const rows: Record<string, unknown>[] = [{ LastName: 'Doe', Email: 'someone@expressl&t.net' }];
+    points.neutralize(rows);
+    const invalid: OperationOutcome = {
+      success: false,
+      errors: ['INVALID_EMAIL_ADDRESS: invalid email address'],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'invalid email address',
+          fields: ['Email'],
+        },
+      ],
+    };
+    const send = vi.fn(async (again: Record<string, unknown>[]) =>
+      again.map((row) => ('Email' in row ? invalid : TAKEN)),
+    );
+
+    const sent = await points.sendAgain(send, rows, [invalid]);
+
+    expect(send.mock.calls.map(([again]) => again)).toEqual([[{ LastName: 'Doe' }]]);
+    expect(sent.outcomes).toEqual([TAKEN]);
+    expect(points.report(true)?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 0, withoutField: 1 },
+    ]);
+  });
+
   describe('a row a validation rule refuses without naming a field', () => {
     const rules = (formula: string): ValidationRulesOrg =>
       new ValidationRulesOrg([

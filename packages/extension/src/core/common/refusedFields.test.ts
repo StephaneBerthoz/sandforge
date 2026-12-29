@@ -95,6 +95,67 @@ describe('refusedFields', () => {
     expect(refusedFields([quoted], { Email: 'jane@acme.com' }, undefined)).toBeUndefined();
   });
 
+  describe('an email address the target does not take', () => {
+    const invalid = (message: string, ...fields: string[]): SaveErrorDetail => ({
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message,
+      fields,
+    });
+    const leftOut = (field: string, words: string) => [
+      { field, refusedBy: 'invalid-email', reason: `INVALID_EMAIL_ADDRESS: ${words}` },
+    ];
+
+    it('leaves out the address and nothing else, and does not say it', () => {
+      const payload = { LastName: 'Doe', Email: 'someone@expressl&t.net', Phone: '0100' };
+
+      expect(
+        refusedFields(
+          [invalid('Email: invalid email address: someone@expressl&amp;t.net', 'Email')],
+          payload,
+          undefined,
+        ),
+      ).toEqual(leftOut('Email', 'Email: invalid email address: <value>'));
+    });
+
+    it("finds a person account's address, which the target names as its contact's", () => {
+      const named = [invalid('Email: invalid email address: a@b', 'Email')];
+      const payload = { LastName: 'Doe', PersonEmail: 'a@b' };
+
+      expect(refusedFields(named, payload, undefined)).toEqual(
+        leftOut('PersonEmail', 'Email: invalid email address: <value>'),
+      );
+      expect(refusedFields(named, payload, 'PersonEmail')).toBeUndefined();
+    });
+
+    it('says none of the addresses of a list one of which was refused, however the target cuts it', () => {
+      const payload = { Subject: 'Hello', ToAddress: 'jane@acme.com; a b@acme' };
+
+      expect(
+        refusedFields(
+          [invalid('b@acme is not a valid email address.', 'ToAddress')],
+          payload,
+          undefined,
+        ),
+      ).toEqual(leftOut('ToAddress', '<value> is not a valid email address.'));
+    });
+
+    it('leaves alone a row that does not hold the field: a relation of an email, refused for the record it names', () => {
+      const relation = { RelationType: 'ToAddress', RelationId: '003000000000001AAA' };
+      const message = 'Doe does not have an accessible email address.';
+
+      expect(refusedFields([invalid(message, 'ToAddress')], relation, undefined)).toBeUndefined();
+    });
+  });
+
+  it("takes no custom field for a person account's: only Salesforce names those after a contact's", () => {
+    const payload = { PersonTier__c: 'Gold', PersonTitle: 'Buyer' };
+
+    expect(refusedFields([rule('Tier__c')], payload, undefined)).toBeUndefined();
+    expect(refusedFields([rule('Title')], payload, undefined)).toMatchObject([
+      { field: 'PersonTitle' },
+    ]);
+  });
+
   it('leaves out nothing of a refusal that says nothing', () => {
     expect(refusedFields(undefined, { Phone: '0100' }, undefined)).toBeUndefined();
     expect(refusedFields([], { Phone: '0100' }, undefined)).toBeUndefined();

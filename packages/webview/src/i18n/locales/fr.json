@@ -8326,7 +8326,7 @@
       },
       "writtenWithoutFields": {
         "title": "Écrits de nouveau sans un champ refusé par l'org cible",
-        "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, ou une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit. Le chargement a écrit de nouveau chaque enregistrement sans ces champs, avec une autre forme d'un e-mail ou d'un numéro de téléphone qui n'atteint personne, ou avec la valeur que déclare la règle de liste de sélection du champ : l'enregistrement est dans l'org cible, sans la valeur que lui donne le jeu de données.",
+        "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, ou une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit. Le chargement a écrit de nouveau chaque enregistrement sans ces champs, avec une autre forme d'un e-mail ou d'un numéro de téléphone qui n'atteint personne, ou avec la valeur que déclare la règle de liste de sélection du champ : l'enregistrement est dans l'org cible, sans la valeur que lui donne le jeu de données. Un enregistrement dont l'org cible n'accepte pas l'adresse e-mail a été écrit sans cette adresse.",
         "refusedBy": "Refusé par",
         "written": "Écrit",
         "leftOut": "sans le champ",
@@ -9447,7 +9447,7 @@
       "keepWarning": "Les e-mails et les numéros de téléphone seront écrits tels que la source les contient : les Flows, les triggers et les alertes e-mail de l'org cible pourront alors écrire ou envoyer des SMS à de vraies personnes.",
       "keepHint": "Désactivé, le clone écrit chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur envoie n'atteint personne. Cela ne couvre ni les propriétaires des enregistrements, ni les enregistrements déjà dans l'org cible, ni une adresse que nomme une alerte.",
       "neutralizedUnlessKept": "Les e-mails et les numéros de téléphone sont neutralisés (.invalid, numéros fictifs), sauf si vous cochez Conserver les e-mails et les numéros de téléphone tels quels.",
-      "refusedForms": "Une règle de validation de l'org cible a refusé la première forme de certaines d'entre elles. Ces enregistrements sont repartis sous une autre forme qui n'atteint personne — une adresse sous .test, un numéro de téléphone dans une autre écriture du même numéro fictif — ou sans le champ une fois chaque forme refusée :",
+      "refusedForms": "L'org cible a refusé la première forme de certaines d'entre elles. Ces enregistrements sont repartis sous une autre forme qui n'atteint personne — une adresse sous .test, un numéro de téléphone dans une autre écriture du même numéro fictif — ou sans le champ une fois chaque forme refusée :",
       "refusedOtherForm_one": "{{count}} enregistrement sous une autre forme",
       "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
       "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
@@ -9511,11 +9511,12 @@
     "encryptedLeftOutUnread": "{{fields}} : champs chiffrés. SandForge n'a pas pu lire si l'utilisateur avec lequel il lit l'org source a l'autorisation View Encrypted Data ({{reason}}) : laissés hors de chaque enregistrement écrit, car ce sont peut-être des masques. Relancez quand l'org répondra.",
     "writtenWithoutFields": {
       "title": "Écrits sans un champ refusé par l'org cible",
-      "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit —, ou le filtre de recherche d'un champ de référence qu'elle permet de laisser vide, qui n'accepte pas l'enregistrement désigné. Le clone a écrit de nouveau chaque enregistrement sans ces champs : l'enregistrement est dans l'org cible, sans la valeur que la source leur donne. Un enregistrement refusé par l'org cible pour son propriétaire, inactif dans celle-ci, a été écrit de nouveau sans lui : l'utilisateur sous lequel le clone écrit en est le propriétaire.",
+      "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit —, ou le filtre de recherche d'un champ de référence qu'elle permet de laisser vide, qui n'accepte pas l'enregistrement désigné. Le clone a écrit de nouveau chaque enregistrement sans ces champs : l'enregistrement est dans l'org cible, sans la valeur que la source leur donne. Un enregistrement refusé par l'org cible pour son propriétaire, inactif dans celle-ci, a été écrit de nouveau sans lui : l'utilisateur sous lequel le clone écrit en est le propriétaire. Un enregistrement dont l'org cible n'accepte pas l'adresse e-mail a été écrit sans cette adresse.",
       "byValidationRule": "refusé par une règle de validation",
       "byRestrictedPicklist": "valeur refusée par une liste de sélection restreinte",
       "byLookupFilter": "enregistrement désigné refusé par un filtre de recherche",
-      "byInactiveOwner": "propriétaire refusé par l'org cible, où il est inactif"
+      "byInactiveOwner": "propriétaire refusé par l'org cible, où il est inactif",
+      "byInvalidEmail": "valeur que l'org cible n'accepte pas comme adresse e-mail"
     },
     "articles": {
       "title": "Articles Knowledge",

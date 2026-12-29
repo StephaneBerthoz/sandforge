@@ -2708,6 +2708,12 @@ describe('messageLines', () => {
                     rows: 1,
                     otherForm: true,
                   },
+                  {
+                    field: 'Billing_Email__c',
+                    refusedBy: 'invalid-email',
+                    reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
+                    rows: 1,
+                  },
                 ],
               },
             },
@@ -2721,13 +2727,15 @@ describe('messageLines', () => {
     expect(lines).toEqual([
       'load: completed in 5ms — 0 object(s) excluded, 0 field removal(s), 0 record type issue(s), 0 placeholder(s)',
       '  Account: 3 inserted, 0 reused, 0 duplicate(s), 0 failed of 3',
-      'written again without a field a validation rule or a restricted picklist refused (1 object(s)):',
+      'written again without a field the target refused (1 object(s)):',
       '  Account.Tier__c  1 record(s) — a restricted picklist refused its value — written with ' +
         '"Silver", as its picklist rule declares — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Gold',
       '  Account.Phone  1 record(s) — a validation rule refused it — ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
       '  Account.Email__c  1 record(s) — a validation rule refused it — written in another form ' +
         'that reaches no one — FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+      '  Account.Billing_Email__c  1 record(s) — the target does not take its value as an email ' +
+        'address — INVALID_EMAIL_ADDRESS: invalid email address: <value>',
       'pass 2: 0 resolved, 0 unresolved',
     ]);
   });

@@ -3045,12 +3045,16 @@ export interface ForgeOrphanParentsCapped {
  * of a row that carries no audit field — has its row written again without it,
  * and the record goes to the user the run writes as. An owner the run's owner
  * mapping gives is never left out.
+ *
+ * Or the target itself again, not taking the value for an email address
+ * (`INVALID_EMAIL_ADDRESS`), as it does not one of Salesforce's own sample data.
  */
 export type ForgeFieldRefusal =
   | 'validation-rule'
   | 'restricted-picklist'
   | 'lookup-filter'
-  | 'inactive-owner';
+  | 'inactive-owner'
+  | 'invalid-email';
 
 /** A field the target refused rows on, left out as they were written again. */
 export interface ForgeRefusedField {
@@ -3063,8 +3067,8 @@ export interface ForgeRefusedField {
   refusedBy?: ForgeFieldRefusal;
   /**
    * What the target refused the rows with, `STATUS_CODE: message`: the rule's
-   * own words, the picklist's, which name the value it refused, or the
-   * lookup filter's.
+   * own words, the picklist's, which name the value it refused, the lookup
+   * filter's, or those on an address, which goes unsaid (`<value>`).
    */
   reason: string;
   /**

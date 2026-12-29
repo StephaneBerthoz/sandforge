@@ -26,12 +26,13 @@ function objectConfig(overrides?: Partial<SyncObjectConfig>): SyncObjectConfig {
   };
 }
 
-/** The target's Contact: a phone, its account and its owner. */
+/** The target's Contact: an email, a phone, its account and its owner. */
 const CONTACT_TARGET = async () =>
   targetWriteFieldsOf({
     name: 'Contact',
     fields: [
       { name: 'LastName', createable: true, type: 'string' },
+      { name: 'Email', createable: true, type: 'email' },
       { name: 'Phone', createable: true, type: 'phone' },
       { name: 'AccountId', createable: true, type: 'reference' },
       { name: 'OwnerId', createable: true, type: 'reference' },
@@ -240,6 +241,46 @@ describe('DataSync — the run a write is part of', () => {
           field: 'Phone',
           refusedBy: 'validation-rule',
           reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must read +33 X XX XX XX XX.',
+          rows: 1,
+        },
+      ],
+    });
+  });
+
+  it('writes a contact again without an email address the target does not take, every other field as read', async () => {
+    // Salesforce's own sample data holds such an address: the contact was
+    // lost with it.
+    const address = 'someone@expressl&t.net';
+    const refusedAddress: OperationOutcome = {
+      id: '',
+      success: false,
+      errors: [`INVALID_EMAIL_ADDRESS: Email: invalid email address: ${address}`],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: `Email: invalid email address: ${address}`,
+          fields: ['Email'],
+        },
+      ],
+    };
+    const insert = vi
+      .fn()
+      .mockResolvedValueOnce([refusedAddress])
+      .mockResolvedValueOnce([{ id: '003000000000901AAA', success: true, errors: [] }]);
+
+    const result = await new DataSync(deps(insert)).sync(objectConfig(), [
+      { LastName: 'Roe', Email: address, Phone: '555-0100' },
+    ]);
+
+    expect(insert.mock.calls[1][1]).toEqual([{ LastName: 'Roe', Phone: '555-0100' }]);
+    expect(result).toMatchObject({ success: 1, failed: 0, errors: [] });
+    expect(result.writtenWithoutFields).toEqual({
+      rows: 1,
+      fields: [
+        {
+          field: 'Email',
+          refusedBy: 'invalid-email',
+          reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
           rows: 1,
         },
       ],

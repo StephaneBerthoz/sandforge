@@ -8326,7 +8326,7 @@
       },
       "writtenWithoutFields": {
         "title": "Gravados de novo sem um campo recusado pela org de destino",
-        "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, ou uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica. A carga gravou cada registro de novo sem esses campos, com outra forma de um e-mail ou telefone que não alcança ninguém, ou com o valor que a regra de lista de opções do campo declara: o registro está na org de destino, sem o valor que o dataset tem.",
+        "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, ou uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica. A carga gravou cada registro de novo sem esses campos, com outra forma de um e-mail ou telefone que não alcança ninguém, ou com o valor que a regra de lista de opções do campo declara: o registro está na org de destino, sem o valor que o dataset tem. Um registro com um endereço de e-mail que a org de destino não aceita foi gravado sem esse endereço.",
         "refusedBy": "Recusado por",
         "written": "Gravado",
         "leftOut": "sem o campo",
@@ -9447,7 +9447,7 @@
       "keepWarning": "E-mails e números de telefone serão gravados como a origem os tem: os Flows, os triggers e os alertas de e-mail da org de destino poderão então enviar e-mails ou SMS a pessoas reais.",
       "keepHint": "Desativado, o clone grava cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes envia não alcance ninguém. Isso não cobre os proprietários dos registros, os registros que já estão na org de destino nem um endereço que um alerta nomeie.",
       "neutralizedUnlessKept": "E-mails e números de telefone são neutralizados (.invalid, números fictícios), a menos que você marque Manter e-mails e números de telefone como estão.",
-      "refusedForms": "Uma regra de validação da org de destino recusou a primeira forma de alguns deles. Esses registros foram gravados de novo em outra forma que não alcança ninguém — um endereço sob .test, um número de telefone em outra escrita do mesmo número fictício — ou sem o campo depois que todas as formas foram recusadas:",
+      "refusedForms": "A org de destino recusou a primeira forma de alguns deles. Esses registros foram gravados de novo em outra forma que não alcança ninguém — um endereço sob .test, um número de telefone em outra escrita do mesmo número fictício — ou sem o campo depois que todas as formas foram recusadas:",
       "refusedOtherForm_one": "{{count}} registro em outra forma",
       "refusedOtherForm_other": "{{count}} registros em outra forma",
       "refusedWithoutField_one": "{{count}} registro sem o campo",
@@ -9511,11 +9511,12 @@
     "encryptedLeftOutUnread": "{{fields}}: campos criptografados. O SandForge não conseguiu ler se o usuário com que lê a org de origem tem a permissão View Encrypted Data ({{reason}}): deixados de fora de cada registro gravado, pois podem ser máscaras. Execute de novo quando a org responder.",
     "writtenWithoutFields": {
       "title": "Gravados sem um campo recusado pela org de destino",
-      "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava.",
+      "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava. Um registro com um endereço de e-mail que a org de destino não aceita foi gravado sem esse endereço.",
       "byValidationRule": "recusado por uma regra de validação",
       "byRestrictedPicklist": "valor recusado por uma lista de opções restrita",
       "byLookupFilter": "registro indicado recusado por um filtro de pesquisa",
-      "byInactiveOwner": "proprietário recusado pela org de destino, onde está inativo"
+      "byInactiveOwner": "proprietário recusado pela org de destino, onde está inativo",
+      "byInvalidEmail": "valor que a org de destino não aceita como endereço de e-mail"
     },
     "articles": {
       "title": "Artigos do Knowledge",

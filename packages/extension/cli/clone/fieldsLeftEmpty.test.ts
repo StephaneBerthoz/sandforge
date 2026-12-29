@@ -33,6 +33,7 @@ describe('the fields a clone’s records went without, in lines', () => {
           refused('Kind__c', 'restricted-picklist', 3, 'bad value: Private two'),
           refused('Kind__c', 'validation-rule', 1, 'Private rule'),
           refused('OwnerId', 'inactive-owner', 2, 'Private user [005000000000001AAA]'),
+          refused('Email', 'invalid-email', 1, 'Private address'),
           // Of a clone before a picklist's refusal was told from a rule's.
           refused('Phone', undefined, 1, 'Private phone'),
         ],
@@ -45,6 +46,7 @@ describe('the fields a clone’s records went without, in lines', () => {
       `Account: written without Kind__c on 5 rows: a restricted picklist refused its value${MESSAGE}`,
       `Account: written without Kind__c on 1 row: a validation rule refused it${MESSAGE}`,
       `Account: written without OwnerId on 2 rows: the target holds the owner it names inactive${MESSAGE}`,
+      `Account: written without Email on 1 row: the target does not take its value as an email address${MESSAGE}`,
       `Account: written without Phone on 1 row: a validation rule refused it${MESSAGE}`,
     ]);
     expect(notes.join()).not.toMatch(/Private|005/);

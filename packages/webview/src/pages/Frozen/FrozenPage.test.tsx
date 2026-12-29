@@ -1361,6 +1361,12 @@ describe('FrozenPage', () => {
                   rows: 1,
                   otherForm: true,
                 },
+                {
+                  field: 'Billing_Email__c',
+                  refusedBy: 'invalid-email',
+                  reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
+                  rows: 1,
+                },
               ],
             },
           },
@@ -1407,6 +1413,13 @@ describe('FrozenPage', () => {
         'a validation rule refused it',
         'in another form that reaches no one',
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+        '1',
+      ],
+      [
+        'Account.Billing_Email__c',
+        'the target org does not take its value as an email address',
+        'without the field',
+        'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
         '1',
       ],
     ]);

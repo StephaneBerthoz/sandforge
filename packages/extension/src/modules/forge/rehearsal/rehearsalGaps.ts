@@ -14,7 +14,10 @@ import {
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
-import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
+import {
+  INVALID_EMAIL_REFUSAL,
+  VALIDATION_RULE_REFUSAL,
+} from '../../../core/common/refusedFields.js';
 import {
   holdsAnUnreachable,
   holdsSomethingUnreachable,
@@ -36,7 +39,7 @@ export const RESTRICTED_PICKLIST_REFUSAL = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKL
  */
 const MESSAGE_REPEATS_THE_VALUE: ReadonlySet<string> = new Set([
   'STRING_TOO_LONG',
-  'INVALID_EMAIL_ADDRESS',
+  INVALID_EMAIL_REFUSAL,
   'INVALID_TYPE_ON_FIELD_IN_RECORD',
   'NUMBER_OUTSIDE_VALID_RANGE',
   'MALFORMED_ID',
@@ -46,14 +49,15 @@ const MESSAGE_REPEATS_THE_VALUE: ReadonlySet<string> = new Set([
 
 /**
  * Codes the run's writer meets by writing the row again without the field
- * they name: a validation rule of the target, a restricted picklist and a
- * lookup filter (`core/common/refusedFields.ts`). The row goes in, short of a
- * value: a warning, not a row lost.
+ * they name: a validation rule of the target, a restricted picklist, a lookup
+ * filter and an email address it does not take (`core/common/refusedFields.ts`).
+ * The row goes in, short of a value: a warning, not a row lost.
  */
 const WRITTEN_AGAIN_WITHOUT_THE_FIELD: ReadonlySet<string> = new Set([
   'FIELD_CUSTOM_VALIDATION_EXCEPTION',
   'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
   'FIELD_FILTER_VALIDATION_EXCEPTION',
+  INVALID_EMAIL_REFUSAL,
 ]);
 
 /**

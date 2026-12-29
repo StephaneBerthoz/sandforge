@@ -3564,6 +3564,12 @@ describe('ForgeResults', () => {
                 'FIELD_FILTER_VALIDATION_EXCEPTION: Value does not exist or does not match filter criteria.',
               rows: 1,
             },
+            {
+              field: 'Second_Email__c',
+              refusedBy: 'invalid-email',
+              reason: 'INVALID_EMAIL_ADDRESS: invalid email address: <value>',
+              rows: 1,
+            },
           ],
         },
         {
@@ -3597,6 +3603,7 @@ describe('ForgeResults', () => {
       'Contact.Phone — 2 records — a validation rule refused it — FIELD_CUSTOM_VALIDATION_EXCEPTION: Enter the phone in international format',
       'Contact.Email — 1 record — a validation rule refused it — FIELD_CUSTOM_VALIDATION_EXCEPTION: Use the domain',
       'Contact.Preferred_Account__c — 1 record — a lookup filter refused the record it names — FIELD_FILTER_VALIDATION_EXCEPTION: Value does not exist or does not match filter criteria.',
+      'Contact.Second_Email__c — 1 record — the target org does not take its value as an email address — INVALID_EMAIL_ADDRESS: invalid email address: <value>',
       'Visit__c.Rating__c — 3 records — a restricted picklist refused its value — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Yes',
     ]);
   });

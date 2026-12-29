@@ -3131,6 +3131,89 @@ describe('BatchWriter — a row a restricted picklist refused for its value', ()
   });
 });
 
+describe('BatchWriter — a row the target refused for an email address it does not take', () => {
+  /** An address as Salesforce put one itself on a contact of its sample data. */
+  const ADDRESS = 'someone@expressl&t.net';
+  const REASON = 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>';
+
+  /** A target that refuses the address wherever a row holds it, and names it as a contact's. */
+  function target() {
+    let next = 0;
+    return vi.fn<InsertImpl>(async (_org, object, rows) =>
+      rows.map((row): InsertResult =>
+        row.Email === ADDRESS || row.PersonEmail === ADDRESS
+          ? toSaveOutcome(
+              {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'INVALID_EMAIL_ADDRESS',
+                    message: `Email: invalid email address: ${ADDRESS}`,
+                    fields: ['Email'],
+                  },
+                ],
+              },
+              object,
+            )
+          : { id: `003NEW${++next}`, success: true, errors: [] },
+      ),
+    );
+  }
+
+  function people(objectApiName: string, row: Record<string, unknown>): WriteNodeInput {
+    const payload = Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'Id'));
+    return makeInput([row], {
+      node: makeNode(objectApiName, 1),
+      records: [payload],
+      cleanedRecords: [{ source: { ...row }, cleaned: { ...payload }, nullifiedFks: [] }],
+      creatableFields: new Set(Object.keys(payload)),
+    });
+  }
+
+  it('writes it once more without the address, every other field as read, and does not say the address', async () => {
+    const insertRecords = target();
+    const input = people('Contact', {
+      Id: '003OLD1',
+      LastName: 'Doe',
+      Email: ADDRESS,
+      Phone: '+33 1 23 45 67 89',
+    });
+
+    const result = await new BatchWriter({ insertRecords }).writeNode(input);
+
+    expect(insertRecords.mock.calls.map((call) => call[2])).toEqual([
+      [{ LastName: 'Doe', Email: ADDRESS, Phone: '+33 1 23 45 67 89' }],
+      [{ LastName: 'Doe', Phone: '+33 1 23 45 67 89' }],
+    ]);
+    expect(input.remapper.get('003OLD1')).toBe('003NEW1');
+    expect(result).toMatchObject({ successCount: 1, failureCount: 0, errorSamples: [] });
+    expect(result.writtenWithoutFields).toEqual({
+      rows: 1,
+      fields: [{ field: 'Email', refusedBy: 'invalid-email', reason: REASON, rows: 1 }],
+    });
+    expect(writtenWithoutFieldsNote(result.writtenWithoutFields)).toBe(
+      `, 1 written without Email: the target does not take its value as an email address, ${REASON}`,
+    );
+    expect(vi.mocked(input.onProgress).mock.calls.map(([event]) => event.message)).toContain(
+      'Writing 1 Contact record again without the fields the target, the email address being ' +
+        'none it takes, refused...',
+    );
+  });
+
+  it("writes a person account without the address the target names as its contact's", async () => {
+    const insertRecords = target();
+    const input = people('Account', { Id: '001OLD1', LastName: 'Doe', PersonEmail: ADDRESS });
+
+    const result = await new BatchWriter({ insertRecords }).writeNode(input);
+
+    expect(insertRecords.mock.calls[1]?.[2]).toEqual([{ LastName: 'Doe' }]);
+    expect(result).toMatchObject({ successCount: 1, failureCount: 0 });
+    expect(result.writtenWithoutFields?.fields).toEqual([
+      { field: 'PersonEmail', refusedBy: 'invalid-email', reason: REASON, rows: 1 },
+    ]);
+  });
+});
+
 describe('BatchWriter — a row the target refused for an owner inactive there', () => {
   /** The owner as the source gave it, on 18 characters, and as the target names it, on 15. */
   const OWNER = '005000000000001AAA';

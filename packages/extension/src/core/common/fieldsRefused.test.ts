@@ -52,6 +52,10 @@ describe('fieldsRefused', () => {
       'PersonEmail',
     ]);
     expect(fieldsRefused([{ ...REFUSED_EMAIL, fields: ['PersonEmail'] }], SENT)).toEqual(['Email']);
+    // A custom field is nobody's namesake.
+    expect(
+      fieldsRefused([{ ...REFUSED_EMAIL, fields: ['Mail__c'] }], { PersonMail__c: 'someone@x' }),
+    ).toEqual([]);
   });
 
   it('names the custom field the words of a duplicate value name, and no field they do not', () => {

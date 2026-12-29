@@ -390,8 +390,8 @@ describe('what a run prints of an object', () => {
     });
 
     expect(lines.slice(-2)).toEqual([
-      '  refused under the first form by a validation rule of the target, written under another ' +
-        'that reaches no one, or without the field once every form was refused:',
+      '  refused by the target under the first form, written under another that reaches no one, ' +
+        'or without the field once every form was refused:',
       '    Contact.Email  1 under .test, 0 without it',
     ]);
   });
