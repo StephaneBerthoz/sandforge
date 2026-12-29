@@ -364,8 +364,8 @@ export interface ForgeRunJournalIds {
   /** The source ids the part did not create: linked to, written over, or an earlier part's. */
   existing: string[];
   /**
-   * Of the records the part linked to, those the platform wrote with one the
-   * run created, as the part marked them (`ForgeRunJournalRead.remap.withTheirRecord`).
+   * The records the platform wrote with one the run created, as the part
+   * marked them (`ForgeRunJournalRead.remap.withTheirRecord`).
    * Absent when none was.
    */
   withTheirRecord?: string[];
@@ -433,10 +433,11 @@ export interface ForgeRunJournalRead {
      */
     updatedByObject?: Array<{ objectApiName: string; sourceIds: string[] }>;
     /**
-     * Of `linked`, those the platform wrote with a record the run created,
-     * which go with it — a person account's contact, an email's task — as the
-     * parts read marked them (`ForgeRunStore.withTheirRecord`): what a run's
-     * summary lists under `withTheirRecordSourceIds`. Absent when none was.
+     * The records the platform wrote with one the run created, as the parts
+     * read marked them (`ForgeRunStore.withTheirRecord`): a person account's
+     * contact, of `linked`, which goes with its account; an email's task, of
+     * `createdByObject`. What a run's summary lists under
+     * `withTheirRecordSourceIds`. Absent when none was.
      */
     withTheirRecord?: string[];
   };
@@ -1592,6 +1593,7 @@ export class ForgeRunJournal {
     const listed = (kept: ReadonlyMap<string, string[]>) =>
       [...kept].map(([objectApiName, sourceIds]) => ({ objectApiName, sourceIds }));
     const createdByObject = listed(byObject);
+    const ofThePlatform = Object.keys(idRemapTable).filter((id) => withTheirRecord.has(id));
     // A record a reconciliation matched to its row afterwards is among the
     // records created already: never taken twice. One a row was linked to
     // since — refused as its copy — is the job's all the same, so the run's.
@@ -1629,9 +1631,7 @@ export class ForgeRunJournal {
         createdByObject,
         linked,
         ...(updatedOf.size > 0 ? { updatedByObject: listed(updatedOf) } : {}),
-        ...(linked.some((sourceId) => withTheirRecord.has(sourceId))
-          ? { withTheirRecord: linked.filter((sourceId) => withTheirRecord.has(sourceId)) }
-          : {}),
+        ...(ofThePlatform.length > 0 ? { withTheirRecord: ofThePlatform } : {}),
       },
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
       ...(filled.relations.length > 0 ? { relationsFilled: filled.relations } : {}),

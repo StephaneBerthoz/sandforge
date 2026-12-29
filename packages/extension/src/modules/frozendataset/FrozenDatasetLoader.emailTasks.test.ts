@@ -27,6 +27,7 @@ import {
 } from './FrozenDatasetLoader.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
+import { loadRecordsInfo, loadRecordsLeft } from './loadRecords.js';
 import type { FrozenLoadProgressEvent } from './loadTypes.js';
 import type { FrozenDataset } from './types.js';
 
@@ -163,15 +164,37 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
       'Task: 0 inserted, 2 reused, 0 duplicates skipped, 0 failed',
     );
 
-    // Both go with the email, which the load's removal deletes.
+    // Salesforce says it deletes the one the email names with it, and nothing
+    // of the other: the load's removal deletes each, and says none stays.
     const refs = refsOf(source);
-    const { withTheirRecord } = JSON.parse(fs.readFileSync(mappingStore.filePath, 'utf8')) as {
-      withTheirRecord?: Record<string, string>;
+    const [kept] = await mappingStore.recordedLoads();
+    expect(kept.withTheirRecord).toEqual(
+      Object.fromEntries([TASK_OF_KIM, TASK_OF_LEE].map((id) => [refs.get(id), refs.get(EMAIL)])),
+    );
+    const [first] = loadRecordsLeft(kept);
+    expect(first.objectApiName).toBe('Task');
+    expect(first.ids.sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
+    expect(loadRecordsInfo(kept).linked).toBe(0);
+  });
+
+  it('are named by the journal of a load, for a removal of one killed part way to delete them', async () => {
+    const target = new EmailTarget();
+    const { loader, options, mappingStore } = setup(datasetOf(tiedEmail()), target);
+    const journaled: unknown[] = [];
+    const journal = mappingStore.journal.bind(mappingStore);
+    mappingStore.journal = (startedAt) => {
+      const kept = journal(startedAt);
+      const created = kept.created.bind(kept);
+      kept.created = (object, records) => {
+        if (object === 'Task') journaled.push(...records.map(([, id]) => id));
+        created(object, records);
+      };
+      return kept;
     };
-    expect(withTheirRecord).toEqual({
-      [refs.get(TASK_OF_KIM) as string]: refs.get(EMAIL),
-      [refs.get(TASK_OF_LEE) as string]: refs.get(EMAIL),
-    });
+
+    await loader.load(options());
+
+    expect(journaled.sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
   });
 
   it('plans them as written by the platform, and inserts none', async () => {

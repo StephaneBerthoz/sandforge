@@ -133,9 +133,10 @@ export function forgeRunCreatedRecords(
  * The records a run linked to that removing its records leaves where they are,
  * by source id: those `idRemapExisting` names, less those the platform wrote
  * with a record the run created (`idRemapWithTheirRecord`) — a person
- * account's contact, a contact's direct relation to its account, an email's
- * task, an activity's relation to its who — which it deletes with that record, and less those linked to a record
- * the run created itself (`forgeRunCreatedRecords`), which it deletes too.
+ * account's contact, a contact's direct relation to its account, an
+ * activity's relation to its who — which it deletes with that record, and
+ * less those linked to a record the run created itself
+ * (`forgeRunCreatedRecords`), which it deletes too.
  * Counted as kept, a removal's confirmation said they stayed in the org,
  * though they went with it: "13 record(s) the target already held … stay",
  * of which ten were the run's own accounts.

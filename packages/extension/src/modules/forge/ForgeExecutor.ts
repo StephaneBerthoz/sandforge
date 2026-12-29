@@ -1894,10 +1894,10 @@ export interface ExecutionSummary extends UnattributedSaid {
    */
   updatedSourceIds: string[];
   /**
-   * Of `existingSourceIds`, the records the platform wrote with one this run
-   * created, which it deletes with that record: linked to, the run never
-   * having written them, and so neither kept by a removal nor deleted on
-   * their own.
+   * The records of `remapTable` the platform wrote with one this run created:
+   * linked to, the run never having written them. It deletes those of
+   * `existingSourceIds` with that record, so a removal neither keeps them nor
+   * deletes them on their own.
    *
    * - The contact of a person account the run created: "You can modify a
    *   person contact but you can't create or delete a person contact …
@@ -1907,10 +1907,11 @@ export interface ExecutionSummary extends UnattributedSaid {
    *   remove a direct relationship between a contact and an account, change
    *   the contact's primary account or delete the contact" (Salesforce Help,
    *   "Considerations for Relating a Contact to Multiple Accounts").
-   * - The task the platform wrote with an email the run created: "Deleting an
-   *   EmailMessage record automatically deletes the associated Task", save an
-   *   email on a case, whose task the run writes itself (Salesforce Help,
-   *   knowledge article 000384885).
+   * - The task the platform wrote with an email the run created, one a
+   *   contact. "Deleting an EmailMessage record automatically deletes the
+   *   associated Task" (Salesforce Help, knowledge article 000384885) says it
+   *   of the one the email names alone: they are in `createdByObject` too,
+   *   for a removal to delete each.
    * - The relation the platform wrote to the who of such a task, or of a task
    *   or an event the run created: it goes with its activity.
    *
@@ -5016,10 +5017,7 @@ function entryOfFiles(
  */
 function takesFiles(state: ExecutionState, sourceId: string): boolean {
   return (
-    state.remapper.wasCreated(sourceId) ||
-    state.config.writtenBefore.byTheRunRetried(sourceId) ||
-    // A task Salesforce wrote with one of the run's emails stands for the source's.
-    state.emailTasks.holds(sourceId)
+    state.remapper.wasCreated(sourceId) || state.config.writtenBefore.byTheRunRetried(sourceId)
   );
 }
 

@@ -8081,10 +8081,10 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
     expect(mapping.get(ref('Task'))).toBe('00TPLATFORM');
   });
 
-  it('keeps the task the platform wrote with an email it inserted with that email, which a removal neither takes nor keeps', async () => {
-    // "Deleting an EmailMessage record automatically deletes the associated
-    // Task": counted among the linked records, the removal's confirmation
-    // said it stayed in the org, though it goes with the email.
+  it('keeps the task the platform wrote with an email it inserted among what a removal deletes, by its own id', async () => {
+    // Salesforce deletes with an email the one task the email names: counted
+    // among the linked records, the removal's confirmation said it stayed, and
+    // the task of another contact of the email was named nowhere.
     const dataset = emailDataset();
     const emails: Array<Record<string, unknown>> = [];
     const TASK = '00T000000000001AAA';
@@ -8107,7 +8107,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
     expect(recorded?.withTheirRecord).toEqual({ [ref('Task')]: ref('EmailMessage') });
     expect(recorded?.mapping.get(ref('Task'))).toBe(TASK);
     expect(recorded && loadRecordsInfo(recorded).linked).toBe(0);
-    expect(recorded && loadCreatedRecords(recorded).flatMap(({ ids }) => ids)).not.toContain(TASK);
+    expect(recorded && loadCreatedRecords(recorded).flatMap(({ ids }) => ids)).toContain(TASK);
   });
 
   it('counts in its preview the task of an email it inserts related to a record as linked, written by the platform, as the load links it', async () => {

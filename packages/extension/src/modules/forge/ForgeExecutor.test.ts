@@ -10643,11 +10643,14 @@ describe('ForgeExecutor', () => {
         expect(inserted['Task'] ?? []).toEqual([]);
         expect(order).toEqual(['Opportunity', 'Quote', 'EmailMessage']);
         expect(summary.remapTable[EMAIL_TASK]).toBe('00TPLATFORM0001AAA');
-        expect(summary.existingSourceIds).toContain(EMAIL_TASK);
-        // Deleted by the platform with the email the run created: a removal
-        // neither keeps it nor deletes it on its own.
+        // Written by the platform, and in what a removal deletes all the same.
         expect(summary.withTheirRecordSourceIds).toEqual([EMAIL_TASK]);
-        expect(summary.createdByObject.map((o) => o.objectApiName)).not.toContain('Task');
+        expect(summary.existingSourceIds).not.toContain(EMAIL_TASK);
+        expect(summary.createdByObject).toContainEqual({
+          objectApiName: 'Task',
+          sourceIds: [EMAIL_TASK],
+        });
+        expect([summary.successCount, summary.linkedCount]).toEqual([3, 1]);
         expect(summary.failedCount).toBe(0);
         expect(progressEvents.filter((e) => e.objectName === 'Task').pop()).toMatchObject({
           status: 'done',
@@ -11007,7 +11010,7 @@ describe('ForgeExecutor', () => {
             },
           ]);
           expect(summary.remapTable[OFFER_TASK]).toBe(PLATFORM_TASK);
-          expect(summary.existingSourceIds).toContain(OFFER_TASK);
+          expect(summary.withTheirRecordSourceIds).toContain(OFFER_TASK);
           expect(summary.failedCount).toBe(0);
           expect(summary.errors).toEqual([]);
           // One line ends the object, with what each of its two writes came

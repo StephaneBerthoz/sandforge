@@ -4470,7 +4470,6 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         }),
       ]);
       expect(run.summary.remapTable[TASK_OF_ACCOUNT_EMAIL]).toMatch(/^00TP/);
-      expect(run.summary.existingSourceIds).toContain(TASK_OF_ACCOUNT_EMAIL);
       expect(run.summary.withTheirRecordSourceIds).toEqual([TASK_OF_ACCOUNT_EMAIL]);
       expect(run.summary.failedCount).toBe(0);
       expect(run.summary.remapTable[DELETED_TASK]).toBeUndefined();

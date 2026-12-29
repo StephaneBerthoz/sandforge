@@ -70,10 +70,7 @@ export function interruptedRunOf(
   graph: ForgeGraph,
   everyPart?: ForgeRunJournalRead,
 ): ForgeExecutionResult {
-  const created = read.remap.createdByObject.reduce(
-    (sum, object) => sum + object.sourceIds.length,
-    0,
-  );
+  const createdIds = read.remap.createdByObject.flatMap(({ sourceIds }) => sourceIds);
   const mapped = Object.keys(read.remap.table).length;
   // What its jobs wrote that no row was matched to: the run's, to remove with the rest.
   const ofNoRow = (read.unattributed ?? []).map(({ objectApiName, ids }) => ({
@@ -84,8 +81,11 @@ export function interruptedRunOf(
   // What the platform wrote with a record the part created goes with it, as
   // the command line's summary of the journal says it: left out, an entry
   // past the bound said the person accounts' contacts it linked to stayed.
-  const markedWith = new Set(read.remap.withTheirRecord ?? []);
-  const withTheirRecord = read.remap.linked.filter((sourceId) => markedWith.has(sourceId));
+  const withTheirRecord = read.remap.withTheirRecord ?? [];
+  // An email's task is of those the run deletes, and counted linked all the
+  // same, as a run that ended counts it.
+  const markedWith = new Set(withTheirRecord);
+  const linkedThough = createdIds.filter((sourceId) => markedWith.has(sourceId)).length;
   // Past the bound, the entry counts what the part created and its journal
   // keeps the ids, as for a run that ended.
   const ids =
@@ -148,8 +148,8 @@ export function interruptedRunOf(
     timestamp: read.partStartedAt,
     idRemapCount: mapped,
     ...ids,
-    createdCount: created,
-    linkedExistingCount: read.remap.linked.length,
+    createdCount: createdIds.length - linkedThough,
+    linkedExistingCount: read.remap.linked.length + linkedThough,
     // Said apart from the records the target held, on any entry: see `linkedToCreatedOf`.
     ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
     // And what the platform wrote with the part's records, as its journal

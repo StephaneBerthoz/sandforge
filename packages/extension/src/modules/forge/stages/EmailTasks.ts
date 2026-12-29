@@ -145,8 +145,6 @@ export class EmailTasks {
   /** The emails the runs this one retries created, by the first characters of their ids. */
   private readonly emailsBefore = new Set<string>();
   private readonly firsts: FirstTasks = new Map();
-  /** The source ids of the tasks linked. */
-  private readonly linkedRows = new Set<string>();
   /** Of a simulation: the record each tied email is on, and whom a real run would tie it to. */
   private readonly onWhat = new Map<string, string>();
   private readonly tiedTo = new Map<string, Set<string>>();
@@ -283,11 +281,6 @@ export class EmailTasks {
     this.awaited.set(key, (this.awaited.get(key) ?? 0) + more);
   }
 
-  /** Whether the task `sourceId` was linked to one Salesforce wrote with an email of the run. */
-  holds(sourceId: string): boolean {
-    return this.linkedRows.has(sourceId);
-  }
-
   /**
    * Link, of the tasks about to be written, each Salesforce wrote itself with
    * an email of the run, or as it tied one: given what the source's holds,
@@ -348,9 +341,10 @@ export class EmailTasks {
       const recordId = idOf(record);
       // A real run counts the emails and phones of the update instead.
       if (run.simulated) to.gave(row, payloads[index] ?? row.cleaned);
-      run.remapper.addExisting(sourceId, recordId, TASK);
+      // The run's to delete: Salesforce says it deletes the task an email names
+      // with it, and nothing of those of its other contacts.
+      run.remapper.add(sourceId, recordId, TASK);
       this.taken.add(recordId.slice(0, 15));
-      this.linkedRows.add(sourceId);
       to.withItsEmail(sourceId);
       if (row.nullifiedFks.length > 0) {
         to.owe(

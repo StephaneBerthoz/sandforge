@@ -1,5 +1,11 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import {
+  forgeRunCreatedRecords,
+  forgeRunLinkedKept,
+  type ForgeGraph,
+  type ForgeGraphEdge,
+  type ForgeGraphNode,
+} from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type {
   ExecuteOptions,
@@ -262,13 +268,23 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     expect(line('Task')).toContain('2 written by the platform with their email');
   });
 
-  it('count as records the run brought, and are taken back with their email', async () => {
-    const { summary } = await run();
+  it('are in what a removal of the run deletes, each of its own, and in the count of none it created', async () => {
+    const { summary, target } = await run();
 
-    expect(summary.remapTable[TASK_OF_KIM]).toBeDefined();
-    expect(summary.withTheirRecordSourceIds).toEqual(
-      expect.arrayContaining([TASK_OF_KIM, TASK_OF_LEE]),
-    );
+    expect(summary.withTheirRecordSourceIds?.sort()).toEqual([TASK_OF_KIM, TASK_OF_LEE]);
+    expect(summary.linkedCount).toBe(2);
+    expect(summary.successCount).toBe(6);
+    const entry = {
+      idRemapTable: summary.remapTable,
+      idRemapExisting: summary.existingSourceIds,
+      idRemapCreated: summary.createdByObject,
+      idRemapWithTheirRecord: summary.withTheirRecordSourceIds,
+    };
+    // Salesforce says it deletes the one the email names with it, and of the others nothing.
+    const [first] = forgeRunCreatedRecords(entry);
+    expect(first.objectApiName).toBe('Task');
+    expect(first.ids.sort()).toEqual(target.tables['Task'].map(({ Id }) => Id).sort());
+    expect(forgeRunLinkedKept(entry)).toEqual([]);
   });
 
   it('get the files that hang on those of the source', async () => {
@@ -306,9 +322,9 @@ describe('the tasks of an email a clone ties to its contacts', () => {
 
     // One call gives the two their fields.
     expect(target.updated['Task']).toHaveLength(2);
-    // At most: it counts the dates of the tasks the run may yet write itself,
-    // and the addresses of whom the relations name, which these hold already.
-    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1 + 1);
+    // At most: it counts the addresses of whom the relations name, which these
+    // hold already.
+    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1);
   });
 
   it.each(['EmailMessage', 'EmailMessageRelation'])(

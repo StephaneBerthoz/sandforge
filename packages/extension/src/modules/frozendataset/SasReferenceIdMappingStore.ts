@@ -546,10 +546,11 @@ interface LoadPayload {
   personContacts?: Record<string, string>;
   /**
    * The other records the load linked to one the platform wrote with a record
-   * of its own — a contact's direct relation to its account, an email's task
-   * — by their key, each with the key of that record: the platform deletes
-   * each with it, and no removal sends its delete. Absent when the load linked
-   * none, and from files written before it was recorded.
+   * of its own — a contact's direct relation to its account — by their key,
+   * each with the key of that record: the platform deletes each with it, and
+   * no removal sends its delete. An email's task is here too, and in `created`
+   * for a removal to delete it. Absent when the load linked none, and from
+   * files written before it was recorded.
    */
   withTheirRecord?: Record<string, string>;
   /** The user the load wrote as. Absent from files written before it was recorded. */
@@ -849,9 +850,10 @@ export interface RecordedLoad {
   personContacts?: Readonly<Record<string, string>>;
   /**
    * The other records the load linked that the platform wrote with one of
-   * its records — a contact's direct relation, an email's task — by their
-   * key, each with the key of that record: they go with it. Undefined when
-   * the load linked none, or the file does not say.
+   * its records — a contact's direct relation, the tasks of an email — by
+   * their key, each with the key of that record: they go with it, save the
+   * tasks, which a removal deletes each by its own id (`created`). Undefined
+   * when the load linked none, or the file does not say.
    */
   withTheirRecord?: Readonly<Record<string, string>>;
   /** The user the load wrote as. Undefined when the file does not say. */

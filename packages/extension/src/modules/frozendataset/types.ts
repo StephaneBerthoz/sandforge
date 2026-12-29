@@ -321,11 +321,11 @@ export interface PersistedLoad {
    * with it: a contact's direct relation to its account, with the contact ("To
    * remove a direct relationship between a contact and an account, change the
    * contact's primary account or delete the contact": Salesforce Help,
-   * "Considerations for Relating a Contact to Multiple Accounts"); the task
-   * the platform wrote with an email, with the email ("Deleting an
-   * EmailMessage record automatically deletes the associated Task":
-   * Salesforce Help, knowledge article 000384885). Linked, not created, and
-   * never deleted on their own. Absent when the load linked none.
+   * "Considerations for Relating a Contact to Multiple Accounts"). Linked,
+   * not created, and never deleted on their own. The tasks the platform wrote
+   * for an email's contacts are here with the email, and in `created` too:
+   * Salesforce says of the one the email names alone that it goes with it.
+   * Absent when the load linked none.
    */
   withTheirRecord?: Readonly<Record<string, string>>;
   /**

@@ -53,6 +53,8 @@ export interface EmailTasksOfTheLoad {
   readonly mapping: Map<string, string>;
   readonly reused: Set<string>;
   readonly withTheirRecord: Map<string, string>;
+  /** Told each task linked, with the id of the platform's: the load's removal deletes it. */
+  readonly created: (task: string, id: string) => void;
   readonly pendingFk: OwedLookup[];
   /** The task's fields no update can set, as the target describes it. */
   readonly fixedAtInsert: ReadonlySet<string>;
@@ -137,8 +139,10 @@ export async function linkEmailTasksOfTheLoad(
   for (const [task, id] of linked) {
     mapping.set(task, id);
     reused.add(task);
-    // Gone with its email: "Deleting an EmailMessage record automatically
-    // deletes the associated Task" (Salesforce Help, article 000384885).
+    // "Deleting an EmailMessage record automatically deletes the associated
+    // Task" (Salesforce Help, article 000384885) says it of the one the email
+    // names, and nothing of those of its other contacts: a removal deletes each.
+    load.created(task, id);
     const email = emailOf.get(task) ?? tiedTo.get(whoOf.get(task));
     if (typeof email === 'string') load.withTheirRecord.set(task, email);
     load.pendingFk.push(...(owed.get(task) ?? []));

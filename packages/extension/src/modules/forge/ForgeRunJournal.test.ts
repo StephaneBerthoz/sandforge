@@ -357,11 +357,16 @@ describe("a run's journal", () => {
     store.setMapping('existing', CONTACT_A, NEW_CONTACT_A, 'Contact');
     store.setMapping('existing', ACCOUNT_B, NEW_ACCOUNT_B, 'Account');
     store.withTheirRecord(CONTACT_A);
+    // An email's task: the run's to delete all the same.
+    const [task, theirs] = ['00TSRC000000001AAA', '00TTGT000000001AAA'];
+    store.setMapping('created', task, theirs, 'Task');
+    store.withTheirRecord(task);
     store.close();
 
     const read = await journal.read('persons');
     expect(read?.remap.linked).toEqual([CONTACT_A, ACCOUNT_B]);
-    expect(read?.remap.withTheirRecord).toEqual([CONTACT_A]);
+    expect(read?.remap.withTheirRecord).toEqual([CONTACT_A, task]);
+    expect(read?.created).toContainEqual({ objectApiName: 'Task', ids: [theirs] });
     // A journal that marked none says none.
     await runThatWrote(journal, 'plain');
     expect((await journal.read('plain'))?.remap).not.toHaveProperty('withTheirRecord');

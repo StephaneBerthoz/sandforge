@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   forgeRunCountsLeft,
+  forgeRunCreatedRecords,
   forgeRunHasLeft,
+  forgeRunLinkedKeptCount,
   type ForgeExecutionResult,
   type ForgeGraph,
   type ForgeRemovalPlan,
@@ -117,6 +119,37 @@ describe('interruptedRunOf', () => {
         GRAPH,
       ),
     ).toMatchObject({ retryOf: 'forge-run', resumed: true });
+  });
+
+  it('has the tasks the platform wrote with its emails deleted by its removal, and counts them as linked', () => {
+    const [task, person] = ['00TSRC000000001AAA', '003SRC000000001AAA'];
+    const [copy, theirs] = ['00TTGT000000001AAA', '003TGT000000001AAA'];
+    const withTasks = (alike: number): ForgeRunJournalRead => {
+      const read = journalRead(alike);
+      const { table, createdByObject } = read.remap;
+      return {
+        ...read,
+        remap: {
+          table: { ...table, [task]: copy, [person]: theirs },
+          createdByObject: [...createdByObject, { objectApiName: 'Task', sourceIds: [task] }],
+          linked: [person],
+          withTheirRecord: [task, person],
+        },
+      };
+    };
+    const entry = interruptedRunOf(withTasks(0), GRAPH);
+
+    expect(entry).toMatchObject({ createdCount: 1, linkedExistingCount: 2 });
+    expect(forgeRunCreatedRecords(entry)).toEqual([
+      { objectApiName: 'Task', ids: [copy] },
+      { objectApiName: 'Account', ids: [ACCOUNT.target] },
+    ]);
+    expect(forgeRunLinkedKeptCount(entry)).toBe(0);
+    // And of one whose ids stay in the journal.
+    const many = interruptedRunOf(withTasks(HISTORY_IDS_BOUND), GRAPH);
+    expect(many).toMatchObject({ remapInJournal: true, createdCount: 1, linkedExistingCount: 2 });
+    expect(forgeRunCountsLeft(many)).toContainEqual({ objectApiName: 'Task', count: 1 });
+    expect(forgeRunLinkedKeptCount(many)).toBe(0);
   });
 
   it('counts them, and leaves the ids to the journal, once they are more than the history keeps', () => {

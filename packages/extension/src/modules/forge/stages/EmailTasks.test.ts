@@ -196,7 +196,7 @@ describe('EmailTasks', () => {
   });
 
   it('links each task to Salesforce’s of its contact, gives it its fields, and leaves none to send', async () => {
-    const { link, remapper, target, withItsEmail, stage, email } = writing();
+    const { link, remapper, target, withItsEmail, email } = writing();
 
     const { said, left, payloads } = await link();
 
@@ -211,11 +211,8 @@ describe('EmailTasks', () => {
       ofKim?.['Id'],
     );
     expect(withItsEmail.mock.calls.flat()).toEqual([TASK_OF_KIM, TASK_OF_LEE]);
-    expect([TASK_OF_KIM, TASK_OF_LEE, EMAIL].map((id) => stage.holds(id))).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    // The run's, which its removal deletes, and which the files of the source's hang on.
+    expect([TASK_OF_KIM, TASK_OF_LEE].map((id) => remapper.wasCreated(id))).toEqual([true, true]);
   });
 
   it('asks the source which email names each task, of a run that reads page by page', async () => {

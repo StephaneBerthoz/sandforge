@@ -34,7 +34,6 @@ export interface TiesOfTheRun {
   readonly remapper: {
     get(sourceId: string): string | undefined;
     add(sourceId: string, targetId: string, objectApiName: string): void;
-    addExisting(sourceId: string, targetId: string, objectApiName: string): void;
   };
   /** Set of a run that only simulates its writes. */
   readonly simulated: unknown;
@@ -128,11 +127,8 @@ export class EmailsTiedLate {
       if (sourceId === undefined) continue;
       this.sourceOf.set(keyOf(now), sourceId);
       this.moved.add(sourceId);
-      if (made.has(now)) run.remapper.add(sourceId, now, TASK);
-      else {
-        run.remapper.addExisting(sourceId, now, TASK);
-        to.withItsEmail(sourceId);
-      }
+      run.remapper.add(sourceId, now, TASK);
+      if (!made.has(now)) to.withItsEmail(sourceId);
     }
     // Deleted or not, they stand for none another email may name.
     for (const id of [...deleted, ...twice.keys()]) this.taken.add(keyOf(id));

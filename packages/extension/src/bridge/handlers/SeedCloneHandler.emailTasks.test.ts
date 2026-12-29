@@ -3,13 +3,20 @@
  * contacts and its tasks: Salesforce deletes the task the email names as it
  * ties it, and writes one a contact.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { TASK_OF_KIM, tasksHeld, tiedEmail } from '../../test/tiedEmail.js';
+import {
+  nodeSeedRunCreations,
+  type SeedRunCreations,
+} from '../../modules/seed/SeedRunCreations.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnection: vi.fn() }));
 vi.mock('../../core/common/sforceLimitParser.js', () => ({ checkApiLimits: vi.fn() }));
@@ -154,8 +161,9 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
   });
 
   /** The clone of `objects`, after its preview, and its result. */
-  async function clone(objects = ALL): Promise<CloneExecutionResult> {
+  async function clone(objects = ALL, runs?: SeedRunCreations): Promise<CloneExecutionResult> {
     const handler = new SeedCloneHandler(deps);
+    if (runs) handler.setRunCreations(runs);
     const payload = {
       sourceOrgId: 'src-org',
       targetOrgId: 'tgt-org',
@@ -204,6 +212,21 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
     expect(target.tables['Task'].map((task) => task['Id'])).toContain(theirs?.targetId);
     expect(result.secondPass).toBeUndefined();
     expect(result.status).toBe('success');
+  });
+
+  it('are in what the removal of the clone deletes, each of its own', async () => {
+    // Salesforce says the task an email names goes with the email, and nothing
+    // of the others: left out of the removal, one could stay, named by nobody.
+    const storage = await mkdtemp(join(tmpdir(), 'sf-seed-emails-'));
+    onTestFinished(() => rm(storage, { recursive: true, force: true }));
+    const runs = nodeSeedRunCreations(storage);
+
+    await clone(ALL, runs);
+
+    const kept = await runs.get('msg-seed:clone:execute');
+    const tasks = kept?.created.find(({ objectApiName }) => objectApiName === 'Task');
+    expect(new Set(tasks?.ids)).toEqual(new Set(target.tables['Task'].map(({ Id: id }) => id)));
+    expect(tasks?.ids).toHaveLength(2);
   });
 
   it('names what the target refused of them, and is partial', async () => {

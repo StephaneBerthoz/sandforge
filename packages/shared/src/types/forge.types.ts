@@ -3867,20 +3867,21 @@ export interface ForgeExecutionResult {
    */
   idRemapExisting?: string[];
   /**
-   * Of `idRemapExisting`, the records the platform wrote with one this run
-   * created, and deletes with it: the run never wrote them, so a removal
-   * neither keeps them nor deletes them on their own. The contact of a person
-   * account ("You can modify a person contact but you can't create or delete
+   * The linked records the platform wrote with one this run created. Of
+   * `idRemapExisting`, those it deletes with it: the run never wrote them, so
+   * a removal neither keeps them nor deletes them on their own. The contact of
+   * a person account ("You can modify a person contact but you can't create or delete
    * a person contact … Instead, delete or modify the account": SOAP API
    * Developer Guide, "Person Account Record Types"); a contact's direct
    * relation to its account ("To remove a direct relationship between a
    * contact and an account, change the contact's primary account or delete
    * the contact": Salesforce Help, "Considerations for Relating a Contact to
-   * Multiple Accounts"); the task of an email on no case ("Deleting an
-   * EmailMessage record automatically deletes the associated Task":
-   * Salesforce Help, knowledge article 000384885), and the relation of a
-   * task or an event to its who, which goes with that one. Absent when there
-   * were none, and from runs recorded before it was kept.
+   * Multiple Accounts"), and the relation of a task or an event to its who,
+   * which goes with that one. The tasks of its emails too, one a contact:
+   * Salesforce says it deletes the one an email names with it, and nothing of
+   * the others, so `idRemapCreated` names them as well, for a removal to
+   * delete each. Absent when there were none, and from runs recorded before
+   * it was kept.
    */
   idRemapWithTheirRecord?: string[];
   /**

@@ -1026,11 +1026,15 @@ that is tied to nobody still names its task.
 - A field the target does not take is named with how many tasks went without
   it, and why: `2 linked without Priority: …`.
 - Those tasks are counted as linked and as written by the platform, not as
-  records the run created. The verification counts them with the run's own, and
-  Salesforce deletes them with their email when a removal deletes it.
+  records the run created. The verification counts them with the run's own.
+- Deleting what the run created deletes each of them by its own Id, before its
+  email. Salesforce says it deletes the task an email names with the email, and
+  nothing of the tasks of its other contacts. One the org had already deleted
+  is counted as already gone.
 - Salesforce writes a task for every contact an email is tied to. Where the
   source holds none for one of them, the target has a task more than the
-  source, as Salesforce wrote it.
+  source, as Salesforce wrote it. The run holds no Id for it, so the list of
+  what a removal deletes does not count it; **Sweep first** finds it.
 - When the target refuses to tie an email of a case, the email stays without
   the task it names, and the run says so: only the creation of an email names
   one. The task itself is written.

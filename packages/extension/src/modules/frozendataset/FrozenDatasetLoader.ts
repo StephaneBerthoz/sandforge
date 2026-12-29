@@ -189,7 +189,11 @@ import {
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
-import { leaveOutUntypedRelation, relationsToSend, takeAsSettled } from './datasetEmailRelations.js';
+import {
+  leaveOutUntypedRelation,
+  relationsToSend,
+  takeAsSettled,
+} from './datasetEmailRelations.js';
 import { tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import {
   emailsTiedBy,
@@ -2418,7 +2422,7 @@ export class FrozenDatasetLoader {
      * The other records the load links to one the platform wrote with
      * another, by their key, each with the key of that record: a contact's
      * direct relation, with the contact (`matchDirectRelations`); an email's
-     * task, with the email (`linkEmailTasksOfTheLoad`).
+     * task, with the email, `created` too (`linkEmailTasksOfTheLoad`).
      */
     const withTheirRecord = new Map<string, string>();
 
@@ -3233,6 +3237,10 @@ export class FrozenDatasetLoader {
           withTheirRecord,
           pendingFk,
           fixedAtInsert: fixedAtInsert.get(TASK) ?? new Set(),
+          created: (task, id) => {
+            created.add(TASK, task);
+            this.journal?.created(TASK, [[task, id]]);
+          },
           began: startedAt,
           query: (soql) => this.deps.orgAccess.query(orgId, soql),
           judge: (records) => this.checkGuard(options, 'update', TASK, records),

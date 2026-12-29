@@ -51,12 +51,12 @@ function linkedRecords(load: Pick<RecordedLoad, 'mapping' | 'created'>): Set<str
  * which the platform deletes with that record: the contact it wrote with each
  * person account, which it refuses deleted on its own
  * (`personContactsOfAccounts`); a contact's direct relation to its account;
- * the task it wrote with an email. Never in what a removal takes, and never
- * among the linked records it says it leaves in the org: counted with those,
- * the confirmation named as kept what the platform deletes with the records
- * the load created. One whose record the load linked stays with it, as
- * linked; one whose record goes with another goes too — the direct relation
- * of a person account's contact.
+ * the contact role it wrote with an opportunity. Never in what a removal
+ * takes, and never among the linked records it says it leaves in the org:
+ * counted with those, the confirmation named as kept what the platform deletes
+ * with the records the load created. One whose record the load linked stays
+ * with it, as linked; one whose record goes with another goes too — the direct
+ * relation of a person account's contact.
  */
 function goWithTheirRecord(
   load: Pick<PreviousLoad, 'mapping' | 'created' | 'personContacts' | 'withTheirRecord'>,

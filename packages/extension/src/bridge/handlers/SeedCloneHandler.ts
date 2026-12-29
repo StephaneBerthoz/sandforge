@@ -420,7 +420,8 @@ interface HeldPreview extends PreviewedOrgs {
  * (`SeedRunCreations`), as each call goes and answers, under the request's id:
  * the result names it (`CloneExecutionResult.runId`), and the clone is taken
  * back from its results or from Seed's History by the removal a seed takes
- * (`seed:remove`). A record it linked to was the target's, and is not kept.
+ * (`seed:remove`). A record it linked to was the target's, and is not kept,
+ * save the task Salesforce wrote for a contact of an email it copied.
  */
 export class SeedCloneHandler implements DomainHandler {
   private registry?: BackgroundOperationRegistry;
@@ -2072,6 +2073,9 @@ export class SeedCloneHandler implements DomainHandler {
             `[seed:clone] tasks written with the clone's emails not looked up, written as read: ${said.unread}`,
           );
         }
+        // Made for the clone, though not by it: its removal deletes each by its
+        // own id, before the email it came with.
+        if (said.linked.size > 0) kept?.note(TASK, [...said.linked.values()]);
         for (const [task, email] of said.withoutTheirs) {
           owedLookups.push({
             objectApiName: EMAIL_MESSAGE,
