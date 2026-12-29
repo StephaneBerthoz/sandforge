@@ -954,6 +954,42 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       });
     });
 
+    it('are put back by the restore of what a Sync run wrote over, when an update of the run that got no answer wrote them once it had ended', async () => {
+      const { org, tasks } = await backedUp();
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      const ago = (minutes: number): string =>
+        new Date(Date.now() - minutes * 60_000).toISOString();
+      const [user, colleague] = ['005000000000001AAA', '005000000000002AAA'];
+      const overwritesOpen = [
+        { objectApiName: 'Task', ids: tasks.map(({ Id }) => Id), at: ago(30) },
+      ];
+      handler.setSyncRuns({
+        get: async () =>
+          ({ runId: 'run-1', runUserId: user, lastWriteAt: ago(30), overwritesOpen }) as never,
+      });
+      tasks.forEach((task, at) => {
+        task.Subject = `written since ${at + 1}`;
+        task.LastModifiedDate = ago(26);
+        task.LastModifiedById = at === 2 ? colleague : user;
+      });
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(tasks.map((task) => task.Subject)).toEqual([
+        'as backed up',
+        'as backed up',
+        'written since 3',
+      ]);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 2,
+        keptChanged: { total: 1, objects: [{ objectApiName: 'Task', count: 1 }] },
+        message: expect.stringContaining("2 Task record(s) the run's user last changed after"),
+      });
+      expect(org.sent).toHaveLength(1);
+    });
+
     it('are not touched by the restore of what a Sync run wrote over while the org may still be writing them for the run', async () => {
       const { org, tasks } = await backedUp();
       const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');

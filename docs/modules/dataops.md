@@ -237,9 +237,11 @@ Restore data from a previously saved backup:
   writing these records for the run -- killed during a Bulk API job that runs
   on, or cut off from a call less than ten minutes old --, the restore is
   refused before it writes (`RESTORE_CALL_UNDERWAY`), and says the job to wait
-  for or when to ask again: that call would write over the restored values. A run
-  no longer kept on this machine has no known last write: every record of its
-  backup reads as changed since
+  for or when to ask again: that call would write over the restored values. What
+  an update of the run that got no answer wrote in the ten minutes after it is
+  the run's, not a change since: it is put back, and the result says how many
+  records were read so. A run no longer kept on this machine has no known last
+  write: every record of its backup reads as changed since
 
 What a restore does, in order:
 

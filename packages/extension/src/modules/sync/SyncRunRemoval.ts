@@ -77,7 +77,8 @@ import {
 } from './SyncRunUndelete.js';
 import { aheadAt } from './clockReadings.js';
 import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
-import { runCallsNow } from './unansweredCalls.js';
+import { landedLate } from './landedLate.js';
+import { runCallsNow, type CallEnded } from './unansweredCalls.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
@@ -444,7 +445,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   const { includeChanged } = input;
   // Read first: what a call that has ended by now did is read as done, and
   // what one still running names is left to the next removal.
-  const { run, deleting, overwriting } = await runCallsNow(input.run, input.org);
+  const { run, deleting, overwriting, overwrote } = await runCallsNow(input.run, input.org);
   const again = input.again === true;
   const plan = syncRemovalPlan(run, again);
   const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
@@ -489,6 +490,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   let restored: SyncRestoreOutcome | undefined;
   let undeleted: SyncUndeleteOutcome | undefined;
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
+  const late = await landedLate(input.org, run, overwrote, {
+    lastWriteAt: writtenUntil(run),
+    runUserId: input.runUserId ?? run.runUserId,
+  });
+  notes.push(...late.notes);
+  /** Of the records it gives back, those dated since the run by its own late updates, or by its removals. */
+  const stampsBefore = { ...run.removal?.removalStamps, ...late.stamps };
   /**
    * What the removal's undeletes dated anew of the records it gives back, by
    * id: its own writes, which neither this give-back nor the next removal
@@ -525,7 +533,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
                     input.org,
                     back,
                     await endOnOrgClock(input.org, run),
-                    run.removal?.removalStamps ?? {},
+                    stampsBefore,
                     includeChanged ? undefined : wroteOver,
                   )
                 : undefined;
@@ -555,7 +563,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             if (undeleted.cancelled || input.signal?.aborted) return undeleted.wrote;
           }
           if (back.length > 0 && backups) {
-            const stamps = { ...run.removal?.removalStamps, ...restamped };
+            const stamps = { ...stampsBefore, ...restamped };
             const lastWriteAt = writtenUntil(run);
             const orgAheadMs = aheadAt(run.clock, lastWriteAt ?? '');
             // Whoever else changes a record between its read and its update keeps it.
@@ -879,12 +887,14 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
  * added a contact to since was counted to delete, and the removal kept it.
  *
  * @param input - With `automationMade`, the ids of what the sweep asked with
- *   the removal would take, which holds nothing; and `givesBack`, the records
+ *   the removal would take, which holds nothing; `givesBack`, the records
  *   the run wrote over whose values from before are still kept: those the
- *   removal gives back before its first delete hold nothing either.
+ *   removal gives back before its first delete hold nothing either; and
+ *   `overwrote`, the run's updates that got no answer and have ended
+ *   (`runCallsNow`), which may have written those after the run.
  * @returns The removal's outcome, its `preview` set unless it was stopped,
- *   how many records it sets out to take, and what it would do with each
- *   object's records of `givesBack`.
+ *   how many records it sets out to take, what it would do with each
+ *   object's records of `givesBack`, and what the removal would note of them.
  */
 export async function previewSyncRun(
   input: Pick<
@@ -892,12 +902,23 @@ export async function previewSyncRun(
     'run' | 'org' | 'includeChanged' | 'signal' | 'runUserId' | 'automationMade'
   > & {
     givesBack?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
+    overwrote?: readonly CallEnded[];
   },
-): Promise<{ outcome: RunRemovalOutcome; planned: number; givenBack?: GivenBackPreview[] }> {
+): Promise<{
+  outcome: RunRemovalOutcome;
+  planned: number;
+  givenBack?: GivenBackPreview[];
+  notes?: string[];
+}> {
   const { run } = input;
   const givesBack = input.givesBack ?? [];
   const plan = syncRemovalPlan(run);
   const { options: readingWho, wroteOver } = whoChanged(run, input.org, input.runUserId);
+  const late = await landedLate(input.org, run, givesBack.length > 0 ? input.overwrote : [], {
+    lastWriteAt: writtenUntil(run),
+    runUserId: input.runUserId ?? run.runUserId,
+  });
+  const stampsBefore = { ...run.removal?.removalStamps, ...late.stamps };
   const outcome = await removeRunRecords(input.org, plan, {
     ...runTimes(run),
     ...readingWho,
@@ -910,13 +931,13 @@ export async function previewSyncRun(
     sayTakenUnderKept: true,
     ...(input.automationMade ? { automationMade: input.automationMade } : {}),
     ...(givesBack.length > 0
-      ? { givenBackFirst: givenBackFirst(input, givesBack, wroteOver) }
+      ? { givenBackFirst: givenBackFirst(input, givesBack, wroteOver, stampsBefore) }
       : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   const planned = plan.reduce((sum, object) => sum + object.ids.length, 0);
   if (givesBack.length === 0 || !outcome.preview) return { outcome, planned };
-  const givenBack = await previewGivenBack(input, givesBack, wroteOver);
+  const givenBack = await previewGivenBack(input, givesBack, wroteOver, stampsBefore);
   const { preview, ...stopped } = outcome;
   if (!givenBack) return { outcome: stopped, planned };
   const named = givenBack.flatMap(({ changedBy, redatedByAutomation }) => [
@@ -925,7 +946,12 @@ export async function previewSyncRun(
   ]);
   const unnamed = named.filter((user) => preview.userNames[user] === undefined);
   const userNames = { ...preview.userNames, ...(await userNamesOf(input.org, unnamed)) };
-  return { outcome: { ...outcome, preview: { ...preview, userNames } }, planned, givenBack };
+  return {
+    outcome: { ...outcome, preview: { ...preview, userNames } },
+    planned,
+    givenBack,
+    ...(late.notes.length > 0 ? { notes: late.notes } : {}),
+  };
 }
 
 /** What a removal would do with the records of one object the run wrote over, nothing written. */
@@ -966,10 +992,10 @@ async function previewGivenBack(
   }: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged' | 'signal'>,
   givesBack: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
   wroteOver: WrittenOverChanges | undefined,
+  stamps: Readonly<Record<string, string>>,
 ): Promise<GivenBackPreview[] | undefined> {
   const objects = new Map<string, GivenBackPreview>();
   const runEnd = await endOnOrgClock(org, run);
-  const stamps = run.removal?.removalStamps ?? {};
   const reads = readOverwritten(org, givesBack, runEnd, stamps, wroteOver);
   for (;;) {
     if (signal?.aborted) return undefined;
@@ -1024,6 +1050,7 @@ function givenBackFirst(
   { run, org, includeChanged }: Pick<SyncRunRemovalInput, 'run' | 'org' | 'includeChanged'>,
   givesBack: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>,
   wroteOver: WrittenOverChanges | undefined,
+  stamps: Readonly<Record<string, string>>,
 ): NonNullable<RunRemovalOptions['givenBackFirst']> {
   const byObject = new Map(
     givesBack.map(({ objectApiName, ids }) => [
@@ -1041,7 +1068,7 @@ function givenBackFirst(
       org,
       [{ objectApiName, ids: mine }],
       await runEnd,
-      run.removal?.removalStamps ?? {},
+      stamps,
       wroteOver,
     );
   };

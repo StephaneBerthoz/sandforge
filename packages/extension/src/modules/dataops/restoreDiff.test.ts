@@ -486,6 +486,20 @@ describe('changedSinceRun', () => {
     expect(org.query.mock.calls[1]?.[0]).not.toContain(contactId(1));
   });
 
+  it('reads one an update of the run wrote late as unchanged since, until someone changes it', async () => {
+    const landed = '2026-10-20T10:04:00.000+0000';
+    const org = orgSince({
+      [contactId(1)]: landed,
+      [contactId(2)]: '2026-10-20T10:05:00.000+0000',
+    });
+
+    const late = { [contactId(1)]: landed, [contactId(2)]: landed };
+    const ids = [contactId(1), contactId(2)];
+    const changed = await changedSinceRun(org, 'Contact', ids, RUN_END, late);
+
+    expect([...changed]).toEqual([contactId(2).slice(0, 15)]);
+  });
+
   it('reads every record the org holds as changed since a run whose end is unknown', async () => {
     const org = orgSince({ [contactId(1)]: '2020-01-01T00:00:00.000+0000' });
 

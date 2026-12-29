@@ -226,10 +226,17 @@ describe('readUnansweredCalls', () => {
     expect((await job('InProgress')).running[0].why).toBe(
       `Bulk API job ${JOB} is still writing them in the org: ask again once it has ended`,
     );
-    expect(await job('JobComplete')).toEqual({ running: [] });
+    expect(await job('JobComplete')).toEqual({ running: [], ended: [] });
     const dated = { serverTime, ...jobsIn('JobComplete', minutesAgo(1), minutesAgo(0.5)) };
     expect(await readUnansweredCalls([sent], 'update', dated, { now })).toEqual({
       running: [],
+      ended: [
+        {
+          call: sent,
+          from: Date.parse(sent.at),
+          until: Date.parse(minutesAgo(0.5)),
+        },
+      ],
       jobsEndedAt: minutesAgo(0.5),
     });
   });
@@ -243,7 +250,7 @@ describe('runCallsNow', () => {
     const asked = vi.fn(serverTime);
     const run = { lastWriteAt: ago(5) };
     const now = await runCallsNow(run, { serverTime: asked });
-    expect(now).toEqual({ run, deleting: [], overwriting: [] });
+    expect(now).toEqual({ run, deleting: [], overwriting: [], overwrote: [] });
     expect(now.run).toBe(run);
     expect(asked).not.toHaveBeenCalled();
   });
@@ -269,5 +276,14 @@ describe('runCallsNow', () => {
     const { deleting, overwriting } = await runCallsNow(run, { serverTime });
     expect(deleting.map((one) => one.call)).toEqual(run.deletesOpen);
     expect(overwriting.map((one) => one.call)).toEqual(run.overwritesOpen);
+  });
+
+  it("says of an update that has ended when the org may have run it, by the org's clock", async () => {
+    const sent = call({ at: ago(30) });
+    const run = { overwritesOpen: [sent], clock: [{ at: ago(30), ahead: 60_000 }] };
+    const { overwriting, overwrote } = await runCallsNow(run, { serverTime });
+    expect(overwriting).toEqual([]);
+    const from = Date.parse(sent.at) + 60_000;
+    expect(overwrote).toEqual([{ call: sent, from, until: from + 10 * 60_000 }]);
   });
 });

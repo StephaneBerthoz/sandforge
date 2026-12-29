@@ -25,6 +25,7 @@ import { syncOverwriteKeeper } from './syncOverwrites';
 
 const JOB = '750000000000001AAA';
 const RUN = 'run-stopped';
+const COLLEAGUE = '005000000000077AAA';
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const contacts = (count: number): string[] => Array.from({ length: count }, (_, n) => idOf(n + 1));
 
@@ -146,7 +147,7 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
   async function remove(to: Target) {
     const of = await runs.get(RUN);
     if (!of) throw new Error('the run kept no file');
-    const { result } = await removeSyncRun({
+    const { result, notes } = await removeSyncRun({
       run: of,
       org: to.org,
       includeChanged: false,
@@ -159,7 +160,7 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
       },
     });
     const left = await runs.get(RUN);
-    return { result, open: left !== undefined && !settled(left) };
+    return { result, notes, open: left !== undefined && !settled(left) };
   }
 
   const never = () => new Promise<never>(() => undefined);
@@ -248,6 +249,35 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
     expect(result.restored).toEqual([expect.objectContaining({ planned: 3, restored: 3 })]);
     expect(to.names()).toEqual(['Before', 'Before', 'Before']);
     expect(open).toBe(false);
+  });
+
+  it('gives back what an update wrote after the run had ended, its answer lost, and says so', async () => {
+    const ids = contacts(3);
+    const to: Target = target(ids, async () => {
+      throw new Error('socket hang up');
+    });
+    const { recorder, writer } = run(to);
+    await writer.update('Contact', after(ids), 200);
+    await recorder.end({ status: 'partial' });
+    const sent = Date.now();
+    // The org was through with it four minutes later; a colleague then changed one.
+    vi.useFakeTimers({ toFake: ['Date'], now: sent + 4 * 60_000 });
+    await to.writes(ids);
+    to.org.edit('Contact', ids[2], { LastName: 'By a colleague' }, COLLEAGUE);
+
+    vi.setSystemTime(sent + 11 * 60_000);
+    const { result, open, notes } = await remove(to);
+
+    expect(result.restored).toEqual([
+      expect.objectContaining({ planned: 3, restored: 2, keptChanged: 1 }),
+    ]);
+    expect(to.names()).toEqual(['Before', 'Before', 'By a colleague']);
+    expect(notes).toEqual([
+      "2 Contact record(s) the run's user last changed after an update of the run that got no " +
+        'answer, while the org could still run it, were taken for what that update wrote, not ' +
+        'for a change made since.',
+    ]);
+    expect(open).toBe(true);
   });
 
   it('waits for no update of a run cancelled before it went', async () => {

@@ -303,6 +303,40 @@ describe('sandforge-sync --remove --preview', () => {
     expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
   });
 
+  it('counts to give back what an update of the run that got no answer wrote once the run had ended, and says so', async () => {
+    const runId = await runThatWroteOver();
+    // The run is half an hour old, and the org was five minutes over its call.
+    const file = join(runsDir(), `${runId}.ndjson`);
+    const ago = (minutes: number, from = Date.now()): string =>
+      new Date(from - minutes * 60_000).toISOString();
+    const lines = readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => !line.startsWith('{"overwrote":'));
+    writeFileSync(
+      file,
+      lines
+        .join('\n')
+        .replace(
+          /"(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
+          (_, at: string) => `"${ago(30, Date.parse(at))}"`,
+        ),
+    );
+    target.touch('Account', MADE, ago(30));
+    target.edit('Account', HELD, { Name: 'After' }, MEMORY_ORG_USER);
+    target.touch('Account', HELD, ago(25));
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+    const { preview, notes } = JSON.parse(stdout) as {
+      preview: { giveBack: { objects: unknown[] } };
+      notes: string[];
+    };
+    expect(preview.giveBack.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', upTo: 1, toGiveBack: 1, keptChanged: 0 }),
+    ]);
+    expect(notes[0]).toMatch(/^1 Account record\(s\) the run's user last changed after an update/);
+  });
+
   it('says it on lines without --json, giving back before deleting', async () => {
     const runId = await runThatWroteOver();
 

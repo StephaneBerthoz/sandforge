@@ -6,7 +6,8 @@
  * A run killed during a Bulk API job, or whose connection broke during a call,
  * leaves the org to go on with it. Its values restored from the DataOps tab
  * meanwhile were counted restored, then written over again by the run's call,
- * as the run's own removal gave them back in vain (`SyncRunRemoval`).
+ * as the run's own removal gave them back in vain (`SyncRunRemoval`). Once
+ * such a call is over, what it wrote after the run is the run's own doing.
  */
 import type { Connection } from 'jsforce';
 
@@ -14,6 +15,8 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import type { ClockedConnection } from './clockReadings.js';
 import type { SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
+import { landedLate, type LandedLate } from './landedLate.js';
+import { writtenUntil } from './SyncRunRemoval.js';
 import { runCallsNow } from './unansweredCalls.js';
 
 /** The code of a restore refused while the org may still run a call of the run it takes back. */
@@ -23,6 +26,8 @@ export const RESTORE_CALL_UNDERWAY = 'RESTORE_CALL_UNDERWAY';
 export interface SyncRunOfBackup {
   /** The run, its last write that of its calls that have ended; absent once no longer kept here. */
   run?: SyncRunKept;
+  /** What an update of the run that got no answer wrote after it; absent when there is none. */
+  late?: LandedLate;
   /** Why the restore must wait, and until when, in words; absent when nothing holds it. */
   wait?: string;
 }
@@ -39,7 +44,7 @@ export interface SyncRunOfBackup {
 export async function syncRunOfBackup(
   runs: Pick<SyncRunCreations, 'get'> | undefined,
   { origin, runId }: { origin?: string; runId?: string },
-  conn: ClockedConnection & Pick<Connection, 'bulk2'>,
+  conn: ClockedConnection & Pick<Connection, 'bulk2' | 'query'>,
   log: (line: string) => void,
 ): Promise<SyncRunOfBackup> {
   if (origin !== 'sync' || runId === undefined) return {};
@@ -48,11 +53,20 @@ export async function syncRunOfBackup(
     return undefined;
   });
   if (!kept) return {};
-  const { run, overwriting } = await runCallsNow(kept, {
-    serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+  const serverTime = async (): Promise<string> => (await conn.soap.getServerTimestamp()).timestamp;
+  const { run, overwriting, overwrote } = await runCallsNow(kept, {
+    serverTime,
     ingestJobs: jsforceBulk(conn),
   });
-  if (overwriting.length === 0) return { run };
+  if (overwriting.length === 0) {
+    const late = await landedLate(
+      { serverTime, query: async (soql) => conn.query(soql) },
+      run,
+      overwrote,
+      { lastWriteAt: writtenUntil(run), runUserId: run.runUserId },
+    );
+    return late.notes.length > 0 ? { run, late } : { run };
+  }
   const records = overwriting.map(
     ({ call, why }) => `${call.ids.length} ${call.objectApiName} record(s): ${why}`,
   );

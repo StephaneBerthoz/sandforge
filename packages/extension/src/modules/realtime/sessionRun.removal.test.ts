@@ -14,6 +14,7 @@ import { BulkDataWriter } from '../sync/BulkDataWriter';
 import { SyncRunCreations, type SyncRunKept } from '../sync/SyncRunCreations';
 import { previewSyncRun, removeSyncRun } from '../sync/SyncRunRemoval';
 import type { BackupReader } from '../sync/SyncRunRestore';
+import { runCallsNow } from '../sync/unansweredCalls';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 import { openSessionRun } from './sessionRun';
@@ -114,7 +115,17 @@ function session() {
     log: vi.fn(),
   });
   let made = 0;
-  const upsert = async (rows: Array<Record<string, unknown>>) =>
+  /** What the target has yet to run of a call whose connection broke. */
+  let cut: (() => void) | undefined;
+  let breaking = false;
+  const upsert = async (rows: Array<Record<string, unknown>>) => {
+    if (breaking) {
+      cut = () => void runs(rows);
+      throw new Error('socket hang up');
+    }
+    return runs(rows);
+  };
+  const runs = (rows: Array<Record<string, unknown>>) =>
     rows.map((row) => {
       const found = org.all('Lead').find((lead) => lead.Ext__c === row.Ext__c);
       if (found) {
@@ -171,17 +182,33 @@ function session() {
         keys.map((key) => ({ Ext__c: `K${key}`, Title: `At ${minute}` })),
       );
     },
+    /** The same, the connection broken once the call is out: the target runs it at `lands`. */
+    burstCut: async (minute: number, keys: readonly number[], lands: number) => {
+      at(minute);
+      breaking = true;
+      await write(
+        LEAD,
+        keys.map((key) => ({ Ext__c: `K${key}`, Title: `At ${minute}` })),
+      );
+      breaking = false;
+      at(lands);
+      cut?.();
+    },
     stop: async (minute: number) => {
       at(minute);
       await run.end({ status: 'success' });
     },
-    preview: async () =>
-      previewSyncRun({
-        run: await keptRun(),
+    preview: async () => {
+      const { run, overwrote } = await runCallsNow(await keptRun(), org);
+      return previewSyncRun({
+        run,
+        overwrote,
         org,
         includeChanged: false,
         runUserId: MEMORY_ORG_USER,
-      }),
+        givesBack: [{ objectApiName: 'Lead', ids: [HELD] }],
+      });
+    },
     remove: async () => {
       const { result } = await removeSyncRun({
         run: await keptRun(),
@@ -410,6 +437,69 @@ describe('taking back what a session created', () => {
       expect.objectContaining({ objectApiName: 'Lead', restored: 0, keptChanged: 1 }),
     ]);
     expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'By hand' })]);
+  });
+
+  /*
+   * The target goes on with a call whose connection broke, for ten minutes at
+   * most: what it wrote then is dated between two of the session's writes, by
+   * the session's user, as a change made by hand is.
+   */
+  it('gives back a record an update of it reached late, its answer lost, while it wrote nothing', async () => {
+    const { org, burst, burstCut, stop, preview, remove } = session();
+    await burst(1, [0, 1]);
+    await burstCut(10, [0], 14);
+    await burst(30, [1]);
+    await stop(35);
+    at(50);
+    expect(org.all('Lead')).toContainEqual(expect.objectContaining({ Id: HELD, Title: 'At 10' }));
+
+    const { givenBack, notes } = await preview();
+    const result = await remove();
+
+    expect(givenBack).toEqual([expect.objectContaining({ toGiveBack: 1, keptChanged: 0 })]);
+    expect(notes).toEqual([
+      expect.stringMatching(/^1 Lead record\(s\) the run's user last changed/),
+    ]);
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Lead', restored: 1, keptChanged: 0 }),
+    ]);
+    expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'Before' })]);
+  });
+
+  it('keeps a record it created that such an update wrote again, which its file does not name, as changed since', async () => {
+    const { org, burst, burstCut, stop, remove } = session();
+    await burst(1, [1, 2]);
+    await burstCut(10, [1], 14);
+    await burst(30, [2]);
+    await stop(35);
+    at(50);
+
+    const result = await remove();
+
+    expect(result.objects).toEqual([expect.objectContaining({ deleted: 1, keptChanged: 1 })]);
+    expect(org.all('Lead').map(({ Title }) => Title)).toEqual(['Before', 'At 10']);
+  });
+
+  it('leaves it as someone else made it after that update, or its own user more than ten minutes on', async () => {
+    for (const [minute, by] of [
+      [16, COLLEAGUE],
+      [22, MEMORY_ORG_USER],
+    ] as const) {
+      const { org, burst, burstCut, stop, remove } = session();
+      await burst(1, [0, 1]);
+      await burstCut(10, [0], 14);
+      at(minute);
+      org.edit('Lead', HELD, { Title: 'By hand' }, by);
+      await burst(30, [1]);
+      await stop(35);
+      at(50);
+
+      const result = await remove();
+
+      expect(result.restored).toEqual([expect.objectContaining({ restored: 0, keptChanged: 1 })]);
+      expect(org.all('Lead')).toEqual([expect.objectContaining({ Id: HELD, Title: 'By hand' })]);
+      at(0);
+    }
   });
 
   it('gives back a record it wrote over, and wrote again', async () => {

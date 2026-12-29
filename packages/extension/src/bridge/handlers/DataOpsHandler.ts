@@ -4305,6 +4305,7 @@ export class DataOpsHandler implements DomainHandler {
       // read from the run kept on this machine — a run no longer kept reads
       // every record as changed since.
       const heldToRun = backupMeta.origin === 'sync' && payload.includeChanged !== true;
+      const late = heldToRun ? ofRun.late : undefined;
       let runEnd = Number.NEGATIVE_INFINITY;
       let runNotKept = false;
       if (heldToRun) {
@@ -4369,7 +4370,7 @@ export class DataOpsHandler implements DomainHandler {
           for await (const batch of batches) {
             for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
           }
-          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd);
+          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd, late?.stamps);
           if (changed.size > 0) {
             keptChanged.push({ objectApiName: safeObj, count: changed.size });
             batches = withoutRecords(batches, changed);
@@ -4696,6 +4697,7 @@ export class DataOpsHandler implements DomainHandler {
       const duplicatesSaid = [
         leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
+        ...(late?.notes ?? []),
       ]
         .filter((said) => said)
         .join(' ');
@@ -4750,6 +4752,7 @@ export class DataOpsHandler implements DomainHandler {
         leaves !== undefined ||
         (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||
+        late !== undefined ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(

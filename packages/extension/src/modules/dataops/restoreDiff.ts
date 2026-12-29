@@ -402,12 +402,17 @@ export interface ChangedSinceRead {
  * the change, or the delete, is someone's, and the run's values went with
  * it. A record the org shows neither way — out of the user's sight — is not
  * one of them, and goes to the org as before, which says what became of it.
+ *
+ * @param late - The date the org gave the records an update of the run, whose
+ *   answer was lost, wrote after `runEnd`, by Id (`landedLate`): those are not
+ *   changed since.
  */
 export async function changedSinceRun(
   conn: ChangedSinceRead,
   objectApiName: string,
   ids: readonly string[],
   runEnd: number,
+  late: Readonly<Record<string, string>> = {},
 ): Promise<Set<string>> {
   const object = assertSoqlIdentifier(objectApiName);
   const changed = new Set<string>();
@@ -424,7 +429,8 @@ export async function changedSinceRun(
       if (typeof row.Id !== 'string') continue;
       held.add(keyOf(row.Id));
       const modified = Date.parse(String(row.LastModifiedDate ?? ''));
-      if (!(modified <= runEnd)) changed.add(keyOf(row.Id));
+      const written = modified <= runEnd || modified <= Date.parse(late[row.Id] ?? '');
+      if (!written) changed.add(keyOf(row.Id));
     }
     const missing = batch.filter((id) => !held.has(keyOf(id)));
     if (missing.length === 0) continue;

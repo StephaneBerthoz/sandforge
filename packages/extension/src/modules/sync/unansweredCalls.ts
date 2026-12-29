@@ -141,10 +141,19 @@ export interface CallStillRunning {
   retryAt?: string;
 }
 
+/** A call that has ended, and when the org may have run it, in epoch milliseconds on its clock. */
+export interface CallEnded {
+  call: UnansweredCall;
+  from: number;
+  until: number;
+}
+
 /** What a read of the calls no line answers found. */
 export interface UnansweredRead {
   /** Those the org may still be running, in the order given. */
   running: CallStillRunning[];
+  /** Those that have ended, but for a job that wrote nothing, or whose end the org does not date. */
+  ended: CallEnded[];
   /**
    * When the org ended the last of the Bulk API jobs that have ended, by the
    * clock of the machine that sent them: they wrote until then. Absent when
@@ -161,6 +170,8 @@ export interface RunCallsNow<Run> {
   deleting: CallStillRunning[];
   /** Those that write records over. */
   overwriting: CallStillRunning[];
+  /** Those that wrote records over, ended by now: what they wrote may be dated after the run (`landedLate`). */
+  overwrote: CallEnded[];
 }
 
 /** What tells whether the org is still running a call: its clock, and its Bulk API jobs. */
@@ -187,7 +198,7 @@ export async function readUnansweredCalls(
   org: RunningCallsOrg,
   options: { clock?: readonly ClockReading[]; leaveOpen?: true; now?: () => number } = {},
 ): Promise<UnansweredRead> {
-  if (calls.length === 0) return { running: [] };
+  if (calls.length === 0) return { running: [], ended: [] };
   const words =
     doing === 'delete'
       ? { does: 'deletes', doing: 'deleting' }
@@ -208,6 +219,7 @@ export async function readUnansweredCalls(
     return asked;
   };
   const running: CallStillRunning[] = [];
+  const endedCalls: CallEnded[] = [];
   let jobsEnded = Number.NEGATIVE_INFINITY;
   for (const call of calls) {
     const ahead = await aheadNow();
@@ -218,7 +230,10 @@ export async function readUnansweredCalls(
     if (call.job === undefined) {
       // No job named: a REST call, or a job never closed, which writes nothing.
       const leftMs = callLeftMs(sentAt, orgNow);
-      if (leftMs === 0) continue;
+      if (leftMs === 0) {
+        endedCalls.push({ call, from: sentAt, until: sentAt + LONGEST_CALL_MS });
+        continue;
+      }
       const retryAt = endsAt(leftMs, now());
       running.push({
         call,
@@ -236,8 +251,9 @@ export async function readUnansweredCalls(
         })
       : { state: 'unread' as const, reason: 'jobs are not read here' };
     if (read.state === 'ended') {
-      const ended = Date.parse(read.info.systemModstamp ?? '') - aheadThen;
-      if (ended > jobsEnded) jobsEnded = ended;
+      const until = Date.parse(read.info.systemModstamp ?? '');
+      if (Number.isFinite(until)) endedCalls.push({ call, from: sentAt, until });
+      if (until - aheadThen > jobsEnded) jobsEnded = until - aheadThen;
       continue;
     }
     if (read.state === 'never-closed') continue;
@@ -272,6 +288,7 @@ export async function readUnansweredCalls(
   }
   return {
     running,
+    ended: endedCalls,
     ...(Number.isFinite(jobsEnded) ? { jobsEndedAt: new Date(jobsEnded).toISOString() } : {}),
   };
 }
@@ -332,5 +349,6 @@ export async function runCallsNow<
     run: last === (run.lastWriteAt ?? '') ? run : { ...run, lastWriteAt: last },
     deleting: deletes.running,
     overwriting: overwrites.running,
+    overwrote: overwrites.ended,
   };
 }

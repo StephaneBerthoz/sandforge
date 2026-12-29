@@ -586,6 +586,7 @@ export async function previewRemoval(
               objectApiName,
               ids: ids.filter((id) => !beingWritten.has(id.slice(0, 15))),
             })),
+            overwrote: calls.overwrote,
           }
         : {}),
       signal: stop.signal,
@@ -600,6 +601,7 @@ export async function previewRemoval(
     );
     process.exit(stopExitCode(stoppedBy ?? 'SIGINT'));
   }
+  notes.push(...(read.notes ?? []));
   const undeletable = read.outcome.undeletable ?? [];
   if (undeletable.length > 0 && !args.leaveUndeletable) {
     const named = undeletable.map((o) => `${o.objectApiName} (${o.records} records)`).join(', ');
