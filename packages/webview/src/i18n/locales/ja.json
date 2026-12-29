@@ -683,7 +683,14 @@
       "unreadable": "読み取れない内容（管理パッケージの Apex など）: {{count}}",
       "readFailed": "読み取り失敗: {{count}}",
       "readFailuresMore_other": "ほか {{count}} 件",
-      "leftOut": "比較していないコンポーネントは変更でも一致でもないため、リスクスコアには含まれません。"
+      "leftOut": "比較していないコンポーネントは変更でも一致でもないため、リスクスコアには含まれません。",
+      "readFailure": {
+        "network": "{{org}} の {{type}}: 組織に接続できませんでした（{{word}}）。もう一度比較すると読み取ります。",
+        "proxy": "{{org}} の {{type}}: このマシンのプロキシが呼び出しを拒否しました（{{status}}）。",
+        "session": "{{org}} の {{type}}: 組織とのセッションの有効期限が切れています。組織ページで再接続してから、もう一度比較してください。",
+        "notReturned": "{{org}} の {{type}}: 組織の一覧にはありますが、返されませんでした。",
+        "refused": "{{org}} の {{type}}: {{said}}"
+      }
     },
     "driftScore": "異なる設定",
     "driftNotCounted": "集計対象外: 組織名は設定ではありません",
@@ -904,7 +911,8 @@
     "catAutomation": "自動化",
     "catSecurity": "セキュリティ",
     "catConfiguration": "設定",
-    "catContent": "コンテンツ"
+    "catContent": "コンテンツ",
+    "catOther": "その他"
   },
   "seed": {
     "locale": {

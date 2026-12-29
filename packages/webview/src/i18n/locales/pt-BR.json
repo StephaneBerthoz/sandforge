@@ -736,7 +736,14 @@
       "readFailed": "Falha na leitura: {{count}}",
       "readFailuresMore_one": "e mais {{count}}",
       "readFailuresMore_other": "e mais {{count}}",
-      "leftOut": "Um componente não comparado não é uma alteração nem uma correspondência: a pontuação de risco o deixa de fora."
+      "leftOut": "Um componente não comparado não é uma alteração nem uma correspondência: a pontuação de risco o deixa de fora.",
+      "readFailure": {
+        "network": "{{type}} em {{org}}: não foi possível alcançar a org ({{word}}). Repita a comparação para lê-lo.",
+        "proxy": "{{type}} em {{org}}: o proxy desta máquina recusou a chamada ({{status}}).",
+        "session": "{{type}} em {{org}}: a sessão com a org expirou. Reconecte-a em Organizações e repita a comparação.",
+        "notReturned": "{{type}} em {{org}}: listado pela org, mas não devolvido.",
+        "refused": "{{type}} em {{org}}: {{said}}"
+      }
     },
     "driftScore": "Configurações que diferem",
     "driftNotCounted": "Não contado: o nome da org não é uma configuração",
@@ -982,7 +989,8 @@
     "catAutomation": "Automação",
     "catSecurity": "Segurança",
     "catConfiguration": "Configuração",
-    "catContent": "Conteúdo"
+    "catContent": "Conteúdo",
+    "catOther": "Outros"
   },
   "seed": {
     "locale": {

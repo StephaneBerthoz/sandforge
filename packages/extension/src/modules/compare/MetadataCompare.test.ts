@@ -172,7 +172,7 @@ describe('MetadataCompare', () => {
 
     expect(item.status).toBe('not_compared');
     expect(item.notComparedReason).toBe('read_failed');
-    expect(readFailures).toEqual(['Flow in the target: INVALID_SESSION_ID']);
+    expect(readFailures).toEqual([{ componentType: 'Flow', side: 'target', cause: 'session' }]);
   });
 
   it('does not compare a component an org did not return', async () => {
@@ -192,7 +192,9 @@ describe('MetadataCompare', () => {
 
     expect(item.status).toBe('not_compared');
     expect(item.notComparedReason).toBe('read_failed');
-    expect(readFailures).toEqual(['CustomField in the target: listed, but not returned']);
+    expect(readFailures).toEqual([
+      { componentType: 'CustomField', side: 'target', cause: 'notReturned' },
+    ]);
   });
 
   it('does not read a type whose content cannot be read, and calls what both hold unreadable', async () => {

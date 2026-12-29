@@ -736,7 +736,14 @@
       "readFailed": "Lesen fehlgeschlagen: {{count}}",
       "readFailuresMore_one": "und {{count}} weiterer",
       "readFailuresMore_other": "und {{count}} weitere",
-      "leftOut": "Eine nicht verglichene Komponente ist weder eine Änderung noch eine Übereinstimmung: Der Risikowert lässt sie außen vor."
+      "leftOut": "Eine nicht verglichene Komponente ist weder eine Änderung noch eine Übereinstimmung: Der Risikowert lässt sie außen vor.",
+      "readFailure": {
+        "network": "{{type}} in der Org {{org}}: Sie war nicht erreichbar ({{word}}). Vergleichen Sie erneut, um es noch einmal zu versuchen.",
+        "proxy": "{{type}} in der Org {{org}}: Der Proxy dieses Rechners hat den Aufruf abgelehnt ({{status}}).",
+        "session": "{{type}} in der Org {{org}}: Die Sitzung mit ihr ist abgelaufen. Verbinden Sie sie unter Organisationen neu und vergleichen Sie dann erneut.",
+        "notReturned": "{{type}} in der Org {{org}}: von ihr aufgelistet, aber nicht zurückgegeben.",
+        "refused": "{{type}} in der Org {{org}}: {{said}}"
+      }
     },
     "driftScore": "Abweichende Einstellungen",
     "driftNotCounted": "Nicht mitgezählt: Der Name der Org ist keine Einstellung",
@@ -982,7 +989,8 @@
     "catAutomation": "Automatisierung",
     "catSecurity": "Sicherheit",
     "catConfiguration": "Konfiguration",
-    "catContent": "Inhalte"
+    "catContent": "Inhalte",
+    "catOther": "Sonstige"
   },
   "seed": {
     "locale": {

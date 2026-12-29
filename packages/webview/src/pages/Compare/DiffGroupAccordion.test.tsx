@@ -60,6 +60,21 @@ describe('DiffGroupAccordion', () => {
     expect(screen.getByTestId('diff-group-Data Model')).toBeDefined();
   });
 
+  it('names a group in the words its category is picked by, in the language of the interface', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <DiffGroupAccordion diffs={[createDiff({ group: 'Automation', category: 'Flow' })]} />,
+      );
+      expect(screen.getByTestId('diff-group-toggle-Automation').textContent).toMatch(
+        /^Automatisation/,
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('should sort groups by highest risk first', () => {
     const diffs = [
       createDiff({ group: 'Configuration', riskLevel: 'low' }),

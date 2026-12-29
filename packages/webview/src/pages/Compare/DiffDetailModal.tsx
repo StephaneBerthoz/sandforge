@@ -8,6 +8,7 @@ import { Icon } from '../../components/ui/Icon';
 import type { EnrichedDiff, DiffRiskLevel } from '@sandforge/shared';
 import { CHANGE_LOOK } from './changeLook';
 import { isDeployedChange } from './enrichDiffs';
+import { groupLabel } from './groupLabel';
 
 /** Props for the DiffDetailModal component. */
 export interface DiffDetailModalProps {
@@ -140,7 +141,7 @@ export const DiffDetailModal: React.FC<DiffDetailModalProps> = ({ diff, onClose,
             <span style={{ color: 'var(--sf-text-secondary)' }}>
               {t('compare.group', 'Group')}:{' '}
             </span>
-            <span style={{ color: 'var(--sf-text-primary)' }}>{diff.group}</span>
+            <span style={{ color: 'var(--sf-text-primary)' }}>{groupLabel(t, diff.group)}</span>
           </div>
         </div>
 

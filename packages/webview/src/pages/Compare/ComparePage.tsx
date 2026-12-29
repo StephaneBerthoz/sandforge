@@ -207,17 +207,17 @@ export const ComparePage: React.FC = () => {
     );
   }
 
+  const nameOf = (orgId: string): string =>
+    orgDisplayName(
+      orgs.find((org) => org.id === orgId),
+      orgId,
+    );
+
   /** The folded configuration, said in one line: the two orgs and what is compared. */
   const configSummary = (): string => {
     const words = {
-      source: orgDisplayName(
-        orgs.find((org) => org.id === sourceOrgId),
-        sourceOrgId,
-      ),
-      target: orgDisplayName(
-        orgs.find((org) => org.id === targetOrgId),
-        targetOrgId,
-      ),
+      source: nameOf(sourceOrgId),
+      target: nameOf(targetOrgId),
       categories: t('compare.categoryCount', { count: selectedTypes.length }),
     };
     return includeManaged
@@ -366,7 +366,10 @@ export const ComparePage: React.FC = () => {
             {t('compare.changeLegend')}
           </p>
 
-          <ContentCoverage coverage={result.content} />
+          <ContentCoverage
+            coverage={result.content}
+            orgNames={{ source: nameOf(result.sourceOrgId), target: nameOf(result.targetOrgId) }}
+          />
 
           <DiffGroupAccordion diffs={compareReport.diffs} onSelectDiff={setSelectedDiff} />
         </>

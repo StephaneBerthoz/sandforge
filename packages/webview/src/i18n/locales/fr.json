@@ -736,7 +736,14 @@
       "readFailed": "Lecture en échec : {{count}}",
       "readFailuresMore_one": "et {{count}} autre",
       "readFailuresMore_other": "et {{count}} autres",
-      "leftOut": "Un composant non comparé n'est ni une modification ni une correspondance : le score de risque l'ignore."
+      "leftOut": "Un composant non comparé n'est ni une modification ni une correspondance : le score de risque l'ignore.",
+      "readFailure": {
+        "network": "{{type}} dans {{org}} : l'org n'a pas pu être jointe ({{word}}). Comparez de nouveau pour le lire.",
+        "proxy": "{{type}} dans {{org}} : le proxy de cette machine a refusé l'appel ({{status}}).",
+        "session": "{{type}} dans {{org}} : la session avec l'org a expiré. Reconnectez-la dans Organisations, puis comparez de nouveau.",
+        "notReturned": "{{type}} dans {{org}} : listé par l'org, mais non renvoyé.",
+        "refused": "{{type}} dans {{org}} : {{said}}"
+      }
     },
     "driftScore": "Paramètres qui diffèrent",
     "driftNotCounted": "Non compté : le nom de l'org n'est pas un paramètre",
@@ -982,7 +989,8 @@
     "catAutomation": "Automatisation",
     "catSecurity": "Sécurité",
     "catConfiguration": "Configuration",
-    "catContent": "Contenu"
+    "catContent": "Contenu",
+    "catOther": "Autre"
   },
   "seed": {
     "locale": {

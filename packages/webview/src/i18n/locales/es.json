@@ -736,7 +736,14 @@
       "readFailed": "Lectura fallida: {{count}}",
       "readFailuresMore_one": "y {{count}} más",
       "readFailuresMore_other": "y {{count}} más",
-      "leftOut": "Un componente sin comparar no es ni un cambio ni una coincidencia: el puntaje de riesgo lo deja fuera."
+      "leftOut": "Un componente sin comparar no es ni un cambio ni una coincidencia: el puntaje de riesgo lo deja fuera.",
+      "readFailure": {
+        "network": "{{type}} en {{org}}: no se pudo contactar con la org ({{word}}). Repita la comparación para leerlo.",
+        "proxy": "{{type}} en {{org}}: el proxy de este equipo rechazó la llamada ({{status}}).",
+        "session": "{{type}} en {{org}}: la sesión con la org ha caducado. Vuelva a conectarla en Organizaciones y repita la comparación.",
+        "notReturned": "{{type}} en {{org}}: la org lo lista, pero no lo devolvió.",
+        "refused": "{{type}} en {{org}}: {{said}}"
+      }
     },
     "driftScore": "Ajustes que difieren",
     "driftNotCounted": "No se cuenta: el nombre de la org no es un ajuste",
@@ -982,7 +989,8 @@
     "catAutomation": "Automatización",
     "catSecurity": "Seguridad",
     "catConfiguration": "Configuración",
-    "catContent": "Contenido"
+    "catContent": "Contenido",
+    "catOther": "Otros"
   },
   "seed": {
     "locale": {

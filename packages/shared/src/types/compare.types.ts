@@ -102,6 +102,24 @@ export interface CompareSummary {
   byType: Record<string, { added: number; removed: number; modified: number }>;
 }
 
+/** Why one type was not read in one of the two orgs. */
+export interface CompareReadFailure {
+  componentType: MetadataComponentType;
+  side: 'source' | 'target';
+  /**
+   * `network`: the call broke, or never reached the org; `proxy`: the proxy
+   * of the machine refused it; `session`: the org no longer takes the session;
+   * `notReturned`: the org lists the component and gave nothing back for it;
+   * `refused`: anything else the org answered.
+   */
+  cause: 'network' | 'proxy' | 'session' | 'notReturned' | 'refused';
+  /**
+   * The network's word (`ECONNRESET`), the HTTP status the proxy answered, or
+   * what the org said. Absent where there is no more to say.
+   */
+  said?: string;
+}
+
 /**
  * What one comparison read, so that its result never reads as more than it
  * checked. Every component both orgs hold is in exactly one of `compared` or
@@ -123,6 +141,12 @@ export interface CompareContentCoverage {
    * most: the org's own words, or that it returned nothing. Absent when none was.
    */
   readFailures?: string[];
+  /**
+   * What each of {@link readFailures} says, in its order, for a page to say it
+   * in its own language with the name of the org. Absent from a result that
+   * did not say.
+   */
+  readFailureCauses?: CompareReadFailure[];
   /** How many more reasons there were than {@link readFailures} gives. Absent when it gives them all. */
   readFailuresLeftOut?: number;
   /**

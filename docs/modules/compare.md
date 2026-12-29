@@ -55,8 +55,9 @@ seconds, those whose listings differ first, shared evenly across the chosen
 types. A component both orgs hold that was not read is **not compared** (?),
 with the reason: beyond what one run reads, content that cannot be read (the
 Apex of a managed package is hidden), or a read that failed, under which the
-page lists what failed it, in the org's words, five at most, then how many
-more there were. It is neither a change nor a match. The page keeps that bound, since it waits five minutes for
+page lists what failed it, five at most, then how many more there were: the
+type, the org by its name, and whether the org could not be reached, its
+session had expired, or it refused, in its words. It is neither a change nor a match. The page keeps that bound, since it waits five minutes for
 a whole comparison; from the command line, `--read-budget` reads more (see
 [Command line](#command-line)).
 
@@ -247,7 +248,8 @@ them: `emptyObjects`, `features`, `currencies`, `recordTypes`,
 total is above zero, as it does when a diff found a difference, or left
 components both orgs hold not compared because they were over the read
 budget or their read failed, and a line says how many and what failed the
-reads, in the org's words (`content.readFailures` with `--json`): the gate does
+reads (`content.readFailures` with `--json`, and `content.readFailureCauses`,
+where the type, the side, the cause and the org's words are apart): the gate does
 not pass on what it did not read. The unreadable ones, managed or hidden code, which
 no run reads, do not count. The settings
 `--op drift` reads count only when it is named: then `--fail-on-drift` exits

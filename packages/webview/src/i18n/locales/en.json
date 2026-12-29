@@ -736,7 +736,14 @@
       "readFailed": "Read failed: {{count}}",
       "readFailuresMore_one": "and {{count}} more",
       "readFailuresMore_other": "and {{count}} more",
-      "leftOut": "A component not compared is neither a change nor a match: the risk score leaves it out."
+      "leftOut": "A component not compared is neither a change nor a match: the risk score leaves it out.",
+      "readFailure": {
+        "network": "{{type}} in {{org}}: the org could not be reached ({{word}}). Compare again to read it.",
+        "proxy": "{{type}} in {{org}}: the proxy of this machine refused the call ({{status}}).",
+        "session": "{{type}} in {{org}}: the session with the org has expired. Reconnect it in Organizations, then compare again.",
+        "notReturned": "{{type}} in {{org}}: listed by the org, but not returned.",
+        "refused": "{{type}} in {{org}}: {{said}}"
+      }
     },
     "driftScore": "Settings that differ",
     "driftNotCounted": "Not counted: the org's name is not a setting",
@@ -982,7 +989,8 @@
     "catAutomation": "Automation",
     "catSecurity": "Security",
     "catConfiguration": "Configuration",
-    "catContent": "Content"
+    "catContent": "Content",
+    "catOther": "Other"
   },
   "seed": {
     "locale": {

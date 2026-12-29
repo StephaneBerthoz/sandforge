@@ -1,6 +1,7 @@
 import type {
   CompareContentCoverage,
   CompareItem,
+  CompareReadFailure,
   CompareSeverity,
   CompareSummary,
   DiffStatus,
@@ -8,6 +9,7 @@ import type {
   MetadataComponentType,
   NotComparedReason,
 } from '@sandforge/shared';
+import { readFailureSaid } from './readFailure.js';
 
 /**
  * Critical component types: taking one out of the target, or replacing what
@@ -159,7 +161,7 @@ export class DiffEngine {
     items: readonly CompareItem[],
     budget: CompareContentCoverage['budget'],
     managedLeftOut = 0,
-    readFailures: readonly string[] = [],
+    readFailures: readonly CompareReadFailure[] = [],
   ): CompareContentCoverage {
     const notCompared: Record<NotComparedReason, number> = {
       unreadable: 0,
@@ -179,7 +181,10 @@ export class DiffEngine {
       notCompared,
       ...(managedLeftOut > 0 ? { managedLeftOut } : {}),
       ...(readFailures.length > 0
-        ? { readFailures: readFailures.slice(0, READ_FAILURES_SAID) }
+        ? {
+            readFailures: readFailures.slice(0, READ_FAILURES_SAID).map(readFailureSaid),
+            readFailureCauses: readFailures.slice(0, READ_FAILURES_SAID),
+          }
         : {}),
       ...(readFailures.length > READ_FAILURES_SAID
         ? { readFailuresLeftOut: readFailures.length - READ_FAILURES_SAID }

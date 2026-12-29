@@ -7,6 +7,7 @@ import { VirtualList } from '../../components/ui/VirtualList';
 import type { EnrichedDiff, DiffRiskLevel } from '@sandforge/shared';
 import { CHANGE_LOOK, CHANGE_ORDER } from './changeLook';
 import { isDeployedChange } from './enrichDiffs';
+import { groupLabel } from './groupLabel';
 
 /** Props for the DiffGroupAccordion component. */
 export interface DiffGroupAccordionProps {
@@ -191,7 +192,9 @@ export const DiffGroupAccordion: React.FC<DiffGroupAccordionProps> = ({
             >
               {/* It was a codicon span, which the webview never paints. */}
               <Icon name={isExpanded ? 'chevron-down' : 'chevron-right'} />
-              <span style={{ fontWeight: 600, flex: 1, textAlign: 'left' }}>{group.name}</span>
+              <span style={{ fontWeight: 600, flex: 1, textAlign: 'left' }}>
+                {groupLabel(t, group.name)}
+              </span>
               <span
                 style={{ fontSize: 'var(--sf-font-size-xs)', color: 'var(--sf-text-secondary)' }}
               >
