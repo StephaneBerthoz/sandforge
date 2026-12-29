@@ -97,5 +97,13 @@ describe('listPricesPlanned', () => {
     ).toEqual({ listPricesLeftOut: 2 });
     expect(listPricesPlanned('OrderItem', [lines[1]], PRICES, new Set())).toEqual({});
     expect(listPricesPlanned('OpportunityLineItem', lines, PRICES, new Set())).toEqual({});
+    // At the standard price of the target, whatever the dataset holds.
+    const standard = PRICES.map(({ referenceId, fields }) => ({
+      referenceId,
+      fields: { ...fields, UseStandardPrice: true },
+    }));
+    expect(listPricesPlanned('OrderItem', [lines[1]], standard, new Set())).toEqual({
+      listPricesLeftOut: 1,
+    });
   });
 });

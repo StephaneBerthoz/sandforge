@@ -11,8 +11,10 @@
  * list price, the line goes in and Salesforce gives it that of its price.
  *
  * So a line keeps the list price it was read with where the run wrote its
- * price at that very amount, and goes without it anywhere else. The lines of
- * an opportunity or of a quote have a list price too, which no write can set.
+ * price at that very amount, and goes without it anywhere else: a price that
+ * uses the standard one takes the amount of the target's standard price, not
+ * the one it was sent with. The lines of an opportunity or of a quote have a
+ * list price too, which no write can set.
  */
 
 import { PRICEBOOK_ENTRY_OBJECT } from '@sandforge/shared';
@@ -23,6 +25,7 @@ export const ORDER_LINE_OBJECT = 'OrderItem';
 const LIST_PRICE = 'ListPrice';
 const LINE_PRICE = 'PricebookEntryId';
 const PRICE_AMOUNT = 'UnitPrice';
+const AT_THE_STANDARD_PRICE = 'UseStandardPrice';
 
 /** An amount as a number: a query answers one, a bulk read or a mapping may hold its text. */
 function amountOf(value: unknown): number | undefined {
@@ -31,6 +34,12 @@ function amountOf(value: unknown): number | undefined {
   }
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : undefined;
+}
+
+/** The amount a price written so holds in its org; undefined where nothing sent says it. */
+function amountWritten(price: Readonly<Record<string, unknown>>): number | undefined {
+  const standard = price[AT_THE_STANDARD_PRICE];
+  return standard === true || standard === 'true' ? undefined : amountOf(price[PRICE_AMOUNT]);
 }
 
 /**
@@ -42,7 +51,7 @@ export function keepsItsListPrice(
   price: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
   const listed = amountOf(line[LIST_PRICE]);
-  return listed === undefined || (price !== undefined && amountOf(price[PRICE_AMOUNT]) === listed);
+  return listed === undefined || (price !== undefined && amountWritten(price) === listed);
 }
 
 /** An id by its first fifteen characters, which name the record in either form. */
@@ -50,8 +59,8 @@ const idKey = (id: string): string => id.slice(0, 15);
 
 /**
  * The amount each price a run wrote went in at, by the id its lines name it
- * by. A price the run linked, or an earlier one wrote, is not among them:
- * what the target holds it at is its own.
+ * by. A price the run linked, or an earlier one wrote, or one that uses the
+ * standard price, is not among them: what the target holds it at is its own.
  */
 export class PricesOfTheRun {
   private readonly amounts = new Map<string, number>();
@@ -63,8 +72,9 @@ export class PricesOfTheRun {
   noteWritten(objectApiName: string, id: string, payload: Readonly<Record<string, unknown>>): void {
     if (this.unlisted.delete(payload)) this.lines++;
     if (objectApiName !== PRICEBOOK_ENTRY_OBJECT) return;
-    const amount = amountOf(payload[PRICE_AMOUNT]);
-    if (amount !== undefined) this.amounts.set(idKey(id), amount);
+    const amount = amountWritten(payload);
+    if (amount === undefined) this.amounts.delete(idKey(id));
+    else this.amounts.set(idKey(id), amount);
   }
 
   /**

@@ -12,7 +12,8 @@ import { TransformPipeline } from './TransformPipeline.js';
  * at 12 where the source prices it at 10. The target takes them as Salesforce
  * does: a book prices a product once, and the refusal names no price but the
  * writer finds it; an order's line is refused a list price other than its
- * price's, and sent without one is given it.
+ * price's, and sent without one is given it. A price that uses the standard one
+ * takes its amount, whatever it is sent with.
  */
 
 const BOOK = '01s000000000001AAA';
@@ -38,6 +39,7 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
       field('Pricebook2Id', 'reference'),
       field('Product2Id', 'reference'),
       money('UnitPrice'),
+      field('UseStandardPrice', 'boolean'),
     ],
   }),
   Order: targetWriteFieldsOf({
@@ -71,8 +73,8 @@ const SOURCE_ROWS: Record<string, Array<Record<string, unknown>>> = {
   ],
 };
 
-/** The target org, which holds the product's price at `heldAt` when given. */
-function targetOrg(heldAt?: number) {
+/** The target org, which holds the product's price at `heldAt`, and its standard price, when given. */
+function targetOrg(heldAt?: number, standard?: number) {
   const held = new Map<string, Record<string, unknown>>();
   if (heldAt !== undefined) {
     held.set(HELD_PRICE, { Pricebook2Id: BOOK, Product2Id: WIDGET, UnitPrice: heldAt });
@@ -88,6 +90,7 @@ function targetOrg(heldAt?: number) {
       const stored = { ...record };
       if (object === 'PricebookEntry') {
         const same = [...held].find(([, row]) => row['Product2Id'] === record['Product2Id']);
+        if (record['UseStandardPrice'] === true) stored['UnitPrice'] = standard;
         if (same) {
           const refusal =
             'DUPLICATE_VALUE: This price definition already exists in this price book';
@@ -142,7 +145,7 @@ const CONFIG: SyncConfig = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-function orchestrator(target: ReturnType<typeof targetOrg>) {
+function orchestrator(target: ReturnType<typeof targetOrg>, rows = SOURCE_ROWS) {
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
@@ -156,8 +159,7 @@ function orchestrator(target: ReturnType<typeof targetOrg>) {
     conflictResolver: new ConflictResolver(),
     fieldMapping: new FieldMappingService(),
     transformPipeline: new TransformPipeline(),
-    querySource: async (_org, { objectApiName }) =>
-      SOURCE_ROWS[objectApiName].map((row) => ({ ...row })),
+    querySource: async (_org, { objectApiName }) => rows[objectApiName].map((row) => ({ ...row })),
     queryTarget: async () => [],
     findInTarget: async () => new Map(),
     describeTargetFields,
@@ -195,6 +197,21 @@ describe('SyncOrchestrator — the list price of an order line', () => {
     ]);
     expect(result.objectResults[2].success).toBe(1);
     expect(result.objectResults[2]).not.toHaveProperty('listPricesLeftOut');
+  });
+
+  it('writes the line without it on a price the run writes at the standard price, 77 there and 10 here', async () => {
+    const target = targetOrg(undefined, 77);
+    const [price] = SOURCE_ROWS['PricebookEntry'];
+
+    const result = await orchestrator(target, {
+      ...SOURCE_ROWS,
+      PricebookEntry: [{ ...price, UseStandardPrice: true }],
+    }).execute(CONFIG);
+
+    expect(result.status).toBe('success');
+    expect(result.objectResults[2]).toMatchObject({ success: 1, errors: [], listPricesLeftOut: 1 });
+    expect(target.sent['OrderItem'][0]).not.toHaveProperty('ListPrice');
+    expect([...target.held.values()].at(-1)).toMatchObject({ UnitPrice: 9, ListPrice: 77 });
   });
 
   it('says nothing of it in the simulation of an org that holds no price', async () => {

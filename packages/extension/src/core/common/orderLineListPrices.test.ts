@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PricesOfTheRun,
+  keepsItsListPrice,
   listPricesLeftOutLines,
   withListPricesLeftOut,
 } from './orderLineListPrices.js';
@@ -47,6 +48,26 @@ describe('the list price of an order line', () => {
     prices.noteWritten('PricebookEntry', PRICE, { UnitPrice: null });
 
     expect(prices.leaveListPrice('OrderItem', line(0))).toBe(true);
+  });
+
+  it('leaves without it on a price that takes the standard one, whatever amount it was sent with', () => {
+    // A price of the kind `Use Standard Price` holds the standard price's
+    // amount in its org, which may not be the one read.
+    for (const UseStandardPrice of [true, 'true']) {
+      const prices = new PricesOfTheRun();
+      const price = { UnitPrice: 10, UseStandardPrice };
+      prices.noteWritten('PricebookEntry', PRICE, { UnitPrice: 10 });
+      prices.noteWritten('PricebookEntry', PRICE, price);
+
+      expect(prices.leaveListPrice('OrderItem', line(10))).toBe(true);
+      expect(keepsItsListPrice(line(10), price)).toBe(false);
+    }
+    const own = { UnitPrice: 10, UseStandardPrice: false };
+    const prices = new PricesOfTheRun();
+    prices.noteWritten('PricebookEntry', PRICE, own);
+
+    expect(prices.leaveListPrice('OrderItem', line(10))).toBe(false);
+    expect(keepsItsListPrice(line(10), own)).toBe(true);
   });
 
   it('keeps that of a line with no price, and touches no line without one', () => {
