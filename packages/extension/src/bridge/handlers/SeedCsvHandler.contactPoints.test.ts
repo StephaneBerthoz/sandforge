@@ -13,6 +13,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { CSV_CONTACT_POINTS_UNREAD } from '../../modules/seed/csvContactPoints.js';
+import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -352,6 +353,25 @@ describe('SeedCsvHandler — the email addresses and phone numbers of an import'
     expect(auditEntry()).toMatchObject({
       outcome: 'success',
       details: { contactPointOtherForm: 1, contactPointWithoutField: 0 },
+    });
+  });
+
+  it('counts those of the rows the target took before the import was stopped, and of none after', async () => {
+    // The first row written, the write stopped before the second.
+    writer.insert.mockRejectedValueOnce(new WriteCancelledError('Contact', [taken(0)]));
+
+    await handler.handle(importOf());
+
+    expect(answer()).toMatchObject({
+      insertedCount: 1,
+      contactPoints: {
+        neutralized: true,
+        values: 2,
+        fields: [
+          { objectApiName: 'Contact', field: 'Email', values: 1 },
+          { objectApiName: 'Contact', field: 'Phone', values: 1 },
+        ],
+      },
     });
   });
 

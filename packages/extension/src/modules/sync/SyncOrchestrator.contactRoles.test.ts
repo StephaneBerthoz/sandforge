@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
+import type { SyncConfig, SyncObjectConfig, SyncResult, SyncWriteCheck } from '@sandforge/shared';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
@@ -270,18 +270,35 @@ describe('SyncOrchestrator — an opportunity written with its primary contact, 
     };
     const rows = sourceRows();
     rows['OpportunityContactRole'][0]['Desk_Email__c'] = 'buyer@acme.example';
-    const given = async (config: SyncConfig): Promise<Record<string, unknown>> => {
+    const given = async (
+      config: SyncConfig,
+      refuse = false,
+    ): Promise<{ role: Record<string, unknown>; counted: SyncResult['contactPoints'] }> => {
       const target = targetOrg();
+      const update = target.update;
+      target.update = async (object, records) =>
+        refuse && object === 'OpportunityContactRole'
+          ? records.map(() => ({ success: false, errors: ['INVALID_FIELD: Not this role'] }))
+          : update(object, records);
       const result = await orchestrator(target, rows, describes).execute(config);
-      expect(result.status).toBe('success');
-      return target.rolesOf(target.deal())[0];
+      expect(result.status).toBe(refuse ? 'partial' : 'success');
+      return { role: target.rolesOf(target.deal())[0], counted: result.contactPoints };
     };
 
-    expect(await given(CONFIG)).toMatchObject({
+    const neutralized = await given(CONFIG);
+    expect(neutralized.role).toMatchObject({
       Role: 'Decision Maker',
       Desk_Email__c: expect.stringMatching(/\.invalid$/),
     });
-    expect(await given({ ...CONFIG, keepContactPoints: true })).toMatchObject({
+    // Counted once the target took it, and not at all when it refused it.
+    expect(neutralized.counted).toMatchObject({
+      neutralized: true,
+      fields: [{ objectApiName: 'OpportunityContactRole', field: 'Desk_Email__c', values: 1 }],
+      values: 1,
+    });
+    expect((await given(CONFIG, true)).counted).toBeUndefined();
+    const asRead = await given({ ...CONFIG, keepContactPoints: true });
+    expect(asRead.role).toMatchObject({
       Role: 'Decision Maker',
       Desk_Email__c: 'buyer@acme.example',
     });
