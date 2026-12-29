@@ -9381,6 +9381,10 @@
       "explanation": "La cuenta que nombra este contacto es una cuenta personal en la org: Salesforce escribe él mismo el contacto de esa persona con la cuenta, y no acepta otro.",
       "action": "Si es el contacto de esa persona, déjelo fuera y cambie la cuenta personal en su lugar: SandForge lo hace por sí solo cuando el usuario con el que lee el origen puede leer el campo IsPersonAccount de los contactos. Si es otra persona, asóciela a una cuenta empresarial o deje su cuenta vacía, y vuelva a ejecutar."
     },
+    "currencyNotActive": {
+      "explanation": "El registro está en una divisa que no está activa en la org destino. No es un valor que haya que añadir a una lista de selección.",
+      "action": "Active esa divisa en la org destino: Configuración > Configuración de la compañía > Gestionar divisas. Añádala antes si no aparece en la lista y vuelva a ejecutar."
+    },
     "orgAuthExpired": {
       "explanation": "La sesión con esta org ha caducado.",
       "action": "Vuelva a conectarla en la página Organizaciones (Intentar reconectar, en su tarjeta)."

@@ -9381,6 +9381,10 @@
       "explanation": "Das Konto, das dieser Kontakt nennt, ist in der Org ein Personenkonto: Salesforce schreibt den Kontakt dieser Person selbst mit dem Konto und nimmt keinen anderen an.",
       "action": "Ist es der eigene Kontakt dieser Person, lassen Sie ihn weg und ändern Sie stattdessen das Personenkonto: SandForge tut das von selbst, wenn der Benutzer, unter dem es die Quelle liest, das Feld IsPersonAccount der Kontakte lesen kann. Ist es eine andere Person, ordnen Sie sie einem Geschäftskonto zu oder lassen Sie ihr Konto leer, und starten Sie dann erneut."
     },
+    "currencyNotActive": {
+      "explanation": "Der Datensatz ist in einer Währung, die in der Ziel-Org nicht aktiv ist. Es ist kein Wert, der in einer Auswahlliste fehlt.",
+      "action": "Aktivieren Sie diese Währung in der Ziel-Org: Setup > Unternehmenseinstellungen > Währungen verwalten. Fügen Sie sie dort zuerst hinzu, wenn sie nicht aufgeführt ist, und starten Sie den Lauf erneut."
+    },
     "orgAuthExpired": {
       "explanation": "Die Sitzung mit dieser Org ist abgelaufen.",
       "action": "Verbinden Sie sie auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte)."

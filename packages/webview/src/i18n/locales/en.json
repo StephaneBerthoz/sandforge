@@ -9381,6 +9381,10 @@
       "explanation": "The account this contact names is a person account in the org: Salesforce writes that person's contact itself with the account, and takes no other.",
       "action": "If this is the person's own contact, leave it out and change the person account instead: SandForge does so by itself when the user it reads the source as can read the IsPersonAccount field of contacts. If it is another person, point it to a business account or leave its account empty, then run again."
     },
+    "currencyNotActive": {
+      "explanation": "The record is in a currency the target org does not hold active. It is not a value to add to a picklist.",
+      "action": "Activate that currency in the target org: Setup > Company Settings > Manage Currencies. Add it there first if it is not listed, then run again."
+    },
     "orgAuthExpired": {
       "explanation": "The session with this org has expired.",
       "action": "Reconnect it on the Organizations page (Try Reconnect on its card)."

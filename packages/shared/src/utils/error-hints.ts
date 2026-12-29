@@ -23,7 +23,7 @@
  */
 
 import { GOVERNOR_LIMIT, NOT_A_BATCH_LIMIT } from './governor-limit.js';
-import { PERSON_CONTACT_SENT } from './refusal-advice.js';
+import { CURRENCY_NOT_ACTIVE, PERSON_CONTACT_SENT } from './refusal-advice.js';
 
 /** How much an error costs the run, which tints its hint. */
 export type ErrorHintSeverity = 'info' | 'warning' | 'error';
@@ -743,6 +743,18 @@ const VARIANTS: ReadonlyArray<{
     entry: {
       severity: 'warning',
       keys: ['errors.personContactSent.explanation', 'errors.personContactSent.action'],
+    },
+  },
+  // The org says a currency it does not hold active under the code of a
+  // restricted picklist: told to add the value to the picklist, the reader
+  // found no picklist to add it to.
+  {
+    code: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+    match: CURRENCY_NOT_ACTIVE,
+    says: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+    entry: {
+      severity: 'warning',
+      keys: ['errors.currencyNotActive.explanation', 'errors.currencyNotActive.action'],
     },
   },
   // Autopilot's own, on a lookup: the record it names is one the platform
