@@ -4,7 +4,6 @@ import {
   directRelationsAtTheGate,
   directRelationsCheckLines,
   directRelationsFell,
-  directRelationsLines,
   directRelationsNotes,
   directRelationsOf,
   giveDirectRelations,
@@ -20,6 +19,7 @@ import {
   writtenContactOf,
   type RelationRow,
 } from './directRelations.js';
+import { directRelationsLines } from '../../core/common/directRelations.js';
 import type { OperationOutcome } from './DataSync.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
