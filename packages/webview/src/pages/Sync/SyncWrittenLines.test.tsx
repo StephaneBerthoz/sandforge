@@ -385,6 +385,16 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the order products that take the list price of the price they point to', () => {
+    const result = { listPricesLeftOut: 1 };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(screen.getByTestId('lines-listPricesLeftOut').textContent).toContain(
+      '1 order product goes in without the list price that was read',
+    );
+  });
+
   it('says the records updated that keep a value the target takes only at creation', () => {
     const result = { createOnlyKept: { records: 948, fields: ['Master__c'] } };
     render(<SyncWrittenLines result={result} testId="lines" />);

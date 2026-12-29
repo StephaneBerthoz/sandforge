@@ -68,6 +68,7 @@ import { ForgeFilesResult } from './ForgeFilesResult';
 import { ForgePicklistsResult } from './ForgePicklistsResult';
 import { ForgeFieldsNotWrittenResult } from './ForgeFieldsNotWrittenResult';
 import { ForgeCurrenciesResult } from './ForgeCurrenciesResult';
+import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from './ForgeContactPointsResult';
 import { ForgeOwnersResult } from './ForgeOwnersResult';
@@ -1687,6 +1688,12 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             {result?.currenciesReplaced && result.currenciesReplaced.length > 0 && (
               <ForgeCurrenciesResult entries={result.currenciesReplaced} />
             )}
+            {/* The order products that take the list price of the target's price. */}
+            <ListPricesLeftOutLine
+              lines={result?.listPricesLeftOut}
+              testId="forge-list-prices-left-out"
+              className="text-xs text-text-secondary"
+            />
             {/* The record type the target gave the records the run created
                 without one — of a simulation, what the describe of the user it
                 writes as says it would —, the type read back from them once

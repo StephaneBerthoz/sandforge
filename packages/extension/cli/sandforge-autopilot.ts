@@ -133,6 +133,7 @@ import { describedLookups, type DescribedLookup } from '../src/core/metadata/des
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/platformRecords.js';
 import { directRelationsLines } from '../src/core/common/directRelations.js';
+import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
 import { emailTasksPlanLines } from '../src/core/common/emailTaskLinks.js';
@@ -2478,6 +2479,9 @@ export function outcomeLines(
     // Prices read in a currency the target lacks: linked to the source's own.
     for (const sentence of describeSettledPrices(outcome.pricesSettled ?? [])) {
       lines.push(`      ${sentence}`);
+    }
+    for (const line of listPricesLeftOutLines(outcome.listPricesLeftOut)) {
+      lines.push(`      ${line}`);
     }
   }
   for (const name of result.failedObjects) {

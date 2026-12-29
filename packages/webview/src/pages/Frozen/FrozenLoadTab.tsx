@@ -78,6 +78,7 @@ import {
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
 import { EmailRelationsUntied } from '../shared/EmailRelationsUntied';
 import { RecordTypesGivenSection, stillRanOf } from '../shared/RecordTypeGivenLine';
+import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
 import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeStop';
@@ -1866,6 +1867,15 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     </ul>
                   ),
               )}
+
+              {loadReport.perObject.map((o) => (
+                <ListPricesLeftOutLine
+                  key={o.objectApiName}
+                  lines={o.listPricesLeftOut}
+                  testId="frozen-report-list-prices"
+                  className="text-[11px] text-text-secondary"
+                />
+              ))}
 
               {/* In the target, each without a value the dataset holds: which field, what refused it, and how many. */}
               {withoutFieldRows.length > 0 && (

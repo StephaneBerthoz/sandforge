@@ -1147,6 +1147,15 @@ describe('FrozenLoadTab', () => {
                 kept: { records: 1, fields: ['IsActive'] },
               },
             },
+            {
+              objectApiName: 'OrderItem',
+              fromFiles: 1,
+              inserted: 1,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              listPricesLeftOut: 1,
+            },
           ],
           pass2: { resolved: 0, unresolved: [] },
           personContact: { restored: 0, unresolved: [] },
@@ -1162,6 +1171,9 @@ describe('FrozenLoadTab', () => {
       expect(said).toContain('without Roles, which the target refused');
       expect(said).toContain('bad value for Roles');
       expect(said).toContain('the target org held the contact before the run');
+      expect(screen.getByTestId('frozen-report-list-prices').textContent).toContain(
+        '1 order product goes in without the list price that was read',
+      );
     });
 
     it('says the tasks linked to those of their email went without a field, and the words of the target', () => {

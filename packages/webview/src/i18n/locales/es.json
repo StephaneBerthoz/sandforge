@@ -9388,6 +9388,8 @@
     }
   },
   "runResults": {
+    "listPricesLeftOut_one": "{{count}} producto de pedido se escribe sin el precio de lista leído: toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
+    "listPricesLeftOut_other": "{{count}} productos de pedido se escriben sin el precio de lista leído: cada uno toma el importe del precio al que apunta en la org de destino, como exige Salesforce.",
     "emailRelationsUntied": {
       "target": "De ellos, relaciones de correo sin vincular a nadie, porque no se encontró en el destino una correspondencia para su contacto, candidato o usuario: {{count}}",
       "dataset": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el dataset: {{count}}",

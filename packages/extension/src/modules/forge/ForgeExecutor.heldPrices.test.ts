@@ -61,6 +61,15 @@ const FIELDS: Record<string, FieldInfo[]> = {
     lookup('Product2Id', 'Product2', true),
     field('Quantity'),
   ],
+  Order: [field('Id'), field('Name'), lookup('Pricebook2Id', 'Pricebook2', true)],
+  OrderItem: [
+    field('Id'),
+    lookup('OrderId', 'Order', false),
+    lookup('PricebookEntryId', 'PricebookEntry', false),
+    field('Quantity'),
+    field('UnitPrice', { type: 'currency' }),
+    field('ListPrice', { type: 'currency' }),
+  ],
 };
 
 const PREFIX: Record<string, string> = {
@@ -68,7 +77,11 @@ const PREFIX: Record<string, string> = {
   Product2: '01t',
   PricebookEntry: '01u',
   OpportunityLineItem: '00k',
+  Order: '801',
+  OrderItem: '802',
 };
+
+const ORDER = id('801', 1);
 
 /** An opportunity of two products, each sold at a price of the standard price book. */
 const SOURCE: Record<string, FakeRow[]> = {
@@ -88,6 +101,15 @@ const SOURCE: Record<string, FakeRow[]> = {
     PricebookEntryId: id('01u', n),
     Product2Id: id('01t', n),
     Quantity: n,
+  })),
+  Order: [{ Id: ORDER, Name: 'Order', Pricebook2Id: SOURCE_BOOK }],
+  OrderItem: [1, 2].map((n) => ({
+    Id: id('802', n),
+    OrderId: ORDER,
+    PricebookEntryId: id('01u', n),
+    Quantity: n,
+    UnitPrice: 90 * n,
+    ListPrice: 100 * n,
   })),
 };
 
@@ -134,6 +156,18 @@ const GRAPH: ForgeGraph = {
   estimatedDurationSeconds: 0,
 };
 
+const ORDER_GRAPH: ForgeGraph = {
+  ...GRAPH,
+  nodes: ['Order', 'Pricebook2', 'Product2', 'PricebookEntry', 'OrderItem'].map(node),
+  edges: [
+    edge('Pricebook2', 'Order', 'Pricebook2Id'),
+    edge('Pricebook2', 'PricebookEntry', 'Pricebook2Id'),
+    edge('Product2', 'PricebookEntry', 'Product2Id'),
+    edge('Order', 'OrderItem', 'OrderItems'),
+    edge('PricebookEntry', 'OrderItem', 'PricebookEntryId'),
+  ],
+};
+
 /**
  * The target: it keeps a product's code unique and names the one it holds, and
  * keeps one price per product, price book and currency, naming none.
@@ -148,6 +182,14 @@ function target() {
       const same = held.Product2?.find((product) => product.Code__c === row.Code__c);
       return same
         ? `DUPLICATE_VALUE: duplicate value found: Code__c duplicates value on record with id: ${same.Id}`
+        : undefined;
+    }
+    if (object === 'OrderItem') {
+      const price = held.PricebookEntry?.find((p) => p.Id === row.PricebookEntryId);
+      if (!price) return 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id';
+      return row.ListPrice !== undefined && row.ListPrice !== price.UnitPrice
+        ? 'FIELD_INTEGRITY_EXCEPTION: An Order Product must have the same List Price as the ' +
+            'related Price Book Entry.: List Price [ListPrice]'
         : undefined;
     }
     if (object !== 'PricebookEntry') return undefined;
@@ -223,5 +265,45 @@ describe('ForgeExecutor, an opportunity cloned again into the org that holds its
     expect(again.summary.createdByObject?.map((entry) => entry.objectApiName)).not.toContain(
       'PricebookEntry',
     );
+  });
+});
+
+describe('ForgeExecutor, an order cloned into an org that prices one of its products otherwise', () => {
+  /** The clone of the order, into an org that holds the first product at 120 where the source sells it at 100. */
+  async function cloneOrder(dryRun = false) {
+    const { deps, held } = target();
+    held.Product2 = [{ Id: id('01t', 801), Name: 'Product 1', Code__c: 'C-1' }];
+    held.PricebookEntry = [
+      {
+        Id: id('01u', 801),
+        Pricebook2Id: TARGET_BOOK,
+        Product2Id: id('01t', 801),
+        CurrencyIsoCode: 'USD',
+        UnitPrice: 120,
+      },
+    ];
+    const events: ForgeProgressEvent[] = [];
+    const summary = await new ForgeExecutor(deps).execute(
+      ORDER_GRAPH,
+      'src',
+      'tgt',
+      (event) => events.push(event),
+      { rootRecordId: ORDER, rootObjectApiName: 'Order', dryRun },
+    );
+    const said = events.filter((e) => e.objectName === 'OrderItem').map((e) => e.message);
+    return { summary, held, deps, said };
+  }
+
+  it('writes the line of that product without its list price, the other as read, and says so', async () => {
+    const { summary, held, said } = await cloneOrder();
+
+    expect(summary.errors).toEqual([]);
+    expect(finishedRunStatus(summary)).toBe('success');
+    const [linked, made] = held.OrderItem ?? [];
+    expect(linked).toMatchObject({ PricebookEntryId: id('01u', 801), UnitPrice: 90, Quantity: 1 });
+    expect(linked).not.toHaveProperty('ListPrice');
+    expect(made).toMatchObject({ UnitPrice: 180, ListPrice: 200 });
+    expect(summary.listPricesLeftOut).toBe(1);
+    expect(said.at(-1)).toContain(', 1 order product(s) go in without the list price read');
   });
 });

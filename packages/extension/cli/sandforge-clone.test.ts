@@ -1445,6 +1445,7 @@ describe('sandforge-clone summary', () => {
     );
     expect(summaryLines(summary({})).some((line) => line.includes('currency'))).toBe(false);
     expect(jsonResult(summary({})).currenciesReplaced).toBeUndefined();
+    expect(jsonResult(summary({ listPricesLeftOut: 2 })).listPricesLeftOut).toBe(2);
   });
 
   describe('the record type the target gives the records sent without one', () => {

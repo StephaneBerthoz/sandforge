@@ -162,6 +162,39 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('prints the order products without the list price read, of a run and of a dry run', () => {
+    const said =
+      '2 order product(s) go in without the list price read: each takes the amount of the price ' +
+      'it points to in the target org, as Salesforce requires.';
+
+    expect(objectWrittenLines({ listPricesLeftOut: 2 })).toEqual([said]);
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [
+        {
+          objectApiName: 'OrderItem',
+          operation: 'insert',
+          read: 2,
+          insert: 2,
+          update: 0,
+          delete: 0,
+          skipped: 0,
+          refused: 0,
+          conflicts: 0,
+          conflictFields: [],
+          notes: [],
+          listPricesLeftOut: 2,
+        },
+      ],
+      duration: 1,
+      timestamp: '2026-10-06T10:00:00.000Z',
+    });
+    expect(lines).toContain(`      ${said}`);
+  });
+
   it('prints the records updated that keep a value the target takes only at creation, of a run and of a dry run', () => {
     const createOnlyKept = { records: 948, fields: ['Master__c'] };
 

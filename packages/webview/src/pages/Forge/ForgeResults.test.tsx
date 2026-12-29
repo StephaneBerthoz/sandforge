@@ -3341,6 +3341,20 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('forge-results-picklists')).toBeNull();
   });
 
+  it('says the order products that take the list price of the price they point to', () => {
+    mockResult = Object.assign(makeMockResult(), { listPricesLeftOut: 2 });
+    const { unmount } = render(<ForgeResults />);
+
+    expect(screen.getByTestId('forge-list-prices-left-out').textContent).toContain(
+      '2 order products go in without the list price that was read',
+    );
+    unmount();
+
+    mockResult = makeMockResult();
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('forge-list-prices-left-out')).toBeNull();
+  });
+
   it('names the rows written in another currency and their amounts converted, and nothing for a run that wrote none', () => {
     mockResult = Object.assign(makeMockResult(), {
       currenciesReplaced: [

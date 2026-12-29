@@ -12,6 +12,7 @@ import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncFilesLine, SyncFilesStorageLine } from './SyncFilesLine';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import { SyncAlreadyCopiedLine, SyncWriteCheckCard } from './SyncWriteCheck';
+import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
@@ -298,6 +299,11 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                 />
               </div>
             )}
+            <ListPricesLeftOutLine
+              lines={o.listPricesLeftOut}
+              testId={`sync-simulation-list-prices-${o.objectApiName}`}
+              className="mt-2 text-xs text-text-secondary"
+            />
             {(o.encryptedLeftOut ?? []).length > 0 && (
               <p
                 className="mt-2 text-xs text-status-warning"

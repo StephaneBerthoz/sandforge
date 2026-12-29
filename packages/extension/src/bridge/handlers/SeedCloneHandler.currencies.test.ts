@@ -57,6 +57,8 @@ interface Org {
   rows: Record<string, Row[]>;
   /** The object whose records it will not count per currency, in its words. */
   refusesTheCount?: string;
+  /** Whether it keeps the name of a product unique, and names the one it holds. */
+  uniqueProducts?: boolean;
   /** The API requests it says it has left today. */
   requestsLeft?: number;
 }
@@ -86,6 +88,8 @@ const FIELDS: Readonly<Record<string, readonly string[]>> = {
     'TotalPrice',
     'CurrencyIsoCode',
   ],
+  Order: ['AccountId', 'EffectiveDate', 'Status', 'Pricebook2Id'],
+  OrderItem: ['OrderId', 'PricebookEntryId', 'Quantity', 'UnitPrice', 'ListPrice'],
 };
 
 const POINTS_AT: Readonly<Record<string, string>> = {
@@ -95,6 +99,7 @@ const POINTS_AT: Readonly<Record<string, string>> = {
   Product2Id: 'Product2',
   OpportunityId: 'Opportunity',
   PricebookEntryId: 'PricebookEntry',
+  OrderId: 'Order',
 };
 
 const KEY_PREFIX: Readonly<Record<string, string>> = {
@@ -106,6 +111,8 @@ const KEY_PREFIX: Readonly<Record<string, string>> = {
   Opportunity: '006',
   OpportunityContactRole: '00K',
   OpportunityLineItem: '00k',
+  Order: '801',
+  OrderItem: '802',
 };
 
 const refusal = (statusCode: string, message: string, fields: string[] = []): SaveResult => ({
@@ -146,6 +153,26 @@ function connectionTo(org: Org) {
 
   /** What it refuses of a price or a line it is asked to create, from what it held before the call. */
   const refusedPrice = (name: string, row: Row): SaveResult | null => {
+    if (name === 'Product2' && org.uniqueProducts) {
+      const same = rowsOf(name).find((product) => product['Name'] === row['Name']);
+      if (same) {
+        return refusal(
+          'DUPLICATE_VALUE',
+          `duplicate value found: Name duplicates value on record with id: ${String(same['Id'])}`,
+        );
+      }
+    }
+    if (name === 'OrderItem') {
+      const price = heldAs('PricebookEntry', row['PricebookEntryId']);
+      if (!price) return refusal('INVALID_CROSS_REFERENCE_KEY', 'invalid cross reference id');
+      if (row['ListPrice'] !== undefined && row['ListPrice'] !== price['UnitPrice']) {
+        return refusal(
+          'FIELD_INTEGRITY_EXCEPTION',
+          'An Order Product must have the same List Price as the related Price Book Entry.: List Price',
+          ['ListPrice'],
+        );
+      }
+    }
     if (name === 'PricebookEntry') {
       const book = heldAs('Pricebook2', row['Pricebook2Id']);
       if (!book || !heldAs('Product2', row['Product2Id'])) {
@@ -162,7 +189,7 @@ function connectionTo(org: Org) {
         );
       if (priced(false)) {
         return refusal(
-          'FIELD_INTEGRITY_EXCEPTION',
+          'DUPLICATE_VALUE',
           'This price definition already exists in this price book',
         );
       }
@@ -678,5 +705,80 @@ describe('SeedCloneHandler, a currency the target does not hold active', () => {
       CurrencyIsoCode: 'USD',
       AnnualRevenue: 1000,
     });
+  });
+});
+
+describe('SeedCloneHandler, the order products of a price the target holds at another amount', () => {
+  const LAMP = '01tS00000000001AAA';
+  const DESK = '01tS00000000002AAA';
+  const BOOK = '01sS00000000001AAA';
+  const ORDER = '801S00000000001AAA';
+  const price = (n: number, product: string, UnitPrice: number): Row => ({
+    Id: `01uS0000000000${n}AAA`,
+    Pricebook2Id: BOOK,
+    Product2Id: product,
+    UnitPrice,
+  });
+  const line = (n: number, ListPrice: number): Row => ({
+    Id: `802S0000000000${n}AAA`,
+    OrderId: ORDER,
+    PricebookEntryId: `01uS0000000000${n}AAA`,
+    Quantity: 2,
+    UnitPrice: 9,
+    ListPrice,
+  });
+  const source = (): Org => ({
+    rows: {
+      Account: [{ Id: ACME, Name: 'Acme' }],
+      Product2: [
+        { Id: LAMP, Name: 'Lamp' },
+        { Id: DESK, Name: 'Desk' },
+      ],
+      Pricebook2: [{ Id: BOOK, Name: 'Standard', IsStandard: true }],
+      PricebookEntry: [price(1, LAMP, 10), price(2, DESK, 30)],
+      Order: [
+        {
+          Id: ORDER,
+          AccountId: ACME,
+          EffectiveDate: '2026-01-01',
+          Status: 'Draft',
+          Pricebook2Id: BOOK,
+        },
+      ],
+      OrderItem: [line(1, 10), line(2, 30)],
+    },
+  });
+  const OBJECTS = ['Account', 'Product2', 'Pricebook2', 'PricebookEntry', 'Order', 'OrderItem'];
+
+  it('copies them without the source’s list price, and says how many', async () => {
+    const target: Org = {
+      uniqueProducts: true,
+      rows: {
+        Product2: [{ Id: '01tT00000000091IAA', Name: 'Lamp' }],
+        Pricebook2: [{ Id: '01sT00000000091IAA', Name: 'Standard', IsStandard: true }],
+        PricebookEntry: [
+          {
+            Id: '01uT00000000091IAA',
+            Pricebook2Id: '01sT00000000091IAA',
+            Product2Id: '01tT00000000091IAA',
+            UnitPrice: 12,
+          },
+        ],
+      },
+    };
+
+    const run = await clone(source(), target, OBJECTS);
+
+    expect(run.of('PricebookEntry')).toMatchObject({ insertedCount: 1, linkedCount: 1 });
+    expect(run.of('OrderItem')).toMatchObject({
+      insertedCount: 2,
+      failedCount: 0,
+      listPricesLeftOut: 1,
+    });
+    // The one on the price the copy wrote keeps the source's list price.
+    const [lamp, desk] = target.rows['OrderItem'];
+    expect(lamp).toMatchObject({ PricebookEntryId: '01uT00000000091IAA', UnitPrice: 9 });
+    expect(lamp).not.toHaveProperty('ListPrice');
+    expect(desk).toMatchObject({ UnitPrice: 9, ListPrice: 30 });
   });
 });

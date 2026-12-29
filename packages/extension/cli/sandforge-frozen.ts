@@ -279,6 +279,7 @@ import {
 } from './exitCodes.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { TASK, linkedWithoutNote, writtenWithWords } from '../src/core/common/platformRecords.js';
+import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.js';
 import {
@@ -2170,6 +2171,7 @@ export function messageLines(
           directRelations?: FrozenPerObjectLoadResult['directRelations'];
           linkedWithout?: FrozenPerObjectLoadResult['linkedWithout'];
           emailsTiedLate?: FrozenPerObjectLoadResult['emailsTiedLate'];
+          listPricesLeftOut?: number;
           skippedDuplicates: unknown[];
           failed: Array<{ errors?: string[]; error?: string }>;
           sentAgainForALock?: SentAgainForALock;
@@ -2252,6 +2254,7 @@ export function messageLines(
         const without = linkedWithoutNote(o.linkedWithout);
         if (without) lines.push(`      ${without}`);
         for (const note of o.emailsTiedLate?.notes ?? []) lines.push(`      ${note}`);
+        for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.

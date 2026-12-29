@@ -2356,6 +2356,15 @@ describe('messageLines', () => {
               failed: [{ errors: ['UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'] }],
               sentAgainForALock: { rows: 12, written: 10, stillLocked: 1 },
             },
+            {
+              objectApiName: 'OrderItem',
+              fromFiles: 1,
+              inserted: 1,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              listPricesLeftOut: 1,
+            },
           ],
           pass2: { resolved: 0, unresolved: [] },
           purge: { deleted: {}, failures: [] },
@@ -2363,6 +2372,10 @@ describe('messageLines', () => {
       },
     });
 
+    expect(lines).toContain(
+      '      1 order product(s) go in without the list price read: each takes the amount of the ' +
+        'price it points to in the target org, as Salesforce requires.',
+    );
     expect(lines.slice(1, 4)).toEqual([
       '  Contact: 38 inserted, 0 reused, 0 duplicate(s), 1 failed of 40',
       '      first refusal: UNABLE_TO_LOCK_ROW: unable to obtain exclusive access',

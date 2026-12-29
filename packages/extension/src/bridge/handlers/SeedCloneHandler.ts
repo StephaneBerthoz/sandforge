@@ -1934,17 +1934,19 @@ export class SeedCloneHandler implements DomainHandler {
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
         await asTheyGo(objectApiName, writeRecords, sourceRecords);
         if (writeRecords.length > 0) wrote = true;
-        const { outcomes, stoppedBy } = await insertCopies({
-          objectApiName,
-          rows: writeRecords,
-          read: sourceRecords,
-          fields: targetFields.get(objectApiName) ?? [],
-          neutralizer: contactPoints,
-          rules: refusingRules,
-          insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
-          stopped: () => abortController.signal.aborted,
-          log: this.deps.log,
-        });
+        const { outcomes, stoppedBy } = await prices.wroteWith(objectApiName, writeRecords, () =>
+          insertCopies({
+            objectApiName,
+            rows: writeRecords,
+            read: sourceRecords,
+            fields: targetFields.get(objectApiName) ?? [],
+            neutralizer: contactPoints,
+            rules: refusingRules,
+            insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
+            stopped: () => abortController.signal.aborted,
+            log: this.deps.log,
+          }),
+        );
         if (stoppedBy) stops.note(stoppedBy, objectApiName);
         return { outcomes, stopped: stoppedBy !== undefined };
       };
@@ -2815,6 +2817,8 @@ export class SeedCloneHandler implements DomainHandler {
         // And in another currency, the target not holding theirs active.
         const replaced = currencies.replacedOf(objectResult.objectApiName);
         if (replaced.length > 0) objectResult.currenciesReplaced = replaced;
+        // And the order products that take the list price of the target's price.
+        Object.assign(objectResult, prices.listPricesOf(objectResult.objectApiName));
         // And without the encrypted fields read masked.
         const masked = encryptedLeftOut.get(objectResult.objectApiName);
         if (masked) {

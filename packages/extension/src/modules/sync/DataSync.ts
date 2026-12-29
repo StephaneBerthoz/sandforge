@@ -72,6 +72,7 @@ import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
+import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
@@ -286,6 +287,8 @@ export interface WriteAnswer {
    * none, or for a write given nothing to read the target with.
    */
   createOnlyKept?: SyncCreateOnlyKept;
+  /** The lines of an order it created without the source's list price; absent when none. */
+  listPricesLeftOut?: number;
 }
 
 /** Dependencies required by DataSync */
@@ -389,22 +392,25 @@ export class DataSync {
   ): Promise<SyncObjectResult> {
     const answer = await this.write(config, sourceRecords, run);
     const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields, matchKey } = answer;
-    return withCreateOnlyKept(
-      withMatchKey(
-        withCurrencies(
-          buildObjectResult(
-            config.objectApiName,
-            config.operation,
-            outcomes,
-            notes,
-            lookupsLeftOut,
-            writtenWithoutFields,
+    return withListPricesLeftOut(
+      withCreateOnlyKept(
+        withMatchKey(
+          withCurrencies(
+            buildObjectResult(
+              config.objectApiName,
+              config.operation,
+              outcomes,
+              notes,
+              lookupsLeftOut,
+              writtenWithoutFields,
+            ),
+            currencies,
           ),
-          currencies,
+          matchKey?.outcome,
         ),
-        matchKey?.outcome,
+        answer.createOnlyKept,
       ),
-      answer.createOnlyKept,
+      answer.listPricesLeftOut,
     );
   }
 
@@ -846,6 +852,10 @@ export class DataSync {
     if (run) {
       noteInRun(config, all, run);
       noteContactsSentWith(config, prepared.payloads, retried.outcomes, run.links);
+      retried.outcomes.forEach(({ success, id }, at) => {
+        if (!success || !id) return;
+        run.links.prices.noteWritten(config.objectApiName, id, prepared.payloads[at]);
+      });
       if (target?.personAccounts) {
         noteAccountsWritten(config, prepared.payloads, retried.outcomes, run.links);
       }
@@ -892,9 +902,16 @@ export class DataSync {
             reads: run.targetReads,
           })
         : undefined;
+    // Of the order lines without their list price, those it created: one an
+    // upsert found keeps the list price it had.
+    const unlisted = prepared.listPricesLeftOut.filter((place) => {
+      const { success, created } = retried.outcomes[place] ?? {};
+      return success === true && (config.operation === 'insert' || created === true);
+    }).length;
     return {
       outcomes: all,
       ...(kept ? { createOnlyKept: kept } : {}),
+      ...(unlisted > 0 ? { listPricesLeftOut: unlisted } : {}),
       notes: [...notes, ...limitCost()],
       currencies: prepared.currencies,
       lookupsLeftOut,

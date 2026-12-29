@@ -1343,6 +1343,72 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
     expect(vi.mocked(deps.insert).mock.calls[1][1][0]['PricebookEntryId']).toBe(PRICE);
   });
 
+  it('sends an order line on a price it linked without the source’s list price, and says so', async () => {
+    // The target holds the price at an amount of its own: it refuses the line
+    // any list price but that one, which it gives a line sent without it.
+    const PRICE = '01u000000000001AAA';
+    const rows = {
+      PricebookEntry: [
+        { Id: 'pbe1', Pricebook2Id: SOURCE_STANDARD, Product2Id: 'p1', UnitPrice: 10 },
+        { Id: 'pbe2', Pricebook2Id: SOURCE_STANDARD, Product2Id: 'p2', UnitPrice: 20 },
+      ],
+      OrderItem: [
+        { Id: 'line1', PricebookEntryId: 'pbe1', ListPrice: 10, UnitPrice: 9, Quantity: 2 },
+        { Id: 'line2', PricebookEntryId: 'pbe2', ListPrice: 20, UnitPrice: 19, Quantity: 1 },
+      ],
+    };
+    const deps = makeDeps({
+      query: sourceOf(rows),
+      remapper: new RecordIdRemapper(),
+      ...books,
+      queryTarget: vi.fn<SoqlQuery>(async (soql) =>
+        soql.includes('IsStandard') ? [{ Id: TARGET_STANDARD }] : [{ Id: PRICE, Product2Id: 'p1' }],
+      ),
+      describeCreateableFields: vi.fn(
+        async () =>
+          new Set([
+            'Pricebook2Id',
+            'Product2Id',
+            'PricebookEntryId',
+            'UnitPrice',
+            'ListPrice',
+            'Quantity',
+          ]),
+      ),
+      batchSize: 200,
+    });
+    vi.mocked(deps.insert)
+      .mockResolvedValueOnce([
+        refused('DUPLICATE_VALUE', 'This price definition already exists in this price book'),
+        ...written('01uT2'),
+      ])
+      .mockResolvedValueOnce(written('802T1', '802T2'));
+
+    const result = await new AutopilotExecutor(deps).execute(
+      wavesOf('PricebookEntry', 'OrderItem'),
+      [
+        bookEdge,
+        makeEdge({
+          from: 'PricebookEntry' as ApiName,
+          to: 'OrderItem' as ApiName,
+          fieldApiName: 'PricebookEntryId',
+        }),
+      ],
+      [],
+      countsOf(rows),
+    );
+
+    const [linked, made] = vi.mocked(deps.insert).mock.calls[1][1];
+    expect(linked).toMatchObject({ PricebookEntryId: PRICE, UnitPrice: 9, Quantity: 2 });
+    expect(linked).not.toHaveProperty('ListPrice');
+    expect(made).toMatchObject({ PricebookEntryId: '01uT2', ListPrice: 20, UnitPrice: 19 });
+    expect(result.objectOutcomes?.['OrderItem']).toMatchObject({
+      written: 2,
+      listPricesLeftOut: 1,
+    });
+    expect(result.objectOutcomes?.['PricebookEntry']).not.toHaveProperty('listPricesLeftOut');
+  });
+
   it('keeps a price refused as held a refusal, and goes on, when the target cannot be asked for it', async () => {
     const rows = {
       PricebookEntry: [{ Id: 'pbeStd', Pricebook2Id: SOURCE_STANDARD, Product2Id: 'p1' }],

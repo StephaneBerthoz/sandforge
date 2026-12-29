@@ -12,6 +12,7 @@ import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
 import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { RecordTypeGivenLine } from '../../shared/RecordTypeGivenLine';
+import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../../shared/SentAgainForALockLine';
 
 /**
@@ -238,6 +239,13 @@ export const NodeDetail: React.FC = () => {
       {selectedNode.pricesSettled && selectedNode.pricesSettled.length > 0 && (
         <PriceCurrenciesResult entries={selectedNode.pricesSettled} />
       )}
+
+      {/* The order products that take the list price of the target's price. */}
+      <ListPricesLeftOutLine
+        lines={selectedNode.listPricesLeftOut}
+        testId="node-list-prices-left-out"
+        className="text-xs text-text-secondary"
+      />
     </div>
   );
 };

@@ -361,6 +361,7 @@ describe('forgeRunResult', () => {
       currenciesReplaced,
     );
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('currenciesReplaced');
+    expect(forgeRunResult(summary({ listPricesLeftOut: 2 }), GRAPH, run).listPricesLeftOut).toBe(2);
   });
 
   it('keeps the record type the target gave the records created without one, predicted and read back, for the results and the history', () => {

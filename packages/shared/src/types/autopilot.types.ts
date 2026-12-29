@@ -119,6 +119,11 @@ export interface AutopilotNode {
    */
   pricesSettled?: PriceCurrencySettled[];
   /**
+   * Of the order products written, those that went without the list price
+   * read, and take the amount of the price they point to.
+   */
+  listPricesLeftOut?: number;
+  /**
    * Of a plan fitted to the target's storage, the records read that had come
    * to name a record the fit cut, since it chose them: held back with that
    * record, neither written nor refused.

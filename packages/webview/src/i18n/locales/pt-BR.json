@@ -9388,6 +9388,8 @@
     }
   },
   "runResults": {
+    "listPricesLeftOut_one": "{{count}} produto do pedido é gravado sem o preço de lista lido: ele assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige.",
+    "listPricesLeftOut_other": "{{count}} produtos do pedido são gravados sem o preço de lista lido: cada um assume o valor do preço para o qual aponta na org de destino, como o Salesforce exige.",
     "emailRelationsUntied": {
       "target": "Deles, relações de e-mail sem vínculo com ninguém, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário delas: {{count}}",
       "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",

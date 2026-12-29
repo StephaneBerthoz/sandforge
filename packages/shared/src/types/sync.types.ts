@@ -1386,6 +1386,13 @@ export interface SyncObjectResult {
    */
   createOnlyKept?: SyncCreateOnlyKept;
   /**
+   * The order products created without the source's list price, which
+   * Salesforce refuses on a price of another amount and gives them from the
+   * price they point to. Written, so said apart from `errors`. Absent when
+   * none.
+   */
+  listPricesLeftOut?: number;
+  /**
    * The records written first without the lookups at an object written after
    * them — a cycle of lookups no order breaks — and given them by an update
    * once that object's records had their copies. Absent when none.
@@ -2075,6 +2082,8 @@ export interface SyncObjectSimulation {
    * counted in `update`. Absent when none.
    */
   createOnlyKept?: SyncCreateOnlyKept;
+  /** See {@link SyncObjectResult.listPricesLeftOut}: what a run would create so. Absent when none. */
+  listPricesLeftOut?: number;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
   /** See {@link SyncObjectResult.encryptedUnread}. */

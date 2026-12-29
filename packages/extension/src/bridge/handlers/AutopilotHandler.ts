@@ -1992,6 +1992,9 @@ export class AutopilotHandler implements DomainHandler {
                     ? { currenciesReplaced: outcome.currenciesReplaced }
                     : {}),
                   ...(outcome.pricesSettled ? { pricesSettled: outcome.pricesSettled } : {}),
+                  ...(outcome.listPricesLeftOut
+                    ? { listPricesLeftOut: outcome.listPricesLeftOut }
+                    : {}),
                   // The type the target gave the records created without one.
                   ...(outcome.recordTypeGiven ? { recordTypeGiven: outcome.recordTypeGiven } : {}),
                   ...(outcome.cutSinceFit !== undefined

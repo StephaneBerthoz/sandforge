@@ -53,6 +53,7 @@ import {
   recordTypeGivenOf,
 } from '../../core/metadata/recordTypeGiven.js';
 import { recordTypeNameOf } from '../../core/metadata/recordTypeNames.js';
+import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import { namesMasterRecordType } from './RecordTypeMapper.js';
 import { mapFields } from './FieldMapping.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
@@ -151,6 +152,8 @@ export class SyncRunLinks {
    * (`linesPricedApart`). An earlier run's are not known, and stand for nothing.
    */
   private readonly currencies = new Map<string, string>();
+  /** The prices the run wrote, by their id in the target: what an order's lines take their list price by. */
+  readonly prices = new PricesOfTheRun();
 
   /** The currency a source record goes in with in this run, when it carries one. */
   noteCurrency(sourceId: string, code: unknown): void {
@@ -543,6 +546,8 @@ export interface PreparedSyncRows {
    * writes as, which the run says. Empty for any other write.
    */
   withoutRecordType: Map<number, WithoutRecordTypeWhy>;
+  /** The payloads of an order's lines sent without the source's list price, by their place in {@link payloads}. */
+  listPricesLeftOut: number[];
 }
 
 /** What {@link prepareSyncRows} reads. */
@@ -773,6 +778,7 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
     notes: [],
     currencies: [],
     withoutRecordType: new Map(),
+    listPricesLeftOut: [],
   };
   /** Each row to send, by its place among the records handed over. */
   const staged = new Map<number, { payload: Record<string, unknown>; settled: Set<string> }>();
@@ -1021,6 +1027,7 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
       : undefined;
   const lookups = [...(target?.references ?? [])];
   const replaced = new CurrencyReplacementTally();
+  const prices = run?.links.prices ?? new PricesOfTheRun();
   for (const [index, { payload, settled }] of [...staged].sort(([a], [b]) => a - b)) {
     // Two fields the describe calls createable that the platform takes one
     // of: an opportunity's line sent with its unit and total price is
@@ -1057,6 +1064,10 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
     const sourceId = run?.sources[index]?.['Id'];
     if (typeof sourceId === 'string' && isPricedByCurrency(objectApiName)) {
       run?.links.noteCurrency(sourceId, payload[CURRENCY_FIELD]);
+    }
+    // Once the amounts are converted, as the price's own was.
+    if (creates && prices.leaveListPrice(objectApiName, payload)) {
+      prepared.listPricesLeftOut.push(prepared.payloads.length);
     }
     prepared.payloads.push(payload);
     prepared.sentAt.push(index);

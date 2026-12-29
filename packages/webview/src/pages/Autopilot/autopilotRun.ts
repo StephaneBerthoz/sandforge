@@ -199,6 +199,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     emailRelationsWithoutAddress: msg.payload.emailRelationsWithoutAddress,
     currenciesReplaced: msg.payload.currenciesReplaced,
     pricesSettled: msg.payload.pricesSettled,
+    listPricesLeftOut: msg.payload.listPricesLeftOut,
     cutSinceFit: msg.payload.cutSinceFit,
     recordTypeGiven: msg.payload.recordTypeGiven,
     sentAgainForALock: msg.payload.sentAgainForALock,

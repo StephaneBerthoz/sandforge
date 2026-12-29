@@ -4209,6 +4209,12 @@ export interface ForgeExecutionResult {
    */
   currenciesReplaced?: CurrencyReplaced[];
   /**
+   * The order products created — of a simulation, that would be — without the
+   * list price read, which take the amount of the price they point to: the
+   * target refuses any other. Absent when there were none.
+   */
+  listPricesLeftOut?: number;
+  /**
    * Per object, the rows written again without the fields the target refused
    * them on: a validation rule's, a restricted picklist's refusing their
    * value, or a lookup filter's refusing the record a lookup names. Absent

@@ -834,6 +834,11 @@ export interface FrozenPerObjectLoadResult {
    */
   emailsTiedLate?: FrozenEmailsTiedLate;
   /**
+   * Of the records inserted, the order products sent without the list price
+   * read, which take the amount of the price they point to. Absent when none.
+   */
+  listPricesLeftOut?: number;
+  /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, sent again on their own, and what
    * became of them; those still refused are among `failed`. Absent when none

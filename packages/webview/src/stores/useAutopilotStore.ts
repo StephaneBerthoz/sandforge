@@ -38,6 +38,7 @@ export type NodeOutcome = Partial<
     | 'emailRelationsWithoutAddress'
     | 'currenciesReplaced'
     | 'pricesSettled'
+    | 'listPricesLeftOut'
     | 'cutSinceFit'
     | 'recordTypeGiven'
     | 'sentAgainForALock'
@@ -484,6 +485,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
         carried.currenciesReplaced = outcome.currenciesReplaced;
       }
       if (outcome.pricesSettled !== undefined) carried.pricesSettled = outcome.pricesSettled;
+      if (outcome.listPricesLeftOut !== undefined) {
+        carried.listPricesLeftOut = outcome.listPricesLeftOut;
+      }
       if (outcome.cutSinceFit !== undefined) carried.cutSinceFit = outcome.cutSinceFit;
       if (outcome.recordTypeGiven !== undefined) carried.recordTypeGiven = outcome.recordTypeGiven;
       if (outcome.sentAgainForALock !== undefined) {

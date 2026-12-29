@@ -13,6 +13,7 @@ import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
+import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
@@ -593,6 +594,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             currency went in another one, as Sync writes them. */}
         {currenciesReplaced.length > 0 && <ForgeCurrenciesResult entries={currenciesReplaced} />}
         {pricesSettled.length > 0 && <PriceCurrenciesResult entries={pricesSettled} />}
+        <ListPricesLeftOutLine
+          lines={result.objectResults.reduce((sum, o) => sum + (o.listPricesLeftOut ?? 0), 0)}
+          testId="clone-list-prices-left-out"
+          className="text-xs text-text-secondary"
+        />
 
         {/* What the clone did with the email addresses and phone numbers it
             wrote, said as Forge says it: neutralized field by field, or kept as

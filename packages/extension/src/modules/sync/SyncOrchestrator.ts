@@ -110,6 +110,7 @@ import {
   withCreateOnlyKept,
   type CreateOnlyReads,
 } from './createOnlyKept.js';
+import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import {
@@ -5690,7 +5691,12 @@ export class SyncOrchestrator {
           // Nothing is written: the record stands for its copy — or for the
           // record of the target its key finds, which what names it names.
           const found = keyRows?.[k];
-          run.links.noteWritten(id, found && 'found' in found ? found.found : id);
+          const copy = found && 'found' in found ? found.found : id;
+          run.links.noteWritten(id, copy);
+          // A price it links stays at the amount the target holds it at.
+          if (!linkedAt.has(k)) {
+            run.links.prices.noteWritten(objectConfig.objectApiName, copy, rows.payloads[k]);
+          }
           if (keyedOn && simulated[k] === 'update') {
             const key = sentRecords[k][keyedOn.name];
             run.stoodFor?.note(id, objectConfig.objectApiName, keyedOn, key);
@@ -5800,6 +5806,12 @@ export class SyncOrchestrator {
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
       ...(matchKey ? { matchKey } : {}),
       ...(createOnlyKept ? { createOnlyKept } : {}),
+      ...withListPricesLeftOut<{ listPricesLeftOut?: number }>(
+        {},
+        rows.listPricesLeftOut.filter(
+          (k) => simulated[k] === 'insert' && keptAt.has(rows.sentAt[k]),
+        ).length,
+      ),
       refused: outcome.refused + rows.held.length + refusedAt.size + heldWith.length,
       ...(refusedFor.length > 0 ? { refusedFor } : {}),
       notes: [
@@ -6294,6 +6306,7 @@ export class SyncOrchestrator {
           lookupsOwed,
           matchKey,
           createOnlyKept,
+          listPricesLeftOut,
         } = await this.deps.dataSync.write(
           { ...objectConfig, fieldMappings: [], addOnFields: [] },
           records,
@@ -6323,16 +6336,19 @@ export class SyncOrchestrator {
             withPricesHeldWithTheirs(
               withMatchKey(
                 withCurrencies(
-                  withCreateOnlyKept(
-                    buildObjectResult(
-                      objectConfig.objectApiName,
-                      objectConfig.operation,
-                      outcomes,
-                      notes,
-                      lookupsLeftOut,
-                      writtenWithoutFields,
+                  withListPricesLeftOut(
+                    withCreateOnlyKept(
+                      buildObjectResult(
+                        objectConfig.objectApiName,
+                        objectConfig.operation,
+                        outcomes,
+                        notes,
+                        lookupsLeftOut,
+                        writtenWithoutFields,
+                      ),
+                      createOnlyKept,
                     ),
-                    createOnlyKept,
+                    listPricesLeftOut,
                   ),
                   currencies,
                 ),

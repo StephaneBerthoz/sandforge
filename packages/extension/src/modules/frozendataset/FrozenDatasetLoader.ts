@@ -80,6 +80,7 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
+import { PricesOfTheRun, listPricesLeftOutClauses } from '../../core/common/orderLineListPrices.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import {
@@ -998,6 +999,8 @@ class CreatedKeys {
   private readonly byObject = new Map<string, string[]>();
   /** Objects whose records the load sent audit dates for: see `readWrittenBetween`. */
   private readonly auditDated = new Set<string>();
+  /** The prices among them, which its orders' lines take their list price by. */
+  readonly prices = new PricesOfTheRun();
 
   /**
    * Note a record the load created.
@@ -3477,7 +3480,10 @@ export class FrozenDatasetLoader {
       // audit trail counts as not sent. Left out of what the load wrote, as
       // an object it never reached is, they were counted nowhere.
       perObject.push(objectResult);
-      const leftOutNote = leftOutNoteOf(objectApiName, flagsNotKept);
+      const leftOutNote = [
+        leftOutNoteOf(objectApiName, flagsNotKept),
+        ...listPricesLeftOutClauses(objectResult.listPricesLeftOut),
+      ].join(', ');
       const waiting = waitingForTheirTask(objectApiName);
       // Stopped, not done: ended done, an object the cancel cut short read as
       // written whole beside the ones that were. One the target refused a row
@@ -5426,6 +5432,8 @@ export class FrozenDatasetLoader {
     if (toInsert.length === 0) {
       return result;
     }
+    /** Its order lines sent without their list price, by key: see `orderLineListPrices.ts`. */
+    const unlisted = new Set<string>();
     const payloads = toInsert.map((record) => {
       const payload: Record<string, unknown> = {};
       const pending: PendingFk[] = [];
@@ -5471,6 +5479,7 @@ export class FrozenDatasetLoader {
       // of: rules that keep a line's unit and total price had every line
       // refused, "only one of unit price or total price may be specified".
       for (const field of exclusiveFieldsToDrop(objectApiName, payload)) delete payload[field];
+      if (created.prices.leaveListPrice(objectApiName, payload)) unlisted.add(record.referenceId);
       return payload;
     });
     /** Keep a record the target took: mapped, created by the load, counted. */
@@ -5481,6 +5490,10 @@ export class FrozenDatasetLoader {
         referenceId,
         AUDIT_DATE_FIELDS.some((f) => f in payload),
       );
+      created.prices.noteWritten(objectApiName, id, payload);
+      if (unlisted.has(referenceId)) {
+        result.listPricesLeftOut = (result.listPricesLeftOut ?? 0) + 1;
+      }
       result.inserted++;
     };
     /** Records a Bulk API job created that no row was matched to: the load's, its removal's to take. */

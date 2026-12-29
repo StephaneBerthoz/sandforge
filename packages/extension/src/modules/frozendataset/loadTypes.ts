@@ -527,6 +527,11 @@ export interface PerObjectLoadResult {
   /** What became of the tasks of the emails the target held that the relations tie. */
   emailsTiedLate?: FrozenEmailsTiedLate;
   /**
+   * Of the records inserted, the order products sent without the list price
+   * read, which take the amount of the price they point to. Absent when none.
+   */
+  listPricesLeftOut?: number;
+  /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, which the writer sent again on their
    * own (`OperationOutcome.lockResends`), and what became of each by its last

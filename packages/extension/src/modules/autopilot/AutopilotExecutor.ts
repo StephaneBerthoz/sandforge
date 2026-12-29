@@ -136,6 +136,7 @@ import {
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
+import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
@@ -385,6 +386,11 @@ export interface ObjectOutcome {
    * written in it. Absent when there are none.
    */
   pricesSettled?: PriceCurrencySettled[];
+  /**
+   * Of the order products written, those that went without the list price
+   * read, and take the amount of the price they point to. Absent when none.
+   */
+  listPricesLeftOut?: number;
   /**
    * Of the contacts, those of person accounts, never sent: the platform wrote
    * each with its account, and the run linked to that one. Counted among
@@ -1181,6 +1187,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly currencyChanges = new CurrencyReplacementTally();
   /** The prices read in another currency than they go in, and how each went, by object. */
   private readonly pricesSettled = new Map<string, PriceCurrencySettled[]>();
+  /** The prices the run wrote, which its orders' lines take their list price by. */
+  private readonly prices = new PricesOfTheRun();
   /**
    * The currency change of each record the target took in another currency,
    * by its id in the target: what the records whose currency is their
@@ -1990,6 +1998,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             : {}),
           ...this.currenciesReplacedOf(objectApiName),
           ...this.pricesSettledOf(objectApiName),
+          ...this.prices.saidOf(objectApiName),
           ...(objectApiName === CONTACT && this.personContactsLinked > 0
             ? { withTheirPersonAccount: this.personContactsLinked }
             : {}),
@@ -3070,6 +3079,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // currency code: GBP" — and it was lost: it goes in the target's corporate
     // currency, its amounts converted at the source's rates.
     const currencyChanges = await this.replaceCurrencies(objectApiName, rows, payload, writable);
+    for (const record of payload) this.prices.leaveListPrice(objectApiName, record);
     if (objectApiName === ACCOUNT) await this.leaveOutForAccountKind(rows, payload);
     // A lookup the platform fills in itself is neither sent nor owed to the
     // second pass: an email's task, unless the email is on a case. Sent with
@@ -3218,6 +3228,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         if (currencyChange && outcome.id) {
           this.currencyChangesByWrittenId.set(outcome.id, currencyChange);
         }
+        if (outcome.id) this.prices.noteWritten(objectApiName, outcome.id, record);
         if (sourceId && outcome.id) {
           mappings.push([sourceId, outcome.id]);
           if (objectApiName === EMAIL_MESSAGE) this.emailTasks.wrote(sourceId, outcome.id);

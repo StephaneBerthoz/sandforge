@@ -319,6 +319,7 @@ describe('sandforge-autopilot — the run summary', () => {
           refusals: [],
           pricesSettled: [{ from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 2 }],
         },
+        OrderItem: { written: 3, linked: 0, failed: 0, refusals: [], listPricesLeftOut: 2 },
       },
     });
 
@@ -326,6 +327,9 @@ describe('sandforge-autopilot — the run summary', () => {
       `  ${'PricebookEntry'.padEnd(28)} written 2  linked 2  refused 0`,
       '      2 GBP → USD: price(s) in a currency the target does not hold active replaced by the ' +
         "source's own price in the currency written, for the same product and price book",
+      `  ${'OrderItem'.padEnd(28)} written 3  linked 0  refused 0`,
+      '      2 order product(s) go in without the list price read: each takes the amount of the ' +
+        'price it points to in the target org, as Salesforce requires.',
     ]);
   });
 

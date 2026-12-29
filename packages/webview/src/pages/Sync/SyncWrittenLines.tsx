@@ -10,6 +10,7 @@ import { linkedPastCopies, mayKeepEarlierAnonymization } from '@sandforge/shared
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
+import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { runTimeText } from '../../utils/runTime';
@@ -33,6 +34,7 @@ type WrittenResult = Pick<
   | 'lookupsFromEarlierRuns'
   | 'writtenWithoutFields'
   | 'createOnlyKept'
+  | 'listPricesLeftOut'
   | 'encryptedLeftOut'
   | 'encryptedUnread'
   | 'recordTypeGiven'
@@ -88,6 +90,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.lookupsFromEarlierRuns !== undefined ||
     result.writtenWithoutFields !== undefined ||
     result.createOnlyKept !== undefined ||
+    result.listPricesLeftOut !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
     (result.sentAgainForALock?.rows ?? 0) > 0
@@ -353,6 +356,11 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           />
         </li>
       )}
+      <ListPricesLeftOutLine
+        as="li"
+        lines={result.listPricesLeftOut}
+        testId={`${testId}-listPricesLeftOut`}
+      />
       <SentAgainForALockLine
         as="li"
         entry={result.sentAgainForALock}

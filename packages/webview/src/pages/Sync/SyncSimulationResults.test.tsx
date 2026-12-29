@@ -667,10 +667,21 @@ describe('SyncSimulationResults', () => {
       <SyncSimulationResults
         targetOrg="TGT-DEV"
         simulation={simulation({
-          objects: [{ ...account, createOnlyKept: { records: 5, fields: ['Master__c'] } }, contact],
+          objects: [
+            {
+              ...account,
+              createOnlyKept: { records: 5, fields: ['Master__c'] },
+              listPricesLeftOut: 2,
+            },
+            contact,
+          ],
         })}
         onRun={vi.fn()}
       />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-list-prices-Account').textContent).toContain(
+      '2 order products go in without the list price that was read',
     );
 
     expect(screen.getByTestId('sync-simulation-create-only-Account').textContent).toContain(

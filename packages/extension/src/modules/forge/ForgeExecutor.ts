@@ -60,6 +60,7 @@ import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
 import type { ChildRelationship } from './GraphDiscoveryService.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { ORDER_LINE_OBJECT, PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import {
   READ_RETRIES,
   READ_RETRY_DELAY_MS,
@@ -146,6 +147,7 @@ import {
 } from './stages/recordsNotWritten.js';
 import { leftByAnEarlierPart, lostSince, refusedEarlierReports } from './stages/refusedEarlier.js';
 import { keysByValueSent } from './stages/mappedNames.js';
+import { listPricesNote, noteOrderPrices } from './stages/orderLinePrices.js';
 import {
   rolesWithTheirOpportunityNote,
   tasksWithTheirEmailNote,
@@ -2028,6 +2030,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * there were none.
    */
   currenciesReplaced?: CurrencyReplaced[];
+  /** The order products written without the list price read: `ForgeExecutionResult.listPricesLeftOut`. */
+  listPricesLeftOut?: number;
   /**
    * Per object of the target with a record type besides Master, the records
    * the run created — on a dry run, would create — without a record type,
@@ -3036,6 +3040,8 @@ interface ExecutionState {
    * than its lines want — as the object's line says it (`pricesSwappedNote`).
    */
   readonly pricesSwappedSaid: PriceCurrencySaid[];
+  /** The prices the run wrote, and its order lines sent without their list price: `orderLinePrices.ts`. */
+  readonly pricesWritten: PricesOfTheRun;
   /**
    * Of a target of one currency, the prices kept for each product and book
    * (`keptPrices`), by id: the currency each was read in, and the target's
@@ -6139,6 +6145,7 @@ export class ForgeExecutor {
       recordTypesGiven: new Map<string, RecordTypeTally>(),
       recordTypesUnderTheLease: new Map<string, RecordTypeAvailability[]>(),
       pricesSwappedSaid: [],
+      pricesWritten: new PricesOfTheRun(),
       pricesKeptAsRead: new Map(),
       prices: {
         standsFor: new Map<string, string>(),
@@ -11120,7 +11127,9 @@ export class ForgeExecutor {
       lookupsOutsideTheRunNote(carry.lookupsOutsideTheRun) +
       lookupsHeldBackNote(carry.lookupsHeldBack) +
       pricesSwappedNote(state, object);
-    const withoutFields = writtenWithoutFieldsNote(carry.writtenWithoutFields);
+    const withoutFields =
+      writtenWithoutFieldsNote(carry.writtenWithoutFields) +
+      listPricesNote(state.pricesWritten, object);
     // Its rows sent in smaller calls after a limit of the target's automation.
     const sentSmaller = sentSmallerNote(state, object);
     const readById = readAsParentsNote(state, object);
@@ -11193,7 +11202,8 @@ export class ForgeExecutor {
         `${ownersInactiveNote(carry.ownersInactive)}` +
         `${lookupsOutsideTheRunNote(carry.lookupsOutsideTheRun)}` +
         `${lookupsHeldBackNote(carry.lookupsHeldBack)}${pricesSwappedNote(state, object)}` +
-        `${writtenWithoutFieldsNote(carry.writtenWithoutFields)}${leftToThePlatformNote(state, object)}`,
+        `${writtenWithoutFieldsNote(carry.writtenWithoutFields)}` +
+        `${listPricesNote(state.pricesWritten, object)}${leftToThePlatformNote(state, object)}`,
     });
   }
 
@@ -12368,6 +12378,7 @@ export class ForgeExecutor {
       ...(state.currencyChanges.size > 0
         ? { currenciesReplaced: state.currencyChanges.list() }
         : {}),
+      ...state.pricesWritten.saidOf(ORDER_LINE_OBJECT),
       ...(state.recordTypesGiven.size > 0
         ? {
             recordTypesGiven: [...state.recordTypesGiven].map(([objectApiName, tally]) =>
@@ -19953,6 +19964,9 @@ export class ForgeExecutor {
           config.decisions.truncate(node.objectApiName, payload, lengths, state.decisionsApplied);
         }
       }
+      for (const row of recordsToInsert) {
+        state.pricesWritten.leaveListPrice(node.objectApiName, row);
+      }
       // The fields whose value the run writes itself: see `WriteNodeInput.writtenByTheRun`.
       const written = writtenByTheRun(state, node.objectApiName, upsert);
 
@@ -20250,6 +20264,7 @@ export class ForgeExecutor {
         this.countWrites(state, node.objectApiName, writeResult);
         state.notWritten.noteWrite(rounds, remapper, writeResult.refusedRows);
         if (node.objectApiName === EMAIL_RELATION) await this.settleTheEmailsTiedLate(state);
+        noteOrderPrices(state.pricesWritten, node.objectApiName, rounds, remapper);
         if (upsertKey)
           state.wouldUpsertCount = (state.wouldUpsertCount ?? 0) + writeResult.successCount;
       }
@@ -20406,7 +20421,9 @@ export class ForgeExecutor {
       // A row written without the fields the target refused it on: which
       // field it went without, what refused it — a validation rule, or a
       // restricted picklist refusing its value — and the refusal's words.
-      const withoutFields = writtenWithoutFieldsNote(writeResult.writtenWithoutFields);
+      const withoutFields =
+        writtenWithoutFieldsNote(writeResult.writtenWithoutFields) +
+        listPricesNote(state.pricesWritten, node.objectApiName);
       // Its rows sent in smaller calls after a limit of the target's automation.
       const sentSmaller = sentSmallerNote(state, node.objectApiName);
       // What else became of the object's rows, said once, on the line that

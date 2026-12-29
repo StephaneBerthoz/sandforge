@@ -983,6 +983,7 @@ describe('CloneResultsPanel', () => {
                   pricesSettled: [
                     { from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 1 },
                   ],
+                  listPricesLeftOut: 2,
                 },
           ),
         }}
@@ -990,6 +991,9 @@ describe('CloneResultsPanel', () => {
       />,
     );
 
+    expect(screen.getByTestId('clone-list-prices-left-out').textContent).toContain(
+      '2 order products go in without the list price that was read',
+    );
     const said = screen.getByTestId('forge-results-currencies').textContent;
     expect(said).toContain('Written in another currency');
     expect(said).toContain('3 rows in GBP, written in USD');

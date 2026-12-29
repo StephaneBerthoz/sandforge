@@ -63,6 +63,20 @@ describe('NodeDetail', () => {
     expect(line.textContent).toContain('1 still refused for the lock');
   });
 
+  it('says the order products that take the list price of the price they point to', () => {
+    const store = useAutopilotStore.getState();
+    store.setGraph(graphOf());
+    store.selectNode('Opportunity');
+    render(<NodeDetail />);
+    expect(screen.queryByTestId('node-list-prices-left-out')).toBeNull();
+
+    act(() => store.updateNodeOutcome('Opportunity', { listPricesLeftOut: 3 }));
+
+    expect(screen.getByTestId('node-list-prices-left-out').textContent).toContain(
+      '3 order products go in without the list price that was read',
+    );
+  });
+
   it('says how many records stayed without which lookup and why, and that they are written', () => {
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());

@@ -260,6 +260,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     currenciesReplaced?: CurrencyReplaced[];
     /** Prices read in a currency the target lacks, and how each went. */
     pricesSettled?: PriceCurrencySettled[];
+    /** Order products written without the list price read: see `AutopilotNode.listPricesLeftOut`. */
+    listPricesLeftOut?: number;
     /** The record type the target gave the records created without one, read back once written. */
     recordTypeGiven?: RecordTypeGiven;
     /** Records read that came to name one the fit cut, held back with it. */

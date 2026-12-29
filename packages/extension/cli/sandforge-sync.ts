@@ -342,6 +342,7 @@ import { deltaLine } from './syncDeltaLine.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { refusedObjectLines } from './syncRefusedObjects.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
+import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
 import {
   SFDMU_FLAG,
   SFDMU_HELP,
@@ -2056,6 +2057,7 @@ export function simulationLines(
     lines.push(...alreadyLinkedLines(o).map((line) => `      ${line}`));
     if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
     for (const line of createOnlyKeptLines(o.createOnlyKept, true)) lines.push(`      ${line}`);
+    for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [], o.encryptedUnread)}`);
     }
@@ -2198,6 +2200,7 @@ export function objectWrittenLines(
     | 'lookupsFromEarlierRuns'
     | 'writtenWithoutFields'
     | 'createOnlyKept'
+    | 'listPricesLeftOut'
     | 'sentAgainForALock'
     | 'encryptedLeftOut'
     | 'encryptedUnread'
@@ -2248,6 +2251,7 @@ export function objectWrittenLines(
     );
   }
   lines.push(...createOnlyKeptLines(result.createOnlyKept));
+  lines.push(...listPricesLeftOutLines(result.listPricesLeftOut));
   lines.push(...lockAgainLines('record(s)', result.sentAgainForALock));
   return lines;
 }

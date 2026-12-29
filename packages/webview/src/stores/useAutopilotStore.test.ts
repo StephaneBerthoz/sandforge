@@ -324,6 +324,7 @@ describe('useAutopilotStore', () => {
       emailRelationsWithoutAddress: 1,
       currenciesReplaced: [currency],
       pricesSettled: [prices],
+      listPricesLeftOut: 1,
     });
 
     expect(getState().graph?.nodes.find((n) => n.objectApiName === 'Contact')).toMatchObject({
@@ -337,6 +338,7 @@ describe('useAutopilotStore', () => {
       emailRelationsWithoutAddress: 1,
       currenciesReplaced: [currency],
       pricesSettled: [prices],
+      listPricesLeftOut: 1,
     });
     expect(getState().graph?.nodes.find((n) => n.objectApiName === 'Account')?.refusals).toBe(
       undefined,

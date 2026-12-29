@@ -417,13 +417,23 @@ describe('AutopilotHandler — what each node came to', () => {
       failedObjects: [],
       skippedObjects: [],
       objectOutcomes: {
-        Account: { written: 2, linked: 2, failed: 0, refusals: [], pricesSettled: [prices] },
+        Account: {
+          written: 2,
+          linked: 2,
+          failed: 0,
+          refusals: [],
+          pricesSettled: [prices],
+          listPricesLeftOut: 1,
+        },
       },
     });
 
     const progress = await execute(executePlan);
 
-    expect(progress.at(-1)?.payload).toMatchObject({ pricesSettled: [prices] });
+    expect(progress.at(-1)?.payload).toMatchObject({
+      pricesSettled: [prices],
+      listPricesLeftOut: 1,
+    });
   });
 
   it('ends a node on the records it sent again for a lock and what they came to, which its detail says', async () => {

@@ -18,6 +18,7 @@ import {
   type CurrencyReplaced,
 } from '@sandforge/shared';
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
+import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
 import type { RunCurrencies } from '../../core/common/recordCurrencies.js';
 import {
   namesAPricebook,
@@ -28,6 +29,7 @@ import {
   type SettledSyncRows,
   type StandardPricebooks,
 } from '../sync/syncPrices.js';
+import type { OperationOutcome } from '../sync/DataSync.js';
 
 type Row = Record<string, unknown>;
 
@@ -54,6 +56,8 @@ export function meetsAPricebook(
 /** The price books and prices of one clone: see the module's comment. */
 export class ClonePrices {
   private books?: Promise<StandardPricebooks | undefined>;
+  /** The prices the clone wrote, which its orders' lines take their list price by. */
+  private readonly written = new PricesOfTheRun();
 
   /** @param currencies - Both orgs' currencies, as the clone reads them. */
   constructor(
@@ -87,6 +91,31 @@ export class ClonePrices {
         payload[PRICEBOOK_ENTRY_BOOK_FIELD] = books.target;
       }
     }
+  }
+
+  /**
+   * Write rows of an object, an order's lines without the list price their
+   * price may not have in the target: see `orderLineListPrices.ts`.
+   *
+   * @param rows - The rows as they go, changed in place.
+   * @param insert - The write, whose outcomes answer them in order.
+   */
+  async wroteWith<T extends { outcomes: readonly OperationOutcome[] }>(
+    objectApiName: string,
+    rows: readonly Row[],
+    insert: () => Promise<T>,
+  ): Promise<T> {
+    for (const row of rows) this.written.leaveListPrice(objectApiName, row);
+    const answer = await insert();
+    answer.outcomes.forEach(({ success, id }, at) => {
+      if (success && id) this.written.noteWritten(objectApiName, id, rows[at]);
+    });
+    return answer;
+  }
+
+  /** What an object's result carries of the order lines written without their list price. */
+  listPricesOf(objectApiName: string): Pick<CloneObjectResult, 'listPricesLeftOut'> {
+    return this.written.saidOf(objectApiName);
   }
 
   /** Of the price books read, the standard one with the target's, by its source id: linked, never sent. */

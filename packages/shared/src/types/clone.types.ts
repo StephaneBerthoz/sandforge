@@ -157,6 +157,11 @@ export interface CloneObjectResult {
    */
   pricesSettled?: PriceCurrencySettled[];
   /**
+   * Of the order products written, those that went without the list price
+   * read, and take the amount of the price they point to. Absent when none.
+   */
+  listPricesLeftOut?: number;
+  /**
    * Classic encrypted fields the user the source is read as reads masked,
    * lacking View Encrypted Data: left out of every record written rather than
    * copied as their masks. Absent when there are none.
