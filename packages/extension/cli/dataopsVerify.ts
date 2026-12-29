@@ -5,6 +5,10 @@
  * extension's own `DataOpsVerifyHandler`, and an attestation of what was
  * found written to the file `--out` names.
  *
+ * It says after its verdict which maskings of the org stopped before their
+ * end, and what each left: a verification reads the records of one masking,
+ * and a clean one says nothing of those another left.
+ *
  * It reads only. It exits 0 when every record kept was read and none holds a
  * value it held before; 1 when one does, in the masked field or in another
  * text field of its record, when records were not read or no copy of them was
@@ -14,7 +18,7 @@
 import { writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
-import type { MaskingVerification } from '@sandforge/shared';
+import type { MaskingVerification, MaskingWaiting } from '@sandforge/shared';
 import { orgTypeOf } from '@sandforge/shared';
 
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
@@ -24,9 +28,11 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { commandOf } from './invocation.js';
 import { commandRequests } from './commandRequests.js';
 import { boundTooLowToRead } from './readBound.js';
+import { maskingsWaitingIn } from './maskingsOfStore.js';
 import { saidLine, saidLines } from './saidLine.js';
 import { verificationLines } from './verificationWords.js';
 import { loadOrg } from './sfSession.js';
+import { leftBesideLines, type WaitingOf } from './stoppedMasking.js';
 import { readOrgRecord } from './targetKind.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
@@ -145,7 +151,8 @@ export function writeAttestation(out: string, verification: MaskingVerification)
 /**
  * Run a verification through `verifier` and say it: its lines, through
  * `log`; the attestation, when `out` names a file; with `json`, the
- * verification as the panel receives it, on stdout.
+ * verification as the panel receives it, on stdout, and beside it the
+ * maskings of the org that stopped before their end.
  *
  * @returns The exit code the verification comes to, and the verification
  *   when there was one.
@@ -153,7 +160,13 @@ export function writeAttestation(out: string, verification: MaskingVerification)
 export async function verifyAndSay(
   verifier: Pick<DataOpsVerifyHandler, 'verify'>,
   request: { orgId: string; backupId: string; maxRequests?: number; alreadySent?: number },
-  say: { json: boolean; out?: string; log: (line: string) => void },
+  say: {
+    json: boolean;
+    out?: string;
+    log: (line: string) => void;
+    /** The maskings of the org that wait, and how their lines name the org; left out where the run says them. */
+    waiting?: { list: () => MaskingWaiting[]; of: WaitingOf };
+  },
 ): Promise<{ code: number; verification?: MaskingVerification }> {
   let verification: MaskingVerification;
   try {
@@ -170,10 +183,16 @@ export async function verifyAndSay(
     const sha256 = writeAttestation(say.out, verification);
     say.log(`attestation: ${say.out} (SHA-256 of its JSON: ${sha256})`);
   }
+  const waiting = say.waiting?.list() ?? [];
+  if (say.waiting) for (const line of leftBesideLines(waiting, say.waiting.of)) say.log(line);
   if (say.json) {
-    process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-dataops', command: 'verify', verification }, null, 2)}\n`,
-    );
+    const answer = {
+      tool: 'sandforge-dataops',
+      command: 'verify',
+      verification,
+      ...(waiting.length > 0 ? { waiting } : {}),
+    };
+    process.stdout.write(`${JSON.stringify(answer, null, 2)}\n`);
   }
   return { code: verificationExitCode(verification), verification };
 }
@@ -227,7 +246,18 @@ export async function verifyMain(argv: string[]): Promise<void> {
       // The org loaded and its record read: requests of the verification too.
       alreadySent: commandRequests().sent(),
     },
-    { json: args.json, ...(args.out !== undefined ? { out: args.out } : {}), log },
+    {
+      json: args.json,
+      ...(args.out !== undefined ? { out: args.out } : {}),
+      log,
+      waiting: {
+        list: () => maskingsWaitingIn(args.storeDir, args.org),
+        of: {
+          org: args.org,
+          ...(args.storeDir !== defaultBackupStoreOf() ? { store: args.storeDir } : {}),
+        },
+      },
+    },
   );
   if (code !== DONE_EXIT) process.exitCode = code;
 }

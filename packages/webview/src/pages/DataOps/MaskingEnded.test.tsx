@@ -22,6 +22,19 @@ describe('MaskingEnded', () => {
     );
   });
 
+  it('names the maskings that had stopped it gave up, having masked what they left', () => {
+    render(
+      <MaskingEnded
+        said={{ processed: 9, notMasked: 0, covered: ['Contact', 'Lead'] }}
+        org="DevSandbox"
+      />,
+    );
+    expect(screen.getByTestId('anonymize-ended')).toHaveTextContent(
+      'It also masked what 2 maskings that had stopped, of Contact, Lead, had left, by the same ' +
+        'rules: they are given up, with nothing left to resume.',
+    );
+  });
+
   it('takes the keyboard once the confirmation that started the run waits for it', () => {
     questionConfirmed(null);
     questionLeft(null);
@@ -37,6 +50,11 @@ describe('readMaskingEnded', () => {
       notMasked: 1,
     });
     expect(readMaskingEnded({ recordsProcessed: 4 })).toEqual({ processed: 4, notMasked: 0 });
+    expect(readMaskingEnded({ recordsProcessed: 4, covered: [{ objects: ['Contact'] }] })).toEqual({
+      processed: 4,
+      notMasked: 0,
+      covered: ['Contact'],
+    });
     expect(readMaskingEnded({ status: 'partial' })).toBeNull();
     expect(readMaskingEnded(null)).toBeNull();
   });

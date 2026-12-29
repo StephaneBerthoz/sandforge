@@ -4267,13 +4267,13 @@ export const TOOLS: readonly ServedTool[] = [
       'Read again in org, by Id, the records a masking wrote over, against the values the ' +
       'snapshot it took — or its set of slices — keeps on this machine, as sandforge dataops ' +
       'verify --json does: per object and field the values left, and personal data found ' +
-      'elsewhere in their text fields. Answers its attestation — counts and names, never a ' +
-      'value nor a record Id — with the SHA-256 of its JSON, and its verdict: clean, left or ' +
-      'incomplete. Reads the org and writes nothing to it; the store keeps the verification ' +
-      'in its audit trail. backup: the snapshot a masking run named, or its set. store: the ' +
-      "folder it is kept in, by default sandforge dataops's own; a mask resource's is the one " +
-      'env_plan names. A masking made in the editor keeps its snapshot there: Verify the ' +
-      'masking in DataOps reads it.',
+      'elsewhere in their text fields. Answers its attestation — counts and names, no value, no ' +
+      'record Id — with the SHA-256 of its JSON, its verdict, clean, left or incomplete, and ' +
+      'waiting, the maskings of the org that stopped before their end: what they left keeps its ' +
+      'values. Writes nothing to the org; the store keeps the verification in its audit trail. ' +
+      'backup: the snapshot a masking run named, or its set. store: its folder, by default ' +
+      "sandforge dataops's own; a mask resource's is the one env_plan names. Of a masking made " +
+      'in the editor, whose snapshot stays there, Verify the masking in DataOps reads it.',
     // Its verification goes in the audit trail of the store it reads, as
     // an audit given save keeps the jobs it read: no tool that keeps
     // something on this machine says it reads only.

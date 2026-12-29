@@ -5,11 +5,49 @@
  * `sandforge dataops verify --out` writes holds byte for byte; and the lines
  * a person reads, the Ids of the records a value is left on left out. The
  * page and the terminal list them, to open or mask them again; an agent's
- * context is no place for them.
+ * context is no place for them. Nor for the filter of a masking that stopped
+ * before its end, which its user typed and may name a person: the agent is
+ * told that it has one.
  */
 
+import type { MaskingWaiting } from '@sandforge/shared';
+
 import { attestationJson } from '../src/modules/dataops/maskingAttestation.js';
+import { maskingsInWords } from '../src/modules/dataops/maskingsWaiting.js';
+import { commandOf } from './invocation.js';
 import { isMaskingVerification, verificationLines, withoutRecordIds } from './verificationWords.js';
+
+/** A masking that stopped before its end, as the tool says it: names and counts. */
+export type MaskingLeftSaid = Pick<
+  MaskingWaiting,
+  'id' | 'setId' | 'templateName' | 'objects' | 'stoppedAt' | 'left' | 'goesOn' | 'notResumed'
+> & { filtered?: true };
+
+/** {@link MaskingLeftSaid} of one the script lists. */
+function leftSaidOf(one: MaskingWaiting): MaskingLeftSaid {
+  return {
+    id: one.id,
+    ...(one.setId !== undefined ? { setId: one.setId } : {}),
+    ...(one.templateName !== undefined ? { templateName: one.templateName } : {}),
+    objects: one.objects,
+    ...(one.where !== undefined ? { filtered: true as const } : {}),
+    ...(one.stoppedAt !== undefined ? { stoppedAt: one.stoppedAt } : {}),
+    ...(one.left !== undefined ? { left: one.left } : {}),
+    ...(one.goesOn ? { goesOn: true as const } : {}),
+    ...(one.notResumed !== undefined ? { notResumed: one.notResumed } : {}),
+  };
+}
+
+/** Those that stopped, in a line: their records keep their values, whatever the verification found. */
+function leftLines(waiting: readonly MaskingWaiting[]): string[] {
+  const stopped = waiting.filter((one) => !one.goesOn);
+  if (stopped.length === 0) return [];
+  return [
+    `${stopped.length} masking(s) of the org stopped before their end, and what they left keeps ` +
+      `its values, whatever is found here: ${maskingsInWords(stopped)}. A person carries each on, ` +
+      `or gives it up: ${commandOf('dataops')} anonymize, with --resume or --abandon <its id>.`,
+  ];
+}
 
 /** A verification as the tool answers it. */
 export interface AttestedVerification {
@@ -19,6 +57,8 @@ export interface AttestedVerification {
     verdict: 'clean' | 'left' | 'incomplete';
     sha256: string;
     attestation: unknown;
+    /** The maskings of the org that stopped before their end; absent when none did. */
+    waiting?: MaskingLeftSaid[];
   };
   lines: string[];
 }
@@ -38,6 +78,8 @@ export function attestedVerificationOf(stdout: string): AttestedVerification | u
   const verification = (raw as { verification?: unknown } | null)?.verification;
   if (!isMaskingVerification(verification)) return undefined;
   const { text, sha256 } = attestationJson(verification);
+  const listed = (raw as { waiting?: unknown }).waiting;
+  const waiting = Array.isArray(listed) ? (listed as MaskingWaiting[]) : [];
   return {
     answer: {
       tool: 'sandforge-dataops',
@@ -45,10 +87,12 @@ export function attestedVerificationOf(stdout: string): AttestedVerification | u
       verdict: verification.verdict,
       sha256,
       attestation: JSON.parse(text) as unknown,
+      ...(waiting.length > 0 ? { waiting: waiting.map(leftSaidOf) } : {}),
     },
     lines: [
       ...verificationLines(withoutRecordIds(verification)),
       `attestation: SHA-256 of its JSON ${sha256}, counts and names, no value and no record Id`,
+      ...leftLines(waiting),
     ],
   };
 }

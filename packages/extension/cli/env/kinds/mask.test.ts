@@ -721,6 +721,36 @@ describe('what the script answers', () => {
     );
   });
 
+  it('says which maskings its store keeps stopped for something else, and blocks nothing for them', () => {
+    const answer = dryAnswer({});
+    const [coverage, preview] = answer.posted;
+    const stopped = { templateId: 'tpl-1', objects: ['Contact'], where: "LastName = 'Example'" };
+    answer.posted = [
+      {
+        ...coverage,
+        type: 'dataops:anonymize:coverage:response',
+        payload: {
+          objects: [{ objectApiName: 'Contact', count: 2 }],
+          checkpoint: { id: 'run-own' },
+          waiting: [
+            { id: 'run-own', ...stopped, left: 1 },
+            { id: 'run-before', ...stopped, left: 5 },
+          ],
+        },
+      },
+      ...(preview ? [preview] : []),
+    ];
+
+    const read = maskDryRead(answer);
+
+    expect(read.refusals).toEqual([]);
+    const notes = read.notes.filter((note) => note.includes('stopped before'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('run-before');
+    expect(notes[0]).not.toContain('run-own');
+    expect(notes[0]).not.toContain('Example');
+  });
+
   it('blocks a masking in slices that takes more of them than a set holds, or more disk than its store has free, as its run is refused', () => {
     const GB = 1024 ** 3;
     const sliced = (slices: number, diskFree?: number): MaskDryRunAnswer => {

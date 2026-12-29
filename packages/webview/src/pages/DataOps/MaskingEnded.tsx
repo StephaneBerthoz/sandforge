@@ -9,6 +9,19 @@ export interface MaskingEndedSaid {
   processed: number;
   /** The records that keep their values: refused, not reached, or left for want of a copy. */
   notMasked: number;
+  /**
+   * The objects of the maskings that had stopped and whose records it masked
+   * too, one list a masking: those are given up. Absent when there are none.
+   */
+  covered?: string[];
+}
+
+/** The objects of each masking an answer says the run gave up, having masked what it left. */
+function readCovered(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return (value as Array<{ objects?: unknown } | null>).map((one) =>
+    Array.isArray(one?.objects) ? one.objects.join(', ') : '',
+  );
 }
 
 /** The counts of a masking's answer; null before one, or of an answer that counts nothing. */
@@ -16,7 +29,12 @@ export function readMaskingEnded(answer: Record<string, unknown> | null): Maskin
   const processed = answer?.recordsProcessed;
   if (typeof processed !== 'number') return null;
   const notMasked = answer?.recordsNotMasked;
-  return { processed, notMasked: typeof notMasked === 'number' ? notMasked : 0 };
+  const covered = readCovered(answer?.covered);
+  return {
+    processed,
+    notMasked: typeof notMasked === 'number' ? notMasked : 0,
+    ...(covered.length > 0 ? { covered } : {}),
+  };
 }
 
 /** Props for {@link MaskingEnded}. */
@@ -51,6 +69,11 @@ export const MaskingEnded: React.FC<MaskingEndedProps> = ({ said, org }) => {
         ` ${t('dataops.maskingEnded.notMasked', {
           count: said.notMasked,
           formatted: formatNumber(said.notMasked),
+        })}`}
+      {said.covered !== undefined &&
+        ` ${t('dataops.waiting.covered', {
+          count: said.covered.length,
+          objects: [...new Set(said.covered)].join(', '),
         })}`}
     </p>
   );

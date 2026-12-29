@@ -3909,6 +3909,43 @@
     "asCode": {
       "rulesFileNote": "La ligne lit les règles du modèle dans {{file}} : écrivez-le avec Exporter… à côté du modèle. La ressource porte les règles comme un jeu du masking du fichier, sans aucun sel.",
       "automaticNote": "Champs personnels reconnus (automatique) tire ses règles de l’org à chaque run : la ligne le demande avec --anonymize-everything, et une ressource de sandforge.yaml ne le prend pas."
+    },
+    "waiting": {
+      "title": "Masquages arrêtés avant la fin",
+      "intro": "Les enregistrements que chacun a laissés gardent leurs valeurs jusqu’à sa reprise. Masquer autre chose n’y change rien.",
+      "objectsNotKept": "Objets non conservés",
+      "filter": "Filtre : {{where}}",
+      "noFilter": "Tous les enregistrements, sans filtre",
+      "filterUnknown": "Son filtre n’a pas été gardé par la version qui l’a exécuté",
+      "left_one": "{{formatted}} enregistrement laissé avec ses valeurs",
+      "left_other": "{{formatted}} enregistrements laissés avec leurs valeurs",
+      "leftUnknown": "Les enregistrements qu’il a laissés ne sont pas comptés",
+      "template": "Avec « {{name}} ».",
+      "templateGone": "Avec un modèle supprimé depuis.",
+      "stopped": "Arrêté le {{date}}.",
+      "stoppedAfter": "Arrêté après le {{date}}.",
+      "goesOn": "Il écrit encore : il se reprend ou s’abandonne une fois arrêté.",
+      "notResumed": {
+        "rulesChanged": "Il ne peut plus être repris : les règles de son modèle ont changé depuis. Abandonnez-le, puis masquez de nouveau ces objets.",
+        "templateGone": "Il ne peut plus être repris : son modèle a été supprimé. Abandonnez-le, puis masquez ces objets avec un autre modèle.",
+        "noPlace": "Il ne peut plus être repris : rien de ce qui en est gardé ne dit où il s’est arrêté. Abandonnez-le, puis masquez de nouveau ces objets.",
+        "filterNotKept": "Il ne peut pas être repris d’ici, son filtre n’étant pas connu. Abandonnez-le, puis masquez de nouveau ces objets."
+      },
+      "resume": "Reprendre",
+      "resumeOf": "Reprendre le masquage de {{objects}}",
+      "abandon": "Abandonner",
+      "abandonOf": "Abandonner le masquage de {{objects}}",
+      "resumeTitle": "Reprendre le masquage de {{objects}} sur {{org}} ?",
+      "reading": "Lecture de ce qu’il a laissé dans {{org}}…",
+      "refused": "Ce masquage ne peut pas être repris. {{reason}}",
+      "gone": "Il n’est plus gardé sur cette machine : une autre fenêtre l’a repris ou abandonné.",
+      "abandonTitle": "Abandonner le masquage de {{objects}} sur {{org}} ?",
+      "abandonDescription_one": "Plus rien n’est masqué. Ce qu’il a masqué le reste, et une sauvegarde qu’il a prise d’abord reste dans Sauvegardes jusqu’à son expiration. Le {{formatted}} enregistrement qu’il a laissé garde ses valeurs, et aucune reprise ne le masquera plus.",
+      "abandonDescription_other": "Plus rien n’est masqué. Ce qu’il a masqué le reste, et une sauvegarde qu’il a prise d’abord reste dans Sauvegardes jusqu’à son expiration. Les {{formatted}} enregistrements qu’il a laissés gardent leurs valeurs, et aucune reprise ne les masquera plus.",
+      "abandonUncounted": "Plus rien n’est masqué. Ce qu’il a masqué le reste, et une sauvegarde qu’il a prise d’abord reste dans Sauvegardes jusqu’à son expiration. Les enregistrements qu’il a laissés gardent leurs valeurs, et aucune reprise ne les masquera plus.",
+      "givenUp": "Le masquage est abandonné : plus rien n’en attend.",
+      "covered_one": "Elle a aussi masqué ce qu’un masquage de {{objects}} arrêté avait laissé, avec les mêmes règles : celui-ci est abandonné, sans rien à reprendre.",
+      "covered_other": "Elle a aussi masqué ce que {{count}} masquages arrêtés, de {{objects}}, avaient laissé, avec les mêmes règles : ils sont abandonnés, sans rien à reprendre."
     }
   },
   "automation": {
@@ -5378,6 +5415,14 @@
       "checkpointTaken": "Point de contrôle de {{alias}} créé {{age}}",
       "rewindDesc": "Testez, puis revenez à « {{name}} » pour repartir de là",
       "fillAgain": "Remplir à nouveau"
+    },
+    "maskingsWaiting": {
+      "title": "Masquages arrêtés",
+      "line_one": "{{objects}} sur {{org}} : {{formatted}} enregistrement garde ses valeurs",
+      "line_other": "{{objects}} sur {{org}} : {{formatted}} enregistrements gardent leurs valeurs",
+      "uncounted": "{{objects}} sur {{org}} : des enregistrements gardent leurs valeurs",
+      "objectsNotKept": "Objets non conservés",
+      "open": "Ouvrir Masquage sur {{org}}"
     }
   },
   "commandPalette": {

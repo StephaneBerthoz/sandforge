@@ -38,6 +38,7 @@ import { useOrgRuns } from './useOrgRuns';
 import { moduleName } from '../Reports/moduleName';
 import { SmartActionWhy } from './SmartActionCard';
 import { CheckpointTile } from './CheckpointTile';
+import { MaskingsWaitingTile } from './MaskingsWaitingTile';
 import { OrgHealthCard } from './OrgHealthCard';
 import { AllModulesTile } from './AllModulesTile';
 import { EnvFileTile } from './EnvFileTile';
@@ -734,6 +735,12 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         </BentoTile>
+
+        {/* The maskings that stopped before their end, on any org registered. */}
+        <MaskingsWaitingTile
+          orgs={registered ?? NO_ORGS}
+          onOpen={(orgId) => openOn(orgId, 'dataops')}
+        />
 
         {/* Checkpoints of the selected org: none on a production org. */}
         <CheckpointTile

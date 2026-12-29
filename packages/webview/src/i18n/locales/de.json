@@ -3909,6 +3909,43 @@
     "asCode": {
       "rulesFileNote": "Die Zeile liest die Regeln der Vorlage aus {{file}}: Schreiben Sie sie mit Exportieren… neben der Vorlage. Die Ressource trägt die Regeln als Satz des masking der Datei, ohne jedes Salt.",
       "automaticNote": "Erkannte personenbezogene Felder (automatisch) zieht seine Regeln bei jedem Lauf aus der Org: Die Zeile verlangt es mit --anonymize-everything, und eine Ressource der sandforge.yaml nimmt es nicht."
+    },
+    "waiting": {
+      "title": "Maskierungen, die vor dem Ende gestoppt haben",
+      "intro": "Die Datensätze, die jede übrig ließ, behalten ihre Werte, bis sie fortgesetzt wird. Etwas anderes zu maskieren ändert daran nichts.",
+      "objectsNotKept": "Objekte nicht festgehalten",
+      "filter": "Gefiltert nach: {{where}}",
+      "noFilter": "Alle Datensätze, kein Filter",
+      "filterUnknown": "Ihr Filter wurde von der Version, die sie ausgeführt hat, nicht festgehalten",
+      "left_one": "{{formatted}} Datensatz mit seinen Werten übrig",
+      "left_other": "{{formatted}} Datensätze mit ihren Werten übrig",
+      "leftUnknown": "Die übrig gelassenen Datensätze sind nicht gezählt",
+      "template": "Mit „{{name}}“.",
+      "templateGone": "Mit einer seitdem gelöschten Vorlage.",
+      "stopped": "Gestoppt am {{date}}.",
+      "stoppedAfter": "Gestoppt nach dem {{date}}.",
+      "goesOn": "Sie schreibt noch: Fortsetzen oder Aufgeben geht erst, wenn sie gestoppt hat.",
+      "notResumed": {
+        "rulesChanged": "Sie lässt sich nicht mehr fortsetzen: Die Regeln ihrer Vorlage haben sich seitdem geändert. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
+        "templateGone": "Sie lässt sich nicht mehr fortsetzen: Ihre Vorlage wurde gelöscht. Geben Sie sie auf und maskieren Sie diese Objekte dann mit einer anderen Vorlage.",
+        "noPlace": "Sie lässt sich nicht mehr fortsetzen: Nichts, was von ihr festgehalten ist, sagt, wo sie gestoppt hat. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut.",
+        "filterNotKept": "Sie lässt sich von hier nicht fortsetzen, weil ihr Filter nicht bekannt ist. Geben Sie sie auf und maskieren Sie diese Objekte dann erneut."
+      },
+      "resume": "Fortsetzen",
+      "resumeOf": "Maskierung von {{objects}} fortsetzen",
+      "abandon": "Aufgeben",
+      "abandonOf": "Maskierung von {{objects}} aufgeben",
+      "resumeTitle": "Maskierung von {{objects}} in {{org}} fortsetzen?",
+      "reading": "Es wird gelesen, was sie in {{org}} übrig ließ…",
+      "refused": "Diese Maskierung lässt sich nicht fortsetzen. {{reason}}",
+      "gone": "Sie ist auf diesem Rechner nicht mehr festgehalten: Ein anderes Fenster hat sie fortgesetzt oder aufgegeben.",
+      "abandonTitle": "Maskierung von {{objects}} in {{org}} aufgeben?",
+      "abandonDescription_one": "Es wird nichts mehr maskiert. Was sie maskiert hat, bleibt maskiert, und eine vorher erstellte Sicherung bleibt bis zu ihrem Ablauf unter „Sicherungen“. Der {{formatted}} übrig gelassene Datensatz behält seine Werte, und kein Fortsetzen maskiert ihn mehr.",
+      "abandonDescription_other": "Es wird nichts mehr maskiert. Was sie maskiert hat, bleibt maskiert, und eine vorher erstellte Sicherung bleibt bis zu ihrem Ablauf unter „Sicherungen“. Die {{formatted}} übrig gelassenen Datensätze behalten ihre Werte, und kein Fortsetzen maskiert sie mehr.",
+      "abandonUncounted": "Es wird nichts mehr maskiert. Was sie maskiert hat, bleibt maskiert, und eine vorher erstellte Sicherung bleibt bis zu ihrem Ablauf unter „Sicherungen“. Die übrig gelassenen Datensätze behalten ihre Werte, und kein Fortsetzen maskiert sie mehr.",
+      "givenUp": "Die Maskierung ist aufgegeben: Von ihr wartet nichts mehr.",
+      "covered_one": "Er hat auch maskiert, was eine gestoppte Maskierung von {{objects}} übrig gelassen hatte, nach denselben Regeln: Sie ist aufgegeben, es gibt nichts mehr fortzusetzen.",
+      "covered_other": "Er hat auch maskiert, was {{count}} gestoppte Maskierungen von {{objects}} übrig gelassen hatten, nach denselben Regeln: Sie sind aufgegeben, es gibt nichts mehr fortzusetzen."
     }
   },
   "automation": {
@@ -5378,6 +5415,14 @@
       "checkpointTaken": "Prüfpunkt von {{alias}} erstellt {{age}}",
       "rewindDesc": "Testen Sie, und setzen Sie dann auf „{{name}}“ zurück, um von dort neu zu beginnen",
       "fillAgain": "Erneut füllen"
+    },
+    "maskingsWaiting": {
+      "title": "Gestoppte Maskierungen",
+      "line_one": "{{objects}} in {{org}}: {{formatted}} Datensatz behält seine Werte",
+      "line_other": "{{objects}} in {{org}}: {{formatted}} Datensätze behalten ihre Werte",
+      "uncounted": "{{objects}} in {{org}}: Datensätze behalten ihre Werte",
+      "objectsNotKept": "Objekte nicht festgehalten",
+      "open": "„Maskierung“ für {{org}} öffnen"
     }
   },
   "commandPalette": {

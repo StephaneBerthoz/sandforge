@@ -1503,7 +1503,7 @@ describe('AnonymizePanel', () => {
       );
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
-      expect(onAbandon).toHaveBeenCalledWith('tpl-1');
+      expect(onAbandon).toHaveBeenCalledWith('tpl-1', 'set-1');
     });
 
     it('says the slice a run backs up, then the one it masks, in the reader’s words', () => {

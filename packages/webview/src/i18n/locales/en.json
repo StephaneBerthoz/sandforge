@@ -3909,6 +3909,43 @@
     "asCode": {
       "rulesFileNote": "The line reads the template's rules from {{file}}: write it with Export… beside the template. The resource carries the rules as a set of the file's masking, without any salt.",
       "automaticNote": "Recognized personal fields (automatic) draws its rules from the org at each run: the line asks for it with --anonymize-everything, and a resource of sandforge.yaml does not take it."
+    },
+    "waiting": {
+      "title": "Maskings that stopped before their end",
+      "intro": "The records each of them left keep their values until it is resumed. Masking anything else changes nothing of them.",
+      "objectsNotKept": "Objects not kept",
+      "filter": "Filter: {{where}}",
+      "noFilter": "Every record, no filter",
+      "filterUnknown": "Its filter was not kept by the version that ran it",
+      "left_one": "{{formatted}} record left with its values",
+      "left_other": "{{formatted}} records left with their values",
+      "leftUnknown": "The records it left are not counted",
+      "template": "With “{{name}}”.",
+      "templateGone": "With a template deleted since.",
+      "stopped": "Stopped {{date}}.",
+      "stoppedAfter": "Stopped after {{date}}.",
+      "goesOn": "It still writes: it is resumed, or given up, once it has stopped.",
+      "notResumed": {
+        "rulesChanged": "It can no longer be resumed: the rules of its template changed since. Abandon it, then mask these objects again.",
+        "templateGone": "It can no longer be resumed: its template was deleted. Abandon it, then mask these objects with another template.",
+        "noPlace": "It can no longer be resumed: nothing kept of it says where it stopped. Abandon it, then mask these objects again.",
+        "filterNotKept": "It cannot be resumed from here, its filter not being known. Abandon it, then mask these objects again."
+      },
+      "resume": "Resume",
+      "resumeOf": "Resume the masking of {{objects}}",
+      "abandon": "Abandon",
+      "abandonOf": "Abandon the masking of {{objects}}",
+      "resumeTitle": "Resume the masking of {{objects}} on {{org}}?",
+      "reading": "Reading what it left in {{org}}…",
+      "refused": "This masking cannot be resumed. {{reason}}",
+      "gone": "It is no longer kept on this machine: another window resumed it, or gave it up.",
+      "abandonTitle": "Abandon the masking of {{objects}} on {{org}}?",
+      "abandonDescription_one": "Nothing more is masked. What it masked stays masked, and a backup it took first stays in Backups until it expires. The {{formatted}} record it left keeps its values, and no resume masks it any more.",
+      "abandonDescription_other": "Nothing more is masked. What it masked stays masked, and a backup it took first stays in Backups until it expires. The {{formatted}} records it left keep their values, and no resume masks them any more.",
+      "abandonUncounted": "Nothing more is masked. What it masked stays masked, and a backup it took first stays in Backups until it expires. The records it left keep their values, and no resume masks them any more.",
+      "givenUp": "The masking is given up: nothing of it waits any more.",
+      "covered_one": "It also masked what a masking of {{objects}} that had stopped had left, by the same rules: that one is given up, with nothing left to resume.",
+      "covered_other": "It also masked what {{count}} maskings that had stopped, of {{objects}}, had left, by the same rules: they are given up, with nothing left to resume."
     }
   },
   "automation": {
@@ -5378,6 +5415,14 @@
       "checkpointTaken": "Checkpoint of {{alias}} taken {{age}}",
       "rewindDesc": "Test, then rewind to “{{name}}” to start again from there",
       "fillAgain": "Fill again"
+    },
+    "maskingsWaiting": {
+      "title": "Maskings that stopped",
+      "line_one": "{{objects}} on {{org}}: {{formatted}} record keeps its values",
+      "line_other": "{{objects}} on {{org}}: {{formatted}} records keep their values",
+      "uncounted": "{{objects}} on {{org}}: records left with their values",
+      "objectsNotKept": "Objects not kept",
+      "open": "Open Masking on {{org}}"
     }
   },
   "commandPalette": {

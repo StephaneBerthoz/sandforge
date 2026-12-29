@@ -3909,6 +3909,43 @@
     "asCode": {
       "rulesFileNote": "A linha lê as regras do modelo em {{file}}: grave-o com Exportar… ao lado do modelo. O recurso leva as regras como um conjunto do masking do arquivo, sem nenhum sal.",
       "automaticNote": "Campos pessoais reconhecidos (automático) tira suas regras da org a cada execução: a linha o pede com --anonymize-everything, e um recurso do sandforge.yaml não o aceita."
+    },
+    "waiting": {
+      "title": "Mascaramentos que pararam antes do fim",
+      "intro": "Os registros que cada um deixou mantêm seus valores até que ele seja retomado. Mascarar outra coisa não muda nada neles.",
+      "objectsNotKept": "Objetos não guardados",
+      "filter": "Filtro: {{where}}",
+      "noFilter": "Todos os registros, sem filtro",
+      "filterUnknown": "A versão que o executou não guardou seu filtro",
+      "left_one": "{{formatted}} registro ficou com seus valores",
+      "left_other": "{{formatted}} registros ficaram com seus valores",
+      "leftUnknown": "Os registros que ele deixou não estão contados",
+      "template": "Com “{{name}}”.",
+      "templateGone": "Com um modelo excluído desde então.",
+      "stopped": "Parou em {{date}}.",
+      "stoppedAfter": "Parou depois de {{date}}.",
+      "goesOn": "Ainda grava: ele é retomado ou abandonado depois de parar.",
+      "notResumed": {
+        "rulesChanged": "Não pode mais ser retomado: as regras do seu modelo mudaram desde então. Abandone-o e mascare estes objetos de novo.",
+        "templateGone": "Não pode mais ser retomado: seu modelo foi excluído. Abandone-o e mascare estes objetos com outro modelo.",
+        "noPlace": "Não pode mais ser retomado: nada do que foi guardado diz onde ele parou. Abandone-o e mascare estes objetos de novo.",
+        "filterNotKept": "Não pode ser retomado daqui, porque seu filtro não é conhecido. Abandone-o e mascare estes objetos de novo."
+      },
+      "resume": "Retomar",
+      "resumeOf": "Retomar o mascaramento de {{objects}}",
+      "abandon": "Abandonar",
+      "abandonOf": "Abandonar o mascaramento de {{objects}}",
+      "resumeTitle": "Retomar o mascaramento de {{objects}} em {{org}}?",
+      "reading": "Lendo o que ele deixou em {{org}}…",
+      "refused": "Este mascaramento não pode ser retomado. {{reason}}",
+      "gone": "Ele não está mais guardado nesta máquina: outra janela o retomou ou o abandonou.",
+      "abandonTitle": "Abandonar o mascaramento de {{objects}} em {{org}}?",
+      "abandonDescription_one": "Nada mais é mascarado. O que ele mascarou continua assim, e um backup feito antes continua em Backups até expirar. O {{formatted}} registro que ele deixou mantém seus valores, e nenhuma retomada o mascara mais.",
+      "abandonDescription_other": "Nada mais é mascarado. O que ele mascarou continua assim, e um backup feito antes continua em Backups até expirar. Os {{formatted}} registros que ele deixou mantêm seus valores, e nenhuma retomada os mascara mais.",
+      "abandonUncounted": "Nada mais é mascarado. O que ele mascarou continua assim, e um backup feito antes continua em Backups até expirar. Os registros que ele deixou mantêm seus valores, e nenhuma retomada os mascara mais.",
+      "givenUp": "O mascaramento foi abandonado: nada dele espera mais.",
+      "covered_one": "Ela também mascarou o que um mascaramento parado de {{objects}} havia deixado, com as mesmas regras: ele foi abandonado, sem nada a retomar.",
+      "covered_other": "Ela também mascarou o que {{count}} mascaramentos parados, de {{objects}}, haviam deixado, com as mesmas regras: foram abandonados, sem nada a retomar."
     }
   },
   "automation": {
@@ -5378,6 +5415,14 @@
       "checkpointTaken": "Ponto de verificação de {{alias}} criado {{age}}",
       "rewindDesc": "Teste e depois retroceda a “{{name}}” para recomeçar dali",
       "fillAgain": "Preencher de novo"
+    },
+    "maskingsWaiting": {
+      "title": "Mascaramentos parados",
+      "line_one": "{{objects}} em {{org}}: {{formatted}} registro mantém seus valores",
+      "line_other": "{{objects}} em {{org}}: {{formatted}} registros mantêm seus valores",
+      "uncounted": "{{objects}} em {{org}}: há registros que mantêm seus valores",
+      "objectsNotKept": "Objetos não guardados",
+      "open": "Abrir Mascaramento em {{org}}"
     }
   },
   "commandPalette": {

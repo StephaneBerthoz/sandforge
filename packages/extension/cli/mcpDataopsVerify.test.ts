@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MaskingVerification } from '@sandforge/shared';
+import type { MaskingVerification, MaskingWaiting } from '@sandforge/shared';
 
 import { attestationJson } from '../src/modules/dataops/maskingAttestation.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
@@ -80,6 +80,43 @@ describe('the verification dataops_verify answers', () => {
     const shown = JSON.stringify(attested);
     expect(shown).not.toContain(LEFT_ID);
     expect(shown).not.toContain(ELSEWHERE_ID);
+  });
+
+  it('names the maskings of the org that stopped before their end, and says of a filter that there is one', () => {
+    const waiting: MaskingWaiting[] = [
+      {
+        id: 'run-1',
+        templateId: 'tpl-1',
+        templateName: 'GDPR',
+        objects: ['Contact'],
+        where: "LastName = 'Example'",
+        stoppedAt: '2026-01-05T09:00:00.000Z',
+        left: 5,
+        resume: { objects: ['Contact'], where: "LastName = 'Example'" },
+      },
+      { id: 'run-2', templateId: 'tpl-1', objects: ['Lead'], goesOn: true },
+    ];
+
+    const attested = attestedVerificationOf(
+      JSON.stringify({ ...(JSON.parse(answer(VERIFICATION)) as object), waiting }),
+    );
+
+    expect(attested?.answer.waiting).toEqual([
+      {
+        id: 'run-1',
+        templateName: 'GDPR',
+        objects: ['Contact'],
+        filtered: true,
+        stoppedAt: '2026-01-05T09:00:00.000Z',
+        left: 5,
+      },
+      { id: 'run-2', objects: ['Lead'], goesOn: true },
+    ]);
+    const last = attested?.lines.at(-1);
+    expect(last).toContain('1 masking(s) of the org stopped before their end');
+    expect(last).toContain('run-1');
+    expect(last).not.toContain('run-2');
+    expect(JSON.stringify(attested)).not.toContain('Example');
   });
 
   it('is none where the script answered no verification: a refusal stays as it said it', () => {

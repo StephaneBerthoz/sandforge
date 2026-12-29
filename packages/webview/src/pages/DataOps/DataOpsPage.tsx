@@ -56,6 +56,7 @@ import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import { valuesRefusedOf } from './RestoreValuesRefused';
 import { readMaskingEnded } from './MaskingEnded';
+import type { ResumedScope } from './MaskingsWaiting';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
   accordPayloadOf,
@@ -1085,30 +1086,33 @@ export const DataOpsPage: React.FC = () => {
   };
 
   // Masks only what the run that stopped short left, from where it stopped:
-  // of a run in slices, its set, with the key it was masked with.
+  // of a run in slices, its set, with the key it was masked with. One of the
+  // maskings listed carries its objects and its filter, and its template is
+  // picked: the tab says under it where the run is, and how it ended.
   const handleResumeAnonymize = (
     templateId: string,
     resumeFrom: string,
     accord?: DataOpsAutomationAccord,
-    options?: { slices: true },
+    options?: ResumedScope,
   ) => {
     if (!currentOrg) return;
     setError(null);
     previewMutation.reset();
     setSliceRunShown('run');
+    setSelectedTemplateId(templateId);
     setMaskedOrgId(currentOrg.id);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
       resumeFrom,
-      ...(options?.slices ? { slices: true } : {}),
+      ...options,
       ...accordPayloadOf(accord),
       ...ASKED_FROM_PAGE,
     });
   };
 
-  // Gives the run in slices up: nothing more is masked, its slices stay.
-  const handleAbandonAnonymize = (templateId: string) => {
+  // Gives one up, by its id: nothing more is masked, and what it masked stays.
+  const handleAbandonAnonymize = (templateId: string, abandonRun: string) => {
     if (!currentOrg) return;
     setError(null);
     setSliceRunShown('abandon');
@@ -1117,6 +1121,7 @@ export const DataOpsPage: React.FC = () => {
       orgId: currentOrg.id,
       templateId,
       abandon: true,
+      abandonRun,
       ...ASKED_FROM_PAGE,
     });
   };

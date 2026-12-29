@@ -1,0 +1,360 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+import type {
+  DataOpsAnonymizeCoverageResponse,
+  DataOpsMaskingsWaitingResponse,
+  ListedAnonymizationTemplate,
+  MaskingNotResumed,
+  MaskingResumeObject,
+  MaskingWaiting,
+} from '@sandforge/shared';
+import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { Button } from '../../components/ui/Button';
+import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { ruleTypeLabel } from './AnonymizationTemplateEditor';
+import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
+import { ResumeLeaves } from './ResumeLeaves';
+import { ResumeRules } from './ResumeRules';
+
+/** How long the list may take: what a masking left may be counted in the org. */
+const LIST_TIMEOUT_MS = 120_000;
+
+/** What a masking was asked for, which its resume is asked for again. */
+export interface ResumedScope {
+  slices?: true;
+  objects?: string[];
+  where?: string;
+}
+
+/** Props of {@link MaskingsWaiting}. */
+export interface MaskingsWaitingProps {
+  /** The org, by its id in the registry and by the name the page shows it under. */
+  orgId: string;
+  orgName: string;
+  templates: readonly ListedAnonymizationTemplate[];
+  /** Whether a masking, or a giving up, is on its way: the list is read again once it ends. */
+  busy: boolean;
+  onResume: (
+    templateId: string,
+    resumeFrom: string,
+    accord: DataOpsAutomationAccord,
+    scope: ResumedScope,
+  ) => void;
+  /** Gives up one, by the id that names it. */
+  onAbandon: (templateId: string, runId: string) => void;
+}
+
+/** Records a resume of an object masks; null when the org would not count them. */
+function leftOf(o: MaskingResumeObject): number | null {
+  if (o.toRead === null) return null;
+  return o.toReadBack - (o.alreadyMasked ?? 0) + o.toRetry + (o.putBack ?? 0) + (o.toRead ?? 0);
+}
+
+/** The object a rule masks a field of. */
+const objectOf = (fieldPattern: string): string => (fieldPattern.split('.')[0] ?? '').toLowerCase();
+
+/**
+ * The confirmation of the resume of one masking, asked for with the objects
+ * and the filter it was given: what it masks, counted in the org as it opens,
+ * and what the org runs as those records are written over.
+ */
+const ResumeOne: React.FC<{
+  one: MaskingWaiting & { resume: ResumedScope };
+  props: MaskingsWaitingProps;
+  onClose: () => void;
+}> = ({ one, props, onClose }) => {
+  const { orgId, orgName, templates, onResume } = props;
+  const { t } = useTranslation();
+  const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
+  const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
+  const { objects, where } = one.resume;
+  const scope = {
+    ...(objects ? { objects } : {}),
+    ...(where !== undefined ? { where } : {}),
+  };
+  const coverage = useBridgeQuery<DataOpsAnonymizeCoverageResponse['payload']>(
+    'dataops:anonymize:coverage',
+    { orgId, templateId: one.templateId, ...scope, resume: true },
+    {
+      responseType: 'dataops:anonymize:coverage:response',
+      errorType: 'dataops:error',
+      timeoutMs: LIST_TIMEOUT_MS,
+    },
+  );
+  const place = coverage.data?.checkpoint;
+  const refused =
+    coverage.error ??
+    coverage.data?.resumeRefused ??
+    (coverage.data && !place ? t('dataops.waiting.gone') : undefined);
+  const held = refused
+    ? t('dataops.waiting.refused', { reason: refused })
+    : place
+      ? automationHeld
+      : t('dataops.waiting.reading', { org: orgName });
+  const named = new Set(objects?.map((name) => name.toLowerCase()));
+  const rules = (
+    place?.automatic?.rules ??
+    templates.find(({ id }) => id === one.templateId)?.rules ??
+    []
+  ).filter(({ fieldPattern }) => named.size === 0 || named.has(objectOf(fieldPattern)));
+  const left = (place?.objects ?? []).map((o) => ({
+    objectApiName: o.objectApiName,
+    left: leftOf(o),
+  }));
+
+  return (
+    <DangerConfirm
+      open
+      onClose={onClose}
+      onConfirm={() => {
+        onClose();
+        if (place) {
+          onResume(one.templateId, place.id, accord, {
+            ...scope,
+            ...(one.setId !== undefined ? { slices: true as const } : {}),
+          });
+        }
+      }}
+      {...(held !== undefined ? { held } : {})}
+      title={t('dataops.waiting.resumeTitle', { objects: one.objects.join(', '), org: orgName })}
+      description={
+        rules.length === 0
+          ? t('dataops.automatic.unread')
+          : t('dataops.anonymizeConfirm.resumeDescription', {
+              fields: rules
+                .map((rule) => `${rule.fieldPattern} (${ruleTypeLabel(t, rule.ruleType)})`)
+                .join(', '),
+            })
+      }
+      confirmText={orgName}
+    >
+      {left.length > 0 && (
+        <ul className="list-disc pl-4 text-xs text-text-primary" data-testid="waiting-resume-left">
+          {left.map((o) => (
+            <li key={o.objectApiName}>
+              {o.objectApiName}:{' '}
+              {o.left === null
+                ? t('dataops.coverage.notCounted')
+                : t('common.recordCountFormatted', {
+                    count: o.left,
+                    formatted: formatNumber(o.left),
+                  })}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ResumeRules plan={place?.automatic} testId="waiting-resume-rules" />
+      <ResumeLeaves checkpoint={place} testId="waiting-resume-leaves" />
+      {one.setId !== undefined && (
+        <p className="text-xs text-text-secondary">
+          {t('dataops.slices.confirm.lock', { org: orgName })}
+        </p>
+      )}
+      {place && (
+        <DataOpsAutomation
+          orgId={orgId}
+          org={orgName}
+          act="masking"
+          objects={left.map((o) => ({ objectApiName: o.objectApiName, records: o.left ?? 0 }))}
+          accord={accord}
+          onAccordChange={setAccord}
+          onHeld={setAutomationHeld}
+        />
+      )}
+    </DangerConfirm>
+  );
+};
+
+/** Why no resume carries a masking on, by the reason the extension gives. */
+const NOT_RESUMED: Readonly<Record<MaskingNotResumed, string>> = {
+  rulesChanged: 'dataops.waiting.notResumed.rulesChanged',
+  templateGone: 'dataops.waiting.notResumed.templateGone',
+  noPlace: 'dataops.waiting.notResumed.noPlace',
+};
+
+/** Why a masking has no Resume, or that it still writes; nothing for one a resume carries on. */
+function whyNotResumed(one: MaskingWaiting): string | undefined {
+  if (one.goesOn) return 'dataops.waiting.goesOn';
+  if (one.resume) return undefined;
+  return one.notResumed === undefined
+    ? 'dataops.waiting.notResumed.filterNotKept'
+    : NOT_RESUMED[one.notResumed];
+}
+
+/**
+ * When a masking stopped, or the last time it is known to have run, a space
+ * before it; nothing while it goes on, nor when nothing kept of it says it.
+ */
+function stoppedWords(t: TFunction, one: MaskingWaiting): string {
+  const when = one.stoppedAt ?? one.stoppedAfter;
+  if (one.goesOn || when === undefined) return '';
+  const date =
+    formatStoredDate(when, (d) => d.toLocaleString(uiLocale())) ?? t('common.dateUnknown');
+  return ` ${
+    one.stoppedAt !== undefined
+      ? t('dataops.waiting.stopped', { date })
+      : t('dataops.waiting.stoppedAfter', { date })
+  }`;
+}
+
+/**
+ * The maskings of the org that stopped before their end, whatever was masked
+ * since: the objects and the filter of each, how many records it left with
+ * their values, and its two ways out, Resume and Abandon.
+ *
+ * The tab said one a template, under the template picked, and masking
+ * something else with it made the tab, and SandForge, forget it. Nothing is
+ * drawn when none waits.
+ */
+export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => {
+  const { orgId, orgName, busy, onAbandon } = props;
+  const { t } = useTranslation();
+  const headingId = useId();
+  const [asked, setAsked] = useState<{ id: string; act: 'resume' | 'abandon' } | null>(null);
+  /** The one given up here last, said once the list no longer holds it. */
+  const [givenUp, setGivenUp] = useState<string | null>(null);
+  const list = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
+    'dataops:maskings-waiting',
+    { orgId, count: true },
+    {
+      responseType: 'dataops:maskings-waiting:response',
+      errorType: 'dataops:error',
+      timeoutMs: LIST_TIMEOUT_MS,
+      dropOnChange: true,
+    },
+  );
+  const { refetch } = list;
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    if (wasBusy.current && !busy) refetch();
+    wasBusy.current = busy;
+  }, [busy, refetch]);
+
+  const maskings = list.data?.maskings ?? [];
+  const chosen = maskings.find(({ id }) => id === asked?.id);
+  const isGivenUp =
+    givenUp !== null && !busy && !list.loading && !maskings.some(({ id }) => id === givenUp);
+  if (maskings.length === 0 && !isGivenUp) return null;
+
+  const objectsOf = (one: MaskingWaiting): string =>
+    one.objects.join(', ') || t('dataops.waiting.objectsNotKept');
+  const close = (): void => setAsked(null);
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2 rounded-md border border-status-warning/50 bg-surface-1 px-3 py-2"
+      data-testid="maskings-waiting"
+    >
+      <h3 id={headingId} className="text-xs font-semibold text-text-primary">
+        {t('dataops.waiting.title')}
+      </h3>
+      {maskings.length > 0 && (
+        <p className="text-xs text-text-secondary">{t('dataops.waiting.intro')}</p>
+      )}
+      {isGivenUp && (
+        <p role="status" className="text-xs text-text-primary" data-testid="waiting-given-up">
+          {t('dataops.waiting.givenUp')}
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {maskings.map((one) => {
+          const why = whyNotResumed(one);
+          return (
+            <li
+              key={one.id}
+              className="flex flex-wrap items-start justify-between gap-2 border-t border-subtle pt-2 text-xs text-text-primary"
+              data-testid={`waiting-${one.id}`}
+            >
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-medium break-words">{objectsOf(one)}</span>
+                <span className="break-words" data-testid="waiting-filter">
+                  {one.where !== undefined
+                    ? t('dataops.waiting.filter', { where: one.where })
+                    : t(
+                        one.filterUnknown
+                          ? 'dataops.waiting.filterUnknown'
+                          : 'dataops.waiting.noFilter',
+                      )}
+                </span>
+                <span data-testid="waiting-left">
+                  {one.left === undefined
+                    ? t('dataops.waiting.leftUnknown')
+                    : t('dataops.waiting.left', {
+                        count: one.left,
+                        formatted: formatNumber(one.left),
+                      })}
+                </span>
+                <span className="text-text-secondary">
+                  {one.templateName !== undefined
+                    ? t('dataops.waiting.template', { name: one.templateName })
+                    : t('dataops.waiting.templateGone')}
+                  {stoppedWords(t, one)}
+                </span>
+                {why !== undefined && <span data-testid="waiting-why">{t(why)}</span>}
+              </div>
+              {!one.goesOn && (
+                <div className="flex flex-wrap gap-2">
+                  {one.resume && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setAsked({ id: one.id, act: 'resume' })}
+                      aria-label={t('dataops.waiting.resumeOf', { objects: objectsOf(one) })}
+                      data-testid={`waiting-resume-${one.id}`}
+                    >
+                      {t('dataops.waiting.resume')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setAsked({ id: one.id, act: 'abandon' })}
+                    aria-label={t('dataops.waiting.abandonOf', { objects: objectsOf(one) })}
+                    data-testid={`waiting-abandon-${one.id}`}
+                  >
+                    {t('dataops.waiting.abandon')}
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {chosen?.resume && asked?.act === 'resume' && (
+        <ResumeOne
+          key={chosen.id}
+          one={{ ...chosen, resume: chosen.resume }}
+          props={props}
+          onClose={close}
+        />
+      )}
+      {/* Giving up writes nothing to the org, and cannot be taken back. */}
+      {chosen && asked?.act === 'abandon' && (
+        <DangerConfirm
+          open
+          variant="warning"
+          onClose={close}
+          onConfirm={() => {
+            close();
+            setGivenUp(chosen.id);
+            onAbandon(chosen.templateId, chosen.id);
+          }}
+          title={t('dataops.waiting.abandonTitle', { objects: objectsOf(chosen), org: orgName })}
+          description={
+            chosen.left === undefined
+              ? t('dataops.waiting.abandonUncounted')
+              : t('dataops.waiting.abandonDescription', {
+                  count: chosen.left,
+                  formatted: formatNumber(chosen.left),
+                })
+          }
+          confirmLabel={t('dataops.waiting.abandon')}
+        />
+      )}
+    </section>
+  );
+};

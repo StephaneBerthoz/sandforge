@@ -198,9 +198,10 @@ Usage:
     --org <alias> --restore <snapshot or set> [--slice <k[,k]>] [--rewrite-all]
     [--include-changed] [--accept-erased] [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
-    --org <alias> (--template <id> | --rules <file>) --abandon [--store <dir>] [--yes]
+    --org <alias> (--template <id> | --rules <file>) [--object <ApiName>
+    [--where <clause>]] --abandon [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts anonymize \\
-    --org <alias> --abandon <set> [--store <dir>] [--yes]
+    --org <alias> --abandon <run or set> [--store <dir>] [--yes]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
@@ -281,22 +282,32 @@ Options:
   --resume               mask only what the last run of the same template, object
                          and filter left, from where it stopped; of a run in
                          slices, the rest of its set, with the key it was masked
-                         with. A run killed outright is resumed too: it wrote
-                         where it got ahead of each call. Where what it wrote does
-                         not read, the resume starts from the last place the
-                         machine still proves, said before anything is masked, and
-                         masks again the records past there. With --dry-run, what the
-                         resume would do, by object: the records of the call it
-                         stopped during read back by Id, the refused ones tried
-                         again, those past where it stopped masked. With
-                         --anonymize-everything, it masks with the rules that run
-                         started with, and names the personal fields the org has
-                         gained since, which only a new run masks
-  --abandon [<set>]      give up the last run of the template that stopped short on
-                         the org — its set of slices left open, or its run of
-                         whole objects —, or the set named, with no --template
-                         nor --rules: nothing more is masked, and no resume
-                         carries it on. What it masked stays masked, with its
+                         with. Several maskings of an org may wait, one for each
+                         template, object and filter: a run of another ends none of
+                         them, and the end of a run, a dry run, a --resume that finds
+                         nothing and verify list those that wait, each with the line
+                         that carries it on. Only a run without --where that masked
+                         every record of the same objects by the same rules ends
+                         those it covers, and says so. A run killed outright is
+                         resumed too: it wrote where it got ahead of each call.
+                         Where what it wrote does not read, the resume starts from
+                         the last place the machine still proves, said before
+                         anything is masked, and masks again the records past
+                         there. With --dry-run, what the resume would do, by
+                         object: the records of the call it stopped during read
+                         back by Id, the refused ones tried again, those past
+                         where it stopped masked. With --anonymize-everything, it
+                         masks with the rules that run started with, and names
+                         the personal fields the org has gained since, which only
+                         a new run masks
+  --abandon [<id>]       give up the run of the template that stopped short on the
+                         org — its set of slices left open, or its run of whole
+                         objects —: the one of the --object and --where given, or
+                         the only one there is. Where several stopped and the line
+                         tells none, nothing is given up, and each is listed with
+                         its id. Or give up the run or the set named, with no
+                         --template nor --rules: nothing more is masked, and no
+                         resume carries it on. What it masked stays masked, with its
                          snapshots, which --restore puts back until the retention
                          deletes them; the records it did not reach keep their
                          values. It writes nothing to the org
@@ -374,8 +385,10 @@ org no longer gives back, or not read, are counted apart. It reads only, at
 most --max-requests requests, its connection among them (default: 1000; 8 at
 least, exit 2 below), and the attestation --out writes
 holds counts and names, never a value nor a record Id: the SHA-256 of its JSON
-is in its Markdown. Exit codes of verify, and of a --verify that ran: 0 no
-value left and every record read; 1 values left,
+is in its Markdown. After its verdict it lists the maskings of the org that
+stopped before their end (waiting under --json): what they left keeps its values,
+whatever was found, and changes no exit code. Exit codes of verify, and of a
+--verify that ran: 0 no value left and every record read; 1 values left,
 records not read or not kept, a run that did not say all it left, or the
 verification refused (a backup no masking kept: only a run's own snapshot, or
 its slices, can be verified).
@@ -834,7 +847,9 @@ export function parseArgs(
         ANONYMIZE_EVERYTHING_FLAG,
       ].filter((flag) => args.includes(flag));
       if (ofRun.length > 0) {
-        refuseLine(`--abandon ${abandonId} names the set itself: drop ${ofRun.join(', ')}.`);
+        refuseLine(
+          `--abandon ${abandonId} names the run or the set itself: drop ${ofRun.join(', ')}.`,
+        );
       }
       return { ...common, mode: 'abandon', abandonId };
     }

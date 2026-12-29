@@ -146,6 +146,9 @@ let mockCoverageData: Record<string, unknown> | null = null;
 let coverageAsked: { payload?: Record<string, unknown>; skip?: boolean } | null = null;
 const mockCoverageRefetch = vi.fn();
 
+/** The maskings that stopped, as `dataops:maskings-waiting` answers them: none unless a test sets them. */
+let mockWaitingData: { maskings: unknown[] } | null = null;
+
 /** What `backup:objects` answers, and how the page last asked it. */
 let mockBackupObjectsData: { objects: string[] } | null = null;
 let backupObjectsAsked: { payload?: Record<string, unknown>; skip?: boolean } | null = null;
@@ -165,6 +168,9 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
     }
     if (type === 'dataops:anonymization-templates') {
       return mockTemplatesQueryState;
+    }
+    if (type === 'dataops:maskings-waiting') {
+      return { data: mockWaitingData, loading: false, error: null, refetch: vi.fn() };
     }
     if (type === 'dataops:anonymize:coverage') {
       coverageAsked = { payload, skip: options?.skip };
@@ -2371,8 +2377,49 @@ describe('DataOpsPage', () => {
         orgId: 'org-1',
         templateId: 'tpl-1',
         abandon: true,
+        abandonRun: 'set-1',
         fromPage: true,
       });
+      mockCoverageData = null;
+    });
+
+    it('resumes one of the maskings listed with its objects and its filter, its template picked', async () => {
+      mockWaitingData = {
+        maskings: [
+          {
+            id: 'run-7',
+            orgId: 'org-1',
+            templateId: 'tpl-1',
+            templateName: 'GDPR',
+            objects: ['Contact'],
+            where: "LastName = 'A'",
+            left: 5,
+            resume: { objects: ['Contact'], where: "LastName = 'A'" },
+          },
+        ],
+      };
+      mockCoverageData = {
+        templateId: 'tpl-1',
+        objects: [],
+        checkpoint: { id: 'run-7', savedAt: '2026-11-14T10:00:00.000Z' },
+      };
+      render(<DataOpsPage />);
+      await openAnonymizeTab();
+      fireEvent.click(screen.getByTestId('waiting-resume-run-7'));
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(mockAnonymizeMutate).toHaveBeenCalledWith({
+        orgId: 'org-1',
+        templateId: 'tpl-1',
+        resumeFrom: 'run-7',
+        objects: ['Contact'],
+        where: "LastName = 'A'",
+        acceptAutomation: true,
+        fromPage: true,
+      });
+      expect((screen.getByTestId('template-select') as HTMLSelectElement).value).toBe('tpl-1');
+      mockWaitingData = null;
       mockCoverageData = null;
     });
 

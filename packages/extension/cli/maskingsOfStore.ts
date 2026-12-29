@@ -7,11 +7,13 @@
  * masking was given, while those commands know the org by its Organization Id
  * and run through a host whose own store holds none of them. Told of each
  * record before it is put back (`restoredRuns.ts`), a masking left stopped
- * masks it again once resumed.
+ * masks it again once resumed. And for a verification, which says which of the
+ * org's still wait.
  */
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { MaskingWaiting } from '@sandforge/shared';
 import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
@@ -22,6 +24,7 @@ import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpoint
 import { maskingsElsewhere } from '../src/modules/dataops/maskingElsewhere.js';
 import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
 import { everyMaskingTold, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
+import { MaskingsWaiting } from '../src/modules/dataops/maskingsWaiting.js';
 import { MaskingJournals } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RunsPutBack } from '../src/modules/dataops/restoredRuns.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
@@ -34,6 +37,9 @@ export interface OrgPutBack {
   alias?: string;
   organizationId: string;
 }
+
+/** The templates that ship: any other is one the store holds. */
+const SHIPPED = [AUTO_PERSONAL_TEMPLATE, ...ANONYMIZATION_TEMPLATES];
 
 /** Whether two Organization Ids, of 15 or 18 characters, are one org's. */
 function sameOrg(a: string, b: string): boolean {
@@ -103,7 +109,6 @@ export function maskingsOfStore(
       get: (setId) => all.get(setId),
       save: (set) => all.save(set),
     };
-    const shipped = [AUTO_PERSONAL_TEMPLATE, ...ANONYMIZATION_TEMPLATES];
     const told = everyMaskingTold(
       namesOf(config, org).map(
         (orgId) =>
@@ -113,7 +118,7 @@ export function maskingsOfStore(
             journals,
             rulesOf: (id) =>
               checkpoints.keptRules(orgId, id) ??
-              (shipped.find((template) => template.id === id) ?? templates.load(id))?.rules,
+              (SHIPPED.find((template) => template.id === id) ?? templates.load(id))?.rules,
             sets,
             files,
           }),
@@ -141,4 +146,30 @@ export function maskingsOfStore(
     );
     return undefined;
   }
+}
+
+/**
+ * The maskings of an org a store keeps stopped before their end, the last to
+ * stop first. Read alone: nothing of them changes.
+ *
+ * @param orgId - The alias the store keeps them under.
+ */
+export function maskingsWaitingIn(storeDir: string, orgId: string): MaskingWaiting[] {
+  const config = fileConfigStore(join(storeDir, 'snapshots.json'));
+  const templates = new AnonymizationTemplateStore(config);
+  const sets = new BackupSetStore(config);
+  const journals = new MaskingJournals({
+    backups: () => new BackupRecordStore(nodeBackupFiles(storeDir)).directory,
+    checkpoints: () => new MaskingCheckpointStore(config),
+    log: () => undefined,
+    readOnly: () => true,
+    snapshots: (org, templateId) => snapshotsOfRuns(config, org, templateId),
+    setOpen: (org, templateId) => sets.openFor(org, templateId) !== undefined,
+  });
+  return new MaskingsWaiting({
+    checkpoints: () => new MaskingCheckpointStore(config),
+    journals,
+    sets: () => sets,
+    templateOf: (id) => SHIPPED.find((template) => template.id === id) ?? templates.load(id),
+  }).saidOn(orgId);
 }

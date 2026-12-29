@@ -38,6 +38,7 @@ import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObject
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
 import { MaskingEnded, type MaskingEndedSaid } from './MaskingEnded';
+import { MaskingsWaiting, type ResumedScope } from './MaskingsWaiting';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
@@ -101,19 +102,21 @@ export interface AnonymizePanelProps {
   /**
    * Resumes the run of the template that stopped short, the checkpoint the
    * coverage answer names: only what that run left is masked. A run in
-   * slices resumes its set, `slices` given.
+   * slices resumes its set, `slices` given; one of the maskings listed is
+   * asked for with the objects and the filter it was given.
    */
   onResume?: (
     templateId: string,
     resumeFrom: string,
     accord?: DataOpsAutomationAccord,
-    options?: { slices: true },
+    options?: ResumedScope,
   ) => void;
   /**
-   * Gives up the run in slices of the template left open on the org: nothing
-   * more is masked, and its slices stay, which Restore puts back.
+   * Gives up a masking that stopped, or the run in slices of the template left
+   * open on the org, by its id: nothing more is masked, and its slices stay,
+   * which Restore puts back.
    */
-  onAbandon?: (templateId: string) => void;
+  onAbandon?: (templateId: string, runId: string) => void;
   /** Whether that giving up is on its way to the host. */
   isAbandoning?: boolean;
   isApplying?: boolean;
@@ -879,6 +882,17 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
 
       {asked}
 
+      {orgId && orgName && onResume && onAbandon && (
+        <MaskingsWaiting
+          orgId={orgId}
+          orgName={orgName}
+          templates={templates}
+          busy={isApplying || isAbandoning}
+          onResume={onResume}
+          onAbandon={onAbandon}
+        />
+      )}
+
       {fromOrg && !editing && orgId && (
         <TemplateFromOrg orgId={orgId} onDraft={openDraft} onCancel={() => setFromOrg(false)} />
       )}
@@ -1421,7 +1435,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
               onClose={() => setAskingAbandon(false)}
               onConfirm={() => {
                 setAskingAbandon(false);
-                onAbandon(selectedTemplate.id);
+                onAbandon(selectedTemplate.id, openSet.setId);
               }}
               title={t('dataops.slices.open.abandonTitle', {
                 org: orgName,

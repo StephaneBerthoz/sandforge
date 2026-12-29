@@ -3909,6 +3909,43 @@
     "asCode": {
       "rulesFileNote": "La línea lee las reglas de la plantilla en {{file}}: escríbalo con Exportar… junto a la plantilla. El recurso lleva las reglas como un conjunto del masking del archivo, sin ninguna sal.",
       "automaticNote": "Campos personales reconocidos (automático) toma sus reglas de la org en cada ejecución: la línea lo pide con --anonymize-everything, y un recurso de sandforge.yaml no lo admite."
+    },
+    "waiting": {
+      "title": "Enmascaramientos que se detuvieron antes del final",
+      "intro": "Los registros que dejó cada uno conservan sus valores hasta que se reanude. Enmascarar otra cosa no cambia nada en ellos.",
+      "objectsNotKept": "Objetos no conservados",
+      "filter": "Filtro: {{where}}",
+      "noFilter": "Todos los registros, sin filtro",
+      "filterUnknown": "La versión que lo ejecutó no guardó su filtro",
+      "left_one": "{{formatted}} registro queda con sus valores",
+      "left_other": "{{formatted}} registros quedan con sus valores",
+      "leftUnknown": "Los registros que dejó no están contados",
+      "template": "Con «{{name}}».",
+      "templateGone": "Con una plantilla eliminada desde entonces.",
+      "stopped": "Se detuvo el {{date}}.",
+      "stoppedAfter": "Se detuvo después del {{date}}.",
+      "goesOn": "Todavía escribe: se reanuda o se abandona una vez detenido.",
+      "notResumed": {
+        "rulesChanged": "Ya no se puede reanudar: las reglas de su plantilla cambiaron desde entonces. Abandónelo y vuelva a enmascarar estos objetos.",
+        "templateGone": "Ya no se puede reanudar: su plantilla se eliminó. Abandónelo y enmascare estos objetos con otra plantilla.",
+        "noPlace": "Ya no se puede reanudar: nada de lo que se conserva dice dónde se detuvo. Abandónelo y vuelva a enmascarar estos objetos.",
+        "filterNotKept": "No se puede reanudar desde aquí, porque no se conoce su filtro. Abandónelo y vuelva a enmascarar estos objetos."
+      },
+      "resume": "Reanudar",
+      "resumeOf": "Reanudar el enmascaramiento de {{objects}}",
+      "abandon": "Abandonar",
+      "abandonOf": "Abandonar el enmascaramiento de {{objects}}",
+      "resumeTitle": "¿Reanudar el enmascaramiento de {{objects}} en {{org}}?",
+      "reading": "Leyendo lo que dejó en {{org}}…",
+      "refused": "Este enmascaramiento no se puede reanudar. {{reason}}",
+      "gone": "Ya no se conserva en esta máquina: otra ventana lo reanudó o lo abandonó.",
+      "abandonTitle": "¿Abandonar el enmascaramiento de {{objects}} en {{org}}?",
+      "abandonDescription_one": "No se enmascara nada más. Lo que enmascaró sigue así, y un respaldo que hiciera antes sigue en Respaldos hasta que caduque. El {{formatted}} registro que dejó conserva sus valores, y ninguna reanudación lo enmascarará ya.",
+      "abandonDescription_other": "No se enmascara nada más. Lo que enmascaró sigue así, y un respaldo que hiciera antes sigue en Respaldos hasta que caduque. Los {{formatted}} registros que dejó conservan sus valores, y ninguna reanudación los enmascarará ya.",
+      "abandonUncounted": "No se enmascara nada más. Lo que enmascaró sigue así, y un respaldo que hiciera antes sigue en Respaldos hasta que caduque. Los registros que dejó conservan sus valores, y ninguna reanudación los enmascarará ya.",
+      "givenUp": "El enmascaramiento se abandonó: ya no queda nada pendiente de él.",
+      "covered_one": "También enmascaró lo que había dejado un enmascaramiento detenido de {{objects}}, con las mismas reglas: ese queda abandonado, sin nada que reanudar.",
+      "covered_other": "También enmascaró lo que habían dejado {{count}} enmascaramientos detenidos, de {{objects}}, con las mismas reglas: quedan abandonados, sin nada que reanudar."
     }
   },
   "automation": {
@@ -5378,6 +5415,14 @@
       "checkpointTaken": "Punto de control de {{alias}} creado {{age}}",
       "rewindDesc": "Pruebe y luego retroceda a «{{name}}» para empezar de nuevo desde ahí",
       "fillAgain": "Rellenar de nuevo"
+    },
+    "maskingsWaiting": {
+      "title": "Enmascaramientos detenidos",
+      "line_one": "{{objects}} en {{org}}: {{formatted}} registro conserva sus valores",
+      "line_other": "{{objects}} en {{org}}: {{formatted}} registros conservan sus valores",
+      "uncounted": "{{objects}} en {{org}}: hay registros que conservan sus valores",
+      "objectsNotKept": "Objetos no conservados",
+      "open": "Abrir Enmascaramiento en {{org}}"
     }
   },
   "commandPalette": {

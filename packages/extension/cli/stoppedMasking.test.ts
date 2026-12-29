@@ -5,6 +5,7 @@ import type { MaskingWaiting } from '@sandforge/shared';
 import { typedWord } from './invocation.js';
 import {
   giveUpQuestion,
+  leftBesideLines,
   othersWaitingLines,
   recognizedSinceLines,
   resumedStoppedWhen,
@@ -186,6 +187,20 @@ describe('the maskings that wait, each with its lines', () => {
     );
     expect(othersWaitingLines([WAITS, { ...WAITS, id: 'run-2' }], { org: 'ORG' })[0]).toBe(
       '2 other maskings of ORG stopped before their end, and wait:',
+    );
+  });
+
+  it('says, after a verification, that what those that stopped left keeps its values', () => {
+    expect(leftBesideLines([], { org: 'ORG' })).toEqual([]);
+    expect(leftBesideLines([{ ...WAITS, goesOn: true }], { org: 'ORG' })).toEqual([]);
+    const lines = leftBesideLines([WAITS, { ...WAITS, id: 'run-2', goesOn: true }], { org: 'ORG' });
+    expect(lines[0]).toBe(
+      'A masking of ORG stopped before its end, and what it left keeps its values, ' +
+        'whatever is found here:',
+    );
+    expect(lines.slice(1)).toEqual(waitingLines([WAITS], { org: 'ORG' }));
+    expect(leftBesideLines([WAITS, { ...WAITS, id: 'run-2' }], { org: 'ORG' })[0]).toMatch(
+      /^2 maskings of ORG stopped before their end, and what they left keeps its values/,
     );
   });
 });

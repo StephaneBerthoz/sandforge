@@ -43,6 +43,9 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => 
 
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { askedOfMasking } from '../src/modules/dataops/maskingLine.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { main, parseArgs } from './sandforge-dataops';
 import {
   attestationFormatOf,
@@ -500,6 +503,7 @@ describe('sandforge dataops verify', () => {
     expect(code).toBeUndefined();
     expect(stdout).toContain('Contact: 4 kept, 4 verified, 0 gone since, 0 not read');
     expect(stdout).toContain('No value left');
+    expect(stdout).not.toContain('stopped before');
   });
 
   it('ends 1 on a value a flow wrote back, and writes an attestation with no value and no Id', async () => {
@@ -526,6 +530,36 @@ describe('sandforge dataops verify', () => {
     // Each verification has its own id and time: the digest a Markdown quotes is its own JSON's.
     expect(markdownText).toMatch(/SHA-256 of the JSON attestation: `[0-9a-f]{64}`/);
     expect(createHash('sha256').update(jsonText).digest('hex')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('names after its verdict the maskings of the org that stopped, and ends as the verdict says', async () => {
+    orgOf(contactsOf(2));
+    const snapshot = await maskAll();
+    new MaskingCheckpointStore(fileConfigStore(join(store, 'snapshots.json'))).save({
+      id: 'run-stopped',
+      orgId: 'ORG',
+      templateId: 'tpl-gdpr-standard',
+      fingerprint: 'a'.repeat(64),
+      savedAt: '2026-01-05T09:00:00.000Z',
+      objects: [{ objectApiName: 'Lead', done: true, refused: ['00Q000000000001AAA'] }],
+      asked: askedOfMasking({ objects: ['Lead'], where: "LastName = 'A'" }, ['Lead']),
+    });
+    stdout = '';
+
+    expect(await run('verify', '--org', 'ORG', '--backup', snapshot)).toBeUndefined();
+
+    expect(stdout).toContain('No value left');
+    const [verdict, rest] = stdout.split('A masking of ORG stopped before its end');
+    expect(verdict).toContain('No value left');
+    expect(rest).toContain('what it left keeps its values, whatever is found here:');
+    expect(rest).toContain('--abandon run-stopped');
+
+    stdout = '';
+    expect(await run('verify', '--org', 'ORG', '--backup', snapshot, '--json')).toBeUndefined();
+    const said = JSON.parse(stdout) as { waiting: Array<{ id: string; objects: string[] }> };
+    expect(said.waiting).toEqual([
+      expect.objectContaining({ id: 'run-stopped', objects: ['Lead'], where: "LastName = 'A'" }),
+    ]);
   });
 
   it('refuses a backup no masking kept, and ends 1', async () => {

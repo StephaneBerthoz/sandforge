@@ -193,6 +193,22 @@ export function othersWaitingLines(
   ];
 }
 
+/**
+ * {@link waitingLines} after a verification, which read the records of one
+ * masking: what each that stopped left keeps its values, whatever it found.
+ */
+export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingOf): string[] {
+  const stopped = waiting.filter((one) => !one.goesOn);
+  if (stopped.length === 0) return [];
+  const one = stopped.length === 1;
+  return [
+    `${one ? 'A masking' : `${stopped.length} maskings`} of ${of.org} stopped before ` +
+      `${one ? 'its' : 'their'} end, and what ${one ? 'it' : 'they'} left keeps its values, ` +
+      'whatever is found here:',
+    ...waitingLines(stopped, of),
+  ];
+}
+
 /** What is asked before a masking that stopped is given up: undefined while it goes on. */
 export function giveUpQuestion(
   kept: KeptMasking,

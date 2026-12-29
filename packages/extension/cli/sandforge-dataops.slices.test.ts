@@ -281,7 +281,9 @@ describe('sandforge-dataops in slices', () => {
         stderr = '';
         const { code, message } = refuse('anonymize', '--org', 'O', '--abandon', 'set-1', ...flag);
         expect(code).toBe(2);
-        expect(message).toContain(`--abandon set-1 names the set itself: drop ${flag[0]}.`);
+        expect(message).toContain(
+          `--abandon set-1 names the run or the set itself: drop ${flag[0]}.`,
+        );
       }
     });
 

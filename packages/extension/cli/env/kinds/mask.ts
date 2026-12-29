@@ -66,6 +66,7 @@ import {
   type EnvStepVerification,
   type MaskingVerification,
   type MaskingVerifiedReads,
+  type MaskingWaiting,
 } from '@sandforge/shared';
 import { anonymizationTemplateSavePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { COUNT_FAILED, SNAPSHOT_NOT_TAKEN } from '../../../src/bridge/handlers/DataOpsHandler.js';
@@ -95,6 +96,7 @@ import { slicesReachedWords } from '../../../src/modules/dataops/slices/slicesRe
 import { VERIFY_MAX_REQUESTS } from '../../../src/modules/dataops/maskingVerification.js';
 import { verificationShort } from '../../maskingRequests.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { isMaskingWaiting, maskingsLeftNotes } from './maskingsLeft.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
 import { DONE_EXIT } from '../../exitCodes.js';
@@ -513,6 +515,11 @@ const coverageSchema = z.object({
     })
     .loose()
     .optional(),
+  // Where the last run of these objects and this filter stopped, which a run starts over.
+  checkpoint: z.object({ id: z.string() }).loose().optional(),
+  resumeRefusedRun: z.string().optional(),
+  // The maskings its store keeps stopped before their end, that one among them.
+  waiting: z.array(z.custom<MaskingWaiting>(isMaskingWaiting)).optional(),
   // The encrypted fields its run is refused over: no snapshot can keep their values.
   encryptedNotKept: z.object({ message: z.string() }).loose().optional(),
   // What field history keeps of the fields a run writes.
@@ -741,6 +748,7 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
       ...historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
         line.trim(),
       ),
+      ...maskingsLeftNotes(coverage.data),
     ],
   };
 }

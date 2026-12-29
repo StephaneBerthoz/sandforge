@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,12 +18,13 @@ import {
   MaskingCheckpointStore,
   type MaskingProgress,
 } from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { askedOfMasking } from '../src/modules/dataops/maskingLine.js';
 import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
 import { MaskingJournals, maskingJournalFile } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RUN_FORGOTTEN } from '../src/modules/dataops/restoredRuns.js';
 import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
-import { maskingsOfStore } from './maskingsOfStore.js';
+import { maskingsOfStore, maskingsWaitingIn } from './maskingsOfStore.js';
 
 const ORG_ID = '00D000000000001AAA';
 const OTHER_ORG_ID = '00D000000000002AAA';
@@ -194,5 +203,56 @@ describe('the maskings sandforge dataops left stopped, told by another command',
         /^The maskings kept in .+ could not be read .+: one left stopped there is not told .+ --abandon, and run it again\.$/,
       ),
     ]);
+  });
+});
+
+describe('the maskings of an org that wait in a store', () => {
+  let storeDir: string;
+
+  beforeEach(() => {
+    storeDir = join(mkdtempSync(join(tmpdir(), 'sandforge-maskings-waiting-')), 'backups');
+    mkdirSync(storeDir);
+  });
+
+  afterEach(() => {
+    rmSync(join(storeDir, '..'), { recursive: true, force: true });
+  });
+
+  it('are listed with what each was asked for and what it left, and nothing of them changes', () => {
+    const file = join(storeDir, 'snapshots.json');
+    const checkpoints = new MaskingCheckpointStore(fileConfigStore(file));
+    const kept = (id: string, orgId: string, objectApiName: string, where?: string): void =>
+      checkpoints.save({
+        id,
+        orgId,
+        templateId: 'tpl-gdpr-standard',
+        fingerprint: FINGERPRINT,
+        savedAt: AT,
+        objects: [{ objectApiName, done: true, refused: [contact(1)] }],
+        asked: askedOfMasking(
+          { objects: [objectApiName], ...(where !== undefined ? { where } : {}) },
+          [objectApiName],
+        ),
+      });
+    kept('run-1', 'DEV', 'Contact', "LastName = 'A'");
+    kept('run-2', 'DEV', 'Lead');
+    kept('run-3', 'UAT', 'Lead');
+    const before = readFileSync(file, 'utf8');
+
+    const waiting = maskingsWaitingIn(storeDir, 'DEV');
+
+    expect(waiting.map(({ id, objects, where }) => [id, objects, where]).sort()).toEqual([
+      ['run-1', ['Contact'], "LastName = 'A'"],
+      ['run-2', ['Lead'], undefined],
+    ]);
+    expect(waiting.map(({ templateName }) => templateName)).toEqual(
+      Array.from({ length: 2 }, () => expect.stringContaining('GDPR')),
+    );
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('are none, and nothing is made on the disk, where nothing was kept', () => {
+    expect(maskingsWaitingIn(storeDir, 'DEV')).toEqual([]);
+    expect(readdirSync(storeDir)).toEqual([]);
   });
 });

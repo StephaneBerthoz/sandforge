@@ -70,6 +70,7 @@ import { DataOpsTemplateHandler } from './handlers/DataOpsTemplateHandler.js';
 import { DataOpsCleanupHandler } from './handlers/DataOpsCleanupHandler.js';
 import { DataOpsEmptyHandler, type EmptyStores } from './handlers/DataOpsEmptyHandler.js';
 import { DataOpsVerifyHandler } from './handlers/DataOpsVerifyHandler.js';
+import { DataOpsWaitingHandler } from './handlers/DataOpsWaitingHandler.js';
 import { AutomationHandler } from './handlers/AutomationHandler.js';
 import type { PipelineTriggerWiring } from './handlers/AutomationHandler.js';
 import type { TriggerClaims } from '../modules/automation/TriggerClaims.js';
@@ -1439,6 +1440,12 @@ export class ExtensionHandlers {
     route(
       ['dataops:anonymize:gaps', 'dataops:anonymization-template:import'],
       this.templateHandler,
+    );
+
+    // DataOps — the maskings that stopped before their end, each with its ways out
+    route(
+      ['dataops:maskings-waiting'],
+      new DataOpsWaitingHandler(this.handlerDeps, this.dataOpsHandler.waiting),
     );
 
     // DataOps — Compliance
