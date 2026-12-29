@@ -6901,6 +6901,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       publishArticleVersion(connOf(conns, orgId), version.Id),
     describeFields: async (orgId, name) => fieldInfosOf(await describe(orgId, name)),
     isObjectCreatable: async (orgId, name) => (await describe(orgId, name)).createable !== false,
+    childrenOf: async (orgId, name) =>
+      adaptDescribe(await describe(orgId, name)).childRelationships,
     // The key prefix a duplicate's id must carry, and the record types the
     // running user may use, from the describe already cached for the object.
     describeObject: async (orgId, name) => {

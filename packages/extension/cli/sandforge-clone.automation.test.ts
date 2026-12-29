@@ -887,6 +887,52 @@ describe('sandforge-clone target automation', () => {
         expect(orgs.TGT.written).toEqual(['Account', 'Contact', 'Visit__c']);
       });
 
+      it('names what goes with the last objects its depth reaches, in its lines and with --json, and what brings it', async () => {
+        ROWS.Case = [{ Id: '500000000000001AAA', AccountId: ACCOUNT }];
+        ROWS.CaseComment = ['1', '2'].map((n) => ({
+          Id: `00a00000000000${n}AAA`,
+          ParentId: '500000000000001AAA',
+        }));
+        const withComments = {
+          ...DESCRIBES,
+          Account: object('Account', '001', [{ name: 'Name' }], [child('Case', 'AccountId', '')]),
+          Case: object(
+            'Case',
+            '500',
+            [{ ...lookupAt('AccountId', 'Account'), nillable: true }],
+            [child('CaseComment', 'ParentId', '')],
+          ),
+        };
+        const said =
+          '2 CaseComment records of the Case records cloned were left out: the graph of this ' +
+          'clone stops before CaseComment. A clone 2 levels deep brings them.';
+        try {
+          const both = () =>
+            withOrgs(fakeOrg({ describes: withComments }), fakeOrg({ describes: withComments }));
+          for (const extra of [['--dry-run'], []]) {
+            both();
+            printed = [];
+            expect(await run(cloning(...extra))).toBeUndefined();
+            expect(printed.join('\n')).toContain(said);
+
+            both();
+            stdout = '';
+            expect(await run(cloning('--json', ...extra))).toBeUndefined();
+            expect(JSON.parse(stdout).result.errors).toEqual([
+              expect.objectContaining({
+                objectApiName: 'CaseComment',
+                stage: 'scope',
+                failedCount: 0,
+                samples: [expect.objectContaining({ messages: [said] })],
+              }),
+            ]);
+          }
+        } finally {
+          delete ROWS.Case;
+          delete ROWS.CaseComment;
+        }
+      });
+
       it('says what of that parent may refuse taking the run back, which it had not found before', async () => {
         const describes = describesOf(CONTACT_ONLY);
         const deleting = {

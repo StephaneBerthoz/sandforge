@@ -2688,6 +2688,59 @@ describe('ForgeExecutor', () => {
         expect(unchecked.inserted['OpportunityLineItemSchedule']).toBeUndefined();
       });
 
+      it.each([{ dryRun: true }, { dryRun: false }])(
+        'names what else goes with the lines the graph stopped at, which it does not write: $dryRun',
+        async ({ dryRun }) => {
+          // A discount of the org's own, deleted with its line: one level
+          // deep, such a clone ended `success` without a word of them.
+          const { orgDeps, inserted, graph } = capped();
+          const discounts = [
+            { Id: 'a00000000000001AAA', Line__c: LINE },
+            { Id: 'a00000000000002AAA', Line__c: OTHER_LINE },
+          ];
+          orgDeps.countRecords = async (_org, soql) =>
+            selectRows({ Discount__c: discounts }, soql).length;
+          orgDeps.childrenOf = async (_org, object) =>
+            object === 'OpportunityLineItem'
+              ? ['Discount__c', 'OpportunityLineItemSchedule'].map((childSObject) => ({
+                  childSObject,
+                  field: childSObject === 'Discount__c' ? 'Line__c' : 'OpportunityLineItemId',
+                  relationshipName: '',
+                  isCascadeDelete: true,
+                }))
+              : [];
+
+          const summary = await new ForgeExecutor(orgDeps).execute(
+            graph,
+            'src',
+            'tgt',
+            onProgress,
+            { ...rooted, dryRun },
+          );
+
+          expect(inserted['Discount__c']).toBeUndefined();
+          expect(summary.failedCount).toBe(0);
+          expect(summary.errors).toEqual([
+            {
+              objectApiName: 'Discount__c',
+              stage: 'scope',
+              failedCount: 0,
+              attemptedCount: 0,
+              samples: [
+                {
+                  recordSummary: 'Discount__c: 1 left out, past the graph',
+                  messages: [
+                    '1 Discount__c record of the OpportunityLineItem records cloned was left ' +
+                      'out: the graph of this clone stops before Discount__c. A clone 1 level ' +
+                      'deep brings it.',
+                  ],
+                },
+              ],
+            },
+          ]);
+        },
+      );
+
       it('adds none to a run of whole tables, which clones the tables it names', async () => {
         const { orgDeps, inserted, graph } = capped();
         // A table read whole, as such a run reads it: every row, the fields asked.

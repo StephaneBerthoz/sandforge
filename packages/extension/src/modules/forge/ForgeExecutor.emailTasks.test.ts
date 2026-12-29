@@ -332,8 +332,25 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     },
   );
 
+  it('are two, tied to their contacts, when the graph stopped at the email', async () => {
+    // As a discovery one level deep from the case draws it: run for real, the
+    // email went in tied to nobody, and nothing said so.
+    const drawn = graph('EmailMessageRelation');
+
+    const { summary, target, line } = await run({ drawn });
+    const simulated = await run({ drawn, options: { dryRun: true } });
+
+    expect(target.tied()).toHaveLength(2);
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    expect(summary.failedCount).toBe(0);
+    expect(line('EmailMessageRelation')).toContain('2 succeeded, 0 failed');
+    expect(simulated.line('EmailMessageRelation')).toContain('2 would be inserted, 0 failed');
+  });
+
   it('go in as any others when the relations are left out of the run', async () => {
-    const { target, summary } = await run({ drawn: graph('EmailMessageRelation') });
+    const { target, summary } = await run({
+      options: { excludedObjects: ['EmailMessageRelation'] },
+    });
 
     // The email on a case names its task, which nothing deletes.
     expect(target.order.slice(-2)).toEqual(['Task', 'EmailMessage']);

@@ -594,6 +594,23 @@ describe('initForgeComposition', () => {
     expect((services.requestsSent?.() ?? 0) - before.all).toBe(4);
   });
 
+  it('tells a run what names a record of an object from the describe it read, with no request of its own', async () => {
+    const { orchestrator, services } = await compose();
+    const { executor } = (orchestrator as unknown as { deps: { executor: ForgeExecutor } }).deps;
+    const deps = (executor as unknown as { deps: ForgeExecutorDeps }).deps;
+    await deps.describeFields('src', 'Account');
+    const before = services.requestsSent?.();
+
+    const children = await deps.childrenOf?.('src', 'Account');
+
+    expect(children?.map(({ childSObject, field: by }) => [childSObject, by])).toEqual([
+      ['Contact', 'AccountId'],
+      ['Opportunity', 'AccountId'],
+    ]);
+    expect(children?.[0].isCascadeDelete).toBe(false);
+    expect(services.requestsSent?.()).toBe(before);
+  });
+
   it('links the children of an Account the target refused as a duplicate to the record it named', async () => {
     // The target already holds both Accounts: its unique index refuses each,
     // naming the record, the way sObject Collections answers.

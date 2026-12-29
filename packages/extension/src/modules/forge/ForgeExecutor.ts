@@ -56,6 +56,7 @@ import {
 } from './ForgeBatchStrategy.js';
 import { isNotFound } from './ForgeMetadataDiff.js';
 import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
+import type { ChildRelationship } from './GraphDiscoveryService.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
@@ -133,6 +134,7 @@ import {
 import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
+import { sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
@@ -1508,6 +1510,12 @@ export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
    */
   countRecords?: (orgId: string, soql: string, options?: ReadOptions) => Promise<number>;
   /**
+   * The objects whose rows name a record of an object, and by which lookup:
+   * what goes with the records cloned and the graph stopped before is counted
+   * from them. Optional: without it, none of it is said.
+   */
+  childrenOf?: (orgId: string, objectName: string) => Promise<ChildRelationship[]>;
+  /**
    * A query of an org's Tooling API: its currency settings, which say whether
    * advanced currency management is on whatever the user may do with
    * currencies (`readRunCurrencies`). Optional: without it only the user's
@@ -2150,11 +2158,16 @@ export interface ExecutionSummary extends UnattributedSaid {
  * schedules: discovery filled the cap with the opportunity's other children
  * before it reached them, and only TRUNCATED said anything. The line's price
  * came whatever the cap (`withTheCatalogItNeeds`); its schedules now do too.
+ *
+ * So do the relations of an email: they say to whom it went, and a clone one
+ * level deep from its case wrote it tied to nobody, without a word. The other
+ * rows that go with a record are counted and said (`PastTheGraph.ts`).
  */
 const ROWS_A_RECORD_COMES_WITH: Readonly<
   Record<string, { readonly object: string; readonly lookup: string }>
 > = {
   OpportunityLineItem: { object: 'OpportunityLineItemSchedule', lookup: 'OpportunityLineItemId' },
+  [EMAIL_MESSAGE]: { object: EMAIL_RELATION, lookup: 'EmailMessageId' },
 };
 
 /** A node the run adds for the status of its parent's records, and how its rows name them. */
@@ -6906,7 +6919,10 @@ export class ForgeExecutor {
     }
 
     state.ownersRead.end(state);
-    if (twoPhase) await sayWhatIsLeftOut(state, this.deps.countRecords);
+    if (twoPhase) {
+      await sayWhatIsLeftOut(state, this.deps.countRecords);
+      await sayWhatIsPastTheGraph(state, this.deps);
+    }
     // What the read of a clone from records sent, once every row is read:
     // what its bound on requests to the source weighed (`reads.source`).
     const requestsRead = this.deps.requestsSent?.();
@@ -11963,7 +11979,8 @@ export class ForgeExecutor {
   /**
    * The graph of a run cloned from a record, with the rows its records are
    * not whole without when discovery never reached their object
-   * (`ROWS_A_RECORD_COMES_WITH`): the schedules of an opportunity's products.
+   * (`ROWS_A_RECORD_COMES_WITH`): the schedules of an opportunity's products,
+   * the relations of an email.
    * The node added is read under the records in scope as any child is, its
    * every row.
    *

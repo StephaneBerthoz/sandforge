@@ -40,7 +40,11 @@ export interface LeftOutInput {
 const MAX_COUNTS = 10;
 
 /** A note of the run on `objectApiName`, which fails no record: `summary` in a list, then its sentence. */
-function noteOf(objectApiName: string, summary: string, sentence: string): ExecutionObjectError {
+export function noteOf(
+  objectApiName: string,
+  summary: string,
+  sentence: string,
+): ExecutionObjectError {
   return {
     objectApiName,
     stage: 'scope',

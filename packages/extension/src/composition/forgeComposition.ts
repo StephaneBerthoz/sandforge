@@ -5,7 +5,7 @@ import { SchemaCache } from '../core/metadata/SchemaCache';
 import { forgeDescribeCache } from '../modules/forge/forgeDescribeCache.js';
 import { discoveryRequestSent } from '../modules/forge/discoveryRequests.js';
 import { TimeoutManager } from '../core/engine/TimeoutManager';
-import type { ObjectDescribe } from '../modules/forge/GraphDiscoveryService';
+import type { ChildRelationship, ObjectDescribe } from '../modules/forge/GraphDiscoveryService';
 import type { GlobalObject } from '../modules/checkpoint/checkpointScope.js';
 import type { ForgeExecutorDeps } from '../modules/forge/ForgeExecutor';
 import type { ExtensionHandlers } from '../bridge/ExtensionHandlers';
@@ -153,6 +153,14 @@ export function toForgeObjectDescribe(
       cascadeDelete: cr.cascadeDelete === true,
     })),
   };
+}
+
+/** The objects whose rows name a record of the object described, as discovery reads them. */
+function childrenIn({ childRelationships }: ForgeObjectDescribe): ChildRelationship[] {
+  return childRelationships.map(({ cascadeDelete, ...child }) => ({
+    ...child,
+    isCascadeDelete: cascadeDelete,
+  }));
 }
 
 /**
@@ -383,12 +391,7 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
                       : {}),
                     ...(f.bounds.label ? { label: f.bounds.label } : {}),
                   })),
-                  childRelationships: described.childRelationships.map((cr) => ({
-                    childSObject: cr.childSObject,
-                    field: cr.field,
-                    relationshipName: cr.relationshipName,
-                    isCascadeDelete: cr.cascadeDelete,
-                  })),
+                  childRelationships: childrenIn(described),
                 };
               },
               30_000,
@@ -691,6 +694,10 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
           isObjectCreatable: async (orgId, objectName) =>
             (await describeOnce(orgId, objectName, [], () => countExecutorRequest(orgId)))
               .createable,
+          childrenOf: async (orgId, objectName) =>
+            childrenIn(
+              await describeOnce(orgId, objectName, [], () => countExecutorRequest(orgId)),
+            ),
           // The describe the field sets were read from: a run asks it for the
           // key prefix and record types without a request of its own.
           describeObject: async (orgId, objectName) => {

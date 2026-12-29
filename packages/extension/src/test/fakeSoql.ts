@@ -9,7 +9,8 @@
  * as a filter.
  *
  * It reads what the scoped reads write, and only that: `Field IN ('a', …)`,
- * `Field NOT IN ('a', …)` and `Field = 'a'` terms — or a bare literal,
+ * `Field NOT IN ('a', …)`, `Field NOT IN (SELECT Id FROM Object)`,
+ * `Field = 'a'` and `Field != 'a'` terms — or a bare literal,
  * `IsStandard = true` —, `Field >= 2026-11-01T10:00:00Z`, under AND, OR and
  * parentheses, then an optional `LIMIT`. Anything else throws, so
  * a statement it cannot read never passes for one that selects nothing. One
@@ -50,7 +51,8 @@ export function selectRows(
   if (!statement) throw new Error(`Not a statement the fake org reads: ${soql}`);
   const [, object, where, limit] = statement;
   const tokens =
-    where.match(/'(?:[^'\\]|\\.)*'|>=|[(),=]|\d{4}-\d\d-\d\dT[\d:.]+Z|-?\d+(?:\.\d+)?|\w+/g) ?? [];
+    where.match(/'(?:[^'\\]|\\.)*'|>=|!=|[(),=]|\d{4}-\d\d-\d\dT[\d:.]+Z|-?\d+(?:\.\d+)?|\w+/g) ??
+    [];
   let at = 0;
 
   const take = (): string => {
@@ -69,6 +71,16 @@ export function selectRows(
         ? String(Number(token))
         : token;
 
+  /** The ids of `SELECT Id FROM Object`, its WHERE in parentheses if it has one. */
+  const idsSelected = (): string[] => {
+    expect('Id');
+    expect('FROM');
+    const of = tables[take()] ?? [];
+    if (tokens[at] !== 'WHERE') return of.map((row) => String(row['Id']));
+    take();
+    return of.filter(term()).map((row) => String(row['Id']));
+  };
+
   const term = (): RowTest => {
     if (tokens[at] === '(') {
       take();
@@ -84,12 +96,16 @@ export function selectRows(
     if (operator === 'IN') {
       expect('(');
       for (let token = take(); token !== ')'; token = take()) {
-        if (token !== ',') values.push(literal(token));
+        if (token === 'SELECT') values.push(...idsSelected());
+        else if (token !== ',') values.push(literal(token));
       }
     } else if (operator === '>=' && !negated) {
       const since = Date.parse(literal(take()));
       if (Number.isNaN(since)) throw new Error(`Not a date after >=: ${soql}`);
       return (row) => Date.parse(String(row[field])) >= since;
+    } else if (operator === '!=' && !negated) {
+      const unwanted = literal(take());
+      return (row) => String(row[field] ?? null) !== unwanted;
     } else if (operator === '=' && !negated) {
       values.push(literal(take()));
     } else {
