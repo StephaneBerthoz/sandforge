@@ -2089,7 +2089,9 @@ export class SyncOrchestrator {
       if (!idMap && !copies) return;
       const pairs = linkPairs(objectConfig, outcomes, sourceIds);
       const name = objectConfig.objectApiName;
-      linkedTo.set(name, new Map([...(linkedTo.get(name) ?? []), ...pairs.linked]));
+      const targets = linkedTo.get(name) ?? new Map<string, string>();
+      for (const [id, target] of pairs.linked) targets.set(id, target);
+      linkedTo.set(name, targets);
       // A record a key of fields found is the copy of its source record too:
       // the verification compares it with that one, not one of its own id.
       const copied = [...pairs.written, ...pairs.found];

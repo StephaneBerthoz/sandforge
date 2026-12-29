@@ -19,7 +19,9 @@ import {
   directRelationsUnreadNote,
   type DirectRelation,
 } from './directRelations.js';
+import type { EarlierRuns } from './earlierRunOpen.js';
 import { hangingWords } from './hangingUnder.js';
+import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { owedLookupsLines } from './owedLookups.js';
 import {
   ACCOUNT_REFUSED,
@@ -561,7 +563,15 @@ describe('the notes of a simulation, as the panel tells them', () => {
     expect(
       keysOf(
         ...deletionNotes(
-          { ids: [], read: 6, stillInSource: 1, ambiguous: 2, noKey: 3, truncated: true },
+          {
+            ids: [],
+            read: 10,
+            stillInSource: 1,
+            ambiguous: 2,
+            noKey: 3,
+            unrelated: 4,
+            truncated: true,
+          },
           'Ext__c',
         ),
         refusedFor({ ...upsert, matchKey: ['Name'] }),
@@ -581,6 +591,7 @@ describe('the notes of a simulation, as the panel tells them', () => {
       'deletionsStillInSource',
       'deletionsAmbiguous',
       'deletionsWithoutKey',
+      'deletionsUnrelated',
       'deletionsCut',
       'deletionsMatchedOnFields',
       'deletionsWithoutAKey',
@@ -689,6 +700,31 @@ describe('the notes of a simulation, as the panel tells them', () => {
     expect(
       words.slice(3).map(({ params }) => (params.why as readonly SyncNoteWords[])[0].key),
     ).toEqual(owed.kept.map(({ reason }) => `sync.written.owedWhy.${reason}`));
+  });
+
+  it('knows the records linked to the copy an earlier run made, and when that run began', async () => {
+    const runAt = '2026-10-14T08:00:00.000Z';
+    const copy = fakeId('a01', 1);
+    const target = { targetOrgId: 'org-target' };
+    const notes = await copiesHoldingValues({
+      objectApiName: 'Badge__c',
+      rows: [{ Code__c: 'A-1' }, { Code__c: 'B-2' }],
+      heldByField: new Map([['Code__c', new Map([['a-1', 1]])]]),
+      caseSensitive: new Set(),
+      query: async () => [{ Id: copy, Code__c: 'A-1' }],
+      earlier: new EarlierCopies({
+        target,
+        list: async () => [
+          { ...target, startedAt: runAt, created: [{ objectApiName: 'Badge__c', ids: [copy] }] },
+        ],
+      } as unknown as Pick<EarlierRuns, 'list' | 'target'>),
+    });
+    expect(wordsOf(...notes)).toEqual([
+      {
+        key: 'sync.simulation.notes.linkedToEarlierCopy',
+        params: { count: 1, number: '2', time: runAt },
+      },
+    ]);
   });
 
   it('knows what is said of the files', () => {

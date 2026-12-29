@@ -106,7 +106,10 @@ async function keyColumnsOf(
         "field: its externalId in an SFDMU export, or its matchKey under the configuration's " +
         'matched objects.',
     );
-  const kindIn = (fields: TargetWriteFields, name: string) => {
+  const kindIn = (
+    fields: TargetWriteFields,
+    name: string,
+  ): MatchKeyField | { cause: string } | undefined => {
     const field = fields.fields?.find((one) => one.name.toLowerCase() === name.toLowerCase());
     if (!field) return undefined;
     if (fields.filterable && !fields.filterable.has(field.name)) {

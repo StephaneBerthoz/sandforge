@@ -7,6 +7,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
+import { runTimeText } from './runTime';
 import { syncNoteText } from './syncNotes';
 
 const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
@@ -92,6 +93,20 @@ describe('syncNoteText', () => {
       "Les suppressions de la source n'ont pas pu être lues, donc aucune n'est reportée ; la " +
         'prochaine exécution les cherche de nouveau : INVALID_TYPE: sObject type is not supported.',
     );
+  });
+
+  it('says when an earlier run began by the day and the minute, on this clock', async () => {
+    await i18n.changeLanguage('fr');
+    const runAt = '2026-10-14T08:00:00.000Z';
+
+    const text = said(
+      `Of the 3 record(s) the run links, 2 would be linked to a copy the run of ${runAt} made: ` +
+        'removing that run deletes it.',
+    );
+
+    expect(text).toContain(runTimeText(i18n.t, runAt));
+    expect(text).not.toContain(runAt);
+    expect(text).toMatch(/^2 des 3 enregistrements/);
   });
 
   it('gives a note it does not recognize back as it was written', async () => {

@@ -566,6 +566,11 @@ const SENTENCES: readonly Wording[] = [
       'that record.',
   ),
   wording(
+    'sync.simulation.notes.linkedToEarlierCopy',
+    'Of the {{number}} record(s) the run links, {{count}} would be linked to a copy the run of ' +
+      '{{time}} made: removing that run deletes it.',
+  ),
+  wording(
     'sync.simulation.notes.onAFictionalNumber',
     '{{count}} of them on a phone number of the range kept for fiction, which two people may ' +
       'share: the run links such a record only when the one named carries its name, and refuses ' +
@@ -604,6 +609,12 @@ const SENTENCES: readonly Wording[] = [
     'sync.simulation.notes.deletionsWithoutKey',
     '{{count}} record(s) deleted in the source carry no {{field}}: no target record is tied to ' +
       'them.',
+  ),
+  wording(
+    'sync.simulation.notes.deletionsUnrelated',
+    '{{count}} record(s) deleted in the source are related to none of the records this run ' +
+      'reads, and no earlier run of this configuration copied them: what the target holds under ' +
+      'their {{field}} was kept.',
   ),
   wording(
     'sync.simulation.notes.deletionsCut',

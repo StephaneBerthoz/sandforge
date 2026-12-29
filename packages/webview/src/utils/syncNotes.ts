@@ -1,13 +1,20 @@
 import type { TFunction } from 'i18next';
-import { syncNoteWords, type SyncNoteWords } from '@sandforge/shared';
+import { syncNoteWords, type SyncNoteValue, type SyncNoteWords } from '@sandforge/shared';
+import { runTimeText } from './runTime';
 
 /** One sentence of a note, the lists it holds said before it. */
 function sentence(t: TFunction, { key, params }: SyncNoteWords): string {
   const held = Object.entries(params).map(([name, value]): [string, string | number] => [
     name,
-    typeof value === 'object' ? listed(t, value) : value,
+    heldText(t, name, value),
   ]);
   return t(key, Object.fromEntries(held));
+}
+
+/** What a sentence holds under a name: `time` is when a run began, said on this machine's clock. */
+function heldText(t: TFunction, name: string, value: SyncNoteValue): string | number {
+  if (typeof value === 'object') return listed(t, value);
+  return name === 'time' ? runTimeText(t, String(value)) : value;
 }
 
 /** The items of a list, one after the other. */
