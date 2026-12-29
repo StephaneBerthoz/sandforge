@@ -1,6 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { RETAIL_ORDERS_PACK } from '@sandforge/shared';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { HOST_THEMES, paintHostTheme } from './helpers/hostTheme';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
@@ -770,7 +775,7 @@ test.describe('Seed — a run taken back from its results', () => {
       '3 records created in DevSandbox',
     );
 
-    await page.getByTestId('seed-removal-remove').click();
+    await askByKeyboard(page, page.getByTestId('seed-removal-remove'));
     await expect(page.getByTestId('forge-removal-plan')).toContainText('Contact');
     // What the deletes fire, listed before the org's name is typed: the
     // confirmation read nothing of it.
@@ -800,8 +805,7 @@ test.describe('Seed — a run taken back from its results', () => {
     const confirming = await checkAccessibility(page);
     expect(confirming.violations.length, formatViolations(confirming.violations)).toBe(0);
     expect(await outgoing(page, 'seed:remove')).toEqual([]);
-    await page.getByTestId('danger-input').fill('DevSandbox');
-    await page.getByTestId('danger-confirm-btn').click();
+    await confirmByKeyboard(page, 'DevSandbox');
 
     const remove = await bridge.waitForMessage('seed:remove', { timeout: 10_000 });
     expect(remove.payload).toEqual({ runId: 'op-seed-1' });
@@ -818,6 +822,11 @@ test.describe('Seed — a run taken back from its results', () => {
     });
     await expect(page.getByTestId('forge-removal-result')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('seed-removal-removing')).toHaveCount(0);
+    await expectOutcomeFocused(
+      page.getByTestId('forge-removal-result').getByRole('heading').first(),
+    );
+    const removed = await checkAccessibility(page);
+    expect(removed.violations.length, formatViolations(removed.violations)).toBe(0);
   });
 });
 

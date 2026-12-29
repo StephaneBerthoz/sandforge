@@ -2,6 +2,12 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CheckpointListEntry, OrgCheckpoint } from '@sandforge/shared';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { MOCK_ORGS, type MockOrg } from './fixtures';
 import {
@@ -906,9 +912,9 @@ for (const theme of THEMES) {
       await expect(rewind).toBeFocused();
       expect(await host.sent('checkpoint:rewind')).toEqual([]);
 
-      await rewind.click();
+      await askByKeyboard(page, rewind);
       await expect(page.getByTestId('danger-input')).toHaveValue('');
-      await confirmTyped(page, ORG);
+      await confirmByKeyboard(page, ORG);
       const started = await host.asked('checkpoint:rewind');
       expect(started.payload).toEqual({
         checkpointId: 'ck-picked',
@@ -937,7 +943,7 @@ for (const theme of THEMES) {
       );
       await expectReadable(page, theme, '[data-testid="checkpoint-run-running"]');
 
-      await page.getByTestId('checkpoint-run-stop').click();
+      await pressByKeyboard(page, page.getByTestId('checkpoint-run-stop'));
       const abort = await host.answer(
         'execution:abort',
         { success: true, operationId: started.id },
@@ -957,6 +963,10 @@ for (const theme of THEMES) {
       });
       await expect(page.getByTestId('checkpoint-result-headline')).toHaveText(
         `Stopped part way: ${ORG} is between “Before UAT” and now. Rewind again to finish: it takes up from what still differs. Undo still returns ${ORG} to how it was before the rewind.`,
+      );
+      // Stop went with the run: the heading over how it ended takes the keyboard.
+      await expectOutcomeFocused(
+        page.getByRole('heading', { name: `Rewind of ${ORG} to “Before UAT”` }),
       );
       await expect(page.getByTestId('checkpoint-result-carriers-stopped')).toHaveText(
         `Stopped before the rewind was through: what of them it had not deleted again yet is still in ${ORG}. Rewind again deletes it, with what came back with it.`,

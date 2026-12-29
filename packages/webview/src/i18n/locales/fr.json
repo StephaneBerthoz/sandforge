@@ -2740,6 +2740,12 @@
     "previewAnonymization": "Aperçu",
     "applyAnonymization": "Appliquer",
     "maskingElsewhere": "{{org}} est encore en cours de masquage : la progression affichée et « Arrêter l'exécution » concernent {{org}}. Cette org pourra être masquée une fois cette exécution terminée.",
+    "maskingEnded": {
+      "processed_one": "Masquage de {{org}} terminé : {{formatted}} enregistrement traité.",
+      "processed_other": "Masquage de {{org}} terminé : {{formatted}} enregistrements traités.",
+      "notMasked_one": "{{formatted}} garde ses valeurs d'origine.",
+      "notMasked_other": "{{formatted}} gardent leurs valeurs d'origine."
+    },
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",
     "resumeRefused": "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. {{reason}}",

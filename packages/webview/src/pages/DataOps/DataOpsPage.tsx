@@ -54,6 +54,7 @@ import { readCreatedByRunUser } from './CreatedByRunUser';
 import { readMaskingObjectNotes } from './MaskingObjectNotes';
 import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
+import { readMaskingEnded } from './MaskingEnded';
 import type { TemplateDraft } from './TemplateFromOrg';
 import {
   accordPayloadOf,
@@ -575,6 +576,7 @@ export const DataOpsPage: React.FC = () => {
   const anonymizeAnswer = anonymizeMutation.data;
   const anonymizeSnapshot = useMemo(() => readSnapshot(anonymizeAnswer), [anonymizeAnswer]);
   const anonymizeSlices = useMemo(() => readSliceRun(anonymizeAnswer), [anonymizeAnswer]);
+  const maskingEnded = useMemo(() => readMaskingEnded(anonymizeAnswer), [anonymizeAnswer]);
   const abandonAnswer = abandonMutation.data;
   const abandonedSlices = useMemo(() => readSliceRun(abandonAnswer), [abandonAnswer]);
   /** The run in slices the tab says the end of: the last one masked, or the set given up since. */
@@ -1254,6 +1256,7 @@ export const DataOpsPage: React.FC = () => {
                   }
                 : {})}
               historyRun={maskedHere ? readHistoryRun(anonymizeMutation.data) : null}
+              ended={maskedHere ? maskingEnded : null}
               {...(maskAsked && orgName
                 ? {
                     asked: (

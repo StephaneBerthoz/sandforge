@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RemovalOutcome, RemovalPlanObject, SubjectEraseMode } from '@sandforge/shared';
 import { orgClassificationLabel } from '@sandforge/shared';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link RemovalPlanView}. */
@@ -161,8 +162,15 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
   const { t } = useTranslation();
   const number = (n: number): string => formatNumber(n);
   const left = mode === 'anonymize' ? classifiedLeft(plan) : 0;
+  const card = useOutcomeFocus<HTMLDivElement>(outcome);
   return (
-    <div className="flex flex-col gap-1 text-xs" role="status" data-testid="removal-outcome">
+    <div
+      ref={card}
+      tabIndex={-1}
+      className="flex flex-col gap-1 text-xs focus:outline-hidden"
+      role="status"
+      data-testid="removal-outcome"
+    >
       <p className={outcome.failed > 0 ? 'text-status-warning' : 'text-status-success'}>
         {t(mode === 'delete' ? 'dataops.removal.deleted' : 'dataops.removal.overwritten', {
           count: outcome.done,

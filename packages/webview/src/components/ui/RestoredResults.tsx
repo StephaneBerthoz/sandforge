@@ -6,6 +6,7 @@ import type {
   SyncRestoreObjectResult,
   SyncUndeleteObjectResult,
 } from '@sandforge/shared';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
 
@@ -66,21 +67,29 @@ function leftSaid(t: TFunction, org: string, counts: readonly CountSaid[]): stri
  * per object, what it left after a middle dot, and the org's reasons beneath.
  */
 const ObjectResults: React.FC<{
+  /** The result it says, new with each act. */
+  of: unknown;
   title: string;
   lines: ObjectLine[];
   testId: string;
   /** What wrote the records, and the names of the users read as its target's automation. */
   writtenBy?: WrittenBy;
   userNames?: Readonly<Record<string, string>> | undefined;
-}> = ({ title, lines, testId, writtenBy, userNames }) => {
+}> = ({ of, title, lines, testId, writtenBy, userNames }) => {
   const headingId = useId();
+  const heading = useOutcomeFocus<HTMLHeadingElement>(of);
   return (
     <section
       aria-labelledby={headingId}
       data-testid={testId}
       className="flex flex-col gap-1 mt-1.5 text-[11px]"
     >
-      <h4 id={headingId} className="text-[11px] font-semibold text-text-primary">
+      <h4
+        id={headingId}
+        ref={heading}
+        tabIndex={-1}
+        className="text-[11px] font-semibold text-text-primary focus:outline-hidden"
+      >
         {title}
       </h4>
       <ul className="flex flex-col gap-1">
@@ -164,6 +173,7 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({
   }));
   return (
     <ObjectResults
+      of={restored}
       title={t(words.title, { org })}
       lines={lines}
       testId={testId}
@@ -211,5 +221,7 @@ export const UndeletedResult: React.FC<UndeletedResultProps> = ({
     ]),
     reasons: object.reasons,
   }));
-  return <ObjectResults title={t(words.title, { org })} lines={lines} testId={testId} />;
+  return (
+    <ObjectResults of={undeleted} title={t(words.title, { org })} lines={lines} testId={testId} />
+  );
 };

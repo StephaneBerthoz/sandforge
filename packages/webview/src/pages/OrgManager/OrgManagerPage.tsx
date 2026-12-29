@@ -34,6 +34,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -935,6 +936,11 @@ export const OrgManagerPage: React.FC = () => {
     [orgs],
   );
 
+  // Its card gone, and with it the button that asked: the keyboard goes to the
+  // page's title, over the orgs left.
+  const [disconnected, setDisconnected] = useState<string | null>(null);
+  const pageHeading = useOutcomeFocus<HTMLHeadingElement>(disconnected);
+
   const confirmDisconnect = useCallback(() => {
     if (!orgPendingDisconnect) return;
     // Its backups first, while the request still names an org the page knows:
@@ -949,6 +955,7 @@ export const OrgManagerPage: React.FC = () => {
     }
     disconnectMutate({ orgId: orgPendingDisconnect.id });
     removeOrg(orgPendingDisconnect.id);
+    setDisconnected(orgPendingDisconnect.id);
     setOrgPendingDisconnect(null);
   }, [orgPendingDisconnect, deleteBackupsWithOrg, checkpointsWithOrg, disconnectMutate, removeOrg]);
   /** The org the disconnection asks about, as its question names it. */
@@ -1003,7 +1010,7 @@ export const OrgManagerPage: React.FC = () => {
         <div className="flex items-center gap-3 px-4 py-3">
           <Plug className="w-5 h-5 text-text-secondary shrink-0" />
           <div className="flex-1 min-w-0">
-            <h1 tabIndex={-1} className="text-sm font-semibold text-text-primary">
+            <h1 ref={pageHeading} tabIndex={-1} className="text-sm font-semibold text-text-primary">
               {t('org.title')}
             </h1>
             <p className="text-xs text-text-secondary mt-0.5">

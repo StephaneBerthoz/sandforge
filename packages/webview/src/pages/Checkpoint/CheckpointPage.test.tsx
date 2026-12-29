@@ -188,7 +188,7 @@ describe('CheckpointPage', () => {
     expect(picker.getAttribute('aria-label')).toContain('Session Expired');
   });
 
-  it('deletes a checkpoint confirmed, lists the org again and keeps the keyboard in the list', () => {
+  it('deletes a checkpoint confirmed, lists the org again and keeps the keyboard in the list', async () => {
     render(<CheckpointPage />);
     answerList();
     fireEvent.click(screen.getByTestId(`checkpoint-delete-${ID}`));
@@ -199,7 +199,9 @@ describe('CheckpointPage', () => {
       host.current?.answer('checkpoint:delete', 'checkpoint:delete:response', { deleted: [ID] }),
     );
     expect(host.current?.sent('checkpoint:list')).toHaveLength(2);
-    expect(screen.getByRole('heading', { name: 'Checkpoints of DEV-SB' })).toHaveFocus();
+    // The question held the keyboard until it left the page.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('Checkpoints of DEV-SB'));
+    expect(document.activeElement?.tagName).toBe('H2');
   });
 
   it('keeps a checkpoint until it is deleted, and lists the org again', () => {

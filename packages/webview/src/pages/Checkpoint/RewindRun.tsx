@@ -4,6 +4,7 @@ import type { OrgCheckpoint, RewindDiff, RewindResult as RewindOutcome } from '@
 import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
@@ -87,6 +88,8 @@ export const RewindRun: React.FC<RewindRunProps> = ({
   const headingId = useId();
   const kind: RunKind = run.kind;
   const phase = state.loading ? 'running' : state.result ? 'done' : 'ended';
+  // Its end first: it says how what was confirmed went, and is not scrolled to.
+  useOutcomeFocus(state.loading ? null : phase, headingRef);
   useFocusOnChange(headingRef, phase, { onMount: true });
 
   const { getProgress } = useOperationProgress();

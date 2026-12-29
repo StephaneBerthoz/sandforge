@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+  pressByKeyboard,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
 import { sendExtensionMessage } from './mocks/vscode-api';
 
@@ -275,7 +281,7 @@ test.describe('DataOps — with a connected org', () => {
     await page.getByTestId('danger-dismiss-btn').click();
     expect(await outgoing(page, 'dataops:rollback')).toHaveLength(0);
 
-    await page.getByTestId('restore-btn-op-backup-1').click();
+    await pressByKeyboard(page, page.getByTestId('restore-btn-op-backup-1'));
     // It reads what the org runs as the values go back, and waits for it.
     const [read] = await outgoing(page, 'dataops:automation');
     // Both marked as the page's: what refuses them names its confirmation, not flags.
@@ -289,7 +295,7 @@ test.describe('DataOps — with a connected org', () => {
       fromPage: true,
     });
     await nothingFires(page);
-    await page.getByRole('button', { name: 'Restore into DevSandbox' }).click();
+    await pressByKeyboard(page, page.getByRole('button', { name: 'Restore into DevSandbox' }));
     await expect.poll(async () => (await outgoing(page, 'dataops:rollback')).length).toBe(1);
     const [rollback] = await outgoing(page, 'dataops:rollback');
     expect(rollback.payload).toEqual({
@@ -298,6 +304,15 @@ test.describe('DataOps — with a connected org', () => {
       acceptAutomation: true,
       fromPage: true,
     });
+    await respondToLast(page, 'dataops:rollback', 'dataops:rollback:response', {
+      operationId: 'op-backup-1',
+      totalRestored: 1500,
+      totalUnchanged: 0,
+      totalFailed: 0,
+    });
+    await expectOutcomeFocused(page.getByTestId('restore-result'));
+    const restored = await checkAccessibility(page);
+    expect(restored.violations.length, formatViolations(restored.violations)).toBe(0);
   });
 
   test('a restore of a backup kept before an erasure says so, waits on its box, sends it ticked, and leaves nothing axe flags', async ({
@@ -727,9 +742,9 @@ test.describe('DataOps — Compliance', () => {
 
     // Nothing goes out until the confirmation is typed, and what the org
     // runs as the person's records are written over was read and listed.
-    await page.getByTestId('dsr-erase-btn').click();
+    await askByKeyboard(page, page.getByTestId('dsr-erase-btn'));
     await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
-    await page.getByTestId('danger-input').fill('DevSandbox');
+    await page.keyboard.type('DevSandbox');
     await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
     await expect
       .poll(async () => (await outgoing(page, 'dataops:automation')).length)
@@ -742,7 +757,7 @@ test.describe('DataOps — Compliance', () => {
       erasure: true,
     });
     await nothingFires(page);
-    await page.getByTestId('danger-confirm-btn').click();
+    await page.keyboard.press('Enter');
     await expect.poll(async () => (await outgoing(page, 'dataops:dsr:erase')).length).toBe(2);
     const [, erase] = await outgoing(page, 'dataops:dsr:erase');
     expect(erase.payload).toEqual({
@@ -772,6 +787,7 @@ test.describe('DataOps — Compliance', () => {
     await expect(page.getByTestId('removal-outcome')).toHaveText('1 record overwritten.', {
       timeout: 10_000,
     });
+    await expectOutcomeFocused(page.getByTestId('removal-outcome'));
     // The org's checkpoints on this machine were taken before the erasure and
     // hold the person: offered to be deleted, with its backups, from the one
     // inventory of what this machine keeps of the org.
@@ -970,10 +986,9 @@ test.describe('DataOps — Cleanup', () => {
       timeout: 10_000,
     });
 
-    await page.getByTestId('cleanup-delete-btn').click();
-    await page.getByTestId('danger-input').fill('DevSandbox');
+    await askByKeyboard(page, page.getByTestId('cleanup-delete-btn'));
     await nothingFires(page);
-    await page.getByTestId('danger-confirm-btn').click();
+    await confirmByKeyboard(page, 'DevSandbox');
     await expect.poll(async () => (await outgoing(page, 'dataops:cleanup:delete')).length).toBe(2);
     const [, remove] = await outgoing(page, 'dataops:cleanup:delete');
     expect((remove.payload as Record<string, unknown>).dryRun).toBe(false);
@@ -996,6 +1011,9 @@ test.describe('DataOps — Cleanup', () => {
     await expect(page.getByTestId('removal-outcome')).toHaveText('3 records deleted.', {
       timeout: 10_000,
     });
+    await expectOutcomeFocused(page.getByTestId('removal-outcome'));
+    const deleted = await checkAccessibility(page);
+    expect(deleted.violations.length, formatViolations(deleted.violations)).toBe(0);
     // The counts on screen predate the delete: the object is scanned again.
     await expect.poll(async () => (await outgoing(page, 'dataops:cleanup:scan')).length).toBe(2);
   });

@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
-import { MockBridge } from './helpers';
+import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, createMockOrg } from './fixtures';
 import {
   EARLIER_RUN_ID,
@@ -80,6 +85,12 @@ async function respondToLast(
 async function lastPayload(page: Page, type: string): Promise<Record<string, unknown>> {
   const requests = await outgoing(page, type);
   return requests[requests.length - 1].payload as Record<string, unknown>;
+}
+
+/** Scan the page with axe; a violation is listed in the failure. */
+async function passesAxe(page: Page): Promise<void> {
+  const { violations } = await checkAccessibility(page);
+  expect(violations.length, formatViolations(violations)).toBe(0);
 }
 
 /** Boot DataOps on `orgs`, open Emptying, and answer what its parts ask as they open. */
@@ -388,21 +399,21 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
   }) => {
     await openEmptying(page);
     await previewObjects(page);
-    await page.getByTestId('empty-preview-empty').click();
-    await page.getByTestId('danger-input').fill(EMPTY_ORG.alias);
-    await page.getByTestId('danger-confirm-btn').click();
+    await askByKeyboard(page, page.getByTestId('empty-preview-empty'));
+    await confirmByKeyboard(page, EMPTY_ORG.alias);
     await respondToLast(page, 'dataops:empty:run', 'dataops:empty:run:response', {
       operationId: 'r',
       result: runResult(),
     });
     await expect(page.getByTestId('empty-outcome-title')).toHaveText(`${EMPTY_ORG.alias} emptied`);
-    await page.getByTestId('empty-result-undo').click();
+    await expectOutcomeFocused(page.getByTestId('empty-outcome-title'));
+    await passesAxe(page);
+    await askByKeyboard(page, page.getByTestId('empty-result-undo'));
     await expect(page.getByTestId('danger-title')).toHaveText(
       `Bring back what ${RUN_ID} deleted from ${EMPTY_ORG.alias}?`,
     );
     await page.getByTestId('empty-act-accept-automation').check();
-    await page.getByTestId('danger-input').fill(EMPTY_ORG.alias);
-    await page.getByTestId('danger-confirm-btn').click();
+    await confirmByKeyboard(page, EMPTY_ORG.alias);
 
     await expect.poll(async () => (await outgoing(page, 'dataops:empty:undo')).length).toBe(1);
     expect(await lastPayload(page, 'dataops:empty:undo')).toEqual({
@@ -418,6 +429,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     await expect(page.getByTestId('empty-outcome-title')).toHaveText(
       `What the emptying deleted is back in ${EMPTY_ORG.alias}`,
     );
+    await expectOutcomeFocused(page.getByTestId('empty-outcome-title'));
     await expect(page.getByTestId('empty-undo-object-Contact')).toContainText(
       '23 of 25 brought back. 2 were back already.',
     );

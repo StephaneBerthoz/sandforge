@@ -41,6 +41,7 @@ import { LazyOrgRibbon } from '../../components/ui/lazyOrgRibbon';
 import { ribbonOrg } from '../../components/ui/ribbonOrg';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { useFrozenMutation } from './useFrozenBridge';
 import {
   FrozenLoadRemoval,
@@ -334,6 +335,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const progress = useFrozenStore((s) => s.progress);
   const clearProgress = useFrozenStore((s) => s.clearProgress);
   const loadReport = useFrozenStore((s) => s.loadReport);
+  const reportHeading = useOutcomeFocus<HTMLHeadingElement>(loadReport);
   const setLoadReport = useFrozenStore((s) => s.setLoadReport);
   const verdict = useFrozenStore((s) => s.verdict);
   const setVerdict = useFrozenStore((s) => s.setVerdict);
@@ -1731,7 +1733,11 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
           <CardBody>
             <div className="flex flex-col gap-3" data-testid="frozen-load-report">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-text-primary">
+                <h2
+                  ref={reportHeading}
+                  tabIndex={-1}
+                  className="text-sm font-semibold text-text-primary focus:outline-hidden"
+                >
                   {t('frozen.report.title')}
                 </h2>
                 <Badge variant={loadReport.status === 'completed' ? 'success' : 'warning'}>

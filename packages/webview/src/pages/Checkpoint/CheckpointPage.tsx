@@ -22,6 +22,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -327,10 +328,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
   }, [undone, refetchList]);
   // A deleted row takes the focus its Delete held with it: the list's heading
   // takes it, so the keyboard stays in the list.
-  const deleted = deletion.data;
-  useEffect(() => {
-    if (deleted) listHeadingRef.current?.focus();
-  }, [deleted]);
+  useOutcomeFocus(deletion.data, listHeadingRef);
 
   // A save dialog closed exports nothing, and says nothing.
   const exportClosed = exporting.data?.status === 'cancelled';

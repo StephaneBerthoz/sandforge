@@ -357,6 +357,8 @@ mask:
 - Browse anonymization templates from the template library; each rule is
   listed by the `Object.Field` it masks and its method
 - Apply a template to replace PII with realistic but fake data
+- At the end of a run, the tab says how many records of which org it went
+  through, and how many of them keep their original values, if any
 - **Every record.** A run counts each object's records first
   (`SELECT COUNT()`), then masks them a page at a time, in `Id` order: 2,000
   records a page on a sandbox, 500 on production, each page written back in

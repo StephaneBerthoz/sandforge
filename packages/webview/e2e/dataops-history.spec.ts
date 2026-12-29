@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations, sendExtensionMessage } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
@@ -163,8 +168,7 @@ for (const theme of THEMES) {
       );
       await passesAxe(page);
 
-      await page.getByTestId('apply-btn').click();
-      await page.getByTestId('danger-input').fill('DevSandbox');
+      await askByKeyboard(page, page.getByTestId('apply-btn'));
       await answerAll(page, 'dataops:automation', 'dataops:automation:response', NOTHING_FIRES);
       const box = page.getByTestId('confirm-history-purge');
       await expect(box).not.toBeChecked();
@@ -173,7 +177,7 @@ for (const theme of THEMES) {
       );
       await box.check();
       await passesAxe(page);
-      await page.getByTestId('danger-confirm-btn').click();
+      await confirmByKeyboard(page, 'DevSandbox');
       const [run] = await outgoing(page, 'dataops:anonymize');
       expect(run.payload).toMatchObject({ templateId: 'tpl-gdpr', purgeHistory: true });
 
@@ -209,6 +213,10 @@ for (const theme of THEMES) {
         'ContactHistory: 52 deleted, 0 refused by the org, 0 left holding a value',
         { timeout: 10_000 },
       );
+      await expect(page.getByTestId('anonymize-ended')).toHaveText(
+        'Masking of DevSandbox ended: 40 records processed.',
+      );
+      await expectOutcomeFocused(page.getByTestId('anonymize-ended'));
       await passesAxe(page);
     });
 

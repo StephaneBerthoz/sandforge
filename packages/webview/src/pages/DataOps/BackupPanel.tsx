@@ -17,6 +17,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { BackupNotes } from './BackupNotes';
 import { RunStopControl } from './RunStopControl';
@@ -377,6 +378,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   const [automationHeld, setAutomationHeld] = useState<string | undefined>(undefined);
   const questionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const restoreResult = useOutcomeFocus<HTMLParagraphElement>(
+    lastRestore && !isRestoring ? 'restored' : null,
+  );
   /** Each backup's entry, where its first button is found to take the focus. */
   const entries = useRef(new Map<string, HTMLDivElement>());
   /** Each backup's Delete, which its question hands the focus back to. */
@@ -544,7 +548,13 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       )}
 
       {lastRestore && !isRestoring && (
-        <p className="text-xs text-text-secondary" role="status" data-testid="restore-result">
+        <p
+          ref={restoreResult}
+          tabIndex={-1}
+          className="text-xs text-text-secondary focus:outline-hidden"
+          role="status"
+          data-testid="restore-result"
+        >
           {t('dataops.restoreResult', {
             written: lastRestore.written,
             unchanged: lastRestore.unchanged,

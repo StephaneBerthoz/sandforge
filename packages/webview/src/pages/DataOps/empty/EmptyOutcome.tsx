@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
+import { useOutcomeFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
@@ -88,6 +89,8 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const phase = state.loading ? 'running' : run || undo ? 'done' : 'ended';
+  // Its end first: it says how what was confirmed went, and is not scrolled to.
+  useOutcomeFocus(state.loading ? null : phase, headingRef);
   useFocusOnChange(headingRef, `${kind}-${phase}`, { onMount: true });
   const { getProgress } = useOperationProgress();
   const progress = state.loading && state.requestId ? getProgress(state.requestId) : undefined;

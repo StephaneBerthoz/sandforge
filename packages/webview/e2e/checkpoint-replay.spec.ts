@@ -10,6 +10,11 @@ import type {
   OrgCheckpoint,
 } from '@sandforge/shared';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { MOCK_ORGS, createMockOrg, type MockOrg } from './fixtures';
 import { CHECKPOINT_ORG, daysFromNow, listEntry, readyCheckpoint } from './fixtures/checkpoints';
@@ -506,7 +511,7 @@ for (const theme of THEMES) {
       await expectReadable(page, theme, '[data-testid="checkpoint-replay-result"]');
 
       // Removed by the org's name typed, from the mapping of the checkpoint's replays.
-      await page.getByTestId('frozen-removal-remove').click();
+      await askByKeyboard(page, page.getByTestId('frozen-removal-remove'));
       await expect(page.getByTestId('danger-title')).toHaveText(`Remove this replay from ${ORG}`);
       await host.answer('frozen:remove:automation', {
         loadedAt,
@@ -514,8 +519,7 @@ for (const theme of THEMES) {
         steps: { setToDraft: [], delete: ['Contact', 'Account'] },
       });
       await expectReadable(page, theme, '[role="dialog"]');
-      await page.getByTestId('danger-input').fill(ORG);
-      await page.getByTestId('danger-confirm-btn').click();
+      await confirmByKeyboard(page, ORG);
       const removal = await host.asked('frozen:remove');
       expect(removal.payload).toEqual({
         targetOrgId: CHECKPOINT_ORG.id,
@@ -525,6 +529,10 @@ for (const theme of THEMES) {
       await host.answer('frozen:remove', { result: REMOVED, operationId: 'op-remove-1' });
       await expect(page.getByTestId('frozen-removal-error')).toHaveCount(0);
       expect(await host.sent('frozen:remove')).toHaveLength(1);
+      await expectOutcomeFocused(
+        page.getByTestId('forge-removal-result').getByRole('heading').first(),
+      );
+      await expectReadable(page, theme, '[data-testid="forge-removal-result"]');
     });
 
     test('names under the simulation what DataOps masked and erased since the checkpoint, and holds Replay until both are ticked, which go with it', async ({

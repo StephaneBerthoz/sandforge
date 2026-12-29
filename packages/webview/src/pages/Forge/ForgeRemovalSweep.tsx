@@ -18,6 +18,7 @@ import { redatedInAll } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
 import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
 
@@ -890,6 +891,7 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
+  const heading = useOutcomeFocus<HTMLHeadingElement>(result);
   const left = result.left ?? [];
   const title =
     result.status === 'success' && left.length > 0
@@ -903,7 +905,12 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
     >
       <h4
         id={headingId}
-        className={cn('text-[11px] font-semibold', RESULT_TITLE_CLASSES[result.status])}
+        ref={heading}
+        tabIndex={-1}
+        className={cn(
+          'text-[11px] font-semibold focus:outline-hidden',
+          RESULT_TITLE_CLASSES[result.status],
+        )}
       >
         {t(title, { org })}
       </h4>

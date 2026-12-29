@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import i18n from '../../i18n';
+import { questionAsked, questionConfirmed, questionLeft } from '../../hooks/useOutcomeFocus';
 import { ErrorBanner } from './ErrorBanner';
 
 /** Install a stub clipboard (jsdom ships none) and return its writeText spy. */
@@ -52,6 +53,17 @@ describe('ErrorBanner', () => {
   it('should not show dismiss button when onDismiss not provided', () => {
     render(<ErrorBanner message="Error" />);
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it("takes the keyboard when it says a confirmed act was refused, and not for a check of the page's own", () => {
+    questionAsked();
+    questionConfirmed(null);
+    questionLeft(null);
+    const { rerender } = render(<ErrorBanner message="Type the org's name" />);
+    expect(document.activeElement).toBe(document.body);
+
+    rerender(<ErrorBanner message="insufficient access" code="INSUFFICIENT_ACCESS" />);
+    expect(document.activeElement).toBe(screen.getByTestId('error-banner'));
   });
 
   describe('copy to clipboard', () => {

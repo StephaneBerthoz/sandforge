@@ -2740,6 +2740,12 @@
     "previewAnonymization": "Vista previa",
     "applyAnonymization": "Aplicar",
     "maskingElsewhere": "{{org}} aún se está enmascarando: el progreso que se muestra y «Detener la ejecución» son de {{org}}. Esta org podrá enmascararse cuando termine esa ejecución.",
+    "maskingEnded": {
+      "processed_one": "Enmascaramiento de {{org}} terminado: {{formatted}} registro procesado.",
+      "processed_other": "Enmascaramiento de {{org}} terminado: {{formatted}} registros procesados.",
+      "notMasked_one": "{{formatted}} conserva sus valores originales.",
+      "notMasked_other": "{{formatted}} conservan sus valores originales."
+    },
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",
     "resumeRefused": "Reanudar no se ofrece para la última ejecución de esta plantilla. {{reason}}",

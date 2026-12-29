@@ -18,6 +18,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -143,6 +144,9 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
   const busy = validation.loading || deployment.loading;
   const validated = validation.data?.report;
   const deployed = deployment.data?.report;
+  const leftRunning = useOutcomeFocus<HTMLDivElement>(
+    deployment.errorCode === STILL_RUNNING ? deployment.error : null,
+  );
   const stale = validated !== undefined && validatedKey !== currentKey;
   const canDeploy =
     validated?.success === true &&
@@ -438,8 +442,10 @@ export const DeployPanel: React.FC<DeployPanelProps> = ({ result, report, orgs }
           one, while the audit trail records it left running. */}
       {deployment.error && deployment.errorCode === STILL_RUNNING && (
         <div
+          ref={leftRunning}
+          tabIndex={-1}
           role="status"
-          className="flex flex-col gap-(--sf-space-1) text-xs"
+          className="flex flex-col gap-(--sf-space-1) text-xs focus:outline-hidden"
           data-testid="deploy-deployment-left-running"
         >
           <p className="m-0 text-status-warning">

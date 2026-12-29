@@ -11,6 +11,7 @@ import type {
   MaskingHistoryRun,
   SliceSetResult,
 } from '@sandforge/shared';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { SlicePlan, slicedObjects } from './SlicePlan';
@@ -35,6 +36,7 @@ import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser'
 import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
+import { MaskingEnded, type MaskingEndedSaid } from './MaskingEnded';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
@@ -170,6 +172,8 @@ export interface AnonymizePanelProps {
   snapshotRefusedUnread?: string;
   /** What the last run did with the field history of what it masked, when it deleted any. */
   historyRun?: MaskingHistoryRun | null;
+  /** How the last masking of this org ended; null before one. */
+  ended?: MaskingEndedSaid | null;
   /**
    * What Verify the masking reads after the last run: the snapshot or the
    * set of slices that kept its values, or null when it kept none. Absent
@@ -572,11 +576,18 @@ const SliceRunResult: React.FC<{
 }> = ({ run, onOpenSet }) => {
   const { t } = useTranslation();
   const { result } = run;
+  const card = useOutcomeFocus<HTMLDivElement>(run);
   const slices = result.objects.flatMap((o) => o.slices);
   const done = slices.filter((s) => s.state === 'masked' || s.state === 'restored').length;
   const refused = slices.reduce((records, s) => records + s.refused, 0);
   return (
-    <div className="flex flex-col gap-2" data-testid="anonymize-slices" role="status">
+    <div
+      ref={card}
+      tabIndex={-1}
+      className="flex flex-col gap-2 focus:outline-hidden"
+      data-testid="anonymize-slices"
+      role="status"
+    >
       <p className="text-xs text-text-primary" data-testid="anonymize-slices-summary">
         {run.abandoned
           ? t('dataops.slices.result.abandoned', {
@@ -683,6 +694,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   snapshotRefusedFields = [],
   snapshotRefusedUnread,
   historyRun,
+  ended = null,
   verifyFrom,
   asked,
   backup,
@@ -701,6 +713,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   /** Whether Abandon asks to give up the run in slices left open. */
   const [askingAbandon, setAskingAbandon] = useState(false);
   const applyHeldId = useId();
+  const refusedLine = useOutcomeFocus<HTMLParagraphElement>(
+    snapshotRefused && !isApplying ? 'refused' : null,
+  );
   /**
    * Whether Apply keeps the values it masks first, as the command line always
    * does: ticked unless the user unticks it. The panel took no snapshot, and
@@ -1102,6 +1117,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   </p>
                 )}
                 {isApplying && progress && <AnonymizeProgress progress={progress} />}
+                {ended && !isApplying && orgName && <MaskingEnded said={ended} org={orgName} />}
                 {sliceRun && !isApplying && (
                   <SliceRunResult run={sliceRun} {...(onOpenSet ? { onOpenSet } : {})} />
                 )}
@@ -1110,8 +1126,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 )}
                 {snapshotRefused && !isApplying && (
                   <p
+                    ref={refusedLine}
+                    tabIndex={-1}
                     role="status"
-                    className="text-xs text-text-primary"
+                    className="text-xs text-text-primary focus:outline-hidden"
                     data-testid="anonymize-snapshot-refused"
                   >
                     {snapshotRefusedFields.length === 0

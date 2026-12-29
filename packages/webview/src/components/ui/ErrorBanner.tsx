@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { bannerHintOf, type ErrorHintModule } from '@sandforge/shared';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 import type { RunReportFacts } from '../../utils/issueUrl';
 import { ErrorExplanation } from './ErrorExplanation';
@@ -54,6 +55,10 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
     [],
   );
 
+  // A handler's refusal is how what was just confirmed went: it takes the
+  // keyboard as its result would, a check of the page's own does not.
+  const card = useOutcomeFocus<HTMLDivElement>(code === undefined ? null : message);
+
   /* Every module but Forge showed a failure as the platform's code and the
      org's English, with nothing said under it: the same refusal Forge
      explains in six languages. */
@@ -91,7 +96,13 @@ export const ErrorBanner: React.FC<ErrorBannerProps> = ({
   const copyLabel = copied ? t('errorBoundary.copied', 'Copied!') : t('common.copy', 'Copy');
 
   return (
-    <div className={cn('flex flex-col gap-1', className)} data-testid={testId} role="alert">
+    <div
+      ref={card}
+      tabIndex={-1}
+      className={cn('flex flex-col gap-1 focus:outline-hidden', className)}
+      data-testid={testId}
+      role="alert"
+    >
       <div
         className={cn(
           'flex items-center justify-between gap-2',

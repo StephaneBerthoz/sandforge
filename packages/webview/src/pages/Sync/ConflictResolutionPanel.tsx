@@ -5,6 +5,7 @@ import type { UIConflict, FieldResolution, ConflictType } from '@sandforge/share
 import { useConflictStore, unresolvedCount } from '../../stores/useConflictStore';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
 import { useOrgStore } from '../../stores/useOrgStore';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { ConflictDiffViewer } from './ConflictDiffViewer';
 import { Badge } from '../../components/ui/Badge';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -140,11 +141,19 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
     setShowBulkTarget(false);
   }, [resolveAllTarget]);
 
+  // Its bulk or its own decision confirmed, the buttons that asked are gone.
+  const decided = useOutcomeFocus<HTMLDivElement>(conflict.resolved ? conflict.id : null);
+
   // Read-only view for already resolved conflicts
   if (conflict.resolved) {
     return (
       <div className="flex flex-col gap-3 p-3" data-testid="conflict-resolution-panel">
-        <div className="flex items-center gap-2">
+        <div
+          ref={decided}
+          tabIndex={-1}
+          className="flex items-center gap-2 focus:outline-hidden"
+          data-testid="conflict-decided"
+        >
           <span className="text-xs font-semibold">{conflict.objectApiName}</span>
           <span className="font-mono text-[10px]">{conflict.recordId}</span>
           <Badge variant="success">{t('sync.conflictResolution.resolved')}</Badge>

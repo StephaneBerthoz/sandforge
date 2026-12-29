@@ -2,6 +2,7 @@ import React, { useState, useCallback, useId, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, m } from 'framer-motion';
+import { questionAsked, questionConfirmed, questionLeft } from '../../hooks/useOutcomeFocus';
 import { cn } from '../../theme';
 import { fadeIn, slideUp } from '../../motion/presets';
 
@@ -126,8 +127,13 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
   const promptId = useId();
   const styles = variantStyles[variant];
 
+  // The element that held the keyboard as the dialog opened, still holding it
+  // when Radix hands the focus out: the button that asked.
+  const openerRef = useRef<HTMLElement | null>(null);
+
   const handleConfirm = useCallback(() => {
     if (isMatch) {
+      questionConfirmed(openerRef.current);
       onConfirm();
       setTyped('');
     }
@@ -156,10 +162,6 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
     [isMatch, handleConfirm],
   );
 
-  // The element that held the keyboard as the dialog opened, still holding it
-  // when Radix hands the focus out: the button that asked.
-  const openerRef = useRef<HTMLElement | null>(null);
-
   // The field takes the focus when Radix hands it out, once the content is on
   // the page. An effect on `open` ran first, while the portal had not mounted
   // the field yet, and with Radix's own focus turned off the dialog opened
@@ -173,6 +175,7 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
       event.preventDefault();
       const opener = document.activeElement;
       openerRef.current = opener instanceof HTMLElement && opener !== document.body ? opener : null;
+      questionAsked();
       (asksToType ? inputRef.current : dismissRef.current)?.focus({ preventScroll: true });
     },
     [asksToType],
@@ -182,13 +185,13 @@ export const DangerConfirm: React.FC<DangerConfirmProps> = ({
   // keyboard user started again from the top of the page. It goes back to
   // the button that asked, while that button is still on the page and
   // nothing else took the keyboard as the dialog closed — the heading of the
-  // run its Confirm started keeps it.
+  // run its Confirm started keeps it. Once a removal goes, that button goes
+  // with it: what says how it went takes the keyboard (`useOutcomeFocus`).
   const giveFocusBack = useCallback((event: Event) => {
     event.preventDefault();
     const opener = openerRef.current;
     openerRef.current = null;
-    const active = document.activeElement;
-    if (opener?.isConnected && (active === null || active === document.body)) opener.focus();
+    questionLeft(opener);
   }, []);
 
   return (

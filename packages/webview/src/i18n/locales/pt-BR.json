@@ -2740,6 +2740,12 @@
     "previewAnonymization": "Pré-visualizar",
     "applyAnonymization": "Aplicar",
     "maskingElsewhere": "{{org}} ainda está sendo mascarada: o progresso mostrado e “Parar a execução” são de {{org}}. Esta org poderá ser mascarada quando essa execução terminar.",
+    "maskingEnded": {
+      "processed_one": "Mascaramento de {{org}} encerrado: {{formatted}} registro processado.",
+      "processed_other": "Mascaramento de {{org}} encerrado: {{formatted}} registros processados.",
+      "notMasked_one": "{{formatted}} mantém seus valores originais.",
+      "notMasked_other": "{{formatted}} mantêm seus valores originais."
+    },
     "resumeAnonymization": "Retomar de onde parou",
     "resumeHint": "A execução de {{date}} parou antes do fim. Retomar mascara apenas o que ela deixou; Aplicar mascara de novo cada registro.",
     "resumeRefused": "Retomar não é oferecido para a última execução deste modelo. {{reason}}",

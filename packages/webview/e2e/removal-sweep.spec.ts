@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import { confirmByKeyboard, expectOutcomeFocused } from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
@@ -557,8 +558,7 @@ for (const theme of THEMES) {
       });
       await expectNoViolation(page);
 
-      await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
-      await page.getByTestId('danger-confirm-btn').click();
+      await confirmByKeyboard(page, QA_SANDBOX.alias);
       await answerAll(bridge, FROZEN.removal.request, FROZEN.removal.response, {
         result: {
           status: 'partial',
@@ -604,6 +604,9 @@ for (const theme of THEMES) {
       );
       const swept = page.getByTestId('frozen-removal-other-sweeps');
       await expect(swept).toContainText('Swept for the load of 2026-10-14');
+      await expectOutcomeFocused(
+        page.getByTestId('forge-removal-result').getByRole('heading').first(),
+      );
       await expect(swept.getByTestId('forge-sweep-left-untied')).toContainText(UNTIED_REFUSAL);
       await expectNoViolation(page);
     });

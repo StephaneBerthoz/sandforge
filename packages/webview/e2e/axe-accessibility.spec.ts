@@ -2,6 +2,11 @@ import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { NEWEST_WHATS_NEW, WHATS_NEW_RELEASES } from './helpers/whatsNewReleases';
 import {
@@ -8940,9 +8945,11 @@ for (const theme of SCANNED_THEMES) {
 
     test('Forge run removal result, per object, with what the org refused', async ({ page }) => {
       await openForgeHistory(bridge, page, theme);
-      await page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`).click();
-      await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
-      await page.getByTestId('danger-confirm-btn').click();
+      await askByKeyboard(
+        page,
+        page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`),
+      );
+      await confirmByKeyboard(page, QA_SANDBOX.alias);
       await bridge.waitForMessage('forge:undo', { timeout: 10_000 });
       // Under way, under the run, with its Stop.
       await expect(page.getByTestId('forge-history-removing-stop')).toBeVisible();
@@ -8953,6 +8960,9 @@ for (const theme of SCANNED_THEMES) {
       });
       await page.getByTestId('forge-removal-result').waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('forge-removal-unchecked')).toBeVisible();
+      await expectOutcomeFocused(
+        page.getByTestId('forge-removal-result').getByRole('heading').first(),
+      );
 
       const results = await checkAccessibility(page);
       expectNoViolations(results);
@@ -8999,10 +9009,12 @@ for (const theme of SCANNED_THEMES) {
 
     test('Forge run removal result followed by what the sweep did', async ({ page }) => {
       await openForgeHistory(bridge, page, theme);
-      await page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`).click();
+      await askByKeyboard(
+        page,
+        page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`),
+      );
       await page.getByTestId('forge-removal-sweep-toggle').check();
-      await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
-      await page.getByTestId('danger-confirm-btn').click();
+      await confirmByKeyboard(page, QA_SANDBOX.alias);
       await bridge.waitForMessage('forge:undo', { timeout: 10_000 });
       await answerAll(page, 'forge:undo', 'forge:undo:response', {
         result: {
@@ -9020,6 +9032,10 @@ for (const theme of SCANNED_THEMES) {
       });
       await page.getByTestId('forge-sweep-result').waitFor({ timeout: 10_000 });
       await expect(page.getByTestId('forge-sweep-hand-work-Opportunity')).toBeVisible();
+      // The removal's title, which says how the whole went, over its sweep's.
+      await expectOutcomeFocused(
+        page.getByTestId('forge-removal-result').getByRole('heading').first(),
+      );
 
       expectNoViolations(await checkAccessibility(page));
     });

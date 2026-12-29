@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DeploymentComponentResult, DeploymentReport } from '@sandforge/shared';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Badge } from '../../components/ui/Badge';
 import type { BadgeVariant } from '../../components/ui/Badge';
 
@@ -45,6 +46,7 @@ export const DeploymentReportView: React.FC<DeploymentReportViewProps> = ({
   'data-testid': testId = 'deployment-report',
 }) => {
   const { t } = useTranslation();
+  const verdictRef = useOutcomeFocus<HTMLParagraphElement>(report);
   const notStarted = report.deployId === undefined;
   const missing = report.components.filter((c) => c.outcome === 'not_retrieved').length;
 
@@ -67,7 +69,11 @@ export const DeploymentReportView: React.FC<DeploymentReportViewProps> = ({
 
   return (
     <section className="flex flex-col gap-2" data-testid={testId}>
-      <p className="flex flex-wrap items-center gap-2 text-xs text-text-primary">
+      <p
+        ref={verdictRef}
+        tabIndex={-1}
+        className="flex flex-wrap items-center gap-2 text-xs text-text-primary focus:outline-hidden"
+      >
         <Badge variant={report.success ? 'success' : 'error'} data-testid={`${testId}-badge`}>
           {t(`compare.deployment.report.badge.${badge}`)}
         </Badge>

@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { MockBridge, checkAccessibility, formatViolations } from './helpers';
+import {
+  askByKeyboard,
+  confirmByKeyboard,
+  expectOutcomeFocused,
+} from './helpers/confirmByKeyboard';
 import { MOCK_ORGS, QA_SANDBOX } from './fixtures';
 import { VSCODE_DEFAULT_STYLES } from './fixtures/vscode-default-styles';
 import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
@@ -140,15 +145,14 @@ for (const theme of THEMES) {
       const listed = await checkAccessibility(page);
       expect(listed.violations.length, formatViolations(listed.violations)).toBe(0);
 
-      await card.getByTestId('sync-removal-remove').click();
+      await askByKeyboard(page, card.getByTestId('sync-removal-remove'));
       await expect(page.getByTestId('sync-removal-put-back-Account')).toContainText(
         'Account: 3 records to be given back their values from before the run',
       );
       const confirming = await checkAccessibility(page);
       expect(confirming.violations.length, formatViolations(confirming.violations)).toBe(0);
 
-      await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
-      await page.getByTestId('danger-confirm-btn').click();
+      await confirmByKeyboard(page, QA_SANDBOX.alias);
       const removal = await bridge.waitForMessage('sync:remove', { timeout: 10_000 });
       expect(removal.payload).toEqual({ runId: 'run-over' });
       for (const request of await bridge.getMessages('sync:remove')) {
@@ -182,6 +186,7 @@ for (const theme of THEMES) {
       await expect(card.getByTestId('sync-removal-restored-Account')).toContainText(
         'changed since the run, left as they are: 1',
       );
+      await expectOutcomeFocused(card.getByTestId('sync-removal-restored').getByRole('heading'));
       const restored = await checkAccessibility(page);
       expect(restored.violations.length, formatViolations(restored.violations)).toBe(0);
     });

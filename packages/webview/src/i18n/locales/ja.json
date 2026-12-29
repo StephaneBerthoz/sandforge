@@ -2518,6 +2518,10 @@
     "previewAnonymization": "プレビュー",
     "applyAnonymization": "適用",
     "maskingElsewhere": "{{org}} のマスキングがまだ続いています。表示中の進行状況と「実行を停止」は {{org}} のものです。その実行が終わると、この組織をマスキングできます。",
+    "maskingEnded": {
+      "processed_other": "{{org}} のマスキングが終了しました。{{formatted}} 件のレコードを処理しました。",
+      "notMasked_other": "{{formatted}} 件は元の値のままです。"
+    },
     "resumeAnonymization": "停止した箇所から再開",
     "resumeHint": "{{date}} の実行は最後まで終わらずに停止しました。再開は残りだけをマスクし、適用はすべてのレコードを再びマスクします。",
     "resumeRefused": "このテンプレートの前回の実行は再開できません。{{reason}}",

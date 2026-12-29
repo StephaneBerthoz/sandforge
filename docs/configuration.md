@@ -42,6 +42,8 @@ Every SandForge setting lives under **SandForge** in the VS Code Settings UI. Th
 
 In-app, press `Ctrl+K` for the command palette and `G` + a letter to jump between modules (see the Help page for the full map). On macOS, use `Cmd` instead of `Ctrl`.
 
+After you confirm a removal, an emptying, a cleanup, a rewind or a masking, the keyboard goes to the line that says how it went, or to the error, unless you have moved it meanwhile. Cancel and `Escape` give it back to the button that asked.
+
 ## Languages
 
 Full UI in 6 languages: English, French, German, Spanish, Japanese, Brazilian Portuguese. Key parity across locales is enforced in CI, and your language choice persists across sessions. Numbers and dates are formatted with Intl APIs in the language picked in SandForge, keeping the editor's regional conventions when the editor uses that same language. Durations are not: they are composed from fixed `h`/`min`/`s`/`ms` tokens and read the same in every locale.

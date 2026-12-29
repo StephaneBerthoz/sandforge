@@ -2740,6 +2740,12 @@
     "previewAnonymization": "Vorschau",
     "applyAnonymization": "Anwenden",
     "maskingElsewhere": "{{org}} wird noch maskiert: Der angezeigte Fortschritt und „Lauf stoppen“ gelten für {{org}}. Diese Org kann maskiert werden, sobald dieser Lauf beendet ist.",
+    "maskingEnded": {
+      "processed_one": "Maskierung von {{org}} beendet: {{formatted}} Datensatz verarbeitet.",
+      "processed_other": "Maskierung von {{org}} beendet: {{formatted}} Datensätze verarbeitet.",
+      "notMasked_one": "{{formatted}} behält seine ursprünglichen Werte.",
+      "notMasked_other": "{{formatted}} behalten ihre ursprünglichen Werte."
+    },
     "resumeAnonymization": "Dort fortsetzen, wo er stoppte",
     "resumeHint": "Der Lauf vom {{date}} hat vor dem Ende gestoppt. Fortsetzen maskiert nur, was er übrig ließ; Anwenden maskiert jeden Datensatz erneut.",
     "resumeRefused": "Fortsetzen wird für den letzten Lauf dieser Vorlage nicht angeboten. {{reason}}",

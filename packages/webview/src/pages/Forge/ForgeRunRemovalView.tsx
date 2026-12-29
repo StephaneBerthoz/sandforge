@@ -25,6 +25,7 @@ import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import {
@@ -767,6 +768,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
 }) => {
   const { t } = useTranslation();
   const headingId = useId();
+  const heading = useOutcomeFocus<HTMLHeadingElement>(result);
   // Said once for the removal: the same objects go unchecked under every
   // object that has them.
   const unchecked = [...new Set(result.objects.flatMap((object) => object.unchecked))];
@@ -809,7 +811,12 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
     >
       <h4
         id={headingId}
-        className={cn('text-[11px] font-semibold', RESULT_TITLE_CLASSES[result.status])}
+        ref={heading}
+        tabIndex={-1}
+        className={cn(
+          'text-[11px] font-semibold focus:outline-hidden',
+          RESULT_TITLE_CLASSES[result.status],
+        )}
       >
         {t(titleKey, { org })}
       </h4>

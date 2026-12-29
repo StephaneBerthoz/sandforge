@@ -24,6 +24,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
+import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import {
   formatDate,
   formatNumber,
@@ -318,6 +319,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
 
   const resultInfo = load.data?.replay;
   const report = load.data?.report;
+  const resultHeading = useOutcomeFocus<HTMLHeadingElement>(report);
   const verdict = bridge.verdict;
   const removalRecords = inPlace?.records;
   // The org picked, when a replay of this checkpoint is in it; the one just
@@ -771,7 +773,11 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           aria-label={t('checkpoint.replay.result.title', { target: ranName })}
           data-testid="checkpoint-replay-result"
         >
-          <h3 className="text-sm font-semibold text-text-primary">
+          <h3
+            ref={resultHeading}
+            tabIndex={-1}
+            className="text-sm font-semibold text-text-primary focus:outline-hidden"
+          >
             {t('checkpoint.replay.result.title', { target: ranName })}
           </h3>
           <p className="text-xs text-text-primary" data-testid="checkpoint-replay-result-status">
