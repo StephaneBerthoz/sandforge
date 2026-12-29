@@ -42,7 +42,11 @@
  *
  * This file reads no org itself: its caller hands it the rows and the walk.
  * The rows stay in memory for the time of the fit; what remains is the ids
- * kept.
+ * kept. A plan holds up to a million records of an object
+ * (`sandforge.forge.maxRecordsPerObject`), and a share is weighed some twenty
+ * times: the records kept are marks on the rows read, never sets of their ids,
+ * and the process is given back between two shares. A set apiece held a million
+ * contacts' fit for most of a minute, the editor answering nothing.
  */
 
 import {
@@ -65,13 +69,14 @@ import { ACCOUNT, CONTACT, STATUS_LIFECYCLES } from '../../core/common/platformR
 import {
   automationRoomOf,
   evenlyKept,
-  largestFitting,
+  largestFittingInTurns,
   roomBytesOf,
   storageFitBudgetOf,
   type AutomationRoom,
   type FitBudget,
 } from '../forge/fitBudget.js';
 import { countedStorageBytes, formatMBPast, runRequestsEstimate } from '../forge/ForgeRunGate.js';
+import { yieldToEventLoop } from '../forge/GraphDiscoveryService.js';
 import {
   PERSON_ACCOUNT_FLAG,
   STANDARD_PRICEBOOK_FLAG,
@@ -203,13 +208,13 @@ interface FitTable {
   rows: readonly FitRow[];
   at: ReadonlyMap<string, number>;
   /** Per row: what holds it to a record of an object written before it. */
-  heldBefore: FitRef[][];
+  heldBefore: Array<readonly FitRef[]>;
   /** Per row: what holds it to a record decided after it: its own object's, or one written later. */
-  heldAfter: FitRef[][];
-  /** Per row: the lookups a cut record leaves empty. */
-  loose: FitRef[][];
-  /** Per row: the records read by id it names. */
-  named: Array<Array<{ parent: ApiName; id: string }>>;
+  heldAfter: Array<readonly FitRef[]>;
+  /** The lookups a cut record leaves empty, by row that has one. */
+  loose: Map<number, readonly FitRef[]>;
+  /** The records read by id, by row that names one. */
+  named: Map<number, ReadonlyArray<{ parent: ApiName; id: string }>>;
   /** Positions of the rows held by no record of an object written before. */
   roots: number[];
   /** Positions of the others. */
@@ -218,18 +223,74 @@ interface FitTable {
   persons: ReadonlySet<number>;
 }
 
-/** A lookup filled on a row: which, and the record it names. */
+/** A lookup filled on a row: which, the record it names, and its position in its table; -1 when it was not read. */
 interface FitRef {
   link: FitLink;
   id: string;
+  at: number;
+}
+
+/** What a row with no lookup of a kind holds: one list for all of them. */
+const NO_REFS: readonly FitRef[] = [];
+
+/** Rows built between two turns given back to the process. */
+const ROWS_A_TURN = 50_000;
+
+/** Rows of a table, by position: a byte each, whatever how many are in. */
+class FitRows {
+  size = 0;
+  private readonly marks: Uint8Array;
+
+  constructor(private readonly length: number) {
+    this.marks = new Uint8Array(length);
+  }
+
+  has(position: number): boolean {
+    return this.marks[position] === 1;
+  }
+
+  add(position: number): void {
+    if (this.marks[position] === 1) return;
+    this.marks[position] = 1;
+    this.size++;
+  }
+
+  delete(position: number): void {
+    if (this.marks[position] !== 1) return;
+    this.marks[position] = 0;
+    this.size--;
+  }
+
+  clear(): void {
+    this.marks.fill(0);
+    this.size = 0;
+  }
+
+  /** The positions in, ascending. */
+  positions(): number[] {
+    const found: number[] = [];
+    for (let position = 0; position < this.length; position++) {
+      if (this.marks[position] === 1) found.push(position);
+    }
+    return found;
+  }
 }
 
 /** The records kept at a share. */
 interface FitChoice {
-  kept: Map<ApiName, Set<number>>;
-  ids: Map<ApiName, Set<string>>;
-  /** Of each object, the rows cut with a parent, and the lookup that cut them. */
-  cut: Map<ApiName, Map<number, FitLink>>;
+  kept: Map<ApiName, FitRows>;
+  /** Of each object, how many rows each lookup cut with its parent. */
+  cut: Map<ApiName, Map<FitLink, number>>;
+}
+
+/** Whether a choice keeps the record a lookup names. */
+function keepsNamed(choice: FitChoice, ref: FitRef): boolean {
+  return choice.kept.get(ref.link.parent)?.has(ref.at) === true;
+}
+
+/** One more row a lookup cut with its parent. */
+function countCut(cut: Map<FitLink, number>, link: FitLink): void {
+  cut.set(link, (cut.get(link) ?? 0) + 1);
 }
 
 /** What a choice comes to, as a fit holds it to its bounds. */
@@ -335,21 +396,31 @@ export function fitRoomOf(
   return automationRoomOf(stillRunningOf(read as ForgeTargetAutomation, plan, writes), writes);
 }
 
-/** The rows of the selected objects, each with what its lookups name. */
-function tablesOf(input: FitRecordsInput): FitTable[] {
+/** The rows of the selected objects, each with what its lookups name, a turn of them at a time. */
+async function tablesOf(input: FitRecordsInput): Promise<FitTable[]> {
   const rank = new Map(input.order.map((name, index) => [name, index]));
-  return input.order.map((name) => {
+  const positions = new Map<ApiName, Map<string, number>>();
+  for (const name of input.order) {
+    const at = new Map<string, number>();
+    for (const [index, row] of (input.rows.get(name) ?? []).entries()) {
+      if (index % ROWS_A_TURN === ROWS_A_TURN - 1) await yieldToEventLoop();
+      at.set(row.Id, index);
+    }
+    positions.set(name, at);
+  }
+  const tables: FitTable[] = [];
+  for (const name of input.order) {
     const rows = input.rows.get(name) ?? [];
     const links = input.lookups.links.filter((link) => link.objectApiName === name);
     const outward = input.lookups.outward.filter((link) => link.objectApiName === name);
     const table: FitTable = {
       name,
       rows,
-      at: new Map(rows.map((row, index) => [row.Id, index])),
+      at: positions.get(name) ?? new Map<string, number>(),
       heldBefore: [],
       heldAfter: [],
-      loose: [],
-      named: [],
+      loose: new Map(),
+      named: new Map(),
       roots: [],
       followers: [],
       persons: new Set(
@@ -358,31 +429,33 @@ function tablesOf(input: FitRecordsInput): FitTable[] {
           : [],
       ),
     };
-    rows.forEach((row, index) => {
+    for (const [index, row] of rows.entries()) {
+      if (index % ROWS_A_TURN === ROWS_A_TURN - 1) await yieldToEventLoop();
       const before: FitRef[] = [];
       const after: FitRef[] = [];
       const loose: FitRef[] = [];
       for (const link of links) {
         const value = row[link.field];
         if (!namesParent(value, link.prefix)) continue;
-        const ref = { link, id: value };
+        const ref = { link, id: value, at: positions.get(link.parent)?.get(value) ?? -1 };
         if (link.kind !== 'holds') loose.push(ref);
         else if ((rank.get(link.parent) ?? 0) < (rank.get(name) ?? 0)) before.push(ref);
         else after.push(ref);
       }
-      table.heldBefore.push(before);
-      table.heldAfter.push(after);
-      table.loose.push(loose);
-      table.named.push(
-        outward.flatMap((link) => {
-          const value = row[link.field];
-          return namesParent(value, link.prefix) ? [{ parent: link.parent, id: value }] : [];
-        }),
-      );
+      table.heldBefore.push(before.length > 0 ? before : NO_REFS);
+      table.heldAfter.push(after.length > 0 ? after : NO_REFS);
+      if (loose.length > 0) table.loose.set(index, loose);
+      const named: Array<{ parent: ApiName; id: string }> = [];
+      for (const link of outward) {
+        const value = row[link.field];
+        if (namesParent(value, link.prefix)) named.push({ parent: link.parent, id: value });
+      }
+      if (named.length > 0) table.named.set(index, named);
       (before.length > 0 ? table.followers : table.roots).push(index);
-    });
-    return table;
-  });
+    }
+    tables.push(table);
+  }
+  return tables;
 }
 
 /** The records a kept one cannot go without, those it is held to included. */
@@ -432,7 +505,8 @@ function withinThePlan(walk: FitWalk, parents: FitRecordsInput['parents']): bool
  */
 export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecordsChosen> {
   const { budget, room, mode, parents, maxRecords } = input;
-  const tables = tablesOf(input);
+  const tables = await tablesOf(input);
+  const tableOf = new Map(tables.map((table) => [table.name, table]));
   const capOf = (name: ApiName): number | undefined => {
     const cap = mode.caps?.[name] ?? mode.all;
     return cap === undefined ? undefined : Math.max(1, Math.floor(cap));
@@ -449,45 +523,42 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
   }
   let needed = withWhatTheyNeed(tables, asked);
 
+  const none: ReadonlySet<number> = new Set<number>();
   const chooseAt = (share: number): FitChoice => {
-    const choice: FitChoice = { kept: new Map(), ids: new Map(), cut: new Map() };
-    const none = new Set<number>();
+    const choice: FitChoice = { kept: new Map(), cut: new Map() };
     for (const table of tables) {
       const need = needed.get(table.name) ?? none;
       const cap = capOf(table.name);
-      const roots = table.roots.filter((index) => !need.has(index));
+      const kept = new FitRows(table.rows.length);
+      const roots = need.size === 0 ? table.roots : table.roots.filter((index) => !need.has(index));
       const take =
         roots.length === 0
           ? 0
           : Math.max(1, Math.round(share * Math.min(roots.length, cap ?? Infinity)));
-      const chosen = evenlyKept(roots.length, take).map((position) => roots[position]);
-      const cut = new Map<number, FitLink>();
+      for (const position of evenlyKept(roots.length, take)) kept.add(roots[position]);
+      const cut = new Map<FitLink, number>();
       for (const index of table.followers) {
         if (need.has(index)) continue;
-        const broken = table.heldBefore[index].find(
-          (ref) => !choice.ids.get(ref.link.parent)?.has(ref.id),
-        );
-        if (broken) cut.set(index, broken.link);
-        else chosen.push(index);
+        const broken = table.heldBefore[index].find((ref) => !keepsNamed(choice, ref));
+        if (broken) countCut(cut, broken.link);
+        else kept.add(index);
       }
-      chosen.sort((a, b) => a - b);
-      // The org makes a person account's contact with its account: cut here,
-      // it would be in the target all the same, past the cap and the plan.
-      const madeWithAccount =
-        table.name === CONTACT ? chosen.filter((index) => table.persons.has(index)) : [];
-      const thinnable =
-        madeWithAccount.length > 0 ? chosen.filter((index) => !table.persons.has(index)) : chosen;
-      const left =
-        cap === undefined
-          ? thinnable.length
-          : Math.max(0, cap - need.size - madeWithAccount.length);
-      const thinned =
-        thinnable.length > left
-          ? evenlyKept(thinnable.length, left).map((at) => thinnable[at])
-          : thinnable;
-      const kept = new Set([...need, ...madeWithAccount, ...thinned]);
+      if (cap !== undefined) {
+        // The org makes a person account's contact with its account: cut here,
+        // it would be in the target all the same, past the cap and the plan.
+        const madeWithAccount = (index: number): boolean =>
+          table.name === CONTACT && table.persons.has(index);
+        const chosen = kept.positions();
+        const thinnable = chosen.filter((index) => !madeWithAccount(index));
+        const left = Math.max(0, cap - need.size - (chosen.length - thinnable.length));
+        if (thinnable.length > left) {
+          kept.clear();
+          for (const index of chosen) if (madeWithAccount(index)) kept.add(index);
+          for (const at of evenlyKept(thinnable.length, left)) kept.add(thinnable[at]);
+        }
+      }
+      for (const index of need) kept.add(index);
       choice.kept.set(table.name, kept);
-      choice.ids.set(table.name, new Set([...kept].map((index) => table.rows[index].Id)));
       choice.cut.set(table.name, cut);
     }
     if (!hasForward) return choice;
@@ -497,16 +568,16 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
       changed = false;
       for (const table of tables) {
         const need = needed.get(table.name) ?? none;
-        const kept = choice.kept.get(table.name) ?? new Set<number>();
-        for (const index of [...kept]) {
-          if (need.has(index)) continue;
-          const broken = [...table.heldAfter[index], ...table.heldBefore[index]].find(
-            (ref) => !choice.ids.get(ref.link.parent)?.has(ref.id),
-          );
+        const kept = choice.kept.get(table.name);
+        const cut = choice.cut.get(table.name);
+        if (!kept || !cut) continue;
+        for (let index = 0; index < table.rows.length; index++) {
+          if (!kept.has(index) || need.has(index)) continue;
+          const lost = (ref: FitRef): boolean => !keepsNamed(choice, ref);
+          const broken = table.heldAfter[index].find(lost) ?? table.heldBefore[index].find(lost);
           if (!broken) continue;
           kept.delete(index);
-          choice.ids.get(table.name)?.delete(table.rows[index].Id);
-          choice.cut.get(table.name)?.set(index, broken.link);
+          countCut(cut, broken.link);
           changed = true;
         }
       }
@@ -514,16 +585,18 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     return choice;
   };
 
+  /** Whether a choice keeps the record of `name` with this id. */
+  const keepsId = (choice: FitChoice, name: ApiName, id: string): boolean =>
+    choice.kept.get(name)?.has(tableOf.get(name)?.at.get(id) ?? -1) === true;
+
   /** The rows a run writes again, once its lookups are filled: those naming a kept record. */
   const rewrittenOf = (choice: FitChoice): Map<ApiName, number> => {
     const rewritten = new Map<ApiName, number>();
     for (const table of tables) {
+      const kept = choice.kept.get(table.name);
       let count = 0;
-      for (const index of choice.kept.get(table.name) ?? []) {
-        const filled = table.loose[index].some((ref) =>
-          choice.ids.get(ref.link.parent)?.has(ref.id),
-        );
-        if (filled) count++;
+      for (const [index, refs] of table.loose) {
+        if (kept?.has(index) && refs.some((ref) => keepsNamed(choice, ref))) count++;
       }
       if (count > 0) rewritten.set(table.name, count);
     }
@@ -538,11 +611,12 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     const rows = new Map<ApiName, number>();
     let bytes = 0;
     for (const table of tables) {
-      const kept = choice.kept.get(table.name) ?? new Set<number>();
+      const kept = choice.kept.get(table.name);
+      const size = kept?.size ?? 0;
       let personAccounts = 0;
-      for (const index of kept) if (table.persons.has(index)) personAccounts++;
-      rows.set(table.name, kept.size);
-      bytes += countedStorageBytes(table.name, { rows: kept.size, personAccounts });
+      for (const index of table.persons) if (kept?.has(index)) personAccounts++;
+      rows.set(table.name, size);
+      bytes += countedStorageBytes(table.name, { rows: size, personAccounts });
     }
     for (const [name, { records, personAccounts }] of readById) {
       rows.set(name, (rows.get(name) ?? 0) + records);
@@ -570,7 +644,7 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
   /** Of each object read by id, the ids every selected row names. */
   const namedByAll = new Map<ApiName, Set<string>>();
   for (const table of tables) {
-    for (const refs of table.named) {
+    for (const refs of table.named.values()) {
       for (const { parent, id } of refs) {
         const ids = namedByAll.get(parent) ?? new Set<string>();
         namedByAll.set(parent, ids);
@@ -591,8 +665,10 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     const named = new Map<ApiName, Set<string>>();
     let seen = 0;
     for (const table of tables) {
-      for (const index of choice.kept.get(table.name) ?? []) {
-        for (const { parent, id } of table.named[index]) {
+      const kept = choice.kept.get(table.name);
+      for (const [index, refs] of table.named) {
+        if (!kept?.has(index)) continue;
+        for (const { parent, id } of refs) {
           const ids = named.get(parent) ?? new Set<string>();
           named.set(parent, ids);
           if (!ids.has(id)) seen++;
@@ -679,9 +755,7 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     new Map(
       tables.map((table) => [
         table.name,
-        [...(choice.kept.get(table.name) ?? [])]
-          .sort((a, b) => a - b)
-          .map((index) => table.rows[index]),
+        table.rows.filter((_row, index) => choice.kept.get(table.name)?.has(index) === true),
       ]),
     );
 
@@ -695,20 +769,16 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     refused?: { words: string; said: AutopilotCannotFit },
   ): FitRecordsChosen => {
     const objects: AutopilotFitObject[] = tables.map((table) => {
-      const cut = choice.cut.get(table.name) ?? new Map<number, FitLink>();
-      const byLink = new Map<string, { field: string; parent: ApiName; count: number }>();
-      for (const link of cut.values()) {
-        const key = `${link.field}\n${link.parent}`;
-        const known = byLink.get(key) ?? { field: link.field, parent: link.parent, count: 0 };
-        byLink.set(key, { ...known, count: known.count + 1 });
-      }
+      const cut = [...(choice.cut.get(table.name) ?? [])];
       const kept = choice.kept.get(table.name)?.size ?? 0;
       return {
         objectApiName: table.name,
         inSource: table.rows.length,
         kept,
-        cutSpread: table.rows.length - kept - cut.size,
-        cutWithParent: [...byLink.values()].sort((a, b) => b.count - a.count),
+        cutSpread: cut.reduce((spread, [, count]) => spread - count, table.rows.length - kept),
+        cutWithParent: cut
+          .map(([{ field, parent }, count]) => ({ field, parent, count }))
+          .sort((a, b) => b.count - a.count),
       };
     });
     const emptied = new Map<string, AutopilotFitEmptied>();
@@ -718,9 +788,11 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
       emptied.set(key, { objectApiName, field, count, why });
     };
     for (const table of tables) {
-      for (const index of choice.kept.get(table.name) ?? []) {
-        for (const ref of table.loose[index]) {
-          if (choice.ids.get(ref.link.parent)?.has(ref.id)) continue;
+      const kept = choice.kept.get(table.name);
+      for (const [index, refs] of table.loose) {
+        if (!kept?.has(index)) continue;
+        for (const ref of refs) {
+          if (keepsNamed(choice, ref)) continue;
           left(table.name, ref.link.field, ref.link.kind === 'owed' ? 'owed' : 'selfReference');
         }
       }
@@ -728,7 +800,7 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     // A record read by id takes its lookup of a cut record empty too: the run
     // owes it a record that never comes.
     for (const naming of walk?.namingSelected ?? []) {
-      if (naming.required || choice.ids.get(naming.target)?.has(naming.id)) continue;
+      if (naming.required || keepsId(choice, naming.target, naming.id)) continue;
       left(naming.objectApiName, naming.field, 'onParent');
     }
     return {
@@ -829,7 +901,10 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
         overCaps(wholeMeasure),
       );
     }
-    k = largestFitting(top, (n) => fits(estimateAt(n)));
+    k = await largestFittingInTurns(top, async (n) => {
+      await yieldToEventLoop();
+      return fits(estimateAt(n));
+    });
     if (k === 0) {
       const least = chooseAt(1 / top);
       const measure = measureOf(least, parentsEstimated(least));
@@ -864,8 +939,8 @@ export async function chooseFitRecords(input: FitRecordsInput): Promise<FitRecor
     const missing = walk.namingSelected.filter(
       (naming) =>
         naming.required &&
-        tables.find((table) => table.name === naming.target)?.at.has(naming.id) === true &&
-        !choice.ids.get(naming.target)?.has(naming.id),
+        tableOf.get(naming.target)?.at.has(naming.id) === true &&
+        !keepsId(choice, naming.target, naming.id),
     );
     if (missing.length > 0) {
       for (const { target, id } of missing) {

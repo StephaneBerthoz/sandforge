@@ -14,6 +14,8 @@ import {
   bytesLimitOf,
   evenlyKept,
   fitBudgetOf,
+  largestFitting,
+  largestFittingInTurns,
   roomBytesOf,
   storageFitBudgetOf,
   storageRecountWords,
@@ -335,6 +337,29 @@ describe('storageFitBudgetOf', () => {
       automationMB: 0.5,
       notCounted: room.notCounted,
     });
+  });
+});
+
+describe('largestFitting', () => {
+  it('finds the last count that fits, whether its answers are waited for or not', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 1_000_000 }),
+        fc.integer({ min: 0, max: 1_000_000 }),
+        async (top, last) => {
+          let asked = 0;
+          const fits = (k: number): boolean => {
+            asked++;
+            return k <= last;
+          };
+          expect(largestFitting(top, fits)).toBe(Math.min(top, last));
+          // A share of a million records is weighed some twenty times, never one by one.
+          expect(asked).toBeLessThanOrEqual(22);
+          const waited = await largestFittingInTurns(top, async (k) => Promise.resolve(fits(k)));
+          expect(waited).toBe(Math.min(top, last));
+        },
+      ),
+    );
   });
 });
 

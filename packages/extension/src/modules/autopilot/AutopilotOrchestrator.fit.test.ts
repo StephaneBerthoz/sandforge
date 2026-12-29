@@ -124,13 +124,18 @@ function orchestratorOver(conn: ReturnType<typeof fitConnection>['conn']) {
 }
 
 /** A plan of `selected` over `rows`, ready to fit. */
-async function planned(rows: Record<string, LargeOrgRow[]>, selected: string[]) {
+async function planned(
+  rows: Record<string, LargeOrgRow[]>,
+  selected: string[],
+  maxRecordsPerObject?: number,
+) {
   const connection = fitConnection(fitOrg(rows));
   const source = connection.conn as unknown as AutopilotConnection;
   const { orchestrator, created, pagesRead } = orchestratorOver(connection.conn);
   const scan = await orchestrator.scanSchemas(source, source, {
     selectedObjects: selected,
     includeStandardObjects: false,
+    ...(maxRecordsPerObject !== undefined ? { maxRecordsPerObject } : {}),
   });
   const graph = orchestrator.buildGraph(scan);
   const plan = orchestrator.generatePlan(graph, 'none', [], scan.scope);
@@ -201,6 +206,22 @@ describe('fitting a plan to the target’s storage', () => {
     ]);
     expect(fit.report.requestsRead).toBe(connection.calls.queries.length);
     expect(connection.calls.queries.length).toBe(SELECTED.length + 2);
+  });
+
+  it('fits a plan that copies the first records of a table: a share of those, not a source that changed', async () => {
+    const rows = {
+      Contact: Array.from({ length: 12 }, (_, i) => ({ Id: contact(i + 1), Name: 'One' })),
+    };
+    const { orchestrator, source, ask, scan } = await planned(rows, ['Contact'], 8);
+    expect(scan.scope.cutShort).toEqual([{ objectApiName: 'Contact', copied: 8, total: 12 }]);
+
+    const fit = await orchestrator.fitPlan(source, ask({ budget: budgetOf(4 * 2 * KB) }));
+
+    expect(fit.cannotFit).toBeUndefined();
+    expect(fit.keptIds.get('Contact')).toEqual([2, 4, 6, 8].map(contact));
+    expect(fit.report.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', inSource: 8, kept: 4, cutSpread: 4 }),
+    ]);
   });
 
   it('answers a plan that reads the selected objects by the ids kept, and counts what it keeps', async () => {

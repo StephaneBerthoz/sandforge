@@ -101,6 +101,52 @@ describe('readFitRows', () => {
     await expect(scanner.readFitRows(refused, scan)).rejects.toThrow('INVALID_FIELD');
   });
 
+  /** Six contacts of one account, in the order of their ids. */
+  const six = (): Record<string, LargeOrgRow[]> => ({
+    Account: [{ Id: ids.account(1) }],
+    Contact: Array.from({ length: 6 }, (_, i) => ({
+      Id: ids.contact(i + 1),
+      AccountId: ids.account(1),
+    })),
+  });
+
+  it('reads of a table cut short the records the plan copies, the first by Id, and no other', async () => {
+    const org = fitOrg(six());
+    const { read } = source(org);
+    const scan = await scanner.scan(read, read, ['Contact'], false, { maxRecordsPerObject: 4 });
+    expect(scan.recordCounts.get('Contact')).toBe(4);
+
+    const rows = await scanner.readFitRows(read, scan);
+
+    expect(rows.get('Contact')?.map((row) => row.Id)).toEqual([1, 2, 3, 4].map(ids.contact));
+  });
+
+  it('reads one record more than the plan counts of a table it copies whole, which says it grew', async () => {
+    const { org, connection, scan } = await scanned(six(), ['Contact']);
+    const more = Array.from({ length: 5 }, (_, i) => ({ Id: ids.contact(i + 7) }));
+    org.rows['Contact'].push(...more);
+
+    const rows = await scanner.readFitRows(connection.read, scan);
+
+    expect(rows.get('Contact')).toHaveLength(7);
+  });
+
+  it('fits nothing on part of what the plan copies: a read that stops before is an error, with its counts', async () => {
+    const { connection, scan } = await scanned(six(), ['Contact']);
+    const short = {
+      ...connection.read,
+      queryMore: undefined,
+      query: async (soql: string) => {
+        const { records } = await connection.read.query(soql);
+        return { records: records.slice(0, 2), totalSize: 6, done: false };
+      },
+    } as unknown as AutopilotConnection;
+
+    await expect(scanner.readFitRows(short, scan)).rejects.toThrow(
+      'the read of Contact stopped at 2 of the 6 records the plan copies',
+    );
+  });
+
   it('reads a table too wide for one query in groups of columns', async () => {
     const rows = twoOfEach();
     const org = fitOrg(rows);

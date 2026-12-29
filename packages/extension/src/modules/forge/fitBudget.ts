@@ -320,13 +320,36 @@ export function storageFitBudgetOf(
  * records it picks — the answer still fits and `k + 1` still does not.
  */
 export function largestFitting(top: number, fits: (k: number) => boolean): number {
-  if (!fits(1)) return 0;
-  if (fits(top)) return top;
+  const search = searchFitting(top);
+  let asked = search.next();
+  while (!asked.done) asked = search.next(fits(asked.value));
+  return asked.value;
+}
+
+/**
+ * {@link largestFitting} where each `fits` is waited for: a share of a
+ * million records takes a while to weigh, and one that lets the process go on
+ * in between keeps it answering through the twenty of them a search asks.
+ */
+export async function largestFittingInTurns(
+  top: number,
+  fits: (k: number) => Promise<boolean>,
+): Promise<number> {
+  const search = searchFitting(top);
+  let asked = search.next();
+  while (!asked.done) asked = search.next(await fits(asked.value));
+  return asked.value;
+}
+
+/** The search of the two above: each `k` to try, answered whether it fits. */
+function* searchFitting(top: number): Generator<number, number, boolean> {
+  if (!(yield 1)) return 0;
+  if (yield top) return top;
   let lo = 1;
   let hi = top;
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
-    if (fits(mid)) lo = mid;
+    if (yield mid) lo = mid;
     else hi = mid;
   }
   return lo;

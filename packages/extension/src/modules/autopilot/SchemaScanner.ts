@@ -804,16 +804,24 @@ export class SchemaScanner {
    * on. A table too wide to name its lookups in one query is read by groups
    * of columns.
    *
+   * Read to what the plan counts, whatever its bound: held to the first
+   * {@link FORGE_QUERY_MAX_RECORDS} by Id, a table copied past them had its
+   * share drawn from its oldest records alone, and one cut shorter than them
+   * read as a source that had grown. Of a table not cut short, one record more
+   * is asked, which says it grew since the plan.
+   *
    * ⌈rows / 2 000⌉ requests an object, asked only of a person who asked for a
-   * fit. A read refused stops the fit: a fit of what could not be read would
-   * cut records no one chose.
+   * fit. A read refused, or that stops before the records the plan counts,
+   * stops the fit: a fit of what could not be read would cut records no one
+   * chose.
    */
   async readFitRows(
     conn: AutopilotConnection,
-    scan: Pick<SchemaScanResult, 'objectDescribes' | 'scope'>,
+    scan: Pick<SchemaScanResult, 'objectDescribes' | 'scope' | 'recordCounts'>,
     say: (line: string) => void = () => {},
   ): Promise<Map<ApiName, FitRow[]>> {
     const inPlan = new Set(scan.objectDescribes.keys());
+    const cut = new Set((scan.scope.cutShort ?? []).map((entry) => entry.objectApiName));
     const rows = new Map<ApiName, FitRow[]>();
     for (const name of scan.scope.selected) {
       const describe = scan.objectDescribes.get(name);
@@ -833,10 +841,22 @@ export class SchemaScanner {
           ? [STANDARD_PRICEBOOK_FLAG]
           : []),
       ];
+      const planned = scan.recordCounts.get(name) ?? 0;
+      const bound = cut.has(name) ? planned : planned + 1;
       const read = await readColumnsApart(
         `SELECT ${fields.map(assertSoqlIdentifier).join(', ')} ` +
           `FROM ${assertSoqlIdentifier(name)} ORDER BY Id`,
-        async (statement) => (await this.readAll(conn, statement)).records,
+        async (statement) => {
+          const { records, truncated } = await this.readAll(conn, statement, bound);
+          if (truncated && records.length < planned) {
+            throw new Error(
+              `the read of ${name} stopped at ${records.length} of the ${planned} records the ` +
+                'plan copies, and a fit would choose among those alone: copy fewer records ' +
+                'per object, then fit again',
+            );
+          }
+          return records.slice(0, bound);
+        },
       );
       rows.set(
         name,
