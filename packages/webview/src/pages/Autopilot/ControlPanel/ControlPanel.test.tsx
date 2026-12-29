@@ -537,6 +537,42 @@ describe('ControlPanel', () => {
     });
   });
 
+  describe('the relations of contacts with their own accounts', () => {
+    const said = {
+      records: 3,
+      given: 2,
+      without: { records: 1, fields: ['IsActive'], refusal: 'a direct relation stays active' },
+    };
+
+    it('are said with what they were given and the field the target refused, the run partial for them alone', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(<ControlPanel runStatus="partial" directRelations={said} />);
+
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartialRelations,
+      );
+      const lines = screen.getByTestId('forge-results-direct-relations').textContent;
+      expect(lines).toContain('3 relations linked');
+      expect(lines).toContain('IsActive');
+      expect(lines).toContain('a direct relation stays active');
+    });
+
+    it('leave the sentence of a run with records refused as it is', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(<ControlPanel runStatus="partial" failureCount={2} directRelations={said} />);
+
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartial,
+      );
+    });
+
+    it('say nothing of a run that had none to give', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(<ControlPanel runStatus="success" directRelations={{ records: 3, given: 0 }} />);
+      expect(screen.queryByTestId('forge-results-direct-relations')).toBeNull();
+    });
+  });
+
   describe('its tabs, for the keyboard and a screen reader', () => {
     it('are tabs with the open one selected, one stop in the Tab order, its panel named after it', () => {
       // Plain buttons, the open one told by its underline alone.

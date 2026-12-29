@@ -117,6 +117,11 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   canGoBack = true,
 }) => {
   const { t } = useTranslation();
+  /** Whether the plan copies relations of contacts with accounts, whole or by id. */
+  const copiesRelations = [
+    ...(scope?.selected ?? []),
+    ...(scope?.parents ?? []).map((parent) => parent.objectApiName),
+  ].some((name) => name === 'AccountContactRelation');
   const contactPointsHintId = React.useId();
   // The orgs as the user knows them: the last panel before the write named
   // them by the ids the store keys them on, a UUID in a real install, on the
@@ -500,6 +505,11 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
                 ))}
               </ul>
             </div>
+          )}
+          {copiesRelations && (
+            <p className="text-xs text-text-secondary" data-testid="step4-scope-direct-relations">
+              {t('autopilot.step4.scope.directRelations')}
+            </p>
           )}
           {scope.currencies && (
             <p className="text-xs text-text-secondary" data-testid="step4-scope-currencies">

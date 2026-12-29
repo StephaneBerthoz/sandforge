@@ -4,6 +4,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { OrgSafetyTier } from '@sandforge/shared';
 import i18n from '../../../i18n';
 import fr from '../../../i18n/locales/fr.json';
+import en from '../../../i18n/locales/en.json';
 import ja from '../../../i18n/locales/ja.json';
 
 /** What the review asks the host directly: whether the target's user may assign permission sets. */
@@ -373,6 +374,24 @@ describe('Step4_Review', () => {
         field: 'Visit__c.Account__c',
       }),
     );
+  });
+
+  it('says what the run does with the relations the target makes of contacts, of a plan that copies some', () => {
+    const scope = {
+      maxDepth: 5,
+      maxObjects: 50,
+      selected: ['Contact', 'AccountContactRelation'],
+      parents: [{ objectApiName: 'Account', records: 20 }],
+      leftEmpty: [],
+      standardNeeded: [],
+    };
+    const { rerender } = render(<Step4Review {...defaultProps} scope={scope} />);
+    expect(screen.getByTestId('step4-scope-direct-relations').textContent).toBe(
+      en.autopilot.step4.scope.directRelations,
+    );
+
+    rerender(<Step4Review {...defaultProps} scope={{ ...scope, selected: ['Contact'] }} />);
+    expect(screen.queryByTestId('step4-scope-direct-relations')).toBeNull();
   });
 
   it('says the currencies the target does not hold active, the one their records go in and the objects whose amounts are converted', () => {

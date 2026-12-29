@@ -17,6 +17,7 @@ import type { ForgeDirectRelations, ForgeRelationFilled } from '@sandforge/share
 import {
   directRelationsLines,
   directRelationsOfContacts,
+  directRelationsSum,
   findDirectRelations,
   fixedFieldsOf,
   giveRelationsTheirFields,
@@ -86,13 +87,7 @@ export type SimulatedContact =
 
 /** The relations a run links to the platform's, summed: see the module's header. */
 export class DirectRelations {
-  private readonly sum = {
-    records: 0,
-    given: 0,
-    refusal: undefined as string | undefined,
-    without: { records: 0, fields: new Set<string>(), refusal: '' },
-    kept: { records: 0, fields: new Set<string>() },
-  };
+  private sum: DirectRelationsSaid = { records: 0, given: 0 };
   /** Of a simulation: the fields an update would give, and to how many relations. */
   private readonly would = { records: 0, fields: new Set<string>() };
   private readonly filled: ForgeRelationFilled[] = [];
@@ -214,7 +209,7 @@ export class DirectRelations {
       if (before !== undefined) linked.set(at, before);
     });
     const { refusal, ...settled } = said;
-    this.add({
+    this.sum = directRelationsSum(this.sum, {
       ...settled,
       records: found.size - leftToTheNextPart.size,
       ...(refusal !== undefined && leftToTheNextPart.size === 0 ? { refusal } : {}),
@@ -298,54 +293,21 @@ export class DirectRelations {
       }
     }
     const { updates, kept } = relationsGiven(rows, found, fields);
-    this.sum.records += linked.size;
+    this.sum = directRelationsSum(this.sum, {
+      records: linked.size,
+      given: 0,
+      ...(kept.records > 0 ? { kept } : {}),
+    });
     this.would.records += updates.length;
     for (const update of updates) {
       for (const field of Object.keys(update)) if (field !== 'Id') this.would.fields.add(field);
     }
-    this.keep(kept);
     return linked;
-  }
-
-  private keep(kept: { records: number; fields: readonly string[] } | undefined): void {
-    if (!kept) return;
-    this.sum.kept.records += kept.records;
-    for (const field of kept.fields) this.sum.kept.fields.add(field);
-  }
-
-  private add(said: DirectRelationsSaid): void {
-    this.sum.records += said.records;
-    this.sum.given += said.given;
-    this.sum.refusal ??= said.refusal;
-    if (said.without) {
-      this.sum.without.records += said.without.records;
-      this.sum.without.refusal ||= said.without.refusal;
-      for (const field of said.without.fields) this.sum.without.fields.add(field);
-    }
-    this.keep(said.kept);
   }
 
   /** What the run did with them so far; nothing when it linked none. */
   private sofar(): DirectRelationsSaid | undefined {
-    const { records, given, refusal, without, kept } = this.sum;
-    if (records === 0) return undefined;
-    return {
-      records,
-      given,
-      ...(refusal !== undefined ? { refusal } : {}),
-      ...(without.records > 0
-        ? {
-            without: {
-              records: without.records,
-              fields: [...without.fields].sort(),
-              refusal: without.refusal,
-            },
-          }
-        : {}),
-      ...(kept.records > 0
-        ? { kept: { records: kept.records, fields: [...kept.fields].sort() } }
-        : {}),
-    };
+    return this.sum.records === 0 ? undefined : this.sum;
   }
 
   /**

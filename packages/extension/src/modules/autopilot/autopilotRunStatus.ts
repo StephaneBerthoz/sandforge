@@ -1,4 +1,9 @@
 import type { AutopilotRunStatus } from '@sandforge/shared';
+import {
+  directRelationsFell,
+  type DirectRelationsSaid,
+} from '../../core/common/directRelations.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import type { ExecutionResult } from './AutopilotExecutor.js';
 
 /**
@@ -8,7 +13,9 @@ import type { ExecutionResult } from './AutopilotExecutor.js';
  * refused. A failure when it died or produced
  * only failures. Partial when the target refused some of what it wrote, an
  * object of it failed, a record it wrote stands without a lookup it tried to
- * fill or at the draft status it was born with, it could not read the names
+ * fill or at the draft status it was born with, the relation the platform makes
+ * of a contact with its account lacks what the source holds of it, the target
+ * having refused the update, it could not read the names
  * of an object it copies, which a text it wrote may still say, or it was
  * stopped.
  *
@@ -34,6 +41,7 @@ export function autopilotRunStatus(
     | 'lookups'
     | 'statuses'
     | 'namesInTexts'
+    | 'objectOutcomes'
   >,
 ): AutopilotRunStatus {
   if (result.fatalError !== undefined) return 'failure';
@@ -45,5 +53,21 @@ export function autopilotRunStatus(
     ...Object.values(result.statuses ?? {}),
   ].some((outcome) => outcome.refusals.length > 0);
   const namesUnread = (result.namesInTexts?.unread ?? []).length > 0;
-  return leftUnfinished || namesUnread || result.stopped === true ? 'partial' : 'success';
+  const relationsFell = Object.values(result.objectOutcomes ?? {}).some((outcome) =>
+    directRelationsFell(outcome.directRelations),
+  );
+  return leftUnfinished || relationsFell || namesUnread || result.stopped === true
+    ? 'partial'
+    : 'success';
+}
+
+/**
+ * The relations of contacts with their own accounts the run linked to the
+ * platform's, and what they were given, for the page. Nothing when none was.
+ */
+export function directRelationsOfRun(result: Pick<ExecutionResult, 'objectOutcomes'>): {
+  directRelations?: DirectRelationsSaid;
+} {
+  const said = result.objectOutcomes?.[ACCOUNT_CONTACT_RELATION]?.directRelations;
+  return said ? { directRelations: said } : {};
 }

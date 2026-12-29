@@ -121,6 +121,18 @@ describe('autopilotApiCheck', () => {
     expect(counted.estimate).toBe(own.estimate + 3);
     expect(counted.parts).toEqual({ run: own.estimate, readBack: 2, deliverability: 1 });
   });
+
+  it('counts the read and the update of the relations the target makes of contacts, beside their inserts', async () => {
+    const of = (objectApiName: string) =>
+      autopilotApiCheck(
+        { objects: [{ objectApiName, rows: 450 }] } as unknown as typeof plan,
+        storageOf(14_000),
+        vi.fn(),
+      );
+
+    expect((await of('Opportunity')).estimate).toBe(3);
+    expect((await of('AccountContactRelation')).estimate).toBe(3 * 3);
+  });
 });
 
 describe('gateAutopilotWrite, on its emails and its reads back', () => {

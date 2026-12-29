@@ -65,7 +65,12 @@ import {
   type ForgeTargetAutomation,
   type MutePlan,
 } from '@sandforge/shared';
-import { ACCOUNT, CONTACT, STATUS_LIFECYCLES } from '../../core/common/platformRecords.js';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT,
+  STATUS_LIFECYCLES,
+} from '../../core/common/platformRecords.js';
 import {
   automationRoomOf,
   evenlyKept,
@@ -360,8 +365,9 @@ export function fitLookupsOf(
 
 /**
  * The acts a run makes of the objects of its plan, as what fires on them is
- * read: it inserts them all, and writes a second time those whose lookups it
- * fills after the wave and those born a draft.
+ * read: it inserts them all, writes a second time those whose lookups it
+ * fills after the wave and those born a draft, and updates the relations the
+ * platform makes of its contacts.
  */
 export function fitWritesOf(
   objects: readonly ApiName[],
@@ -375,7 +381,9 @@ export function fitWritesOf(
     written.has(objectApiName) &&
     (write === 'insert' ||
       (write === 'update' &&
-        (rewritten.has(objectApiName) || STATUS_LIFECYCLES[objectApiName] !== undefined)));
+        (rewritten.has(objectApiName) ||
+          STATUS_LIFECYCLES[objectApiName] !== undefined ||
+          objectApiName === ACCOUNT_CONTACT_RELATION)));
 }
 
 /**

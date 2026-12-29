@@ -30,6 +30,7 @@ import type {
   NamesInTexts,
 } from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
+import type { SyncObjectResult } from '../sync.types.js';
 
 /**
  * Request to list the objects a run may copy: the object picker's list, read
@@ -400,6 +401,13 @@ export interface AutopilotCompleted extends BaseMessage {
      * good: the node of each says the same. Absent when there are none.
      */
     statusesNotApplied?: AutopilotStatusesNotApplied[];
+    /**
+     * The relations of contacts with their own accounts linked to the ones the
+     * platform makes, given the source's fields they lacked, as a Sync says
+     * them ({@link SyncObjectResult.directRelations}). The run is partial with
+     * a `refusal` or a `without`. Absent when it linked none.
+     */
+    directRelations?: SyncObjectResult['directRelations'];
   };
 }
 

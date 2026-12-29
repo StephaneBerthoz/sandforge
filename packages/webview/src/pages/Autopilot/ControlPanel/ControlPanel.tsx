@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
+  AutopilotCompleted,
   AutopilotLookupsNotFilled,
   AutopilotPlanDuplicateRules,
   AutopilotRunStatus,
@@ -27,6 +28,7 @@ import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
+import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
@@ -84,6 +86,8 @@ export interface ControlPanelProps {
   duplicateRules?: AutopilotPlanDuplicateRules;
   /** Once the run ended, what it did with the emails and phone numbers it wrote. */
   contactPoints?: ForgeContactPointsReport;
+  /** Once the run ended, the relations of contacts with their accounts it linked, and what they were given. */
+  directRelations?: AutopilotCompleted['payload']['directRelations'];
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -103,6 +107,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   smallerCalls = [],
   duplicateRules,
   contactPoints,
+  directRelations,
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -136,16 +141,23 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const nodeFailed = useAutopilotStore(
     (s) => s.graph?.nodes.some((node) => node.status === 'failed') ?? false,
   );
-  /**
-   * Whether the run is partial for the names it could not read and nothing
-   * else: the sentence of the others says records were refused.
-   */
-  const partialForNames =
-    (namesInTexts?.unread ?? []).length > 0 &&
+  /** Whether every record of the run went in, whole: the sentence of the others says records were refused. */
+  const allWritten =
     failureCount === 0 &&
     !nodeFailed &&
     lookupsNotFilled.length === 0 &&
     statusesNotApplied.length === 0;
+  /**
+   * Why the run is partial: the names it could not read and nothing else, or
+   * the relations of contacts the target refused a field of.
+   */
+  const partialFor = !allWritten
+    ? 'autopilot.control.runPartial'
+    : (namesInTexts?.unread ?? []).length > 0
+      ? 'autopilot.control.runPartialNames'
+      : directRelations?.refusal !== undefined || directRelations?.without !== undefined
+        ? 'autopilot.control.runPartialRelations'
+        : 'autopilot.control.runPartial';
   const updateNodeStatus = useAutopilotStore((s) => s.updateNodeStatus);
   const sendMessage = useSendMessage();
 
@@ -300,13 +312,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           role="status"
           data-testid="control-run-status"
         >
-          {runStatus === 'failure'
-            ? t('autopilot.control.runFailure')
-            : t(
-                partialForNames
-                  ? 'autopilot.control.runPartialNames'
-                  : 'autopilot.control.runPartial',
-              )}
+          {runStatus === 'failure' ? t('autopilot.control.runFailure') : t(partialFor)}
         </p>
       )}
 
@@ -351,6 +357,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </ul>
         </div>
       )}
+
+      {/* Linked rather than written, and given what they lacked: what the
+          target refused of it is on no node, their records being in. */}
+      <ForgeDirectRelations said={directRelations} />
 
       {/* Written, but at a cost: the calls a limit of the target refused. */}
       {smallerCalls.length > 0 && (

@@ -171,6 +171,37 @@ describe('sandforge-autopilot — the run summary', () => {
     );
   });
 
+  it('prints the relations of contacts linked to the ones the platform makes, what they were given, kept and refused', () => {
+    const lines = outcomeLines({
+      totalSuccess: 0,
+      totalFailure: 0,
+      totalSkipped: 0,
+      totalLinked: 3,
+      elapsedMs: 1,
+      completedObjects: ['AccountContactRelation'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        AccountContactRelation: {
+          written: 0,
+          linked: 3,
+          failed: 0,
+          refusals: [],
+          directRelations: {
+            records: 3,
+            given: 2,
+            without: { records: 1, fields: ['IsActive'], refusal: 'stays active' },
+            kept: { records: 1, fields: ['Roles'] },
+          },
+        },
+      },
+    }).join('\n');
+
+    expect(lines).toContain('3 record(s) linked to the relation the platform makes');
+    expect(lines).toContain('1 of them given without IsActive, which the target refused');
+    expect(lines).toContain('1 of them keeps its own value of Roles');
+  });
+
   it('prints the records written in another currency than they were read in, and their amounts converted', () => {
     const lines = outcomeLines({
       totalSuccess: 1,

@@ -813,6 +813,12 @@ describe('the room a run keeps for the automation', () => {
     ]);
     const noSecondWrite = fitWritesOf(['Account'], { links: [] });
     expect(fitRoomOf(onUpdate, undefined, noSecondWrite).perRecord).toEqual([]);
+    // The relations the platform makes of contacts are given what they lack.
+    const relations = fitWritesOf(['Contact', 'AccountContactRelation'], {
+      links: [],
+    });
+    expect(relations('AccountContactRelation', 'update')).toBe(true);
+    expect(relations('Contact', 'update')).toBe(false);
   });
 
   it('keeps no room, and says why, for an automation it could not read', () => {

@@ -53,7 +53,13 @@ import {
 } from '../forge/stages/contactPointForms.js';
 import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
+import {
+  ContactsCreated,
+  linkDirectRelations,
+  type DirectRelationsLinked,
+} from './autopilotDirectRelations.js';
 import { DuplicatesOfOthers } from './duplicatesOfOthers.js';
+import { directRelationsSum, type DirectRelationsSaid } from '../../core/common/directRelations.js';
 import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import {
@@ -103,7 +109,6 @@ import {
   STATUS_LIFECYCLES,
   TASK,
   accountKindOf,
-  directAccountContactRelations,
   draftStartOf,
   existingActivityRelations,
   giveLinkedRelationsTheirFlags,
@@ -391,6 +396,13 @@ export interface ObjectOutcome {
    * how many times they went. Absent when none was sent again.
    */
   sentAgainForALock?: SentAgainForALock;
+  /**
+   * Of the relations of contacts with accounts, those linked to the one the
+   * platform makes of a contact with its own account, and what an update gave
+   * them of the source's (see `autopilotDirectRelations.ts`). Counted among
+   * `linked`. Absent when there are none.
+   */
+  directRelations?: DirectRelationsSaid;
 }
 
 /**
@@ -919,6 +931,8 @@ interface ObjectState {
   heldForRecordType: Map<string, UnavailableRecordTypeUse>;
   /** Records refused for a lock and sent again, and those of them written. */
   sentAgainForALock: SentAgainForALock;
+  /** The relations linked to the platform's, and what they were given. */
+  directRelations?: DirectRelationsSaid;
 }
 
 /**
@@ -1057,6 +1071,8 @@ interface ObjectResult {
   threw?: string;
   /** See `ObjectOutcome.sentAgainForALock`. */
   sentAgainForALock: SentAgainForALock;
+  /** See `ObjectOutcome.directRelations`. */
+  directRelations?: DirectRelationsSaid;
 }
 
 /** A lookup a written record went in without, owed until the record it points at is in. */
@@ -1102,6 +1118,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private lostAnInsert = false;
   /** What sends the run's writes, in smaller calls where a limit of the target asks for them. */
   private calls = new AutopilotCalls();
+  /** The contacts the run created: what their direct relations hold is the platform's alone. */
+  private readonly contactsCreated = new ContactsCreated();
   /** The updates sent after the waves' inserts, which no object's own count holds. */
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
@@ -1922,6 +1940,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ...(objResult.sentAgainForALock.rows > 0
             ? { sentAgainForALock: objResult.sentAgainForALock }
             : {}),
+          ...(objResult.directRelations ? { directRelations: objResult.directRelations } : {}),
         };
 
         // Cut short by the stop: neither completed nor failed, and said so
@@ -2545,6 +2564,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ...(state.notSent !== undefined || notSent > 0 ? { notSent } : {}),
         cutSinceFit: state.cutSinceFit,
         sentAgainForALock: state.sentAgainForALock,
+        ...(state.directRelations ? { directRelations: state.directRelations } : {}),
       };
     };
 
@@ -3009,15 +3029,18 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // The relation the platform made when it wrote the contact with its
     // account is the one read from the source: inserted again it is refused,
     // and the refusal names no record. Found by its account and contact, now
-    // target ids, and linked to.
+    // target ids, given what it lacks of the source's, and linked to.
     if (objectApiName === ACCOUNT_CONTACT_RELATION && queryTarget) {
-      const direct = await directAccountContactRelations(queryTarget, payload);
-      for (const [index, id] of direct) {
+      const direct = await this.directRelations(objectApiName, payload, queryTarget);
+      for (const [index, id] of direct.linked) {
         const sourceId = payload[index]['Id'];
         if (typeof sourceId === 'string') mappings.push([sourceId, id]);
       }
-      state.linked += direct.size;
-      payload = payload.filter((_, index) => !direct.has(index));
+      state.linked += direct.linked.size;
+      if (direct.said) {
+        state.directRelations = directRelationsSum(state.directRelations, direct.said);
+      }
+      payload = payload.filter((_, index) => !direct.linked.has(index));
     }
     // So is the relation it wrote for a task's or an event's who as it wrote
     // the activity: found by the activity and the record it names, now target
@@ -3093,6 +3116,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           refused: refused.get(record),
           writable: writable ?? undefined,
         });
+        if (objectApiName === CONTACT && outcome.id) this.contactsCreated.add(outcome.id);
         const withoutWhy = givenRule ? withoutType.get(record) : undefined;
         if (givenRule && withoutWhy) {
           this.countCreatedWithoutRecordType(objectApiName, givenRule, withoutWhy, outcome.id);
@@ -3376,7 +3400,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
   /**
    * Update records of the run's own — a lookup filled by the second pass, a
-   * status given back — then send again, as {@link insertSendingLocksAgain}
+   * status given back, a relation of a contact given its fields — then send again, as {@link insertSendingLocksAgain}
    * does, those the target refused because it could not lock a record their
    * write needed. One outcome per record, in order; a call that throws is
    * every record of it refused with what it threw, and none sent again.
@@ -3421,6 +3445,45 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (again.refused === 0) return outcomes;
     logger.info(`[autopilot] ${objectApiName}: ${lockedRowsLine(what, again) ?? ''}`);
     return [...again.outcomes, ...outcomes.slice(records.length)];
+  }
+
+  /**
+   * Link the relations of a page to those the platform made of the same
+   * contacts and accounts, given the source's fields they lack
+   * (`linkDirectRelations`). A record of them locked by another write is sent
+   * again, as the run's other updates are; none is sent after a stop.
+   */
+  private async directRelations(
+    objectApiName: string,
+    page: Record<string, unknown>[],
+    query: SoqlQuery,
+  ): Promise<DirectRelationsLinked> {
+    const { update } = this.deps;
+    const fixed = await this.deps
+      .describeFieldsFixedAtInsert?.(objectApiName)
+      .catch(() => undefined);
+    return linkDirectRelations({
+      page,
+      created: this.contactsCreated,
+      query,
+      ...(fixed ? { fixed } : {}),
+      ...(update
+        ? {
+            // The first call's own check: a pause waited out, a stop obeyed.
+            update: async (records) =>
+              (await this.checkPause())
+                ? []
+                : untilTheStop(
+                    await this.updateSendingLocksAgain(
+                      update,
+                      objectApiName,
+                      records,
+                      'relation update(s)',
+                    ),
+                  ),
+          }
+        : {}),
+    });
   }
 
   /**

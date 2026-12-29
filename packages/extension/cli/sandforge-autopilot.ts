@@ -123,7 +123,9 @@ import {
 import { describedLookups, type DescribedLookup } from '../src/core/metadata/describedLookups.js';
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
 import { leftToThePlatformNote } from '../src/core/common/platformRecords.js';
+import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
+import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
 import { describeSettledPrices } from '../src/modules/forge/stages/PriceCurrencies.js';
 import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
@@ -370,8 +372,10 @@ ${checkpointFirstHelp({
   --fail-on-partial      exit 3, not 0, when the run was partial: the target
                          refused some of its records, or a record it wrote keeps
                          a lookup it could not fill or stays a draft, its
-                         status refused, or it could not read names its one-line
-                         texts may say                            (default: off)
+                         status refused, or the relation of a contact with its
+                         account went without what the source holds of it, or
+                         it could not read names its one-line texts may say
+                                                                  (default: off)
   --help                 this text
 
 A selected object is copied whole up to --max-records-per-object records, its
@@ -777,6 +781,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     string,
     {
       creatable: ReadonlySet<string>;
+      fixedAtInsert: ReadonlySet<string>;
       recordTypes: RecordTypeAvailability[];
       keyPrefix: string | null;
       lookups: DescribedLookup[];
@@ -791,6 +796,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     const described = await targetConn.sobject(objectApiName).describe();
     const answer = {
       creatable: new Set(described.fields.filter((f) => f.createable).map((f) => f.name)),
+      fixedAtInsert: new Set(
+        described.fields.filter((f) => f.updateable === false).map((f) => f.name),
+      ),
       recordTypes: parseRecordTypeInfos(described.recordTypeInfos),
       keyPrefix: described.keyPrefix ?? null,
       lookups: describedLookups(described.fields),
@@ -858,6 +866,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     remapper: new RecordIdRemapper(),
     describeCreateableFields: async (objectApiName) =>
       (await describeTarget(objectApiName)).creatable,
+    // What an update may give a relation the run linked to, as the panel asks it.
+    describeFieldsFixedAtInsert: async (objectApiName) =>
+      (await describeTarget(objectApiName)).fixedAtInsert,
     describeRecordTypes: async (objectApiName) => (await describeTarget(objectApiName)).recordTypes,
     // The same, asked of the org again once the mute's lease assigned a
     // permission set, which may have opened record types to the user.
@@ -1028,6 +1039,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // requests among them.
   if (!checkpoints) log(apiRequestsLine(api, args.target));
   for (const line of personAccountLines(scan.personAccounts)) log(line);
+  for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
   if (mute) for (const line of muteLines(mute.muted, args.target)) log(`  ${line}`);
   // The checkpoint asked first, scoped from the objects the plan writes and
   // what still runs as it inserts and updates them — what the mute keeps
@@ -1165,6 +1177,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       for (const line of writePlanLines(writePlan, check, args.target)) log(line);
       log(apiRequestsLine(api, args.target));
       for (const line of personAccountLines(scan.personAccounts)) log(line);
+      for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
     }
   }
   const emails = await autopilotEmails({
@@ -2402,6 +2415,9 @@ export function outcomeLines(
           'platform, which wrote each with its account: linked to it, not sent',
       );
     }
+    // Nor the relations the platform makes of contacts with their accounts:
+    // linked to, and given what they lacked.
+    for (const line of directRelationsLines(outcome.directRelations)) lines.push(`      ${line}`);
     // Nor what came to name a record the fit cut: it stays out with that record.
     if (outcome.cutSinceFit !== undefined) {
       lines.push(

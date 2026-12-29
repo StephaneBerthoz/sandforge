@@ -472,6 +472,43 @@ export async function giveRelationsTheirFields(input: {
 }
 
 /**
+ * What several writes of a run's relations came to, as one: a run reads and
+ * gives them a page at a time. Of the target's words the first stand for them.
+ */
+export function directRelationsSum(
+  before: DirectRelationsSaid | undefined,
+  said: DirectRelationsSaid,
+): DirectRelationsSaid {
+  if (!before) return said;
+  const refusal = before.refusal ?? said.refusal;
+  const fieldsOf = (...lists: ReadonlyArray<readonly string[] | undefined>): string[] =>
+    [...new Set(lists.flatMap((list) => list ?? []))].sort();
+  const without = before.without ?? said.without;
+  return {
+    records: before.records + said.records,
+    given: before.given + said.given,
+    ...(refusal !== undefined ? { refusal } : {}),
+    ...(without
+      ? {
+          without: {
+            records: (before.without?.records ?? 0) + (said.without?.records ?? 0),
+            fields: fieldsOf(before.without?.fields, said.without?.fields),
+            refusal: without.refusal,
+          },
+        }
+      : {}),
+    ...(before.kept || said.kept
+      ? {
+          kept: {
+            records: (before.kept?.records ?? 0) + (said.kept?.records ?? 0),
+            fields: fieldsOf(before.kept?.fields, said.kept?.fields),
+          },
+        }
+      : {}),
+  };
+}
+
+/**
  * Whether the target kept out something of the source's the run was to give
  * the relations linked, all of it or a field: a role the target lacks is not
  * a run that copied everything. A value a relation keeps as its own is not

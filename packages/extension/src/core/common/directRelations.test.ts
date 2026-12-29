@@ -4,6 +4,7 @@ import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import {
   directRelationsFell,
   directRelationsLines,
+  directRelationsSum,
   findDirectRelations,
   fixedFieldsOf,
   giveRelationsTheirFields,
@@ -158,6 +159,36 @@ describe('what an update is to give', () => {
     });
     expect(said.given).toBe(1);
     expect(said.refusal).toBeTruthy();
+  });
+});
+
+describe('the writes of a run, summed', () => {
+  it('add their counts and their fields, the first words of the target standing for them', () => {
+    const first = {
+      records: 2,
+      given: 1,
+      without: { records: 1, fields: ['IsActive'], refusal: 'first' },
+    };
+    const second = {
+      records: 3,
+      given: 2,
+      refusal: 'locked',
+      without: { records: 2, fields: ['EndDate', 'IsActive'], refusal: 'second' },
+      kept: { records: 1, fields: ['Roles'] },
+    };
+
+    expect(directRelationsSum(undefined, first)).toEqual(first);
+    expect(directRelationsSum(first, second)).toEqual({
+      records: 5,
+      given: 3,
+      refusal: 'locked',
+      without: { records: 3, fields: ['EndDate', 'IsActive'], refusal: 'first' },
+      kept: { records: 1, fields: ['Roles'] },
+    });
+    expect(directRelationsSum({ records: 0, given: 0 }, { records: 1, given: 0 })).toEqual({
+      records: 1,
+      given: 0,
+    });
   });
 });
 

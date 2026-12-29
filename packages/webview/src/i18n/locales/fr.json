@@ -7323,6 +7323,7 @@
         "required": "un enregistrement ne peut pas être écrit sans lui : ces enregistrements seront refusés",
         "standardNeeded": "{{object}} est pris bien que les objets standard n'aient pas été demandés : {{field}} ne peut pas rester vide.",
         "followedByDefault": "{{object}} est suivi bien que les objets standard n'aient pas été demandés, comme il l'est par défaut : {{fields}} y font référence.",
+        "directRelations": "La relation d'un contact avec son propre compte est celle que l'org cible crée avec le contact : l'exécution s'y lie, ne l'écrit pas une seconde fois et lui donne les champs de la source qui lui manquent. Celle d'un contact que l'org cible a déjà garde ses valeurs.",
         "currencies": "Devises que l'org cible n'a pas actives : {{currencies}}. Un enregistrement dans l'une d'elles est écrit en {{writtenIn}}, sa devise de société, ses montants convertis aux taux de l'org source ({{objects}}).",
         "cutShort": "{{object}} : les {{copied}} premiers de ses {{total}} enregistrements par Id sont copiés, avec les parents qu'ils désignent. Pour en copier davantage, augmentez sandforge.forge.maxRecordsPerObject dans les paramètres, jusqu'à 1 000 000 ; ou copiez avec Forge un échantillon de l'org entière qui tient dans la cible : Profondeur ALL.",
         "cutShortUncounted": "{{object}} : les {{copied}} premiers de ses enregistrements par Id sont copiés, avec les parents qu'ils désignent. Pour en copier davantage, augmentez sandforge.forge.maxRecordsPerObject dans les paramètres, jusqu'à 1 000 000 ; ou copiez avec Forge un échantillon de l'org entière qui tient dans la cible : Profondeur ALL."
@@ -7466,6 +7467,7 @@
       "stoppedEmailsHeld_other": "{{count}} e-mails de requêtes n'ont jamais été envoyés : ils attendaient que leur tâche soit écrite, et l'exécution s'est arrêtée avant.",
       "runPartial": "Partiellement terminé : des enregistrements ont été refusés, gardent un lien vide ou restent des brouillons. Le détail de chaque objet dit lesquels et pourquoi.",
       "runPartialNames": "Partiellement terminé : des noms n'ont pas pu être lus dans la source, et un texte peut encore en dire un. La partie Textes d'une ligne, ci-dessous, dit lesquels.",
+      "runPartialRelations": "Partiellement terminé : tous les enregistrements sont écrits, mais il manque à des relations de contacts un champ de la source que l'org cible a refusé. Les lignes ci-dessous disent lequel et pourquoi.",
       "runFailure": "Échec : l'exécution n'a écrit aucun enregistrement. Le détail de chaque objet dit pourquoi.",
       "statusesNotAppliedTitle": "Écrits, et restés à l'état de brouillon :",
       "statusNotApplied_one": "{{object}} : {{count}} enregistrement reste un brouillon : son statut a été refusé ({{code}}).",

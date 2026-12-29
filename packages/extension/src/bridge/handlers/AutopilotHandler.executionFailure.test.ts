@@ -489,6 +489,38 @@ describe('AutopilotHandler — what each node came to', () => {
     });
   });
 
+  it('ends the run on the relations of contacts it linked, and partial where the target refused one a field', async () => {
+    const directRelations = {
+      records: 3,
+      given: 2,
+      without: { records: 1, fields: ['IsActive'], refusal: 'a direct relation stays active' },
+    };
+    const executePlan = vi.fn().mockResolvedValue({
+      totalSuccess: 0,
+      totalFailure: 0,
+      totalLinked: 3,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['AccountContactRelation'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        AccountContactRelation: { written: 0, linked: 3, failed: 0, refusals: [], directRelations },
+      },
+    });
+
+    await execute(executePlan);
+
+    const completed = vi
+      .mocked(deps.broker.postToWebview)
+      .mock.calls.map(([message]) => message)
+      .find((message) => message.type === 'autopilot:completed');
+    expect((completed as { payload?: unknown } | undefined)?.payload).toMatchObject({
+      status: 'partial',
+      directRelations,
+    });
+  });
+
   it('ends the run on what a Salesforce limit of the target cost it, and on the API calls it took', async () => {
     const smallerCalls = [
       {

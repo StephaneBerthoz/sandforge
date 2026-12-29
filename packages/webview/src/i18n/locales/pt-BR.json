@@ -7323,6 +7323,7 @@
         "required": "um registro não pode ser gravado sem ele: esses registros serão recusados",
         "standardNeeded": "{{object}} é levado embora objetos padrão não tenham sido pedidos: {{field}} não pode ficar vazio.",
         "followedByDefault": "{{object}} é seguido embora objetos padrão não tenham sido pedidos, como é por padrão: {{fields}} fazem referência a ele.",
+        "directRelations": "A relação de um contato com a própria conta é a que a org de destino cria com o contato: a execução se vincula a ela, não a grava de novo e lhe dá os campos da origem que lhe faltam. A de um contato que a org de destino já tem mantém seus valores.",
         "currencies": "Moedas que a org de destino não tem ativas: {{currencies}}. Um registro em uma delas é gravado em {{writtenIn}}, sua moeda corporativa, com seus valores convertidos pelas taxas da org de origem ({{objects}}).",
         "cutShort": "{{object}}: são copiados os primeiros {{copied}} dos seus {{total}} registros por Id, com os registros pai que eles referenciam. Para copiar mais, aumente sandforge.forge.maxRecordsPerObject nas configurações, até 1.000.000; ou copie com o Forge uma amostra da org inteira que caiba no destino: Profundidade ALL.",
         "cutShortUncounted": "{{object}}: são copiados os primeiros {{copied}} dos seus registros por Id, com os registros pai que eles referenciam. Para copiar mais, aumente sandforge.forge.maxRecordsPerObject nas configurações, até 1.000.000; ou copie com o Forge uma amostra da org inteira que caiba no destino: Profundidade ALL."
@@ -7466,6 +7467,7 @@
       "stoppedEmailsHeld_other": "{{count}} e-mails de casos nunca foram enviados: aguardavam a gravação da sua tarefa, e a execução parou antes.",
       "runPartial": "Parcialmente concluída: registros foram recusados, mantêm um vínculo vazio ou continuam como rascunhos. Os detalhes de cada objeto dizem quais e por quê.",
       "runPartialNames": "Parcialmente concluída: não foi possível ler nomes na origem, e um texto ainda pode citar um deles. A parte Textos de uma linha, abaixo, diz quais.",
+      "runPartialRelations": "Parcialmente concluída: todos os registros foram gravados, mas falta a relações de contatos um campo da origem que a org de destino recusou. As linhas abaixo dizem qual e por quê.",
       "runFailure": "Falhou: a execução não gravou nenhum registro. Os detalhes de cada objeto dizem por quê.",
       "statusesNotAppliedTitle": "Gravados, e em estado de rascunho:",
       "statusNotApplied_one": "{{object}}: {{count}} registro continua como rascunho: o status dele foi recusado ({{code}}).",

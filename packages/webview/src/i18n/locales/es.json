@@ -7323,6 +7323,7 @@
         "required": "un registro no puede escribirse sin él: esos registros serán rechazados",
         "standardNeeded": "{{object}} se toma aunque no se pidieron objetos estándar: {{field}} no puede quedar vacío.",
         "followedByDefault": "{{object}} se sigue aunque no se pidieron objetos estándar, como se hace por defecto: {{fields}} hacen referencia a él.",
+        "directRelations": "La relación de un contacto con su propia cuenta es la que la org de destino crea con el contacto: la ejecución se vincula a ella, no la escribe otra vez y le da los campos del origen que le faltan. La de un contacto que la org de destino ya tiene conserva sus valores.",
         "currencies": "Divisas que la org de destino no tiene activas: {{currencies}}. Un registro en una de ellas se escribe en {{writtenIn}}, su divisa corporativa, con sus importes convertidos a los tipos de la org de origen ({{objects}}).",
         "cutShort": "{{object}}: se copian los primeros {{copied}} de sus {{total}} registros por Id, con los registros principales a los que hacen referencia. Para copiar más, aumente sandforge.forge.maxRecordsPerObject en la configuración, hasta 1.000.000; o copie con Forge una muestra de toda la org que quepa en el destino: Profundidad ALL.",
         "cutShortUncounted": "{{object}}: se copian los primeros {{copied}} de sus registros por Id, con los registros principales a los que hacen referencia. Para copiar más, aumente sandforge.forge.maxRecordsPerObject en la configuración, hasta 1.000.000; o copie con Forge una muestra de toda la org que quepa en el destino: Profundidad ALL."
@@ -7466,6 +7467,7 @@
       "stoppedEmailsHeld_other": "{{count}} correos electrónicos de casos nunca se enviaron: esperaban a que se escribiera su tarea, y la ejecución se detuvo antes.",
       "runPartial": "Parcialmente completada: se rechazaron registros, mantienen un vínculo vacío o siguen siendo borradores. Los detalles de cada objeto indican cuáles y por qué.",
       "runPartialNames": "Parcialmente completada: no se pudieron leer nombres en el origen, y un texto aún puede decir uno. La parte Textos de una línea, más abajo, indica cuáles.",
+      "runPartialRelations": "Parcialmente completada: todos los registros se escribieron, pero a relaciones de contactos les falta un campo del origen que la org de destino rechazó. Las líneas de abajo indican cuál y por qué.",
       "runFailure": "Fallida: la ejecución no escribió ningún registro. Los detalles de cada objeto indican por qué.",
       "statusesNotAppliedTitle": "Escritos, y en estado de borrador:",
       "statusNotApplied_one": "{{object}}: {{count}} registro sigue siendo un borrador: su estado fue rechazado ({{code}}).",

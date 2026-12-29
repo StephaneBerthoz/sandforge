@@ -7323,6 +7323,7 @@
         "required": "ein Datensatz kann ohne ihn nicht geschrieben werden: Diese Datensätze werden abgelehnt",
         "standardNeeded": "{{object}} wird übernommen, obwohl keine Standardobjekte angefordert wurden: {{field}} darf nicht leer bleiben.",
         "followedByDefault": "{{object}} wird verfolgt, obwohl keine Standardobjekte angefordert wurden, wie standardmäßig: {{fields}} verweisen darauf.",
+        "directRelations": "Die Beziehung eines Kontakts zu seinem eigenen Account ist die, die die Ziel-Org mit dem Kontakt anlegt: Der Lauf verknüpft mit ihr, schreibt sie nicht noch einmal und ergänzt die Felder der Quelle, die ihr fehlen. Die eines Kontakts, den die Ziel-Org schon enthält, behält ihre Werte.",
         "currencies": "Währungen, die in der Ziel-Org nicht aktiv sind: {{currencies}}. Ein Datensatz in einer davon wird in {{writtenIn}} geschrieben, ihrer Unternehmenswährung, seine Beträge zu den Kursen der Quell-Org umgerechnet ({{objects}}).",
         "cutShort": "{{object}}: Die ersten {{copied}} seiner {{total}} Datensätze nach Id werden kopiert, mit den übergeordneten Datensätzen, auf die sie verweisen. Um mehr zu kopieren, erhöhen Sie sandforge.forge.maxRecordsPerObject in den Einstellungen, bis 1.000.000; oder kopieren Sie mit Forge eine Stichprobe der ganzen Org, die in das Ziel passt: Tiefe ALL.",
         "cutShortUncounted": "{{object}}: Die ersten {{copied}} seiner Datensätze nach Id werden kopiert, mit den übergeordneten Datensätzen, auf die sie verweisen. Um mehr zu kopieren, erhöhen Sie sandforge.forge.maxRecordsPerObject in den Einstellungen, bis 1.000.000; oder kopieren Sie mit Forge eine Stichprobe der ganzen Org, die in das Ziel passt: Tiefe ALL."
@@ -7466,6 +7467,7 @@
       "stoppedEmailsHeld_other": "{{count}} E-Mails zu Kundenvorgängen wurden nie gesendet: Sie warteten darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",
       "runPartial": "Teilweise abgeschlossen: Datensätze wurden abgelehnt, behalten eine leere Verknüpfung oder bleiben Entwürfe. Die Details jedes Objekts nennen welche und warum.",
       "runPartialNames": "Teilweise abgeschlossen: Namen konnten in der Quelle nicht gelesen werden, und ein Text kann noch einen davon nennen. Der Abschnitt „Einzeilige Texte“ unten sagt, welche.",
+      "runPartialRelations": "Teilweise abgeschlossen: Alle Datensätze wurden geschrieben, aber Beziehungen von Kontakten fehlt ein Feld der Quelle, das die Ziel-Org abgelehnt hat. Die Zeilen unten nennen welches und warum.",
       "runFailure": "Fehlgeschlagen: Der Lauf hat keinen Datensatz geschrieben. Die Details jedes Objekts nennen den Grund.",
       "statusesNotAppliedTitle": "Geschrieben und als Entwurf geblieben:",
       "statusNotApplied_one": "{{object}}: {{count}} Datensatz bleibt ein Entwurf: Sein Status wurde abgelehnt ({{code}}).",

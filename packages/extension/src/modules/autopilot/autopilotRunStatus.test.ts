@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { autopilotRunStatus } from './autopilotRunStatus.js';
+import type { directRelationsFell } from '../../core/common/directRelations.js';
+import { autopilotRunStatus, directRelationsOfRun } from './autopilotRunStatus.js';
 
 describe('autopilotRunStatus', () => {
   const run = { totalSuccess: 3, totalFailure: 0, failedObjects: [] };
@@ -44,6 +45,25 @@ describe('autopilotRunStatus', () => {
     expect(autopilotRunStatus({ ...run, statuses: { Order: { applied: 3, refusals: [] } } })).toBe(
       'success',
     );
+  });
+
+  it("takes a run whose target refused a relation of a contact the source's fields for partial, and one that kept its own for a success", () => {
+    const outcome = { written: 0, linked: 2, failed: 0, refusals: [] };
+    const of = (directRelations: Parameters<typeof directRelationsFell>[0]) => ({
+      ...run,
+      objectOutcomes: { AccountContactRelation: { ...outcome, directRelations } },
+    });
+    const without = { records: 1, fields: ['IsActive'], refusal: 'a direct relation stays active' };
+
+    expect(autopilotRunStatus(of({ records: 2, given: 2, without }))).toBe('partial');
+    expect(autopilotRunStatus(of({ records: 2, given: 0, refusal: 'locked' }))).toBe('partial');
+    const kept = of({ records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } });
+    expect(autopilotRunStatus(kept)).toBe('success');
+    // What the page is told of them.
+    expect(directRelationsOfRun(kept)).toEqual({
+      directRelations: { records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } },
+    });
+    expect(directRelationsOfRun(run as never)).toEqual({});
   });
 
   it('takes a run that could not read the names of an object it copies for partial, and one past the most it keeps for a success', () => {

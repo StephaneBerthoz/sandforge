@@ -7323,6 +7323,7 @@
         "required": "a record cannot be written without it: those records will be refused",
         "standardNeeded": "{{object}} is taken although standard objects were not asked for: {{field}} cannot be left empty.",
         "followedByDefault": "{{object}} is followed although standard objects were not asked for, as it is by default: {{fields}} reference it.",
+        "directRelations": "The relation of a contact with its own account is the one the target org makes with the contact: the run links to it, does not write it again, and gives it the source's fields it lacks. One of a contact the target org already holds keeps the values it has.",
         "currencies": "Currencies the target org does not hold active: {{currencies}}. A record in one of them is written in {{writtenIn}}, its corporate currency, its amounts converted at the source org's rates ({{objects}}).",
         "cutShort": "{{object}}: the first {{copied}} of its {{total}} records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL.",
         "cutShortUncounted": "{{object}}: the first {{copied}} of its records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL."
@@ -7466,6 +7467,7 @@
       "stoppedEmailsHeld_other": "{{count}} emails on a case were never sent: they waited for their task to be written, and the run stopped first.",
       "runPartial": "Partially complete: records were refused, keep a lookup empty or stay drafts. Each object's details say which and why.",
       "runPartialNames": "Partially complete: names could not be read in the source, and a text may still say one of them. One-line texts, below, says which.",
+      "runPartialRelations": "Partially complete: every record went in, but relations of contacts lack a field of the source that the target org refused. The lines below say which and why.",
       "runFailure": "Failed: the run wrote no record. Each object's details say why.",
       "statusesNotAppliedTitle": "Written, and left a draft:",
       "statusNotApplied_one": "{{object}}: {{count}} record stays a draft: its status was refused ({{code}}).",

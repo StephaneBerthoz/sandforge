@@ -74,7 +74,10 @@ import { FORGE_QUERY_MAX_RECORDS } from '../../modules/forge/queryAllPages.js';
 import type { FieldInfo } from '../../modules/forge/ForgeExecutor.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { autopilotAuditFitOf, planWriteGateOf } from '../../modules/autopilot/autopilotPlanGate.js';
-import { autopilotRunStatus } from '../../modules/autopilot/autopilotRunStatus.js';
+import {
+  autopilotRunStatus,
+  directRelationsOfRun,
+} from '../../modules/autopilot/autopilotRunStatus.js';
 import {
   autopilotApiCheck,
   autopilotEmails,
@@ -2118,6 +2121,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(contactPoints ? { contactPoints } : {}),
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
+        ...directRelationsOfRun(result),
         ...(result.stopped
           ? {
               stopped: true,

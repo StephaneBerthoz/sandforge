@@ -62,6 +62,7 @@ import {
 } from '../forge/ForgeRunGate.js';
 import { runEmailsSaidOf, type RunEmailsSaid } from '../forge/runEmailsSaid.js';
 import { splitAllowanceAnswerOf } from '../../core/common/governorLimit.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import type { RunEmails } from '../forge/targetDeliverability.js';
@@ -226,7 +227,15 @@ export async function autopilotApiCheck(
   const { readBack = 0, deliverability = 0, mute = 0 } = parts;
   return apiBudgetCheckOf(
     {
-      run: runRequestsEstimate(plan.objects.map(({ rows }) => ({ rows }))),
+      run: runRequestsEstimate(
+        plan.objects.flatMap(({ objectApiName, rows }) =>
+          objectApiName === ACCOUNT_CONTACT_RELATION
+            ? // Any of them may be the platform's: read in the target, and given
+              // by an update what it lacks (`autopilotDirectRelations.ts`).
+              [{ rows }, { rows }, { rows }]
+            : [{ rows }],
+        ),
+      ),
       ...checkpointPartOf(checkpoint),
       ...(mute > 0 ? { mute } : {}),
       ...(readBack > 0 ? { readBack } : {}),
