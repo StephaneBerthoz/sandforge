@@ -45,6 +45,7 @@ import type { ForgeAIDraft } from '../pages/Forge/useForgeAIPlan';
 import {
   graphToReadAgain,
   leftAsReadBy,
+  leftUnsaidBy,
   personalFieldsReadAfter,
   withClassificationBefore,
   withPersonalFieldsRead,
@@ -522,6 +523,7 @@ const INITIAL_STATE = {
   templateSetAside: null as string | null,
   presetSetAside: null as string | null,
   leftAsReadAgain: null as Record<string, string[]> | null,
+  leftUnsaid: null as Record<string, string[]> | null,
   personalFieldsRead: null as PersonalFieldsRead | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
@@ -647,6 +649,11 @@ export interface ForgeState {
    * again (`takeGraphAgain`), by object; null of any other graph.
    */
   leftAsReadAgain: Record<string, string[]> | null;
+  /**
+   * The personal fields that past run left and does not say who left, by
+   * object (`leftUnsaidBy`): this run anonymizes them, and Review names them.
+   */
+  leftUnsaid: Record<string, string[]> | null;
   /**
    * Where the read of the personal fields of this graph stands, when no
    * discovery of this run named them: a past run's taken again, a starter
@@ -1292,6 +1299,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       templateSetAside: null,
       presetSetAside: null,
       leftAsReadAgain: null,
+      leftUnsaid: null,
       personalFieldsRead: null,
     }));
   },
@@ -1308,6 +1316,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         templateSetAside: null,
         presetSetAside: null,
         leftAsReadAgain: left,
+        leftUnsaid: leftUnsaidBy(run, state.config),
         personalFieldsRead: { reading: true, notRead: [] },
         // The run takes the choices of the last one, not a template's.
         ...withoutTemplateChoice(state),

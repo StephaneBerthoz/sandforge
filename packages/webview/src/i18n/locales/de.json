@@ -6572,6 +6572,7 @@
       "nothingWritten": "Nichts wird geschrieben, bis Sie {{action}} drücken.",
       "templateSetAside": "Dieser Lauf anonymisiert alles, und „{{name}}“ stammt aus einem Lauf, der das nicht tat: Die Voreinstellung und die Liste personenbezogener Felder dieser Vorlage bleiben unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
       "presetSetAside": "Dieser Lauf anonymisiert alles, und die Voreinstellung „{{name}}“ wurde für einen Lauf gewählt, der das nicht tat: Sie bleibt unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
+      "leftUnsaid": "Der letzte Lauf hat diese personenbezogenen Felder so kopiert, wie die Quelle sie enthält, und sagt nicht, ob jemand sie abgewählt hatte. Dieser Lauf anonymisiert sie: Wählen Sie auf seinem Objekt ab, was unverändert kopiert werden soll.",
       "state": {
         "decide": "Braucht Sie",
         "ready": "Bereit",

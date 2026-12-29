@@ -6572,6 +6572,7 @@
       "nothingWritten": "Rien n'est écrit tant que vous n'appuyez pas sur {{action}}.",
       "templateSetAside": "Cette exécution anonymise tout, et « {{name}} » vient d'une exécution qui ne le faisait pas : son préréglage et sa liste de champs personnels sont mis de côté, et l'exécution anonymise ce que SandForge reconnaît sur chaque objet.",
       "presetSetAside": "Cette exécution anonymise tout, et le préréglage « {{name}} » a été choisi pour une exécution qui ne le faisait pas : il est mis de côté, et l'exécution anonymise ce que SandForge reconnaît sur chaque objet.",
+      "leftUnsaid": "La dernière exécution a copié ces champs personnels tels que la source les contient, sans dire si quelqu'un les avait décochés. Cette exécution les anonymise : décochez, sur son objet, celui à copier tel quel.",
       "state": {
         "decide": "À décider",
         "ready": "Prêt",

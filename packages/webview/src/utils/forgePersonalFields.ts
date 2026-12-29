@@ -58,26 +58,58 @@ export function graphToReadAgain(graph: ForgeGraph): ForgeGraph {
     }),
   };
   delete again.classification;
+  delete again.leftAsChosen;
   return again;
 }
+
+/** The run whose graph the next one takes again, as the history keeps it. */
+type LastRun = Pick<ForgeExecutionResult, 'config' | 'graph' | 'sourceOrgId'>;
 
 /**
  * The personal fields the person took out of the last run's anonymization, by
  * object, for the run that takes its graph again to leave them as they are too;
  * none when that run says nothing of this one's: it anonymized nothing, in
  * another mode, or read another org.
+ *
+ * None either when it selected no field but those the org classifies, which
+ * Review selects by itself: a version before 1.96.0 started such a run from the
+ * graph of one that anonymized nothing, and nobody had taken a field out.
  */
-export function leftAsReadBy(
-  run: Pick<ForgeExecutionResult, 'config' | 'graph' | 'sourceOrgId'>,
-  config: ForgeConfig | null,
-): Record<string, string[]> {
+export function leftAsReadBy(run: LastRun, config: ForgeConfig | null): Record<string, string[]> {
+  return saysWhoLeft(run) && selectsForThis(run, config) ? notSelectedOn(run.graph) : {};
+}
+
+/**
+ * The personal fields the last run left as they are and does not say who left,
+ * by object: of one in the mode `everything` that a version before 1.96.0 kept,
+ * a field may be one the list of a template saved in the other mode did not
+ * hold. The run that takes its graph again anonymizes them, and Review names them.
+ */
+export function leftUnsaidBy(run: LastRun, config: ForgeConfig | null): Record<string, string[]> {
+  return !saysWhoLeft(run) && selectsForThis(run, config) ? notSelectedOn(run.graph) : {};
+}
+
+/** Whether the fields a run left are those its person took out. */
+function saysWhoLeft({ config, graph }: LastRun): boolean {
+  return graph.leftAsChosen === true || config?.anonymizationMode !== 'everything';
+}
+
+/** Whether what a run selected says something of the run set up as `config`. */
+function selectsForThis(run: LastRun, config: ForgeConfig | null): boolean {
   const before = run.config;
-  if (!before?.anonymizePII || !config || run.sourceOrgId !== config.sourceOrgId) return {};
-  if ((before.anonymizationMode ?? 'standard') !== (config.anonymizationMode ?? 'standard')) {
-    return {};
-  }
+  if (!before?.anonymizePII || !config || run.sourceOrgId !== config.sourceOrgId) return false;
+  return (
+    (before.anonymizationMode ?? 'standard') === (config.anonymizationMode ?? 'standard') &&
+    run.graph.nodes.some((node) =>
+      node.anonymizeFields.some((field) => !classifiedAlone(node, field)),
+    )
+  );
+}
+
+/** The personal fields the nodes of `graph` name and do not select, by object. */
+function notSelectedOn(graph: Pick<ForgeGraph, 'nodes'>): Record<string, string[]> {
   return Object.fromEntries(
-    run.graph.nodes.flatMap((node): Array<[string, string[]]> => {
+    graph.nodes.flatMap((node): Array<[string, string[]]> => {
       const left = node.piiFields.filter((field) => !node.anonymizeFields.includes(field));
       return left.length > 0 ? [[node.objectApiName, left]] : [];
     }),

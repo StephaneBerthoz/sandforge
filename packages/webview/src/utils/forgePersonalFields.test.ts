@@ -9,6 +9,7 @@ import {
   graphAsRead,
   graphToReadAgain,
   leftAsReadBy,
+  leftUnsaidBy,
   personalFieldsLeft,
   personalFieldsPicked,
   personalFieldsReadAfter,
@@ -189,6 +190,34 @@ describe('leftAsReadBy', () => {
     expect(leftAsReadBy(run({ anonymizePII: false }), CONFIG)).toEqual({});
     expect(leftAsReadBy({ ...run(), sourceOrgId: 'org-other' }, CONFIG)).toEqual({});
     expect(leftAsReadBy({ ...run(), config: undefined }, CONFIG)).toEqual({});
+  });
+
+  it('names none of a run that selected no field but those the org classifies, which nobody unticked', () => {
+    const none = { ...run(), graph: graphOf(node('Contact', { anonymizeFields: [] })) };
+    expect(leftAsReadBy(none, CONFIG)).toEqual({});
+    const classified = node('Contact', {
+      piiFields: ['Email', 'Phone', 'Badge__c'],
+      anonymizeFields: ['Badge__c'],
+      orgClassified: { Badge__c: CLASSIFIED },
+    });
+    expect(leftAsReadBy({ ...run(), graph: graphOf(classified) }, CONFIG)).toEqual({});
+  });
+
+  it('takes those of a run in the mode everything from its graph alone when that one says who left them', () => {
+    const everything: ForgeConfig = { ...CONFIG, anonymizationMode: 'everything' };
+    const before = run({ anonymizationMode: 'everything' });
+    // Kept by a version that did not say so, a field may have been left by no one.
+    expect(leftAsReadBy(before, everything)).toEqual({});
+    expect(leftUnsaidBy(before, everything)).toEqual({ Contact: ['Phone'] });
+
+    const said = { ...before, graph: { ...before.graph, leftAsChosen: true as const } };
+    expect(leftAsReadBy(said, everything)).toEqual({ Contact: ['Phone'] });
+    expect(leftUnsaidBy(said, everything)).toEqual({});
+  });
+
+  it('leaves nothing unsaid of a standard run, nor of one that says nothing of this one', () => {
+    expect(leftUnsaidBy(run(), CONFIG)).toEqual({});
+    expect(leftUnsaidBy(run({ anonymizationMode: 'everything' }), CONFIG)).toEqual({});
   });
 });
 

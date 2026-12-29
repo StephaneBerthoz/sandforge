@@ -40,6 +40,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 
 import { depthKeyOf, useForgeForm, recordLimitOptionFor } from './useForgeForm';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
+import { startForgeRun } from './startForgeRun';
 import { ROOTS_PREVIEW_DELAY_MS } from './useRootsPreview';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -928,6 +929,134 @@ describe('useForgeForm reusing the last graph', () => {
 
     const read = useForgeStore.getState().graph?.nodes.map((n) => n.anonymizeFields);
     expect(read).toEqual(GRAPH.nodes.map((n) => n.piiFields));
+  });
+
+  describe('the personal fields of its run', () => {
+    /** What the extension reads of each object as it plans, the mode everything naming one more. */
+    const FOUND: Record<string, string[]> = {
+      Account: ['Phone', 'Website'],
+      Contact: ['Email', 'MobilePhone'],
+      Opportunity: [],
+    };
+
+    afterEach(() => {
+      useAnonymizationModeStore.setState({ setting: undefined });
+    });
+
+    /** The plan's answer, as the extension makes it: it reads the objects that say nothing of their fields. */
+    const answerPlan = (): void => {
+      const { graph, config } = lastPayload<{ graph: ForgeGraph; config: ForgeConfig }>(
+        'forge:plan:request',
+      );
+      const nodes = graph.nodes.map((node) => {
+        if (node.fieldCount > 0 || node.piiFields.length > 0) return node;
+        const everything = config.anonymizationMode === 'everything';
+        const piiFields = [...FOUND[node.objectApiName]!, ...(everything ? ['Name'] : [])];
+        return {
+          ...node,
+          fieldCount: 50,
+          piiFields,
+          anonymizeFields: config.anonymizePII ? piiFields : [],
+        };
+      });
+      act(() =>
+        replyTo('forge:plan:request', 'forge:plan:response', {
+          plan: {},
+          graph: { ...graph, nodes },
+        }),
+      );
+    };
+
+    /** Reuse the graph of `run` with Anonymize PII on, execute, and read what the run is told to anonymize. */
+    const anonymizedAfter = (run: Partial<ForgeExecutionResult>): Array<string[] | undefined> => {
+      useForgeStore.setState({
+        history: [{ ...RECORD_RUN, sourceOrgId: 'org-src', ...run }],
+      });
+      const { result } = renderHook(() => useForgeForm());
+      act(() => {
+        result.current.setSourceOrgId('org-src');
+        result.current.setTargetOrgId('org-tgt');
+        result.current.setAnonymize(true);
+      });
+      act(() => result.current.handleReuseLastGraph());
+      answerPlan();
+      act(() => void startForgeRun());
+      const { graph, config } = lastPayload<{ graph: ForgeGraph; config: ForgeConfig }>(
+        'forge:execute',
+      );
+      expect(config.anonymizePII).toBe(true);
+      return graph.nodes.map((node) => node.anonymizeFields);
+    };
+
+    /** The graph of a run that selected no field. */
+    const NOTHING_SELECTED: ForgeGraph = {
+      ...GRAPH,
+      nodes: GRAPH.nodes.map((node) => ({ ...node, anonymizeFields: [] })),
+    };
+    const all = [FOUND.Account, FOUND.Contact, FOUND.Opportunity];
+
+    it('are all anonymized after a run that anonymized nothing', () => {
+      expect(
+        anonymizedAfter({
+          graph: NOTHING_SELECTED,
+          config: { ...RECORD_RUN.config!, anonymizePII: false },
+        }),
+      ).toEqual(all);
+    });
+
+    it('are all anonymized after a run that said it anonymized and selected none but those the org classifies', () => {
+      const [account, ...others] = NOTHING_SELECTED.nodes;
+      const nodes = [
+        {
+          ...account!,
+          piiFields: [...account!.piiFields, 'Tier__c'],
+          anonymizeFields: ['Tier__c'],
+          orgClassified: {
+            Tier__c: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+          },
+        },
+        ...others,
+      ];
+
+      expect(
+        anonymizedAfter({
+          graph: { ...GRAPH, nodes, classification: { requests: 1, refused: [] } },
+        }),
+      ).toEqual(all);
+    });
+
+    it('are read again for a run that anonymizes everything after a standard one', () => {
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+
+      expect(anonymizedAfter({})).toEqual(all.map((fields) => [...fields!, 'Name']));
+    });
+
+    it('are all anonymized after a run in the mode everything that does not say who left some, which Review names', () => {
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      const config = { ...RECORD_RUN.config!, anonymizationMode: 'everything' as const };
+
+      expect(anonymizedAfter({ config })).toEqual(all.map((fields) => [...fields!, 'Name']));
+      expect(useForgeStore.getState().leftUnsaid).toEqual({ Account: ['Website'] });
+    });
+
+    it('keep out those unticked for a run in the mode everything that says they were', () => {
+      useAnonymizationModeStore.setState({ setting: 'everything' });
+      const config = { ...RECORD_RUN.config!, anonymizationMode: 'everything' as const };
+
+      expect(anonymizedAfter({ config, graph: { ...GRAPH, leftAsChosen: true } })[0]).toEqual([
+        'Phone',
+        'Name',
+      ]);
+      expect(useForgeStore.getState().leftUnsaid).toEqual({});
+    });
+
+    it('are read again from another source org than the run’s', () => {
+      expect(anonymizedAfter({ sourceOrgId: 'org-other' })).toEqual(all);
+    });
+
+    it('keep out those unticked for a run of the same org in the same mode', () => {
+      expect(anonymizedAfter({})).toEqual([['Phone'], FOUND.Contact, FOUND.Opportunity]);
+    });
   });
 
   it('lets go of what a template chose of the personal fields, which this run does not take', () => {
