@@ -523,6 +523,25 @@ describe('the conventions the help opens its usage with', () => {
     expect(line).toContain(`${UNSTABLE_EXIT} unstable`);
   });
 
+  it('says a pipeline refused before its first step ends its dry run on its own code, as the npm page and the CI guide say beside the 1 of the others', () => {
+    // Said of every dry run alike, the 1 was read of a pipeline's, which ends 2 as its run does.
+    const read = (...path: string[]): string => readFileSync(join(here, ...path), 'utf8');
+    const refused = /export const REFUSED_EXIT = (\d);/.exec(read('sandforge-pipeline.ts'))?.[1];
+    const said = (text: string): string[] =>
+      [
+        ...text
+          .replaceAll('`', '')
+          .matchAll(
+            /\ba pipeline's plan or dry run (?:ends )?(\d) when refused before its first step/gi,
+          ),
+      ].map(([, code = '']) => code);
+
+    expect(said(conventions().join('\n'))).toEqual([refused]);
+    expect(said(read('..', '..', 'cli', 'README.md'))).toEqual([refused]);
+    // Where it says what a dry run is for, and over its table of the codes.
+    expect(said(read('..', '..', '..', 'ci-examples', 'README.md'))).toEqual([refused, refused]);
+  });
+
   it('points an AI agent at the guide it prints', () => {
     expect(conventions().at(-1)).toContain('sandforge agents');
   });
