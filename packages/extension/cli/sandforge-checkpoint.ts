@@ -56,6 +56,7 @@ import {
   checkpointIgnoredFieldsSchema,
   encryptedViewWords,
   firedOnRemovalStepsOf,
+  keptByUser,
   rewindWroteNothing,
   type CheckpointCustomSettingKind,
   type CheckpointCustomSettings,
@@ -711,9 +712,11 @@ JSON (--json), one value on stdout:
                      with carriedAlone?: [{object, count}], the records sent back to the
                      recycle bin on their own that had gone there with a record the rewind
                      brought back for a moment; of what it kept (keptChanged), keptChangedDuring,
-                     what someone else changed while the rewind was still writing; and
+                     what someone else changed while the rewind was still writing, and
+                     keptAsChanged?: [{object, count, records: [{id, by?}]}], the first fifty
+                     per object of all it kept so, each with the user who last changed it; and
                      redatedByAutomation, what it took back that a user it reads as the org's
-                     automation changed then, its users named in result.userNames
+                     automation changed then; the users of both named in result.userNames
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays
                      lists them, those of the checkpoints deleted that left records in their org
   replay             {command, action, dryRun, checkpoint: {id, name, organizationId, takenAt,
@@ -3796,6 +3799,18 @@ export function undoLines(
         'writing: undo leaves them as they are now',
     );
   }
+  // Named, as an undo takes none of them: who to ask, and what to look at.
+  for (const { objectApiName, by, ids } of keptByUser(result.keptAsChanged ?? [])) {
+    lines.push(
+      `    ${objectApiName}${by === undefined ? '' : `, last changed by ${result.userNames?.[by] ?? by}`}: ` +
+        someOf(ids),
+    );
+  }
+  for (const { objectApiName, count: of, records } of result.keptAsChanged ?? []) {
+    if (of > records.length) {
+      lines.push(`    ${objectApiName}: ${count(of - records.length)} more, not named here`);
+    }
+  }
   // Read as the org's automation's, and taken back with the rest: only the
   // reader knows the user it names for a colleague.
   const redated = wrote.reduce<ForgeRedatedByAutomation | undefined>(
@@ -3969,6 +3984,15 @@ export function resultJson(
             object: o.objectApiName,
             count: o.count,
             ids: [...o.ids],
+          })),
+        }
+      : {}),
+    ...(act === 'undo' && (result.keptAsChanged ?? []).length > 0
+      ? {
+          keptAsChanged: (result.keptAsChanged ?? []).map((o) => ({
+            object: o.objectApiName,
+            count: o.count,
+            records: o.records.map((record) => ({ ...record })),
           })),
         }
       : {}),

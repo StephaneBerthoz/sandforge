@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rewindWroteNothing } from './rewind-result.js';
+import { keptByUser, rewindWroteNothing } from './rewind-result.js';
 
 const NONE = { deleted: [], restored: [], undeleted: [] };
 
@@ -70,5 +70,28 @@ describe('rewindWroteNothing', () => {
         files: { unlinked: 0, relinked: 1, linksUpdated: 0, linksRefused: 0 },
       }),
     ).toBe(false);
+  });
+});
+
+describe('keptByUser', () => {
+  it('groups the records an undo left by object and by who last changed them, those nobody is named for apart', () => {
+    expect(
+      keptByUser([
+        {
+          objectApiName: 'Account',
+          count: 3,
+          records: [
+            { id: 'a1', by: 'u1' },
+            { id: 'a2', by: 'u2' },
+            { id: 'a3', by: 'u1' },
+          ],
+        },
+        { objectApiName: 'Task', count: 60, records: [{ id: 't1' }] },
+      ]),
+    ).toEqual([
+      { objectApiName: 'Account', by: 'u1', ids: ['a1', 'a3'] },
+      { objectApiName: 'Account', by: 'u2', ids: ['a2'] },
+      { objectApiName: 'Task', ids: ['t1'] },
+    ]);
   });
 });

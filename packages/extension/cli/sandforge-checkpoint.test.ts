@@ -2938,6 +2938,39 @@ describe('rewindLines, undoLines and resultJson', () => {
     expect(rewindLines('DEV-SB', checkpoint, resultOf()).join('\n')).not.toContain('drafts');
   });
 
+  it('names the records an undo kept as someone changed them since the rewind, by who last changed each, and lists them in its JSON', () => {
+    const JANE = '005000000000003AAA';
+    const [one, two] = ['001000000000001AAA', '001000000000002AAA'];
+    const kept = [
+      { objectApiName: 'Account', count: 2, records: [{ id: one, by: JANE }, { id: two }] },
+      { objectApiName: 'Contact', count: 60, records: [{ id: '003000000000001AAA', by: JANE }] },
+    ];
+    const result = resultOf({
+      status: 'partial',
+      deleted: [],
+      undeleted: [],
+      restored: [{ ...DID.restored![0], planned: 62, restored: 0, keptChanged: 62 }],
+      keptAsChanged: kept,
+      userNames: { [JANE]: 'Jane Doe' },
+    });
+
+    const lines = undoLines('DEV-SB', checkpoint, result);
+    expect(lines.slice(lines.findIndex((line) => line.startsWith('  kept ')))).toEqual([
+      '  kept 62 record(s) changed since the rewind: undo leaves them as they are now',
+      `    Account, last changed by Jane Doe: ${one}`,
+      `    Account: ${two}`,
+      '    Contact, last changed by Jane Doe: 003000000000001AAA',
+      '    Contact: 59 more, not named here',
+      '  sent 40 API requests to the org; 14,860 left today',
+    ]);
+    expect(resultJson('undo', 'DEV-SB', checkpoint, result).keptAsChanged).toEqual(
+      kept.map(({ objectApiName, count, records }) => ({ object: objectApiName, count, records })),
+    );
+    expect(resultJson('undo', 'DEV-SB', checkpoint, resultOf())).not.toHaveProperty(
+      'keptAsChanged',
+    );
+  });
+
   it('says what an undo sent back to the recycle bin on its own that had gone there with a record the rewind brought back for a moment, and lists it in its JSON (P-B1)', () => {
     const result = resultOf({
       deleted: [

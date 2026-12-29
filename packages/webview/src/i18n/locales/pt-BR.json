@@ -10912,6 +10912,12 @@
         "restoredLine": "{{object}}: {{restored}} de {{planned}} recuperaram os seus valores de antes do retrocesso",
         "keptChanged": "alterados desde o retrocesso, deixados como estão agora: {{n}}",
         "keptChangedDuring": "alterados por outra pessoa enquanto o retrocesso ainda gravava, deixados como estão agora: {{n}}",
+        "kept": {
+          "title": "Deixados como estão, alterados desde o retrocesso",
+          "line": "{{object}}, alterado pela última vez por {{user}}: {{ids}}",
+          "lineUnknown": "{{object}}, {{org}} não informou quem alterou: {{ids}}",
+          "hint": "Desfazer deixa estes registros como foram alterados. Para voltar um deles ao estado anterior, altere-o em {{org}}."
+        },
         "remade_one": "Excluído de novo em {{org}}: {{formatted}} registro que o retrocesso recriou, com o que foi junto com ele",
         "remade_other": "Excluídos de novo em {{org}}: {{formatted}} registros que o retrocesso recriou, com o que foi junto com eles",
         "carriedAlone_one": "Devolvido sozinho à lixeira de {{org}}: {{formatted}} registro de {{object}} que tinha ido para lá com um registro que o retrocesso recuperou por um momento, e que fica lá. Ele volta sozinho, sob o pai que o ponto de verificação lhe dava.",

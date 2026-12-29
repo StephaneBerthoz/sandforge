@@ -841,6 +841,11 @@ export interface RunRemovalOptions {
    */
   goesWithParentReadBelow?: true;
   /**
+   * Told each record of the plan it leaves counted `keptChanged`: the undo of
+   * a rewind names them.
+   */
+  onKept?: (objectApiName: string, id: string) => void;
+  /**
    * Set when what goes along with the plan's records was read before the
    * removal, as far down as it hangs, and taken along once accepted: a
    * rewind's plan reads every record of its checkpoint's objects that hangs
@@ -2914,6 +2919,7 @@ export async function removeRunRecords(
           } else removal.foundNowhere(place, nowhereIsGone);
         } else if (keptAsChanged(key)) {
           removal.result.keptChanged++;
+          options.onKept?.(objectApiName, id);
           if (redated.has(key)) {
             removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
           }

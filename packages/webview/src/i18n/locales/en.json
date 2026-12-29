@@ -10912,6 +10912,12 @@
         "restoredLine": "{{object}}: {{restored}} of {{planned}} given back their values from before the rewind",
         "keptChanged": "changed since the rewind, left as they are now: {{n}}",
         "keptChangedDuring": "changed by someone else while the rewind was still writing, left as they are now: {{n}}",
+        "kept": {
+          "title": "Left as they are, changed since the rewind",
+          "line": "{{object}}, last changed by {{user}}: {{ids}}",
+          "lineUnknown": "{{object}}, {{org}} did not say who changed it: {{ids}}",
+          "hint": "An undo leaves these records to whoever changed them. To set one back, change it in {{org}}."
+        },
         "remade_one": "Deleted again in {{org}}: {{formatted}} record the rewind made again, with what went with it",
         "remade_other": "Deleted again in {{org}}: {{formatted}} records the rewind made again, with what went with them",
         "carriedAlone_one": "Back in the recycle bin of {{org}} on its own: {{formatted}} {{object}} record that had gone there with a record the rewind brought back for a moment, which stays there. It comes back alone, under the parent the checkpoint gave it.",

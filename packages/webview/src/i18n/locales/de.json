@@ -10912,6 +10912,12 @@
         "restoredLine": "{{object}}: {{restored}} von {{planned}} haben ihre Werte von vor dem Zurücksetzen zurück",
         "keptChanged": "seit dem Zurücksetzen geändert, belassen, wie sie jetzt sind: {{n}}",
         "keptChangedDuring": "von jemand anderem geändert, während das Zurücksetzen noch schrieb, belassen, wie sie jetzt sind: {{n}}",
+        "kept": {
+          "title": "Unverändert belassen, seit dem Zurücksetzen geändert",
+          "line": "{{object}}, zuletzt geändert von {{user}}: {{ids}}",
+          "lineUnknown": "{{object}}, von wem geändert, hat {{org}} nicht angegeben: {{ids}}",
+          "hint": "Das Rückgängigmachen lässt diese Datensätze so, wie andere sie geändert haben. Um einen davon zurückzusetzen, ändern Sie ihn in {{org}}."
+        },
         "remade_one": "In {{org}} wieder gelöscht: {{formatted}} vom Zurücksetzen neu angelegter Datensatz, mit dem, was mit ihm ging",
         "remade_other": "In {{org}} wieder gelöscht: {{formatted}} vom Zurücksetzen neu angelegte Datensätze, mit dem, was mit ihnen ging",
         "carriedAlone_one": "Allein in den Papierkorb von {{org}} zurückgeschickt: {{formatted}} {{object}}-Datensatz, der mit einem Datensatz dorthin gegangen war, den das Zurücksetzen kurz zurückgeholt hatte und der dort bleibt. Er kommt allein zurück, unter dem übergeordneten Datensatz, den der Prüfpunkt ihm gab.",

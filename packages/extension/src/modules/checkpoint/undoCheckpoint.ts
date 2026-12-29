@@ -833,6 +833,7 @@ export async function undoCheckpoint(
         restored: outcome.restored,
         undeleted: outcome.undeleted,
         ...(outcome.userNames ? { userNames: outcome.userNames } : {}),
+        ...(outcome.keptAsChanged ? { keptAsChanged: outcome.keptAsChanged } : {}),
         ...(outcome.files ? { files: outcome.files } : {}),
         residual,
         passes: 1,

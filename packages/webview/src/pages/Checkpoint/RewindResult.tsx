@@ -22,6 +22,7 @@ import { formatDate, formatNumber, formatStoredDate } from '../../utils/formatte
 import { ForgeRunRemovalResult } from '../Forge/ForgeRunRemovalView';
 import { StopComparingFields } from './StopComparingFields';
 import { undoCannotReasonOf } from './checkpointFacts';
+import { KeptAsChanged } from './KeptAsChanged';
 import { WrittenOver } from './WrittenOver';
 import {
   automationObjects,
@@ -485,6 +486,13 @@ export const RewindResult: React.FC<RewindResultProps> = ({
           writtenOver={result.writtenOver ?? []}
           orgName={orgName}
           userNames={userNames}
+        />
+      )}
+      {!rewinding && (result.keptAsChanged?.length ?? 0) > 0 && (
+        <KeptAsChanged
+          kept={result.keptAsChanged ?? []}
+          orgName={orgName}
+          userNames={result.userNames ?? {}}
         />
       )}
       {rewinding && (result.historyUnread?.length ?? 0) > 0 && (

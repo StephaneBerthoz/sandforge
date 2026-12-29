@@ -80,6 +80,7 @@ import {
   type RewindFilesResult,
   type SyncRestoreObjectResult,
   type SyncUndeleteObjectResult,
+  type UndoKeptRecords,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
@@ -141,6 +142,7 @@ import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { landedLate } from './undoUnderway.js';
+import { KeptByAnUndo } from './undoKept.js';
 
 /** What an undo is given. */
 export interface UndoRewindInput {
@@ -264,9 +266,12 @@ export interface UndoRewindOutcome {
   planned: { remove: number; bringBack: number; giveBack: number };
   /**
    * The names of the users its counts name as the org's automation
-   * (`redatedByAutomation`), by user Id. Absent when they name none.
+   * (`redatedByAutomation`), and of those of {@link keptAsChanged}, by user
+   * Id. Absent when they name none.
    */
   userNames?: Record<string, string>;
+  /** The records it left as someone changed them, and who (`undoKept.ts`). Absent when it left none. */
+  keptAsChanged?: UndoKeptRecords[];
   /** Why something could not be kept or read, said, never thrown. */
   notes: string[];
   /** Set when it stopped before its first write, as asked of objects the user may not delete. */
@@ -791,6 +796,7 @@ function describedFields(described: unknown): { fields: Array<{ name: string; ty
  *
  * @param meanwhile - Leaves out those someone else changed as the rewind still
  *   wrote, read before the undeletes date them as the undo's user.
+ * @param kept - Told who had last changed those left out, for the same reason.
  */
 async function unchangedSince(
   org: Pick<RemovalOrg, 'query'>,
@@ -799,6 +805,7 @@ async function unchangedSince(
   stampsBefore: Readonly<Record<string, string>>,
   signal: AbortSignal | undefined,
   meanwhile: Pick<WrittenOverChanges, 'judge' | 'whose'> | undefined,
+  kept: Pick<KeptByAnUndo, 'changedBy'>,
 ): Promise<RecordKeySet> {
   const stamped = new Map(
     Object.entries(stampsBefore).map(([id, at]) => [recordKey(id), Date.parse(at)]),
@@ -830,8 +837,10 @@ async function unchangedSince(
           continue;
         }
         for (const row of rows) {
-          if (typeof row.Id !== 'string' || meanwhile?.whose(row.Id)?.by === 'someone') continue;
-          if (datedOf(row) <= rewindEnd || isStamped(row)) unchanged.add(row.Id);
+          if (typeof row.Id !== 'string') continue;
+          const theirs = meanwhile?.whose(row.Id)?.by === 'someone';
+          if (!theirs && (datedOf(row) <= rewindEnd || isStamped(row))) unchanged.add(row.Id);
+          else kept.changedBy(objectApiName, row.Id, row.LastModifiedById);
         }
       }
     }
@@ -920,6 +929,8 @@ async function undoFrom(
   const restamped: Record<string, string> = {};
   /** By the record's key, the fields the org refused of what the undo gave it back. */
   const givenWithout = new Map<string, readonly string[]>();
+  /** The records it leaves as someone changed them, for its result to name. */
+  const kept = new KeptByAnUndo();
   // What someone changed while the rewind was still writing stays theirs,
   // told by all it brought back and all it wrote over, whatever the undos
   // before took back of either.
@@ -1067,6 +1078,7 @@ async function undoFrom(
           ...(Object.keys(held).length > 0 ? { stamps: held } : {}),
           ...(signal ? { signal } : {}),
           ...(input.own ? { readAgainBut: input.own } : {}),
+          onKept: (id) => kept.kept(objectApiName, id),
         });
         addTally(tally, call.objects[0]);
         outcome.left.push(...call.left);
@@ -1098,6 +1110,7 @@ async function undoFrom(
         stampsBefore,
         signal,
         wroteOver,
+        kept,
       );
     }
     // What it deleted first, parents first: a record it wrote over may name
@@ -1213,6 +1226,7 @@ async function undoFrom(
       ...(input.onUndeletable ? { onUndeletable: input.onUndeletable } : {}),
       ...(signal ? { signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
+      onKept: (objectApiName, id) => kept.kept(objectApiName, id),
     });
   } else {
     // Nothing goes back to the bin: the sweep's bricks run on their own, and
@@ -1441,9 +1455,10 @@ async function undoFrom(
   }
   const takenBackWhole =
     status === 'success' && readAgain && read.undos.every((before) => before.readAgain === true);
+  const { keptAsChanged, userNames } = signal?.aborted ? kept.unasked() : await kept.said(org);
   const named = signal?.aborted
     ? {}
-    : await automationNames(org, [...removed, ...(restored?.objects ?? [])]);
+    : await automationNames(org, [...removed, ...(restored?.objects ?? [])], userNames);
   return {
     rewindId: input.rewindId,
     status,
@@ -1466,6 +1481,7 @@ async function undoFrom(
     residual,
     planned,
     ...named,
+    ...(keptAsChanged ? { keptAsChanged } : {}),
     notes,
     finishedAt,
   };

@@ -164,6 +164,11 @@ export interface SyncRestoreInput {
    */
   counted?: (id: string, as: 'restored' | 'alreadyGone') => void;
   /**
+   * Told each record it leaves counted `keptChanged`, by the id the plan
+   * names it by: the undo of a rewind names them.
+   */
+  onKept?: (id: string) => void;
+  /**
    * Reads the dates of the records of each call again right before it is
    * sent, and leaves, counted `keptChanged`, those someone other than these
    * users changed since the restore read them (`changedSinceRead`): they are
@@ -685,6 +690,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       if (!unchanged && !input.includeChanged) {
         tally.result.keptChanged++;
         if (change?.by === 'someone') tally.changedDuring();
+        input.onKept?.(id);
         left.push(id);
         continue;
       }
@@ -867,7 +873,9 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         if (!changed.has(recordKey(record.Id))) return true;
         leftAlone.add(recordKey(record.Id));
         tally.result.keptChanged++;
-        left.push(wanted.get(recordKey(record.Id)) ?? record.Id);
+        const id = wanted.get(recordKey(record.Id)) ?? record.Id;
+        input.onKept?.(id);
+        left.push(id);
         return false;
       });
     };

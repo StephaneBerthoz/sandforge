@@ -111,6 +111,10 @@ describe('the undo of a rewind whose records someone changed while it wrote', ()
       }),
     ]);
     expect(liveIds(t.org, 'Account')).toEqual([MANY[0]]);
+    expect(first.keptAsChanged).toEqual([
+      { objectApiName: 'Account', count: 1, records: [{ id: MANY[0], by: COLLEAGUE }] },
+    ]);
+    expect(first.userNames).toEqual({ [COLLEAGUE]: 'Grace Tester' });
 
     // Alone among what is left, it is still theirs: counted by the first undo.
     const second = await undone(t, rewindId);
@@ -217,6 +221,9 @@ describe('the undo of a rewind that wrote over records someone changed while it 
     ]);
     expect(industry(t.org, MANY[0])).toBe('Theirs');
     expect(industry(t.org, MANY[1])).toBe('Since');
+    expect(first.keptAsChanged).toEqual([
+      { objectApiName: 'Account', count: 1, records: [{ id: MANY[0], by: COLLEAGUE }] },
+    ]);
 
     // Alone among what is left, it is still theirs: counted by the first undo.
     const second = await undone(t, rewindId);
@@ -335,6 +342,11 @@ describe('the undo of a rewind that wrote over records someone changed while it 
     expect(first.undeleted).toEqual([expect.objectContaining({ undeleted: 1 })]);
     expect(theirs()).toMatchObject({ LastModifiedById: MEMORY_ORG_USER, ReportsToId: boss });
     expect(first.restored).toEqual([expect.objectContaining({ keptChangedDuring: 1 })]);
+    // Named as the undo found it, before its own undelete dated it.
+    expect(first.keptAsChanged).toEqual([
+      { objectApiName: 'Contact', count: 1, records: [{ id: contact(1), by: COLLEAGUE }] },
+    ]);
+    expect(first.userNames).toEqual({ [COLLEAGUE]: 'Grace Tester' });
 
     // Nor does the next one take that date for an undo's own doing alone.
     await undone(t, rewindId);

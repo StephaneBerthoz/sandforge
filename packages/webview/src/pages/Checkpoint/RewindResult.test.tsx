@@ -551,6 +551,22 @@ describe('RewindResult', () => {
     expect(screen.queryByTestId('checkpoint-result-carriers')).toBeNull();
   });
 
+  it('names the records an undo left as someone changed them, and who, and nothing of them on a rewind', () => {
+    const kept = {
+      keptAsChanged: [
+        { objectApiName: 'Account', count: 1, records: [{ id: '001000000000001AAA', by: 'u1' }] },
+      ],
+      userNames: { u1: 'Jane Doe' },
+    };
+    renderResult(withoutUndo(rewindResult(kept)), 'undo');
+    expect(screen.getByTestId('checkpoint-result-kept-Account').textContent).toBe(
+      'Account, last changed by Jane Doe: 001000000000001AAA',
+    );
+    cleanup();
+    renderResult(rewindResult(kept));
+    expect(screen.queryByTestId('checkpoint-result-kept')).toBeNull();
+  });
+
   it('says what a rewind did to the links between files and records, only the parts that apply, and the links the org refused', () => {
     renderResult(
       rewindResult({

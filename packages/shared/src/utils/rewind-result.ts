@@ -1,4 +1,4 @@
-import type { RewindResult } from '../types/checkpoint.types.js';
+import type { RewindResult, UndoKeptRecords } from '../types/checkpoint.types.js';
 
 /**
  * Whether a rewind, or an undo of one, wrote nothing to the org: it deleted,
@@ -23,4 +23,28 @@ export function rewindWroteNothing(
     (result.recreated ?? []).every((object) => object.created === 0) &&
     (files === undefined || files.unlinked + files.relinked + files.linksUpdated === 0)
   );
+}
+
+/** Records of one object an undo left as one user, or one the org does not say, changed them. */
+export interface KeptByUser {
+  objectApiName: string;
+  /** Who last changed them, by Id; absent for those the org did not say. */
+  by?: string;
+  ids: string[];
+}
+
+/**
+ * The records an undo left as someone changed them, by object and by who last
+ * changed them, as the page and the command line name them.
+ */
+export function keptByUser(kept: readonly UndoKeptRecords[]): KeptByUser[] {
+  return kept.flatMap(({ objectApiName, records }) => {
+    const users = new Map<string | undefined, string[]>();
+    for (const { id, by } of records) users.set(by, [...(users.get(by) ?? []), id]);
+    return [...users].map(([by, ids]) => ({
+      objectApiName,
+      ...(by !== undefined ? { by } : {}),
+      ids,
+    }));
+  });
 }

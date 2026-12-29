@@ -10912,6 +10912,12 @@
         "restoredLine": "{{object}}: {{restored}} de {{planned}} recuperaron sus valores de antes del retroceso",
         "keptChanged": "modificados desde el retroceso, dejados como están ahora: {{n}}",
         "keptChangedDuring": "modificados por otra persona mientras el retroceso aún escribía, dejados como están ahora: {{n}}",
+        "kept": {
+          "title": "Dejados como están, modificados desde el retroceso",
+          "line": "{{object}}, modificado por última vez por {{user}}: {{ids}}",
+          "lineUnknown": "{{object}}, {{org}} no indicó quién lo modificó: {{ids}}",
+          "hint": "Deshacer deja estos registros tal como los modificó otra persona. Para devolver uno a su estado anterior, modifíquelo en {{org}}."
+        },
         "remade_one": "Eliminado de nuevo en {{org}}: {{formatted}} registro que el retroceso creó de nuevo, con lo que se fue con él",
         "remade_other": "Eliminados de nuevo en {{org}}: {{formatted}} registros que el retroceso creó de nuevo, con lo que se fue con ellos",
         "carriedAlone_one": "Devuelto solo a la papelera de {{org}}: {{formatted}} registro de {{object}} que había ido allí con un registro que el retroceso recuperó un momento, y que se queda allí. Vuelve solo, bajo el padre que le daba el punto de control.",

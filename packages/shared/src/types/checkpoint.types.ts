@@ -2011,6 +2011,15 @@ export interface RewindWrittenOver {
   ids: string[];
 }
 
+/** Records of one object an undo left as someone changed them: see {@link RewindResult.keptAsChanged}. */
+export interface UndoKeptRecords {
+  objectApiName: string;
+  /** How many it left so. */
+  count: number;
+  /** The first fifty of them, each with the user who last changed it, by Id, where the org said. */
+  records: Array<{ id: string; by?: string }>;
+}
+
 /**
  * Records of one object a rewind made again, with new Ids, from the
  * checkpoint's values: those the recycle bin no longer gave back.
@@ -2062,10 +2071,19 @@ export interface RewindResult {
   undeleted: SyncUndeleteObjectResult[];
   /**
    * An undo's alone: the names of the users `redatedByAutomation` names, in
-   * {@link deleted} and {@link restored}, by Id: a user the org did not name
-   * is left out. Absent when none is named.
+   * {@link deleted} and {@link restored}, and of those of
+   * {@link keptAsChanged}, by Id: a user the org did not name is left out.
+   * Absent when none is named.
    */
   userNames?: Record<string, string>;
+  /**
+   * An undo's alone: per object, the records it left as they are because they
+   * were changed since the rewind, or by someone else while it was still
+   * writing — those `keptChanged` counts in {@link deleted} and
+   * {@link restored}. An undo takes none of them, whatever it is told: named,
+   * they can be looked at. Absent when it left none so.
+   */
+  keptAsChanged?: UndoKeptRecords[];
   /**
    * What it made again with new Ids, per object, parents first: records the
    * recycle bin no longer gave back. Absent when it made none, and from an

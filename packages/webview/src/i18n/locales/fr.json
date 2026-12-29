@@ -10912,6 +10912,12 @@
         "restoredLine": "{{object}} : {{restored}} sur {{planned}} ont retrouvé leurs valeurs d'avant le retour arrière",
         "keptChanged": "modifiés depuis le retour arrière, laissés tels qu'ils sont maintenant : {{n}}",
         "keptChangedDuring": "modifiés par quelqu'un d'autre pendant que le retour arrière écrivait encore, laissés tels qu'ils sont maintenant : {{n}}",
+        "kept": {
+          "title": "Laissés tels quels, modifiés depuis le retour arrière",
+          "line": "{{object}}, modifié en dernier par {{user}} : {{ids}}",
+          "lineUnknown": "{{object}}, {{org}} n'a pas dit qui l'a modifié : {{ids}}",
+          "hint": "Une annulation laisse ces enregistrements à qui les a modifiés. Pour remettre l'un d'eux comme avant, modifiez-le dans {{org}}."
+        },
         "remade_one": "Supprimé de nouveau dans {{org}} : {{formatted}} enregistrement recréé par le retour arrière, avec ce qui est parti avec lui",
         "remade_other": "Supprimés de nouveau dans {{org}} : {{formatted}} enregistrements recréés par le retour arrière, avec ce qui est parti avec eux",
         "carriedAlone_one": "Renvoyé seul à la corbeille de {{org}} : {{formatted}} enregistrement {{object}} qui y était parti avec un enregistrement que le retour arrière a rétabli un instant, et qui y reste. Il revient seul, sous le parent que lui donnait le point de contrôle.",
