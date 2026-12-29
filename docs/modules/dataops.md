@@ -394,8 +394,9 @@ mask:
   run's own read of the object -- is left as it is, since no restore could give
   its values back: the run ends partial, exit code 3 on the command line, and
   says how many per object (`notInSnapshot`, their first 2,000 Ids in
-  `notInSnapshotIds`, in its `--json`). Apply again to mask them: a new run
-  takes a backup of its own.
+  `notInSnapshotIds`, in its `--json`). Apply again to mask them: the new run
+  masks every record of the objects again, not these alone, and takes a backup
+  of its own.
 - **Records created while it runs.** A run reads each object once, a page at a
   time in Id order, and does not go back. As it ends, it reads each object once
   more, by Id alone and under its filter, for the records created since an hour

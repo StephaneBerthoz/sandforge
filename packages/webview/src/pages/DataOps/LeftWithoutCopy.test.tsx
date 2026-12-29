@@ -20,7 +20,9 @@ describe('LeftWithoutCopy', () => {
     const line = screen.getByTestId('anonymize-left-without-copy').textContent;
     expect(line).toContain('1,201 records keep their values (Contact 1,200, Lead 1)');
     expect(line).toContain('the backup holds no copy of them');
-    expect(line).toContain('Apply again to mask them.');
+    expect(line).toContain(
+      'Apply again to mask them: the new run masks every record of the objects again, not these alone',
+    );
   });
 
   it('says nothing of a masking that left none so, nor of an answer that is not one', () => {
