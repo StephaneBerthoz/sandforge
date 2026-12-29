@@ -14,13 +14,14 @@ import { describe, expect, it } from 'vitest';
  * promises no more, and the Sync guide went on quoting the promise.
  *
  * So each phrase in inline code that reads as a sentence is looked for in the
- * texts of the code: the strings of the command lines, of the extension and
- * of the shared package, and the English of the panel. A quoted line holds a
- * figure, an alias or an object's name where the code holds a `${…}`: the
- * phrase is cut there, and so is the code's text, and each piece of twelve
- * characters or more must be in one of them. A piece may run over such places,
- * from the end of a text to the start of the next, the code writing `${n}
- * ${n === 1 ? 'was' : 'were'} left out`, but in the texts of one file alone.
+ * texts of the code: the strings of the command lines, of the extension, of
+ * the shared package and of the files Reports saves, and the English of the
+ * panel. A quoted line holds a figure, an alias or an object's name where the
+ * code holds a `${…}`: the phrase is cut there, and so is the code's text, and
+ * each piece of twelve characters or more must be in one of them. A piece may
+ * run over such places, from the end of a text to the start of the next, the
+ * code writing `${n} ${n === 1 ? 'was' : 'were'} left out`, but in the texts
+ * of one file alone.
  * Strings joined with `+` are read as one, and a constant named in a text as
  * what it holds.
  *
@@ -40,6 +41,8 @@ const SPOKEN = [
   join(EXTENSION, 'cli'),
   join(EXTENSION, 'src'),
   join(REPO_ROOT, 'packages', 'shared', 'src'),
+  // The columns of the files the Reports page saves.
+  join(REPO_ROOT, 'packages', 'webview', 'src', 'pages', 'Reports'),
 ];
 
 /** Where a text or a phrase is cut: what stands there changes from a run to the next. */
