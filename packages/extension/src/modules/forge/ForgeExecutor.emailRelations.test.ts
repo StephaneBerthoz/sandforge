@@ -6,6 +6,7 @@ import type {
   FieldInfo,
   ForgeExecutorDeps,
   ForgeProgressEvent,
+  ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
@@ -265,6 +266,38 @@ describe('the relations of an email a clone writes', () => {
 
     expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
     expect(summary.errors).toEqual([]);
+  });
+
+  it('counts at its gate what it asks the target of the relations', async () => {
+    const tables = source();
+    tables['EmailMessageRelation'].push(relation(5, 'FromAddress', AGENT, 'agent@example.com'));
+    const target = new EmailTarget();
+    target.tables['User'] = [{ Id: AGENT }];
+    let told: ForgeWriteBoundary | undefined;
+    let asked = 0;
+    const query = target.query.bind(target);
+    target.query = (soql) => {
+      if (told) asked++;
+      return query(soql);
+    };
+
+    await run({
+      tables,
+      drawn: graph('Contact'),
+      target,
+      options: {
+        beforeWrite: async (boundary) => {
+          told = boundary;
+          return undefined;
+        },
+      },
+    });
+
+    expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
+    // The two contacts, the user, and the relations of the email; then the
+    // dates of the three objects, a relation's in three reads.
+    expect(asked).toBe(3 + 2 + 3);
+    expect(told?.writeReads).toBe(asked);
   });
 
   it('writes the relations after an email on a case that waits for its task', async () => {

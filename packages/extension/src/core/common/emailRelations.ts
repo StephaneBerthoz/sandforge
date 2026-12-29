@@ -128,6 +128,34 @@ export async function untiedRelations(
 }
 
 /**
+ * The most requests settling so many relations sends the target: whom they
+ * name, asked by object, and the relations it holds of their emails.
+ */
+export function emailRelationReads(relations: number): number {
+  if (relations === 0) return 0;
+  return 2 * Math.ceil(relations / ID_CHUNK) + Object.keys(TIED_OBJECTS).length - 1;
+}
+
+/**
+ * {@link emailRelationReads} for relations in hand, as the source holds them:
+ * the target is asked of none of the records the run copies, `copied`.
+ */
+export function readsOfRelations(
+  relations: readonly Readonly<Record<string, unknown>>[],
+  copied: ReadonlySet<unknown>,
+): number {
+  const asked = new Map<string, Set<unknown>>([[EMAIL, new Set()]]);
+  for (const row of relations) {
+    asked.get(EMAIL)?.add(row[EMAIL]);
+    const named = row[TIED_TO];
+    const objectApiName = TIED_OBJECTS[String(named ?? '').slice(0, 3)];
+    if (objectApiName === undefined || copied.has(named)) continue;
+    asked.set(objectApiName, (asked.get(objectApiName) ?? new Set()).add(named));
+  }
+  return [...asked.values()].reduce((sum, { size }) => sum + Math.ceil(size / ID_CHUNK), 0);
+}
+
+/**
  * Settle the relations about to be sent with what the target holds of their
  * emails: which it already ties to the same record, by the index of the
  * payload, linked to rather than sent; and, of the others, the address each

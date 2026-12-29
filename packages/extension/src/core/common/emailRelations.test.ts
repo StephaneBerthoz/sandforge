@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { EMAIL_RELATION_UNTIED, settleEmailRelations, untiedRelations } from './emailRelations.js';
+import {
+  EMAIL_RELATION_UNTIED,
+  emailRelationReads,
+  readsOfRelations,
+  settleEmailRelations,
+  untiedRelations,
+} from './emailRelations.js';
 import type { SoqlQuery } from './platformRecords.js';
 
 const EMAIL = '02s000000000001AAA';
@@ -150,5 +156,26 @@ describe('untiedRelations', () => {
     expect(untied.get(0)).toBe(EMAIL_RELATION_UNTIED);
     expect(notCarried.get(0)).toEqual({ rows: EMAIL_RELATION_UNTIED.rows });
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('the reads that settle relations', () => {
+  it('are none for no relation, and one a statement of 200 past them', () => {
+    expect(emailRelationReads(0)).toBe(0);
+    expect(emailRelationReads(200)).toBe(4);
+    expect(emailRelationReads(201)).toBe(6);
+  });
+
+  it('are, of relations in hand, those of whom they name beside the records the run copies', () => {
+    const relations = Array.from({ length: 201 }, (_, i) => ({
+      EmailMessageId: '02s000000000001AAA',
+      RelationId: `003${String(i).padStart(12, '0')}AAA`,
+    }));
+    const contacts = new Set(relations.map((row) => row.RelationId));
+
+    expect(readsOfRelations([], contacts)).toBe(0);
+    expect(readsOfRelations(relations, contacts)).toBe(1);
+    expect(readsOfRelations(relations, new Set())).toBe(1 + 2);
+    expect(readsOfRelations([{ ...relations[0], RelationId: null }], new Set())).toBe(1);
   });
 });

@@ -107,8 +107,7 @@ import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
-import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
-import { emailRelationReads } from './syncEmailRelations.js';
+import { EMAIL_RELATION, emailRelationReads } from '../../core/common/emailRelations.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,

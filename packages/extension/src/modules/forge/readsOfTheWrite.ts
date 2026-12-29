@@ -21,6 +21,11 @@ import {
   TASK,
   isPersonAccountRow,
 } from '../../core/common/platformRecords.js';
+import {
+  EMAIL_RELATION,
+  emailRelationReads,
+  readsOfRelations,
+} from '../../core/common/emailRelations.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
@@ -103,6 +108,20 @@ function rowsOf({ rows, counted, mayAdd = 0 }: ObjectAtTheGate): number {
   return (counted?.rows ?? rows.length) + mayAdd;
 }
 
+/**
+ * The reads that tie the relations of emails, and those of their dates the
+ * target refuses first: it keeps none of a relation's last change, which two
+ * of the three sets of columns ask for (`WRITTEN_DATE_COLUMNS`).
+ */
+function emailRelationReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
+  const written = rowsOf(object);
+  const copied = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
+  const tying = object.counted
+    ? emailRelationReads(written)
+    : readsOfRelations(object.rows, copied);
+  return tying + 2 * listsOf(written);
+}
+
 /** The reads that find what the platform wrote with the rows of an object, and the calls that complete it. */
 function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
   const { objectApiName, rows, counted, leftOut } = object;
@@ -116,6 +135,7 @@ function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): nu
     const emails = objects.find((other) => other.objectApiName === EMAIL_MESSAGE);
     return emails ? listsOf(Math.min(written, rowsOf(emails))) : 0;
   }
+  if (objectApiName === EMAIL_RELATION) return emailRelationReadsOf(object, objects);
   // Which statuses of the target are drafts.
   if (STATUS_LIFECYCLES[objectApiName] !== undefined) return written > 0 ? 1 : 0;
   const byThePlatform = leftOut?.byThePlatform ?? 0;

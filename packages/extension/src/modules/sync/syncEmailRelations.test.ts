@@ -3,7 +3,6 @@ import type { SyncObjectResult } from '@sandforge/shared';
 import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import {
   emailRelationNotes,
-  emailRelationReads,
   tieEmailRelations,
   withEmailRelations,
   writesEmailRelations,
@@ -179,11 +178,5 @@ describe('what is said of them', () => {
       errors: ['a note', '2 email relations the target ties already, linked to it and not sent'],
     });
     expect(withEmailRelations(result, undefined)).toBe(result);
-  });
-
-  it('prices no read for no row, and one a statement of 200 past them', () => {
-    expect(emailRelationReads(0)).toBe(0);
-    expect(emailRelationReads(200)).toBe(4);
-    expect(emailRelationReads(201)).toBe(6);
   });
 });

@@ -28,9 +28,6 @@ const EMAIL = 'EmailMessageId';
 /** The address a relation is of. */
 const ADDRESS = 'RelationAddress';
 
-/** The rows one read of the relations, or of whom they name, asks about. */
-const ROWS_PER_STATEMENT = 200;
-
 /** The rows a write is handed, as `SyncOrchestrator` prepares them. */
 interface PreparedRows {
   records: Record<string, unknown>[];
@@ -55,14 +52,6 @@ export function writesEmailRelations(
     config.objectApiName === EMAIL_RELATION &&
     (config.operation === 'insert' || config.operation === 'upsert')
   );
-}
-
-/**
- * The most requests looking relations up takes: the target asked of whom they
- * name, by object, and of the relations it holds of their emails.
- */
-export function emailRelationReads(rows: number): number {
-  return rows > 0 ? 2 * Math.ceil(rows / ROWS_PER_STATEMENT) + 2 : 0;
 }
 
 /**
