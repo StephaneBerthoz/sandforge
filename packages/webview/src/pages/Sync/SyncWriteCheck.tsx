@@ -427,19 +427,28 @@ export interface SyncAlreadyCopiedLineProps {
   linked?: boolean;
   /** Of those linked, the ones linked to a copy an earlier run made, by that run. */
   copies?: readonly SyncLinkedToCopies[];
+  /**
+   * Whether this run anonymizes what it writes: it reads past those records
+   * and replaces nothing in them, as the command line says too
+   * (`earlierRunCopies.ts`). Said of the copied ones alone.
+   */
+  anonymizes?: boolean;
   testId?: string;
 }
 
 /**
  * The records of an object an earlier run of a saved configuration copied,
  * which a run leaves as they are rather than inserting them a second time:
- * no refusal, said beside the object's other lines.
+ * no refusal, said beside the object's other lines. Of a run that anonymizes,
+ * the line says they are not: in the mode everything it named them left as
+ * they were, and nobody knew the source's names stayed in them.
  */
 export const SyncAlreadyCopiedLine: React.FC<SyncAlreadyCopiedLineProps> = ({
   count,
   simulated = false,
   linked = false,
   copies = [],
+  anonymizes = false,
   testId,
 }) => {
   const { t } = useTranslation();
@@ -456,6 +465,9 @@ export const SyncAlreadyCopiedLine: React.FC<SyncAlreadyCopiedLineProps> = ({
             : simulated
               ? t('sync.simulation.alreadyCopied', { count: held })
               : t('sync.alreadyCopied', { count: held })}
+          {anonymizes && !linked && (
+            <> {t('sync.alreadyCopiedNotAnonymized', { count: held })}</>
+          )}
         </p>
       )}
       {copies.map(({ records, runAt }) => (

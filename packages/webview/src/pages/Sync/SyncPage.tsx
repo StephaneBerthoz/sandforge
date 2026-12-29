@@ -1566,6 +1566,7 @@ export const SyncPage: React.FC = () => {
                             {obj.alreadyCopied !== undefined && obj.alreadyCopied > 0 && (
                               <SyncAlreadyCopiedLine
                                 count={obj.alreadyCopied}
+                                anonymizes={result.anonymization !== undefined}
                                 testId={`sync-result-copied-${obj.objectApiName}`}
                               />
                             )}

@@ -1853,6 +1853,8 @@
     "targetField": "Zielfeld",
     "alreadyCopied_one": "{{count}} Datensatz, bereits von einem früheren Lauf dieser Konfiguration kopiert, blieb, wie er war.",
     "alreadyCopied_other": "{{count}} Datensätze, bereits von einem früheren Lauf dieser Konfiguration kopiert, blieben, wie sie waren.",
+    "alreadyCopiedNotAnonymized_one": "Dieser Lauf anonymisiert ihn nicht: Hat es der frühere Lauf auch nicht getan, behält er die personenbezogenen Daten der Quelle. Entfernen Sie im Verlauf, was jener Lauf erstellt hat, und starten Sie diesen erneut, oder maskieren Sie ihn im Ziel in DataOps.",
+    "alreadyCopiedNotAnonymized_other": "Dieser Lauf anonymisiert sie nicht: Hat es der frühere Lauf auch nicht getan, behalten sie die personenbezogenen Daten der Quelle. Entfernen Sie im Verlauf, was jener Lauf erstellt hat, und starten Sie diesen erneut, oder maskieren Sie sie im Ziel in DataOps.",
     "alreadyLinked_one": "{{count}} Datensatz, bereits von einem früheren Lauf dieser Konfiguration mit einem Datensatz verknüpft, den das Ziel enthielt, blieb, wie er war.",
     "alreadyLinked_other": "{{count}} Datensätze, bereits von einem früheren Lauf dieser Konfiguration mit Datensätzen verknüpft, die das Ziel enthielt, blieben, wie sie waren.",
     "alreadyLinkedToCopy_one": "{{count}} Datensatz, bereits von einem früheren Lauf dieser Konfiguration mit einer Kopie verknüpft, die der Lauf vom {{time}} erstellt hat, blieb, wie er war.",

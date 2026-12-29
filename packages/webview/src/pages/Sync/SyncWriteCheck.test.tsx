@@ -588,6 +588,24 @@ describe('SyncAlreadyCopiedLine', () => {
     );
   });
 
+  it('says that a run that anonymizes leaves them as they are, never of those an earlier run linked', () => {
+    const { rerender } = render(<SyncAlreadyCopiedLine count={2} anonymizes testId="copied" />);
+    expect(screen.getByTestId('copied').textContent).toBe(
+      '2 records already copied by an earlier run of this configuration, left as they were. ' +
+        "This run doesn't anonymize them: if that earlier run didn't either, they keep the " +
+        "source's personal data. Remove what that run created, from the history, and run this " +
+        'again, or mask them in the target in DataOps.',
+    );
+
+    rerender(<SyncAlreadyCopiedLine count={1} simulated anonymizes testId="copied" />);
+    expect(screen.getByTestId('copied').textContent).toContain(
+      "This run doesn't anonymize it: if that earlier run didn't either, it keeps",
+    );
+
+    rerender(<SyncAlreadyCopiedLine count={1} linked anonymizes testId="copied" />);
+    expect(screen.getByTestId('copied').textContent).not.toContain('anonymize');
+  });
+
   it('says of the records to write those that are lookups earlier runs left', () => {
     const { rerender } = render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, owedLookups: 3 }} />);
     expect(screen.getByTestId('sync-write-check-owed-lookups').textContent).toBe(

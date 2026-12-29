@@ -204,6 +204,18 @@ describe('SyncHistoryDetail', () => {
     );
   });
 
+  it('says of a run that anonymized that what an earlier run copied is not', () => {
+    const entry = makeMockEntry();
+    entry.result.anonymization = { fields: {}, saltFingerprint: 'abc', saltSource: 'secretStorage' };
+    entry.result.objectResults[0] = { ...entry.result.objectResults[0], alreadyCopied: 2 };
+    useSyncHistoryStore.setState({ selectedEntry: entry });
+    render(<SyncHistoryDetail />);
+
+    expect(screen.getByTestId('history-copied-Account').textContent).toContain(
+      "This run doesn't anonymize them",
+    );
+  });
+
   it('hands the mark of the rewind to the run’s removal, which offers it again once an undo brought its records back', async () => {
     mockPostMessage.mockClear();
     const entry = makeMockEntry();

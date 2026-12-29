@@ -251,6 +251,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                 <div className="mt-1">
                   <SyncAlreadyCopiedLine
                     count={obj.alreadyCopied}
+                    anonymizes={result.anonymization !== undefined}
                     testId={`history-copied-${obj.objectApiName}`}
                   />
                 </div>

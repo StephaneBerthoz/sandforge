@@ -1931,12 +1931,15 @@ describe('SyncPage', () => {
       totalSkipped: 2,
       duration: 1,
       timestamp: '2026-10-21T10:00:01.000Z',
+      anonymization: { fields: {}, saltFingerprint: 'abc', saltSource: 'secretStorage' },
     };
     useOrgStore.setState({ orgs: mockOrgs });
     render(<SyncPage />);
 
-    expect(screen.getByTestId('sync-result-copied-Account').textContent).toBe(
-      '2 records already copied by an earlier run of this configuration, left as they were.',
+    // A run that anonymizes, reading past them, says they are not.
+    expect(screen.getByTestId('sync-result-copied-Account').textContent).toContain(
+      '2 records already copied by an earlier run of this configuration, left as they were. ' +
+        "This run doesn't anonymize them",
     );
     expect(screen.getByTestId('sync-result-linked-Account').textContent).toBe(
       '1 record already linked by an earlier run of this configuration to a record the target held, left as it was.',

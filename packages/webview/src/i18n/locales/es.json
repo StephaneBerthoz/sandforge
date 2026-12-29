@@ -1853,6 +1853,8 @@
     "targetField": "Campo destino",
     "alreadyCopied_one": "{{count}} registro ya copiado por una ejecución anterior de esta configuración, se dejó como estaba.",
     "alreadyCopied_other": "{{count}} registros ya copiados por una ejecución anterior de esta configuración, se dejaron como estaban.",
+    "alreadyCopiedNotAnonymized_one": "Esta ejecución no lo anonimiza: si la ejecución anterior tampoco lo hizo, conserva los datos personales del origen. Quite lo que creó aquella ejecución, desde el historial, y vuelva a lanzar esta, o enmascárelo en el destino en DataOps.",
+    "alreadyCopiedNotAnonymized_other": "Esta ejecución no los anonimiza: si la ejecución anterior tampoco lo hizo, conservan los datos personales del origen. Quite lo que creó aquella ejecución, desde el historial, y vuelva a lanzar esta, o enmascárelos en el destino en DataOps.",
     "alreadyLinked_one": "{{count}} registro ya vinculado por una ejecución anterior de esta configuración a un registro que el destino tenía, se dejó como estaba.",
     "alreadyLinked_other": "{{count}} registros ya vinculados por una ejecución anterior de esta configuración a registros que el destino tenía, se dejaron como estaban.",
     "alreadyLinkedToCopy_one": "{{count}} registro ya vinculado por una ejecución anterior de esta configuración a una copia que hizo la ejecución del {{time}}, se dejó como estaba.",

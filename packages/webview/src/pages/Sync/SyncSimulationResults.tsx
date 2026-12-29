@@ -296,6 +296,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                 <SyncAlreadyCopiedLine
                   count={o.alreadyCopied}
                   simulated
+                  anonymizes={simulation.anonymization !== undefined}
                   testId={`sync-simulation-copied-${o.objectApiName}`}
                 />
               </div>

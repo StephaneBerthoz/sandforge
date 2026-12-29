@@ -1853,6 +1853,8 @@
     "targetField": "Champ cible",
     "alreadyCopied_one": "{{count}} enregistrement déjà copié par une exécution précédente de cette configuration, laissé tel quel.",
     "alreadyCopied_other": "{{count}} enregistrements déjà copiés par une exécution précédente de cette configuration, laissés tels quels.",
+    "alreadyCopiedNotAnonymized_one": "Cette exécution ne l'anonymise pas : si l'exécution précédente ne l'a pas fait non plus, il garde les données personnelles de la source. Retirez ce que cette exécution précédente a créé, depuis l'historique, puis relancez celle-ci, ou masquez-le dans la cible dans DataOps.",
+    "alreadyCopiedNotAnonymized_other": "Cette exécution ne les anonymise pas : si l'exécution précédente ne l'a pas fait non plus, ils gardent les données personnelles de la source. Retirez ce que cette exécution précédente a créé, depuis l'historique, puis relancez celle-ci, ou masquez-les dans la cible dans DataOps.",
     "alreadyLinked_one": "{{count}} enregistrement déjà lié par une exécution précédente de cette configuration à un enregistrement que la cible détenait, laissé tel quel.",
     "alreadyLinked_other": "{{count}} enregistrements déjà liés par une exécution précédente de cette configuration à des enregistrements que la cible détenait, laissés tels quels.",
     "alreadyLinkedToCopy_one": "{{count}} enregistrement déjà lié par une exécution précédente de cette configuration à une copie faite par l'exécution du {{time}}, laissé tel quel.",

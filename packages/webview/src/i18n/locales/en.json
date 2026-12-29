@@ -1853,6 +1853,8 @@
     "targetField": "Target Field",
     "alreadyCopied_one": "{{count}} record already copied by an earlier run of this configuration, left as it was.",
     "alreadyCopied_other": "{{count}} records already copied by an earlier run of this configuration, left as they were.",
+    "alreadyCopiedNotAnonymized_one": "This run doesn't anonymize it: if that earlier run didn't either, it keeps the source's personal data. Remove what that run created, from the history, and run this again, or mask it in the target in DataOps.",
+    "alreadyCopiedNotAnonymized_other": "This run doesn't anonymize them: if that earlier run didn't either, they keep the source's personal data. Remove what that run created, from the history, and run this again, or mask them in the target in DataOps.",
     "alreadyLinked_one": "{{count}} record already linked by an earlier run of this configuration to a record the target held, left as it was.",
     "alreadyLinked_other": "{{count}} records already linked by an earlier run of this configuration to records the target held, left as they were.",
     "alreadyLinkedToCopy_one": "{{count}} record already linked by an earlier run of this configuration to a copy the run of {{time}} made, left as it was.",

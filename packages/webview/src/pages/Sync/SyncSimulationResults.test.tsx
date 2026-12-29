@@ -274,6 +274,7 @@ describe('SyncSimulationResults', () => {
         targetOrg="TGT-DEV"
         simulation={{
           ...base,
+          anonymization: { fields: {}, saltFingerprint: 'abc', saltSource: 'secretStorage' },
           objects: [
             { ...base.objects[1], read: 5, skipped: 3, alreadyCopied: 2, alreadyLinked: 1 },
           ],
@@ -282,8 +283,10 @@ describe('SyncSimulationResults', () => {
       />,
     );
 
-    expect(screen.getByTestId('sync-simulation-copied-Contact').textContent).toBe(
-      '2 already copied by an earlier run of this configuration, left as they are.',
+    // A run that anonymizes would leave them with what they hold, and says so.
+    expect(screen.getByTestId('sync-simulation-copied-Contact').textContent).toContain(
+      '2 already copied by an earlier run of this configuration, left as they are. ' +
+        "This run doesn't anonymize them",
     );
     expect(screen.getByTestId('sync-simulation-linked-Contact').textContent).toBe(
       '1 already linked by an earlier run of this configuration to a record the target holds, left as it is.',
