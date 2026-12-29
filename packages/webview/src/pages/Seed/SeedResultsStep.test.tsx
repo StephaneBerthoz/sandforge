@@ -29,46 +29,32 @@ vi.mock('../../hooks/useBridgeMutation', async (importOriginal) => {
   return {
     useBridgeMutation: (...args: Parameters<typeof actual.useBridgeMutation>) => {
       if (saveTemplateState.real) return actual.useBridgeMutation(...args);
-      if (args[0] === 'seed:open-record') {
-        return {
-          mutate: openRecordMutate,
-          data: null,
-          loading: false,
-          error: null,
-          reset: vi.fn(),
-          requestId: null,
-        };
-      }
-      // The export goes through `file:save`, the template through its own route.
-      if (args[0] === 'file:save') {
-        return {
-          mutate: fileSaveMutate,
-          data: null,
-          loading: saveTemplateState.saving,
-          error: null,
-          reset: vi.fn(),
-          requestId: null,
-        };
-      }
-      // The removal's card asks through this hook too: nothing removed yet.
-      if (args[0] === 'seed:remove') {
-        return {
-          mutate: vi.fn(),
-          data: null,
-          loading: false,
-          error: null,
-          reset: vi.fn(),
-          requestId: null,
-        };
-      }
-      return {
-        mutate: saveTemplateMutate,
-        data: saveTemplateState.data,
-        loading: saveTemplateState.loading,
+      // Each request answered by its name: the parts of the page that ask for
+      // something else have no answer, not the template's.
+      const idle = {
+        mutate: vi.fn(),
+        data: null,
+        loading: false,
         error: null,
         reset: vi.fn(),
         requestId: null,
       };
+      switch (args[0]) {
+        case 'seed:open-record':
+          return { ...idle, mutate: openRecordMutate };
+        // The export goes through `file:save`, the template through its own route.
+        case 'file:save':
+          return { ...idle, mutate: fileSaveMutate, loading: saveTemplateState.saving };
+        case 'seed:template:save':
+          return {
+            ...idle,
+            mutate: saveTemplateMutate,
+            data: saveTemplateState.data,
+            loading: saveTemplateState.loading,
+          };
+        default:
+          return idle;
+      }
     },
   };
 });

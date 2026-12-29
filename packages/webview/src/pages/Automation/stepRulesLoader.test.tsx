@@ -123,6 +123,8 @@ describe('stepRulesLoader', () => {
   });
 
   it('says a failure to load the rules in the render, for the page’s boundary, rather than wait for good', async () => {
+    // The crash is meant: React's own words on it are left out of the output.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const loader = await freshLoader();
     const Probe = probe(loader);
     await show(
@@ -140,6 +142,7 @@ describe('stepRulesLoader', () => {
     expect(reason).toBeInstanceOf(Error);
     expect((await screen.findByTestId('failed')).textContent).toBe((reason as Error).message);
     expect(screen.queryByTestId('probe')).toBeNull();
+    quiet.mockRestore();
   });
 
   it('reads an answer of the extension at once with the rules here, and once they are otherwise', async () => {

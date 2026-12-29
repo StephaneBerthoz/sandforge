@@ -1,5 +1,16 @@
-import { configure, getConfig } from '@testing-library/react';
-import { vi } from 'vitest';
+import { cleanup, configure, getConfig } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+import { watchCrashes } from './crashGuard';
+
+/**
+ * A part that crashes behind its boundary fails the test it crashed in, once
+ * the page is taken down: the next test starts from an empty one.
+ */
+const crashes = watchCrashes(console);
+afterEach(() => {
+  cleanup();
+  crashes.ended();
+});
 
 /** How long what a test waits for is given, unless the wait names its own bound. */
 const PATIENT = { timeout: 15_000 };
