@@ -532,6 +532,81 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
     });
   });
 
+  describe('of an update no answer came of, which the org wrote after the run', () => {
+    const LATE = '2026-10-01T10:05:00.000+0000';
+    const run = {
+      overwritesOpen: [{ objectApiName: 'Contact', ids: [C3], at: LAST_WRITE }],
+      updatesOpen: [{ objectApiName: 'Contact', ids: [C1.t, C2.t], at: LAST_WRITE }],
+    };
+    const late = { LastModifiedDate: LATE, LastModifiedById: RUN_USER };
+
+    it('takes for the run’s own what its user changed last while the org could run it, and compares it', async () => {
+      const verification = await verify({
+        run,
+        target: { [C1.t]: late, [C2.t]: { ...late, LastModifiedById: OTHER_USER }, [C3]: late },
+      });
+
+      const contact = verification.objects.find((o) => o.objectApiName === 'Contact');
+      expect(contact?.changedRecords.map(({ recordId }) => recordId)).toEqual([C2.t]);
+      expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        compared: 2,
+        targetChanged: 1,
+        fields: [],
+      });
+    });
+
+    it('reads as changed since what came once that call was over, and all of it where the org says no time', async () => {
+      const after = await verify({
+        run,
+        target: { [C3]: { LastModifiedDate: AFTER, LastModifiedById: RUN_USER } },
+      });
+      expect(after.rewritten.find((o) => o.objectApiName === 'Contact')?.targetChanged).toBe(1);
+
+      const { source, target } = orgs({ [C3]: late });
+      const untold = await new SyncRunVerifier({
+        target: { ...target, serverTime: undefined },
+        source,
+      }).verify({ run: runKept(run) }, NO_WAIT);
+      expect(untold.rewritten.find((o) => o.objectApiName === 'Contact')?.targetChanged).toBe(1);
+    });
+
+    it('dates the run by the end of a Bulk API job that wrote on after it, and ends no job left open', async () => {
+      const { source, target } = orgs({ [C3]: late });
+      const abort = vi.fn();
+      const job = '750000000000001AAA';
+      const ingestJobs: NonNullable<VerifiedOrg['ingestJobs']> = {
+        bulk2: {
+          job: () => ({
+            check: async () => ({
+              id: job,
+              state: 'JobComplete',
+              createdDate: LAST_WRITE,
+              systemModstamp: '2026-10-01T10:06:00.000+0000',
+            }),
+            getSuccessfulResults: async () => [{ sf__Id: C3 }],
+            abort,
+          }),
+        },
+      };
+
+      const verification = await new SyncRunVerifier({
+        target: { ...target, ingestJobs },
+        source,
+      }).verify(
+        {
+          run: runKept({
+            overwritesOpen: [{ objectApiName: 'Contact', ids: [C3], at: LAST_WRITE, job }],
+          }),
+        },
+        NO_WAIT,
+      );
+
+      const contact = verification.rewritten.find((o) => o.objectApiName === 'Contact');
+      expect(contact).toMatchObject({ compared: 3, targetChanged: 0 });
+      expect(abort).not.toHaveBeenCalled();
+    });
+  });
+
   it('takes neither a field the run left empty nor an amount it wrote in another currency for one the target rewrote', async () => {
     const { targetRows } = orgs({
       // A default value the target gave the record the run created without one.

@@ -42,6 +42,8 @@ import type {
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
 import { LIVE_ROWS, archivesRows, byIdReadsOf } from '../dataops/archivedActivities.js';
 import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.js';
@@ -85,6 +87,8 @@ export interface VerifiedOrg {
    * did not date is dated by when it was recorded, read on that clock.
    */
   serverTime?(): Promise<string>;
+  /** How a Bulk API job is read back by its id: whether one the run left running wrote on after it. */
+  ingestJobs?: IngestJobReading;
 }
 
 /** What a verification reads of the org a run read from: what each record pointed at. */
@@ -110,6 +114,7 @@ export function verifiedOrg(conn: Connection, context: string): VerifiedOrg {
       return { totalSize: answer.totalSize, records: answer.records };
     },
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+    ingestJobs: jsforceBulk(conn),
   };
 }
 

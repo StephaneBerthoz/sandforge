@@ -15,7 +15,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
-import type { CallEnded } from './unansweredCalls.js';
+import { runCallsNow, type CallEnded, type RunningCallsOrg } from './unansweredCalls.js';
 import { withinAPause } from './writingTimes.js';
 import { wroteOnOrgClock } from './writtenOverChanges.js';
 
@@ -66,4 +66,38 @@ export async function landedLate(
         'update wrote, not for a change made since.',
     ),
   };
+}
+
+/**
+ * `run` as the org holds what its unanswered updates wrote, for what reads it
+ * and takes nothing back: dated by the end of a Bulk API job that wrote on
+ * after it, and the dates {@link landedLate} tells for its own. As its file
+ * says it, where the org says no time or does not answer.
+ */
+export async function runAsLanded(
+  org: Pick<RemovalOrg, 'query'> & RunningCallsOrg,
+  run: SyncRunKept,
+): Promise<{ run: SyncRunKept; stamps: LandedLate['stamps'] }> {
+  const { serverTime, ingestJobs } = org;
+  const open = [...(run.overwritesOpen ?? []), ...(run.updatesOpen ?? [])];
+  if (open.length === 0 || !serverTime) return { run, stamps: {} };
+  try {
+    const now = await runCallsNow(
+      run,
+      { serverTime, ...(ingestJobs ? { ingestJobs } : {}) },
+      { leaveOpen: true },
+    );
+    const { stamps } = await landedLate(
+      { query: (soql) => org.query(soql), serverTime },
+      now.run,
+      [...now.overwrote, ...now.landing],
+      {
+        lastWriteAt: now.run.lastWriteAt ?? now.run.lastWrittenAt ?? now.run.end?.at,
+        runUserId: run.runUserId,
+      },
+    );
+    return { run: now.run, stamps };
+  } catch {
+    return { run, stamps: {} };
+  }
 }

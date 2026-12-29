@@ -71,6 +71,7 @@ import { contactPointsInText } from '../forge/stages/ContactPointNeutralizer.js'
 import { drawnContactPointOf } from '../forge/stages/contactPointForms.js';
 import { aheadAt } from './clockReadings.js';
 import { FieldMappingService, MOVES_ITS_SOURCE } from './FieldMapping.js';
+import { runAsLanded } from './landedLate.js';
 import {
   SYNC_FILE_OBJECTS,
   matchedFieldsOf,
@@ -423,7 +424,7 @@ export class SyncRunVerifier {
     input: SyncRunToVerify,
     options: SyncRunVerifyOptions = {},
   ): Promise<SyncRunVerification> {
-    const { run } = input;
+    const { run, stamps: landed } = await runAsLanded(this.deps.target, input.run);
     const writes = syncRunWrites(run);
     const remapTable = syncRemapTable(run, writes, input.earlierCopies);
     const configOf = await this.asWritten(input.objects ?? [], writes);
@@ -464,7 +465,7 @@ export class SyncRunVerifier {
       ...(Number.isFinite(lastWrite)
         ? { runRecordedAt: new Date(lastWrite), runRecordedAheadMs: ahead(lastWrite) }
         : {}),
-      ...(run.removal?.removalStamps ? { removalStamps: run.removal.removalStamps } : {}),
+      removalStamps: { ...run.removal?.removalStamps, ...landed },
       ...(Object.keys(fieldMappings).length > 0 ? { fieldMappings } : {}),
       ...(Object.keys(fieldExclusions).length > 0 ? { fieldExclusions } : {}),
       ...(input.writtenWithout ? { writtenWithout: input.writtenWithout } : {}),
@@ -519,6 +520,9 @@ export class SyncRunVerifier {
           await this.compare(object, objectConfig, fields, sourceOrg, sourceOf, {
             sampleSize,
             runEnd,
+            landed: new Map(
+              Object.entries(landed).map(([id, at]) => [recordKey(id), Date.parse(at)]),
+            ),
             runBegan,
             anonymized: input.anonymized?.[object.objectApiName] ?? [],
             ...(input.anonymizationUnknown ? { anonymizationUnknown: true } : {}),
@@ -690,6 +694,8 @@ export class SyncRunVerifier {
     window: {
       sampleSize: number;
       runEnd: number;
+      /** When an update of the run that got no answer wrote a record after it, by record. */
+      landed: ReadonlyMap<string, number>;
       runBegan: number;
       /** The fields the run anonymized: they hold its pseudonyms, and are not compared. */
       anonymized: readonly string[];
@@ -770,7 +776,8 @@ export class SyncRunVerifier {
         continue;
       }
       const modified = Date.parse(String(target[MODIFIED] ?? ''));
-      if (Number.isFinite(window.runEnd) && Number.isFinite(modified) && modified > window.runEnd) {
+      const writtenUntil = Math.max(window.runEnd, window.landed.get(recordKey(id)) ?? -Infinity);
+      if (Number.isFinite(writtenUntil) && Number.isFinite(modified) && modified > writtenUntil) {
         result.targetChanged++;
         continue;
       }
