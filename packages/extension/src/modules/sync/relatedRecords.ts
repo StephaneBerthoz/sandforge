@@ -27,6 +27,7 @@ import {
   type SourceRowsFn,
 } from './sourceLookups.js';
 import type { SyncOrchestratorDeps } from './SyncOrchestrator.js';
+import { higherBoundReadsMore } from './syncReadCap.js';
 import type { WriteLookup } from './syncWriteOrder.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
@@ -57,6 +58,34 @@ export interface RelatedRecords {
   /** The ids to read in place of the object, of each object a lookup ties to another. */
   ids: ReadonlyMap<string, readonly string[]>;
   outcomes: SyncRelatedOutcome[];
+  /** The objects looked through: what tells which records the source deleted were related. */
+  searched: readonly SearchedObject[];
+  /** Whether a higher bound would find more of those a bound left out (`higherBoundReadsMore`). */
+  raisable: boolean;
+}
+
+/**
+ * An object the search went through, and what it found of it, each record by
+ * the first fifteen characters of its id: what a record the source deleted
+ * is held against (`RelatedDeletions`).
+ */
+export interface SearchedObject {
+  name: string;
+  where?: string | undefined;
+  /** Read for its related records alone. */
+  related: boolean;
+  /** Its lookups at the objects of the run, by the source's names. */
+  lookups: readonly SourceLookup[];
+  /** Its records whose own records are related: none of those found on the way up. */
+  above: ReadonlySet<string>;
+  /** The ids records found name that were not among those found already. */
+  named: ReadonlySet<string>;
+  /** How many of its records were found. */
+  records: number;
+  /** Set when a bound left some of them unread, its own read's or that of one they hang from. */
+  cut: boolean;
+  /** Whether the source keeps its deleted records: a business hours, a profile keeps none. */
+  keepsDeleted: boolean;
 }
 
 /** An object of the run, as the search goes through it. */
@@ -74,14 +103,16 @@ interface Node {
   /** The ids already asked for, found within its filter or not. */
   asked: Set<string>;
   cut: boolean;
+  keepsDeleted: boolean;
 }
 
 /** Whether a configuration reads an object for its related records alone. */
 export const readsRelatedOnly = (config: Pick<SyncConfig, 'objects'>): boolean =>
   config.objects.some(({ relatedOnly }) => relatedOnly === true);
 
-const names = (lookup: SourceLookup, node: Node): boolean =>
-  lookup.referenceTo.some((object) => object.toLowerCase() === node.name.toLowerCase());
+/** Whether a lookup may name a record of the object. */
+export const names = (lookup: SourceLookup, { name }: { name: string }): boolean =>
+  lookup.referenceTo.some((object) => object.toLowerCase() === name.toLowerCase());
 
 /** The objects of the run the search goes through, each with its lookups at the others. */
 async function nodesOf(input: RelatedRecordsInput): Promise<Node[]> {
@@ -102,6 +133,7 @@ async function nodesOf(input: RelatedRecordsInput): Promise<Node[]> {
     found: new Map(),
     asked: new Set(),
     cut: false,
+    keepsDeleted: true,
   }));
   const deletes = new Set(
     config.objects.flatMap((o) => (o.operation === 'delete' ? [o.objectApiName] : [])),
@@ -120,12 +152,10 @@ async function nodesOf(input: RelatedRecordsInput): Promise<Node[]> {
     const carried = own.filter(({ field, referenceTo }) =>
       nodes.some((other) => names({ field, referenceTo }, other)),
     );
-    if (carried.length === 0) continue;
-    node.lookups = sourceLookupsOf(
-      node.config,
-      carried,
-      (await describeSource?.(node.name))?.fields,
-    );
+    if (node.byAll && carried.length === 0) continue;
+    const held = (await describeSource?.(node.name))?.fields;
+    node.keepsDeleted = held?.some(({ name }) => name === 'IsDeleted') ?? true;
+    if (carried.length > 0) node.lookups = sourceLookupsOf(node.config, carried, held);
   }
   return nodes;
 }
@@ -200,10 +230,15 @@ export async function relatedRecordsOf(input: RelatedRecordsInput): Promise<Rela
     // The records the run reads all the same, of the objects tied to one read
     // for its related records: their ids and their lookups alone.
     let fresh = new Map<Node, Array<Record<string, unknown>>>();
+    const seeds: Node[] = [];
+    /** Those a bound left records of unread, and those whose records hang from one of these. */
+    const cutShort = new Set<Node>();
     for (const node of nodes) {
       if (node.related || node.byAll || !related.some((other) => tied(node, other))) continue;
       at = node.name;
       fresh.set(node, keep(node, await readSource(lookupsStatement(node.config, node.lookups))));
+      seeds.push(node);
+      if (node.cut) cutShort.add(node);
       node.cut = false;
     }
 
@@ -222,6 +257,8 @@ export async function relatedRecordsOf(input: RelatedRecordsInput): Promise<Rela
       }
       fresh = next;
     }
+
+    const above = new Map(nodes.map((node) => [node, new Set(node.found.keys())]));
 
     // Up: what a record found names, itself included, until nothing new is named.
     fresh = new Map(nodes.map((node) => [node, [...node.found.values()].map(({ row }) => row)]));
@@ -242,6 +279,18 @@ export async function relatedRecordsOf(input: RelatedRecordsInput): Promise<Rela
       fresh = next;
     }
 
+    // Of an account past the bound of its read, neither the contacts nor
+    // their cases were found.
+    for (const node of related) if (node.cut) cutShort.add(node);
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const node of related) {
+        if (cutShort.has(node) || ![...cutShort].some((other) => tied(node, other))) continue;
+        cutShort.add(node);
+        grown = true;
+      }
+    }
+
     const ids = new Map<string, readonly string[]>();
     const outcomes: SyncRelatedOutcome[] = [];
     for (const node of asking) {
@@ -254,11 +303,22 @@ export async function relatedRecordsOf(input: RelatedRecordsInput): Promise<Rela
       outcomes.push({
         objectApiName: node.name,
         records: node.found.size,
-        ...(node.cut ? { cut: true as const } : {}),
+        ...(cutShort.has(node) ? { cut: true as const } : {}),
         ...(unrelated ? { unrelated: true as const } : {}),
       });
     }
-    return { ids, outcomes };
+    const searched = [...seeds, ...related].map((node) => ({
+      name: node.name,
+      where: node.config.where,
+      related: node.related,
+      lookups: node.lookups,
+      above: above.get(node) ?? new Set<string>(),
+      named: node.asked,
+      records: node.found.size,
+      cut: cutShort.has(node),
+      keepsDeleted: node.keepsDeleted,
+    }));
+    return { ids, outcomes, searched, raisable: higherBoundReadsMore(bound, bound) };
   } catch (err: unknown) {
     throw failed(at, err);
   }
@@ -287,7 +347,7 @@ export function narrowedReads(related: RelatedRecords, reads: SourceReads): Sour
       }
       // Some were left out of the ids themselves: told as a read cut short is.
       const cut = related.outcomes.some((o) => o.cut && o.objectApiName === object.objectApiName);
-      if (cut) read?.onBoundReached?.(true);
+      if (cut) read?.onBoundReached?.(related.raisable);
       return rows;
     },
     ...(countSource

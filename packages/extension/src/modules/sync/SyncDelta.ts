@@ -795,6 +795,8 @@ export interface DeletionTally {
   ambiguous: number;
   /** Rows carrying no key. */
   noKey: number;
+  /** Of an object read for its related records alone, the rows related to none: never tied to a target record. */
+  unrelated: number;
   /** Whether a bound stopped the read of the deleted rows. */
   truncated: boolean;
 }
@@ -804,6 +806,9 @@ export interface DeletionTally {
  * `where` selects, each tied to its target record by `keyOf`, which computes
  * the key exactly as the write computed it. A row is tied only when its key
  * is held by no record the source still has and by exactly one target record.
+ *
+ * @param related - Of an object read for its related records alone, the fields
+ *   its rows are read with and which of them are related (`RelatedDeletions`).
  */
 export async function tallyDeletions(
   reads: SyncDeltaReads,
@@ -811,15 +816,25 @@ export async function tallyDeletions(
   key: { sourceField: string; keyField: string },
   where: string,
   keyOf: (row: Record<string, unknown>) => unknown,
+  related?: {
+    fields: readonly string[];
+    among: (rows: Record<string, unknown>[]) => Promise<Record<string, unknown>[]>;
+  },
 ): Promise<DeletionTally> {
   const name = objectConfig.objectApiName;
-  const { records, truncated } = await reads.deletedRows(name, [key.sourceField], where);
+  const { records: read, truncated } = await reads.deletedRows(
+    name,
+    [key.sourceField, ...(related?.fields ?? [])],
+    where,
+  );
+  const records = related ? await related.among(read) : read;
   const tally: DeletionTally = {
     ids: [],
-    read: records.length,
+    read: read.length,
     stillInSource: 0,
     ambiguous: 0,
     noKey: 0,
+    unrelated: read.length - records.length,
     truncated,
   };
   if (records.length === 0) return tally;
@@ -892,6 +907,13 @@ export function deletionNotes(tally: DeletionTally, keyField: string): string[] 
     notes.push(
       `${tally.noKey} record(s) deleted in the source carry no ${keyField}: no target record ` +
         `is tied to them.`,
+    );
+  }
+  if (tally.unrelated > 0) {
+    notes.push(
+      `${tally.unrelated} record(s) deleted in the source are related to none of the records ` +
+        `this run reads, and no earlier run of this configuration copied them: what the target ` +
+        `holds under their ${keyField} was kept.`,
     );
   }
   if (tally.truncated) {

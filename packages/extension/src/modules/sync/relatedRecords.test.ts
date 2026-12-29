@@ -189,6 +189,28 @@ describe('relatedRecordsOf', () => {
     expect(outcomes).toEqual([{ objectApiName: 'Contact', records: 2, cut: true }]);
   });
 
+  // The accounts past it were not searched: a delta run, which reads few of
+  // them, said nothing of the contacts it left out.
+  it('says some were left out when the bound stopped the read of what they hang from', async () => {
+    const source = sourceOf();
+    source.read.mockImplementationOnce(async () => [{ Id: '001SR0000000001AAA' }]);
+    const { outcomes, searched, raisable } = await find([object('Account'), contacts, cases], {
+      bound: 1,
+      source,
+    });
+
+    expect(outcomes.map(({ objectApiName, cut }) => [objectApiName, cut])).toEqual([
+      ['Contact', true],
+      ['Case', true],
+    ]);
+    expect(searched.map(({ name, cut }) => [name, cut])).toEqual([
+      ['Account', true],
+      ['Contact', true],
+      ['Case', true],
+    ]);
+    expect(raisable).toBe(true);
+  });
+
   it('asks 200 ids a statement', async () => {
     const source = sourceOf();
     const accounts = Array.from({ length: 450 }, (_, n) => ({
@@ -226,6 +248,8 @@ describe('narrowedReads', () => {
       {
         ids: new Map([['Contact', ['003SR0000000001AAA', '003SR0000000002AAA']]]),
         outcomes: [{ objectApiName: 'Contact', records: 2, cut: true }],
+        searched: [],
+        raisable: false,
       },
       {
         querySource: answer,
@@ -249,7 +273,7 @@ describe('narrowedReads', () => {
       "Id IN ('003SR0000000001AAA', '003SR0000000002AAA') AND (A__c = 'x' OR B__c = 'y')",
       "Industry = 'Energy'",
     ]);
-    expect(onBoundReached).toHaveBeenCalledTimes(1);
+    expect(onBoundReached.mock.calls).toEqual([[false]]);
     expect(await reads.countSource?.('src', contacts)).toBe(2);
     expect(await reads.countSource?.('src', energy)).toBe(900);
     expect(await reads.countPersonAccounts?.(contacts)).toBe(1);

@@ -254,6 +254,7 @@ import {
 } from './SyncFiles.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
 import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
+import { RelatedDeletions } from './relatedDeletions.js';
 import {
   narrowedReads,
   readsRelatedOnly,
@@ -1694,10 +1695,17 @@ export class SyncOrchestrator {
   private readonly deps: SyncOrchestratorDeps;
   /** The related records this run reads in place of the objects that ask for them alone. */
   private readonly related: RelatedRecords | undefined;
+  /** What tells which of their deleted records were related; absent without the source's recycle bin. */
+  private readonly relatedDeletions: RelatedDeletions | undefined;
 
   constructor(deps: SyncOrchestratorDeps, related?: RelatedRecords) {
     this.deps = related ? { ...deps, ...narrowedReads(related, deps) } : deps;
     this.related = related;
+    const { deltaReads } = deps;
+    this.relatedDeletions =
+      related && deltaReads
+        ? new RelatedDeletions(related, (...asked) => deltaReads.deletedRows(...asked))
+        : undefined;
   }
 
   /**
@@ -2345,6 +2353,7 @@ export class SyncOrchestrator {
             (ids, held) => noteDeleted(name, ids, held),
             await this.leftHangingUnder(name, objectResults, notReadWhole),
             { objects: sortedObjects, kept: keptInTarget },
+            links,
           );
           if (deletions.kept) keptInTarget.set(name, deletions.kept);
         } catch (err: unknown) {
@@ -3168,8 +3177,9 @@ export class SyncOrchestrator {
         bound: deps.sourceBound?.records,
         cancelled: () => deps.signal?.aborted === true,
       });
-      for (const { objectApiName, records, cut } of related.outcomes) {
-        if (cut) deps.sourceBound?.onCut(objectApiName, records);
+      const read = new Set(config.objects.map(({ objectApiName }) => objectApiName));
+      for (const { name, records, cut } of related.searched) {
+        if (cut && read.has(name)) deps.sourceBound?.onCut(name, records);
       }
       return related;
     } catch (err: unknown) {
@@ -3774,6 +3784,7 @@ export class SyncOrchestrator {
    * @param run - The objects of the run, and the records it kept so far:
    *   those with a record of one of these objects still under them are kept,
    *   the others deleted, and said ({@link stillHanging}).
+   * @param links - The copies the configuration's runs made.
    */
   private async carryDeletions(
     objectConfig: SyncObjectConfig,
@@ -3781,8 +3792,9 @@ export class SyncOrchestrator {
     onDeleted: (targetIds: readonly string[], held: readonly HeldStamp[]) => void,
     hanging: HangingUnder,
     run: Pick<HangingInput, 'objects' | 'kept'>,
+    links: SyncRunLinks,
   ): Promise<CarriedDeletions> {
-    const tallied = await this.tallyObjectDeletions(objectConfig, changedSince);
+    const tallied = await this.tallyObjectDeletions(objectConfig, changedSince, links);
     if ('error' in tallied) {
       return {
         deleted: 0,
@@ -3935,27 +3947,43 @@ export class SyncOrchestrator {
 
   /**
    * The target records a deletion pass of `objectConfig` would delete, and
-   * what it would leave alone, in words; or why it cannot run.
+   * what it would leave alone, in words; or why it cannot run. Of an object
+   * read for its related records alone, only those of related records, or of
+   * records an earlier run copied (`links`).
    */
   private async tallyObjectDeletions(
     objectConfig: SyncObjectConfig,
     changedSince: string,
+    links: SyncRunLinks,
   ): Promise<{ tally: DeletionTally; notes: string[] } | { error: string }> {
     const reads = this.deps.deltaReads;
     if (!reads) return { error: deletionsUnreadWords() };
     const key = deletionKeyOf(objectConfig);
     if ('refused' in key) return { error: key.refused };
     const where = sourceReadWhere(objectConfig.where, changedSince) ?? '';
+    const name = objectConfig.objectApiName;
+    const narrowed = this.related?.ids.has(name) ? this.relatedDeletions : undefined;
     try {
-      const tally = await tallyDeletions(reads, objectConfig, key, where, (row) => {
-        if (key.sourceField === 'Id') return row.Id;
-        const mapped = this.deps.fieldMapping.apply(
-          row,
-          objectConfig.fieldMappings,
-          objectConfig.excludedFields,
-        );
-        return this.deps.transformPipeline.transformRecord(mapped, objectConfig)[key.keyField];
-      });
+      const tally = await tallyDeletions(
+        reads,
+        objectConfig,
+        key,
+        where,
+        (row) => {
+          if (key.sourceField === 'Id') return row.Id;
+          const mapped = this.deps.fieldMapping.apply(
+            row,
+            objectConfig.fieldMappings,
+            objectConfig.excludedFields,
+          );
+          return this.deps.transformPipeline.transformRecord(mapped, objectConfig)[key.keyField];
+        },
+        narrowed && {
+          fields: narrowed.fieldsOf(name),
+          among: (rows) =>
+            narrowed.among(name, rows, changedSince, (id) => links.targetOf(id) !== undefined),
+        },
+      );
       const notes = deletionNotes(tally, key.keyField);
       // The contact of a person account goes with its account alone.
       const query = this.deps.queryTargetRows;
@@ -5438,7 +5466,7 @@ export class SyncOrchestrator {
     const propagates = config.propagateDeletes === true;
     const deletedSince = propagates ? deletionsFrom(plan) : undefined;
     if (deletedSince !== undefined) {
-      const tallied = await this.tallyObjectDeletions(objectConfig, deletedSince);
+      const tallied = await this.tallyObjectDeletions(objectConfig, deletedSince, run.links);
       if ('error' in tallied) {
         return {
           ...withHeld,

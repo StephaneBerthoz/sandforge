@@ -903,6 +903,7 @@ describe('tallyDeletions', () => {
       stillInSource: 1,
       ambiguous: 1,
       noKey: 1,
+      unrelated: 0,
       truncated: false,
     });
     // The target is asked only for the keys no live source record holds.
@@ -942,13 +943,22 @@ describe('tallyDeletions', () => {
   it('says what it left alone, and that a read cut short is finished by the next run', () => {
     expect(
       deletionNotes(
-        { ids: [], read: 4, stillInSource: 1, ambiguous: 1, noKey: 1, truncated: true },
+        {
+          ids: [],
+          read: 5,
+          stillInSource: 1,
+          ambiguous: 1,
+          noKey: 1,
+          unrelated: 1,
+          truncated: true,
+        },
         'Ext_Id__c',
       ),
     ).toEqual([
       expect.stringContaining('share their Ext_Id__c with a record the source still holds'),
       expect.stringContaining('match more than one target record on Ext_Id__c'),
       expect.stringContaining('carry no Ext_Id__c'),
+      expect.stringContaining('related to none of the records this run reads'),
       expect.stringContaining('read by the next run'),
     ]);
   });
