@@ -595,7 +595,7 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
             }
           : {})}
       />
-      <ForgeRemovalBeside forgeId={run?.forgeId} again={again} />
+      <ForgeRemovalBeside forgeId={run?.forgeId} again={again} includeChanged={includeChanged} />
       <ForgeRemovalAutomation
         forgeId={run?.forgeId}
         org={org}

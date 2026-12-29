@@ -19,6 +19,8 @@ export interface ForgeRemovalBesideProps {
   forgeId: string | undefined;
   /** The removal takes every record the run created. */
   again?: boolean;
+  /** The removal takes the records changed since the run too: they are counted then. */
+  includeChanged?: boolean;
 }
 
 /**
@@ -26,11 +28,14 @@ export interface ForgeRemovalBesideProps {
  * part someone changed since, read as the removal's confirmation opens. Only
  * the rule was said before: the part taken up removed first, the items it had
  * written went from under an order of the first part a colleague had changed,
- * never counted. Draws nothing for a run of one part, or when none goes so.
+ * never counted. Asked again as the records changed since the run are
+ * included or left, which the removal keeps otherwise. Draws nothing for a run
+ * of one part, or when none goes so.
  */
 export const ForgeRemovalBeside: React.FC<ForgeRemovalBesideProps> = ({
   forgeId,
   again = false,
+  includeChanged = false,
 }) => {
   const { t } = useTranslation();
   const { mutate, reset, data, error } = useBridgeMutation<BesideAnswer>(
@@ -43,8 +48,13 @@ export const ForgeRemovalBeside: React.FC<ForgeRemovalBesideProps> = ({
   );
   useEffect(() => {
     reset();
-    if (forgeId) mutate({ forgeId, ...(again ? { again: true } : {}) });
-  }, [forgeId, again, mutate, reset]);
+    if (!forgeId) return;
+    mutate({
+      forgeId,
+      ...(again ? { again: true } : {}),
+      ...(includeChanged ? { includeChanged: true } : {}),
+    });
+  }, [forgeId, again, includeChanged, mutate, reset]);
 
   const answer = data?.forgeId === forgeId ? data : null;
   const lines = [

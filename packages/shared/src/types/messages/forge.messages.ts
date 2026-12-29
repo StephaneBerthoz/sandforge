@@ -401,11 +401,12 @@ export interface ForgeAutomationRequest extends BaseMessage {
  * a part of a run takes from under the records of its other parts someone
  * changed since, for the removal's confirmation: the run is named, and the
  * extension reads its parts from its history. `again`: of every record the
- * run created, as `forge:undo` takes them.
+ * run created, as `forge:undo` takes them. `includeChanged`: of those changed
+ * since the run too, which a removal keeps unless told to take them.
  */
 export interface ForgeUndoBesideRequest extends BaseMessage {
   type: 'forge:undo-beside:request';
-  payload: { forgeId: string; again?: boolean };
+  payload: { forgeId: string; again?: boolean; includeChanged?: boolean };
 }
 
 /**
@@ -1042,8 +1043,9 @@ export interface ForgeUndoAutomationResponse extends BaseMessage {
  * `forge:undo-beside:response`. Extension -> WebView. What a removal of a part
  * of a run takes from under the records of its other parts changed since
  * them: by object of the rows that go, how many, and the objects of what they
- * hang from; `unread` names those whose changes could not be read. Both empty
- * for a run of one part, answered without a read of the org.
+ * hang from; `unread` names those whose changes could not be read. What stays
+ * for a record that hangs from it is counted with the rest: that is not read.
+ * Both empty for a run of one part, answered without a read of the org.
  */
 export interface ForgeUndoBesideResponse extends BaseMessage {
   type: 'forge:undo-beside:response';

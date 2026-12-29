@@ -818,6 +818,7 @@ const undoAutomationPayloadSchema = z.object({
 const undoBesidePayloadSchema = z.object({
   forgeId: z.string().min(1).max(200),
   again: z.boolean().optional(),
+  includeChanged: z.boolean().optional(),
 });
 // The run alone, as for its removal: what a sweep looks at is read from the history.
 const undoSweepPayloadSchema = z.object({ forgeId: z.string().min(1).max(200) });
@@ -1551,6 +1552,10 @@ function runsInItsLine(
   }
   return { inLine, journals };
 }
+
+/** How many records of each object the run of a plan kept with their ids created. */
+const forgeRemovalPlanCreated = ({ objects }: ForgeRemovalPlan): ForgeRemovalLeftCount[] =>
+  objects.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length }));
 
 /**
  * A run's span as a removal takes it: as the target dated its writes, or,
@@ -6456,14 +6461,7 @@ export class ForgeHandler implements DomainHandler {
           reconciled && reconciled.calls > 0
             ? unnamedUncertainRows(reconciled)
             : (kept.mayHaveBeenWritten ?? 0),
-        ...(kept.inJournal
-          ? {}
-          : {
-              created: kept.objects.map(({ objectApiName, ids }) => ({
-                objectApiName,
-                count: ids.length,
-              })),
-            }),
+        ...(kept.inJournal ? {} : { created: forgeRemovalPlanCreated(kept) }),
         // A plan names no row a call may have written: what it can say is the calls.
         ...(lookedFor.callsNotLookedFor
           ? { notLookedFor: { callsAfterRemoval: lookedFor.callsNotLookedFor } }
@@ -9944,8 +9942,10 @@ export class ForgeHandler implements DomainHandler {
    * Count what the removal of a part of a run takes from under the records of
    * its other parts changed since them, for the removal's confirmation: the
    * part taken up removed first, the items it wrote go from under an order of
-   * the first a colleague changed. A run of one part is answered without a
-   * read of the org. Read only.
+   * the first a colleague changed. Read against what the removal reads them
+   * against, those of the part it keeps as changed too are not counted, unless
+   * it takes what changed. A run of one part is answered without a read of the
+   * org. Read only.
    */
   private async handleUndoBeside(msg: InboundRequest): Promise<void> {
     const parsed = parsePayload(undoBesidePayloadSchema, msg, 'forge:undo-beside:error', this.deps);
@@ -9978,13 +9978,36 @@ export class ForgeHandler implements DomainHandler {
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const plan = await this.recordsOfRemoval(entry, run, again);
-          closes.push(plan.close);
-          const { parts, close } = await this.otherPartsOf(forgeId, targetOrgId, conn);
+          const { records, inJournal, close } = await this.recordsOfRemoval(entry, run, again);
           closes.push(close);
-          return underOtherPartsOf(removalOrg(conn, 'forge:undo-beside'), plan.records, {
-            otherParts: parts.map((part) => part.alongside),
+          const others = await this.otherPartsOf(forgeId, targetOrgId, conn);
+          closes.push(others.close);
+          const journal = {
+            journalId: entry?.journalId ?? inJournal?.journalId,
+            part: entry?.journalPart ?? inJournal?.part,
+          };
+          const { plan, span, ...read } = await this.alongside(
+            records,
+            run.writtenBetween ?? (await this.datedByItsJournal(journal, conn)),
+            run,
+            run.removalStamps,
+            inJournal,
+            others.laterParts,
+          );
+          const created = entry
+            ? forgeRunCountsCreated(entry)
+            : inJournal
+              ? undefined
+              : forgeRemovalPlanCreated(run as ForgeRemovalPlan);
+          return underOtherPartsOf(removalOrg(conn, 'forge:undo-beside'), plan, {
+            ...span,
+            ...read,
+            removalSpans: spansOf(run.removalSpans, others.spans),
             ...(entry?.runUserId ? { runUserId: entry.runUserId } : {}),
+            readWhoChanged: true,
+            ofPart: { part: forgeId, ...(created ? { created } : {}) },
+            otherParts: others.parts.map((part) => part.alongside),
+            includeChanged: parsed.includeChanged === true,
             signal: stop.signal,
           });
         },
@@ -10007,7 +10030,11 @@ export class ForgeHandler implements DomainHandler {
     entry: ForgeExecutionResult | undefined,
     run: ForgeExecutionResult | ForgeRemovalPlan,
     again: boolean,
-  ): Promise<{ records: ForgeRunObjectRecords[] | RunRecords; close: () => void }> {
+  ): Promise<{
+    records: ForgeRunObjectRecords[] | RunRecords;
+    inJournal?: { journalId: string; part: number };
+    close: () => void;
+  }> {
     const inJournal =
       'inJournal' in run
         ? run.inJournal
@@ -10017,7 +10044,7 @@ export class ForgeHandler implements DomainHandler {
     if (inJournal) {
       const read = await this.journalRecordsOf(inJournal, run.undo, again);
       if ('gone' in read) throw new Error(read.gone);
-      return read;
+      return { ...read, inJournal };
     }
     const records = entry
       ? again

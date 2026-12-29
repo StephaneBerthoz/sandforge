@@ -867,11 +867,12 @@ export interface RunRemovalOptions {
    * Say what goes from under the run's records it keeps as changed: what the
    * run wrote under one goes all the same (`ForgeUndoObjectResult.takenUnderKept`).
    * Costs, for each object it keeps some of, its describe and a read per 200
-   * of them of each of the run's objects that hangs from it. A preview says it
-   * with `previewHeld` alone, which tells what stays under them. With
-   * `otherParts`, it says too what goes from under the records of those parts
-   * changed since them (`ForgeUndoObjectResult.takenUnderOtherParts`), which
-   * a preview reads for it as the removal does.
+   * of them of each of the run's objects that hangs from it. Without
+   * `previewHeld`, a preview counts there those the removal would keep for
+   * records that stay. With `otherParts`, it says too what goes from under the
+   * records of those parts changed since them
+   * (`ForgeUndoObjectResult.takenUnderOtherParts`), which a preview reads for
+   * it as the removal does.
    */
   sayTakenUnderKept?: true;
   /**
@@ -1025,6 +1026,12 @@ export interface RunRemovalPreview {
   objects: RemovalPreviewObject[];
   /** The names of the users `changedBy` and `redatedByAutomation` name, by user Id, where the org said them. */
   userNames: Record<string, string>;
+  /**
+   * The objects of the run's other parts whose changes could not be read,
+   * where `sayTakenUnderKept` asked for them: what goes from under their
+   * records is not counted, as the reasons of the objects under them say.
+   */
+  otherPartsUnread?: string[];
 }
 
 /**
@@ -2415,7 +2422,7 @@ export async function removeRunRecords(
   if (options.previewOnly === true) {
     if (stopped()) return untouched();
     let underOthers: UnderKept = new Map();
-    if (parents && options.previewHeld === true) {
+    if (parents) {
       const read = await unchangedOfOtherParts(
         session,
         options.otherParts ?? [],
@@ -3086,6 +3093,8 @@ async function previewOf(
 ): Promise<RunRemovalPreview | undefined> {
   const objects: RemovalPreviewObject[] = [];
   const modifiers = new Set<string>();
+  /** The records it would not send: with what hangs from them read, those a record that stays holds too. */
+  const notSent = reading.held?.notSent ?? new Set<string>();
   for (const { objectApiName, count } of order) {
     const copies = reading.copiesOf(objectApiName);
     const object: RemovalPreviewObject = {
@@ -3108,10 +3117,8 @@ async function previewOf(
       object.unread = count;
       object.reasons.push(snapshot?.error ?? 'The org gave no reason.');
       // Never sent, its records stay, and hold their parents.
-      if (reading.held) {
-        for await (const page of records.pages(objectApiName)) {
-          for (const id of page) reading.held.notSent.add(recordKey(id));
-        }
+      for await (const page of records.pages(objectApiName)) {
+        for (const id of page) notSent.add(recordKey(id));
       }
       continue;
     }
@@ -3132,9 +3139,6 @@ async function previewOf(
     const changedKept: string[] = [];
     /** The records it would send, read for what hangs from them when asked. */
     const sent: string[] = [];
-    const notSent = (key: string): void => {
-      reading.held?.notSent.add(key);
-    };
     for await (const page of records.pages(objectApiName)) {
       for (const id of page) {
         const key = recordKey(id);
@@ -3143,10 +3147,10 @@ async function previewOf(
           else object.notVisible++;
         } else if (reading.undeletable.has(objectApiName)) {
           object.undeletable++;
-          notSent(key);
+          notSent.add(key);
         } else if (articles?.unread !== undefined) {
           object.unread++;
-          notSent(key);
+          notSent.add(key);
         } else if (reading.changed.has(key)) {
           object.changedSince++;
           changedIds.push(id);
@@ -3160,13 +3164,13 @@ async function previewOf(
             if (reading.during.has(key)) {
               object.keptChangedDuring = (object.keptChangedDuring ?? 0) + 1;
             }
-            notSent(key);
+            notSent.add(key);
             reading.kept?.add(key);
           }
         } else if (articles?.kept.has(key)) {
           object.changedSince++;
           object.keptChanged++;
-          notSent(key);
+          notSent.add(key);
           reading.kept?.add(key);
         } else {
           object.toDelete++;
@@ -3291,26 +3295,28 @@ async function previewOf(
     }
   }
   if (reading.stopped()) return undefined;
-  const { held, changed } = reading;
-  if (held) {
-    // Once every object is read, what stays under each is known.
-    const goes = (key: string): boolean =>
-      !held.notSent.has(key) && !held.inPlace.has(key) && !changed.has(key);
-    for (const object of objects) {
-      const takenUnderKept = takenUnder(reading.underKept.get(object.objectApiName), goes);
-      if (takenUnderKept) object.takenUnderKept = takenUnderKept;
-    }
-    const underTheirs = takenUnderOthers(reading.underOthers, goes);
-    const notCounted = reading.parents ? notCountedUnderOthers(reading.parents) : undefined;
-    for (const object of objects) {
-      const takenUnderOtherParts = underTheirs.get(object.objectApiName);
-      if (takenUnderOtherParts) object.takenUnderOtherParts = takenUnderOtherParts;
-      if (object.toDelete > 0) {
-        object.reasons.push(...(notCounted?.get(object.objectApiName) ?? []));
-      }
+  // Once every object is read, what stays under each is known.
+  const goes = (key: string): boolean =>
+    !notSent.has(key) && reading.held?.inPlace.has(key) !== true;
+  for (const object of objects) {
+    const takenUnderKept = takenUnder(reading.underKept.get(object.objectApiName), goes);
+    if (takenUnderKept) object.takenUnderKept = takenUnderKept;
+  }
+  const underTheirs = takenUnderOthers(reading.underOthers, goes);
+  const notCounted = reading.parents ? notCountedUnderOthers(reading.parents) : undefined;
+  for (const object of objects) {
+    const takenUnderOtherParts = underTheirs.get(object.objectApiName);
+    if (takenUnderOtherParts) object.takenUnderOtherParts = takenUnderOtherParts;
+    if (object.toDelete > 0) {
+      object.reasons.push(...(notCounted?.get(object.objectApiName) ?? []));
     }
   }
-  return { objects, userNames: await userNamesOf(org, modifiers) };
+  const otherPartsUnread = [...(reading.parents?.unread ?? [])];
+  return {
+    objects,
+    userNames: await userNamesOf(org, modifiers),
+    ...(otherPartsUnread.length > 0 ? { otherPartsUnread } : {}),
+  };
 }
 
 /**
@@ -3696,46 +3702,65 @@ export interface RowsUnderOtherParts {
 
 /**
  * What a removal of `plan` would take from under the records of the run's
- * other parts changed since them, read alone, for the panel's question: a
- * preview reads every record of the part, and the question waits for it. Only
- * the other parts' records something of the part may hang from are read, and
- * what hangs from the changed ones. Nothing is written.
+ * other parts changed since them, for the panel's question: as its preview
+ * says it, but for what hangs from the records it takes, which is not read.
  *
+ * The preview reads every record of the part, and the question waits for it:
+ * only the other parts' records something of the part may hang from are read
+ * first, and nothing more when none of them changed, or nothing hangs from
+ * those that did. Told from that first read alone, the count held the records
+ * of the part a colleague had changed too, which the removal keeps. Nothing
+ * is written.
+ *
+ * @param options - Those of the removal asked about.
  * @returns Undefined when it was stopped while it read.
  */
 export async function underOtherPartsOf(
   org: RemovalOrg,
   plan: readonly ForgeRunObjectRecords[] | RunRecords,
-  options: Pick<RunRemovalOptions, 'otherParts' | 'runUserId' | 'signal'>,
+  options: RunRemovalOptions,
 ): Promise<RowsUnderOtherParts | undefined> {
   const stopped = (): boolean => options.signal?.aborted === true;
   const records = isRunRecords(plan) ? plan : runRecordsOf(plan);
-  const parents = await parentsAmong(
+  const own = records.objects.map(({ objectApiName }) => objectApiName);
+  const others = [...otherPartObjectsOf(options.otherParts)];
+  const parents = await parentsAmong(org, others, new Set(objectsRemovedOf(own, others)));
+  const none = (): RowsUnderOtherParts => ({ under: [], unread: [...parents.unread] });
+  if (parents.objects.size === 0) return none();
+  const { aheadMs } = await removalClockOf(org);
+  const runUser = options.runUserId ? recordKey(options.runUserId) : undefined;
+  const read = async (): Promise<string | undefined> => runUser;
+  const alongside = await unchangedOfOtherParts(
     org,
-    otherPartObjectsOf(options.otherParts),
-    new Set(records.objects.map(({ objectApiName }) => objectApiName)),
+    options.otherParts ?? [],
+    aheadMs,
+    read,
+    stopped,
+    // Told by no count, whoever else changed one as its part wrote is someone:
+    // the preview then says which of them the target's automation is.
+    new ChangesWhileWriting(org, [], { runUser, read }),
+    { parents, alone: true },
   );
-  if (parents.objects.size > 0) {
-    const { aheadMs } = await removalClockOf(org);
-    const read = await unchangedOfOtherParts(
-      org,
-      options.otherParts ?? [],
-      aheadMs,
-      async () => (options.runUserId ? recordKey(options.runUserId) : undefined),
-      stopped,
-      undefined,
-      { parents, alone: true },
-    );
-    if (!read) return undefined;
+  if (!alongside) return undefined;
+  if (parents.changed.size === 0) return none();
+  // The lines the platform copied onto a quote are in no plan: the preview finds them.
+  if (
+    quoteSyncCopyObjectsOf(own, others).length === 0 &&
+    (await underOtherPartsRead(org, parents, records, stopped)).size === 0
+  ) {
+    return stopped() ? undefined : none();
   }
-  const under = await underOtherPartsRead(org, parents, records, stopped);
-  if (stopped()) return undefined;
+  const { preview } = await removeRunRecords(org, plan, {
+    ...options,
+    previewOnly: true,
+    sayTakenUnderKept: true,
+  });
+  if (!preview) return undefined;
   return {
-    under: [...takenUnderOthers(under, () => true)].map(([objectApiName, taken]) => ({
-      objectApiName,
-      ...taken,
-    })),
-    unread: [...parents.unread],
+    under: preview.objects.flatMap(({ objectApiName, takenUnderOtherParts }) =>
+      takenUnderOtherParts ? [{ objectApiName, ...takenUnderOtherParts }] : [],
+    ),
+    unread: preview.otherPartsUnread ?? [],
   };
 }
 

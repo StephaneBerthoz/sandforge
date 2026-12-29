@@ -61,11 +61,13 @@ describe('what a removal of one part takes from under the records of the other',
 
     expect(screen.getByTestId('forge-removal-beside-OrderItem').textContent).toBe(
       "1,200 OrderItem records of this part hang from records of the run's other part changed " +
-        'since (Order), and go all the same: those records stay, without them.',
+        'since (Order), and go all the same, but for those a record that stays depends on. What ' +
+        'they hang from stays, without them.',
     );
     expect(screen.getByTestId('forge-removal-beside-Quote').textContent).toBe(
       "1 Quote record of this part hangs from a record of the run's other part changed since " +
-        '(Opportunity), and goes all the same: that record stays, without it.',
+        '(Opportunity), and goes all the same, unless a record that stays depends on it. What it ' +
+        'hangs from stays, without it.',
     );
     expect(screen.getByRole('status').textContent).toContain(
       "What goes from under the Contract records of the run's other part is not counted",
@@ -95,12 +97,12 @@ describe('what a removal of one part takes from under the records of the other',
     );
   });
 
-  it('is asked by the removal’s confirmation, and not before it opens', () => {
-    const confirm = (open: boolean) => (
+  it('is asked by the removal’s confirmation, not before it opens, and again once what changed since goes too', () => {
+    const confirm = (open: boolean, includeChanged = false) => (
       <ForgeRunRemovalConfirm
         run={open ? ({ forgeId: 'run-2', idRemapCreated: [], idRemapTable: {} } as never) : null}
         org="DEV-SANDBOX"
-        includeChanged={false}
+        includeChanged={includeChanged}
         onIncludeChangedChange={() => undefined}
         onClose={() => undefined}
         onConfirm={() => undefined}
@@ -112,5 +114,17 @@ describe('what a removal of one part takes from under the records of the other',
     rerender(confirm(true));
 
     expect(asked().map(({ payload }) => payload)).toEqual([{ forgeId: 'run-2' }]);
+    answer('forge:undo-beside:response', {
+      forgeId: 'run-2',
+      under: [{ objectApiName: 'Quote', count: 1, objects: ['Opportunity'] }],
+      unread: [],
+    });
+    expect(screen.queryByTestId('forge-removal-beside-Quote')).not.toBeNull();
+
+    rerender(confirm(true, true));
+
+    expect(asked().at(-1)?.payload).toEqual({ forgeId: 'run-2', includeChanged: true });
+    // What was counted without them is not left on screen meanwhile.
+    expect(screen.queryByTestId('forge-removal-beside-Quote')).toBeNull();
   });
 });

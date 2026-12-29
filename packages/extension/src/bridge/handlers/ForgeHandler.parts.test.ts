@@ -696,14 +696,36 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     expect(org.all('QuoteLineItem')).toEqual([]);
   });
 
+  interface Beside {
+    forgeId: string;
+    under: Array<{ objectApiName: string; count: number; objects: string[] }>;
+    unread: string[];
+  }
+
   /** What the question of the removal of `forgeId` is answered of the run's other parts. */
-  async function beside(forgeId: string): Promise<unknown> {
+  async function beside(forgeId: string, includeChanged?: true): Promise<Beside> {
     vi.mocked(deps.broker.postToWebview).mockClear();
-    await handler.handle(buildMsg('forge:undo-beside:request', { forgeId }));
+    await handler.handle(
+      buildMsg('forge:undo-beside:request', {
+        forgeId,
+        ...(includeChanged ? { includeChanged } : {}),
+      }),
+    );
     const [answer] = vi.mocked(deps.broker.postToWebview).mock.calls.map(([m]) => m as BaseMessage);
     expect(answer?.type).toBe('forge:undo-beside:response');
-    return (answer as BaseMessage & { payload: unknown }).payload;
+    return (answer as BaseMessage & { payload: Beside }).payload;
   }
+
+  /** By object, how many go from under the other part's records changed since, and what these are. */
+  const besideByObject = ({ under }: Beside) =>
+    Object.fromEntries(under.map(({ objectApiName, ...taken }) => [objectApiName, taken]));
+  /** The same, as the removal's result says it. */
+  const tookBeside = (result: ForgeUndoResult | undefined) =>
+    Object.fromEntries(
+      (result?.objects ?? []).flatMap((o) =>
+        o.takenUnderOtherParts ? [[o.objectApiName, o.takenUnderOtherParts]] : [],
+      ),
+    );
 
   it("counts, before the resume goes first, its records that go from under the cut part's opportunity a colleague changed since, as its result does", async () => {
     theRun();
@@ -730,6 +752,110 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
         ['OpportunityLineItem', { count: 1, objects }],
       ]),
     );
+  });
+
+  // A colleague changed the resume's quote too, which its removal keeps: the
+  // question said it would go.
+  it('counts what the removal takes alone: a record of the part changed since stays, unless it takes those too', async () => {
+    theRun();
+    setClock(at('10:04:00'));
+    org.edit('Opportunity', OPPORTUNITY.target, { Name: 'Renewal' }, COLLEAGUE);
+    org.edit('Quote', QUOTE.target, { Name: 'Final' }, COLLEAGUE);
+    const objects = ['Opportunity'];
+
+    expect(besideByObject(await beside('run-resumed', true))).toEqual({
+      Quote: { count: 1, objects },
+      OpportunityLineItem: { count: 1, objects },
+    });
+    const asked = besideByObject(await beside('run-resumed'));
+    expect(asked).toEqual({ OpportunityLineItem: { count: 1, objects } });
+
+    const resumed = await remove('run-resumed', at('10:05:00'));
+
+    expect(kept(resumed?.objects)).toEqual([['Quote', 1, 0]]);
+    expect(tookBeside(resumed)).toEqual(asked);
+  });
+
+  it('counts a record of the part the target’s automation dated anew right after, which the removal takes', async () => {
+    theRun();
+    const integration = '005000000000088AAA';
+    const [resumed, cut] = history();
+    store.set(
+      'forge:history',
+      [
+        {
+          ...resumed,
+          writtenBetween: {
+            ...resumed.writtenBetween,
+            // It reacted to nearly every record of the part as this one wrote.
+            lastModified: [
+              {
+                objectApiName: 'Quote',
+                records: 5,
+                by: [{ userId: integration, records: 5, soon: 5 }],
+              },
+            ],
+          },
+        },
+        cut,
+      ],
+      'forge',
+    );
+    setClock(at('10:02:06'));
+    org.edit('Quote', QUOTE.target, { Name: 'Q-1' }, integration);
+    setClock(at('10:04:00'));
+    org.edit('Opportunity', OPPORTUNITY.target, { Name: 'Renewal' }, COLLEAGUE);
+    const objects = ['Opportunity'];
+
+    const asked = besideByObject(await beside('run-resumed'));
+
+    expect(asked).toEqual({
+      Quote: { count: 1, objects },
+      OpportunityLineItem: { count: 1, objects },
+    });
+    expect(tookBeside(await remove('run-resumed', at('10:05:00')))).toEqual(asked);
+  });
+
+  it('counts what goes from under a record a colleague changed as the other part still wrote, the platform’s copies with it', async () => {
+    theRun(at('10:00:03'), 0, true);
+    setClock(at('10:00:03'));
+    org.edit(
+      'Product2',
+      PRODUCT.target,
+      { CreatedDate: at('10:00:00'), Description: 'Discontinued' },
+      COLLEAGUE,
+    );
+    setClock(at('10:04:00'));
+
+    const asked = besideByObject(await beside('run-resumed'));
+    const resumed = await remove('run-resumed', at('10:05:00'));
+
+    expect(tookBeside(resumed)).toEqual({
+      OpportunityLineItem: { count: 1, objects: ['Product2'] },
+      QuoteLineItem: { count: 1, objects: ['Product2'] },
+    });
+    expect(asked).toEqual(tookBeside(resumed));
+  });
+
+  it('reads none of the part’s own records while nothing goes from under a changed one', async () => {
+    theRun();
+    const read: string[] = [];
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (soql) => {
+      read.push(soql);
+      return query(soql);
+    });
+
+    expect((await beside('run-resumed')).under).toEqual([]);
+    // Of the account and the contact changed since, nothing of the resume hangs.
+    setClock(at('10:04:00'));
+    org.edit('Contact', CONTACT.target, { Title: 'Buyer' }, COLLEAGUE);
+    expect((await beside('run-resumed')).under).toEqual([]);
+
+    expect(read.some((soql) => soql.includes('FROM Opportunity WHERE Id IN'))).toBe(true);
+    expect(
+      read.filter((soql) => / FROM (Quote|OpportunityLineItem) WHERE Id IN /.test(soql)),
+    ).toEqual([]);
   });
 
   it('answers a run of one part that nothing goes so, without a read of the org', async () => {
