@@ -80,6 +80,7 @@ let clock = T0;
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const account = (n: number): string => id('001', n);
 const contact = (n: number): string => id('003', n);
+const task = (n: number): string => id('00T', n);
 
 const STAMP_FIELDS = [
   { name: 'Id', label: 'Id', type: 'id', permissionable: false },
@@ -125,6 +126,16 @@ const CHILDREN: Record<string, MemoryChild[]> = {
   Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
 };
 
+/** What hangs from a contact in turn, of the orgs asked for it. */
+const TASKS: { fields: unknown[]; children: MemoryChild[] } = {
+  fields: [
+    ...STAMP_FIELDS,
+    writable('Description'),
+    writable('WhoId', 'reference', { referenceTo: ['Contact'] }),
+  ],
+  children: [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }],
+};
+
 /** The memory org as a take, a preview, a rewind and an undo read it, on a Developer Edition org. */
 class UndoTestOrg extends MemoryRestoreOrg implements TakeOrg {
   limits = { Max: 15_000, Remaining: 14_000 };
@@ -135,10 +146,11 @@ class UndoTestOrg extends MemoryRestoreOrg implements TakeOrg {
   /** Told of each update, once it is made. */
   afterUpdate?: (objectApiName: string) => void;
 
-  constructor() {
-    super(CHILDREN, { now: () => clock });
+  constructor(private readonly tasks = false) {
+    super(tasks ? { ...CHILDREN, Contact: TASKS.children } : CHILDREN, { now: () => clock });
     clock = LONG_AGO;
     for (const [name, fields] of Object.entries(FIELDS)) this.changeSchema(name, fields);
+    if (tasks) this.changeSchema('Task', TASKS.fields);
     this.add('Organization', {
       Id: ORG_ID,
       IsSandbox: false,
@@ -159,7 +171,7 @@ class UndoTestOrg extends MemoryRestoreOrg implements TakeOrg {
   override async describeGlobal(): Promise<unknown> {
     this.requests++;
     return {
-      sobjects: Object.keys(FIELDS).map((name) => ({
+      sobjects: [...Object.keys(FIELDS), ...(this.tasks ? ['Task'] : [])].map((name) => ({
         name,
         label: name,
         queryable: true,
@@ -253,19 +265,21 @@ const named = {
  * the account made since back for a moment to bring the contact back. Its
  * owner stopped comparing the fields of `stopped` once it was taken. Of
  * `objects` alone, what hangs from what it deletes outside them accepted to go.
+ * With `tasks`, one hangs from the contact made since.
  */
 async function rewound(
   emptied = false,
   carried = false,
   stopped: string[] = [],
   objects = ['Account', 'Contact'],
+  tasks = false,
 ): Promise<Rewound> {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-undo-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
   if ('refusal' in opened) throw new Error(`no store: ${opened.refusal.reason}`);
   const store = opened.store;
-  const org = new UndoTestOrg();
+  const org = new UndoTestOrg(tasks);
   clock = LONG_AGO;
   org.add('Account', { Id: account(1), Name: 'Account one' });
   org.add('Account', { Id: account(2), Name: 'Account two' });
@@ -314,6 +328,7 @@ async function rewound(
     AccountId: account(3),
     LastModifiedById: COLLEAGUE,
   });
+  if (tasks) org.add('Task', { Id: task(1), Description: 'New', WhoId: contact(3) });
   org.trash('Account', account(2), COLLEAGUE);
   if (emptied) org.empty(account(2));
   if (carried) {
@@ -875,28 +890,91 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(r.org.all('Contact').map((row) => row.LastName)).toContain('New');
   });
 
-  it('says it may, of an object the rewind did not name: one deeper under those it did, and any outside the checkpoint after a rewind that named none', async () => {
+  it('names it after a rewind whose journal names none, written before it did, as the recycle bin holds it, and an object of which it holds none not at all', async () => {
     const r = await accountsAlone();
     await kept(r, { kind: 'masked', fields: ['Contact.LastName', 'Task.Description'] });
-    const refusedWith = async (): Promise<string> => {
-      const outcome = await undone(r);
-      if (outcome.undone) throw new Error('undone');
-      return outcome.refusal.message;
-    };
-
-    const may = (fields: string): string =>
-      `DataOps masked ${fields} in DEV-ED on 2026-10-22 14:09 UTC, after this rewind: its undo ` +
-      'may bring back values from before the masking, on records outside the checkpoint that ' +
-      'went with those the rewind deleted. Undo refused;';
-    const named = await refusedWith();
-    expect(named).toMatch(/^DataOps masked Contact\.LastName in .* its undo would bring back /);
-    expect(named).toContain(may('Task.Description'));
-
-    // As SandForge wrote it before it named them.
     const journal = join(rewindDirOf(r.folder, r.rewind.rewindId), 'journal.ndjson');
     writeFileSync(journal, readFileSync(journal, 'utf8').replace(/,"outside":\[[^\]]*\]/g, ''));
-    expect(await refusedWith()).toContain(may('Contact.LastName, Task.Description'));
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toMatch(
+      /^DataOps masked Contact\.LastName in .* its undo would bring back /,
+    );
+    expect(outcome.refusal.message).not.toContain('Task');
     resultOf(await undone(r, { request: { acceptUnmask: true } }));
+  });
+
+  /** As {@link accountsAlone}, a task under that contact: two levels under the account. */
+  const withTask = (): Promise<Rewound> => rewound(false, false, [], ['Account'], true);
+  const TASK = 'Task.Description';
+
+  it('names a field of an object deeper than its journal, whose records the recycle bin holds since the rewind: they come back with the contact', async () => {
+    const r = await withTask();
+    expect(r.org.inBin('Task').map((row) => row.Description)).toEqual(['New']);
+    await kept(r, { kind: 'masked', fields: [TASK] });
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toMatch(
+      /^DataOps masked Task\.Description in DEV-ED on .*, after this rewind: its undo would bring back /,
+    );
+    expect(outcome.refusal.message).not.toContain('may bring back');
+    resultOf(await undone(r, { request: { acceptUnmask: true } }));
+    expect(r.org.all('Task').map((row) => row.Description)).toEqual(['New']);
+  });
+
+  it('asks nothing of an object deeper than its journal when the recycle bin holds none of it from the rewind: what its owner deleted on their own stays there', async () => {
+    const r = await withTask();
+    r.org.purge(task(1));
+    clock = REWOUND + 30_000;
+    r.org.add('Task', { Id: task(2), Description: 'Alone', WhoId: contact(1) });
+    r.org.trash('Task', task(2), COLLEAGUE);
+    await kept(r, { kind: 'masked', fields: [TASK] });
+
+    resultOf(await undone(r));
+
+    expect(r.org.all('Contact').map((row) => row.LastName)).toContain('New');
+    expect(r.org.inBin('Task').map((row) => row.Description)).toEqual(['Alone']);
+  });
+
+  it('says it may still, of an object the org would not answer for', async () => {
+    const r = await withTask();
+    await kept(r, { kind: 'masked', fields: [TASK] });
+    const queryDeleted = r.org.queryDeleted.bind(r.org);
+    r.org.queryDeleted = async (soql) => {
+      if (/ FROM Task /.test(soql)) throw new Error('INVALID_FIELD: No such column');
+      return queryDeleted(soql);
+    };
+
+    const outcome = await undone(r);
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toContain(
+      `DataOps masked ${TASK} in DEV-ED on 2026-10-22 14:09 UTC, after this rewind: its undo ` +
+        'may bring back values from before the masking, on records outside the checkpoint that ' +
+        'went with those the rewind deleted. Undo refused;',
+    );
+    resultOf(await undone(r, { request: { acceptUnmask: true } }));
+  });
+
+  it('counts again a masking of an object deeper than its journal, given back by its own restore, whose masked values it brings back', async () => {
+    const r = await withTask();
+    const masking = {
+      fields: [TASK, 'Lead.Email'],
+      run: 'run-1',
+      rows: { Task: '1-a1', Lead: '1-a1' },
+    };
+    await kept(r, { kind: 'masked', ...masking }, PREVIEWED);
+    await kept(r, { kind: 'restored', ...masking }, MASKED_AT);
+
+    resultOf(await undone(r));
+
+    await expect(dataChangesOf(r.folder, r.store.root)).resolves.toMatchObject([
+      { kind: 'masked', fields: [TASK] },
+    ]);
   });
 
   it('goes through once the masking is accepted, which an erasure’s acceptance is not', async () => {

@@ -422,6 +422,20 @@ function keptTogether(a: DataChangeLine, b: DataChangeLine): boolean {
   );
 }
 
+/**
+ * Every object a masking of the org of `folder` wrote to, whether it still
+ * holds or was given back since: what values kept as it held may bring back.
+ */
+export async function maskedObjectsOf(
+  folder: OrgFolder,
+  defaultRoot: string = defaultCheckpointStoreRoot(),
+): Promise<string[]> {
+  const fields = (await linesOf(folder, defaultRoot))
+    .flat()
+    .flatMap((line) => (line.kind === 'masked' || line.kind === 'masking' ? line.fields : []));
+  return unique(fields.map((field) => field.slice(0, field.indexOf('.')))).sort();
+}
+
 /** The lines kept for the org of `folder`, file by file. */
 async function linesOf(folder: OrgFolder, defaultRoot: string): Promise<DataChangeLine[][]> {
   const files = unique([

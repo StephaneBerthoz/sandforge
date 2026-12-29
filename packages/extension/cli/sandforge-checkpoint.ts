@@ -152,7 +152,8 @@ import {
   undoMaskedParts,
   undoPredatesRefusal,
 } from '../src/modules/checkpoint/undoPredates.js';
-import { REWIND_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/rewindOrg.js';
+import { REWIND_AUTOMATION_LIFTED_BY, undoCannotOfJournal } from '../src/modules/checkpoint/rewindOrg.js';
+import { sureOf } from '../src/modules/checkpoint/undoDeeper.js';
 import { UNDO_AUTOMATION_LIFTED_BY } from '../src/modules/checkpoint/undoCheckpoint.js';
 import { HELD_WHEN_PICKED } from '../src/modules/checkpoint/checkpointScope.js';
 import {
@@ -5304,10 +5305,11 @@ async function undo(
   ).catch(() => ({}));
   for (const line of undoChangedSinceLines(since, args)) say(line);
   // Asked, a person would type the org's name for an undo then refused: the
-  // refusal comes first. With --yes, the undo says it beside every other.
+  // refusal comes first, of what is sure alone. What it only may bring back is
+  // the undo's to say, once the recycle bin told. With --yes, it says them all.
   const predates = args.yes
     ? undefined
-    : undoPredatesRefusal(args.org, since, args, 'No record was written.');
+    : undoPredatesRefusal(args.org, sureOf(since), args, 'No record was written.');
   if (predates) throw new Stop(predates);
   const org = await context.connect(args.org);
   sameOrgOrStop(org, entry, checkpoint, args.org, 'undo');

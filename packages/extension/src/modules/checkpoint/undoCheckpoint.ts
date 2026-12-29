@@ -111,6 +111,7 @@ import { withUserNames } from './residualNames.js';
 import { rewindWriters } from './rewindPlan.js';
 import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
+import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 
 /** How far an undo is. */
@@ -560,15 +561,27 @@ export async function undoCheckpoint(
       if (err instanceof OrgReadStopped || stopped()) throw new UndoStopped();
       throw err;
     }
+    const rewindUsers = async (): Promise<string[]> =>
+      (await readRewindJournal(folder, rewindId)).passes.map((pass) => pass.userId);
     if (access.kind === 'perObject') {
-      const journal = await readRewindJournal(folder, rewindId);
       const refusal = perObjectRefusal(
         access,
-        { users: journal.passes.map((pass) => pass.userId), objects },
+        { users: await rewindUsers(), objects },
         request.username,
       );
       if (refusal) return { undone: false, refusal };
     }
+    // What it brings back deeper than its journal names, as the bin holds it.
+    const deeper = await deeperInBin({
+      org: count.org,
+      folder,
+      plans,
+      held: checkpoint.objects,
+      users: rewindUsers,
+      endedAt: rewindEndOf(checkpoint, rewindId) ?? now().toISOString(),
+      access,
+    });
+    since = sinceWithDeeper(since, deeper);
     let automation: ForgeTargetAutomation | undefined;
     if (objects.length > 0 && deps.readAutomation) {
       try {
@@ -709,7 +722,9 @@ export async function undoCheckpoint(
               undoes: rewindId,
               from: plans.beganAt,
               to: rewindEndOf(checkpoint, rewindId) ?? now().toISOString(),
-              objects: objectsGivenBack(plans),
+              objects: [
+                ...new Set([...objectsGivenBack(plans), ...deeper.found, ...deeper.unread]),
+              ],
             },
             checkpoint.objects,
             { now: now() },

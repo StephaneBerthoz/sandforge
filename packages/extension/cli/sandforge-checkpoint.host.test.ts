@@ -26,6 +26,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import {
   openCheckpointStore,
+  rewindDirOf,
   type OrgCheckpointStore,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import {
@@ -3241,6 +3242,32 @@ describe('sandforge-checkpoint undo', () => {
     expect(accepted.code, accepted.stderr).toBe(0);
     expect(accepted.stdout).toContain('brought back as --accept-unmask asks: Case.Subject');
     expect(stateOf(h.org).live).toEqual(beforeRewind.live);
+  });
+
+  it('asks its question all the same of a masking it only may bring back, which the undo then settles in the recycle bin', async () => {
+    const h = harness();
+    const checkpoint = await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes'];
+    const rewound = await h.run('rewind', ...line, '--accept-automation', '--json');
+    expect(rewound.code, rewound.stderr).toBe(0);
+    const { rewindId } = JSON.parse(rewound.stdout) as RewindJson;
+    // As SandForge wrote it before 1.94: what went outside the checkpoint unnamed.
+    const folder = h.store.folderOf(ORG_ID, checkpoint.checkpointId);
+    const journal = join(rewindDirOf(folder, rewindId), 'journal.ndjson');
+    writeFileSync(journal, readFileSync(journal, 'utf8').replace(/,"outside":\[[^\]]*\]/g, ''));
+    clock += 60_000;
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Lead.Email'] },
+      { root: h.store.root, now: new Date(clock) },
+    );
+
+    const asked = await h.run('undo', '--org', 'DEV-SB');
+    expect(asked.stderr).toContain('Type DEV-SB to undo its rewind:');
+
+    const { code, stderr } = await h.run('undo', ...line, '--accept-automation');
+    expect(code, stderr).toBe(0);
   });
 
   it('says apart, accepted, the fields it may bring back of records outside the checkpoint', () => {
