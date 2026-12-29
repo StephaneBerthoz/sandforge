@@ -84,6 +84,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { KEPT_IN_BIN_WORDS, NOT_IN_BIN } from '../../core/removal/recycleBin.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   CLOCK_LEEWAY_MS,
@@ -274,24 +275,6 @@ export interface UndoRewindOutcome {
 
 /** Ids a residual names at most: the count says how many there are. */
 export const RESIDUAL_IDS_KEPT = 50;
-
-/** What the org answers an undelete of a record it will not bring back, in its words. */
-const NOT_IN_BIN = /Entity is not in the recycle bin/;
-
-/**
- * Why a record the org answered "not in the recycle bin" for still reads as
- * in it, in words that say so: the org's own say the opposite of what a read
- * of the bin shows. Salesforce lists a record emptied from the bin as deleted
- * until it deletes it for good — half an hour later still, a day later no
- * longer, on a scratch org — and keeps there for good one deleted on its own
- * before a record it hangs from.
- */
-export const KEPT_IN_BIN_WORDS =
-  'Salesforce still lists it as deleted but will not bring it back: emptied from the recycle ' +
-  'bin, or kept there for good — deleted on its own, then a record it hangs from was deleted ' +
-  'after it, it can no longer come back, with that record or without; deleted with a record ' +
-  'still in the bin, it comes back only with that record ' +
-  "(the org answers 'UNDELETE_FAILED: Entity is not in the recycle bin')";
 
 /** Columns past which a read by id names a quarter as many ids, as the give-back reads them. */
 const WIDE_COLUMNS = 100;

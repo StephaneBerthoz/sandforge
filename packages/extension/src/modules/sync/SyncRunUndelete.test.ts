@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { undeleteLeftOver, undeleteRunDeletions } from './SyncRunUndelete';
+import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -112,5 +113,162 @@ describe('undeleteRunDeletions', () => {
     expect(outcome).toMatchObject({ cancelled: true, wrote: false, left: [C1, C2] });
     expect(outcome.objects[0]).toMatchObject({ undeleted: 0, notReached: 2 });
     expect(org.all('Contact')).toEqual([]);
+  });
+
+  describe('told to settle what the org answers is not in the recycle bin', () => {
+    const A1 = fakeId('001', 1);
+    const PLAN = [{ objectApiName: 'Contact', ids: [C1, C2] }];
+
+    /** An account in the bin with the contact its delete took along. */
+    function cascade(): MemoryRemovalOrg {
+      const org = new MemoryRemovalOrg({
+        Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+      });
+      org.add('Account', { Id: A1, Name: 'Held' });
+      org.add('Contact', { Id: C1, LastName: 'Under it', AccountId: A1 });
+      org.trash('Account', A1);
+      return org;
+    }
+
+    it('counts gone for good a record emptied from the bin the org still lists as deleted', async () => {
+      const org = target();
+      org.empty(C2);
+      // As the org shows it, right after: deleted, as one it would bring back.
+      const listed = await org.queryDeleted(
+        `SELECT Id FROM Contact WHERE Id IN ('${C2}') AND IsDeleted = true`,
+      );
+      expect(listed.records).toHaveLength(1);
+
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan: PLAN,
+        undelete: (ids) => org.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      expect(outcome.objects).toEqual([
+        {
+          objectApiName: 'Contact',
+          planned: 2,
+          undeleted: 1,
+          alreadyBack: 0,
+          goneForGood: 1,
+          refused: 0,
+          reasons: [KEPT_IN_BIN_WORDS],
+        },
+      ]);
+      // Nothing left for the next removal to try again.
+      expect(outcome.left).toEqual([]);
+      expect(outcome.gone).toEqual([C2]);
+    });
+
+    it('counts back already one that came back with the record it hangs from, sent after it', async () => {
+      const org = cascade();
+
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan: [
+          { objectApiName: 'Contact', ids: [C1] },
+          { objectApiName: 'Account', ids: [A1] },
+        ],
+        undelete: (ids) => org.undelete(ids),
+        stampsFor: () => true,
+        settleNotInBin: true,
+      });
+
+      expect(outcome.objects).toEqual([
+        expect.objectContaining({ alreadyBack: 1, goneForGood: 0, refused: 0, reasons: [] }),
+        expect.objectContaining({ undeleted: 1, refused: 0 }),
+      ]);
+      expect(outcome).toMatchObject({ left: [], gone: [] });
+      // Dated anew by the undelete, as the account is.
+      expect(Object.keys(outcome.stamps).sort()).toEqual([A1, C1]);
+    });
+
+    it('keeps it for the next removal while another record is still to bring back: it may come back with it', async () => {
+      const org = cascade();
+
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan: [
+          { objectApiName: 'Contact', ids: [C1] },
+          { objectApiName: 'Account', ids: [A1] },
+        ],
+        undelete: async (ids) =>
+          ids.includes(A1)
+            ? [{ success: false, errors: [{ statusCode: 'UNABLE_TO_LOCK_ROW', message: 'busy' }] }]
+            : org.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      expect(outcome.objects).toEqual([
+        expect.objectContaining({ goneForGood: 0, refused: 1, reasons: [KEPT_IN_BIN_WORDS] }),
+        expect.objectContaining({ refused: 1, reasons: ['UNABLE_TO_LOCK_ROW: busy'] }),
+      ]);
+      expect(outcome.left).toEqual([C1, A1]);
+      expect(outcome.gone).toEqual([]);
+    });
+
+    it('keeps it refused, in the words of the org, when whether it came back cannot be read', async () => {
+      const org = target();
+      org.empty(C2);
+      let reads = 0;
+
+      const outcome = await undeleteRunDeletions({
+        org: {
+          queryDeleted: (soql) => org.queryDeleted(soql),
+          query: async (soql) => {
+            // The read before the undelete answers, the one after it does not.
+            if (++reads > 1) throw new Error('QUERY_TIMEOUT: too long');
+            return org.query(soql);
+          },
+        },
+        plan: PLAN,
+        undelete: (ids) => org.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      expect(outcome.objects[0]).toMatchObject({
+        undeleted: 1,
+        goneForGood: 0,
+        refused: 1,
+        reasons: ['UNDELETE_FAILED: Entity is not in the recycle bin'],
+      });
+      expect(outcome).toMatchObject({ left: [C2], gone: [] });
+    });
+
+    it('settles nothing of a bring-back stopped part way', async () => {
+      const org = target();
+      org.empty(C1);
+      const stop = new AbortController();
+
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan: [...PLAN, { objectApiName: 'Contact', ids: [C3] }],
+        undelete: async (ids) => {
+          stop.abort();
+          return org.undelete(ids);
+        },
+        signal: stop.signal,
+        settleNotInBin: true,
+      });
+
+      expect(outcome).toMatchObject({ cancelled: true, left: [C1, C3], gone: [] });
+      expect(outcome.objects[0]).toMatchObject({ undeleted: 1, refused: 1, goneForGood: 0 });
+    });
+  });
+
+  it('leaves what the org answers is not in the bin refused unless told to settle it', async () => {
+    const org = target();
+    org.empty(C2);
+
+    const outcome = await undeleteRunDeletions({
+      org,
+      plan: [{ objectApiName: 'Contact', ids: [C2] }],
+      undelete: (ids) => org.undelete(ids),
+    });
+
+    expect(outcome.objects[0]).toMatchObject({ refused: 1, goneForGood: 0 });
+    expect(outcome.left).toEqual([C2]);
   });
 });

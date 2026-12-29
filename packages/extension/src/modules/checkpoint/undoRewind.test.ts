@@ -32,13 +32,9 @@ import {
   rewoundObjects,
   undoPlansOf,
 } from './rewindJournal.js';
+import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin.js';
 import { relationshipsOf, undoEstimate, type EstimatedObject } from './rewindEstimate.js';
-import {
-  KEPT_IN_BIN_WORDS,
-  heldInPlaceOrder,
-  undoRewind,
-  type UndoRewindOutcome,
-} from './undoRewind.js';
+import { heldInPlaceOrder, undoRewind, type UndoRewindOutcome } from './undoRewind.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },

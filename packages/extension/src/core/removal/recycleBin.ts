@@ -7,6 +7,24 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { idLists } from '../../modules/dataops/RecordRemoval.js';
 import type { DeleteMode, DeletionOrg } from './deleteRecords.js';
 
+/** What the org answers an undelete of a record it will not bring back, in its words. */
+export const NOT_IN_BIN = /Entity is not in the recycle bin/;
+
+/**
+ * Why a record the org answered "not in the recycle bin" for still reads as
+ * in it, in words that say so: the org's own say the opposite of what a read
+ * of the bin shows. Salesforce lists a record emptied from the bin as deleted
+ * until it deletes it for good — half an hour later still, a day later no
+ * longer, on a scratch org — and keeps there for good one deleted on its own
+ * before a record it hangs from.
+ */
+export const KEPT_IN_BIN_WORDS =
+  'Salesforce still lists it as deleted but will not bring it back: emptied from the recycle ' +
+  'bin, or kept there for good — deleted on its own, then a record it hangs from was deleted ' +
+  'after it, it can no longer come back, with that record or without; deleted with a record ' +
+  'still in the bin, it comes back only with that record ' +
+  "(the org answers 'UNDELETE_FAILED: Entity is not in the recycle bin')";
+
 /**
  * What a read of the recycle bin found of some records: those it reads
  * deleted, by key, and whether that says they are in the bin.

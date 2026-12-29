@@ -837,15 +837,22 @@ export interface SyncUndeleteObjectResult {
   planned: number;
   /** Records brought back from the recycle bin. */
   undeleted: number;
-  /** Records in the org already: brought back since by someone else. */
+  /** Records in the org already: brought back since by someone else, or with a record they hang from. */
   alreadyBack: number;
-  /** Records no longer in the recycle bin either: emptied, or purged since. Gone for good. */
+  /**
+   * Records no longer in the recycle bin either: emptied, or purged since,
+   * those Salesforce still lists as deleted and answers are not in it
+   * included. Gone for good.
+   */
   goneForGood: number;
   /** Records whose undelete the org refused. */
   refused: number;
   /** Records a stop kept the removal from reaching. Absent when none. */
   notReached?: number;
-  /** Why records were refused, in the org's words, a few of each. */
+  /**
+   * Why records were refused, in the org's words, a few of each, and why some
+   * of those gone for good still read as deleted.
+   */
   reasons: string[];
 }
 

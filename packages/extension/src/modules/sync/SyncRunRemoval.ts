@@ -492,6 +492,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               org: input.org,
               plan: bringBack,
               undelete,
+              settleNotInBin: true,
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });

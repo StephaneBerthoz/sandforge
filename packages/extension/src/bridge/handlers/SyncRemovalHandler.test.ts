@@ -1163,6 +1163,21 @@ describe('SyncRemovalHandler', () => {
       await handler.handle(buildMsg('sync:removal:info', { runId: 'run-deleted' }));
       expect(info()?.bringBack).toBeUndefined();
     });
+
+    it('counts it so right after the bin was emptied, while the org still lists it as deleted', async () => {
+      org.empty(C2);
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-deleted' }));
+
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        undeleted: [{ objectApiName: 'Contact', undeleted: 1, goneForGood: 1, refused: 0 }],
+      });
+      // Nothing of it is offered again: no removal could bring it back.
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-deleted' }));
+      expect(info()?.bringBack).toBeUndefined();
+    });
   });
 
   describe('sync:remove again, once an undo brought back what a removal found gone', () => {

@@ -65,7 +65,7 @@ import {
   type RewindOutcome,
 } from './rewindOrg.js';
 import { undoCheckpoint } from './undoCheckpoint.js';
-import { KEPT_IN_BIN_WORDS } from './undoRewind.js';
+import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
