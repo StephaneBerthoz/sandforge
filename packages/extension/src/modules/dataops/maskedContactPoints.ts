@@ -465,7 +465,7 @@ export function contactPointsSentence(tallies: readonly MaskingTally[]): string 
         kind === 'phone' ? 'a number kept for fiction' : 'another unreachable address';
       const parts = [
         ...(otherForm > 0 ? [`${otherForm} record(s) hold ${instead}`] : []),
-        ...(emptied > 0 ? [`${emptied} hold nothing there`] : []),
+        ...(emptied > 0 ? [`${emptied} record(s) hold nothing there`] : []),
       ];
       return `${objectApiName}.${field}, ${parts.join(', ')}`;
     }),

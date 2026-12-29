@@ -378,7 +378,7 @@ describe('a masked record the org refuses for its phone or its email', () => {
 
     expect(contactPointsSentence([tally])).toBe(
       ' The org refused what the template writes in some fields, so another value was written: ' +
-        'Contact.Phone, 240 record(s) hold a number kept for fiction, 10 hold nothing there; ' +
+        'Contact.Phone, 240 record(s) hold a number kept for fiction, 10 record(s) hold nothing there; ' +
         'Contact.Email, 3 record(s) hold another unreachable address.',
     );
     expect(contactPointsSentence([{ objectApiName: 'Contact' } as MaskingTally])).toBe('');

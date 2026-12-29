@@ -430,7 +430,7 @@ describe('DataOpsHandler — masking in slices', () => {
       slices: { state: 'done' },
     });
     expect(String(result.message)).toContain(
-      'Contact.Phone, 249 record(s) hold a number kept for fiction, 1 hold nothing there',
+      'Contact.Phone, 249 record(s) hold a number kept for fiction, 1 record(s) hold nothing there',
     );
     for (const [at, { Id, LastName, Email }] of held.entries()) {
       const now = org.row(Id);
