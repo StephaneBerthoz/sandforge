@@ -22,6 +22,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { ownNamesOf } from '../dataops/ownNames.js';
 import { addressesOf, eachAddress, eachNumber } from '../../core/common/contactPointLists.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
+import { ValuesApart } from '../dataops/valuesApart.js';
 import type { GeneralizingGenerator } from './generalForm.js';
 
 /** Environment variable carrying the pseudonymization salt. */
@@ -409,6 +410,15 @@ export class DeterministicPseudonymizer {
       // An address in a text is the one its field is given.
       addressOf: (address) => this.email(address),
     });
+  }
+
+  /**
+   * What keeps apart the values of a field no two records may hold one of,
+   * drawn with the salt: a generator picks among forty names, and draws an
+   * address or a number two values may share. One per dataset, or per run.
+   */
+  valuesApart(): ValuesApart {
+    return new ValuesApart(this.salt);
   }
 
   /** Raw HMAC-SHA256 digest of `"<generator>|<value>"`. */

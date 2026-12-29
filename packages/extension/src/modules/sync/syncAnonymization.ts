@@ -98,7 +98,9 @@ import {
   isCheckbox,
   personalCheckboxesOf,
 } from '../dataops/personalCheckboxes.js';
+import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import type { ValuesApart } from '../dataops/valuesApart.js';
 import { isFirstNameField } from '../dataops/firstNameFields.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
@@ -206,6 +208,8 @@ export interface SyncAnonymizedField {
   length?: number;
   /** Its type, where the target may not leave it empty: one made up is written there. */
   requiredAs?: string;
+  /** What the target takes in it, where it holds each value once: no two rows are given one. */
+  takes?: FieldTakes;
 }
 
 /** Types a pseudonym of text is written in. */
@@ -562,6 +566,7 @@ export function syncAnonymizedFieldsOf(
         : syncTreatmentOf(objectApiName, field, classified.get(key)),
       ...(field.length !== undefined ? { length: field.length } : {}),
       ...(field.nillable === false ? { requiredAs: field.type ?? 'string' } : {}),
+      ...(isKey(field) ? takesOf(field) : {}),
     });
   }
   return result;
@@ -590,20 +595,46 @@ function fit(value: unknown, length: number | undefined): unknown {
     : value;
 }
 
-/** What the run writes in a field for a value it holds: a long text apart, which is redacted. */
+/** What keeps apart the values an object's fields may hold once each (`ValuesApart`). */
+export interface SyncValuesApart {
+  objectApiName: string;
+  apart: Pick<ValuesApart, 'of' | 'madeUp'>;
+}
+
+/**
+ * What the run writes in a field for a value it holds: a long text apart,
+ * which is redacted. Of a field the target holds unique, no other row's: the
+ * number made up where one is required is the same for all, a name is drawn
+ * from forty, and a short code is redrawn as another's now and then.
+ */
 function pseudonymIn(
-  { treatment, length, requiredAs }: SyncAnonymizedField,
+  { name, treatment, length, requiredAs, takes }: SyncAnonymizedField,
   held: unknown,
   pseudonyms: DeterministicPseudonymizer,
   digest: (input: string) => string,
+  own?: SyncValuesApart,
 ): unknown {
+  const once =
+    own && takes
+      ? {
+          objectApiName: own.objectApiName,
+          fieldApiName: name,
+          method: 'fake' as const,
+          config: {},
+          takes,
+        }
+      : undefined;
   if (typeof treatment === 'string') {
     // Emptied, a field the target requires had the whole record refused.
-    return requiredAs === undefined
-      ? null
-      : (madeUpWhereRequired(requiredAs, digest(String(held)), length) ?? null);
+    if (requiredAs === undefined) return null;
+    return (
+      (once && own?.apart.madeUp(once, held)) ??
+      madeUpWhereRequired(requiredAs, digest(String(held)), length) ??
+      null
+    );
   }
-  return fit(pseudonyms.pseudonymize(treatment.generator, held, length), length);
+  const written = pseudonyms.pseudonymize(treatment.generator, held, length);
+  return fit(once && own ? own.apart.of(once, held, written) : written, length);
 }
 
 /**
@@ -614,6 +645,7 @@ function pseudonymIn(
  * @param texts - The short texts no rule names (`SyncObjectAnonymization.texts`).
  * @param names - The people and the companies of the run's other records every
  *   text is read for (`SyncNames.of`).
+ * @param own - What keeps apart the values of the fields the target holds unique.
  * @returns The values it changed.
  */
 export function anonymizeSyncRow(
@@ -623,6 +655,7 @@ export function anonymizeSyncRow(
   digest: (input: string) => string,
   texts: readonly SyncAnonymizedField[] = [],
   names?: NamesAround,
+  own?: SyncValuesApart,
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   const known: KnownValue[] = [];
@@ -648,7 +681,7 @@ export function anonymizeSyncRow(
       if (String(held).toLowerCase() !== 'false') changed++;
       continue;
     }
-    const now = pseudonymIn(field, held, pseudonyms, digest);
+    const now = pseudonymIn(field, held, pseudonyms, digest, own);
     row[key] = now;
     if (typeof held === 'string') {
       // Its field said: a short text looks for a first name otherwise.
@@ -715,6 +748,7 @@ function textFieldsOf({ fields, texts = [] }: SyncObjectAnonymization): Readonly
  */
 export class SyncRunAnonymizer {
   private readonly pseudonyms: DeterministicPseudonymizer;
+  private readonly apart: ValuesApart;
   private readonly objects = new Map<string, SyncObjectAnonymization>();
   private values = 0;
   private readonly names: SyncNames;
@@ -731,6 +765,7 @@ export class SyncRunAnonymizer {
     private readonly source: SyncNamesSource | undefined,
   ) {
     this.pseudonyms = new DeterministicPseudonymizer(salt);
+    this.apart = this.pseudonyms.valuesApart();
     this.names = new SyncNames((field, value) =>
       pseudonymIn(field, value, this.pseudonyms, this.digest),
     );
@@ -928,6 +963,7 @@ export class SyncRunAnonymizer {
         this.digest,
         selected.texts,
         names(at),
+        { objectApiName: objectConfig.objectApiName, apart: this.apart },
       );
     }
     return unsure;

@@ -434,7 +434,12 @@ describe('syncAnonymizedFieldsOf', () => {
     );
     expect(classified.keysAsRead).toBeUndefined();
     expect(classified.fields).toEqual([
-      { name: 'Full_Name__c', treatment: { generator: 'contractNumber' }, length: 80 },
+      {
+        name: 'Full_Name__c',
+        treatment: { generator: 'contractNumber' },
+        length: 80,
+        takes: { type: 'string', length: 80, unique: true },
+      },
       { name: 'Spouse_Name__c', treatment: { generator: 'lastName' }, length: 80 },
     ]);
   });
@@ -1025,6 +1030,74 @@ describe('SyncRunAnonymizer', () => {
     expect(first).toEqual(second);
     expect(first[0].LastName).not.toBe('Doe');
   });
+
+  it.each([200, 2000])(
+    'writes no value twice over %s rows in a field the target holds unique, and the same for a row in the next run',
+    async (count) => {
+      const target = targetWriteFieldsOf({
+        name: 'Contact',
+        fields: [
+          { name: 'Ext_Id__c', type: 'string', createable: true, externalId: true, length: 40 },
+          { name: 'Locker__c', type: 'string', createable: true, unique: true, length: 4 },
+          {
+            name: 'Payroll__c',
+            type: 'double',
+            createable: true,
+            unique: true,
+            nillable: false,
+            precision: 10,
+            scale: 0,
+          },
+        ],
+      });
+      const deps = {
+        mode: 'everything' as const,
+        salt: async () => ({ salt: SALT, source: 'environment' as const }),
+        readClassification: async (): Promise<OrgClassificationRead> => ({
+          objects: new Map([
+            [
+              'Contact',
+              {
+                fields: new Map(
+                  ['Locker__c', 'Payroll__c'].map((name) => [
+                    name.toLowerCase(),
+                    { fieldApiName: name, classification: { classification: 'PII' as const } },
+                  ]),
+                ),
+              },
+            ],
+          ]),
+          requests: 1,
+        }),
+      };
+      const run = async (): Promise<Array<Record<string, unknown>>> => {
+        const rows = Array.from({ length: count }, (_, n) => ({
+          Ext_Id__c: `E${n}`,
+          Locker__c: String(n).padStart(4, '0'),
+          Payroll__c: 20_000 + n,
+        }));
+        const anonymizer = await SyncRunAnonymizer.begin(deps, ['Contact']);
+        anonymizer.anonymize(
+          contactConfig({ externalIdField: 'Ext_Id__c' }),
+          target,
+          'Ext_Id__c',
+          rows,
+        );
+        return rows;
+      };
+
+      const rows = await run();
+
+      for (const field of ['Locker__c', 'Payroll__c']) {
+        expect(new Set(rows.map((row) => row[field])).size, field).toBe(count);
+      }
+      expect(rows.every((row, n) => row.Locker__c !== String(n).padStart(4, '0'))).toBe(true);
+      expect(rows.every((row, n) => row.Payroll__c !== 20_000 + n && row.Payroll__c !== 0)).toBe(
+        true,
+      );
+      expect(await run()).toEqual(rows);
+    },
+  );
 
   it('names the objects no row of which reached it, rather than saying they hold no personal field', async () => {
     const run = await SyncRunAnonymizer.begin(
