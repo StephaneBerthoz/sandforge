@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../../test/InMemoryConfigStoreBackend.js';
@@ -73,6 +73,10 @@ function store(): { sets: BackupSetStore; config: ConfigStore } {
 }
 
 describe('backupSet', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('names a slice by its set and its number on four digits, with no colon', () => {
     expect(sliceSnapshotId('cli-dataops-anonymize-1', 7)).toBe('cli-dataops-anonymize-1-s0007');
     expect(sliceSnapshotId('set', 2000)).not.toContain(':');
@@ -83,22 +87,26 @@ describe('backupSet', () => {
     const set = setOf({ state: 'done' });
     const [one, two, three] = slicesOf(set);
 
+    // Each slice keeps the time it was put back at: a minute goes by between the two.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-14T11:00:00.000Z') });
     notePutBack(set, one, new Set());
+    vi.setSystemTime(new Date('2026-11-14T11:01:00.000Z'));
     notePutBack(set, two, new Set(['Phone', 'Email']));
     sets.save(set);
 
     expect(sets.get('set-1')).toEqual(set);
-    expect(one).toMatchObject({ state: 'restored', restoredAt: set.lastActivityAt });
+    expect(one).toMatchObject({ state: 'restored', restoredAt: '2026-11-14T11:00:00.000Z' });
     expect(two).toMatchObject({
       state: 'restored',
-      restoredBut: { at: set.lastActivityAt, fields: ['Email', 'Phone'] },
+      restoredBut: { at: '2026-11-14T11:01:00.000Z', fields: ['Email', 'Phone'] },
     });
+    expect(set.lastActivityAt).toBe('2026-11-14T11:01:00.000Z');
     expect([one, two, three].map(isPutBack)).toEqual([true, true, false]);
     expect(backupSetSummaryOf(set).slices[1]).toMatchObject({ restoredBut: two.restoredBut });
     // Not whole: a restore of the set takes it up again, and may put it back whole.
     expect(two.restoredAt).toBeUndefined();
     notePutBack(set, two, new Set());
-    expect(two.restoredAt).toBe(set.lastActivityAt);
+    expect(two.restoredAt).toBe('2026-11-14T11:01:00.000Z');
     expect(two).not.toHaveProperty('restoredBut');
     // Written over again, one put back whole may be short of a value.
     notePutBack(set, one, new Set(['Email']));
