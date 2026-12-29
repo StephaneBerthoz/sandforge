@@ -9,6 +9,7 @@
 
 import { apiNameWords } from '../../core/precheck/PIIDetector.js';
 import { namesAParty, namesSomeoneWhole } from '../dataops/everyPersonalField.js';
+import { WHICH_FIRST_NAME } from '../dataops/firstNameFields.js';
 
 /** A part of a person's name, or the whole of it. */
 export type NamePart = 'first' | 'middle' | 'last' | 'whole';
@@ -50,12 +51,13 @@ const LINKS: ReadonlySet<string> = new Set(
 );
 
 /** What else may follow a part of a name and leave it one: which it is, whose, how it is written. */
-const MAY_FOLLOW: ReadonlySet<string> = new Set(
-  (
-    'local preferred usual usuel legal informal official old new text txt primary secondary ' +
+const MAY_FOLLOW: ReadonlySet<string> = new Set([
+  ...WHICH_FIRST_NAME,
+  ...(
+    'official old new text txt primary secondary ' +
     'spouse conjoint conjointe customer client kunde klant contact applicant'
   ).split(' '),
-);
+]);
 
 /**
  * Whether a field's words hold a part of a name and end on it, but for what

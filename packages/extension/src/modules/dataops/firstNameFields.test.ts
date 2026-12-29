@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { namePartOf } from '../autopilot/namedPersonFields.js';
 import {
+  WHICH_FIRST_NAME,
   isFirstNameField,
   isMiddleNameField,
   isOtherFirstNameField,
@@ -26,4 +28,15 @@ describe('firstNameFields', () => {
     expect(isOtherFirstNameField(field)).toBe(other);
     expect(saysFirstName(field)).toBe(says);
   });
+
+  it.each([...WHICH_FIRST_NAME])(
+    'reads "%s" beside a first name as one, for a text and for a made-up name alike',
+    (word) => {
+      for (const field of [`${word}_First_Name__c`, `First_Name_${word}__c`]) {
+        expect(isFirstNameField(field), field).toBe(true);
+        expect(isOtherFirstNameField(field), field).toBe(true);
+        expect(namePartOf('Contact', field, 'string'), field).toBe('first');
+      }
+    },
+  );
 });

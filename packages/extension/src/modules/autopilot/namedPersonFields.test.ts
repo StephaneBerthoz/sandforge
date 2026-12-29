@@ -25,6 +25,15 @@ describe('namePartOf', () => {
     expect(partsOf(fields)).toEqual(all(fields, 'first'));
   });
 
+  it('reads which first name it is after the word as before it, by the words a text is read by', () => {
+    const fields = `Prenom_usage__c Prenoms_usuels__c Usage_Prenom__c Prenom_d_usage__c
+      First_Name_Preferred__c First_Name_Legal__c`;
+    expect(partsOf(fields)).toEqual(all(fields, 'first'));
+    // What a first name is used for is none.
+    const none = 'Prenom_Usage_Count__c First_Name_Usage_Source__c';
+    expect(partsOf(none)).toEqual(all(none, undefined));
+  });
+
   it('reads a first name whatever says whose it is, before a whole name or a last one', () => {
     const fields = `Emergency_Contact_First_Name__c Guardian_Given_Name__c Patient_Prenom__c
       Ehepartner_Vorname__c Key_Contact_First_Name__c Initial_Contact_First_Name__c

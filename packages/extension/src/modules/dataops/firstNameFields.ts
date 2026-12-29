@@ -3,7 +3,8 @@
  * the same person, by its API name: a person's name is looked for in a text
  * otherwise than their first name is, and drawn otherwise.
  *
- * Pure: an API name in, a yes or a no out.
+ * Pure: an API name in, a yes or a no out. It imports nothing: the modules a
+ * text is read by reach Autopilot's, which reads a list of it as it loads.
  */
 
 /**
@@ -70,8 +71,10 @@ const NO_NAME_WORDS: ReadonlySet<string> = new Set([
  * The words that say which first name of the same person a field holds, in
  * lower case: `Preferred_First_Name__c`, `Prenom_d_usage__c`,
  * `Legal_First_Name__c`, `FirstNameLocal`. The person may be named by any of them.
+ * One list for what a text is read by and for what a made-up name is drawn as
+ * (`namePartOf`).
  */
-const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
+export const WHICH_FIRST_NAME: ReadonlySet<string> = new Set([
   'preferred',
   'legal',
   'usual',

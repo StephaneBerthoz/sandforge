@@ -62,7 +62,6 @@ import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { saysFirstName } from '../dataops/firstNameFields.js';
 import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
-import { saysFirstName } from '../dataops/shortTextRedaction.js';
 
 /** What a draft reads of one object of the graph. */
 export interface DraftObject {
