@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { restoreHeldWords } from '@sandforge/shared';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { changesSince, syncRunOfBackup } from './syncRunOfBackup.js';
 
@@ -69,6 +70,10 @@ describe('syncRunOfBackup', () => {
       /^The Sync run run-1 stopped as it was writing over records .*Nothing was restored\. 1 Contact record\(s\): their update got no answer: .*ask again from /,
     );
     expect(wait).not.toHaveProperty('unreadJobs');
+    expect(restoreHeldWords(wait?.message ?? '')?.map(({ key }) => key)).toEqual([
+      'common.callsRunning.restoreSync',
+      'common.callsRunning.noAnswer',
+    ]);
   });
 
   it('names the job of the run the org cannot be asked about, for a person to say it has ended', async () => {

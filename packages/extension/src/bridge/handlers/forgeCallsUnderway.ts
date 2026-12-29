@@ -5,7 +5,7 @@
  * calls are, and when each ends, is `callsUnderway`.
  */
 
-import { orgDisplayName, type ForgeCallsAwaited } from '@sandforge/shared';
+import { orgDisplayName, type ForgeCallsAwaited, type ForgeCallUnderway } from '@sandforge/shared';
 import {
   callsOfTheAnswer,
   lookUntilTheyEnd,
@@ -46,17 +46,24 @@ export async function callsWaitedFor(
   }
 }
 
-/** Why the panel does not remove, or retry, a run yet; undefined once its target runs no call of it. */
+/**
+ * Why the panel does not remove, or retry, a run yet, with the calls it waits
+ * for, which the page says in its own language; undefined once its target
+ * runs no call of it.
+ */
 export function heldByItsCalls(
   asked: 'removal' | 'retry',
   reconciled: Pick<InFlightReconciliation, 'callsUnderway'> | undefined,
   targetOrgId: string,
   orgManager: Pick<HandlerDeps['orgManager'], 'getOrg'>,
-): string | undefined {
-  const calls = reconciled?.callsUnderway ?? [];
-  if (calls.length === 0) return undefined;
+): { said: string; calls: ForgeCallUnderway[] } | undefined {
+  const underway = reconciled?.callsUnderway ?? [];
+  if (underway.length === 0) return undefined;
   const org = orgDisplayName(orgManager.getOrg(targetOrgId), targetOrgId);
-  return asked === 'retry'
-    ? waitForCallsWords(calls, org, 'Retry the run')
-    : removalWaitsForCalls(callsOfTheAnswer(reconciled), org);
+  const calls = callsOfTheAnswer(reconciled);
+  const said =
+    asked === 'retry'
+      ? waitForCallsWords(underway, org, 'Retry the run')
+      : removalWaitsForCalls(calls, org);
+  return { said, calls };
 }

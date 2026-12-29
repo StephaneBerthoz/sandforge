@@ -388,6 +388,20 @@
       "file": "The file: {{path}}",
       "wayOut": "Free some disk space, or restore the right to write in SandForge's storage folder, before you run it again."
     },
+    "callsRunning": {
+      "rows_one": "{{formatted}} {{object}} row went in a call sent on {{at}}, which the target may still be running, ten minutes at most after it went.",
+      "rows_other": "{{formatted}} {{object}} rows went in calls, the last one sent on {{at}}, which the target may still be running, ten minutes at most after they went.",
+      "removeFrom": "Nothing was deleted: what the call writes after a removal would stay in the target. Remove the run again from {{until}} on: the removal takes what the call wrote.",
+      "retryFrom": "Nothing was written: the target shows none of these rows yet, and written again now, they could be there twice. Retry the run from {{until}} on: what the target took of them is known then.",
+      "noAnswer": "{{object}} ({{formatted}}): the call that carried them got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
+      "noteUnread": "records not known, the note of a call that names them could not be read ({{why}}): that call got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
+      "jobOpen": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, is open and was never closed; it does nothing unless it is closed, and is ended when read again from {{until}} on",
+      "jobWorking": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, is still running in the org; try again once it has ended",
+      "jobUnread": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it",
+      "jobUnreadUntil": "{{object}} ({{formatted}}): Bulk API job {{job}}, which carries them, could not be read back ({{why}}) and may still be running; try again once the org answers for it, or from {{until}} on, when no job of that day is left",
+      "restoreSync": "The Sync run this backup was taken for stopped as it was writing over these records, and the org may still be writing them: its values would come back over the restored ones. Nothing was restored.",
+      "restoreMasking": "A masking of this org stopped as it was writing over records this backup holds, and the org may still be writing them: it would mask them again over the restored values. Nothing was restored."
+    },
     "restoreToasts": {
       "title": "Restore",
       "broughtBack": "Deleted since the backup and brought back from the recycle bin: {{records}}. Those that came back as the backup holds them needed no write.",
@@ -12199,6 +12213,13 @@
       "exported": {
         "there": "{{path}} is there already: name another file, or move that one away first.",
         "moved": "A file of the checkpoint changed while it was exported: export it again."
+      },
+      "underway": {
+        "undo": "{{org}} may not be through with the rewind: {{calls}}. Undone now, the rewind would write over what its undo put back.",
+        "remaking_one": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} record again, which Salesforce may still be running, ten minutes at most after it went: made again now, it would be there twice. Rewind again from {{until}} on, in about {{minutes}} min.",
+        "remaking_other": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} records again, which Salesforce may still be running, ten minutes at most after it went: made again now, they would be there twice. Rewind again from {{until}} on, in about {{minutes}} min.",
+        "remade_one": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} record again, which Salesforce may have written after {{org}} was read. Rewind again: it is read again first.",
+        "remade_other": "The last rewind of {{org}} stopped during the call that made {{formatted}} {{object}} records again, which Salesforce may have written after {{org}} was read. Rewind again: it is read again first."
       }
     }
   },

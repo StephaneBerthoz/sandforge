@@ -3,6 +3,7 @@ import type { SaveRefused } from './file.messages.js';
 import type {
   ForgeAnonymizationCategory,
   ForgeCallsAwaited,
+  ForgeCallUnderway,
   ForgeClassificationResult,
   ForgeTextsLikeNames,
   ForgeConfig,
@@ -733,6 +734,8 @@ export interface ForgeExecuteErrorMessage extends BaseMessage {
      * when that is why it was refused.
      */
     writing?: ForgeRunWriting;
+    /** The calls of the run a retry waits for: its target may still be running them. */
+    callsRunning?: ForgeCallUnderway[];
   };
 }
 

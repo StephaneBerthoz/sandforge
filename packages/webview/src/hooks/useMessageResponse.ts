@@ -14,6 +14,7 @@ import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
 import { maskingStoppedWords } from '../utils/maskingStopped';
+import { restoreHeldText } from '../utils/callsRunning';
 import { restoreErasedWords } from '../utils/restoreErased';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
@@ -266,6 +267,9 @@ function guardRefusal(
   // A restore that would bring back a person erased since its backup was kept.
   const erased = restoreErasedWords(code, payload, (key, options) => i18n.t(key, options));
   if (erased !== undefined) return erased;
+  // One that waits for a call of a Sync run, or of a masking, the org may still be running.
+  const held = restoreHeldText(code, message ?? '', (key, options) => i18n.t(key, options));
+  if (held !== undefined) return held;
   // Autopilot asked before its module reached the host: the host's line is English.
   if (code === 'AUTOPILOT_NOT_READY') return i18n.t('common.refusal.autopilotNotReady');
   // An Autopilot run its write gate stopped before the first write: with the

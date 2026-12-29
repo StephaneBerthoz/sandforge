@@ -94,6 +94,17 @@ describe('removalRefusalWords, on a page in French', () => {
     expect(said).toContain("Rien n'a été supprimé. Attendez la fin du job");
   });
 
+  it('names the rows of a call the target may still be running, and from when to remove again', () => {
+    const said = words('CALL_UNDERWAY', {
+      callsRunning: [{ objectApiName: 'Contact', rows: 10, sentAt: AT, until: AT }],
+    });
+    expect(said).toMatch(/^10 lignes Contact sont parties dans des appels/);
+    expect(said).toContain("Rien n'a été supprimé");
+    expect(said).toContain("Retirez de nouveau l'exécution à partir du ");
+    // Of a refusal that names no call, the banner keeps the sentence and its hint.
+    expect(words('CALL_UNDERWAY')).toBeUndefined();
+  });
+
   it('names a Bulk API job not read back, whose records no file names', () => {
     const said = words('NOTHING_TO_REMOVE', {
       jobsUnread: [{ jobId: '750000000000002AAA', objectApiName: 'Case', rows: 12 }],

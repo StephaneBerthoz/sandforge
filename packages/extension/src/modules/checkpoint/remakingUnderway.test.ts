@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { OrgCheckpoint } from '@sandforge/shared';
+import { checkpointRefusalWords, type OrgCheckpoint } from '@sandforge/shared';
 
 import {
   openCheckpointStore,
@@ -97,7 +97,8 @@ describe('remakingUnderway', () => {
   it('refuses until ten minutes after the insert went, by the org’s clock, and names when on this machine’s', async () => {
     await journal.recreating('Account', ACCOUNTS);
 
-    expect(await asked(4 * 60_000)).toEqual([
+    const refused = await asked(4 * 60_000);
+    expect(refused).toEqual([
       {
         code: 'RUN_WRITING',
         message:
@@ -107,6 +108,20 @@ describe('remakingUnderway', () => {
           'minute(s). No record was written.',
         retryAt: '2026-10-22T15:10:00Z',
       },
+    ]);
+    // Every word of it known to the page, which says it in its own language.
+    expect(checkpointRefusalWords(refused[0]?.message ?? '')).toEqual([
+      {
+        key: 'checkpoint.refused.underway.remaking',
+        params: {
+          org: 'DEV-ED',
+          count: 2,
+          apiName: 'Account',
+          until: '2026-10-22T15:10:00Z',
+          minutes: 6,
+        },
+      },
+      { key: 'checkpoint.refused.nothing.written', params: {} },
     ]);
     expect(await asked(10 * 60_000)).toEqual([]);
   });
@@ -118,6 +133,10 @@ describe('remakingUnderway', () => {
 
     expect(refusal?.message).toContain('may have written after DEV-ED was read. Rewind again');
     expect(refusal).not.toHaveProperty('retryAt');
+    expect(checkpointRefusalWords(refusal?.message ?? '')?.map(({ key }) => key)).toEqual([
+      'checkpoint.refused.underway.remade',
+      'checkpoint.refused.nothing.written',
+    ]);
   });
 
   it('holds the rewind after an undo of the one that stopped, which took back nothing of the insert', async () => {

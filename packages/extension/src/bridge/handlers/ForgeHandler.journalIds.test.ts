@@ -1411,7 +1411,10 @@ describe('a run whose ids are in its journal', () => {
 
       expect(removals).toEqual([]);
       const refused = answerTo('wv-undo', 'forge:undo:error');
-      expect(refused).toMatchObject({ code: 'CALL_UNDERWAY' });
+      expect(refused).toMatchObject({
+        code: 'CALL_UNDERWAY',
+        callsRunning: [{ objectApiName: 'Contact', rows: 1, until: expect.any(String) }],
+      });
       expect(refused?.message).toMatch(
         /^1 Contact row\(s\) went in a call sent at \S+, which .+ may still be running: run the removal again from \S+, in about 10 minute\(s\), which deletes what it wrote\. Nothing was deleted\.$/,
       );

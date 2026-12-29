@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkpointRefusalWords } from '@sandforge/shared';
 
 import { openCheckpointStore, type CheckpointFolder, type OrgLock } from './OrgCheckpointStore.js';
 import type { RewindWrites } from './rewindCalls.js';
@@ -110,7 +111,8 @@ describe('rewindUnderway', () => {
   it('refuses until ten minutes after the call went, by the org’s clock, and says when on this machine’s', async () => {
     await killedDuring((org) => org.destroy('Account', ACCOUNTS));
 
-    expect(await rewindUnderway(asked(4 * 60_000), NOTHING)).toEqual({
+    const refused = await rewindUnderway(asked(4 * 60_000), NOTHING);
+    expect(refused).toEqual({
       code: 'RUN_WRITING',
       message:
         'The org may not be through with the rewind of DEV-ED: ' +
@@ -120,6 +122,22 @@ describe('rewindUnderway', () => {
         'write over what its undo put back. No record was written.',
       retryAt: '2026-10-22T15:10:00Z',
     });
+    // Every word of it known to the page, which says it in its own language.
+    expect(checkpointRefusalWords(refused?.message ?? '')).toEqual([
+      {
+        key: 'checkpoint.refused.underway.undo',
+        params: {
+          org: 'DEV-ED',
+          calls: [
+            {
+              key: 'common.callsRunning.noAnswer',
+              params: { count: 2, apiName: 'Account', until: '2026-10-22T15:10:00Z', minutes: 6 },
+            },
+          ],
+        },
+      },
+      { key: 'checkpoint.refused.nothing.written', params: {} },
+    ]);
     expect(await rewindUnderway(asked(10 * 60_000), NOTHING)).toBeUndefined();
   });
 

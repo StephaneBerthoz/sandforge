@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { restoreHeldWords } from '@sandforge/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -124,9 +125,14 @@ describe('a restore after a masking stopped during a call', () => {
     stopped(2);
     const { conn } = orgOf(ORIGINAL);
 
-    expect(await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9])))).toMatch(
+    const wait = await wordsOf(journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9])));
+    expect(wait).toMatch(
       /^A masking of this org stopped as it was writing over records this backup holds, .*Nothing was restored\. 2 Contact record\(s\): their update got no answer: .*ask again from \S+, in about 8 minute\(s\)$/,
     );
+    expect(restoreHeldWords(wait ?? '')).toMatchObject([
+      { key: 'common.callsRunning.restoreMasking' },
+      { key: 'common.callsRunning.noAnswer', params: { count: 2, apiName: 'Contact' } },
+    ]);
   });
 
   it('waits for the call of each masking of a template that stopped, not of the last alone', async () => {

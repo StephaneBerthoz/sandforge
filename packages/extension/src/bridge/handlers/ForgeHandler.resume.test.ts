@@ -1560,7 +1560,10 @@ describe('a run taken up where it stopped', () => {
 
         expect(await retried()).toBeUndefined();
 
-        expect(refusal('wv-retry')).toMatchObject({ code: 'RETRY_UNAVAILABLE' });
+        expect(refusal('wv-retry')).toMatchObject({
+          code: 'RETRY_UNAVAILABLE',
+          callsRunning: [{ objectApiName: 'Contact', rows: 1, until: expect.any(String) }],
+        });
         expect(refusal('wv-retry')?.message).toMatch(
           /which DEV may still be running: .+ Nothing was written\. Retry the run from \S+, in about 10 minute\(s\)/,
         );

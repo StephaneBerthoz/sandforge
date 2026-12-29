@@ -388,6 +388,20 @@
       "file": "El archivo: {{path}}",
       "wayOut": "Libere espacio en disco, o restablezca el permiso de escritura en la carpeta de almacenamiento de SandForge, antes de volver a ejecutarla."
     },
+    "callsRunning": {
+      "rows_one": "{{formatted}} fila de {{object}} salió en una llamada del {{at}}, que la org de destino puede seguir ejecutando, diez minutos como máximo después de su salida.",
+      "rows_other": "{{formatted}} filas de {{object}} salieron en llamadas, la última del {{at}}, que la org de destino puede seguir ejecutando, diez minutos como máximo después de su salida.",
+      "removeFrom": "No se eliminó nada: lo que la llamada escriba después de una retirada se quedaría en la org de destino. Vuelva a retirar la ejecución a partir del {{until}}: la retirada se llevará lo que la llamada escribió.",
+      "retryFrom": "No se escribió nada: la org de destino aún no muestra ninguna de estas filas y, escritas de nuevo ahora, podrían quedar duplicadas. Reintente la ejecución a partir del {{until}}: entonces se sabrá lo que la org de destino tomó de ellas.",
+      "noAnswer": "{{object}} ({{formatted}}): la llamada que los llevaba no recibió respuesta y la org puede seguir ejecutándola, diez minutos como máximo; vuelva a intentarlo a partir del {{until}}, en unos {{minutes}} min",
+      "noteUnread": "registros desconocidos, no se pudo leer la nota de una llamada que los nombra ({{why}}): esa llamada no recibió respuesta y la org puede seguir ejecutándola, diez minutos como máximo; vuelva a intentarlo a partir del {{until}}, en unos {{minutes}} min",
+      "jobOpen": "{{object}} ({{formatted}}): el trabajo de Bulk API {{job}}, que los lleva, está abierto y nunca se cerró; no hace nada mientras no se cierre, y se dará por terminado al leerlo de nuevo a partir del {{until}}",
+      "jobWorking": "{{object}} ({{formatted}}): el trabajo de Bulk API {{job}}, que los lleva, sigue en curso en la org; vuelva a intentarlo cuando haya terminado",
+      "jobUnread": "{{object}} ({{formatted}}): no se pudo volver a leer el trabajo de Bulk API {{job}}, que los lleva ({{why}}), y puede seguir en curso; vuelva a intentarlo cuando la org responda por él",
+      "jobUnreadUntil": "{{object}} ({{formatted}}): no se pudo volver a leer el trabajo de Bulk API {{job}}, que los lleva ({{why}}), y puede seguir en curso; vuelva a intentarlo cuando la org responda por él, o a partir del {{until}}, cuando no quede ningún trabajo de ese día",
+      "restoreSync": "La ejecución de Sync para la que se tomó este respaldo se detuvo mientras escribía estos registros, y la org puede seguir escribiéndolos: sus valores volverían por encima de los restaurados. No se restauró nada.",
+      "restoreMasking": "Un enmascaramiento de esta org se detuvo mientras escribía registros que este respaldo contiene, y la org puede seguir escribiéndolos: los volvería a enmascarar por encima de los valores restaurados. No se restauró nada."
+    },
     "restoreToasts": {
       "title": "Restauración",
       "broughtBack": "Eliminados desde el respaldo y recuperados de la papelera de reciclaje: {{records}}. Los que volvieron tal como están en el respaldo no necesitaron escribirse.",
@@ -12199,6 +12213,13 @@
       "exported": {
         "there": "{{path}} ya existe: indique otro archivo, o mueva ese primero.",
         "moved": "Un archivo del punto de control cambió durante la exportación: vuelva a exportarlo."
+      },
+      "underway": {
+        "undo": "{{org}} quizá no haya terminado con el retroceso: {{calls}}. Deshecho ahora, el retroceso escribiría por encima de lo que se hubiera devuelto.",
+        "remaking_one": "El último retroceso de {{org}} se detuvo durante la llamada que volvía a crear {{formatted}} registro de {{object}}, que Salesforce puede seguir ejecutando, diez minutos como máximo después de su salida: creado de nuevo ahora, quedaría duplicado. Retroceda de nuevo a partir del {{until}}, en unos {{minutes}} min.",
+        "remaking_other": "El último retroceso de {{org}} se detuvo durante la llamada que volvía a crear {{formatted}} registros de {{object}}, que Salesforce puede seguir ejecutando, diez minutos como máximo después de su salida: creados de nuevo ahora, quedarían duplicados. Retroceda de nuevo a partir del {{until}}, en unos {{minutes}} min.",
+        "remade_one": "El último retroceso de {{org}} se detuvo durante la llamada que volvía a crear {{formatted}} registro de {{object}}, que Salesforce pudo escribir después de leer {{org}}. Retroceda de nuevo: la org se vuelve a leer primero.",
+        "remade_other": "El último retroceso de {{org}} se detuvo durante la llamada que volvía a crear {{formatted}} registros de {{object}}, que Salesforce pudo escribir después de leer {{org}}. Retroceda de nuevo: la org se vuelve a leer primero."
       }
     }
   },

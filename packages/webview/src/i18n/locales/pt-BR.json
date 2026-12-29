@@ -388,6 +388,20 @@
       "file": "O arquivo: {{path}}",
       "wayOut": "Libere espaço em disco, ou restaure a permissão de gravação na pasta de armazenamento do SandForge, antes de executá-la de novo."
     },
+    "callsRunning": {
+      "rows_one": "{{formatted}} linha de {{object}} foi em uma chamada de {{at}}, que a org de destino talvez ainda esteja executando, no máximo dez minutos depois do envio.",
+      "rows_other": "{{formatted}} linhas de {{object}} foram em chamadas, a última de {{at}}, que a org de destino talvez ainda esteja executando, no máximo dez minutos depois do envio.",
+      "removeFrom": "Nada foi excluído: o que a chamada gravar depois de uma remoção ficaria na org de destino. Remova a execução de novo a partir de {{until}}: a remoção leva o que a chamada gravou.",
+      "retryFrom": "Nada foi gravado: a org de destino ainda não mostra nenhuma dessas linhas e, gravadas de novo agora, elas poderiam ficar em dobro. Repita a execução a partir de {{until}}: então se saberá o que a org de destino recebeu delas.",
+      "noAnswer": "{{object}} ({{formatted}}): a chamada que os levava não recebeu resposta, e a org talvez ainda a esteja executando, no máximo dez minutos; tente de novo a partir de {{until}}, em cerca de {{minutes}} min",
+      "noteUnread": "registros desconhecidos, não foi possível ler a nota de uma chamada que os nomeia ({{why}}): essa chamada não recebeu resposta, e a org talvez ainda a esteja executando, no máximo dez minutos; tente de novo a partir de {{until}}, em cerca de {{minutes}} min",
+      "jobOpen": "{{object}} ({{formatted}}): o job da Bulk API {{job}}, que os leva, está aberto e nunca foi fechado; ele não faz nada enquanto não for fechado, e será encerrado ao ser lido de novo a partir de {{until}}",
+      "jobWorking": "{{object}} ({{formatted}}): o job da Bulk API {{job}}, que os leva, ainda está em andamento na org; tente de novo quando ele terminar",
+      "jobUnread": "{{object}} ({{formatted}}): não foi possível reler o job da Bulk API {{job}}, que os leva ({{why}}), e ele talvez ainda esteja em andamento; tente de novo quando a org responder por ele",
+      "jobUnreadUntil": "{{object}} ({{formatted}}): não foi possível reler o job da Bulk API {{job}}, que os leva ({{why}}), e ele talvez ainda esteja em andamento; tente de novo quando a org responder por ele, ou a partir de {{until}}, quando não restar nenhum job daquele dia",
+      "restoreSync": "A execução do Sync para a qual este backup foi feito parou enquanto gravava estes registros, e a org talvez ainda os esteja gravando: os valores dela voltariam por cima dos restaurados. Nada foi restaurado.",
+      "restoreMasking": "Um mascaramento desta org parou enquanto gravava registros que este backup contém, e a org talvez ainda os esteja gravando: ela os mascararia de novo por cima dos valores restaurados. Nada foi restaurado."
+    },
     "restoreToasts": {
       "title": "Restauração",
       "broughtBack": "Excluídos desde o backup e recuperados da lixeira: {{records}}. Os que voltaram como estão no backup não precisaram ser gravados.",
@@ -12199,6 +12213,13 @@
       "exported": {
         "there": "{{path}} já existe: indique outro arquivo, ou mova esse primeiro.",
         "moved": "Um arquivo do ponto de verificação mudou durante a exportação: exporte-o novamente."
+      },
+      "underway": {
+        "undo": "{{org}} talvez não tenha terminado o retrocesso: {{calls}}. Desfeito agora, o retrocesso gravaria por cima do que tivesse sido devolvido.",
+        "remaking_one": "O último retrocesso de {{org}} parou durante a chamada que recriava {{formatted}} registro de {{object}}, que o Salesforce talvez ainda esteja executando, no máximo dez minutos depois do envio: recriado agora, ele ficaria em dobro. Retroceda de novo a partir de {{until}}, em cerca de {{minutes}} min.",
+        "remaking_other": "O último retrocesso de {{org}} parou durante a chamada que recriava {{formatted}} registros de {{object}}, que o Salesforce talvez ainda esteja executando, no máximo dez minutos depois do envio: recriados agora, eles ficariam em dobro. Retroceda de novo a partir de {{until}}, em cerca de {{minutes}} min.",
+        "remade_one": "O último retrocesso de {{org}} parou durante a chamada que recriava {{formatted}} registro de {{object}}, que o Salesforce pode ter gravado depois da leitura de {{org}}. Retroceda de novo: a org é relida primeiro.",
+        "remade_other": "O último retrocesso de {{org}} parou durante a chamada que recriava {{formatted}} registros de {{object}}, que o Salesforce pode ter gravado depois da leitura de {{org}}. Retroceda de novo: a org é relida primeiro."
       }
     }
   },

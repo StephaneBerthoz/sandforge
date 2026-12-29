@@ -10,6 +10,7 @@
  * the extension, reads both.
  */
 
+import { CALLS_RUNNING, FROM_THEN } from './calls-running.js';
 import {
   countOf,
   NUMBERS,
@@ -347,6 +348,27 @@ const RUN_WRITING: readonly Wording[] = [
       `The checkpoint was not changed: ${said} ${BY}. Change it once that has ended.`,
     ),
   ]),
+];
+
+/** A call of the org's last rewind it may still be running, or that ended after the org was read. */
+const REMADE =
+  'The last rewind of {{org}} stopped during the call that made {{count}} {{apiName}} record(s) ' +
+  'again, which Salesforce may';
+const CALLS_UNDERWAY: readonly Wording[] = [
+  wording(
+    'checkpoint.refused.underway.undo',
+    'The org may not be through with the rewind of {{org}}: {{calls:running}}. Undone now, the ' +
+      'rewind would write over what its undo put back.',
+  ),
+  wording(
+    'checkpoint.refused.underway.remaking',
+    `${REMADE} still be running, ten minutes at most after it went: made again now, they would be ` +
+      `there twice. Rewind again ${FROM_THEN}.`,
+  ),
+  wording(
+    'checkpoint.refused.underway.remade',
+    `${REMADE} have written after {{_}} was read. Rewind again: it is read again first.`,
+  ),
 ];
 
 /** What the org runs as the act writes, and what the rewind cannot take back. */
@@ -708,6 +730,7 @@ const REFUSALS: readonly Wording[] = [
   ...KEPT,
   ...FILES,
   ...RUN_WRITING,
+  ...CALLS_UNDERWAY,
   ...LIMITS,
   ...GATES,
   ...OTHER_ORG,
@@ -716,7 +739,7 @@ const REFUSALS: readonly Wording[] = [
   ...PERMISSIONS,
 ];
 
-const LISTS: WordingLists = { notHeld: NOT_HELD, emails: EMAILS };
+const LISTS: WordingLists = { notHeld: NOT_HELD, emails: EMAILS, running: CALLS_RUNNING };
 
 /** What a sentence holds under one name: a text, a number, or sentences of its own. */
 export type CheckpointRefusalValue = string | number | readonly CheckpointRefusalWords[];
@@ -753,7 +776,10 @@ export function checkpointRefusalWords(text: string): CheckpointRefusalWords[] |
   return wordsIn(text, REFUSALS, LISTS)?.map(withNumbers);
 }
 
-/** The keys the panel must hold words under: what a refusal of a checkpoint may be said by. */
+/**
+ * The keys the panel must hold words under: what a refusal of a checkpoint may
+ * be said by, the calls it waits for aside (`callsRunningKeys`).
+ */
 export function checkpointRefusalKeys(): string[] {
   return [...new Set([...REFUSALS, ...NOT_HELD, ...EMAILS].flatMap(({ keys }) => keys))].sort();
 }

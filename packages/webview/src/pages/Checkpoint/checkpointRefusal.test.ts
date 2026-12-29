@@ -7,6 +7,7 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
+import { localInstant } from '../../utils/formatters';
 import { checkpointErrorText, checkpointRefusalText, refusedOf } from './checkpointRefusal';
 
 const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
@@ -208,6 +209,57 @@ describe('a refusal of a checkpoint, read off its answer', () => {
     );
     expect(said).toContain('1,200 flows, triggers or rules of Case and Order');
     expect(said).not.toContain('(s)');
+  });
+});
+
+describe('a rewind or its undo that waits for a call of the rewind before', () => {
+  const AGAIN = '2026-10-22T15:10:00Z';
+  const when = (): string => localInstant(AGAIN, 'medium');
+  beforeEach(inFrench);
+  afterEach(inEnglish);
+
+  it('says the records an undo waits for, and from when to ask again', () => {
+    const said = checkpointErrorText(
+      t,
+      'The org may not be through with the rewind of DEV-SB: 1,200 Account record(s): their ' +
+        'delete got no answer: the org may still be running it, which Salesforce lets last ten ' +
+        'minutes at most, and what it writes would come after this read: ask again from ' +
+        `${AGAIN}, in about 6 minute(s); 3 Contact record(s): Bulk API job 750000000000001AAA is ` +
+        'still deleting them in the org: ask again once it has ended. Undone now, the rewind ' +
+        'would write over what its undo put back. No record was written.',
+      'RUN_WRITING',
+      { orgName: ORG, kind: 'undo' },
+    );
+    expect(said).toMatch(
+      /^DEV-SB n'en a peut-être pas fini avec le retour arrière : Account \(1\s200\) : l'appel/,
+    );
+    expect(said).toContain(`à partir du ${when()}, dans 6 min environ; Contact (3) : le job Bulk`);
+    expect(said).toMatch(/Aucun enregistrement n'a été écrit\.$/);
+    expect(said).not.toContain('record(s)');
+  });
+
+  it('says the records a rewind stopped as it made again, and from when to rewind', () => {
+    const last =
+      'The last rewind of DEV-SB stopped during the call that made 2 Account record(s) again, ' +
+      'which Salesforce may';
+    const running = checkpointErrorText(
+      t,
+      `${last} still be running, ten minutes at most after it went: made again now, they would ` +
+        `be there twice. Rewind again from ${AGAIN}, in about 6 minute(s). No record was written.`,
+      'RUN_WRITING',
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(running).toContain("l'appel qui recréait 2 enregistrements Account");
+    expect(running).toContain(`Relancez le retour arrière à partir du ${when()}`);
+    const over = checkpointErrorText(
+      t,
+      `${last} have written after DEV-SB was read. Rewind again: it is read again first. No ` +
+        'record was written.',
+      'RUN_WRITING',
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(over).toContain('que Salesforce a pu écrire après la lecture de DEV-SB');
+    expect(over).not.toContain('record(s)');
   });
 });
 

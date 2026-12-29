@@ -760,6 +760,34 @@ describe('useMessageResponse', () => {
       expect(result.current.error).not.toContain('host words');
     });
 
+    it('says a restore that waits for a call the org may still be running, with when to ask again', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message:
+              'A masking of this org stopped as it was writing over records this backup holds, ' +
+              'and the org may still be writing them, which would mask them again over the ' +
+              'restored values. Nothing was restored. 2 Contact record(s): their update got no ' +
+              'answer: the org may still be running it, which Salesforce lets last ten minutes ' +
+              'at most, and what it writes would come after this read: ask again from ' +
+              '2026-01-05T14:10:00Z, in about 8 minute(s)',
+            code: 'RESTORE_CALL_UNDERWAY',
+          },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toContain('it would mask them again over the restored values');
+      expect(result.current.error).toContain('Contact (2): the call that carried them');
+      expect(result.current.error).not.toContain('record(s)');
+    });
+
     it('says an import that found no org in the CLI by the catalogue, with no terminal command', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

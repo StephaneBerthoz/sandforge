@@ -1791,6 +1791,26 @@ describe('useForgeStore', () => {
       });
     });
 
+    it('names the rows a retry waits for, sent in a call the target may still be running', () => {
+      runOnScreen();
+      post('forge:execute:error', 'wv-run-1', {
+        message: '2 Contact row(s) went in a call … Retry the run from …',
+        code: 'RETRY_UNAVAILABLE',
+        callsRunning: [
+          {
+            objectApiName: 'Contact',
+            rows: 2,
+            sentAt: '2026-01-05T14:00:00.000Z',
+            until: '2026-01-05T14:10:00Z',
+          },
+        ],
+      });
+      const said = getState().runError?.message;
+      expect(said).toMatch(/^2 Contact rows went in calls, the last one sent on Jan 5, 2026/);
+      expect(said).toContain('Nothing was written: the target shows none of these rows yet');
+      expect(said).not.toContain('row(s)');
+    });
+
     it('keeps no code when the error carries none', () => {
       runOnScreen();
       post('forge:execute:error', 'wv-run-1', { message: 'Insert failed', code: '' });

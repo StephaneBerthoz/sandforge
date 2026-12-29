@@ -11,6 +11,7 @@ import type {
   UncountedWrites,
 } from './common.types.js';
 import type {
+  ForgeCallUnderway,
   ForgeContactPointsReport,
   ForgeJobUnderway,
   ForgeRedatedByAutomation,
@@ -960,6 +961,8 @@ export interface RunRemovalRefusalFacts {
   jobsRunning?: RunRemovalJob[];
   /** The jobs of the run the org did not answer for: what they wrote is in no file. */
   jobsUnread?: RunRemovalJob[];
+  /** The calls of a clone its target may still be running, with `CALL_UNDERWAY`. */
+  callsRunning?: ForgeCallUnderway[];
   /**
    * The calls the person settled at a word, with `NOTHING_TO_REMOVE`: what
    * they may have written is in the org and in no file.

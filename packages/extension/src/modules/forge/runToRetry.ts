@@ -10,7 +10,7 @@
  * again; those known not to be there are written; the user is asked about the
  * others before anything is written.
  */
-import type { ForgeExecutionResult, ForgeRunWriting } from '@sandforge/shared';
+import type { ForgeCallUnderway, ForgeExecutionResult, ForgeRunWriting } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
@@ -36,10 +36,17 @@ export interface RunToRetry {
   perhapsWritten?: { rows: InFlightObjectRows[]; jobsUnderway?: InFlightJobUnderway[] };
 }
 
+/** Why a run is not retried, with the run at work, or the calls under way, it waits for. */
+interface RetryRefused {
+  refused: string;
+  writing?: ForgeRunWriting;
+  callsRunning?: ForgeCallUnderway[];
+}
+
 /** The run to retry once the calls it never had an answer of were looked for, or why it is not retried. */
 export type LostCallsLookedFor =
   | { entry: ForgeExecutionResult; reconciled?: InFlightReconciliation }
-  | { refused: string; writing?: ForgeRunWriting };
+  | RetryRefused;
 
 /** Where the retry reads the runs before it. */
 export interface RetrySources {
@@ -86,7 +93,7 @@ export async function runToRetry(
   forgeId: string,
   targetOrgId: string,
   sources: RetrySources,
-): Promise<RunToRetry | { refused: string; writing?: ForgeRunWriting }> {
+): Promise<RunToRetry | RetryRefused> {
   const { history, withIdsOf } = sources;
   const entry = history.find((e) => e.forgeId === forgeId);
   if (!entry) {

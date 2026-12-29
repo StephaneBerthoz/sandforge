@@ -67,6 +67,7 @@ export const NUMBERS: ReadonlySet<string> = new Set([
   'failed',
   'muting',
   'asking',
+  'minutes',
 ]);
 /** A count a run wrote, its thousands apart or not. */
 export const countOf = (text: string): number => Number(text.replaceAll(',', ''));

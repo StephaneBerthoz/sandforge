@@ -388,6 +388,20 @@
       "file": "Die Datei: {{path}}",
       "wayOut": "Geben Sie Speicherplatz frei, oder stellen Sie das Schreibrecht im Speicherordner von SandForge wieder her, bevor Sie den Lauf erneut starten."
     },
+    "callsRunning": {
+      "rows_one": "{{formatted}} {{object}}-Zeile ging in einem Aufruf vom {{at}}, den die Ziel-Org vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden.",
+      "rows_other": "{{formatted}} {{object}}-Zeilen gingen in Aufrufen, der letzte vom {{at}}, die die Ziel-Org vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden.",
+      "removeFrom": "Es wurde nichts gelöscht: Was der Aufruf nach einem Entfernen schreibt, bliebe in der Ziel-Org. Entfernen Sie den Durchlauf ab {{until}} erneut: Das Entfernen nimmt dann mit, was der Aufruf geschrieben hat.",
+      "retryFrom": "Es wurde nichts geschrieben: Die Ziel-Org zeigt noch keine dieser Zeilen, und jetzt erneut geschrieben, könnten sie dort doppelt sein. Wiederholen Sie den Durchlauf ab {{until}}: Dann ist bekannt, was die Ziel-Org davon übernommen hat.",
+      "noAnswer": "{{object}} ({{formatted}}): Der Aufruf, der sie trug, erhielt keine Antwort, und die Org führt ihn vielleicht noch aus, höchstens zehn Minuten; versuchen Sie es ab {{until}} erneut, in etwa {{minutes}} Min.",
+      "noteUnread": "Datensätze unbekannt, die Notiz eines Aufrufs, die sie nennt, war nicht lesbar ({{why}}): Dieser Aufruf erhielt keine Antwort, und die Org führt ihn vielleicht noch aus, höchstens zehn Minuten; versuchen Sie es ab {{until}} erneut, in etwa {{minutes}} Min.",
+      "jobOpen": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, ist offen und wurde nie geschlossen; er tut nichts, solange er nicht geschlossen wird, und wird beim nächsten Lesen ab {{until}} beendet",
+      "jobWorking": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, läuft in der Org noch; versuchen Sie es erneut, sobald er beendet ist",
+      "jobUnread": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt",
+      "jobUnreadUntil": "{{object}} ({{formatted}}): Der Bulk-API-Job {{job}}, der sie trägt, konnte nicht zurückgelesen werden ({{why}}) und läuft vielleicht noch; versuchen Sie es erneut, sobald die Org über ihn Auskunft gibt, oder ab {{until}}, wenn kein Job jenes Tages mehr übrig ist",
+      "restoreSync": "Der Sync-Lauf, für den diese Sicherung erstellt wurde, hielt an, während er diese Datensätze überschrieb, und die Org schreibt sie vielleicht noch: Seine Werte kämen über die wiederhergestellten zurück. Es wurde nichts wiederhergestellt.",
+      "restoreMasking": "Eine Maskierung dieser Org hielt an, während sie Datensätze dieser Sicherung überschrieb, und die Org schreibt sie vielleicht noch: Sie würde sie über den wiederhergestellten Werten erneut maskieren. Es wurde nichts wiederhergestellt."
+    },
     "restoreToasts": {
       "title": "Wiederherstellung",
       "broughtBack": "Seit der Sicherung gelöscht und aus dem Papierkorb wiederhergestellt: {{records}}. Datensätze, die wie in der Sicherung zurückkamen, mussten nicht geschrieben werden.",
@@ -12199,6 +12213,13 @@
       "exported": {
         "there": "{{path}} gibt es bereits: Nennen Sie eine andere Datei, oder verschieben Sie diese zuerst.",
         "moved": "Eine Datei des Prüfpunkts hat sich während des Exports geändert: Exportieren Sie ihn erneut."
+      },
+      "underway": {
+        "undo": "{{org}} ist mit dem Zurücksetzen vielleicht noch nicht fertig: {{calls}}. Jetzt rückgängig gemacht, würde das Zurücksetzen überschreiben, was dabei zurückgegeben wurde.",
+        "remaking_one": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensatz neu anlegte und den Salesforce vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden: Jetzt erneut angelegt, wäre er doppelt vorhanden. Setzen Sie ab {{until}} erneut zurück, in etwa {{minutes}} Min.",
+        "remaking_other": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensätze neu anlegte und den Salesforce vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden: Jetzt erneut angelegt, wären sie doppelt vorhanden. Setzen Sie ab {{until}} erneut zurück, in etwa {{minutes}} Min.",
+        "remade_one": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensatz neu anlegte, den Salesforce vielleicht erst nach dem Lesen von {{org}} geschrieben hat. Setzen Sie erneut zurück: Die Org wird zuerst neu gelesen.",
+        "remade_other": "Das letzte Zurücksetzen von {{org}} hielt während des Aufrufs an, der {{formatted}} {{object}}-Datensätze neu anlegte, die Salesforce vielleicht erst nach dem Lesen von {{org}} geschrieben hat. Setzen Sie erneut zurück: Die Org wird zuerst neu gelesen."
       }
     }
   },

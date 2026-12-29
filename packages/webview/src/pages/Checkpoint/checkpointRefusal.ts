@@ -5,7 +5,12 @@ import {
   type CheckpointRefusalWords,
   type CheckpointRefusedEmails,
 } from '@sandforge/shared';
-import { formatNumber, formatStoredDate, dateTimeFormat } from '../../utils/formatters';
+import {
+  formatNumber,
+  formatStoredDate,
+  dateTimeFormat,
+  localInstant,
+} from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
 import { muteRefusalWords } from '../../utils/muteRefusal';
 import { sendersNamed } from './RewindDeliverability';
@@ -62,6 +67,9 @@ function written(
           // The day alone, as the extension wrote it, whatever this machine's clock.
           dateTimeFormat({ dateStyle: 'medium', timeZone: 'UTC' }).format(day),
         ) ?? value;
+    } else if (name === 'until') {
+      // To the second: asked again within the minute it names, a wait is not over.
+      said.until = localInstant(value, 'medium');
     } else {
       said[name] = value;
     }

@@ -388,6 +388,20 @@
       "file": "Le fichier : {{path}}",
       "wayOut": "Libérez de l'espace disque, ou rétablissez le droit d'écrire dans le dossier de stockage de SandForge, avant de la relancer."
     },
+    "callsRunning": {
+      "rows_one": "{{formatted}} ligne {{object}} est partie dans un appel le {{at}}, que l'org cible exécute peut-être encore, dix minutes au plus après son départ.",
+      "rows_other": "{{formatted}} lignes {{object}} sont parties dans des appels, le dernier le {{at}}, que l'org cible exécute peut-être encore, dix minutes au plus après leur départ.",
+      "removeFrom": "Rien n'a été supprimé : ce que l'appel écrirait après un retrait resterait dans l'org cible. Retirez de nouveau l'exécution à partir du {{until}} : le retrait prendra ce que l'appel a écrit.",
+      "retryFrom": "Rien n'a été écrit : l'org cible ne montre encore aucune de ces lignes, et écrites de nouveau maintenant, elles pourraient y être deux fois. Relancez l'exécution à partir du {{until}} : ce que l'org cible en a pris sera alors connu.",
+      "noAnswer": "{{object}} ({{formatted}}) : l'appel qui les portait n'a pas reçu de réponse, et l'org l'exécute peut-être encore, dix minutes au plus ; réessayez à partir du {{until}}, dans {{minutes}} min environ",
+      "noteUnread": "enregistrements inconnus, la note d'un appel qui les nomme n'a pas pu être lue ({{why}}) : cet appel n'a pas reçu de réponse, et l'org l'exécute peut-être encore, dix minutes au plus ; réessayez à partir du {{until}}, dans {{minutes}} min environ",
+      "jobOpen": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, est ouvert et n'a jamais été fermé ; il ne fait rien tant qu'il n'est pas fermé, et sera abandonné à la prochaine lecture à partir du {{until}}",
+      "jobWorking": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, est encore en cours dans l'org ; réessayez une fois qu'il sera terminé",
+      "jobUnread": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui",
+      "jobUnreadUntil": "{{object}} ({{formatted}}) : le job Bulk API {{job}}, qui les porte, n'a pas pu être relu ({{why}}) et tourne peut-être encore ; réessayez une fois que l'org répondra de lui, ou à partir du {{until}}, quand il ne restera aucun job de ce jour-là",
+      "restoreSync": "L'exécution Sync pour laquelle cette sauvegarde a été prise s'est arrêtée pendant qu'elle écrivait ces enregistrements, et l'org les écrit peut-être encore : ses valeurs reviendraient par-dessus celles restaurées. Rien n'a été restauré.",
+      "restoreMasking": "Un masquage de cette org s'est arrêté pendant qu'il écrivait des enregistrements que cette sauvegarde contient, et l'org les écrit peut-être encore : elle les masquerait de nouveau par-dessus les valeurs restaurées. Rien n'a été restauré."
+    },
     "restoreToasts": {
       "title": "Restauration",
       "broughtBack": "Supprimés depuis la sauvegarde et rétablis depuis la corbeille : {{records}}. Ceux revenus tels que la sauvegarde les contient n'avaient pas à être réécrits.",
@@ -12199,6 +12213,13 @@
       "exported": {
         "there": "{{path}} existe déjà : nommez un autre fichier, ou déplacez d'abord celui-là.",
         "moved": "Un fichier du point de contrôle a changé pendant l'export : exportez-le de nouveau."
+      },
+      "underway": {
+        "undo": "{{org}} n'en a peut-être pas fini avec le retour arrière : {{calls}}. Annulé maintenant, le retour arrière écrirait par-dessus ce que son annulation aurait remis.",
+        "remaking_one": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrement {{object}}, que Salesforce exécute peut-être encore, dix minutes au plus après son départ : recréé maintenant, il y serait deux fois. Relancez le retour arrière à partir du {{until}}, dans {{minutes}} min environ.",
+        "remaking_other": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrements {{object}}, que Salesforce exécute peut-être encore, dix minutes au plus après son départ : recréés maintenant, ils y seraient deux fois. Relancez le retour arrière à partir du {{until}}, dans {{minutes}} min environ.",
+        "remade_one": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrement {{object}}, que Salesforce a pu écrire après la lecture de {{org}}. Relancez le retour arrière : l'org est d'abord relue.",
+        "remade_other": "Le dernier retour arrière de {{org}} s'est arrêté pendant l'appel qui recréait {{formatted}} enregistrements {{object}}, que Salesforce a pu écrire après la lecture de {{org}}. Relancez le retour arrière : l'org est d'abord relue."
       }
     }
   },

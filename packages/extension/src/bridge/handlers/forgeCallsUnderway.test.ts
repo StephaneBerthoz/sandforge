@@ -91,11 +91,15 @@ describe('heldByItsCalls', () => {
 
   it('says why, and from when to ask again, in the words of what was asked', () => {
     const removal = heldByItsCalls('removal', looked(420_000), TARGET, orgManager);
-    expect(removal).toMatch(/^10 Contact row\(s\) went in a call .*run the removal again from /);
-    expect(removal).toMatch(/Nothing was deleted\.$/);
-    expect(heldByItsCalls('retry', looked(420_000), TARGET, orgManager)).toMatch(
-      /Nothing was written\. Retry the run from /,
+    expect(removal?.said).toMatch(
+      /^10 Contact row\(s\) went in a call .*run the removal again from /,
     );
+    expect(removal?.said).toMatch(/Nothing was deleted\.$/);
+    const retry = heldByItsCalls('retry', looked(420_000), TARGET, orgManager);
+    expect(retry?.said).toMatch(/Nothing was written\. Retry the run from /);
+    // What the page says it from, in its own language.
+    const calls = [{ objectApiName: 'Contact', rows: 10, sentAt: SENT, until: OVER }];
+    expect([removal?.calls, retry?.calls]).toEqual([calls, calls]);
   });
 
   it('holds nothing once no call of the run may still be running', () => {

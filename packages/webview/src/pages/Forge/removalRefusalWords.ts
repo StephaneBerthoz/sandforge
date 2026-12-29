@@ -1,6 +1,7 @@
 import type { RunRemovalJob, RunRemovalRefusalFacts } from '@sandforge/shared';
 import type { TFunction } from 'i18next';
 
+import { callsHoldWords } from '../../utils/callsRunning';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 
 /**
@@ -126,6 +127,8 @@ export function removalRefusalWords(
         t('errors.jobUnderway.explanation'),
         t('errors.jobUnderway.action'),
       ].join(' ');
+    case 'CALL_UNDERWAY':
+      return callsHoldWords(facts.callsRunning, 'removal', t);
     case 'RUN_NOT_IN_HISTORY':
       return `${t('errors.runNotInHistory.explanation')} ${t('errors.runNotInHistory.action')}`;
     case 'NOT_RECORDED':

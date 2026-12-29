@@ -1,0 +1,77 @@
+import { restoreHeldWords, type ForgeCallUnderway, type SyncNoteWords } from '@sandforge/shared';
+
+import { formatNumber, localInstant } from './formatters';
+
+/** Translate a key with interpolation, `i18n.t` or a page's own `t`. */
+type Say = (key: string, options?: Record<string, unknown>) => string;
+
+/** One call the org may still be running, or whose calls they are, in the interface language. */
+function said({ key, params }: SyncNoteWords, t: Say): string {
+  const { count, apiName, until, ...held } = params;
+  return t(key, {
+    ...held,
+    ...(typeof count === 'number' ? { count, formatted: formatNumber(count) } : {}),
+    ...(apiName === undefined ? {} : { object: apiName }),
+    // To the second: asked again within the minute it names, a wait is not over.
+    ...(typeof until === 'string' ? { until: localInstant(until, 'medium') } : {}),
+  });
+}
+
+/**
+ * Why a restore of DataOps waits, in the interface language: whose calls the
+ * org may still be running over the records of the backup, each of them, and
+ * when to ask again. The extension's sentence is English. Undefined of any
+ * other refusal, and of one a part of which is not known.
+ */
+export function restoreHeldText(code: string | null, message: string, t: Say): string | undefined {
+  if (code !== 'RESTORE_CALL_UNDERWAY') return undefined;
+  const [whose, ...calls] = restoreHeldWords(message) ?? [];
+  if (whose === undefined) return undefined;
+  return [said(whose, t), ...calls.map((call) => `${said(call, t)}.`)].join(' ');
+}
+
+/** The calls of one object, as one: their rows, when the last one went, and when it is over. */
+function byObject(calls: readonly ForgeCallUnderway[]): ForgeCallUnderway[] {
+  const objects = new Map<string, ForgeCallUnderway>();
+  for (const call of calls) {
+    const known = objects.get(call.objectApiName);
+    objects.set(
+      call.objectApiName,
+      known === undefined
+        ? call
+        : { ...(call.until > known.until ? call : known), rows: known.rows + call.rows },
+    );
+  }
+  return [...objects.values()];
+}
+
+/**
+ * Why a clone is not removed, or not retried, while its target may still be
+ * running calls it sent, in the interface language: the rows of each object
+ * that went in them, and from when to ask again. Undefined of a refusal that
+ * names no such call.
+ *
+ * @param calls - What the refusal carries under `callsRunning`.
+ */
+export function callsHoldWords(
+  calls: unknown,
+  asked: 'removal' | 'retry',
+  t: Say,
+): string | undefined {
+  if (!Array.isArray(calls) || calls.length === 0) return undefined;
+  const running = byObject(calls as ForgeCallUnderway[]);
+  const until = running.map((call) => call.until).reduce((a, b) => (b > a ? b : a));
+  return [
+    ...running.map(({ objectApiName, rows, sentAt }) =>
+      t('common.callsRunning.rows', {
+        count: rows,
+        formatted: formatNumber(rows),
+        object: objectApiName,
+        at: localInstant(sentAt, 'medium'),
+      }),
+    ),
+    t(asked === 'removal' ? 'common.callsRunning.removeFrom' : 'common.callsRunning.retryFrom', {
+      until: localInstant(until, 'medium'),
+    }),
+  ].join(' ');
+}

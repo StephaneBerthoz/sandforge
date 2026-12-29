@@ -2808,6 +2808,7 @@ export class ForgeHandler implements DomainHandler {
         lookForLostCalls: (run) => this.lostCallsLookedFor(run),
       });
       if ('refused' in base) {
+        const { refused, ...waitsFor } = base;
         recordWriteRun(this.deps, {
           action: 'forge_execute',
           module: 'forge',
@@ -2822,10 +2823,10 @@ export class ForgeHandler implements DomainHandler {
           'forge:execute',
           'forge:execute:error',
           msg,
-          new Error(base.refused),
+          new Error(refused),
           {
             code: RETRY_UNAVAILABLE,
-            ...(base.writing ? { extraPayload: { writing: base.writing } } : {}),
+            ...(Object.keys(waitsFor).length > 0 ? { extraPayload: waitsFor } : {}),
           },
         );
         return;
@@ -6343,7 +6344,7 @@ export class ForgeHandler implements DomainHandler {
         }
         const held = heldByItsCalls('removal', reconciled, target, this.deps.orgManager);
         if (held !== undefined) {
-          refuse(held, CALL_UNDERWAY);
+          refuse(held.said, CALL_UNDERWAY, { callsRunning: held.calls });
           return;
         }
       } finally {
@@ -6781,7 +6782,7 @@ export class ForgeHandler implements DomainHandler {
       const { reconciled } = looked;
       if (!reconciled) return { entry };
       const held = heldByItsCalls('retry', reconciled, targetOrgId, this.deps.orgManager);
-      if (held !== undefined) return { refused: held };
+      if (held !== undefined) return { refused: held.said, callsRunning: held.calls };
       const settled = withoutRowsSettled(entry, reconciled);
       return { entry: await this.withRowsFoundAfterStop(settled, reconciled), reconciled };
     } finally {
