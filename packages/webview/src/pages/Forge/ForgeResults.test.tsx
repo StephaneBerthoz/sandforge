@@ -1434,7 +1434,7 @@ describe('ForgeResults', () => {
         '“Before Forge run 2026-02-14 17:00 UTC”, 38 records of Account and Contact.',
       );
       expect(screen.getByTestId('forge-results-checkpoint-beside').textContent).toContain(
-        'Removing this run takes back what the run wrote, and nothing else.',
+        'Removing this run deletes what it created and gives back what it wrote over, and nothing else.',
       );
       fireEvent.click(screen.getByTestId('forge-results-checkpoint-action'));
       expect(useAppStore.getState().navigationIntent).toEqual({

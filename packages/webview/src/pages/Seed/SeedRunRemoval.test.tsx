@@ -119,7 +119,7 @@ describe('SeedRunRemoval', () => {
       '3 records created in DEV-SANDBOX',
     );
     expect(screen.getByTestId('seed-removal-remove').textContent).toBe(
-      'Remove what this run created',
+      'Delete what this run created',
     );
   });
 
@@ -141,7 +141,7 @@ describe('SeedRunRemoval', () => {
       `To keep one of those records, change any field of it in ${DEV.alias} before this removal`,
     );
     expect(dialog.textContent).toContain(
-      'What the run wrote under a record that is kept goes all the same',
+      'What the run wrote under a record that is kept is deleted all the same',
     );
     expect(sentAll('seed:remove')).toEqual([]);
 
@@ -214,7 +214,7 @@ describe('SeedRunRemoval', () => {
 
     const section = screen.getByTestId('seed-removal-automation');
     expect(within(section).getByRole('heading').textContent).toBe(
-      'What DEV-SANDBOX runs as this run is taken back',
+      "What DEV-SANDBOX runs as this run's records are deleted or given back",
     );
     expect(
       within(section)
@@ -495,19 +495,19 @@ describe('SeedRunRemoval', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
-    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Remove 3 records');
+    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 3 records');
     fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
     answer('seed:remove:sweep', 'seed:remove:sweep:response', {
       runId: 'op-1',
       listing: TOLD_LISTING,
     });
 
-    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('takes 1 record');
+    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('deletes 1 record');
     expect(screen.getByTestId('forge-sweep-stays')).toBeTruthy();
     fireEvent.click(screen.getByTestId('forge-sweep-late-tick'));
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
     expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
-      'Remove 3 records and what the sweep takes',
+      'Delete 3 records and those of the sweep',
     );
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
@@ -597,7 +597,7 @@ describe('SeedRunRemoval', () => {
     const alone = screen.getByTestId('seed-removal-call-alone').textContent;
     expect(alone).toContain(
       'The call of 20 Contact rows the run stopped during is still to settle: what it ' +
-        'wrote may be in DEV-SANDBOX, and no count here holds it. Remove this seed with “Sweep ' +
+        "wrote may be in DEV-SANDBOX, and no count here holds it. Delete this seed's records with “Sweep " +
         "first” ticked: the sweep looks for it in the call's window, and settles the call once " +
         'nothing of it is left there.',
     );
@@ -654,7 +654,7 @@ describe('SeedRunRemoval', () => {
     // Partial for its call alone: never "the others stay, as listed" with none listed.
     const title = screen.getByTestId('forge-removal-result').querySelector('h4')?.textContent;
     expect(title).toBe(
-      "Every record this seed's file names was removed from DEV-SANDBOX; what is said above " +
+      "Every record this seed's file names was deleted from DEV-SANDBOX; what is said above " +
         'may still be there.',
     );
   });
@@ -681,7 +681,7 @@ describe('SeedRunRemoval', () => {
 
     expect(screen.getByTestId('danger-held').textContent).toBe(
       'The list above settled the call, and nothing else is left of this seed for a removal to ' +
-        'take. Close this window: nothing was deleted.',
+        'delete. Close this window: nothing was deleted.',
     );
     expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
     // Unticked, the sweep is not what is left to take either.
@@ -818,8 +818,8 @@ describe('SeedRunRemoval', () => {
     answer('seed:removal:info', 'seed:removal:info:response', { info: settled });
 
     expect(screen.getByTestId('seed-removal-sweep-left').textContent).toBe(
-      'The last list of the sweep shows 2 records in DEV-SANDBOX that no removal has taken. ' +
-        'Remove them with “Sweep first” ticked: the list is read again before you confirm.',
+      'The last list of the sweep shows 2 records in DEV-SANDBOX that no removal has deleted. ' +
+        'Delete them with “Sweep first” ticked: the list is read again before you confirm.',
     );
     fireEvent.click(screen.getByTestId('seed-removal-remove'));
     expect((screen.getByTestId('seed-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
@@ -941,7 +941,7 @@ describe('SeedRunRemoval', () => {
     });
     expect(screen.getByTestId('seed-removal-call').textContent).toBe(
       'The call of 2 Contact rows the run stopped during stays named: no sweep looked through ' +
-        'its window, and what it wrote may still be in DEV-SANDBOX. Remove this seed again with ' +
+        "its window, and what it wrote may still be in DEV-SANDBOX. Delete this seed's records again with " +
         '“Sweep first” ticked.',
     );
   });

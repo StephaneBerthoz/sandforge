@@ -101,7 +101,7 @@ describe('RewindBeforeRun', () => {
   it('says what the rewind does beside the removal, the checkpoint’s objects named', () => {
     render(<RewindBeforeRun checkpoint={TAKEN} orgId="org-dev" beside="run" testId="back" />);
     expect(screen.getByTestId('back-beside')).toHaveTextContent(
-      'Removing this run takes back what the run wrote, and nothing else. Rewinding to before this run returns Account and Contact of DEV-SB to how they were at',
+      'Removing this run deletes what it created and gives back what it wrote over, and nothing else. Rewinding to before this run returns Account and Contact of DEV-SB to how they were at',
     );
     expect(screen.getByTestId('back-beside')).toHaveTextContent(
       "what anyone, and the target's automation, did there since goes too.",
@@ -121,7 +121,7 @@ describe('RewindBeforeRun', () => {
   it('speaks of a load, on the load’s result', () => {
     render(<RewindBeforeRun checkpoint={TAKEN} orgId="org-dev" beside="load" testId="back" />);
     expect(screen.getByRole('button', { name: 'Rewind to before this load…' })).toBeVisible();
-    expect(screen.getByTestId('back-beside')).toHaveTextContent('Removing this load takes back');
+    expect(screen.getByTestId('back-beside')).toHaveTextContent('Removing this load deletes');
   });
 
   it('names what it does not hold', () => {
@@ -152,7 +152,7 @@ describe('RewindBeforeRun', () => {
       />,
     );
     expect(screen.getByTestId('back-after-removal')).toHaveTextContent(
-      'What the removal kept, a rewind to this checkpoint takes back.',
+      'What the removal kept, a rewind to this checkpoint deletes or sets back.',
     );
   });
 
@@ -211,7 +211,7 @@ describe('RewindBeforeRun', () => {
   it('reads the button with what it opens', () => {
     render(<RewindBeforeRun checkpoint={TAKEN} orgId="org-dev" beside="run" testId="back" />);
     expect(screen.getByTestId('back-action')).toHaveAccessibleDescription(
-      expect.stringContaining('Removing this run takes back what the run wrote'),
+      expect.stringContaining('Removing this run deletes what it created'),
     );
   });
 });

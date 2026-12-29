@@ -239,7 +239,7 @@ describe('ReplayCheckpoint', () => {
       'DEV-SB is the sandbox this checkpoint was taken of, refreshed on Oct 21, 2026: its records come back into it with new Ids.',
     );
     expect(screen.getByTestId('checkpoint-replay-intro').textContent).toBe(
-      'Replaying creates in DEV-SB a copy of the records of this checkpoint, parents before children, with new Ids. Nothing DEV-SB holds is changed or deleted. A checkpoint keeps no file’s content: files do not follow. A replay can be removed.',
+      'Replaying creates in DEV-SB a copy of the records of this checkpoint, parents before children, with new Ids. Nothing DEV-SB holds is changed or deleted. A checkpoint keeps no file’s content: files do not follow. The records of a replay can be deleted afterwards.',
     );
     expect(screen.getByTestId('checkpoint-replay-mask')).not.toBeChecked();
   });

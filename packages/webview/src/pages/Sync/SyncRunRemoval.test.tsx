@@ -147,7 +147,7 @@ describe('SyncRunRemoval', () => {
       '3 records and files created in DEV-SANDBOX',
     );
     expect(screen.getByTestId('sync-removal-remove').textContent).toBe(
-      'Remove what this run created',
+      'Delete what this run created',
     );
   });
 
@@ -158,7 +158,7 @@ describe('SyncRunRemoval', () => {
     fireEvent.click(screen.getByTestId('sync-removal-remove'));
 
     expect(screen.getByTestId('danger-title').textContent).toBe(
-      'Remove what this run created from DEV-SANDBOX',
+      'Delete what this run created from DEV-SANDBOX',
     );
     expect(screen.getByRole('dialog').textContent).toContain(
       'The records it updated were in DEV-SANDBOX before and keep their new values.',
@@ -316,10 +316,10 @@ describe('SyncRunRemoval', () => {
 
     const call = screen.getByTestId('sync-removal-call-production').textContent ?? '';
     expect(call).toContain(
-      "no list can look for what the run's user created, the run having neither kept that " +
-        'user nor written over a record that tells it. Once you are sure nothing of the call is ' +
-        'left in DEV-SANDBOX, the command line settles it at your word, deleting nothing and ' +
-        'taking nothing else back:',
+      "no list can look for what the run's user created, the run having neither kept that user " +
+        'nor written over a record that tells it. Once you are sure nothing of the call is left ' +
+        'in DEV-SANDBOX, the command line settles it at your word, deleting nothing and giving ' +
+        'nothing back:',
     );
     expect(call).toContain(
       'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target ' +
@@ -401,7 +401,7 @@ describe('SyncRunRemoval', () => {
     expect(call).toContain(
       'The call of 2 Account rows the run stopped during stays named, and the next run of its ' +
         'configuration is refused for it: what it wrote may still be in DEV-SANDBOX. The ' +
-        "removal's line below says why, and what takes it.",
+        "removal's line below says why, and what deletes it.",
     );
     expect(call).toContain('2 Account records created from 2026-10-17');
     expect(call).toContain('the call wrote them, 2 at most, or someone did by hand');
@@ -409,7 +409,7 @@ describe('SyncRunRemoval', () => {
     expect(call).not.toContain('row(s)');
     // "The others stay, as listed" was its title, with none listed.
     expect(screen.getByTestId('forge-removal-result').textContent).toBe(
-      "Every record this run's file names was removed from DEV-SANDBOX; what is said above may " +
+      "Every record this run's file names was deleted from DEV-SANDBOX; what is said above may " +
         'still be there.',
     );
   });
@@ -443,8 +443,8 @@ describe('SyncRunRemoval', () => {
     answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, left: [] } });
 
     expect(screen.getByTestId('sync-removal-sweep-left').textContent).toBe(
-      'The last list of the sweep shows 1 record in DEV-SANDBOX that no removal has taken. ' +
-        'Remove it with “Sweep first” ticked: the list is read again before you confirm.',
+      'The last list of the sweep shows 1 record in DEV-SANDBOX that no removal has deleted. ' +
+        'Delete it with “Sweep first” ticked: the list is read again before you confirm.',
     );
     fireEvent.click(screen.getByTestId('sync-removal-remove'));
     expect((screen.getByTestId('sync-removal-sweep-toggle') as HTMLInputElement).checked).toBe(
@@ -503,7 +503,7 @@ describe('SyncRunRemoval', () => {
     answer('sync:removal:info', 'sync:removal:info:response', { info: { ...KEPT, left: [] } });
 
     expect(screen.getByTestId('sync-removal-sweep-left').textContent).toContain(
-      'shows 3 records in DEV-SANDBOX that no removal has taken',
+      'shows 3 records in DEV-SANDBOX that no removal has deleted',
     );
     expect(screen.getByTestId('sync-removal-remove')).toBeTruthy();
   });
@@ -770,9 +770,9 @@ describe('SyncRunRemoval', () => {
 
     const job = screen.getByTestId('sync-removal-job-750000000000001AAA').textContent ?? '';
     expect(job).toBe(
-      'Bulk API job 750000000000001AAA of Account is still running in DEV-SANDBOX: wait for it to ' +
-        'end. It is read back by its id as the run is listed again, and what it created is ' +
-        'removed with the rest.',
+      'Bulk API job 750000000000001AAA of Account is still running in DEV-SANDBOX: wait for it ' +
+        'to end. It is read back by its id as the run is listed again, and what it created is ' +
+        'deleted with the rest.',
     );
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
   });
@@ -801,9 +801,9 @@ describe('SyncRunRemoval', () => {
     });
 
     expect(screen.getByTestId('sync-removal-call').textContent).toBe(
-      'The call of 1 Contact row the run stopped during stays named: no sweep looked through ' +
-        'its window, and the next run of its configuration is refused for it. Remove this run ' +
-        'again with “Sweep first” ticked.',
+      'The call of 1 Contact row the run stopped during stays named: no sweep looked through its ' +
+        "window, and the next run of its configuration is refused for it. Delete this run's " +
+        'records again with “Sweep first” ticked.',
     );
   });
 
@@ -861,7 +861,7 @@ describe('SyncRunRemoval', () => {
         '--accept-unread-call Contact@2026-10-14T08:00:06.000Z',
     );
     // The command is the run's removal, as the card says it.
-    expect(unchecked).toContain('as that removal takes back the rest of the run');
+    expect(unchecked).toContain('as that removal deletes or gives back the rest of the run');
   });
 
   it('says, of a run that created nothing whose user nothing tells, why no sweep checks its call', () => {
@@ -963,7 +963,7 @@ describe('SyncRunRemoval', () => {
 
       expect(screen.getByTestId('danger-held').textContent).toBe(
         'The list above settled the call, and nothing else is left of this run for a removal to ' +
-          'take back. Close this window: nothing was changed in the org.',
+          'delete or give back. Close this window: nothing was changed in the org.',
       );
       expect(confirmed()).toBeUndefined();
 
@@ -1085,7 +1085,7 @@ describe('SyncRunRemoval', () => {
       listing: TOLD_LISTING,
     });
 
-    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('takes 2 records');
+    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('deletes 2 records');
     expect(screen.getByTestId('forge-sweep-classes-Task').textContent).toContain(
       '1 made on a record it wrote over',
     );
@@ -1210,11 +1210,11 @@ describe('SyncRunRemoval', () => {
     const accounts = [{ objectApiName: 'Account', count: 2 }];
 
     it('says what goes, files named', () => {
-      expect(buttonOf({})).toBe('Remove 3 records and files');
+      expect(buttonOf({})).toBe('Delete 3 records and files');
     });
 
     it('says records alone are records', () => {
-      expect(buttonOf({ left: accounts })).toBe('Remove 2 records');
+      expect(buttonOf({ left: accounts })).toBe('Delete 2 records');
     });
 
     it('says a run that only wrote over records gives them back', () => {
@@ -1229,11 +1229,13 @@ describe('SyncRunRemoval', () => {
       );
     });
 
-    it('says a run that did both takes them back, every record counted', () => {
+    it('says a run that created and wrote over records deletes or gives them back, every record counted', () => {
       expect(buttonOf({ left: accounts, overwritten: 2, putBack: accounts })).toBe(
-        'Take back 4 records',
+        'Delete or give back 4 records',
       );
-      cleanup();
+    });
+
+    it('says no delete of a run that created nothing, whatever it wrote over and deleted', () => {
       expect(
         buttonOf({
           created: 0,
@@ -1243,14 +1245,14 @@ describe('SyncRunRemoval', () => {
           deleted: 2,
           bringBack: accounts,
         }),
-      ).toBe('Take back 4 records');
+      ).toBe('Give back 4 records');
     });
 
     it('says a sweep goes with what it gives back', () => {
       buttonOf({ created: 0, left: [], overwritten: 2, putBack: accounts });
       fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
       expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
-        'Take back 2 records and what the sweep takes',
+        'Delete or give back 2 records, and delete those of the sweep',
       );
     });
   });
@@ -1339,7 +1341,7 @@ describe('SyncRunRemoval', () => {
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toContain('2 deleted');
     expect(screen.getByTestId('sync-removal-remove').textContent).toBe(
-      'Remove what is left of what this run created',
+      'Delete what is left of what this run created',
     );
   });
 
@@ -1575,11 +1577,11 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-written-again').textContent).toMatch(
-        /^2 records of this run were written again by Accounts nightly on 2026-10-15 \d\d:\d\d: remove that run first, or they read as changed since this one$/,
+        /^2 records of this run were written again by Accounts nightly on 2026-10-15 \d\d:\d\d: delete that run's records first, or they read as changed since this one$/,
       );
       fireEvent.click(screen.getByTestId('sync-removal-remove'));
       expect(screen.getByTestId('sync-removal-confirm-written-again').textContent).toContain(
-        'remove that run first',
+        "delete that run's records first",
       );
     });
 
@@ -1601,7 +1603,7 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-written-again').textContent).toMatch(
-        /^1 record of this run was written again by a Real-Time session on 2026-10-15 \d\d:\d\d: remove that run first/,
+        /^1 record of this run was written again by a Real-Time session on 2026-10-15 \d\d:\d\d: delete that run's records first/,
       );
     });
   });
@@ -1897,7 +1899,7 @@ describe('SyncRunRemoval', () => {
 
       expect(sentAll('sync:remove:automation').pop()?.payload).toEqual({ runId: 'run-1' });
       expect(screen.getByTestId('sync-removal-automation-loading').textContent).toBe(
-        'Reading what DEV-SANDBOX runs as this run is taken back…',
+        "Reading what DEV-SANDBOX runs as this run's records are deleted or given back…",
       );
       answer('sync:remove:automation', 'sync:remove:automation:response', {
         runId: 'run-1',
@@ -1907,7 +1909,7 @@ describe('SyncRunRemoval', () => {
 
       const section = screen.getByTestId('sync-removal-automation');
       expect(within(section).getByRole('heading').textContent).toBe(
-        'What DEV-SANDBOX runs as this run is taken back',
+        "What DEV-SANDBOX runs as this run's records are deleted or given back",
       );
       expect(
         within(section)
@@ -2060,7 +2062,7 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-automation-none').textContent).toBe(
-        'Nothing DEV-SANDBOX automates runs as this run is taken back.',
+        "Nothing DEV-SANDBOX automates runs as this run's records are deleted or given back.",
       );
     });
 
@@ -2076,7 +2078,7 @@ describe('SyncRunRemoval', () => {
       });
 
       expect(screen.getByTestId('sync-removal-automation-error').textContent).toBe(
-        'What DEV-SANDBOX runs as this run is taken back could not be read: INVALID_SESSION_ID',
+        "What DEV-SANDBOX runs as this run's records are deleted or given back could not be read: INVALID_SESSION_ID",
       );
       const asked = sentAll('sync:remove:automation').length;
       fireEvent.click(screen.getByTestId('sync-removal-automation-read-again'));
@@ -2143,12 +2145,12 @@ describe('SyncRunRemoval', () => {
         /^Its records came back with the undo of .*, after its removal$/,
       );
       const again = screen.getByTestId('sync-removal-remove-again');
-      expect(again.textContent).toBe('Remove again');
+      expect(again.textContent).toBe('Delete again');
       fireEvent.click(again);
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByTestId('sync-removal-again-note').textContent).toContain(
-        'they read as changed since the run, and stay unless you also remove the records changed since',
+        'they read as changed since the run, and stay unless you also delete the records changed since',
       );
       expect(within(dialog).getByTestId('forge-removal-plan-Account').textContent).toBe(
         'Account: 2 records',

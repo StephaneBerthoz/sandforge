@@ -512,7 +512,9 @@ for (const theme of THEMES) {
 
       // Removed by the org's name typed, from the mapping of the checkpoint's replays.
       await askByKeyboard(page, page.getByTestId('frozen-removal-remove'));
-      await expect(page.getByTestId('danger-title')).toHaveText(`Remove this replay from ${ORG}`);
+      await expect(page.getByTestId('danger-title')).toHaveText(
+        `Delete this replay's records from ${ORG}`,
+      );
       await host.answer('frozen:remove:automation', {
         loadedAt,
         automation: { objectsRead: ['Contact', 'Account'], objects: [], unread: [] },

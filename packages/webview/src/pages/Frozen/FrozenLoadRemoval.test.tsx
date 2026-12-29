@@ -171,7 +171,7 @@ describe('FrozenLoadRemoval', () => {
       /^Loaded into DEV-SANDBOX on 2026-09-24 \d\d:\d\d$/,
     );
     expect(screen.getByTestId('frozen-removal-remove').textContent).toBe(
-      'Remove the records this load created',
+      'Delete the records this load created',
     );
   });
 
@@ -182,7 +182,7 @@ describe('FrozenLoadRemoval', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(screen.getByTestId('danger-title').textContent).toBe(
-      "Remove this load's records from DEV-SANDBOX",
+      "Delete this load's records from DEV-SANDBOX",
     );
     expect(dialog.textContent).toContain(
       'Records the load linked to or reused, which DEV-SANDBOX already held, are kept',
@@ -346,7 +346,7 @@ describe('FrozenLoadRemoval', () => {
         loadedAt: LOADED_AT,
       });
       expect(screen.getByTestId('frozen-removal-automation-loading').textContent).toBe(
-        'Reading what DEV-SANDBOX runs as this load is taken back…',
+        "Reading what DEV-SANDBOX runs as this load's records are deleted…",
       );
       answer('frozen:remove:automation', 'frozen:remove:automation:response', {
         loadedAt: LOADED_AT,
@@ -356,7 +356,7 @@ describe('FrozenLoadRemoval', () => {
 
       const section = screen.getByTestId('frozen-removal-automation');
       expect(within(section).getByRole('heading').textContent).toBe(
-        'What DEV-SANDBOX runs as this load is taken back',
+        "What DEV-SANDBOX runs as this load's records are deleted",
       );
       expect(
         within(section)
@@ -381,7 +381,7 @@ describe('FrozenLoadRemoval', () => {
       });
 
       expect(screen.getByTestId('frozen-removal-automation-none').textContent).toBe(
-        'Nothing DEV-SANDBOX automates runs as this load is taken back.',
+        "Nothing DEV-SANDBOX automates runs as this load's records are deleted.",
       );
       expect(screen.queryByTestId('frozen-removal-automation-mute')).toBeNull();
     });
@@ -397,7 +397,7 @@ describe('FrozenLoadRemoval', () => {
       });
 
       expect(screen.getByTestId('frozen-removal-automation-error').textContent).toBe(
-        'What DEV-SANDBOX runs as this load is taken back could not be read: REQUEST_LIMIT_EXCEEDED',
+        "What DEV-SANDBOX runs as this load's records are deleted could not be read: REQUEST_LIMIT_EXCEEDED",
       );
       const first = sent('frozen:remove:automation')?.id;
       fireEvent.click(screen.getByTestId('frozen-removal-automation-read-again'));
@@ -496,7 +496,7 @@ describe('FrozenLoadRemoval', () => {
 
         expect(confirmButton().disabled).toBe(true);
         expect(screen.getByTestId('danger-held').textContent).toBe(
-          'Waiting for what the sweep takes, and for what DEV-SANDBOX runs as it deletes it: the removal can be confirmed once both are read.',
+          'Waiting for what the sweep deletes, and for what DEV-SANDBOX runs as it deletes it: the removal can be confirmed once both are read.',
         );
         answer('frozen:remove:sweep', 'frozen:remove:sweep:error', {
           message: 'REQUEST_LIMIT_EXCEEDED',
@@ -505,7 +505,7 @@ describe('FrozenLoadRemoval', () => {
         });
         expect(confirmButton().disabled).toBe(true);
         expect(screen.getByTestId('danger-held').textContent).toBe(
-          'What the sweep would take could not be read, nor what DEV-SANDBOX runs as it deletes it: a removal with this sweep cannot be confirmed.',
+          'What the sweep would delete could not be read, nor what DEV-SANDBOX runs as it deletes it: a removal with this sweep cannot be confirmed.',
         );
         fireEvent.click(confirmButton());
         expect(sent('frozen:remove')).toBeUndefined();
@@ -632,7 +632,7 @@ describe('FrozenLoadRemoval', () => {
     });
   });
 
-  it('does not present as a success a removal whose sweep failed, the load’s records gone', () => {
+  it("does not present as a success a removal whose sweep failed, the load's records gone", () => {
     render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
     confirmRemoval();
 
@@ -677,7 +677,7 @@ describe('FrozenLoadRemoval', () => {
 
     const result = screen.getByTestId('forge-removal-result');
     expect(within(result).getAllByRole('heading')[0]?.textContent).toBe(
-      'No record this load created is left in DEV-SANDBOX, but the sweep did not take all it was asked to, as listed below.',
+      'No record this load created is left in DEV-SANDBOX, but the sweep did not delete all it was asked to, as listed below.',
     );
     expect(within(result).getAllByRole('heading')[0]?.className).toContain('text-status-warning');
     expect(screen.getByTestId('forge-sweep-result').textContent).toContain(
@@ -720,7 +720,7 @@ describe('FrozenLoadRemoval', () => {
     });
 
     const others = screen.getByTestId('frozen-removal-other-sweeps');
-    expect(others.textContent).toMatch(/^Swept for the load of 2026-09-23 \d\d:\d\d/);
+    expect(others.textContent).toMatch(/^What the sweep did for the load of 2026-09-23 \d\d:\d\d/);
     expect(within(others).getByTestId('forge-sweep-result').textContent).toContain(
       'The sweep deleted nothing from DEV-SANDBOX.',
     );
@@ -749,14 +749,14 @@ describe('FrozenLoadRemoval', () => {
   it('shows the classes of what it found, and sends what is ticked under the list', () => {
     render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
     fireEvent.click(screen.getByTestId('frozen-removal-remove'));
-    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Remove 3 records');
+    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 3 records');
     fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
     answer('frozen:remove:sweep', 'frozen:remove:sweep:response', {
       loadedAt: LOADED.loadedAt,
       listing: TOLD_LISTING,
     });
 
-    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('takes 1 record');
+    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('deletes 1 record');
     expect(screen.getByTestId('forge-sweep-stays')).toBeTruthy();
     fireEvent.click(screen.getByTestId('forge-sweep-untied-tick'));
     answerWhatFires(['Task']);
@@ -879,7 +879,7 @@ describe('FrozenLoadRemoval', () => {
 
     const result = screen.getByTestId('forge-removal-result');
     expect(within(result).getByRole('heading').textContent).toBe(
-      'Records this load created were removed from DEV-SANDBOX; the others stay, as listed.',
+      'Records this load created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     expect(screen.getByTestId('forge-removal-result-Contact').textContent).toBe(
       'Contact: 1 deleted · 1 kept, changed since the load',
@@ -913,7 +913,7 @@ describe('FrozenLoadRemoval', () => {
       confirmRemoval();
 
       answerRemoval('frozen:remove:error', {
-        message: 'Another load was recorded since this one was shown, and nothing was removed.',
+        message: 'Another load was recorded since this one was shown, and nothing was deleted.',
         code: 'LOAD_CHANGED',
         retryable: false,
       });
@@ -975,7 +975,7 @@ describe('FrozenLoadRemoval', () => {
     confirmRemoval();
 
     answerRemoval('frozen:remove:error', {
-      message: 'Another load was recorded since this one was shown, and nothing was removed.',
+      message: 'Another load was recorded since this one was shown, and nothing was deleted.',
       code: 'LOAD_CHANGED',
       retryable: false,
     });
@@ -1004,7 +1004,7 @@ describe('FrozenLoadRemoval', () => {
 
     expect(screen.queryByTestId('frozen-removal-remove')).toBeNull();
     expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
-      /^Records removed on 2026-09-24 \d\d:\d\d: 3 deleted$/,
+      /^Records deleted on 2026-09-24 \d\d:\d\d: 3 deleted$/,
     );
   });
 
@@ -1050,7 +1050,7 @@ describe('FrozenLoadRemoval', () => {
       });
       answer('frozen:remove:sweep', 'frozen:remove:sweep:response', listing('Asset'));
       expect(screen.getByTestId('danger-confirm-btn').textContent).toContain(
-        'Delete what the sweep takes',
+        'Delete the records of the sweep',
       );
       answerWhatFires(['Asset']);
       fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
@@ -1063,7 +1063,7 @@ describe('FrozenLoadRemoval', () => {
       });
     });
 
-    it('says it deletes what the sweep takes, never the load’s records, which went', () => {
+    it("says it deletes what the sweep takes, never the load's records, which went", () => {
       // Its confirmation kept the removal's words: the load's records to
       // delete, and "the removal of … left these records:" over no record.
       render(<FrozenLoadRemoval records={GONE} onAnswered={vi.fn()} />);
@@ -1071,10 +1071,10 @@ describe('FrozenLoadRemoval', () => {
       fireEvent.click(screen.getByTestId('frozen-removal-sweep-alone'));
 
       expect(screen.getByTestId('danger-title').textContent).toBe(
-        'Take back from DEV-SANDBOX what its automation created for this load',
+        'Delete from DEV-SANDBOX what its automation created for this load',
       );
       expect(screen.getByRole('dialog').textContent).toContain(
-        'Nothing this load created is left in DEV-SANDBOX. This deletes only what the sweep below takes:',
+        'Nothing this load created is left in DEV-SANDBOX. This deletes only the records of the sweep below:',
       );
       // The load's records went: nothing is said of which of them stay.
       expect(screen.getByRole('dialog').textContent).not.toContain('To keep one of those records');
@@ -1134,10 +1134,10 @@ describe('FrozenLoadRemoval', () => {
       render(<FrozenLoadRemoval records={PARTLY_REMOVED} onAnswered={vi.fn()} />);
 
       expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
-        /^Records removed on 2026-09-24 \d\d:\d\d: 1 deleted · 2 kept$/,
+        /^Records deleted on 2026-09-24 \d\d:\d\d: 1 deleted · 2 kept$/,
       );
       expect(screen.getByTestId('frozen-removal-remove').textContent).toBe(
-        "Remove what is left of this load's records",
+        "Delete what is left of this load's records",
       );
     });
 
@@ -1266,7 +1266,9 @@ describe('FrozenLoadRemoval', () => {
   it('titles a load before the last one as one to remove, and offers to remove what it created', () => {
     render(<FrozenLoadRemoval records={{ ...LOADED, earlier: true }} onAnswered={vi.fn()} />);
 
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Remove an earlier load');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
+      "Delete an earlier load's records",
+    );
     expect(screen.getByTestId('frozen-removal-earlier').textContent).toBe(
       'A load before the last one: the loads after it left its records in DEV-SANDBOX.',
     );
@@ -1280,7 +1282,9 @@ describe('FrozenLoadRemoval', () => {
   it('titles the last load by what the card does with it: "Last load" said nothing of taking it back', () => {
     render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
 
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Remove the last load');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
+      "Delete the last load's records",
+    );
     expect(screen.queryByTestId('frozen-removal-earlier')).toBeNull();
   });
 
@@ -1386,7 +1390,7 @@ describe('FrozenLoadRemoval', () => {
         'true',
       );
       expect(screen.getByTestId('frozen-removal-removing').textContent).toBe(
-        'Stopping: the removal ends once the call under way is answered. What it removed by then is listed; the rest stays in the org, and a removal takes it later.',
+        'Stopping: the removal ends once the call under way is answered. What it deleted by then is listed; the rest stays in the org, and a later removal deletes it.',
       );
       fireEvent.click(screen.getByTestId('frozen-removal-cancel'));
       const aborts = mockPostMessage.mock.calls.filter(
@@ -1439,7 +1443,7 @@ describe('FrozenLoadRemoval', () => {
       ]);
       expect(screen.getByTestId('frozen-removal-cancel').getAttribute('aria-disabled')).toBeNull();
       expect(screen.getByTestId('frozen-removal-removing').textContent).toBe(
-        'Removing the records this load created…',
+        'Deleting the records this load created…',
       );
     });
 
@@ -1514,7 +1518,7 @@ describe('FrozenLoadRemoval', () => {
         />,
       );
       expect(screen.getByTestId('frozen-removal-checkpoint-after-removal').textContent).toBe(
-        'What the removal kept, a rewind to this checkpoint takes back.',
+        'What the removal kept, a rewind to this checkpoint deletes or sets back.',
       );
       expect(screen.getByTestId('frozen-removal-checkpoint-action').textContent).toBe(
         'Rewind to before this load…',
@@ -1640,10 +1644,12 @@ describe('FrozenLoadRemoval of a replay of a checkpoint', () => {
     expect(screen.getByTestId('frozen-removal-loaded').textContent).toMatch(
       /^Replayed into DEV-SANDBOX on 2026-09-24 \d\d:\d\d$/,
     );
-    expect(screen.getByTestId('frozen-removal-remove').textContent).toBe('Remove this replay');
+    expect(screen.getByTestId('frozen-removal-remove').textContent).toBe(
+      "Delete this replay's records",
+    );
     fireEvent.click(screen.getByTestId('frozen-removal-remove'));
     expect(screen.getByTestId('danger-title').textContent).toBe(
-      'Remove this replay from DEV-SANDBOX',
+      "Delete this replay's records from DEV-SANDBOX",
     );
     const dialog = screen.getByRole('dialog').textContent ?? '';
     expect(dialog).toContain('Deletes from DEV-SANDBOX the records this replay created');
@@ -1696,8 +1702,8 @@ describe('FrozenLoadRemoval of a replay of a checkpoint', () => {
       operationId: 'req',
     });
 
-    expect(screen.getByRole('heading', { name: /were removed from/ }).textContent).toBe(
-      'Records this replay created were removed from DEV-SANDBOX; the others stay, as listed.',
+    expect(screen.getByRole('heading', { name: /were deleted from/ }).textContent).toBe(
+      'Records this replay created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     const said = screen.getByTestId('frozen-removal').textContent ?? '';
     expect(said).toContain('1 record of this replay was kept');
@@ -1713,7 +1719,7 @@ describe('FrozenLoadRemoval of a replay of a checkpoint', () => {
       retryable: false,
     });
     expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
-      'The records this replay created were removed already, and nothing was deleted.',
+      'The records this replay created were deleted already, and nothing was deleted.',
     );
   });
 });
@@ -1762,7 +1768,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
         'call stays named, a reload included.',
     );
     expect(screen.getByTestId('frozen-removal-call-sweep').textContent).toBe(
-      'Remove it with “Sweep first” ticked: the sweep takes what the load’s user created in the ' +
+      'Delete it with “Sweep first” ticked: the sweep deletes what the load’s user created in the ' +
         'call’s window, and settles the call once nothing of it is left there.',
     );
     expect(screen.queryByTestId('frozen-removal-call-word')).toBeNull();
@@ -1812,7 +1818,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(screen.getByTestId('frozen-removal-call-word').textContent).toBe(
       'It may have gone as a Bulk API job, which DEV-SANDBOX runs on to its end whatever stopped ' +
         'the load, and which nothing names by its id: no sweep settles it. Once you have dealt ' +
-        'with what it left, take the load back whole, then the command line settles it at your ' +
+        'with what it left, delete every record of the load, then the command line settles it at your ' +
         'word, deleting nothing:',
     );
     expect(screen.queryByTestId('frozen-removal-call-sweep')).toBeNull();
@@ -1846,7 +1852,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(job?.textContent).toContain(
       'Bulk API job 750000000000001AAA of Contact: DEV-SANDBOX runs it on to its end, whatever ' +
         'became of the load. Removing the load, or loading the same data again, reads it back by ' +
-        'its id first, and what it created goes with this load.',
+        "its id first, and what it created then counts among this load's records.",
     );
     expect(job?.textContent).toContain('--accept-unread-job 750000000000001AAA');
     expect(job?.textContent).not.toContain('--accept-unread-call');
@@ -1891,7 +1897,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
 
     expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
       'A Bulk API job of this load had not answered: read back now, it has ended, and what it ' +
-        'created is named with this load. Nothing was removed. Check what a removal takes now, ' +
+        'created is named with this load. Nothing was deleted. Check what a removal deletes now, ' +
         'then confirm it again.',
     );
   });
@@ -2050,7 +2056,7 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     });
 
     expect(screen.getByTestId('forge-removal-result').textContent).toContain(
-      'Every record this load names was removed from DEV-SANDBOX; what is said above may still ' +
+      'Every record this load names was deleted from DEV-SANDBOX; what is said above may still ' +
         'be there.',
     );
   });

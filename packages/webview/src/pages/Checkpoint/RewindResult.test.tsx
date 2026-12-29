@@ -328,7 +328,7 @@ describe('RewindResult', () => {
     ).toEqual(['Changed since the preview', 'Refused by DEV-SB', 'Gone for good']);
     expect(
       screen.getByTestId('checkpoint-result-residual-changedSincePreview-Account').textContent,
-    ).toBe('Account: 3 records changed since the preview: rewind again to take them');
+    ).toBe('Account: 3 records changed since the preview: rewind again to include them');
     expect(screen.getByTestId('checkpoint-result-residual-refused-Lead').textContent).toBe(
       'Lead: 2 records' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Close date must be in the future' +
@@ -434,7 +434,7 @@ describe('RewindResult', () => {
     expect(screen.queryByTestId('checkpoint-result-outside-went')).toBeNull();
   });
 
-  it('says an undo deleted again what the rewind made again, with what went with it, never that it was brought back (live: two accounts and a contact, two contacts gone with their account)', () => {
+  it('says an undo deleted again what the rewind made again, with what the org deleted with it, never that it was brought back (live: two accounts and a contact, two contacts gone with their account)', () => {
     renderResult(
       withoutUndo(
         rewindResult({
@@ -453,7 +453,7 @@ describe('RewindResult', () => {
       'undo',
     );
     expect(screen.getByTestId('checkpoint-result-remade').textContent).toBe(
-      'Deleted again in DEV-SB: 3 records the rewind made again, with what went with them',
+      'Deleted again in DEV-SB: 3 records the rewind made again, with what the org deleted with them',
     );
   });
 
@@ -469,7 +469,7 @@ describe('RewindResult', () => {
     );
     const carriers = screen.getByTestId('checkpoint-result-carriers');
     expect(within(carriers).getByRole('heading').textContent).toBe(
-      'Brought back for a moment from the recycle bin of DEV-SB, to bring back the records of the checkpoint they had taken along',
+      'Brought back for a moment from the recycle bin of DEV-SB, to bring back the records of the checkpoint deleted with them',
     );
     expect(screen.getByTestId('checkpoint-result-carriers-Account').textContent).toBe(
       'Account: 1 record the checkpoint does not hold',

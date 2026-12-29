@@ -81,7 +81,7 @@ describe('SyncEarlierCopiesNotice', () => {
     answer(LAST_RUN);
 
     expect(screen.getByTestId('notice').textContent).toMatch(
-      /^The last sync between these orgs, on 2026-10-14 \d\d:\d\d, created records still in the target: Account \(2\) and Contact \(30\)\. Quick Sync inserts every record again: remove that run from the Sync history first to leave no second copy\.$/,
+      /^The last sync between these orgs, on 2026-10-14 \d\d:\d\d, created records still in the target: Account \(2\) and Contact \(30\)\. Quick Sync inserts every record again: delete that run's records from the Sync history first to leave no second copy\.$/,
     );
   });
 
@@ -108,7 +108,7 @@ describe('SyncEarlierCopiesNotice', () => {
     answer(session);
 
     expect(screen.getByTestId('notice').textContent).toMatch(
-      /^The last Real-Time session between these orgs, started 2026-10-14 \d\d:\d\d, created records still in the target: Account \(2\) and Contact \(30\)\. Quick Sync inserts every record again: remove that session under Earlier sessions on the Real-Time tab first to leave no second copy\.$/,
+      /^The last Real-Time session between these orgs, started 2026-10-14 \d\d:\d\d, created records still in the target: Account \(2\) and Contact \(30\)\. Quick Sync inserts every record again: delete that session's records under Earlier sessions on the Real-Time tab first to leave no second copy\.$/,
     );
     unmount();
 
@@ -124,7 +124,7 @@ describe('SyncEarlierCopiesNotice', () => {
     answer(session);
 
     expect(screen.getByTestId('notice').textContent).toContain(
-      'Run again inserts every record again: remove that session under Earlier sessions on the Real-Time tab first',
+      "Run again inserts every record again: delete that session's records under Earlier sessions on the Real-Time tab first",
     );
   });
 
@@ -162,7 +162,7 @@ describe('SyncEarlierCopiesNotice', () => {
     answer({ ...LAST_RUN, unread: 'INVALID_SESSION_ID' });
 
     expect(screen.getByTestId('notice').textContent).toContain(
-      'Run again inserts every record again: remove that run first to leave no second copy.',
+      "Run again inserts every record again: delete that run's records first to leave no second copy.",
     );
     expect(screen.getByTestId('notice').textContent).toContain(
       'Counted from what that run kept: the target org could not be asked (INVALID_SESSION_ID).',

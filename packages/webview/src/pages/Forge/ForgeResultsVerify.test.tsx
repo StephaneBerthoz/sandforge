@@ -239,7 +239,7 @@ describe('ForgeVerificationView', () => {
     render(<ForgeVerificationView verification={PARTIAL} />);
     const changed = screen.getByTestId('forge-verification-changed');
     expect(changed.textContent).toContain(
-      '1 record changed since the run: a removal keeps it unless you also remove the records changed since the run.',
+      '1 record changed since the run: a removal keeps it unless you also delete the records changed since the run.',
     );
     expect(changed.textContent).toContain(
       `Account ${rid('001', 1)}: modified 2026-10-01T08:30:00.000+0000`,
@@ -423,7 +423,7 @@ describe('ForgeVerificationView', () => {
     );
   });
 
-  it('says of an object the run wrote none of what the platform wrote of it with the run’s records, and more of it in the run’s window', () => {
+  it("says of an object the run wrote none of what the platform wrote of it with the run's records, and more of it in the run’s window", () => {
     const role = {
       objectApiName: 'OpportunityContactRole',
       expected: 0,

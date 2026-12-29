@@ -3454,7 +3454,7 @@ for (const theme of SCANNED_THEMES) {
 
       await page.getByTestId('forge-results-remove').click();
       await page
-        .getByRole('dialog', { name: `Remove this run's records from ${QA_SANDBOX.alias}` })
+        .getByRole('dialog', { name: `Delete this run's records from ${QA_SANDBOX.alias}` })
         .waitFor({ state: 'visible', timeout: 5000 });
       expectNoViolations(await checkAccessibility(page));
 
@@ -3478,7 +3478,7 @@ for (const theme of SCANNED_THEMES) {
         history: [{ ...FORGE_PARTLY_REMOVED_RUN, forgeId: acted.forgeId }],
       });
       await expect(page.getByTestId('forge-results-remove')).toHaveText(
-        "Remove what is left of this run's records",
+        "Delete what is left of this run's records",
       );
       await expect(page.getByTestId('forge-removal-result')).toBeVisible();
       await expect(page.getByTestId('forge-retry-failed')).toHaveCount(0);
@@ -3512,7 +3512,7 @@ for (const theme of SCANNED_THEMES) {
 
       await page.getByTestId('forge-results-remove').click();
       await page
-        .getByRole('dialog', { name: `Remove this run's records from ${QA_SANDBOX.alias}` })
+        .getByRole('dialog', { name: `Delete this run's records from ${QA_SANDBOX.alias}` })
         .waitFor({ state: 'visible', timeout: 5000 });
       await page.getByTestId('danger-input').fill(QA_SANDBOX.alias);
       await page.getByTestId('danger-confirm-btn').click();
@@ -8980,7 +8980,7 @@ for (const theme of SCANNED_THEMES) {
       await page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`).click();
 
       const dialog = page.getByRole('dialog', {
-        name: `Remove this run's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this run's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('forge-removal-plan')).toBeVisible();
@@ -9114,7 +9114,7 @@ for (const theme of SCANNED_THEMES) {
       await openForgeHistory(bridge, page, theme);
       await page.getByTestId(`forge-history-remove-${FORGE_REMOVABLE_RUN.forgeId}`).click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this run's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this run's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await dialog.getByTestId('forge-removal-sweep-toggle').check();
@@ -9185,7 +9185,7 @@ for (const theme of SCANNED_THEMES) {
       await page.getByTestId('frozen-removal-remove').click();
 
       const dialog = page.getByRole('dialog', {
-        name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this load's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('forge-removal-plan')).toBeVisible();
@@ -9202,7 +9202,7 @@ for (const theme of SCANNED_THEMES) {
       await openFrozenLastLoad(bridge, page, theme);
       await page.getByTestId('frozen-removal-remove').click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this load's records from ${QA_SANDBOX.alias}`,
       });
       await expect(dialog.getByTestId('frozen-removal-automation-loading')).toBeVisible();
       expectNoViolations(await checkAccessibility(page));
@@ -9258,7 +9258,7 @@ for (const theme of SCANNED_THEMES) {
       await openFrozenLastLoad(bridge, page, theme);
       await page.getByTestId('frozen-removal-remove').click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this load's records from ${QA_SANDBOX.alias}`,
       });
       await bridge.waitForMessage('frozen:remove:automation', { timeout: 10_000 });
       await answerAll(page, 'frozen:remove:automation', 'frozen:remove:automation:response', {
@@ -9481,7 +9481,9 @@ for (const theme of SCANNED_THEMES) {
       await answerAll(page, 'frozen:load:preview', 'frozen:load:preview:response', {
         plan: FROZEN_RELOAD_PLAN,
       });
-      const dialog = page.getByRole('dialog', { name: `Reload into ${QA_SANDBOX.alias}` });
+      const dialog = page.getByRole('dialog', {
+        name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+      });
       await dialog.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(dialog.getByTestId('frozen-removal-automation-loading')).toBeVisible();
       await bridge.waitForMessage('frozen:remove:automation', { timeout: 10_000 });
@@ -9590,7 +9592,7 @@ for (const theme of SCANNED_THEMES) {
 
       await page.getByTestId('frozen-reload-take-back').click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this load's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('frozen-removal-include-changed')).toBeChecked();
@@ -9627,12 +9629,12 @@ for (const theme of SCANNED_THEMES) {
       await expect(page.getByTestId('forge-removal-mark')).toBeVisible();
       await expect(
         page.getByTestId(`forge-history-remove-${FORGE_PARTLY_REMOVED_RUN.forgeId}`),
-      ).toHaveText("Remove what is left of this run's records");
+      ).toHaveText("Delete what is left of this run's records");
       expectNoViolations(await checkAccessibility(page));
 
       await page.getByTestId(`forge-history-remove-${FORGE_PARTLY_REMOVED_RUN.forgeId}`).click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this run's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this run's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('forge-removal-left-by')).toBeVisible();
@@ -9660,13 +9662,13 @@ for (const theme of SCANNED_THEMES) {
       await openFrozenLastLoad(bridge, page, theme, FROZEN_STATUS_PARTLY_REMOVED);
       await expect(page.getByTestId('forge-removal-mark')).toBeVisible();
       await expect(page.getByTestId('frozen-removal-remove')).toHaveText(
-        "Remove what is left of this load's records",
+        "Delete what is left of this load's records",
       );
       expectNoViolations(await checkAccessibility(page));
 
       await page.getByTestId('frozen-removal-remove').click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this load's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('forge-removal-left-by')).toBeVisible();
@@ -11283,7 +11285,7 @@ for (const theme of STATE_THEMES) {
       await expect(page.getByTestId('diff-item-Account.Legacy__c')).not.toContainText('risk');
       await expect(page.getByTestId('risk-score-label')).toHaveText('High risk');
       await expect(page.getByTestId('risk-target-only')).toHaveText(
-        '1 component only in the target: a deployment leaves it; removing it by hand may lose data.',
+        '1 component only in the target: a deployment leaves it; deleting it by hand may lose data.',
       );
       await expect(page.getByTestId('deployment-advice')).not.toContainText('Safe to deploy');
 
@@ -14709,7 +14711,7 @@ for (const theme of STATE_THEMES) {
 
       await again.click();
       const dialog = page.getByRole('dialog', {
-        name: `Remove this run's records from ${QA_SANDBOX.alias}`,
+        name: `Delete this run's records from ${QA_SANDBOX.alias}`,
       });
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
       await expect(dialog.getByTestId('forge-removal-again-note')).toContainText(
@@ -15594,7 +15596,9 @@ for (const theme of STATE_THEMES) {
       await answerAll(page, 'frozen:load:preview', 'frozen:load:preview:response', {
         plan: FROZEN_RELOAD_PLAN,
       });
-      const confirm = page.getByRole('dialog', { name: `Reload into ${QA_SANDBOX.alias}` });
+      const confirm = page.getByRole('dialog', {
+        name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+      });
       await confirm.waitFor({ state: 'visible', timeout: 10_000 });
       await expect(confirm).toContainText(`This reload deletes from ${QA_SANDBOX.alias}`);
       await expectReadable(page, theme, '[role="dialog"]');

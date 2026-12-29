@@ -379,7 +379,7 @@ export interface DemoWords extends StageWords {
 export const WORDS: Record<'en' | 'fr', DemoWords> = {
   en: {
     lang: 'en',
-    steps: ['Connect', 'Fill', 'Clone', 'Take back'],
+    steps: ['Connect', 'Fill', 'Clone', 'Delete'],
     simulated: 'Real screens, simulated orgs',
     opening: {
       title: 'Fill an empty Salesforce org, copy one account, take it back',
@@ -406,7 +406,7 @@ export const WORDS: Record<'en' | 'fr', DemoWords> = {
       review: 'Review the clone. Nothing is written until you press Execute Forge.',
       cloning: 'The account goes first, then what hangs from it. Wait cut again.',
       cloned: 'Eight records copied: contacts under made-up names, the account under its own.',
-      remove: 'Changed your mind? Remove what this run created.',
+      remove: 'Changed your mind? Delete what this run created.',
       confirm: "Only those eight records go. Type the org's name to confirm.",
       removing: 'The account goes last. Here too, the wait is cut.',
       removed: 'All eight are gone: TestOrg is empty again.',

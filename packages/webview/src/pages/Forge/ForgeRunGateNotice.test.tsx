@@ -280,7 +280,7 @@ describe('ForgeRunGateNotice', () => {
       [
         'a plan gone',
         { code: 'SAMPLE_PLAN_GONE', sample: { plan: 'gone' } },
-        'The run was refused before it wrote anything: the plan of its sample is no longer on this machine, or no longer as it was drawn, so its records cannot be taken up. Run it again from Review to draw a new sample, or remove what it wrote from Results.',
+        'The run was refused before it wrote anything: the plan of its sample is no longer on this machine, or no longer as it was drawn, so its records cannot be taken up. Run it again from Review to draw a new sample, or delete what it wrote from Results.',
       ],
       [
         'a target with less room than the sample was fitted to',

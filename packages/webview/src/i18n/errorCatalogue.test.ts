@@ -382,7 +382,7 @@ describe('what the hints say, in English', () => {
   it('says outside Forge that an insert run again whole writes again what it wrote', () => {
     expect(errors.rowLocked.action).not.toMatch(/^Run again in a moment/);
     expect(errors.rowLocked.action).toContain('a second time');
-    expect(errors.rowLocked.action).toContain('remove what this run created');
+    expect(errors.rowLocked.action).toContain('delete what this run created');
   });
 
   /*
@@ -460,7 +460,7 @@ describe('what the hints say, in English', () => {
 
   it('leads a duplicate value in Forge with removing the earlier run, and keeps --upsert as a command-line line', () => {
     const action = errors.duplicateValue.forge.action;
-    expect(action.startsWith('Remove what the earlier run created')).toBe(true);
+    expect(action.startsWith('Delete what the earlier run created')).toBe(true);
     expect(action).toContain(en.forge.history.remove);
     expect(action).toContain('From the command line, --upsert');
   });

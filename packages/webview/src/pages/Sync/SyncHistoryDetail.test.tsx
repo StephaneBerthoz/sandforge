@@ -284,7 +284,7 @@ describe('SyncHistoryDetail', () => {
     });
 
     expect((await screen.findByTestId('sync-removal-remove-again')).textContent).toBe(
-      'Remove again',
+      'Delete again',
     );
   });
 
@@ -631,7 +631,7 @@ describe('SyncHistoryDetail', () => {
     expect(screen.queryByTestId('history-delta-Account')).toBeNull();
   });
 
-  it('keeps the record type the target gave a run’s records, and names what still ran of its mute where the target set another', () => {
+  it("keeps the record type the target gave a run's records, and names what still ran of its mute where the target set another", () => {
     const entry = makeMockEntry();
     entry.result.mutedAutomation = {
       state: 'muted',

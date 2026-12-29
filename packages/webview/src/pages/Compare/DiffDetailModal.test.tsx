@@ -142,7 +142,7 @@ describe('DiffDetailModal', () => {
     );
     expect(screen.queryByText(/risk$/i)).toBeNull();
     expect(screen.getByTestId('diff-risk-reasons').textContent).toContain(
-      'taking it out to match the source may lose the data it holds',
+      'deleting it to match the source may lose the data it holds',
     );
   });
 

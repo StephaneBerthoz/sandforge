@@ -166,7 +166,7 @@ describe('ReviewAutomationTab', () => {
       'On update, when the run writes a record a second timeFlow: Case defaults · before save',
     );
     expect(within(object).getByTestId('automation-Case-delete').textContent).toBe(
-      'On delete, when the records of the run are removedFlow: Case guard · before delete',
+      'On delete, when the records of the run are deletedFlow: Case guard · before delete',
     );
   });
 
@@ -1050,7 +1050,7 @@ describe('ReviewAutomationTab', () => {
         'Case: Flow "Case guard" runs before a record is deleted, and can refuse the delete',
         'Case: Apex trigger CaseDelete runs on a delete, and can refuse it',
         'Case: Apex trigger pkg.CaseAudit, installed by a managed package, runs on a delete and can refuse it; no one in the org can change it',
-        'Order: once activated, a record locks the records under it, which a removal then takes only with it, or once it is back in Draft',
+        'Order: once activated, a record locks the records under it, which a removal then deletes only with it, or once it is back in Draft',
       ]);
       expect(screen.queryByTestId('automation-removal-none')).toBeNull();
     });

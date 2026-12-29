@@ -530,7 +530,7 @@ export interface ForgeRunRemovalConfirmProps {
  * Of a run none of whose own records is left, whose last removal kept the
  * sets the target's duplicate rules made of them (`setsLeftOf`), it says so,
  * and stays held until the records changed since are included, or the sweep
- * ticked: without either the removal has nothing to take.
+ * ticked: without either the removal has nothing to delete.
  */
 export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
   run,

@@ -409,7 +409,7 @@ describe('CheckpointList', () => {
     );
     fireEvent.click(screen.getByTestId(`checkpoint-delete-${ID}`));
     expect(screen.getByRole('dialog').textContent).toContain(
-      'Its replays stay where they are: QA (412). Each is still removed without the checkpoint.',
+      'Its replays stay where they are: QA (412). The records of each can still be deleted without the checkpoint.',
     );
     expect(onDelete).not.toHaveBeenCalled();
   });

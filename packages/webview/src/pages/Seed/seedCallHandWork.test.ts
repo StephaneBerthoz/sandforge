@@ -20,7 +20,7 @@ describe('callHandWorkSaid', () => {
     ).toBe(
       'Of Contact, the sweep counts but never deletes the records nothing ties to this seed: they ' +
         "may be someone's work. Look in the org at those created from 2026-10-17 08:05 on, delete " +
-        'there the ones this seed wrote, then remove it again with “Sweep first” ticked.',
+        "there the ones this seed wrote, then delete the seed's records again with “Sweep first” ticked.",
     );
   });
 

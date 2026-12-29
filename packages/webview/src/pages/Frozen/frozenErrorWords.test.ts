@@ -170,7 +170,7 @@ describe('frozenErrorWords', () => {
         t,
         aliasOf,
       ),
-    ).toContain("with about 1 MB the reload's purge frees first");
+    ).toContain('with about 1 MB freed first by the records the reload deletes');
     expect(
       frozenErrorWords({ code: 'FROZEN_STORAGE_EXCEEDED', orgId: 'org-uat' }, t, aliasOf),
     ).toBeUndefined();
@@ -259,8 +259,8 @@ describe('frozenErrorWords', () => {
     expect(said('NOT_RECORDED')).toContain('cannot be told from the ones it linked');
     // Refused by remove and by a reload alike, it names what is left to do.
     expect(said('NOT_RECORDED')).toContain('refresh the sandbox to start again from its copy');
-    expect(said('LOAD_CHANGED')).toContain('nothing was removed');
-    expect(said('TARGET_REFRESHED')).toContain('went with the refresh');
+    expect(said('LOAD_CHANGED')).toContain('nothing was deleted');
+    expect(said('TARGET_REFRESHED')).toContain('the refresh deleted the records it created');
     expect(said('LOAD_STOPPED')).toContain('no counting contract');
     expect(said('TIMEOUT')).toBe('This step ran out of time and stopped. Try it again.');
   });
@@ -286,20 +286,20 @@ describe('frozenErrorWords', () => {
     expect(frozenErrorWords({ ...refused, loadsLeft: 2 }, t, aliasOf)).toBe(
       '/work/app/sas is inside the repository /work/app: committed, what Frozen keeps there ' +
         'could be tied back to the real records. Nothing was written. This folder still keeps ' +
-        '2 loads whose records are in an org. Remove them first with Remove the last load on ' +
+        "2 loads whose records are in an org. Delete them first with Delete the last load's records on " +
         'the Load tab: a load from another folder would not replace them, and would write the ' +
         'dataset again beside them. In Advanced configuration (JSON) on the Extract tab, set ' +
         'sasDir, or datasetDir if it is the folder named here, to a folder outside any ' +
         'repository, then click Save configuration.',
     );
     expect(frozenErrorWords({ ...refused, loadsLeft: 1 }, t, aliasOf)).toContain(
-      'This folder still keeps a load whose records are in an org. Remove it first with Remove ' +
-        'the last load on the Load tab: a load from another folder would not replace it',
+      'This folder still keeps a load whose records are in an org. Delete them first with Delete ' +
+        "the last load's records on the Load tab: a load from another folder would not replace it",
     );
     // A failed read is no folder found empty.
     expect(frozenErrorWords({ ...refused, loadsUnread: true }, t, aliasOf)).toContain(
-      'What this folder keeps could not be read. If it keeps a load, remove it first with ' +
-        'Remove the last load on the Load tab: a load from another folder would not replace it.',
+      'What this folder keeps could not be read. If it keeps a load, delete its records first with ' +
+        "Delete the last load's records on the Load tab: a load from another folder would not replace it.",
     );
     expect(frozenErrorWords(refused, t, aliasOf)).not.toContain('still keeps');
   });
@@ -442,9 +442,9 @@ describe('frozenErrorWords', () => {
 
     it('says what a load stopped part way had written, and what takes it back', () => {
       expect(frozenErrorWords({ code: 'LOAD_CANCELLED', written: 204 }, t, aliasOf)).toBe(
-        'You stopped the load part way. Records it had written by then, created or purged: 204. ' +
-          'What it created is kept in the sas mapping: a removal takes it back, and a reload ' +
-          'purges it or finds it again.',
+        'You stopped the load part way. Records it had written by then, created or deleted: 204. ' +
+          'What it created is kept in the sas mapping: a removal deletes it, and a reload ' +
+          'deletes it or finds it again.',
       );
     });
 
@@ -458,7 +458,7 @@ describe('frozenErrorWords', () => {
         ],
       };
       expect(frozenErrorWords(payload, t, aliasOf)).toBe(
-        'You stopped the load. No record is known to have been created or purged, but the org may ' +
+        'You stopped the load. No record is known to have been created or deleted, but the org may ' +
           'hold those of a call no answer came back for: Account: 2, Contact: 200. The next load ' +
           'of this dataset into this org is refused until that call is settled, and says how.',
       );
@@ -503,11 +503,11 @@ describe('frozenErrorWords', () => {
 
     it('says a removal a card offered after another took the load found nothing to delete', () => {
       expect(frozenErrorWords({ code: 'ALREADY_REMOVED' }, t, aliasOf)).toBe(
-        'The records this load created were removed already, and nothing was deleted. The card ' +
+        'The records this load created were deleted already, and nothing was deleted. The card ' +
           'now shows the load as the sas holds it.',
       );
       expect(frozenErrorWords({ code: 'NOTHING_TO_REMOVE' }, t, aliasOf)).toBe(
-        'This load created no record a removal takes, and nothing was deleted. The card now ' +
+        'This load created no record a removal can delete, and nothing was deleted. The card now ' +
           'shows the load as the sas holds it.',
       );
     });

@@ -1499,7 +1499,7 @@ describe('FrozenPage', () => {
     expect(section.textContent).toContain(en.frozen.report.sentAgainForALock);
     expect(screen.queryByTestId('frozen-report-sentAgainForALock-Order')).toBeNull();
     expect(screen.getByTestId('frozen-report-sentAgainForALock-delete-Account').textContent).toBe(
-      '3 deletes of the purge the target org refused because it could not lock a record their ' +
+      '3 deletes of the reload the target org refused because it could not lock a record their ' +
         'write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer ' +
         'each time: 3 deleted.',
     );
@@ -1602,7 +1602,7 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     const purge = screen.getByTestId('frozen-report-purge');
-    expect(purge.textContent).toContain('What the reload purged of earlier loads');
+    expect(purge.textContent).toContain('What the reload deleted of earlier loads');
     const rowsOf = (table: Element): Array<Array<string | null>> =>
       Array.from(table.querySelectorAll('tbody tr')).map((row) =>
         Array.from(row.querySelectorAll('td')).map(textBesideHint),
@@ -1615,7 +1615,7 @@ describe('FrozenPage', () => {
     ]);
     expect(screen.getByTestId('frozen-report-purge-left').textContent).toContain('Account (3)');
     const failures = screen.getByTestId('frozen-report-purge-failures');
-    expect(failures.textContent).toContain('Why records could not be purged');
+    expect(failures.textContent).toContain('Why records could not be deleted');
     expect(rowsOf(failures)).toEqual([
       ['Case', 'DELETE_FAILED', 'Your attempt to delete this record failed', '2'],
       [
@@ -1700,7 +1700,7 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     expect(screen.getByTestId('frozen-report-purge-kept-under-deactivated').textContent).toBe(
-      'Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: Account (1)',
+      'Kept beside what the reload inserts — records of an object it deactivates hang from them, and deleting them would delete those too, or be refused: Account (1)',
     );
     expect(
       screen.getByTestId('frozen-report-purge-kept-under-deactivated-untold').textContent,
@@ -1732,7 +1732,7 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     expect(screen.getByTestId('frozen-report-purge-already-gone').textContent).toBe(
-      'Already gone from the org before the reload purged anything: Product2 (1)',
+      'Already gone from the org before the reload deleted anything: Product2 (1)',
     );
   });
 
@@ -1768,7 +1768,7 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     expect(screen.getByTestId('frozen-report-purge-came-along').textContent).toBe(
-      'Taken along with what it deleted — not written by the loads, made with their records as they wrote: Account: 1 (Contact)',
+      'Deleted by the org with what it deleted — not written by the loads, made with their records as they wrote: Account: 1 (Contact)',
     );
   });
 
@@ -1811,7 +1811,7 @@ describe('FrozenPage', () => {
     await loadTabShown();
 
     const sweeps = screen.getByTestId('frozen-report-sweeps');
-    expect(sweeps.textContent).toContain('Swept for the load of 2026-10-15');
+    expect(sweeps.textContent).toContain('What the sweep did for the load of 2026-10-15');
     expect(sweeps.textContent).toContain('no deletes of tasks here');
     // A green Completed stood above the refused sweep.
     const report = screen.getByTestId('frozen-load-report');
@@ -2186,7 +2186,7 @@ describe('FrozenPage', () => {
 
       expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe('—');
       expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe(
-        'QA: records of the load verified were removed on Aug 3, 2026',
+        'QA: records of the load verified were deleted on Aug 3, 2026',
       );
 
       act(() =>

@@ -67,7 +67,7 @@ describe('SentAgainForALockLine', () => {
     );
 
     expect(screen.getByTestId('lock').textContent).toBe(
-      '1 delete of the purge the target org refused because it could not lock a record its ' +
+      '1 delete of the reload the target org refused because it could not lock a record its ' +
         'write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer ' +
         'each time: 1 deleted.',
     );

@@ -327,7 +327,7 @@ describe('RewindPreview', () => {
       'Contact: 2 records come back with their parent record.',
       'Contact: 4 field values to restore.',
       'Contact: 1 record created since and deleted with a parent the rewind brings back comes back with it, then is deleted.',
-      'Account: 1 record the checkpoint does not hold, deleted since, took records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then goes back to the recycle bin with what came back with it.',
+      'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
     ]);
   });
 
@@ -365,7 +365,7 @@ describe('RewindPreview', () => {
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
     expect(
       screen.getByText(
-        /: it deletes the 1 record added since, gives 2 records their values from then back, brings back 2 records from the recycle bin and brings back for a moment 1 record that had taken records of the checkpoint along, then deletes it again, whoever made these changes\.$/,
+        /: it deletes the 1 record added since, gives 2 records their values from then back, brings back 2 records from the recycle bin and brings back for a moment 1 record deleted since with records of the checkpoint, then deletes it again, whoever made these changes\.$/,
       ),
     ).toBeInTheDocument();
   });
@@ -1258,7 +1258,7 @@ describe('RewindPreview', () => {
     ).toBe(
       '3 posts Salesforce wrote as 2 Contact records the rewind deletes were created or changed, that no one commented or liked',
     );
-    // They go with the records they are about, with no box to tick.
+    // They are deleted with the records they are about, with no box to tick.
     expect(screen.queryByTestId('checkpoint-preview-outside')).toBeNull();
     // Its confirmation says it too, before anything is written.
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
@@ -1279,7 +1279,7 @@ describe('RewindPreview', () => {
     answerPreview({ diff: previewDiff({ objects: [diffObject('Contact', contacts)] }) });
     expect(screen.queryByTestId('checkpoint-preview-accept-outside')).toBeNull();
     expect(screen.getByTestId('checkpoint-preview-platform-rows').textContent).toContain(
-      'They go with the records they are about: there is nothing to accept.',
+      'They are deleted with the records they are about: there is nothing to accept.',
     );
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
     expect(screen.getByRole('dialog').textContent).toContain('1 duplicate record set');
@@ -1302,7 +1302,7 @@ describe('RewindPreview', () => {
       '1 Opportunity record created under 1 Account record the rewind deletes',
     );
     expect(screen.getByTestId('checkpoint-preview-outside').textContent).toContain(
-      'They go with the records they hang from.',
+      'They are deleted with the records they hang from.',
     );
     expect(screen.queryByTestId('checkpoint-preview-accept-outside')).toBeNull();
     fireEvent.click(screen.getByTestId('checkpoint-preview-rewind'));
@@ -2365,7 +2365,7 @@ describe('RewindPreview, limited to some objects', () => {
     });
     expect(screen.queryByTestId('checkpoint-preview-selection-again-Case')).toBeNull();
     expect(screen.getByTestId('checkpoint-preview-selection-with-Case').textContent).toBe(
-      'Case, not ticked: 3 records made since under a record this rewind deletes go to the recycle bin with it, and Undo brings them back with it.',
+      'Case, not ticked: 3 records made since under a record this rewind deletes are deleted with it, and Undo brings them back with it.',
     );
     expect(
       screen.getByText(
@@ -2479,7 +2479,7 @@ describe('RewindPreview, limited to some objects', () => {
       screen.getByTestId('checkpoint-preview-selection-left-Account-outsideNotAccepted')
         .textContent,
     ).toBe(
-      'Account: 1 record kept — records of an object not ticked, made since, hang from it, which its deletion would take along.',
+      'Account: 1 record kept — records of an object not ticked, made since, hang from it, which deleting it would delete too.',
     );
     fireEvent.click(
       screen.getByRole('checkbox', {
@@ -2550,7 +2550,7 @@ describe('RewindPreview, limited to some objects', () => {
     expect(screen.getByTestId('checkpoint-preview-number-delete').textContent).toBe('0 to delete');
     expect(screen.getByTestId('checkpoint-preview-kept-for-outside').textContent).toBe(
       '3 records kept of what this rewind would delete: records made since outside the objects ' +
-        'ticked hang from them, or from what they hold, which their deletion would take along — ' +
+        'ticked hang from them, or from what they hold, which deleting them would delete too — ' +
         'tick “Allow deletions that cascade to child records of the objects not ticked” to ' +
         'delete them, those records with them.',
     );

@@ -541,8 +541,8 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     answer('seed:scenario:execute', 'seed:execute:response', result({ kind: 'none' }));
 
     expect(screen.getByTestId('scenario-results-no-file').textContent).toBe(
-      'No open case was written: no test file can be written from this run. Remove this seed, ' +
-        'then seed the scenario again.',
+      "No open case was written: no test file can be written from this run. Delete this seed's " +
+        'records, then seed the scenario again.',
     );
     expect(sent('seed:scenario:agents')).toEqual([]);
   });

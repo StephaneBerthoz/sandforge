@@ -619,8 +619,8 @@ describe('FrozenLoadTab', () => {
       render(tab());
 
       expect(screen.getByTestId('frozen-preview-storage').textContent).toBe(
-        'Data storage: about 0.02 MB, of the 4 MB DEV-SANDBOX has left of its 5 MB. The ' +
-          "reload's purge frees about 0.01 MB of it first.",
+        'Data storage: about 0.02 MB, of the 4 MB DEV-SANDBOX has left of its 5 MB. The records ' +
+          'the reload deletes free about 0.01 MB of it first.',
       );
     });
 
@@ -755,7 +755,7 @@ describe('FrozenLoadTab', () => {
       render(tab());
 
       expect(screen.getByTestId('frozen-report-sweeps-changed-kept').textContent).toMatch(
-        /^Records kept, changed since that load, or by someone else while it was still writing: 1\. A reload with “Also take what the sweep finds changed since” ticked takes them/,
+        /^Records kept, changed since that load, or by someone else while it was still writing: 1\. A reload with “Also delete what the sweep finds changed since” ticked deletes them/,
       );
     });
   });
@@ -791,7 +791,7 @@ describe('FrozenLoadTab', () => {
           'Found in the catalog',
           'Fields dropped',
           'Picklist values rewritten',
-          'To purge',
+          'To delete',
           'To deactivate',
         ],
         ['Account', '3', '1', '2', '0', '1', '0', '5', '0'],
@@ -1503,7 +1503,7 @@ describe('FrozenLoadTab', () => {
         'BusinessHours (1)',
       );
       expect(screen.getByTestId('frozen-preview-kept-under-deactivated').textContent).toBe(
-        'Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: Account (2)',
+        'Kept beside what the reload inserts — records of an object it deactivates hang from them, and deleting them would delete those too, or be refused: Account (2)',
       );
       expect(
         screen.getByTestId('frozen-preview-kept-under-deactivated-someones').textContent,
@@ -1517,7 +1517,7 @@ describe('FrozenLoadTab', () => {
 
       render(tab());
 
-      expect(previewRows()[0]).not.toContain('To purge');
+      expect(previewRows()[0]).not.toContain('To delete');
       expect(screen.queryByTestId('frozen-preview-reload')).toBeNull();
     });
   });
@@ -1624,7 +1624,7 @@ describe('FrozenLoadTab', () => {
       render(tab());
 
       expect(screen.getByTestId('frozen-reload-refused-way-out').textContent).toContain(
-        'cannot be taken back from here',
+        'cannot be deleted from here',
       );
       expect(screen.queryByTestId('frozen-reload-take-back')).toBeNull();
       expect(screen.getByTestId('frozen-removal-not-recorded')).toBeTruthy();
@@ -1826,7 +1826,7 @@ describe('FrozenLoadTab', () => {
       expect(run.textContent).toBe('Run load');
 
       fireEvent.click(screen.getByTestId('frozen-load-reload'));
-      expect(run.textContent).toBe('Reload');
+      expect(run.textContent).toBe('Delete and reload');
       // A pilot's reload purges nothing: it stays a pilot.
       fireEvent.click(screen.getByTestId('frozen-load-pilot'));
       expect(run.textContent).toBe('Run pilot');
@@ -1872,7 +1872,7 @@ describe('FrozenLoadTab', () => {
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByTestId('danger-title').textContent).toBe(
-        'Reload into DEV-SANDBOX',
+        'Load the dataset again into DEV-SANDBOX',
       );
       expect(dialog.textContent).toContain(
         'This reload deletes from DEV-SANDBOX 5 records that earlier loads of this dataset created and this one does not find again, then loads the dataset.',
@@ -2118,7 +2118,7 @@ describe('FrozenLoadTab', () => {
             true,
           );
           expect(screen.getByRole('dialog').textContent).toContain(
-            'Waiting for what the sweep takes, and for what DEV-SANDBOX runs as it deletes it',
+            'Waiting for what the sweep deletes, and for what DEV-SANDBOX runs as it deletes it',
           );
         });
 
@@ -2167,7 +2167,7 @@ describe('FrozenLoadTab', () => {
           const box = screen.getByTestId('frozen-reload-include-changed') as HTMLInputElement;
           expect(box.checked).toBe(false);
           expect(box.closest('label')?.textContent).toBe(
-            'Also take what the sweep finds changed since the load it sweeps, and what was ' +
+            'Also delete what the sweep finds changed since the load it sweeps, and what was ' +
               'added to it since',
           );
           fireEvent.click(box);

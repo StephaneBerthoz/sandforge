@@ -82,7 +82,7 @@ describe('ScenarioKnowledgeResult — what a scenario did with its articles', ()
     ]);
     expect(screen.getByTestId('scenario-knowledge-drafts-left').textContent).toBe(
       "An article left a draft is not indexed by the agent's data library: publish it in " +
-        'Knowledge, or remove this seed and run it again.',
+        "Knowledge, or delete this seed's records and run it again.",
     );
   });
 

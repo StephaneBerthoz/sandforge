@@ -711,9 +711,9 @@ function descriptionOf(
 
 /**
  * What the confirmation's button says: the act and its size. A run that
- * created nothing deletes nothing, and one that wrote over or deleted records
- * as well as created some does more than remove: "Remove 3 records" would say
- * less than it does.
+ * created nothing deletes nothing, and its button never says so; one that
+ * wrote over or deleted records as well as created some does more than delete:
+ * "Delete 3 records" would say less than it does.
  */
 function confirmLabelOf(
   t: TFunction,
@@ -733,9 +733,7 @@ function confirmLabelOf(
   const count = total(removing) + back;
   const options = { count, formatted: formatNumber(count) };
   if (sweep) return t('runRemoval.sync.confirmTakeBackSweep', options);
-  if (removing.length > 0 || (putBack.length > 0 && bringBack.length > 0)) {
-    return t('runRemoval.sync.confirmTakeBack', options);
-  }
+  if (removing.length > 0) return t('runRemoval.sync.confirmTakeBack', options);
   return t(
     putBack.length > 0 ? 'runRemoval.sync.confirmGiveBack' : 'runRemoval.sync.confirmBringBack',
     options,

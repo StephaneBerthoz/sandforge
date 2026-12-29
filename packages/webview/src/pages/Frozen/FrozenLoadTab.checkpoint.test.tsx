@@ -283,7 +283,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
         );
       });
       expect(screen.getByTestId('frozen-error')).toHaveTextContent(
-        'You stopped the load part way. Records it had written by then, created or purged: 204.',
+        'You stopped the load part way. Records it had written by then, created or deleted: 204.',
       );
       expect(screen.getByTestId('frozen-error')).not.toHaveTextContent('record(s)');
     });
@@ -334,7 +334,7 @@ describe('FrozenLoadTab, Take a checkpoint now', () => {
       });
       const swept = screen.getByTestId('frozen-load-error-sweeps');
       expect(swept).toHaveTextContent('Before the load ended, its sweep had already done this:');
-      expect(swept).toHaveTextContent('Swept for the load of 2026-10-22');
+      expect(swept).toHaveTextContent('What the sweep did for the load of 2026-10-22');
       expect(within(swept).getByTestId('forge-sweep-result-Task')).toHaveTextContent('200');
       expect(within(swept).getAllByTestId('forge-sweep-result')).toHaveLength(1);
     });

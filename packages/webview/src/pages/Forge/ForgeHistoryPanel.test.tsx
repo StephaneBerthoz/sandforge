@@ -546,7 +546,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
 
     expect(screen.getByTestId('forge-history-remove-forge-removable').textContent).toBe(
-      'Remove the records this run created',
+      'Delete the records this run created',
     );
   });
 
@@ -557,21 +557,21 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(screen.getByTestId('danger-title').textContent).toBe(
-      "Remove this run's records from DEV-SANDBOX",
+      "Delete this run's records from DEV-SANDBOX",
     );
     expect(dialog.textContent).toContain(
       'Records the run linked to, which DEV-SANDBOX already held, are kept, and so is a record that records staying in DEV-SANDBOX depend on.',
     );
     expect(dialog.textContent).toContain(
       'A record changed since the run ended, or by someone else while it was still writing, or one that records added since depend on, is kept unless you include it below. ' +
-        "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and goes, the result naming that user. " +
+        "What was changed as the run wrote, or within 10 s of being created once it had ended, by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the target's automation, and is deleted, the result naming that user. " +
         'To keep one of those records, change any field of it in DEV-SANDBOX before this removal: a record changed since the run stays, whoever changed it. ' +
-        'What the run wrote under a record that is kept goes all the same, such as the lines of an order in Draft someone changed; ' +
+        'What the run wrote under a record that is kept is deleted all the same, such as the lines of an order in Draft someone changed; ' +
         'the lines of an activated order stay with it.',
     );
     // Of a run removed a part at a time, the one thing its removal takes of another part.
     expect(dialog.textContent).toContain(
-      'Of a run stopped and taken up, what its other part wrote under an order or a contract of this one that is no longer a draft goes with it, unless someone changed it since.',
+      'Of a run stopped and taken up, what its other part wrote under an order or a contract of this one that is no longer a draft is deleted with it, unless someone changed it since.',
     );
     expect(
       within(screen.getByTestId('forge-removal-plan'))
@@ -615,7 +615,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     const request = sent('forge:undo');
 
     expect(screen.getByTestId('forge-history-removing').textContent).toBe(
-      'Removing the records this run created…',
+      'Deleting the records this run created…',
     );
     fireEvent.click(screen.getByTestId('forge-history-removing-stop'));
 
@@ -683,7 +683,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     fireEvent.click(screen.getByTestId('forge-sweep-late-tick'));
     expect(screen.getByTestId('danger-confirm-btn').textContent).toMatch(
-      /^Remove \d+ records? and what the sweep takes$/,
+      /^Delete \d+ records? and those of the sweep$/,
     );
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
@@ -887,7 +887,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     expect(screen.queryByTestId('forge-history-sweep-forge-removable')).toBeNull();
     expect(screen.getByTestId('forge-history-remove-sets-forge-removable').textContent).toBe(
-      "Remove what is left of this run's records",
+      "Delete what is left of this run's records",
     );
     fireEvent.click(screen.getByTestId('forge-history-remove-sets-forge-removable'));
     expect(screen.getByTestId('forge-removal-sets-again').textContent).toBe(
@@ -965,7 +965,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     const result = screen.getByTestId('forge-removal-result');
     expect(within(result).getByRole('heading').textContent).toBe(
-      'Records this run created were removed from DEV-SANDBOX; the others stay, as listed.',
+      'Records this run created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     expect(screen.getByTestId('forge-removal-result-Contact').textContent).toBe(
       'Contact: 1 deleted · 1 kept, changed since the run',
@@ -1044,7 +1044,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     expect(screen.queryByTestId('forge-history-remove-forge-removable')).toBeNull();
     expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
-      /^Records removed on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 2 deleted · 1 already gone$/,
+      /^Records deleted on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 2 deleted · 1 already gone$/,
     );
   });
 
@@ -1066,10 +1066,10 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       render(<ForgeHistoryPanel entries={[PARTLY_REMOVED]} error={null} onReuseConfig={vi.fn()} />);
 
       expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
-        /^Records removed on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 1 deleted · 2 kept$/,
+        /^Records deleted on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 1 deleted · 2 kept$/,
       );
       expect(screen.getByTestId('forge-history-remove-forge-removable').textContent).toBe(
-        "Remove what is left of this run's records",
+        "Delete what is left of this run's records",
       );
     });
 
@@ -1146,7 +1146,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     );
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
-      /^Records removed on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 2 deleted · 1 not reached before the cancel$/,
+      /^Records deleted on \d{4}-\d{2}-\d{2} \d{2}:\d{2}: 2 deleted · 1 not reached before the cancel$/,
     );
     fireEvent.click(screen.getByTestId('forge-history-remove-forge-removable'));
     expect(
@@ -1171,7 +1171,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     );
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toBe(
-      'Records removed on unknown: 2 deleted · 1 kept',
+      'Records deleted on unknown: 2 deleted · 1 kept',
     );
   });
 
@@ -1182,7 +1182,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     const unrecorded =
       screen.getByTestId('forge-history-remove-unrecorded-forge-record').textContent ?? '';
     expect(unrecorded).toContain(
-      'Recorded before runs kept what they created: its records cannot be removed from here.',
+      'Recorded before runs kept what they created: its records cannot be deleted from here.',
     );
     // Said with what still takes them back: it named none.
     expect(unrecorded).toContain('Checkpoints → Rewind…');
@@ -1272,7 +1272,7 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
       expect(
         screen.getByTestId(`forge-history-checkpoint-${TOOK_ONE.forgeId}-after-removal`)
           .textContent,
-      ).toBe('What the removal kept, a rewind to this checkpoint takes back.');
+      ).toBe('What the removal kept, a rewind to this checkpoint deletes or sets back.');
     });
 
     it('says one that wrote nothing deleted it', () => {
@@ -1503,8 +1503,8 @@ describe('ForgeHistoryPanel — older runs', () => {
     const run = screen.getByTestId('forge-history-older-forge-older');
     expect(run.textContent).toContain('2026-08-01');
     expect(run.textContent).toContain('Success');
-    expect(run.textContent).toContain('3 records to remove from DEV-SANDBOX');
-    expect(within(run).getByRole('button', { name: 'Remove the records this run created' }));
+    expect(run.textContent).toContain('3 records to delete from DEV-SANDBOX');
+    expect(within(run).getByRole('button', { name: 'Delete the records this run created' }));
   });
 
   it('offers a run with relations it filled left to empty alone, listed or dropped from the history', () => {
@@ -1599,10 +1599,10 @@ describe('ForgeHistoryPanel — older runs', () => {
       '1 not visible to this user (neither found nor in the recycle bin)',
     );
     expect(screen.getByTestId('forge-history-older-forge-older').textContent).toContain(
-      '1 record to remove from DEV-SANDBOX',
+      '1 record to delete from DEV-SANDBOX',
     );
     expect(screen.getByTestId('forge-history-remove-forge-older').textContent).toBe(
-      "Remove what is left of this run's records",
+      "Delete what is left of this run's records",
     );
   });
 
@@ -1783,13 +1783,13 @@ describe('ForgeHistoryPanel — a run whose ids are in its journal', () => {
     expect(screen.queryByTestId('forge-history-remove-forge-journal')).toBeNull();
     const gone = screen.getByTestId('forge-history-journal-gone-forge-journal').textContent ?? '';
     expect(gone).toContain(
-      "The ids of this run's records were kept in its journal, which is gone: they can no longer be removed, verified, retried against or saved from here.",
+      "The ids of this run's records were kept in its journal, which is gone: they can no longer be deleted, verified, retried against or saved from here.",
     );
     expect(gone).toContain('Checkpoints → Rewind…');
     expect(gone).toContain('DataOps → Emptying → Empty objects');
     expect(screen.queryByTestId('forge-history-remove-forge-older')).toBeNull();
     expect(screen.getByTestId('forge-history-older-forge-older').textContent).toContain(
-      '7 records to remove from DEV-SANDBOX',
+      '7 records to delete from DEV-SANDBOX',
     );
     expect(screen.getByTestId('forge-history-journal-gone-forge-older')).toBeTruthy();
   });
@@ -1818,7 +1818,7 @@ describe('ForgeHistoryPanel — a run whose ids are in its journal', () => {
     );
 
     expect(screen.getByTestId('forge-history-older-forge-older').textContent).toContain(
-      '50,001 records to remove from DEV-SANDBOX',
+      '50,001 records to delete from DEV-SANDBOX',
     );
     fireEvent.click(screen.getByTestId('forge-history-remove-forge-older'));
     expect(

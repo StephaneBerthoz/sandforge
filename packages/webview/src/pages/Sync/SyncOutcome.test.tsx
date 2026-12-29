@@ -251,7 +251,7 @@ describe('SyncRunOutcome', () => {
         )}
         org="UAT"
         testId="sync-result"
-        next={<button type="button">Remove what this run created</button>}
+        next={<button type="button">Delete what this run created</button>}
       >
         <p data-testid="objects">Account, Contact</p>
       </SyncRunOutcome>,

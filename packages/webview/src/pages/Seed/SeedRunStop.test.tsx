@@ -27,7 +27,7 @@ describe('SeedStoppedByFile', () => {
     const said = [...screen.getByTestId('stop').querySelectorAll('p')].map((p) => p.textContent);
     expect(said).toHaveLength(3);
     expect(said[0]).toContain('Free some disk space, or restore the right to write there.');
-    expect(said[1]).toContain('remove it there with “Sweep first” ticked');
+    expect(said[1]).toContain('delete its records there with “Sweep first” ticked');
     expect(said[2]).toBe(
       'The call of Contact was not sent, nor any after it: the file on this machine that keeps ' +
         'what the run writes took no more lines. The disk is full (ENOSPC).',

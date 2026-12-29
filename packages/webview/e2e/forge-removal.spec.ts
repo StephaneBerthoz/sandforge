@@ -191,7 +191,7 @@ for (const theme of THEMES) {
       });
 
       const older = page.getByTestId('forge-history-older-forge-older');
-      await expect(older).toContainText('1 record to remove from');
+      await expect(older).toContainText('1 record to delete from');
       await expect(page.getByTestId('forge-removal-mark')).toContainText(
         '1 not visible to this user',
       );

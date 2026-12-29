@@ -140,7 +140,7 @@ describe('RealtimeSessionRuns', () => {
     });
 
     expect(screen.getByTestId('realtime-session-elsewhere-session-1').textContent).toBe(
-      'Still writing in another window: it can be taken back once it has stopped there.',
+      'Still writing in another window: what it wrote can be deleted or given back once it has stopped there.',
     );
     expect(screen.queryByTestId('realtime-session-removal-session-1')).toBeNull();
     expect(sentAll('sync:removal:info')).toEqual([]);

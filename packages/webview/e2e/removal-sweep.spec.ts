@@ -390,15 +390,15 @@ for (const theme of THEMES) {
       }) => {
         const bridge = await confirmation.open(page, theme);
         const button = page.getByTestId('danger-confirm-btn');
-        await expect(button).toHaveText('Remove 2 records');
+        await expect(button).toHaveText('Delete 2 records');
         await expect(page.getByTestId(confirmation.toggle)).not.toBeChecked();
         expect(await bridge.getMessages(confirmation.sweep.request)).toEqual([]);
 
         await readSweep(page, bridge, confirmation, LISTING);
 
-        await expect(button).toHaveText('Remove 2 records and what the sweep takes');
+        await expect(button).toHaveText('Delete 2 records and those of the sweep');
         await expect(page.getByTestId('forge-sweep-takes')).toHaveText(
-          'With no more asked, the sweep takes 5 records it ties to the run.',
+          'With no more asked, the sweep deletes 5 records it ties to the run.',
         );
         const classes = page.getByTestId('forge-sweep-classes-Task');
         await expect(classes).toContainText('3 made for the run');
@@ -463,7 +463,7 @@ for (const theme of THEMES) {
         await readSweep(page, bridge, confirmation, UNTIED_ONLY_LISTING);
 
         await expect(page.getByTestId('forge-sweep-takes')).toHaveText(
-          'With no more asked, the sweep takes nothing: it ties none of these records to the run.',
+          'With no more asked, the sweep deletes nothing: it ties none of these records to the run.',
         );
         await expect(page.getByTestId('forge-sweep-own-work')).toHaveCount(0);
 
@@ -600,10 +600,10 @@ for (const theme of THEMES) {
       });
 
       await expect(page.getByTestId('forge-sweep-gone-along-late')).toContainText(
-        "25 records that came late went with the run's records: they are no longer in",
+        "25 records that came late were deleted with the run's records: they are no longer in",
       );
       const swept = page.getByTestId('frozen-removal-other-sweeps');
-      await expect(swept).toContainText('Swept for the load of 2026-10-14');
+      await expect(swept).toContainText('What the sweep did for the load of 2026-10-14');
       await expectOutcomeFocused(
         page.getByTestId('forge-removal-result').getByRole('heading').first(),
       );
@@ -653,7 +653,7 @@ for (const theme of THEMES) {
       const card = page.getByTestId('frozen-removal-call');
       await expect(card).toContainText('stays named');
       await expect(page.getByTestId('frozen-removal-call-sweep')).toContainText(
-        'Remove it with “Sweep first” ticked',
+        'Delete it with “Sweep first” ticked',
       );
       await expectNoViolation(page);
 

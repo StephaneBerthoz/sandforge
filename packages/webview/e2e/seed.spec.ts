@@ -1040,7 +1040,7 @@ test.describe('Seed — History, removable after a reload', () => {
       'DevSandbox · 3 records created',
     );
     await expect(page.getByTestId('seed-run-history-state-op-earlier')).toHaveText(
-      'can be removed',
+      'its records can be deleted',
     );
     await page.getByTestId('seed-run-history-toggle-op-earlier').click();
     const asked = await bridge.waitForMessage('seed:removal:info', { timeout: 10_000 });

@@ -61,16 +61,16 @@ describe('what a removal of one part takes from under the records of the other',
 
     expect(screen.getByTestId('forge-removal-beside-OrderItem').textContent).toBe(
       "1,200 OrderItem records of this part hang from records of the run's other part changed " +
-        'since (Order), and go all the same, but for those a record that stays depends on. What ' +
+        'since (Order), and are deleted all the same, but for those a record that stays depends on. What ' +
         'they hang from stays, without them.',
     );
     expect(screen.getByTestId('forge-removal-beside-Quote').textContent).toBe(
       "1 Quote record of this part hangs from a record of the run's other part changed since " +
-        '(Opportunity), and goes all the same, unless a record that stays depends on it. What it ' +
+        '(Opportunity), and is deleted all the same, unless a record that stays depends on it. What it ' +
         'hangs from stays, without it.',
     );
     expect(screen.getByRole('status').textContent).toContain(
-      "What goes from under the Contract records of the run's other part is not counted",
+      "What is deleted from under the Contract records of the run's other part is not counted",
     );
   });
 
@@ -93,7 +93,7 @@ describe('what a removal of one part takes from under the records of the other',
     });
 
     expect(screen.getByTestId('forge-removal-beside-error').textContent).toBe(
-      "What goes from under the records of the run's other part could not be counted: the org did not answer",
+      "What is deleted from under the records of the run's other part could not be counted: the org did not answer",
     );
   });
 

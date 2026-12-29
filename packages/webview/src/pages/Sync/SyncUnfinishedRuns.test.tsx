@@ -92,7 +92,7 @@ describe('SyncUnfinishedRuns', () => {
     answer('sync:removal:list', 'sync:removal:list:response', { runs: [STOPPED] });
 
     const note = screen.getByTestId('sync-unfinished-runs').textContent ?? '';
-    expect(note).not.toContain('What they created is kept, and can be removed.');
+    expect(note).not.toContain('What they created is kept, and can be deleted.');
     expect(note).toContain('as each call to the target answered');
     expect(screen.queryByTestId('sync-unfinished-in-flight-run-9')).toBeNull();
   });
@@ -132,7 +132,7 @@ describe('SyncUnfinishedRuns', () => {
     });
 
     expect(screen.getByTestId('sync-unfinished-elsewhere-run-9').textContent).toBe(
-      'Still writing in another window: what it creates can be removed once it has ended there.',
+      'Still writing in another window: what it creates can be deleted once it has ended there.',
     );
     // Not one a closed window stopped: no call said cut short, no card asked.
     expect(screen.queryByTestId('sync-unfinished-in-flight-run-9')).toBeNull();

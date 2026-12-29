@@ -150,7 +150,7 @@ describe('RiskScoreCard', () => {
     render(<RiskScoreCard report={lowSumHighChange} />);
     const line = screen.getByTestId('risk-target-only');
     expect(line.textContent).toBe(
-      '1 component only in the target: a deployment leaves it; removing it by hand may lose data.',
+      '1 component only in the target: a deployment leaves it; deleting it by hand may lose data.',
     );
     expect(screen.getByTestId('risk-breakdown').textContent).toBe('1 high');
   });

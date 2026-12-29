@@ -29,7 +29,7 @@ describe('RewindPlatformRows', () => {
       'an undo brings it back without its items',
     );
     expect(screen.getByTestId('checkpoint-preview-platform-rows')).toHaveTextContent(
-      'They go with the records they are about: there is nothing to accept.',
+      'They are deleted with the records they are about: there is nothing to accept.',
     );
     expect(screen.queryByRole('checkbox')).toBeNull();
   });

@@ -12,7 +12,7 @@ import {
 
 /** The box of a removal's confirmation that takes what changed since too. */
 const INCLUDE_CHANGED =
-  'Also remove the records changed since the run, and what was added to them since';
+  'Also delete the records changed since the run, and what was added to them since';
 
 /** One object's outcome, nothing counted but what a test names. */
 function outcome(overrides: Partial<ForgeUndoObjectResult>): ForgeUndoObjectResult {
@@ -48,27 +48,25 @@ describe('removalConfirmLabel', () => {
   const withFiles = [{ objectApiName: 'ContentDocument', count: 1 }, ...contacts];
 
   it('says the act and its size, one or several', () => {
-    expect(removalConfirmLabel(t, contacts, false)).toBe('Remove 4 records');
+    expect(removalConfirmLabel(t, contacts, false)).toBe('Delete 4 records');
     expect(removalConfirmLabel(t, [{ objectApiName: 'Contact', count: 1 }], false)).toBe(
-      'Remove 1 record',
+      'Delete 1 record',
     );
   });
 
   it('counts the plan’s files as files, as the plan names them', () => {
-    expect(removalConfirmLabel(t, withFiles, false)).toBe('Remove 5 records and files');
+    expect(removalConfirmLabel(t, withFiles, false)).toBe('Delete 5 records and files');
   });
 
   it('says a sweep goes with it: it deletes records the plan does not count', () => {
-    expect(removalConfirmLabel(t, contacts, true)).toBe(
-      'Remove 4 records and what the sweep takes',
-    );
+    expect(removalConfirmLabel(t, contacts, true)).toBe('Delete 4 records and those of the sweep');
     expect(removalConfirmLabel(t, withFiles, true)).toBe(
-      'Remove 5 records and files, and what the sweep takes',
+      'Delete 5 records and files, and those of the sweep',
     );
   });
 
   it('never says it removes no record: nothing planned is the sweep alone', () => {
-    expect(removalConfirmLabel(t, [], true)).toBe('Delete what the sweep takes');
+    expect(removalConfirmLabel(t, [], true)).toBe('Delete the records of the sweep');
   });
 
   it('names no size it does not know, and no sweep that is not asked', () => {
@@ -156,7 +154,7 @@ describe('ForgeRunRemovalPlan', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-quote-copies').textContent).toBe(
-      'The lines the platform copied between a quote the run synced and its opportunity go too: they are read as the removal begins, and counted apart in its result.',
+      'The lines the platform copied between a quote the run synced and its opportunity are deleted too: they are read as the removal begins, and counted apart in its result.',
     );
 
     rerender(
@@ -263,7 +261,7 @@ describe('ForgeRunRemovalResult', () => {
       handWork: [],
     };
 
-    it('says the run’s records went, and that the sweep left what it was asked to take', () => {
+    it("says the run's records went, and that the sweep left what it was asked to take", () => {
       render(
         <ForgeRunRemovalResult
           org="DEV-SANDBOX"
@@ -277,7 +275,7 @@ describe('ForgeRunRemovalResult', () => {
 
       const title = screen.getAllByRole('heading')[0];
       expect(title?.textContent).toBe(
-        'No record this run created is left in DEV-SANDBOX, but the sweep did not take all it was asked to, as listed below.',
+        'No record this run created is left in DEV-SANDBOX, but the sweep did not delete all it was asked to, as listed below.',
       );
       expect(title?.className).toContain('text-status-warning');
     });
@@ -298,7 +296,7 @@ describe('ForgeRunRemovalResult', () => {
       );
 
       expect(screen.getAllByRole('heading')[0]?.textContent).toBe(
-        'Records this run created were removed from DEV-SANDBOX; the others stay, as listed.',
+        'Records this run created were deleted from DEV-SANDBOX; the others stay, as listed.',
       );
     });
 
@@ -315,7 +313,7 @@ describe('ForgeRunRemovalResult', () => {
       );
 
       expect(screen.getAllByRole('heading')[0]?.textContent).toBe(
-        'Records this run created were removed from DEV-SANDBOX; the others stay, as listed.',
+        'Records this run created were deleted from DEV-SANDBOX; the others stay, as listed.',
       );
     });
   });
@@ -358,12 +356,12 @@ describe('ForgeRunRemovalResult', () => {
 
     expect(screen.getByTestId('forge-removal-result-Order').textContent).toBe(
       'Order: 2 kept: the org dated them anew after the run, and whether someone changed them too cannot be told — ' +
-        `tick “${INCLUDE_CHANGED}” to remove them`,
+        `tick “${INCLUDE_CHANGED}” to delete them`,
     );
     expect(screen.getByTestId('forge-removal-result-Account').textContent).toBe(
       'Account: 1 kept, changed since the run · ' +
         '1 kept: the org dated it anew after the run, and whether someone changed it too cannot be told — ' +
-        `tick “${INCLUDE_CHANGED}” to remove it`,
+        `tick “${INCLUDE_CHANGED}” to delete it`,
     );
   });
 
@@ -461,7 +459,7 @@ describe('ForgeRunRemovalResult', () => {
     );
 
     expect(screen.getByTestId('forge-removal-under-kept-Order').textContent).toBe(
-      'Removed all the same: 2 records the run wrote under what is kept: OrderItem, Task',
+      'Deleted all the same: 2 records the run wrote under what is kept: OrderItem, Task',
     );
     expect(screen.queryByTestId('forge-removal-under-kept-OrderItem')).toBeNull();
   });
@@ -496,7 +494,7 @@ describe('ForgeRunRemovalResult', () => {
       );
       expect(order).toContain(`1 last changed as the ${subject} wrote, or within 10 s`);
       expect(order).toContain(
-        `Removed all the same: 1 record the ${subject} wrote under what is kept: Task`,
+        `Deleted all the same: 1 record the ${subject} wrote under what is kept: Task`,
       );
       expect(order).not.toMatch(/\bthe run\b/);
     },
@@ -739,7 +737,7 @@ describe('ForgeRunRemovalResult', () => {
 
     expect(screen.getByTestId('forge-removal-held-by-other-parts').textContent).toBe(
       'This run went in two parts, the second taking up or retrying the first: records of OpportunityLineItem, Quote ' +
-        'the other part wrote hold what was kept. Remove that part first, then this one again; ' +
+        "the other part wrote hold what was kept. Delete that part's records first, then this one again; " +
         'there is no need to include what changed.',
     );
     expect(screen.queryByTestId('forge-removal-other-parts-left')).toBeNull();
@@ -753,9 +751,9 @@ describe('ForgeRunRemovalResult', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-other-parts-left').textContent).toBe(
-      'This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part ' +
-        'left 2 records in DEV-SANDBOX, which records of this one may have held. Remove that part ' +
-        'again to take them.',
+      'This run went in two parts, the second taking up or retrying the first: an earlier ' +
+        'removal of the other part left 2 records in DEV-SANDBOX, which records of this one may ' +
+        'have held. Run its removal again to delete them.',
     );
     expect(screen.queryByTestId('forge-removal-held-by-other-parts')).toBeNull();
 
@@ -898,12 +896,12 @@ describe('ForgeRunRemovalResult of what the automation made', () => {
 
     const button = screen.getByTestId('forge-removal-take-back-made');
     expect(button.textContent).toBe(
-      "Take back what the target's automation made for this run, then remove again",
+      "Delete what the target's automation made for this run, then retry the removal",
     );
     fireEvent.click(button);
     expect(onTakeBackMade).toHaveBeenCalledOnce();
     expect(screen.getByTestId('forge-removal-held-by-automation').textContent).toContain(
-      'only a rewind to a checkpoint takes that back',
+      'only a rewind to a checkpoint undoes that',
     );
   });
 
@@ -963,7 +961,7 @@ describe('ForgeRunRemovalResult of what the automation made', () => {
       '3 records of this load were kept for records created under them during the load',
     );
     expect(screen.getByTestId('forge-removal-take-back-made').textContent).toBe(
-      "Take back what the target's automation made for this load, then remove again",
+      "Delete what the target's automation made for this load, then retry the removal",
     );
   });
 
@@ -1004,7 +1002,7 @@ describe('ForgeRunRemovalResult of the lines the platform copied', () => {
     );
   });
 
-  it('names the duplicate record sets the target’s rules made of the run’s records as theirs', () => {
+  it("names the duplicate record sets the target’s rules made of the run's records as theirs", () => {
     // Live (GC17 D5), two such sets stayed, empty, once the run was taken back.
     render(
       <ForgeRunRemovalResult
@@ -1057,7 +1055,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
     );
 
     expect(screen.getByRole('heading').textContent).toBe(
-      'Records this load created were removed from DEV-SANDBOX; the others stay, as listed.',
+      'Records this load created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     expect(screen.getByTestId('forge-removal-result-Contact').textContent).toBe(
       'Contact: 1 deleted · 2 kept, changed since the load',
@@ -1109,7 +1107,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
     );
 
     expect(screen.getByTestId('forge-removal-took-along-Account').textContent).toBe(
-      "Also took along 1 record that was not the load's, added or changed since it: Contact",
+      "Also deleted 1 record that was not the load's, added or changed since it: Contact",
     );
     expect(screen.queryByTestId('forge-removal-took-along-Contact')).toBeNull();
 
@@ -1128,7 +1126,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-took-along-Account').textContent).toBe(
-      "Also took along 2 records that were not the run's, added or changed since it: Contact, Task",
+      "Also deleted 2 records that were not the run's, added or changed since it: Contact, Task",
     );
   });
 
@@ -1153,7 +1151,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
     );
 
     expect(screen.getByTestId('forge-removal-came-along-Account').textContent).toBe(
-      'Also took along 1 record the load did not write that came with its records, made as it wrote: Contact',
+      'Also deleted 1 record the load did not write that came with its records, made as it wrote: Contact',
     );
     expect(screen.getByTestId('forge-removal-took-along-Account').textContent).toContain(
       'CampaignMember',
@@ -1174,7 +1172,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
       />,
     );
     expect(screen.getByTestId('forge-removal-came-along-Contact').textContent).toBe(
-      'Also took along 2 records the run did not write that came with its records, made as it wrote: OpportunityContactRole',
+      'Also deleted 2 records the run did not write that came with its records, made as it wrote: OpportunityContactRole',
     );
     expect(screen.queryByTestId('forge-removal-took-along-Contact')).toBeNull();
   });
@@ -1196,7 +1194,7 @@ describe('ForgeRunRemovalResult of a Frozen load', () => {
     );
 
     expect(screen.getByTestId('forge-removal-took-of-other-parts-Order').textContent).toBe(
-      'Also took along 2 records another part of this run wrote under them, which the org deletes only with them: OrderItem',
+      'Also deleted 2 records another part of this run wrote under them, which the org deletes only with them: OrderItem',
     );
     expect(screen.queryByTestId('forge-removal-took-along-Order')).toBeNull();
   });
@@ -1221,7 +1219,7 @@ describe('ForgeRunRemovalResult of a checkpoint replay', () => {
       />,
     );
     expect(screen.getByRole('heading').textContent).toBe(
-      'No record this replay created was removed from DEV-SANDBOX.',
+      'No record this replay created was deleted from DEV-SANDBOX.',
     );
 
     rerender(
@@ -1244,16 +1242,16 @@ describe('ForgeRunRemovalResult of a checkpoint replay', () => {
       />,
     );
     expect(screen.getByRole('heading').textContent).toBe(
-      'Records this replay created were removed from DEV-SANDBOX; the others stay, as listed.',
+      'Records this replay created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     expect(screen.getByTestId('forge-removal-result-Account').textContent).toContain(
       'Account: 2 deleted · 1 kept, changed since the replay',
     );
     expect(screen.getByTestId('forge-removal-took-along-Account').textContent).toBe(
-      "Also took along 1 record that was not the replay's, added or changed since it: CampaignMember",
+      "Also deleted 1 record that was not the replay's, added or changed since it: CampaignMember",
     );
     expect(screen.getByTestId('forge-removal-came-along-Account').textContent).toBe(
-      'Also took along 2 records the replay did not write that came with its records, made as it wrote: Contact',
+      'Also deleted 2 records the replay did not write that came with its records, made as it wrote: Contact',
     );
     expect(screen.getByTestId('forge-removal-files-Account').textContent).toBe(
       '1 file attached to them stays in DEV-SANDBOX, as the replay did not create it: Contract.pdf',
@@ -1278,7 +1276,7 @@ describe('ForgeRunRemovalResult of a checkpoint replay', () => {
       />,
     );
     expect(screen.getAllByRole('heading')[0].textContent).toBe(
-      'No record this replay created is left in DEV-SANDBOX, but the sweep did not take all it was asked to, as listed below.',
+      'No record this replay created is left in DEV-SANDBOX, but the sweep did not delete all it was asked to, as listed below.',
     );
   });
 
@@ -1310,10 +1308,10 @@ describe('ForgeRunRemovalResult of a checkpoint replay', () => {
       "2 records of this replay were kept for records created under them during the replay, as its user, likely by the target's automation: Task.",
     );
     expect(said).toContain(
-      "It takes what is tied to this replay's records. What the automation changed on records that were there before stays: only a rewind to a checkpoint takes that back.",
+      "It deletes what is tied to this replay's records. What the automation changed on records that were there before stays: only a rewind to a checkpoint undoes that.",
     );
     expect(screen.getByTestId('forge-removal-take-back-made').textContent).toBe(
-      "Take back what the target's automation made for this replay, then remove again",
+      "Delete what the target's automation made for this replay, then retry the removal",
     );
 
     rerender(<ForgeRunRemovalResult org="DEV-SANDBOX" subject="replay" result={held(2)} />);
@@ -1378,7 +1376,7 @@ describe('ForgeRunRemovalMark', () => {
     );
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toBe(
-      'Records removed on 2026-09-23 12:00: 5 deleted · 1 already gone · 2 refused',
+      'Records deleted on 2026-09-23 12:00: 5 deleted · 1 already gone · 2 refused',
     );
   });
 
@@ -1391,7 +1389,7 @@ describe('ForgeRunRemovalMark', () => {
     );
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toBe(
-      'Records removed on 2026-09-30 09:10: 6 deleted · 3 not reached before the cancel',
+      'Records deleted on 2026-09-30 09:10: 6 deleted · 3 not reached before the cancel',
     );
   });
 
@@ -1404,7 +1402,7 @@ describe('ForgeRunRemovalMark', () => {
     );
 
     expect(screen.getByTestId('forge-removal-mark').textContent).toBe(
-      'Records removed on 2026-09-30 09:10: 2 deleted · 2 not visible to this user (neither found nor in the recycle bin)',
+      'Records deleted on 2026-09-30 09:10: 2 deleted · 2 not visible to this user (neither found nor in the recycle bin)',
     );
   });
 });

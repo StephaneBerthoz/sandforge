@@ -263,8 +263,12 @@ describe('SeedRunHistory', () => {
     expect(screen.getByTestId('seed-run-history-op-2').textContent).toContain(
       'DEV-SANDBOX · 5 records created',
     );
-    expect(screen.getByTestId('seed-run-history-state-op-2').textContent).toBe('can be removed');
-    expect(screen.getByTestId('seed-run-history-state-op-1').textContent).toMatch(/^removed on /);
+    expect(screen.getByTestId('seed-run-history-state-op-2').textContent).toBe(
+      'its records can be deleted',
+    );
+    expect(screen.getByTestId('seed-run-history-state-op-1').textContent).toMatch(
+      /^records deleted on /,
+    );
   });
 
   it('opens a seed onto its removal, which reads what the run kept', async () => {
@@ -330,7 +334,9 @@ describe('SeedRunHistory', () => {
     expect(screen.getByTestId('seed-run-history-unfinished-op-cut').textContent).toBe(
       'partial: the seed stopped before it ended — its window closed, the extension stopped, or the disk took no more of its file — and lists what the org had confirmed by then: records of a call still under way may be in the org unlisted',
     );
-    expect(screen.getByTestId('seed-run-history-state-op-cut').textContent).toBe('can be removed');
+    expect(screen.getByTestId('seed-run-history-state-op-cut').textContent).toBe(
+      'its records can be deleted',
+    );
     expect(screen.queryByTestId('seed-run-history-unfinished-op-1')).toBeNull();
   });
 
@@ -386,12 +392,12 @@ describe('SeedRunHistory', () => {
     expect(screen.queryByTestId('seed-run-history-hand-work-op-own')).toBeNull();
     expect(screen.getByTestId('seed-run-history-in-flight-op-cut').textContent).toBe(
       'It stopped while it was writing 1 Contact record: if the org took it, it is not in this count. ' +
-        "Remove this seed with “Sweep first” ticked: the sweep looks for it in the call's window, " +
+        "Delete this seed's records with “Sweep first” ticked: the sweep looks for it in the call's window, " +
         'and settles the call once nothing of it is left there.',
     );
     expect(screen.getByTestId('seed-run-history-in-flight-op-more').textContent).toBe(
       'It stopped while it was writing 200 Case records: those the org took are not in this count. ' +
-        "Remove this seed with “Sweep first” ticked: the sweep looks for them in the call's window, " +
+        "Delete this seed's records with “Sweep first” ticked: the sweep looks for them in the call's window, " +
         'and settles the call once nothing of it is left there.',
     );
     expect(screen.queryByTestId('seed-run-history-in-flight-op-none')).toBeNull();
@@ -431,7 +437,7 @@ describe('SeedRunHistory', () => {
     });
 
     expect(screen.getByTestId('seed-run-history-in-flight-op-job').textContent).toBe(
-      'It stopped while it was writing 200 Case records: those the org took are not in this count, and a removal takes them only once the call has answered.',
+      'It stopped while it was writing 200 Case records: those the org took are not in this count, and a removal deletes them only once the call has answered.',
     );
   });
 
@@ -469,7 +475,7 @@ describe('SeedRunHistory', () => {
     });
 
     expect(screen.getByTestId('seed-run-history-running-op-live').textContent).toBe(
-      "running: the seed is still writing in this window. Stop it with the wizard's Cancel or from Monitor's Live Operations, and remove it once it has ended",
+      "running: the seed is still writing in this window. Stop it with the wizard's Cancel or from Monitor's Live Operations, and delete its records once it has ended",
     );
     expect(screen.queryByTestId('seed-run-history-unfinished-op-live')).toBeNull();
     expect(screen.queryByTestId('seed-run-history-toggle-op-live')).toBeNull();
@@ -492,7 +498,7 @@ describe('SeedRunHistory', () => {
     });
 
     expect(screen.getByTestId('seed-run-history-elsewhere-op-other').textContent).toBe(
-      'running in another window: the seed is still writing there. Remove it once it has ended',
+      'running in another window: the seed is still writing there. Delete its records once it has ended',
     );
     expect(screen.queryByTestId('seed-run-history-unfinished-op-other')).toBeNull();
     expect(screen.queryByTestId('seed-run-history-toggle-op-other')).toBeNull();
@@ -503,8 +509,8 @@ describe('SeedRunHistory', () => {
     answer('seed:removal:list', 'seed:removal:list:response', { runs: RUNS });
 
     expect(screen.getByTestId('seed-run-history').textContent).toContain(
-      'A seed whose records are still in its org stays listed until it is removed; of the seeds ' +
-        'removed, the 20 latest are listed.',
+      'A seed whose records are still in its org stays listed until they are deleted; of the ' +
+        'seeds whose records were deleted, the 20 latest are listed.',
     );
   });
 
@@ -523,7 +529,7 @@ describe('SeedRunHistory', () => {
       'Copy records from another org',
     );
     expect(screen.getByTestId('seed-run-history-state-op-clone').textContent).toBe(
-      'can be removed',
+      'its records can be deleted',
     );
     // A seed the generator wrote is not named.
     expect(screen.queryByTestId('seed-run-history-origin-op-1')).toBeNull();
@@ -669,7 +675,7 @@ describe('SeedRunHistory', () => {
       expect(mark.textContent).toContain('Its records came back with the undo of');
       expect(mark.textContent).not.toContain('undone on');
       const again = await screen.findByTestId('seed-removal-remove-again');
-      expect(again.textContent).toBe('Remove again');
+      expect(again.textContent).toBe('Delete again');
 
       fireEvent.click(again);
       const dialog = screen.getByRole('dialog');

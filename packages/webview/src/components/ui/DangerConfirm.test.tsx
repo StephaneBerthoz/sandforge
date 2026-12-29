@@ -136,13 +136,13 @@ describe('DangerConfirm', () => {
   it('stays disarmed while it waits on a read, the word typed, and says what it waits for', () => {
     const onConfirm = vi.fn();
     const { rerender } = render(
-      <DangerConfirm {...baseProps} onConfirm={onConfirm} held="Reading what the sweep takes." />,
+      <DangerConfirm {...baseProps} onConfirm={onConfirm} held="Reading what the sweep deletes." />,
     );
     const input = screen.getByTestId('danger-input');
     fireEvent.change(input, { target: { value: 'DELETE' } });
 
     expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('danger-held').textContent).toBe('Reading what the sweep takes.');
+    expect(screen.getByTestId('danger-held').textContent).toBe('Reading what the sweep deletes.');
     fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     expect(onConfirm).not.toHaveBeenCalled();
@@ -179,9 +179,9 @@ describe('DangerConfirm', () => {
   // click deletes, nor how much.
   it('says on its button what a typed confirmation does, armed by the word all the same', () => {
     const onConfirm = vi.fn();
-    render(<DangerConfirm {...baseProps} onConfirm={onConfirm} confirmLabel="Remove 4 records" />);
+    render(<DangerConfirm {...baseProps} onConfirm={onConfirm} confirmLabel="Delete 4 records" />);
 
-    const button = screen.getByRole('button', { name: 'Remove 4 records' }) as HTMLButtonElement;
+    const button = screen.getByRole('button', { name: 'Delete 4 records' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(onConfirm).not.toHaveBeenCalled();

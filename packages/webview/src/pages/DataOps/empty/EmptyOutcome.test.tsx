@@ -160,7 +160,7 @@ describe('EmptyOutcome', () => {
     });
     const lost = screen.getByTestId('empty-undo-previewed-lost');
     expect(lost).toHaveTextContent('Not brought back, as the simulation said Undo could not');
-    expect(lost).toHaveTextContent('1 Opportunity: gone before Pricebook2');
+    expect(lost).toHaveTextContent('1 Opportunity: deleted before Pricebook2');
     expect(lost).not.toHaveTextContent('OrderItem');
   });
 

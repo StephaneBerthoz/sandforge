@@ -162,7 +162,7 @@ describe('RunReaction', () => {
 
   it('says a run removed since, a call with no answer, and jobs Salesforce may have cleared', () => {
     found({ readAfterMs: 9 * 24 * 60 * 60 * 1000 }, { takenBack: true, callsOpen: true });
-    expect(lines()).toContain('removed since');
+    expect(lines()).toContain('deleted since');
     expect(lines()).toContain('never came');
     expect(lines()).toContain('Salesforce clears its old jobs');
     expect(lines()).not.toContain('No Apex job queued');

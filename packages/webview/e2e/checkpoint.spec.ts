@@ -825,7 +825,7 @@ for (const theme of THEMES) {
         'Contact: 1 record deleted while the checkpoint was taken comes back with the values it had then.',
       );
       await expect(page.getByTestId('checkpoint-preview-details')).toContainText(
-        'Account: 1 record the checkpoint does not hold, deleted since, took records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then goes back to the recycle bin with what came back with it.',
+        'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
       );
       await expect(page.getByTestId('checkpoint-preview-unread')).toContainText('Asset');
       for (const line of [
@@ -901,7 +901,7 @@ for (const theme of THEMES) {
       await rewind.click();
       await expect(page.getByTestId('danger-title')).toHaveText(`Rewind ${ORG} to “Before UAT”?`);
       await expect(page.getByRole('dialog')).toContainText(
-        'it deletes the 14 records added since, gives 18 records their values from then back, brings back 4 records from the recycle bin, makes 2 records the recycle bin no longer holds again, with new Ids and brings back for a moment 1 record that had taken records of the checkpoint along, then deletes it again, whoever made these changes.',
+        'it deletes the 14 records added since, gives 18 records their values from then back, brings back 4 records from the recycle bin, makes 2 records the recycle bin no longer holds again, with new Ids and brings back for a moment 1 record deleted since with records of the checkpoint, then deletes it again, whoever made these changes.',
       );
       await expect(page.getByTestId('danger-confirm-btn')).toBeDisabled();
       await page.getByTestId('danger-input').fill(ORG.slice(0, -1));
@@ -1466,7 +1466,7 @@ for (const theme of THEMES) {
         `${ORG} is back at “Before UAT”. Read again: nothing differs among the objects and fields it holds.`,
       );
       await expect(page.getByTestId('checkpoint-result-carriers')).toHaveText(
-        `Brought back for a moment from the recycle bin of ${ORG}, to bring back the records of the checkpoint they had taken along` +
+        `Brought back for a moment from the recycle bin of ${ORG}, to bring back the records of the checkpoint deleted with them` +
           'Account: 1 record the checkpoint does not hold' +
           'Deleted again once those records were back, with what came back with them: in the recycle bin, as before the rewind.',
       );
@@ -1583,7 +1583,7 @@ for (const theme of THEMES) {
         `${ORG} is back as it was before its last rewind.`,
       );
       await expect(page.getByTestId('checkpoint-result-remade')).toHaveText(
-        `Deleted again in ${ORG}: 1 record the rewind made again, with what went with it`,
+        `Deleted again in ${ORG}: 1 record the rewind made again, with what the org deleted with it`,
       );
       await expect(page.getByTestId('checkpoint-result-carried-alone-Contact')).toHaveText(
         `Back in the recycle bin of ${ORG} on their own: 2 Contact records that had gone there with a record the rewind brought back for a moment, which stays there. They come back alone, under the parent the checkpoint gave them.`,

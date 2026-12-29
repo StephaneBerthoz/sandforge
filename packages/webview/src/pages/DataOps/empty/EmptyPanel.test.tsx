@@ -200,7 +200,7 @@ describe('EmptyPanel', () => {
     fireEvent.click(screen.getByTestId('empty-preview-accept-people-active'));
     fireEvent.click(screen.getByTestId('empty-preview-empty'));
     expect(screen.getByTestId('empty-confirm-people-active')).toHaveTextContent(
-      'What Ada Example changed in the last hour goes too.',
+      'What Ada Example changed in the last hour is lost with the records.',
     );
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev' } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));

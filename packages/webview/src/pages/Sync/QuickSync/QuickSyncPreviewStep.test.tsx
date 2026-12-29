@@ -694,7 +694,7 @@ describe('QuickSyncPreviewStep', () => {
     expect(
       within(screen.getByTestId('quick-sync-result-removal')).getByTestId('sync-removal-remove')
         .textContent,
-    ).toBe('Remove what this run created');
+    ).toBe('Delete what this run created');
     expect(screen.getByTestId('quick-sync-again-inserts').textContent).toContain(
       'a Quick Sync inserts these records a second time',
     );

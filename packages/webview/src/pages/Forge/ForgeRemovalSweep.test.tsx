@@ -119,7 +119,7 @@ describe('ForgeRemovalSweep', () => {
       listing: LISTING,
     });
 
-    expect(screen.getByRole('heading').textContent).toBe('What the sweep takes from DEV-SANDBOX');
+    expect(screen.getByRole('heading').textContent).toBe('What the sweep deletes from DEV-SANDBOX');
     expect(screen.getByTestId('forge-sweep-found-Task').textContent).toContain('Task: 35 records');
     expect(screen.getByTestId('forge-sweep-found-Asset').textContent).toContain('Asset: 1 record');
     // Names on demand, behind a disclosure; more than shown says so.
@@ -410,7 +410,9 @@ describe('ForgeSweepListingView', () => {
       />,
     );
 
-    expect(screen.getByTestId('forge-sweep-none').textContent).toBe('Nothing found to sweep.');
+    expect(screen.getByTestId('forge-sweep-none').textContent).toBe(
+      'Nothing found for the sweep to delete.',
+    );
     expect(screen.getByTestId('forge-sweep-flows-not-read').textContent).toBe(
       "3 Flows on the run's objects were not read: what they create is not looked at.",
     );
@@ -634,7 +636,7 @@ describe('ForgeSweepListingView', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-found-FeedItem').textContent).toBe(
-      'FeedItem: more than 10,000 records, none swept',
+      'FeedItem: more than 10,000 records, none deleted',
     );
   });
 
@@ -643,7 +645,7 @@ describe('ForgeSweepListingView', () => {
 
     // Made and made on what it wrote over, in every object: nothing late, nothing untied.
     expect(screen.getByTestId('forge-sweep-takes').textContent).toBe(
-      'With no more asked, the sweep takes 5 records it ties to the run.',
+      'With no more asked, the sweep deletes 5 records it ties to the run.',
     );
     expect(screen.getByTestId('forge-sweep-classes-Task').textContent).toBe(
       [
@@ -850,7 +852,7 @@ describe('ForgeSweepListingView', () => {
     render(<ForgeSweepListingView listing={changedOne} />);
 
     expect(screen.getByTestId('forge-sweep-takes').textContent).toBe(
-      'With no more asked, the sweep takes 4 records it ties to the run.',
+      'With no more asked, the sweep deletes 4 records it ties to the run.',
     );
   });
 
@@ -879,7 +881,7 @@ describe('ForgeSweepListingView', () => {
     );
 
     expect(screen.getByTestId('forge-sweep-takes').textContent).toBe(
-      'With no more asked, the sweep takes nothing: what it ties to the run changed since, and ' +
+      'With no more asked, the sweep deletes nothing: what it ties to the run changed since, and ' +
         'stays unless you include what changed.',
     );
     expect(screen.getByTestId('forge-sweep-own-work')).toBeTruthy();
@@ -903,7 +905,7 @@ describe('ForgeSweepListingView', () => {
         }}
       />,
     );
-    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('takes 5 records');
+    expect(screen.getByTestId('forge-sweep-takes').textContent).toContain('deletes 5 records');
   });
 
   it('says it takes nothing when it ties none of what it found to the run', () => {
@@ -923,7 +925,7 @@ describe('ForgeSweepListingView', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-takes').textContent).toBe(
-      'With no more asked, the sweep takes nothing: it ties none of these records to the run.',
+      'With no more asked, the sweep deletes nothing: it ties none of these records to the run.',
     );
     expect(screen.queryByTestId('forge-sweep-own-work')).toBeNull();
   });
@@ -972,7 +974,7 @@ describe('ForgeSweepListingView', () => {
     );
   });
 
-  it('warns once what came late is ticked that a record made by hand under the run’s records within a quarter of an hour reads as the automation’s', () => {
+  it("warns once what came late is ticked that a record made by hand under the run's records within a quarter of an hour reads as the automation’s", () => {
     const lateOnly: ForgeSweepListing = {
       ...TOLD,
       found: [
@@ -1303,13 +1305,13 @@ describe('ForgeRunSweepResult', () => {
     );
 
     expect(screen.getByRole('heading').textContent).toBe(
-      'What the sweep took is gone from DEV-SANDBOX; what it left stays, as said below.',
+      'What the sweep deleted is gone from DEV-SANDBOX; what it left stays, as said below.',
     );
     expect(screen.getByTestId('forge-sweep-left-late').textContent).toBe(
-      "1 record that came late stays (Task (1)).A tick under the sweep's list takes them.",
+      "1 record that came late stays (Task (1)).A tick under the sweep's list deletes them too.",
     );
     expect(screen.getByTestId('forge-sweep-left-untied').textContent).toBe(
-      "7 records tied to nothing of the run stay (Task (5), Note (2)).A tick under the sweep's list takes them.",
+      "7 records tied to nothing of the run stay (Task (5), Note (2)).A tick under the sweep's list deletes them too.",
     );
   });
 
@@ -1376,7 +1378,7 @@ describe('ForgeRunSweepResult', () => {
     expect(left).not.toContain('hand work, likely');
   });
 
-  it('says what it found and kept that went with the run’s records, no longer in the org', () => {
+  it("says what it found and kept that went with the run's records, no longer in the org", () => {
     // Run for real on the trap org: 25 duplicate record items the sweep kept
     // as made late went with their contacts, which the command line said and
     // the page did not.
@@ -1396,7 +1398,7 @@ describe('ForgeRunSweepResult', () => {
     );
 
     expect(screen.getByTestId('forge-sweep-gone-along-late').textContent).toBe(
-      "25 records that came late went with the run's records: they are no longer in DEV-SANDBOX " +
+      "25 records that came late were deleted with the run's records: they are no longer in DEV-SANDBOX " +
         '(DuplicateRecordItem (25)).',
     );
     expect(screen.queryByTestId('forge-sweep-left-late')).toBeNull();
@@ -1495,7 +1497,7 @@ describe('ForgeRunSweepResult', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-result-OpportunityContactRole').textContent).toBe(
-      'OpportunityContactRole: 1 already gone · 1 of them taken along with the record of the run ' +
+      'OpportunityContactRole: 1 already gone · 1 of them deleted by the org with the record of the run ' +
         'it hung from, as the removal deleted it',
     );
   });
@@ -1528,9 +1530,10 @@ describe('ForgeRunSweepResult', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-result-OpportunityContactRole').textContent).toBe(
-      'OpportunityContactRole: 2 deleted · 1 of them once the records of the run that point at it ' +
-        'were gone · 1 of them once the removal was through: the org had not taken it along with ' +
-        'the record of the run it hung from · 1 kept, records of CampaignMember that stay depend on it',
+      'OpportunityContactRole: 2 deleted · 1 of them once the records of the run that point at ' +
+        'it were gone · 1 of them once the removal was through: the org had not deleted it with ' +
+        'the record of the run it hung from · 1 kept, records of CampaignMember that stay depend ' +
+        'on it',
     );
   });
 
@@ -1556,7 +1559,7 @@ describe('ForgeRunSweepMark', () => {
       />,
     );
     expect(screen.getByTestId('forge-sweep-mark').textContent).toMatch(
-      /^Swept on 2026-10-15 \d\d:30: 36 deleted · 1 refused$/,
+      /^What the sweep did on 2026-10-15 \d\d:30: 36 deleted · 1 refused$/,
     );
   });
 });

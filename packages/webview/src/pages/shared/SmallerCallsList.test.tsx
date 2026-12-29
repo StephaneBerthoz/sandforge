@@ -66,7 +66,7 @@ describe('SmallerCallsList', () => {
     expect(list.querySelector('p')?.textContent).not.toMatch(/went again|were sent/i);
     expect(list.querySelector('p')?.textContent).toContain('what stayed refused');
     expect(screen.getByTestId('smaller-delete-Contact').textContent).toMatch(
-      /^Contact purge's deletes: Contact_Trigger \(before delete\) hit/,
+      /^Contact reload's deletes: Contact_Trigger \(before delete\) hit/,
     );
   });
 

@@ -37,21 +37,21 @@ describe('SeedLimitNote', () => {
     expect(said({ automation: undefined, extraCalls: 2, refusedAlone: 200 })).toEqual([
       'A trigger or a Flow of the org hit a Salesforce limit (Too many SOQL queries) on a call of 200 records, and the org refused the whole call.',
       '200 records stayed refused: the automation passes the limit on a record sent on its own.',
-      'To have what was refused written, turn that automation off in the org or have it fixed. Then remove what this run created, if anything, and run it again.',
+      'To have what was refused written, turn that automation off in the org or have it fixed. Then delete what this run created, if anything, and run it again.',
     ]);
   });
 
   it('says once the smaller calls it may send are spent how many it could, and how to have the rest written', () => {
     expect(said({ size: 25, extraCalls: 500, notTried: 1 }).slice(1)).toEqual([
       '1 record stayed refused: the run had used the 500 extra API requests it may take.',
-      'To have what was refused written, turn that automation off in the org or have it fixed. Then remove what this run created, if anything, and run it again.',
+      'To have what was refused written, turn that automation off in the org or have it fixed. Then delete what this run created, if anything, and run it again.',
     ]);
   });
 
   it('says when the day’s API requests allowed no smaller call that they come back', () => {
     expect(said({ notTried: 149, allowed: 0 }).slice(1)).toEqual([
       '149 records stayed refused: too few API requests are left in the org today to try them in smaller calls.',
-      'To have what was refused written, wait until the org has API requests again, within 24 hours, or turn that automation off there. Then remove what this run created, if anything, and run it again.',
+      'To have what was refused written, wait until the org has API requests again, within 24 hours, or turn that automation off there. Then delete what this run created, if anything, and run it again.',
     ]);
   });
 

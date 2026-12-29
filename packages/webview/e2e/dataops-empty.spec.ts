@@ -151,7 +151,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
 
     const preview = page.getByTestId('empty-preview');
     await expect(page.getByTestId('empty-preview-summary')).toContainText(
-      '780 records of 5 objects go to the recycle bin.',
+      '780 records of 5 objects are deleted: they go to the recycle bin.',
     );
     await expect(page.getByTestId('empty-preview-pass-Contact')).toContainText('340');
     await expect(page.getByTestId('empty-preview-pass-Contact')).toContainText('1 call');
@@ -168,7 +168,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
       'About 31 API requests, 99,000 of 100,000 left today.',
     );
     await expect(page.getByTestId('empty-preview-cost-bin')).toHaveText(
-      '780 records go to the recycle bin.',
+      '780 records are deleted: they go to the recycle bin.',
     );
     await expect(preview.getByTestId('empty-automation')).toContainText(
       `Nothing ${EMPTY_ORG.alias} automates runs as these records are deleted.`,
@@ -299,7 +299,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     );
     await page.getByTestId('empty-preview-empty').click();
     await expect(page.getByTestId('empty-confirm-no-undo')).toHaveText(
-      'Undo will not be possible: Salesforce brings back nothing a hard delete takes.',
+      'Undo will not be possible: Salesforce brings back nothing deleted for good.',
     );
     await expect(page.getByTestId('danger-title')).toHaveText(`Empty ${EMPTY_ORG.alias}?`);
   });
@@ -501,7 +501,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
     await expect(page.getByTestId('empty-preview-holding')).toHaveCount(0);
     await page.getByTestId('empty-preview-empty').click();
     await expect(page.getByTestId('empty-confirm-people-active')).toHaveText(
-      'What Ada Example, 005000000000078 changed in the last hour goes too.',
+      'What Ada Example, 005000000000078 changed in the last hour is lost with the records.',
     );
     await page.getByTestId('danger-input').fill(EMPTY_ORG.alias);
     await page.getByTestId('danger-confirm-btn').click();

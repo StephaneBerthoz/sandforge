@@ -49,7 +49,7 @@ describe('FrozenReloadRefused', () => {
     // A reload is refused too for a contact made by hand under one of the
     // load's accounts, which the removal the button opens takes along.
     expect(screen.getByTestId('frozen-reload-refused-way-out').textContent).toBe(
-      "Take the load back first: its records go to the recycle bin of DEV-SANDBOX, the ones changed since, and what was added under them since, included — on a shared sandbox, someone else's work — once you have typed the org's name. Then load the dataset again. Or cancel, and nothing changes.",
+      "Delete the load's records first: they go to the recycle bin of DEV-SANDBOX, the ones changed since, and what was added under them since, included — on a shared sandbox, someone else's work — once you have typed the org's name. Then load the dataset again. Or cancel, and nothing changes.",
     );
     fireEvent.click(screen.getByTestId('frozen-reload-take-back'));
     expect(onTakeBack).toHaveBeenCalledTimes(1);
@@ -63,7 +63,7 @@ describe('FrozenReloadRefused', () => {
 
     expect(screen.queryByTestId('frozen-reload-take-back')).toBeNull();
     expect(screen.getByTestId('frozen-reload-refused-way-out').textContent).toContain(
-      'cannot be taken back from here',
+      'cannot be deleted from here',
     );
     expect(screen.getByTestId('frozen-reload-cancel').textContent).toBe('Cancel');
   });

@@ -113,7 +113,7 @@ describe('RecoveryUsers', () => {
     });
     const chosen = screen.getByTestId('recovery-users-chosen');
     expect(chosen).toHaveTextContent(
-      'The run replaces run 2, which its removal took back: it sets the users up from what UAT holds now.',
+      'The run replaces run 2, which its removal undid: it sets the users up from what UAT holds now.',
     );
     expect(chosen).not.toHaveTextContent('converges from what that one set up');
   });

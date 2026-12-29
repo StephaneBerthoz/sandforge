@@ -685,7 +685,7 @@ describe('TakeCheckpoint', () => {
       }),
     );
     expect(screen.getByTestId('checkpoint-taken-files').textContent).toBe(
-      '7 files are attached to its records (14 links): a rewind takes back what is attached to them since. The links of Case and Contact were read by lists of record Ids: DEV-SB refused one query, or answered too late.',
+      '7 files are attached to its records (14 links): a rewind deletes what is attached to them since. The links of Case and Contact were read by lists of record Ids: DEV-SB refused one query, or answered too late.',
     );
   });
 
@@ -700,7 +700,7 @@ describe('TakeCheckpoint', () => {
       }),
     );
     expect(screen.getByTestId('checkpoint-taken-files').textContent).toBe(
-      '1 file is attached to its records (1 link): a rewind takes back what is attached to them since.',
+      '1 file is attached to its records (1 link): a rewind deletes what is attached to them since.',
     );
   });
 

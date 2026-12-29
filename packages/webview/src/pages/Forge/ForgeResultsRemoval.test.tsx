@@ -147,7 +147,7 @@ describe('ForgeResultsRemoval', () => {
     render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
 
     expect(screen.getByTestId('forge-results-remove').textContent).toBe(
-      'Remove the records this run created',
+      'Delete the records this run created',
     );
   });
 
@@ -157,7 +157,7 @@ describe('ForgeResultsRemoval', () => {
     fireEvent.click(screen.getByTestId('forge-results-remove'));
 
     expect(screen.getByTestId('danger-title').textContent).toBe(
-      "Remove this run's records from DEV-SANDBOX",
+      "Delete this run's records from DEV-SANDBOX",
     );
     expect(
       within(screen.getByTestId('forge-removal-plan'))
@@ -366,7 +366,7 @@ describe('ForgeResultsRemoval', () => {
       { forgeId: 'forge-on-screen', includeChanged: true },
     ]);
     expect(screen.getByTestId('forge-results-removing').textContent).toBe(
-      'Removing the records this run created…',
+      'Deleting the records this run created…',
     );
   });
 
@@ -382,7 +382,7 @@ describe('ForgeResultsRemoval', () => {
       { operationId: request?.id },
     ]);
     expect(screen.getByTestId('forge-results-removing').textContent).toBe(
-      'Stopping: the removal ends once the call under way is answered. What it removed by then is listed; the rest stays in the org, and a removal takes it later.',
+      'Stopping: the removal ends once the call under way is answered. What it deleted by then is listed; the rest stays in the org, and a later removal deletes it.',
     );
   });
 
@@ -420,7 +420,7 @@ describe('ForgeResultsRemoval', () => {
     });
 
     expect(screen.getByTestId('forge-removal-result').textContent).toContain(
-      'Records this run created were removed from DEV-SANDBOX; the others stay, as listed.',
+      'Records this run created were deleted from DEV-SANDBOX; the others stay, as listed.',
     );
     expect(screen.getByTestId('forge-removal-result-Contact').textContent).toBe(
       'Contact: 1 deleted · 1 kept, changed since the run',
@@ -433,7 +433,7 @@ describe('ForgeResultsRemoval', () => {
     answer('forge:history:list', 'forge:history:list:response', { history: [RUN_AFTER] });
 
     expect(screen.getByTestId('forge-results-remove').textContent).toBe(
-      "Remove what is left of this run's records",
+      "Delete what is left of this run's records",
     );
     expect(screen.getByTestId('forge-removal-mark').textContent).toContain('1 deleted · 2 kept');
     expect(onRemoved).toHaveBeenCalledTimes(1);
@@ -520,7 +520,7 @@ describe('ForgeResultsRemoval', () => {
 
     expect(screen.queryByTestId('forge-results-remove')).toBeNull();
     expect(screen.getByTestId('forge-results-remove-org-gone').textContent).toBe(
-      'The org this run wrote to is no longer registered: its records cannot be removed from here.',
+      'The org this run wrote to is no longer registered: its records cannot be deleted from here.',
     );
   });
 
@@ -727,7 +727,7 @@ describe('ForgeResultsRemoval', () => {
       fireEvent.click(screen.getByTestId('forge-sweep-untied-tick'));
       fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
       expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
-        'Remove 3 records and what the sweep takes',
+        'Delete 3 records and those of the sweep',
       );
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
@@ -759,7 +759,7 @@ describe('ForgeResultsRemoval', () => {
       fireEvent.click(screen.getByTestId('forge-sweep-late-tick'));
       fireEvent.click(screen.getByTestId('forge-removal-sweep-toggle'));
       fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
-      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Remove 3 records');
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 3 records');
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
 
       expect(sentAll('forge:undo').map((message) => message.payload)).toEqual([
@@ -875,7 +875,7 @@ describe('ForgeResultsRemoval', () => {
       );
       // No record of the run is left: "Remove 0 records" would be false.
       expect(screen.getByTestId('danger-confirm-btn').textContent).toBe(
-        'Delete what the sweep takes',
+        'Delete the records of the sweep',
       );
       fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));

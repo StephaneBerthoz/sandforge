@@ -36,7 +36,7 @@ describe('EmptyPreview', () => {
   it('says each object in the order the run takes it, what goes along, refuses and blocks', () => {
     renderPreview();
     expect(screen.getByTestId('empty-preview-summary')).toHaveTextContent(
-      '670 records of 3 objects go to the recycle bin.',
+      '670 records of 3 objects are deleted: they go to the recycle bin.',
     );
     expect(screen.getByTestId('empty-preview-pass-Contact')).toHaveTextContent('340251 call');
     expect(screen.getByTestId('empty-preview-along-Opportunity')).toHaveTextContent(
@@ -202,8 +202,8 @@ describe('EmptyPreview', () => {
       },
     });
     const lost = screen.getByTestId('empty-preview-undo-lost');
-    expect(lost).toHaveTextContent('1 Entitlement: gone before Account');
-    expect(lost).toHaveTextContent('2 PricebookEntry: gone before Product2');
+    expect(lost).toHaveTextContent('1 Entitlement: deleted before Account');
+    expect(lost).toHaveTextContent('2 PricebookEntry: deleted before Product2');
     expect(lost).toHaveTextContent(
       "34 PricebookEntry: sent on their own, which Salesforce doesn't bring back",
     );

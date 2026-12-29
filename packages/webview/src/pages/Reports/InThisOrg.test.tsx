@@ -255,7 +255,7 @@ describe('InThisOrg', () => {
     );
 
     expect(screen.getByTestId('in-this-org-row-seed-none').textContent).toContain(
-      'Never taken back while it runs.',
+      'Nothing of it is deleted while it runs.',
     );
     expect(screen.queryByTestId('in-this-org-row-seed-line')).toBeNull();
     expect(screen.getByTestId('in-this-org-row-mute-none').textContent).toContain(
@@ -333,12 +333,12 @@ describe('InThisOrg', () => {
     expect(seedRow.getByTestId('in-this-org-row-seed-in-flight').textContent).toBe(
       'Stopped during a call of Contact — rows: 20, sent 2026-12-01 10:02. What the org took ' +
         "of it is in no file.Its removal's --sweep-list shows what the run's user created then, " +
-        "and --sweep takes what it ties to the run; once nothing of it is left in the call's " +
+        "and --sweep deletes what it ties to the run; once nothing of it is left in the call's " +
         'window, the call is settled and named no more.',
     );
     expect(seedRow.getByTestId('in-this-org-row-seed-job').textContent).toBe(
       `Bulk API job ${JOB} of Task — rows: 250, sent 2026-12-01 10:03, not read back. What it ` +
-        'wrote is in no file.Its removal reads the job back by its id first, and takes what it ' +
+        'wrote is in no file.Its removal reads the job back by its id first, and deletes what it ' +
         'created.',
     );
     expect(seedRow.getByTestId('in-this-org-row-seed-line').textContent).toContain(
@@ -354,7 +354,7 @@ describe('InThisOrg', () => {
       'Nothing in the panel settles it',
     );
     expect(syncRow.getByTestId('in-this-org-row-sync-job').textContent).toContain(
-      'Its page reads the job back by its id when it lists the run, and its removal takes what ' +
+      'Its page reads the job back by its id when it lists the run, and its removal deletes what ' +
         'it created.',
     );
   });

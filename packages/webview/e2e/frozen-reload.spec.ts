@@ -137,7 +137,7 @@ async function reloadAsked(
   await page.getByTestId('frozen-removal').waitFor({ timeout: 10_000 });
 
   await page.getByTestId('frozen-load-reload').check();
-  await expect(page.getByTestId('frozen-load-run')).toHaveText('Reload');
+  await expect(page.getByTestId('frozen-load-run')).toHaveText('Delete and reload');
   await page.getByTestId('frozen-load-run').click();
   const preview = await bridge.waitForMessage('frozen:load:preview', { timeout: 10_000 });
   expect(preview.payload).toEqual({ targetOrgId: QA_SANDBOX.id, reload: true });
@@ -174,7 +174,7 @@ test.describe('the Frozen page’s Reload, refused while records would be left',
 
     await refused.getByTestId('frozen-reload-take-back').click();
     const dialog = page.getByRole('dialog', {
-      name: `Remove this load's records from ${QA_SANDBOX.alias}`,
+      name: `Delete this load's records from ${QA_SANDBOX.alias}`,
     });
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
     await expect(dialog.getByTestId('frozen-removal-include-changed')).toBeChecked();
@@ -218,7 +218,9 @@ test.describe('the Frozen page’s Reload, planned', () => {
       plan: RELOAD_PLAN,
     });
 
-    const dialog = page.getByRole('dialog', { name: `Reload into ${QA_SANDBOX.alias}` });
+    const dialog = page.getByRole('dialog', {
+      name: `Load the dataset again into ${QA_SANDBOX.alias}`,
+    });
     await dialog.waitFor({ state: 'visible', timeout: 5000 });
     await expect(dialog).toContainText(
       `This reload deletes from ${QA_SANDBOX.alias} 2 records that earlier loads of this ` +
