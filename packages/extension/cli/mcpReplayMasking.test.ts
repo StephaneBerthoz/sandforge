@@ -77,6 +77,17 @@ describe('the masking of checkpoint_replay', () => {
       'Left as it is: Contact.Refus_Contact__c, which says what the person chose (an opt-out, a ' +
         'refusal or a consent): unticked, the record would say they chose otherwise.',
     ]);
+
+    const unread = {
+      ...EVERYTHING,
+      target: { alias: 'DEV2' },
+      replay: { masked: { fields: [], peopleNotRead: [{ object: 'Contact', people: 3 }] } },
+    };
+    expect(replayMaskingLines({ dryRun: true }, 0, unread).slice(1)).toEqual([
+      'People its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
+        'Contact: a text may still say them. Replay a checkpoint that holds their records, or ' +
+        'read these texts again once replayed.',
+    ]);
   });
 
   it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {

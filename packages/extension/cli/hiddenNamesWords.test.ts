@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenFromAReplayLines, hiddenFromTheSourceLines } from './hiddenNamesWords.js';
+import {
+  hiddenFromAReplayLines,
+  hiddenFromTheSourceLines,
+  peopleNotReadByAReplayLines,
+} from './hiddenNamesWords.js';
 
 describe('the names of people hidden from a run', () => {
   it('are named by an extraction, with whose access gives them back', () => {
@@ -25,5 +29,23 @@ describe('the names of people hidden from a run', () => {
     expect(rest).toEqual([]);
     expect(hiddenFromAReplayLines({ checkpoint: [], target: [] }, 'DEV2')).toEqual([]);
     expect(hiddenFromAReplayLines(undefined, 'DEV2')).toEqual([]);
+  });
+
+  it('are counted by a replay whose records point at people nothing gives the name of', () => {
+    expect(
+      peopleNotReadByAReplayLines(
+        [
+          { object: 'Contact', people: 3 },
+          { object: 'User', people: 1 },
+        ],
+        'DEV2',
+      ),
+    ).toEqual([
+      'people its records point at whose name neither the checkpoint nor DEV2 gives: 3 of ' +
+        'Contact, 1 of User: a text may still say them. Replay a checkpoint that holds their ' +
+        'records, or read these texts again once replayed',
+    ]);
+    expect(peopleNotReadByAReplayLines([], 'DEV2')).toEqual([]);
+    expect(peopleNotReadByAReplayLines(undefined, 'DEV2')).toEqual([]);
   });
 });

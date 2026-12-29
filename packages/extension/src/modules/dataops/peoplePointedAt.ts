@@ -252,6 +252,16 @@ export function peopleReachedFrom(
   return reached;
 }
 
+/** The object an id's record is of, where its records are people, or may be. */
+export function peopleObjectOf(id: string): string | undefined {
+  return PEOPLE_BY_PREFIX.get(id.slice(0, 3));
+}
+
+/** What the records of an object tie people to: whose they are, by which lookup, and the people, its own records for none. */
+export function tiesOf(objectApiName: string): ReadonlyArray<Pick<Relation, 'of' | 'by' | 'at'>> {
+  return RELATIONS.filter((relation) => relation.objectApiName === objectApiName);
+}
+
 /** The relations that tie people to the records of an object, each with the objects they are records of. */
 export function relationsOf(objectApiName: string): ReadonlyArray<Pick<Relation, 'people'>> {
   return RELATIONS.filter(({ of }) => of === objectApiName);

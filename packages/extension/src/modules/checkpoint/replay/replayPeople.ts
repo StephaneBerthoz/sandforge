@@ -1,0 +1,275 @@
+/**
+ * The people the records of a replay in the mode `everything` point at and
+ * that it does not set up: the contact of a case, where the contacts were
+ * left out of the replay or of the checkpoint. A text of the replay may say
+ * their name all the same, which the names of the records replayed alone do
+ * not find.
+ *
+ * The checkpoint's own org is never asked: it may be gone. Whom a record
+ * points at is read from the checkpoint, by its lookups and by the relations
+ * the checkpoint holds (`tiesOf`), and their names from the records it holds
+ * of them. Those it does not hold are asked of the other org, which a sandbox
+ * of the same production holds under the same Id; a user, by the user found
+ * there under the same Id or the same username. Two hundred of an object are
+ * asked for first, and the others only where some of them are there.
+ *
+ * Someone neither gives the name of, or past {@link REPLAY_PEOPLE_MOST}, is
+ * counted, for the replay to say: a text may still hold it. A name leaves here
+ * for the replay's own anonymizer alone.
+ */
+
+import { REPLAY_MAX_RECORDS } from '@sandforge/shared';
+
+import {
+  PEOPLE_OBJECTS,
+  PeoplePointedAt,
+  peopleObjectOf,
+  tiesOf,
+  type PeopleRead,
+} from '../../dataops/peoplePointedAt.js';
+import { isPersonAccountRow } from '../../../core/common/platformRecords.js';
+import { isOtherFirstNameField } from '../../dataops/firstNameFields.js';
+import { RECORDS_PER_CALL } from '../../dataops/RecordRemoval.js';
+import { idKey, mayBeAnId, RUN_NAMES_MOST } from '../../dataops/runNames.js';
+
+type Row = Readonly<Record<string, unknown>>;
+
+const ACCOUNT = 'Account';
+const CONTACT = 'Contact';
+const USER = 'User';
+
+/** People of an object, with the fields their names are read from. */
+export interface ReplayPeopleNamed {
+  objectApiName: string;
+  selected: readonly string[];
+  rows: readonly Row[];
+}
+
+/** The people of a replay: see the module's comment. */
+export interface ReplayPeople {
+  named: readonly ReplayPeopleNamed[];
+  /** Whom each record replayed points at, by the first fifteen characters of its Id. */
+  pointedAtBy: ReadonlyMap<string, readonly string[]>;
+  /** By object, how many of them neither the checkpoint nor the other org gave the name of. */
+  notRead: ReadonlyArray<{ object: string; people: number }>;
+  /** The requests the other org was sent. */
+  requests: number;
+}
+
+/** What the people are read from. */
+export interface ReplayPeopleRead {
+  /** The records of an object, as the checkpoint holds them. */
+  records: (objectApiName: string) => AsyncIterable<Row>;
+  /** Every object the checkpoint holds, and those of them the replay sets up. */
+  held: readonly string[];
+  replayed: readonly string[];
+  /** Whether the names of users are looked for: not by a replay that keeps the owners by name. */
+  users: boolean;
+  /** The Id, in the other org, of a user of the checkpoint found there. */
+  userThere: (id: string) => string | undefined;
+  /** The other org. */
+  describe: PeopleRead['describe'];
+  query: PeopleRead['query'];
+}
+
+/** The fields of a record that hold its person's first and last names. */
+const namedBy = (field: string): boolean =>
+  field === 'FirstName' || field === 'LastName' || isOtherFirstNameField(field);
+
+/** The most people it names beside the records it sets up: as many names as a run holds. */
+export const REPLAY_PEOPLE_MOST = RUN_NAMES_MOST - REPLAY_MAX_RECORDS;
+
+const isName = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * Read the people of a replay.
+ *
+ * @param most - The most of them it names.
+ */
+export async function peopleOfAReplay(
+  read: ReplayPeopleRead,
+  most: number = REPLAY_PEOPLE_MOST,
+): Promise<ReplayPeople> {
+  /** Those whose name is still to read, by the key of their Id. */
+  const wanted = new Map<string, string>();
+  const pointedAtBy = new Map<string, readonly string[]>();
+  const want = (id: unknown): void => {
+    if (mayBeAnId(id) && peopleObjectOf(id) !== undefined) wanted.set(idKey(id), id);
+  };
+
+  const replayedIds = new Map<string, Set<string>>();
+  for (const objectApiName of read.replayed) {
+    const ids = new Set<string>();
+    replayedIds.set(objectApiName, ids);
+    for await (const row of read.records(objectApiName)) {
+      const id = row['Id'];
+      if (!mayBeAnId(id)) continue;
+      ids.add(idKey(id));
+      const at = Object.entries(row).flatMap(([field, value]) =>
+        field !== 'Id' && mayBeAnId(value) && isSought(value, read.users) ? [value] : [],
+      );
+      if (at.length === 0) continue;
+      pointedAtBy.set(idKey(id), at);
+      at.forEach(want);
+    }
+  }
+  // Whom a relation the checkpoint holds ties to them, replayed or not.
+  for (const objectApiName of read.held) {
+    const ties = tiesOf(objectApiName).filter(({ of }) => replayedIds.has(of));
+    if (ties.length === 0) continue;
+    for await (const row of read.records(objectApiName)) {
+      for (const { of, by, at } of ties) {
+        const parent = row[by];
+        if (!mayBeAnId(parent) || !replayedIds.get(of)?.has(idKey(parent))) continue;
+        for (const name of at.length > 0 ? at : ['Id']) {
+          if (isSought(row[name], read.users)) want(row[name]);
+        }
+      }
+    }
+  }
+
+  const { named, personAccounts } = await namesHeld(read, wanted, most);
+  const room = most - named.reduce((sum, { rows }) => sum + rows.length, 0);
+  const there = await namesThere(read, [...wanted.values()], personAccounts, room);
+  return {
+    named: [...named, ...there.named],
+    pointedAtBy,
+    notRead: there.notRead,
+    requests: there.requests,
+  };
+}
+
+/** Whether an id is of someone the replay looks for. */
+function isSought(id: unknown, users: boolean): boolean {
+  const objectApiName = mayBeAnId(id) ? peopleObjectOf(id) : undefined;
+  return objectApiName !== undefined && (users || objectApiName !== USER);
+}
+
+/**
+ * The names the checkpoint holds of those wanted, each taken off as it is
+ * found, and whether it holds a person account: an account nothing gives may
+ * then be someone.
+ */
+async function namesHeld(
+  { records, held }: Pick<ReplayPeopleRead, 'records' | 'held'>,
+  wanted: Map<string, string>,
+  most: number,
+): Promise<{ named: ReplayPeopleNamed[]; personAccounts: boolean }> {
+  const named: ReplayPeopleNamed[] = [];
+  let personAccounts = false;
+  let taken = 0;
+  // The contacts before the accounts: one of a person account is that account.
+  for (const objectApiName of [CONTACT, ...PEOPLE_OBJECTS.filter((name) => name !== CONTACT)]) {
+    if (wanted.size === 0 || !held.includes(objectApiName)) continue;
+    const rows: Row[] = [];
+    const selected = new Set<string>();
+    for await (const row of records(objectApiName)) {
+      const id = row['Id'];
+      const isPerson = isPersonAccountRow({ ...row });
+      personAccounts ||= isPerson;
+      if (!mayBeAnId(id) || !wanted.has(idKey(id))) continue;
+      if (objectApiName === CONTACT && isPerson && mayBeAnId(row['AccountId'])) {
+        wanted.delete(idKey(id));
+        wanted.set(idKey(row['AccountId']), row['AccountId']);
+        continue;
+      }
+      // A company, and no one.
+      if (objectApiName === ACCOUNT && !isPerson) {
+        wanted.delete(idKey(id));
+        continue;
+      }
+      const fields = Object.keys(row).filter(namedBy);
+      // The user it was taken as did not see the name: the other org may show it.
+      if (taken >= most || !fields.some((field) => isName(row[field]))) continue;
+      taken += 1;
+      wanted.delete(idKey(id));
+      for (const field of fields) selected.add(field);
+      rows.push({
+        Id: id,
+        MiddleName: row['MiddleName'],
+        ...Object.fromEntries(fields.map((field) => [field, row[field]])),
+      });
+    }
+    if (rows.length > 0) named.push({ objectApiName, selected: [...selected], rows });
+  }
+  return { named, personAccounts };
+}
+
+/** The names the other org holds of those the checkpoint does not, and how many neither gave. */
+async function namesThere(
+  read: ReplayPeopleRead,
+  wanted: readonly string[],
+  personAccounts: boolean,
+  room: number,
+): Promise<Omit<ReplayPeople, 'pointedAtBy'>> {
+  const named: ReplayPeopleNamed[] = [];
+  const notRead = new Map<string, number>();
+  let requests = 0;
+  const miss = (objectApiName: string, people: number): void => {
+    if (people === 0 || (objectApiName === ACCOUNT && !personAccounts)) return;
+    notRead.set(objectApiName, (notRead.get(objectApiName) ?? 0) + people);
+  };
+  /** By the key of a user there, the ids the checkpoint names them by. */
+  const users = new Map<string, string[]>();
+  let taken = 0;
+  const people = new PeoplePointedAt(
+    {
+      describe: (name) => {
+        requests += 1;
+        return read.describe(name);
+      },
+      query: (soql) => {
+        requests += 1;
+        return read.query(soql);
+      },
+      users: read.users,
+      take: ({ objectApiName, selected }, rows) => {
+        taken += rows.length;
+        named.push({
+          objectApiName,
+          selected,
+          rows:
+            objectApiName === USER
+              ? rows.flatMap((row) =>
+                  (users.get(idKey(String(row['Id']))) ?? []).map((Id) => ({ ...row, Id })),
+                )
+              : rows,
+        });
+      },
+      room: () => Infinity,
+      leftOut: () => undefined,
+      refused: (objectApiName, _err, count) => miss(objectApiName, count),
+      stopped: () => false,
+    },
+    Infinity,
+  );
+  const ask = (ids: readonly string[]): Promise<void> =>
+    // Asked for as one record's lookups would be: `PeoplePointedAt` tells an id's object.
+    people.readFor(
+      '',
+      [{ name: 'who', referenceTo: PEOPLE_OBJECTS }],
+      ids.map((who) => ({ who })),
+    );
+  let left = room;
+  for (const objectApiName of PEOPLE_OBJECTS) {
+    const sought = wanted.filter((id) => peopleObjectOf(id) === objectApiName);
+    const ids = sought.slice(0, left);
+    miss(objectApiName, sought.length - ids.length);
+    left -= ids.length;
+    if (objectApiName === USER) {
+      for (const id of ids) {
+        const there = read.userThere(id);
+        if (there === undefined) miss(USER, 1);
+        else users.set(idKey(there), [...(users.get(idKey(there)) ?? []), id]);
+      }
+      await ask([...users.keys()]);
+      continue;
+    }
+    taken = 0;
+    await ask(ids.slice(0, RECORDS_PER_CALL));
+    const others = ids.slice(RECORDS_PER_CALL);
+    if (taken > 0) await ask(others);
+    else miss(objectApiName, others.length);
+  }
+  return { named, notRead: [...notRead].map(([object, n]) => ({ object, people: n })), requests };
+}

@@ -4,13 +4,17 @@
  * the records it replays, each by the name it writes on their own record, as
  * a Forge clone does (`NamesOfTheRun`).
  *
- * The replay holds every record before it writes one, and no more of them
- * than the names kept (`REPLAY_MAX_RECORDS`): nothing more is read, and no
- * name is past the bound.
+ * And the people its records point at that it does not set up, as they were
+ * read (`peopleOfAReplay`), each under a name made up for them.
+ *
+ * The replay holds every record before it writes one, and no more of them,
+ * those people among them, than the names kept: no name is past the bound.
  */
 import type { NamesAround } from '../../dataops/textRedaction.js';
 import type { ForgeAnonymizer, PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { NamesOfTheRun, type AnonymizedAs } from '../../forge/namesOfTheRun.js';
+import { idKey } from '../../dataops/runNames.js';
+import type { ReplayPeople } from './replayPeople.js';
 
 /** The records of an object a replay masks, as the checkpoint holds them. */
 export interface ReplayNamed {
@@ -32,11 +36,13 @@ const idOf = (referenceId: string): string => referenceId.slice(referenceId.last
  * What the free text of each record is read for.
  *
  * @param anonymizer - The replay's own: a name in a text is the one it writes on the record.
+ * @param people - Whom the records point at, those it sets up among them.
  * @returns The names around a record of an object, by its place in the list given.
  */
 export function replayNamesOf(
   anonymizer: Pick<ForgeAnonymizer, 'anonymize'>,
   objects: readonly ReplayNamed[],
+  people?: Pick<ReplayPeople, 'named' | 'pointedAtBy'>,
 ): (object: ReplayNamed) => (row: number) => NamesAround | undefined {
   const keys = new Set(
     objects.flatMap(({ records }) => records.map(({ referenceId }) => referenceId)),
@@ -64,11 +70,31 @@ export function replayNamesOf(
             typeof value === 'string' && keys.has(value) ? idOf(value) : value,
           ]),
         ),
+        // Whom it points at that is not set up: the lookup at them is emptied.
+        ...Object.fromEntries(
+          (people?.pointedAtBy.get(idKey(idOf(referenceId))) ?? []).map((id, at) => [
+            `pointed at ${at}`,
+            id,
+          ]),
+        ),
         Id: idOf(referenceId),
       })),
     ]),
   );
   for (const [object, rows] of sources) names.take(asOf(object), rows);
+  const setUp = new Set([...keys].map((key) => idKey(idOf(key))));
+  for (const { objectApiName, selected, rows } of people?.named ?? []) {
+    names.take(
+      {
+        objectApiName,
+        selected,
+        unselected: ['MiddleName'],
+        fields: selected.map((name) => ({ name, type: 'string' })),
+        methods: {},
+      },
+      rows.filter(({ Id }) => !setUp.has(idKey(String(Id)))),
+    );
+  }
   // What each record points at is noted for them all before the first text is read.
   const around = new Map(
     [...sources].map(([object, rows]) => [object, names.of(asOf(object), rows)]),

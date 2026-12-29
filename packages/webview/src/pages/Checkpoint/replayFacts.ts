@@ -337,6 +337,19 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       warn: true,
     });
   }
+  // Whom the records point at and nothing gives the name of: neither is theirs.
+  if ((masked.peopleNotRead ?? []).length > 0) {
+    lines.push({
+      id: 'people-not-read',
+      text: t('checkpoint.replay.plan.peopleNotRead', {
+        people: (masked.peopleNotRead ?? [])
+          .map(({ object, people }) => `${object} (${people})`)
+          .join(', '),
+        target,
+      }),
+      warn: true,
+    });
+  }
   if ((masked.optOuts ?? []).length > 0) {
     lines.push({
       id: 'opt-outs',

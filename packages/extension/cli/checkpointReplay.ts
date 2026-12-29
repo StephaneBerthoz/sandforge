@@ -80,7 +80,7 @@ import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
-import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
+import { hiddenFromAReplayLines, peopleNotReadByAReplayLines } from './hiddenNamesWords.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { CHOOSE_VALUE } from './picklistsRewritten.js';
@@ -721,6 +721,7 @@ export function replayMaskingLines(
     );
   }
   lines.push(...hiddenFromAReplayLines(masked.hiddenNames, info.target.name));
+  lines.push(...peopleNotReadByAReplayLines(masked.peopleNotRead, info.target.name));
   lines.push(...choicesLeftLine(masked.optOuts ?? []));
   return lines;
 }

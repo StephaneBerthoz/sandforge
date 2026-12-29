@@ -45,3 +45,22 @@ export function hiddenFromAReplayLines(
   }
   return lines;
 }
+
+/**
+ * Whom the records of a replay in the mode `everything` point at and whose
+ * name nothing gave it, by object: said once, with what to do of it.
+ *
+ * @param target - The other org, as the command names it.
+ */
+export function peopleNotReadByAReplayLines(
+  people: CheckpointReplaySummary['masked']['peopleNotRead'],
+  target: string,
+): string[] {
+  if (people === undefined || people.length === 0) return [];
+  return [
+    `people its records point at whose name neither the checkpoint nor ${target} gives: ` +
+      `${people.map((each) => `${each.people} of ${each.object}`).join(', ')}: a text may still ` +
+      'say them. Replay a checkpoint that holds their records, or read these texts again once ' +
+      'replayed',
+  ];
+}

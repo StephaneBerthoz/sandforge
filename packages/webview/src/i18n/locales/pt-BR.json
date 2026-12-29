@@ -12236,6 +12236,7 @@
         "hiddenNamesCheckpoint": "Nomes de pessoas que o ponto de verificação não contém, ocultos para o usuário com que ele foi tirado: {{fields}}. Um texto ainda pode contê-los. Dê a esse usuário acesso de leitura a eles (segurança em nível de campo) e tire o ponto de verificação de novo para que sejam procurados nos textos.",
         "optOuts": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), reproduzidas como o ponto de verificação as contém: {{fields}}. Desmarcadas, o registro diria que ela escolheu outra coisa.",
         "hiddenNamesTarget": "Nomes de pessoas que {{target}} oculta de você: {{fields}}. Eles não são gravados, e um texto ainda pode contê-los. Obtenha acesso de leitura e edição a eles (segurança em nível de campo) para que sejam mascarados e procurados nos textos.",
+        "peopleNotRead": "Pessoas para quem os registros apontam e cujo nome nem o ponto de verificação nem {{target}} fornecem: {{people}}. Um texto ainda pode contê-lo. Reproduza um ponto de verificação que contenha os registros delas, ou releia esses textos depois da reprodução.",
         "contactPointsNeutralized": "E-mails e números de telefone ficam inalcançáveis.",
         "contactPointsKept": "E-mails e números de telefone vão como estão.",
         "archived": "{{records}} tarefas e eventos arquivados são reproduzidos, que {{target}} mantém ativos.",

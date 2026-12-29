@@ -10,7 +10,7 @@ import type { RunAnonymizationMode } from '@sandforge/shared';
 import { z } from 'zod';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
-import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
+import { hiddenFromAReplayLines, peopleNotReadByAReplayLines } from './hiddenNamesWords.js';
 import {
   EVERYTHING_PARAMETER,
   UNMASKED_REPLAY_WORDS,
@@ -81,6 +81,7 @@ const leftSchema = z.object({
       hiddenNames: z
         .object({ checkpoint: z.array(z.string()), target: z.array(z.string()) })
         .optional(),
+      peopleNotRead: z.array(z.object({ object: z.string(), people: z.number() })).optional(),
       optOuts: z.array(z.string()).optional(),
     }),
   }),
@@ -95,10 +96,12 @@ function leftOfAnswer(answer: unknown): string[] {
   const read = leftSchema.safeParse(answer);
   if (!read.success) return [];
   const { target, replay } = read.data;
+  const org = target?.alias ?? 'the other org';
   return [
-    ...hiddenFromAReplayLines(replay.masked.hiddenNames, target?.alias ?? 'the other org').map(
-      (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
-    ),
+    ...[
+      ...hiddenFromAReplayLines(replay.masked.hiddenNames, org),
+      ...peopleNotReadByAReplayLines(replay.masked.peopleNotRead, org),
+    ].map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`),
     ...choicesLeftSentences(replay.masked.optOuts ?? []),
   ];
 }

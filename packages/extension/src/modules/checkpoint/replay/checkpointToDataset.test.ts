@@ -1340,6 +1340,104 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     );
   });
 
+  describe('of a contact its records point at and it does not set up', () => {
+    const ABOUT = 'Parcel of Astrid Lindqvist, and Astrid called back.';
+    const ASTRID = { Id: C1, FirstName: 'Astrid', LastName: 'Lindqvist', AccountId: A1 };
+    const everything = { mask: true, anonymizationMode: 'everything' } as const;
+
+    /** A checkpoint of a case about the contact, whose record it holds unless told. */
+    function casesOf(contacts: Array<Record<string, unknown> & { Id: string }>): CheckpointSpec {
+      const [account] = partialCopy().objects;
+      return {
+        ...partialCopy(),
+        objects: [
+          account!,
+          ...(contacts.length > 0 ? [{ objectApiName: 'Contact', rows: contacts }] : []),
+          {
+            objectApiName: 'Case',
+            rows: [{ Id: K1, Description: ABOUT, ContactId: C1, AccountId: A1, OwnerId: KEPT }],
+          },
+        ],
+      };
+    }
+    const textOf = (conversion: ReplayConversion): string =>
+      String(recordOf(conversion.dataset, 'Case', K1)?.fields.Description);
+
+    it('writes a made-up name in the text, from the record the checkpoint holds and the replay leaves out', async () => {
+      const org = targetWithContactFields();
+      const { conversion } = await converted(casesOf([ASTRID]), org, {
+        ...everything,
+        excluded: ['Contact'],
+      });
+
+      const [, first] = /^Parcel of (\p{Lu}\S*) .+, and \1 called back\.$/u.exec(
+        textOf(conversion),
+      )!;
+      expect(first).toBeDefined();
+      expect(textOf(conversion)).not.toMatch(/Astrid|Lindqvist/);
+      expect(conversion.summary.masked).not.toHaveProperty('peopleNotRead');
+      expect(org.asked.filter((soql) => /FirstName/.test(soql))).toEqual([]);
+    });
+
+    it('writes one from the record the other org holds under the same Id, where the checkpoint holds none', async () => {
+      const org = targetWithContactFields().hold('Contact', { ...ASTRID, IsPersonAccount: false });
+      const { conversion } = await converted(casesOf([]), org, everything);
+
+      expect(textOf(conversion)).toMatch(/^Parcel of .+ called back\.$/);
+      expect(textOf(conversion)).not.toMatch(/Astrid|Lindqvist/);
+    });
+
+    it('says how many neither gives the name of, which a text may still say', async () => {
+      const { conversion } = await converted(casesOf([]), targetWithContactFields(), everything);
+
+      expect(textOf(conversion)).toBe(ABOUT);
+      expect(conversion.summary.masked.peopleNotRead).toEqual([{ object: 'Contact', people: 1 }]);
+    });
+
+    it('leaves the text as it is in the mode standard, and asks nothing more', async () => {
+      const org = targetWithContactFields();
+      const { conversion } = await converted(casesOf([ASTRID]), org, {
+        mask: true,
+        excluded: ['Contact'],
+      });
+
+      expect(textOf(conversion)).toBe(ABOUT);
+      expect(conversion.summary.masked).not.toHaveProperty('peopleNotRead');
+      expect(org.asked.filter((soql) => /FirstName/.test(soql))).toEqual([]);
+    });
+
+    it('does as much for a user, unless the replay keeps the owners', async () => {
+      const spec = casesOf([]);
+      const [row] = spec.objects.at(-1)!.rows;
+      Object.assign(row!, { Description: 'Seen with Nadia Ferrand.', ContactId: null });
+      const org = targetWithContactFields()
+        .withObject('User', [
+          ...['Id', 'FirstName', 'LastName', 'UserType'].map((name) => ({
+            name,
+            type: 'string',
+            createable: true,
+            nillable: true,
+            defaultedOnCreate: false,
+          })),
+        ])
+        .hold('User', {
+          Id: idOf('005', 71),
+          Username: 'nadia@example.com.uat',
+          IsActive: true,
+          UserType: 'Standard',
+          FirstName: 'Nadia',
+          LastName: 'Ferrand',
+        });
+      Object.assign(row!, { OwnerId: idOf('005', 71) });
+
+      const mine = await converted(spec, org, { ...everything, owners: 'me' });
+      expect(textOf(mine.conversion)).toMatch(/^Seen with .+\.$/);
+      expect(textOf(mine.conversion)).not.toMatch(/Nadia|Ferrand/);
+      const same = await converted(spec, org, { ...everything, owners: 'same' });
+      expect(textOf(same.conversion)).toBe('Seen with Nadia Ferrand.');
+    });
+  });
+
   it.each(['standard', 'everything'] as const)(
     'takes the phone of a contact out of its description as the checkpoint holds it, its contact points made fictional first, in the mode %s',
     async (anonymizationMode) => {

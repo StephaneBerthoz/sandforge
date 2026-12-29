@@ -115,6 +115,7 @@ import {
 } from './replayClassification.js';
 import { replayMaskingOf } from './replayMasking.js';
 import { replayNamesOf, type ReplayNamed } from './replayNames.js';
+import { peopleOfAReplay, type ReplayPeople } from './replayPeople.js';
 import {
   holdsFileContent,
   replayableObjectsOf,
@@ -880,6 +881,8 @@ export interface ReplayConversionInput extends ReplaySource {
   target: ReplayTarget;
   /** What the other org is named by in a path. */
   targetName: string;
+  /** Of a replay that masks everything, the people its records point at. */
+  people?: ReplayPeople;
   /** The key the contact points and the masked values are drawn with; random unless a test names one. */
   salt?: string;
 }
@@ -1479,7 +1482,9 @@ export async function checkpointToDataset(
     toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact });
   }
   const namesOf =
-    anonymizer && mode === 'everything' ? replayNamesOf(anonymizer, toMask) : undefined;
+    anonymizer && mode === 'everything'
+      ? replayNamesOf(anonymizer, toMask, input.people)
+      : undefined;
   for (const object of toMask) {
     const { objectApiName, fields, records: asRead, list, redact } = object;
     const names = namesOf?.(object);
@@ -1578,6 +1583,9 @@ export async function checkpointToDataset(
             ...(hiddenNames.checkpoint.length + hiddenNames.target.length > 0
               ? { hiddenNames }
               : {}),
+            ...(input.people && input.people.notRead.length > 0
+              ? { peopleNotRead: input.people.notRead.map((each) => ({ ...each })) }
+              : {}),
             ...(optOuts.length > 0 ? { optOuts: optOuts.sort() } : {}),
           }
         : {}),
@@ -1634,12 +1642,40 @@ export async function convertCheckpoint(
   };
   const survey = await surveyCheckpoint(source);
   const target = await readReplayTarget({ ...input, source, survey });
+  const people = await peoplePointedAtBy(input, source, survey, target);
   const converted = await checkpointToDataset({
     ...source,
     survey,
     target,
     targetName: input.targetName,
+    ...(people ? { people } : {}),
     ...(input.salt !== undefined ? { salt: input.salt } : {}),
   });
-  return { ...converted, target, survey };
+  const requests = target.requests + (people?.requests ?? 0);
+  return { ...converted, target: { ...target, requests }, survey };
+}
+
+/** The people the records of a replay that masks everything point at (`replayPeople.ts`); undefined of any other. */
+async function peoplePointedAtBy(
+  { access, orgId }: ReplayConvertInput,
+  source: ReplaySource,
+  survey: ReplaySurvey,
+  target: ReplayTarget,
+): Promise<ReplayPeople | undefined> {
+  const { mask, anonymizationMode, owners } = source.choices;
+  if (!mask || anonymizationMode !== 'everything') return undefined;
+  return peopleOfAReplay({
+    records: (objectApiName) => recordsOf(source, objectApiName),
+    held: source.checkpoint.objects.map(({ objectApiName }) => objectApiName),
+    replayed: survey.objects.replayed
+      .map(({ objectApiName }) => objectApiName)
+      .filter((name) => !target.missing.has(name)),
+    // Kept to their owners, the records name the users the other org has under their own names.
+    users: owners !== 'same',
+    userThere: (id) =>
+      (target.usersById.get(keyOf(id)) ?? target.usersByUsername.get(keyOf(id)))?.id,
+    describe: async (name) =>
+      (target.describes.get(name) ?? (await access.describe(orgId, name))).fields,
+    query: (soql) => access.query(orgId, soql),
+  });
 }

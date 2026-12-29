@@ -823,6 +823,13 @@ export interface CheckpointReplaySummary {
      */
     hiddenNames?: { checkpoint: string[]; target: string[] };
     /**
+     * In the mode `everything`, whose texts are read for the names of the
+     * people the records point at too: by object, how many of them neither the
+     * checkpoint nor the other org gave the name of. None is looked for in a
+     * text, which may still say it. Absent when there is none.
+     */
+    peopleNotRead?: Array<{ object: string; people: number }>;
+    /**
      * In the mode `everything`, which unticks the checkboxes that say
      * something of a person: those that say what they chose, an opt-out, a
      * refusal or a consent, replayed as the checkpoint holds them, as

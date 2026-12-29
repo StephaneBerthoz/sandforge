@@ -12236,6 +12236,7 @@
         "hiddenNamesCheckpoint": "Namen von Personen, die der Prüfpunkt nicht enthält, weil sie für den Benutzer, mit dem er erstellt wurde, verborgen sind: {{fields}}. Ein Text kann sie noch enthalten. Geben Sie diesem Benutzer Lesezugriff darauf (Sicherheit auf Feldebene) und erstellen Sie den Prüfpunkt erneut, damit in den Texten nach ihnen gesucht wird.",
         "optOuts": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so wiedergegeben, wie der Prüfpunkt sie enthält: {{fields}}. Deaktiviert würde der Datensatz eine andere Entscheidung angeben.",
         "hiddenNamesTarget": "Namen von Personen, die {{target}} vor Ihnen verbirgt: {{fields}}. Sie werden nicht geschrieben, und ein Text kann sie noch enthalten. Lassen Sie sich Lese- und Bearbeitungszugriff darauf geben (Sicherheit auf Feldebene), damit sie maskiert und in den Texten gesucht werden.",
+        "peopleNotRead": "Personen, auf die seine Datensätze verweisen und deren Namen weder der Prüfpunkt noch {{target}} liefert: {{people}}. Ein Text kann sie noch enthalten. Geben Sie einen Prüfpunkt wieder, der ihre Datensätze enthält, oder lesen Sie diese Texte nach der Wiedergabe erneut.",
         "contactPointsNeutralized": "E-Mail-Adressen und Telefonnummern werden unerreichbar gemacht.",
         "contactPointsKept": "E-Mail-Adressen und Telefonnummern gehen unverändert über.",
         "archived": "{{records}} archivierte Aufgaben und Ereignisse werden wiedergegeben, die {{target}} als aktiv führt.",

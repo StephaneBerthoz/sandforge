@@ -361,6 +361,10 @@ describe('what a replay says beside its plan', () => {
             unmaskedFreeText: [],
             redactedFreeText: ['Case.Description'],
             hiddenNames: { checkpoint: ['Contact.FirstName'], target: ['Lead.LastName'] },
+            peopleNotRead: [
+              { object: 'Contact', people: 3 },
+              { object: 'User', people: 1 },
+            ],
             optOuts: ['Contact.Refus_Contact__c'],
             classified: ['Contact.Badge__c'],
             classification: {
@@ -410,6 +414,11 @@ describe('what a replay says beside its plan', () => {
     expect(said['hidden-names-target'].text).toMatch(
       /^Names of people QA hides from you: Lead\.LastName\. They are not written/,
     );
+    expect(said['people-not-read']).toEqual({
+      id: 'people-not-read',
+      text: 'People its records point at whose name neither the checkpoint nor QA gives: Contact (3), User (1). A text may still say them. Replay a checkpoint that holds their records, or read these texts again once replayed.',
+      warn: true,
+    });
     expect(said['redacted-free-text'].text).toBe(
       'Free text redacted where it stands, its emails, phone numbers and identifiers replaced: Case.Description.',
     );
