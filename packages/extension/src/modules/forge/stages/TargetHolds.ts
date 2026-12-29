@@ -141,8 +141,9 @@ export const KNOWN_IDS_BOUND = 100_000;
 /**
  * Of the ids `rows` carry in a lookup at an object no clone creates, or at
  * the one object outside the run it names, and of the users' in one that can
- * name others too, those the target holds no record of. An id the target could not be asked about, a query refused, is not
- * among them: it is carried as before.
+ * name others too, those the target holds no record of. An id the target could
+ * not be asked about, a query refused, is not among them: it is carried as
+ * before.
  */
 export async function idsTheTargetLacks(
   question: TargetHoldsQuestion,
