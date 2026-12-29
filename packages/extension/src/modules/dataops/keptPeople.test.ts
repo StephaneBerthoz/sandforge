@@ -65,8 +65,57 @@ describe('KeptPeople.heldIn', () => {
     expect(held.heldIn('Robin Hale, for Jeanne Martinez', now)).toBe(true);
     const own = { Id: OTHER, FirstName: 'Avery', LastName: 'Lane' };
     expect(held.heldIn('Jeanne Martinez, or Jeanne', own)).toBe(true);
-    const asKept = { first: 'Jeanne', last: 'Martinez' };
-    expect(held.heldIn('Jeanne Martinez, or Jeanne', own, asKept)).toBe(false);
+    const asWritten = { first: 'Jeanne', last: 'Martinez' };
+    expect(held.heldIn('Jeanne Martinez, or Jeanne', own, { asWritten })).toBe(false);
+    // By the first name they prefer too.
+    const preferred = { ...now, FirstName: 'Sam', Preferred_First_Name__c: 'Robin' };
+    expect(held.heldIn('Robin Hale called', preferred)).toBe(false);
+  });
+
+  it('sets aside the name written on whoever a record is about, unless its text held it before', () => {
+    // A sandbox masked twice: the second masking gave a contact the made-up name of the other.
+    const held = people([CONTACT, 'Robin', 'Hale'], [OTHER, 'Avery', 'Lane']);
+    const ofOther = { Id: CASE, ContactId: OTHER };
+    expect(held.heldIn('Robin Hale called', ofOther)).toBe(true);
+    held.readBack('Contact', { Id: OTHER, FirstName: 'Robin', LastName: 'Hale' }, NAMES);
+
+    expect(held.heldIn('Robin Hale called', ofOther)).toBe(false);
+    expect(held.heldIn('Robin Hale called', ofOther, { before: 'Avery Lane called' })).toBe(false);
+    // There before the masking, it is the other contact's, left.
+    const before = 'Avery Lane called Robin Hale';
+    expect(held.heldIn('Robin Hale called Robin Hale', ofOther, { before })).toBe(true);
+    // Nor one on a record about nobody of that name.
+    expect(held.heldIn('Robin Hale called', { Id: CASE, ContactId: CONTACT })).toBe(true);
+    expect(held.heldIn('Robin Hale, for Avery Lane', ofOther)).toBe(true);
+  });
+
+  it('sets aside a name the masking wrote into a text that did not hold it, whoever has it now', () => {
+    const held = people([CONTACT, 'Robin', 'Hale'], [OTHER, 'Avery', 'Lane']);
+    held.readBack('Contact', { Id: OTHER, FirstName: 'Robin', LastName: 'Hale' }, NAMES);
+    const about = { Id: CASE };
+    expect(held.heldIn('Seen with Robin Hale', about, { before: 'Seen with Avery Lane' })).toBe(
+      false,
+    );
+    expect(held.heldIn('Seen with Robin Hale', about, { before: 'Seen with Robin Hale' })).toBe(
+      true,
+    );
+    // A text the masking did not write, and a name nobody read back has now.
+    expect(held.heldIn('Seen with Robin Hale', about)).toBe(true);
+    expect(held.heldIn('Seen with Avery Lane', about, { before: 'Seen with someone' })).toBe(true);
+  });
+
+  it('sets aside the whole name written in a field, as in that field, and no name left as it was', () => {
+    const held = people([CONTACT, 'Robin', 'Hale']);
+    const wrote = { Id: CASE, SuppliedName: 'Robin Hale' };
+    const before = { before: 'Jeanne Martinez' };
+    expect(held.heldIn('Robin Hale', wrote, before)).toBe(true);
+    held.readBack('Case', wrote, ['SuppliedName']);
+    expect(held.heldIn('Robin Hale', wrote, before)).toBe(false);
+
+    // A contact whose name the masking left has it still: no name written.
+    const left = people([CONTACT, 'Robin', 'Hale']);
+    left.readBack('Contact', { Id: CONTACT, FirstName: 'Robin', LastName: 'Hale' }, ['Phone']);
+    expect(left.heldIn('Robin called', { Id: CASE, ContactId: CONTACT })).toBe(true);
   });
 
   it('reads no name in an address nor in a link, looked for as such', () => {

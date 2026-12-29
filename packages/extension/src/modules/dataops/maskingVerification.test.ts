@@ -330,6 +330,87 @@ describe('verifyMasking', () => {
     expect(org.soql[1]).not.toContain('OwnerId');
   });
 
+  it('counts no name the second masking of a sandbox wrote, and still counts one it left', async () => {
+    const CASE_1 = '500000000000001AAA';
+    const CASE_2 = '500000000000002AAA';
+    const CASE_3 = '500000000000003AAA';
+    const ID_3 = '003000000000003AAA';
+    // The names the first masking wrote, which the second kept before it wrote its own.
+    const once = maskedRows();
+    const kept: Record<string, BackupRecord[]> = {
+      contacts: [
+        { Id: ID_3, FirstName: 'Emery', LastName: 'Finch' },
+        once[ID_1] as BackupRecord,
+        once[ID_2] as BackupRecord,
+      ],
+      cases: [
+        { Id: CASE_1, Subject: 'Robin Hale called back, Robin is late' },
+        { Id: CASE_2, Subject: 'Seen with Robin Hale' },
+        { Id: CASE_3, Subject: 'Avery Lane, and Robin Hale' },
+      ],
+    };
+    const rows = maskedRows();
+    // It gave the second contact the name of the first, and they manage the third.
+    rows[ID_1] = { ...rows[ID_1]!, FirstName: 'Quinn', LastName: 'Sutton', Name: 'Quinn Sutton' };
+    rows[ID_3] = {
+      ...rows[ID_1],
+      Id: ID_3,
+      FirstName: 'Noel',
+      LastName: 'Park',
+      Name: 'Noel Park',
+      ReportsToId: ID_2,
+      Description: 'Reports to Avery Lane',
+    };
+    rows[ID_2] = { ...rows[ID_2]!, FirstName: 'Avery', LastName: 'Lane', Name: 'Avery Lane' };
+    rows[CASE_1] = {
+      Id: CASE_1,
+      ContactId: ID_2,
+      Subject: 'Avery Lane called back, Avery is late',
+    };
+    rows[CASE_2] = { Id: CASE_2, ContactId: null, Subject: 'Seen with Avery Lane' };
+    rows[CASE_3] = { Id: CASE_3, ContactId: ID_2, Subject: 'Quinn Sutton, and Robin Hale' };
+    const org = orgOf(rows, kept, {
+      fields: [
+        ...CONTACT_FIELDS,
+        { name: 'ReportsToId', type: 'reference', referenceTo: ['Contact'] } as never,
+      ],
+    });
+    const describe = org.describe;
+    const CASE_FIELDS = [
+      { name: 'Id', type: 'id' },
+      { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+      { name: 'Subject', type: 'string' },
+    ];
+    org.describe = async (name) => (name === 'Case' ? { fields: CASE_FIELDS } : describe(name));
+
+    const verified = await verifyMasking(
+      org,
+      {
+        ...snapshotOf(kept['contacts']!, [
+          { objectApiName: 'Case', fieldApiName: 'Subject', method: 'redact', config: {} },
+          ...RULES.slice(0, 2),
+        ]),
+        parts: [
+          { objectApiName: 'Case', snapshotId: 'cases', records: 3 },
+          { objectApiName: 'Contact', snapshotId: 'contacts', records: 3 },
+        ],
+      },
+      OPTIONS,
+    );
+
+    expect(verified.objects.map((o) => [o.objectApiName, o.elsewhere])).toEqual([
+      ['Case', [{ fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_3] }]],
+      ['Contact', []],
+    ]);
+    expect(verified.rules.map((rule) => rule.fieldApiName)).toEqual([
+      'Subject',
+      'FirstName',
+      'LastName',
+    ]);
+    // What each contact is named now comes with the read of their own record.
+    expect(org.soql).toHaveLength(2);
+  });
+
   it('counts no name of the masking a record holds as its own pseudonym, nor in a field nobody writes', async () => {
     // A sandbox masked before: the first contact drew the name the second held.
     const contact = realDescribe('Contact');

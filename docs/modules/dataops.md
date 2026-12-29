@@ -1649,10 +1649,15 @@ those values. It writes nothing.
   those that point at them, "Rémi called" on Rémi's record or on his case, by
   the rule of the short texts above, "Dean of Students" being no Dean's; the
   lookups are read with the record. In any other record it is not looked for:
-  too many hold one that is nobody's. A record is counted once per field. A name equal to the one the
-  record now holds, its first and last name as read back, is not counted: a
-  sandbox masked before holds names drawn from the names a masking writes.
-  Nor is a field nobody writes read for one, a contact's `Name`, which the
+  too many hold one that is nobody's. A record is counted once per field. A
+  sandbox masked before holds made-up names, and the next masking gives one
+  record the name another held: a name equal to the one the record now holds,
+  its first and last name as read back, is not counted, nor is the one the
+  person it points at now holds, the contact of a case, nor, in a field the
+  masking wrote whose text did not name them before, one it gave anyone. A
+  text that named them before is counted, whoever holds that name now, and so
+  is one in a field the masking did not write. The people's own objects are
+  read first for it. Nor is a field nobody writes read for one, a contact's `Name`, which the
   org composes of its first and last name. A generic contact's name --
   "Customer Service" -- found in another record's title is counted: the
   verdict says left, and the field and the count say where, for you to
