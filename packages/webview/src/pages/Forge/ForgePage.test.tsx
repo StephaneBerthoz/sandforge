@@ -165,6 +165,9 @@ vi.mock('../../components/ui/SplitView', () => ({
 
 /* ---- Tests ---- */
 
+/** What scrolls the page: the panel's body. */
+const PanelBody = ({ children }: { children: React.ReactNode }) => <main>{children}</main>;
+
 describe('ForgePage', () => {
   beforeEach(() => {
     mockOrgState = { orgs: [{ id: 'org-1', alias: 'Dev' }], selectedOrgId: 'org-1' };
@@ -420,6 +423,41 @@ describe('ForgePage', () => {
       const phase = screen.getByRole('group', { name: 'Graph discovery' });
       expect(document.activeElement).toBe(phase);
       expect(phase).toBe(screen.getByTestId('forge-phase'));
+    });
+
+    it.each(['input', 'discovery'])(
+      'opens Review at its top from the step %s, scrolled down',
+      async (before) => {
+        mockPhase = before;
+        const { rerender } = render(<ForgePage />, { wrapper: PanelBody });
+        const panel = screen.getByRole('main');
+        panel.scrollTop = 300;
+
+        mockPhase = 'review';
+        rerender(<ForgePage />);
+        await screen.findByTestId('forge-review');
+        expect(panel.scrollTop).toBe(0);
+      },
+    );
+
+    it('keeps the scroll of Review as its run starts, and as the run gives Review back', async () => {
+      mockPhase = 'discovery';
+      const { rerender } = render(<ForgePage />, { wrapper: PanelBody });
+      mockPhase = 'review';
+      rerender(<ForgePage />);
+      await screen.findByTestId('forge-review');
+      const panel = screen.getByRole('main');
+      panel.scrollTop = 300;
+
+      mockPhase = 'execution';
+      rerender(<ForgePage />);
+      await screen.findByTestId('forge-execution');
+      expect(panel.scrollTop).toBe(300);
+
+      mockPhase = 'review';
+      rerender(<ForgePage />);
+      await screen.findByTestId('forge-review');
+      expect(panel.scrollTop).toBe(300);
     });
 
     it('leaves the focus on a control outside the page', () => {

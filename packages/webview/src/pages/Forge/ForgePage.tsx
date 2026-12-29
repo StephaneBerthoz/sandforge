@@ -119,6 +119,21 @@ export const ForgePage: React.FC = () => {
   const phaseRef = useRef<HTMLDivElement>(null);
   useFocusOnChange(phaseRef, phase, { scope: pageRef });
 
+  /*
+   * Review opens at its top, once the step before it has left. The panel stays
+   * where that step was scrolled to: Review opened with its header and its two
+   * orgs out of sight, and went further up as each of its answers came in. From
+   * Review on, a run and its return keep the scroll: it is drawn in place.
+   */
+  const drawn = useRef(phase);
+  const openReviewAtItsTop = (): void => {
+    const before = drawn.current;
+    drawn.current = phase;
+    if (phase !== 'review' || (before !== 'input' && before !== 'discovery')) return;
+    const panel = pageRef.current?.closest('main');
+    if (panel) panel.scrollTop = 0;
+  };
+
   if (!selectedOrgId || orgs.length === 0) {
     const noOrgs = orgs.length === 0;
     return (
@@ -178,7 +193,7 @@ export const ForgePage: React.FC = () => {
         tabIndex={-1}
         data-testid="forge-phase"
       >
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" onExitComplete={openReviewAtItsTop}>
           <m.div key={phase} variants={variants} initial="enter" animate="center" exit="exit">
             {phase === 'input' && <ForgeInput />}
             {/* A step past the input comes in a chunk of its own, read from

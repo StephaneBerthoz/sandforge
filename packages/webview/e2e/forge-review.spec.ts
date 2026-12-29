@@ -623,6 +623,35 @@ test.describe('Forge Review on a wide panel', () => {
     expect(top).toBe(first.top);
   });
 
+  test('opens at its top from a graph scrolled down, and stays there as its answers come', async ({
+    page,
+  }) => {
+    // Opened where the graph had been scrolled to, Review stood with its header
+    // and its two orgs out of sight, and went further up with each answer.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        'pointerdown',
+        (event) => {
+          const button = (event.target as Element).closest('[data-testid="forge-execute-btn"]');
+          const panel = document.querySelector('[data-testid="panel-app"]');
+          if (!button || !panel) return;
+          panel.scrollTop = panel.scrollHeight;
+          (window as unknown as Record<string, unknown>).__graphScrolledTo = panel.scrollTop;
+        },
+        { capture: true },
+      );
+    });
+    await openReview(page, { gaps: [REFUSING_GAP] });
+
+    const from = await page.evaluate(
+      () => (window as unknown as Record<string, unknown>).__graphScrolledTo,
+    );
+    expect(from).toBeGreaterThan(0);
+    const scrolled = await page.getByTestId('panel-app').evaluate((panel) => panel.scrollTop);
+    expect(scrolled).toBe(0);
+    expect(await inSight(page, 'org-ribbon')).toBe(true);
+  });
+
   test('leaves a control reached by Tab clear of the actions held at the foot', async ({
     page,
   }) => {
