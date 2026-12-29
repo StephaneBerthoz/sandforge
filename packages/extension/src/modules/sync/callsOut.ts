@@ -17,6 +17,9 @@
  * object and a count, and for a masking or a restore the Ids and a digest of
  * what each record was sent: never a value. What another machine sends is not
  * known here.
+ *
+ * An update or a delete the network broke goes again of itself, three times
+ * at most (`sameSentTwice.ts`): its note is dated by its last send.
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -35,6 +38,7 @@ import * as z from 'zod';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { tellingSendsAgain } from '../../core/engine/sameSentTwice.js';
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../../core/storage/ownerOnlyFiles.js';
 import { isOrganizationId } from '../audit/auditOrgKeys.js';
 import { orgIdNow, storageWrittenDirOf } from '../forge/storageWritten.js';
@@ -134,8 +138,8 @@ export interface CallsOutOptions {
 
 /** Of the notes of an org, those read. */
 export interface CallsRead extends CallsOutOptions {
-  /** Not those of these runs, whose own files tell of them. */
-  notOf?: string | readonly string[] | undefined;
+  /** Not those of this run, whose own file tells of them. */
+  notOf?: string | undefined;
 }
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -206,9 +210,9 @@ function callIn({ file, stats }: { file: string; stats: Stats }): CallOut | unde
  * (`readUnansweredCalls`).
  */
 export function callsOutIn(orgId: string, options: CallsRead = {}): CallOut[] {
-  const own = [options.notOf ?? []].flat().map((runId) => notesPrefixOf(orgId, runId));
+  const own = options.notOf !== undefined ? notesPrefixOf(orgId, options.notOf) : undefined;
   return notesOf(orgId, options)
-    .filter(({ file }) => !own.some((prefix) => basename(file).startsWith(prefix)))
+    .filter(({ file }) => own === undefined || !basename(file).startsWith(own))
     .flatMap((note) => callIn(note) ?? []);
 }
 
@@ -231,6 +235,8 @@ export function callerWords({ by }: Pick<CallOut, 'by'>): string {
 export interface CallNoted {
   /** The org opened it as the Bulk API job `job`. */
   opened(job: string): void;
+  /** Send it: each time the network breaks it and it goes again, it is dated anew. */
+  sent<Answer>(send: () => Promise<Answer>): Promise<Answer>;
   /** The org answered it, or never had it: the note goes. */
   answered(): void;
 }
@@ -277,7 +283,7 @@ export class CallsOut {
   async through<Answer>(call: CallGoing, send: () => Promise<Answer>): Promise<Answer> {
     const noted = this.noted(call);
     try {
-      const answer = await send();
+      const answer = await (noted ? noted.sent(send) : send());
       noted?.answered();
       return answer;
     } catch (err: unknown) {
@@ -294,8 +300,8 @@ export class CallsOut {
     if (call.rows <= 0) return undefined;
     const { orgId, runId, by } = this.run;
     const folder = folderOf(this.options);
-    const at = (this.options.now?.() ?? new Date()).toISOString();
-    const note: CallOut = { by, ...call, at };
+    const now = (): string => (this.options.now?.() ?? new Date()).toISOString();
+    const note: CallOut = { by, ...call, at: now() };
     const file = join(folder, `${notesPrefixOf(orgId, runId)}${randomUUID()}.json`);
     // Written beside it, then put in its place: a note is whole or not there.
     const write = (): void => {
@@ -313,15 +319,17 @@ export class CallsOut {
       this.say(err);
       return undefined;
     }
+    const writeAgain = (said: Partial<CallOut>): void => {
+      Object.assign(note, said);
+      try {
+        write();
+      } catch (err: unknown) {
+        this.say(err);
+      }
+    };
     return {
-      opened: (job) => {
-        note.job = job;
-        try {
-          write();
-        } catch (err: unknown) {
-          this.say(err);
-        }
-      },
+      opened: (job) => writeAgain({ job }),
+      sent: (send) => tellingSendsAgain(() => writeAgain({ at: now() }), send),
       answered: () => removeQuietly(file),
     };
   }

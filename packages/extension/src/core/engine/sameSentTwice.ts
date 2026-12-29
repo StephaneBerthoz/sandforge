@@ -65,6 +65,17 @@ export function sentSince<T>(firstSentAt: number, work: () => T): T {
   return firstSent.run(firstSentAt, work);
 }
 
+/** Told each time a call made within goes again: see {@link tellingSendsAgain}. */
+const sentAgainTo = new AsyncLocalStorage<() => void>();
+
+/**
+ * Do `work`, telling `again` as each call the network broke within it goes
+ * again: how long the org may run it counts from its last send.
+ */
+export function tellingSendsAgain<T>(again: () => void, work: () => T): T {
+  return sentAgainTo.run(again, work);
+}
+
 /** How a call goes again. */
 export interface SendingAgain {
   /**
@@ -149,6 +160,7 @@ export async function sendUntilAnswered<T>(
       how.waiting?.(err, delay, resends);
       await wait(delay);
       if (how.stopped?.() === true) throw thrownAfter(lost, err);
+      sentAgainTo.getStore()?.();
       how.goesAgain?.(err);
     }
   }

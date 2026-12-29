@@ -1,8 +1,7 @@
 /**
  * The calls another run of SandForge left without an answer in an org, before
- * a rewind of it writes: a Sync, a Seed, an emptying, a masking, a restore or
- * another rewind or its undo,
- * that was killed, or whose connection broke.
+ * a rewind of it writes: a Sync, a Seed, an emptying, a masking, a restore,
+ * another rewind or an undo, that was killed, or whose connection broke.
  *
  * The org goes on with such a call, ten minutes at most for a REST one, to its
  * end for a Bulk API job (`callStillRunning`). A rewind that read the org
@@ -48,8 +47,8 @@ export interface RunsUnderwayInput {
   takes: RewindTakes;
   /** This machine's clock. */
   now?: () => Date;
-  /** The rewinds and undos whose calls their own journal tells of, by the ids their notes go under. */
-  notOf?: string | readonly string[];
+  /** The rewind or the undo whose calls are not waited for here, by the id their notes go under. */
+  notOf?: string;
   /** Where the calls are noted, when not in the folder of this machine. */
   notes?: CallsOutOptions;
 }

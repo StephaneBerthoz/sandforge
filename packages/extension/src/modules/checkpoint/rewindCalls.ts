@@ -277,10 +277,19 @@ export class CallNaming {
     send: (noted?: CallNoted) => Promise<T>,
     deletes?: { ids: readonly string[]; asJob?: true },
   ): Promise<T> {
-    if (call.rows > 0) await this.write({ call });
+    // Noted first: what reads the journal waits for it no longer than its note does.
     const noted = this.callsOut?.noted(call);
+    if (call.rows > 0) {
+      try {
+        await this.write({ call });
+      } catch (err: unknown) {
+        noted?.answered();
+        throw err;
+      }
+    }
     try {
-      const answer = await send(noted);
+      const sent = (): Promise<T> => send(noted);
+      const answer = await (noted ? noted.sent(sent) : sent());
       noted?.answered();
       this.answered();
       return answer;

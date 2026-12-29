@@ -482,12 +482,13 @@ export async function undoCheckpoint(
     const undoes = { folder, rewindId, orgName, org: count.org, now };
     const underway = await rewindUnderway(undoes, NOTHING_WRITTEN);
     if (underway) return { undone: false, refusal: underway };
-    // So may it a call of another run, over the records the undo puts back;
-    // not one of an undo it takes up, which wrote the same values.
+    // So may it a call of another run, over the records the undo puts back, or
+    // one of the rewind the network broke, which went again after its journal
+    // named it; not one of an undo it takes up, which wrote the same values.
     const undoId = `undo of ${rewindId}`;
     const [ofRun] = await runsUnderway({
       organizationId: checkpoint.org.organizationId,
-      notOf: [rewindId, undoId],
+      notOf: undoId,
       orgName,
       org: count.org,
       act: 'undo',

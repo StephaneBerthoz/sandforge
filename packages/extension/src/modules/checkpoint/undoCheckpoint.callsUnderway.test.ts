@@ -22,6 +22,7 @@ import {
   type RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import { CallsOut } from '../sync/callsOut.js';
 import { openCheckpointStore, type OrgCheckpointStore } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
@@ -229,6 +230,30 @@ describe('the undo of a rewind whose call got no answer', () => {
     const outcome = await undone(t);
     expect(outcome.undone && outcome.result.status).toBe('success');
     expect(stateOf(t.org).live).toEqual(beforeRewind.live);
+  });
+
+  it('waits for ten minutes from the last send of a call the network broke, which went again', async () => {
+    const t = await taken();
+    changedSince(t.org);
+    const { previewId } = await previewed(t);
+    const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    vi.spyOn(t.org, 'update').mockImplementationOnce(() =>
+      sendUntilAnswered(() => Promise.reject(lost), {
+        sameTwice: true,
+        most: 1,
+        wait: async () => void (clock.now += MINUTE),
+      }),
+    );
+    await rewound(t, previewId, { deps: { now } });
+    clock.now += 9 * MINUTE;
+
+    // Ten minutes after its journal named the call, nine after it went again.
+    const early = await undone(t);
+
+    expect(early).toEqual(refusedFor('their update'));
+    clock.now += MINUTE;
+    const outcome = await undone(t);
+    expect(outcome.undone && outcome.result.status).toBe('success');
   });
 
   it('names what an insert without an answer left, whose Ids the rewind never had', async () => {

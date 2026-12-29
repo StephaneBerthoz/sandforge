@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { sendUntilAnswered } from '../../core/engine/sameSentTwice.js';
 import { noteOrgsUnder } from '../forge/storageWritten.js';
 import {
   callerWords,
@@ -113,6 +114,28 @@ describe('the calls that are out', () => {
     await expect(run.through(CONTACTS, () => Promise.reject(broken))).rejects.toBe(broken);
     void run.through(CONTACTS, () => new Promise<never>(() => undefined));
     expect(left()).toHaveLength(2);
+  });
+
+  it('are dated by their last send, the network having broken those before', async () => {
+    let clock = Date.parse('2026-10-22T15:00:00.000Z');
+    const run = new CallsOut(RUN, { dir, now: () => new Date(clock) });
+    const lost = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const wait = async (): Promise<void> => void (clock += 5_000);
+    const send = () => sendUntilAnswered(() => Promise.reject(lost), { sameTwice: true, wait });
+
+    await expect(run.through(CONTACTS, send)).rejects.toBe(lost);
+    await expect(run.through({ ...CONTACTS, rows: 1 }, () => Promise.reject(lost))).rejects.toBe(
+      lost,
+    );
+
+    // Three times again, five seconds apart; and one that never went again.
+    const at = '2026-10-22T15:00:15.000Z';
+    expect(left().map((call) => call.at)).toEqual([at, at]);
+    clock += 60_000;
+    await expect(run.through(CONTACTS, () => Promise.reject(lost))).rejects.toBe(lost);
+    expect(left().map((call) => call.at)).toEqual(
+      expect.arrayContaining([at, at, '2026-10-22T15:01:15.000Z']),
+    );
   });
 
   it('are those of one org, by its Organization Id in either form, now that it was refreshed too', () => {
