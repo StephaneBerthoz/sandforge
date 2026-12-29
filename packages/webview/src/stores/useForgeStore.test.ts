@@ -2421,6 +2421,37 @@ describe('the plan of the run under review, taken by the store', () => {
     expect(getState().graph?.nodes[0].piiFields).toEqual(['LastName']);
   });
 
+  it('takes the personal fields it waited for after Back, from the discovery screen', () => {
+    // Left before the plan answered, Review came back to a graph that named none, for good.
+    getState().setGraph(
+      createMockGraph([createMockNode({ objectApiName: 'Contact', fieldCount: 0 })]),
+    );
+    getState().awaitPersonalFields();
+    getState().awaitPlan('wv-plan-1', false);
+    getState().setPhase('discovery');
+
+    post('forge:plan:response', {
+      plan: createMockPlan(),
+      graph: createMockGraph([
+        createMockNode({ objectApiName: 'Contact', piiFields: ['LastName'] }),
+      ]),
+    });
+
+    expect(getState().graph?.nodes[0].piiFields).toEqual(['LastName']);
+    expect(getState().personalFieldsRead).toEqual({ reading: false, notRead: [] });
+  });
+
+  it('waits for no personal field of a graph a discovery named them on', () => {
+    getState().setGraph(createMockGraph([createMockNode({ objectApiName: 'Contact' })]));
+    getState().awaitPersonalFields();
+    getState().setGraph(createMockGraph([createMockNode({ objectApiName: 'Account' })]));
+    getState().setPhase('review');
+
+    expect(getState().personalFieldsRead).toBeNull();
+    post('forge:plan:response', { plan: createMockPlan(), personalFieldsNotRead: ['Account'] });
+    expect(getState().personalFieldsRead).toBeNull();
+  });
+
   it('takes no plan while no run is under review, nor one from outside the webview host', () => {
     post('forge:plan:response', { plan: createMockPlan() });
     post('forge:plan:error', { message: 'Describe failed on Account' });

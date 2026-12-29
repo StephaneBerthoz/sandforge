@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseMessage,
   ForgeConfig,
@@ -28,6 +28,9 @@ function forgetRefusals(): void {
     for (const [name, answer] of known) if ('refused' in answer) known.delete(name);
   }
 }
+
+/** No object left out. */
+const NO_OBJECTS: readonly string[] = [];
 
 /** What an org's objects were read of so far. */
 const readOf = (orgId: string): Map<string, ReadOfAnObject> => READ.get(orgId) ?? new Map();
@@ -109,12 +112,23 @@ export function textsLikeNamesOf(
  * refused, asked for again each time Review opens.
  *
  * @param wait - Asks nothing yet: another read of the same org is under way.
+ * @param unread - Objects whose personal fields could not be read, left out:
+ *   a name in a field the run anonymizes would be said of one no rule replaces.
  */
-export function useForgeTextsLikeNames(wait: boolean): ForgeTextsLikeNamesState {
+export function useForgeTextsLikeNames(
+  wait: boolean,
+  unread: readonly string[] = NO_OBJECTS,
+): ForgeTextsLikeNamesState {
   const sourceOrgId = useForgeStore((s) => s.config?.sourceOrgId ?? '');
   const anonymizes = useForgeStore((s) => s.config?.anonymizePII === true);
   const exclusions = useForgeStore((s) => s.config?.fieldExclusions);
-  const graph = useForgeStore((s) => s.graph);
+  const whole = useForgeStore((s) => s.graph);
+  const graph = useMemo(
+    () => ({
+      nodes: (whole?.nodes ?? []).filter((node) => !unread.includes(node.objectApiName)),
+    }),
+    [whole, unread],
+  );
   const asked = useRef<{ id: string; orgId: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +139,7 @@ export function useForgeTextsLikeNames(wait: boolean): ForgeTextsLikeNamesState 
   useEffect(forgetRefusals, []);
 
   useEffect(() => {
-    if (wait || !anonymizes || sourceOrgId === '' || !graph) return;
+    if (wait || !anonymizes || sourceOrgId === '') return;
     if (asked.current !== null || error !== null) return;
     const known = readOf(sourceOrgId);
     const objects = objectsByRecords(graph).filter((name) => !known.has(name));
@@ -169,6 +183,6 @@ export function useForgeTextsLikeNames(wait: boolean): ForgeTextsLikeNamesState 
   return {
     pending,
     error,
-    ...textsLikeNamesOf(graph ?? { nodes: [] }, exclusions, readOf(sourceOrgId)),
+    ...textsLikeNamesOf(graph, exclusions, readOf(sourceOrgId)),
   };
 }

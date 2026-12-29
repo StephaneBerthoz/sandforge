@@ -245,6 +245,12 @@ export interface AnonymizationRowInput {
    * writes as the source holds them; absent when it takes them all.
    */
   picked?: { anonymized: number; left: number };
+  /**
+   * What the read of the personal fields of a graph no discovery of this run
+   * named them on leaves to say (`personalFieldsReadSaid`); absent or null
+   * once they are all read. None found is not said of it.
+   */
+  fieldsRead?: { reading: boolean; notRead: readonly string[]; unticked: readonly string[] } | null;
   /** The texts no rule replaces that hold what reads as someone's name. */
   textsLikeNames?: number;
   /** Whether they are still being read: none found yet is not none. */
@@ -255,6 +261,9 @@ export interface AnonymizationRowInput {
 
 /** The anonymization part of the Personal data row, the texts to look at after it. */
 export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
+  if (input.fieldsRead?.reading) {
+    return { summary: t('forgeRun.review.personalFields.reading'), state: 'working' };
+  }
   const fields = personalFieldsSaid(t, input);
   if (!input.anonymizes) return fields;
   if (input.textsReading === true) {
@@ -274,8 +283,41 @@ export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput)
   return { summary: [fields.summary, ...said].join(' '), state: 'toRead' };
 }
 
+/**
+ * The objects whose personal fields could not be read, what the run does of
+ * these fields, and that those unticked for the last run are not kept.
+ */
+export function fieldsNotReadSaid(
+  t: TFunction,
+  {
+    notRead,
+    unticked,
+    anonymizes,
+  }: { notRead: readonly string[]; unticked: readonly string[]; anonymizes: boolean },
+): string {
+  return [
+    t('forgeRun.review.personalFields.notRead', { count: notRead.length }),
+    anonymizes
+      ? t('forgeRun.review.personalFields.runAnonymizes')
+      : t('forgeRun.review.personalFields.runWrites'),
+    ...(anonymizes && unticked.length > 0
+      ? [t('forgeRun.review.personalFields.unticked', { count: unticked.length })]
+      : []),
+  ].join(' ');
+}
+
+/** The personal fields found, whether the run anonymizes them, and the objects they were not read of. */
+function personalFieldsSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
+  const { fieldsRead } = input;
+  if (!fieldsRead || fieldsRead.notRead.length === 0) return personalFieldsFound(t, input);
+  const notRead = fieldsNotReadSaid(t, { ...fieldsRead, anonymizes: input.anonymizes });
+  // Those found are of the other objects, or classified by the org.
+  const found = input.personalFields > 0 ? [personalFieldsFound(t, input).summary] : [];
+  return { summary: [...found, notRead].join(' '), state: 'toRead' };
+}
+
 /** The personal fields found, and whether the run anonymizes them. */
-function personalFieldsSaid(
+function personalFieldsFound(
   t: TFunction,
   { personalFields, anonymizes, picked }: AnonymizationRowInput,
 ): ReviewRowSaid {

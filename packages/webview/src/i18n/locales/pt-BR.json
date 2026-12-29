@@ -6565,6 +6565,19 @@
         "copiedCheckbox": "Caixas de seleção classificadas pela org, copiadas como a origem as contém: {{fields}}. Anonimizar tudo as desmarca; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto.",
         "copiedOptOut": "Caixas de seleção que dizem o que uma pessoa escolheu (opt-out, recusa ou consentimento), copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que ela escolheu outra coisa; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
       },
+      "personalFields": {
+        "reading": "Lendo na org de origem os campos pessoais destes objetos…",
+        "executeWaits": "A execução aguarda os campos pessoais destes objetos, que ela anonimiza.",
+        "anonymize": "Anonimizar os campos pessoais destes objetos",
+        "notRead_one": "Não foi possível ler os campos pessoais de {{count}} objeto.",
+        "notRead_other": "Não foi possível ler os campos pessoais de {{count}} objetos.",
+        "runAnonymizes": "A execução anonimiza, ao gravar, os que reconhece neles.",
+        "runWrites": "A execução os grava como a origem os mantém.",
+        "unticked_one": "{{count}} campo que você havia desmarcado ali é anonimizado com eles.",
+        "unticked_other": "{{count}} campos que você havia desmarcado ali são anonimizados com eles.",
+        "untickedList": "Desmarcados para a última execução:",
+        "readAgain": "Ler novamente"
+      },
       "textsLikeNames": {
         "reading": "Lendo quais textos destes objetos contêm algo que se lê como nome e sobrenome…",
         "error": "Não foi possível ler quais textos se leem como o nome de alguém: {{error}}. Abra a revisão de novo para lê-los.",

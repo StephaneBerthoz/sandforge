@@ -6565,6 +6565,19 @@
         "copiedCheckbox": "Von der Org klassifizierte Kontrollkästchen, so kopiert, wie die Quelle sie enthält: {{fields}}. „Alles anonymisieren“ deaktiviert sie; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
         "copiedOptOut": "Kontrollkästchen, die sagen, wofür sich eine Person entschieden hat (Opt-out, Ablehnung oder Einwilligung), so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie eine andere Entscheidung angeben; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
+      "personalFields": {
+        "reading": "Die personenbezogenen Felder dieser Objekte werden aus der Quell-Org gelesen…",
+        "executeWaits": "Der Lauf wartet auf die personenbezogenen Felder dieser Objekte, die er anonymisiert.",
+        "anonymize": "Die personenbezogenen Felder dieser Objekte anonymisieren",
+        "notRead_one": "Die personenbezogenen Felder von {{count}} Objekt konnten nicht gelesen werden.",
+        "notRead_other": "Die personenbezogenen Felder von {{count}} Objekten konnten nicht gelesen werden.",
+        "runAnonymizes": "Der Lauf anonymisiert beim Schreiben die, die er dort erkennt.",
+        "runWrites": "Der Lauf schreibt sie so, wie die Quelle sie enthält.",
+        "unticked_one": "{{count}} Feld, das Sie dort abgewählt hatten, wird mit anonymisiert.",
+        "unticked_other": "{{count}} Felder, die Sie dort abgewählt hatten, werden mit anonymisiert.",
+        "untickedList": "Für den letzten Lauf abgewählt:",
+        "readAgain": "Erneut lesen"
+      },
       "textsLikeNames": {
         "reading": "Es wird gelesen, welche Texte dieser Objekte etwas enthalten, das sich wie ein Vor- und Nachname liest…",
         "error": "Welche Texte sich wie ein Name lesen, konnte nicht gelesen werden: {{error}}. Öffnen Sie die Überprüfung erneut, um sie zu lesen.",

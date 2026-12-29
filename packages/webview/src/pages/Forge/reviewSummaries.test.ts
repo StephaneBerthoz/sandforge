@@ -385,6 +385,55 @@ describe('the line of each row', () => {
     expect(anonymizationRowSaid(t, { ...said, anonymizes: false }).summary).not.toContain('names');
   });
 
+  it('Personal data: says none was found only of fields that were read', () => {
+    const t = i18n.t as TFunction;
+    const none = { personalFields: 0, anonymizes: true };
+    const reading = { reading: true, notRead: [], unticked: [] };
+    expect(anonymizationRowSaid(t, none).summary).toBe('Discovery found no personal field.');
+    for (const said of [
+      { ...none, fieldsRead: reading },
+      // Those found so far, the ones the org classifies, are not all of them.
+      { ...none, personalFields: 1, fieldsRead: reading, textsReading: true },
+    ]) {
+      expect(anonymizationRowSaid(t, said)).toEqual({
+        summary: 'The personal fields of these objects are being read from the source org…',
+        state: 'working',
+      });
+    }
+
+    const notRead = {
+      reading: false,
+      notRead: ['Contact', 'Lead'],
+      unticked: ['Lead.A', 'Lead.B'],
+    };
+    expect(anonymizationRowSaid(t, { ...none, fieldsRead: notRead })).toEqual({
+      summary:
+        'The personal fields of 2 objects could not be read. ' +
+        'The run anonymizes those it recognizes there as it writes. ' +
+        '2 fields you had unticked there are anonymized with them.',
+      state: 'toRead',
+    });
+    expect(
+      anonymizationRowSaid(t, {
+        ...none,
+        personalFields: 3,
+        fieldsRead: { ...notRead, unticked: [] },
+      }),
+    ).toEqual({
+      summary:
+        '3 personal fields found, anonymized as the run writes them. ' +
+        'The personal fields of 2 objects could not be read. ' +
+        'The run anonymizes those it recognizes there as it writes.',
+      state: 'toRead',
+    });
+    expect(anonymizationRowSaid(t, { ...none, anonymizes: false, fieldsRead: notRead })).toEqual({
+      summary:
+        'The personal fields of 2 objects could not be read. ' +
+        'The run writes them as the source holds them.',
+      state: 'toRead',
+    });
+  });
+
   it('Personal data: adds the verdict of the framework chosen, its row standing where the more pressing part stands', () => {
     const t = i18n.t as TFunction;
     const anonymized = { personalFields: 3, anonymizes: true };

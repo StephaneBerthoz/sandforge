@@ -9,6 +9,7 @@ import type {
   ForgeExecutionResult,
   ForgeTemplate,
   ForgePlan,
+  ForgePlanResponse,
   ForgeTargetAutomation,
 } from '@sandforge/shared';
 import { buildSyntheticForgeGraph } from '@sandforge/shared';
@@ -5099,12 +5100,11 @@ describe('ForgeHandler', () => {
       });
 
       /** The plan response the handler posted. */
-      function planResponse(): { plan: ForgePlan; graph?: ForgeGraph } {
+      function planResponse(): ForgePlanResponse['payload'] {
         const call = vi
           .mocked(deps.broker.postToWebview)
           .mock.calls.find((c) => (c[0] as BaseMessage).type === 'forge:plan:response');
-        return (call?.[0] as BaseMessage & { payload: { plan: ForgePlan; graph?: ForgeGraph } })
-          .payload;
+        return (call?.[0] as ForgePlanResponse).payload;
       }
 
       beforeEach(() => {
@@ -5137,8 +5137,24 @@ describe('ForgeHandler', () => {
           graph,
           expect.objectContaining({ sourceOrgId: 'src-org', anonymizePII: true }),
           expect.any(AbortSignal),
+          expect.any(Function),
         );
         expect(planResponse()).toEqual({ plan, graph: described });
+      });
+
+      it('names the objects whose personal fields the source org did not give', async () => {
+        vi.mocked(orchestrator.readPersonalFields).mockImplementation(
+          async (graph, _config, _signal, notRead) => {
+            notRead?.('Account');
+            return graph;
+          },
+        );
+
+        await handler.handle(
+          buildMsg('forge:plan:request', { graph: starter(), config: createMockConfig() }),
+        );
+
+        expect(planResponse()).toEqual({ plan, personalFieldsNotRead: ['Account'] });
       });
 
       it('sends no graph back when the read found nothing to add', async () => {
@@ -5149,7 +5165,7 @@ describe('ForgeHandler', () => {
         expect(planResponse()).toEqual({ plan });
       });
 
-      it('plans all the same when the read fails, and sends no graph back', async () => {
+      it('plans all the same when the read fails, sends no graph back and names what it did not read', async () => {
         vi.mocked(orchestrator.readPersonalFields).mockRejectedValue(
           new Error('INVALID_SESSION_ID'),
         );
@@ -5158,7 +5174,11 @@ describe('ForgeHandler', () => {
           buildMsg('forge:plan:request', { graph: starter(), config: createMockConfig() }),
         );
 
-        expect(planResponse()).toEqual({ plan });
+        // Every object of the graph: read as "none found", Review said there was none.
+        expect(planResponse()).toEqual({
+          plan,
+          personalFieldsNotRead: starter().nodes.map((n) => n.objectApiName),
+        });
         const errors = vi
           .mocked(deps.broker.postToWebview)
           .mock.calls.filter((c) => (c[0] as BaseMessage).type === 'forge:plan:error');

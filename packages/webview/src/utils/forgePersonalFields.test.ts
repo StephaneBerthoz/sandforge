@@ -10,6 +10,8 @@ import {
   leftAsReadBy,
   personalFieldsLeft,
   personalFieldsPicked,
+  personalFieldsReadAfter,
+  personalFieldsReadSaid,
   withClassificationBefore,
   withPersonalFieldsRead,
 } from './forgePersonalFields';
@@ -83,6 +85,61 @@ describe('graphToReadAgain', () => {
     );
     expect(again).not.toHaveProperty('classification');
     expect(again.nodes[0]).not.toHaveProperty('orgClassified');
+  });
+
+  it('has an object that failed in that run read again as the others', () => {
+    // The read leaves out an object in error, whose describe the discovery saw refused.
+    const [again] = graphToReadAgain(graphOf(node('Contact', { status: 'error' }))).nodes;
+
+    expect(again?.status).toBe('idle');
+  });
+});
+
+describe('the read of the personal fields of a graph no discovery named them on', () => {
+  const unread = { piiFields: [], anonymizeFields: [], fieldCount: 0 };
+  const graph = graphOf(
+    node('Contact', unread),
+    node('Lead', unread),
+    node('Case', { ...unread, included: false }),
+  );
+  const under = { reading: true, notRead: [] };
+
+  it('ends on the objects the answer names, or on those it was to read when it failed', () => {
+    expect(personalFieldsReadAfter(under, graph, ['Lead'])).toEqual({
+      reading: false,
+      notRead: ['Lead'],
+    });
+    expect(personalFieldsReadAfter(under, graph, undefined).notRead).toEqual([
+      'Contact',
+      'Lead',
+      'Case',
+    ]);
+    // Asked again for one object, a failure says nothing of the others.
+    expect(
+      personalFieldsReadAfter({ reading: true, notRead: ['Lead'] }, graph, undefined).notRead,
+    ).toEqual(['Lead']);
+  });
+
+  it('has nothing to say of a graph discovered, nor once every object the run writes was read', () => {
+    expect(personalFieldsReadSaid(null, graph, null)).toBeNull();
+    expect(personalFieldsReadSaid({ reading: false, notRead: [] }, graph, null)).toBeNull();
+    expect(personalFieldsReadSaid({ reading: false, notRead: ['Case'] }, graph, null)).toBeNull();
+    expect(personalFieldsReadSaid(under, graph, null)).toEqual({
+      reading: true,
+      notRead: [],
+      unticked: [],
+    });
+  });
+
+  it('names the fields unticked there, but one the org classifies, which stays unticked', () => {
+    const classified = graphOf(node('Contact', { ...unread, piiFields: ['Phone'] }), node('Lead'));
+
+    expect(
+      personalFieldsReadSaid({ reading: false, notRead: ['Contact'] }, classified, {
+        Contact: ['Phone', 'MobilePhone'],
+        Lead: ['Email'],
+      }),
+    ).toEqual({ reading: false, notRead: ['Contact'], unticked: ['Contact.MobilePhone'] });
   });
 });
 

@@ -344,6 +344,7 @@ import {
   verifyCloneMasking,
 } from '../../modules/forge/forgeMaskingVerify.js';
 import { fieldsNoNodeNamed, notAnonymizedMessage } from '../../modules/forge/fieldsNoNodeNamed.js';
+import { nodesToDescribe } from '../../modules/forge/GraphDiscoveryService.js';
 import { auditOutcomeOf } from '../../modules/dataops/maskingVerification.js';
 import type {
   ExecutionSummary,
@@ -9129,7 +9130,7 @@ export class ForgeHandler implements DomainHandler {
     sendOperationStarted(this.deps, operationId, 'forge', 'Generating execution plan');
     try {
       logger.info('Forge plan generation started');
-      const described = await this.readPersonalFields(graph, config);
+      const { described, notRead } = await this.readPersonalFields(graph, config);
       const plan = await new TimeoutManager(PLAN_TIMEOUT_MS).withTimeout('forge:plan', () =>
         Promise.resolve(
           // A clone read page by page writes the accounts before the contacts
@@ -9146,12 +9147,11 @@ export class ForgeHandler implements DomainHandler {
       );
       // The graph goes back only when the read named a personal field the
       // page did not have; otherwise the page keeps the graph it holds.
-      const response = buildResponse(
-        this.deps,
-        msg,
-        'forge:plan:response',
-        described === graph ? { plan } : { plan, graph: described },
-      );
+      const response = buildResponse(this.deps, msg, 'forge:plan:response', {
+        plan,
+        ...(described === graph ? {} : { graph: described }),
+        ...(notRead.length > 0 ? { personalFieldsNotRead: notRead } : {}),
+      });
       this.deps.broker.postToWebview(response);
       sendOperationCompleted(this.deps, operationId, { waveCount: plan.waves?.length ?? 0 });
     } catch (error: unknown) {
@@ -9176,19 +9176,29 @@ export class ForgeHandler implements DomainHandler {
    * named a personal field, and its "Anonymize PII" toggle had nothing to act
    * on. A read that fails or does not answer in time leaves the graph as it
    * came: the plan does not depend on it, and the run reads those fields
-   * again when it writes.
+   * again when it writes. The objects not read go with it, for Review to say.
    */
-  private async readPersonalFields(graph: ForgeGraph, config: ForgeConfig): Promise<ForgeGraph> {
-    const orchestrator = this.orchestrator;
-    if (!orchestrator) return graph;
+  private async readPersonalFields(
+    graph: ForgeGraph,
+    config: ForgeConfig,
+  ): Promise<{ described: ForgeGraph; notRead: string[] }> {
+    const { orchestrator } = this;
+    const none = (): { described: ForgeGraph; notRead: string[] } => ({
+      described: graph,
+      notRead: nodesToDescribe(graph).map((node) => node.objectApiName),
+    });
+    if (!orchestrator) return none();
+    const notRead: string[] = [];
     try {
-      return await new TimeoutManager(PLAN_TIMEOUT_MS).withTimeout(
+      const described = await new TimeoutManager(PLAN_TIMEOUT_MS).withTimeout(
         'forge:plan:personal-fields',
-        (signal) => orchestrator.readPersonalFields(graph, config, signal),
+        (signal) =>
+          orchestrator.readPersonalFields(graph, config, signal, (name) => notRead.push(name)),
       );
+      return { described, notRead };
     } catch (error: unknown) {
       logger.warn(`Forge personal fields not read: ${extractErrorMessage(error)}`);
-      return graph;
+      return none();
     }
   }
 

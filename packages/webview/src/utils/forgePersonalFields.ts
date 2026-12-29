@@ -9,6 +9,7 @@ import type {
   ForgeConfig,
   ForgeExecutionResult,
   ForgeGraph,
+  ForgeGraphNode,
 } from '@sandforge/shared';
 
 /** Fields, by the object they are on. */
@@ -26,13 +27,20 @@ type FieldsByObject = Readonly<Record<string, readonly string[]>>;
  * whose last run anonymized nothing replaced no field at all.
  *
  * An object says it has no field until then: read by nobody, its fields are
- * named by the run itself as it writes.
+ * named by the run itself as it writes. Nor does it keep the failure of a run
+ * before, which that read would take for a describe the org refused.
  */
 export function graphToReadAgain(graph: ForgeGraph): ForgeGraph {
   const again: ForgeGraph = {
     ...graph,
     nodes: graph.nodes.map((node) => {
-      const unread = { ...node, fieldCount: 0, piiFields: [], anonymizeFields: [] };
+      const unread: ForgeGraphNode = {
+        ...node,
+        status: 'idle',
+        fieldCount: 0,
+        piiFields: [],
+        anonymizeFields: [],
+      };
       delete unread.piiFieldFacts;
       delete unread.orgClassified;
       delete unread.optOuts;
@@ -64,6 +72,73 @@ export function leftAsReadBy(
       return left.length > 0 ? [[node.objectApiName, left]] : [];
     }),
   );
+}
+
+/**
+ * Where the read of the personal fields of a graph no discovery of this run
+ * named stands: the extension reads them as it plans the run, and its answer
+ * says which objects it could not read. Until it came, and of those objects,
+ * a graph that names no personal field says nothing of them.
+ */
+export interface PersonalFieldsRead {
+  /** The plan that brings them was asked for, and has not answered. */
+  reading: boolean;
+  /** The objects it could not read them of, once it answered. */
+  notRead: readonly string[];
+}
+
+/**
+ * The read once the plan answered: `notRead`, the objects its answer names.
+ * One that failed names none: the objects it was to read then, those of an
+ * earlier answer or all of the graph.
+ */
+export function personalFieldsReadAfter(
+  before: PersonalFieldsRead,
+  graph: Pick<ForgeGraph, 'nodes'> | null,
+  notRead: readonly string[] | undefined,
+): PersonalFieldsRead {
+  if (notRead) return { reading: false, notRead: [...notRead] };
+  const all = (graph?.nodes ?? []).map((node) => node.objectApiName);
+  return { reading: false, notRead: before.notRead.length > 0 ? before.notRead : all };
+}
+
+/** What Review says of a read of the personal fields. */
+export interface PersonalFieldsReadSaid {
+  reading: boolean;
+  /** The objects the run writes whose personal fields could not be read. */
+  notRead: string[];
+  /**
+   * On these, the fields the person had unticked for the last run, as
+   * `Object.Field`: no node names them, and the run anonymizes those it
+   * recognizes as it writes, these among them.
+   */
+  unticked: string[];
+}
+
+/**
+ * What Review says of the read of the personal fields of `graph`, or null
+ * once all of them are read, or of a graph a discovery named them on.
+ *
+ * @param left - The fields the last run left as they are (`leftAsReadBy`). One
+ *   the node names, the source org classifying it, stays as it is all the same.
+ */
+export function personalFieldsReadSaid(
+  read: PersonalFieldsRead | null | undefined,
+  graph: Pick<ForgeGraph, 'nodes'> | null,
+  left: FieldsByObject | null | undefined,
+): PersonalFieldsReadSaid | null {
+  if (!read || !graph) return null;
+  const nodes = graph.nodes.filter((n) => n.included && read.notRead.includes(n.objectApiName));
+  if (!read.reading && nodes.length === 0) return null;
+  return {
+    reading: read.reading,
+    notRead: nodes.map((node) => node.objectApiName),
+    unticked: nodes.flatMap(({ objectApiName, piiFields }) =>
+      (left?.[objectApiName] ?? [])
+        .filter((field) => !piiFields.includes(field))
+        .map((field) => `${objectApiName}.${field}`),
+    ),
+  };
 }
 
 /** Of the personal fields discovery found, those a run that anonymizes takes and those it leaves. */

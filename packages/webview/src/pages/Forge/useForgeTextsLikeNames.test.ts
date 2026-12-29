@@ -203,6 +203,24 @@ describe('useForgeTextsLikeNames', () => {
     expect(requests()).toHaveLength(1);
   });
 
+  it('leaves out the objects whose personal fields were not read, until they are', () => {
+    run('org-unread', graphOf(node('Case'), node('Contact')));
+    const { result, rerender } = renderHook(({ unread }) => useForgeTextsLikeNames(false, unread), {
+      initialProps: { unread: ['Case'] },
+    });
+    expect(requests().map(({ payload }) => payload.objects)).toEqual([['Contact']]);
+    fromExtension('forge:texts-like-names:response', requests()[0].id, {
+      ...ANSWER,
+      objects: [{ objectApiName: 'Contact', rows: 3, fields: [] }],
+      refused: [],
+      notRead: [],
+    });
+    expect(result.current).toMatchObject({ pending: false, rows: 3 });
+
+    rerender({ unread: [] });
+    expect(requests()[1].payload.objects).toEqual(['Case']);
+  });
+
   it('says why nothing was read, once, and takes no answer to another request', () => {
     run('org-error', graphOf(node('Case')));
     const { result } = renderHook(() => useForgeTextsLikeNames(false));

@@ -808,6 +808,37 @@ describe('useForgeForm reusing the last graph', () => {
     expect(read).toEqual(GRAPH.nodes.map((n) => n.piiFields));
   });
 
+  it('waits for the personal fields the plan brings, as a starter template does', () => {
+    const { result } = renderHook(() => useForgeForm());
+    const waits = (): boolean | undefined => useForgeStore.getState().personalFieldsRead?.reading;
+    act(() => {
+      result.current.setSourceOrgId('org-src');
+      result.current.setTargetOrgId('org-tgt');
+    });
+    act(() => result.current.handleReuseLastGraph());
+    expect(waits()).toBe(true);
+    act(() => replyTo('forge:plan:request', 'forge:plan:response', { plan: {}, graph: GRAPH }));
+    expect(waits()).toBe(false);
+
+    act(() => {
+      result.current.setInputMode('template');
+      result.current.setSelectedTemplate('builtin:account-360');
+      result.current.handleRecordIdChange('001AB00000ABCDEFGH');
+    });
+    act(() => result.current.handleQuickStartTemplate());
+    expect(waits()).toBe(true);
+    act(() =>
+      replyTo('forge:plan:request', 'forge:plan:response', {
+        plan: {},
+        personalFieldsNotRead: ['Contact'],
+      }),
+    );
+    expect(useForgeStore.getState().personalFieldsRead).toEqual({
+      reading: false,
+      notRead: ['Contact'],
+    });
+  });
+
   it('reuses it for an AI draft only once the draft passed its check', () => {
     const { result } = renderHook(() => useForgeForm());
     act(() => {

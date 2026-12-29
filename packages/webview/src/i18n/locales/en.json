@@ -6565,6 +6565,19 @@
         "copiedCheckbox": "Checkboxes classified by the org, copied as the source holds them: {{fields}}. Anonymize everything unticks them; to keep one out of the copy, leave the field out of its object's rows.",
         "copiedOptOut": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), copied as the source holds them: {{fields}}. Unticked, the copy would say they chose otherwise; to keep one out of the copy, leave the field out of its object's rows."
       },
+      "personalFields": {
+        "reading": "The personal fields of these objects are being read from the source org…",
+        "executeWaits": "The run waits for the personal fields of these objects, which it anonymizes.",
+        "anonymize": "Anonymize the personal fields of these objects",
+        "notRead_one": "The personal fields of {{count}} object could not be read.",
+        "notRead_other": "The personal fields of {{count}} objects could not be read.",
+        "runAnonymizes": "The run anonymizes those it recognizes there as it writes.",
+        "runWrites": "The run writes them as the source holds them.",
+        "unticked_one": "{{count}} field you had unticked there is anonymized with them.",
+        "unticked_other": "{{count}} fields you had unticked there are anonymized with them.",
+        "untickedList": "Unticked for the last run:",
+        "readAgain": "Read them again"
+      },
       "textsLikeNames": {
         "reading": "Reading which texts of these objects hold what reads as someone’s first and last name…",
         "error": "Which texts read as someone’s name could not be read: {{error}}. Open Review again to read them.",

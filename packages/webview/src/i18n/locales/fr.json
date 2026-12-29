@@ -6565,6 +6565,19 @@
         "copiedCheckbox": "Cases à cocher classées par l'org, copiées telles que la source les contient : {{fields}}. Tout anonymiser les décoche ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet.",
         "copiedOptOut": "Cases qui disent ce qu'une personne a choisi (opposition, refus ou consentement), copiées telles que la source les contient : {{fields}}. Décochées, la copie dirait qu'elle a choisi autre chose ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet."
       },
+      "personalFields": {
+        "reading": "Les champs personnels de ces objets sont en cours de lecture dans l'org source…",
+        "executeWaits": "L'exécution attend les champs personnels de ces objets, qu'elle anonymise.",
+        "anonymize": "Anonymiser les champs personnels de ces objets",
+        "notRead_one": "Les champs personnels de {{count}} objet n'ont pas pu être lus.",
+        "notRead_other": "Les champs personnels de {{count}} objets n'ont pas pu être lus.",
+        "runAnonymizes": "L'exécution anonymise, au moment d'écrire, ceux qu'elle y reconnaît.",
+        "runWrites": "L'exécution les écrit tels que la source les contient.",
+        "unticked_one": "{{count}} champ que vous y aviez décoché est anonymisé avec eux.",
+        "unticked_other": "{{count}} champs que vous y aviez décochés sont anonymisés avec eux.",
+        "untickedList": "Décochés pour la dernière exécution :",
+        "readAgain": "Les relire"
+      },
       "textsLikeNames": {
         "reading": "Lecture des textes de ces objets, à la recherche de ce qui se lit comme un prénom et un nom…",
         "error": "Impossible de lire quels textes se lisent comme le nom de quelqu’un : {{error}}. Rouvrez la revue pour relancer la lecture.",

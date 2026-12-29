@@ -410,6 +410,11 @@ export function knowsItsFields(node: ForgeGraphNode): boolean {
   );
 }
 
+/** The nodes whose fields nobody described yet, but those whose describe failed as the graph was discovered. */
+export function nodesToDescribe(graph: Pick<ForgeGraph, 'nodes'>): ForgeGraphNode[] {
+  return graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
+}
+
 /**
  * The edge typed as `isMasterDetailLookup` reads a pair, from the child's own
  * lookups and the parent's list of its children: master-detail only when a
@@ -1035,14 +1040,17 @@ export class GraphDiscoveryService {
    * @param graph - The graph Review is about to show.
    * @param config - The source org, and whether the run anonymizes.
    * @param signal - Stops the reads still to start.
+   * @param notRead - Told each object whose describe fails: the graph alone
+   *   does not tell it from one that holds no personal field.
    * @returns The graph itself when there was nothing to read or nothing found.
    */
   async readPersonalFields(
     graph: ForgeGraph,
     config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII' | 'anonymizationMode'>,
     signal?: AbortSignal,
+    notRead?: (objectApiName: string) => void,
   ): Promise<ForgeGraph> {
-    const unread = graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
+    const unread = nodesToDescribe(graph);
     const found = new Map<
       string,
       Pick<ForgeGraphNode, 'fieldCount' | 'piiFields' | 'piiFieldFacts' | 'optOuts'>
@@ -1074,6 +1082,7 @@ export class GraphDiscoveryService {
             logger.warn(
               `[forge] personal fields of ${objectApiName} not read: ${extractErrorMessage(err)}`,
             );
+            notRead?.(objectApiName);
           }
         }),
       );

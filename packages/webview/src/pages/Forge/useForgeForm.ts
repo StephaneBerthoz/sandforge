@@ -430,6 +430,7 @@ export function useForgeForm(): ForgeFormState {
   const setPhase = useForgeStore((s) => s.setPhase);
   const setGraph = useForgeStore((s) => s.setGraph);
   const takeGraphAgain = useForgeStore((s) => s.takeGraphAgain);
+  const awaitPersonalFields = useForgeStore((s) => s.awaitPersonalFields);
   const history = useForgeStore((s) => s.history);
   const templates = useForgeStore((s) => s.templates);
   const setAnonymizationRules = useForgeStore((s) => s.setAnonymizationRules);
@@ -1121,6 +1122,7 @@ export function useForgeForm(): ForgeFormState {
       startRunFrom.current(config);
       takeCarriedFiles();
       setGraph(buildSyntheticForgeGraph(objects));
+      awaitPersonalFields();
       // Review names no preset over fields it did not choose.
       setAnonymizationPresetId('');
       requestForgePlan();
@@ -1142,6 +1144,7 @@ export function useForgeForm(): ForgeFormState {
     takeCarriedFiles,
     startRunFrom,
     setGraph,
+    awaitPersonalFields,
     setAnonymizationPresetId,
     setPhase,
   ]);

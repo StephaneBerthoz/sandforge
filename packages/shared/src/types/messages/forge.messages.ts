@@ -908,10 +908,16 @@ export interface ForgePlanResponse extends BaseMessage {
     plan: ForgePlan;
     /**
      * The graph with the personal fields of the nodes that named none read
-     * from the source org — a starter template's, built without discovery.
-     * Absent when there was nothing to read or nothing was found.
+     * from the source org — a starter template's, built without discovery,
+     * or the last run's, taken again. Absent when there was nothing to read
+     * or nothing was found.
      */
     graph?: ForgeGraph;
+    /**
+     * The objects whose personal fields were to be read and were not: the
+     * source org refused, or did not answer in time. Absent when all were.
+     */
+    personalFieldsNotRead?: string[];
   };
 }
 

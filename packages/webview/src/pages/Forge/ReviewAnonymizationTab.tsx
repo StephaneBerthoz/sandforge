@@ -8,8 +8,9 @@ import type {
 } from '@sandforge/shared';
 import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
-import { personalFieldsPicked } from '../../utils/forgePersonalFields';
+import { personalFieldsPicked, type PersonalFieldsReadSaid } from '../../utils/forgePersonalFields';
 import { ReviewFieldsAsRead } from './ReviewFieldsAsRead';
+import { ReviewPersonalFieldsRead } from './ReviewPersonalFieldsRead';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
@@ -56,6 +57,11 @@ export interface ReviewAnonymizationTabProps {
   classification?: ForgeClassificationState;
   /** Review's read of the texts no rule replaces that read as someone's name (`useForgeTextsLikeNames`). */
   textsLikeNames?: ForgeTextsLikeNamesState;
+  /**
+   * What the read of the personal fields leaves to say, of a graph no
+   * discovery of this run named them on (`personalFieldsReadSaid`).
+   */
+  fieldsRead?: PersonalFieldsReadSaid | null;
 }
 
 /**
@@ -99,6 +105,7 @@ const ReviewOrgClassification: React.FC<{
 export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
   classification,
   textsLikeNames,
+  fieldsRead = null,
 }) => {
   const { t } = useTranslation();
   const rules = useForgeStore((s) => s.anonymizationRules);
@@ -114,7 +121,9 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
     [graph, fieldExclusions],
   );
   const piiFieldCount = picked.found;
-  const partly = anonymizePII && picked.left.length > 0;
+  // Not counted while they are read, nor where none was found and some were not read.
+  const counted = fieldsRead === null || (!fieldsRead.reading && piiFieldCount > 0);
+  const partly = anonymizePII && counted && picked.left.length > 0;
 
   return (
     <div data-testid="review-anonymization-tab" className="flex flex-col gap-3">
@@ -131,9 +140,12 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
                 anonymized: picked.anonymized,
                 found: piiFieldCount,
               })
-            : t('forgeRun.review.anonymizeTheseFields', { count: piiFieldCount })}
+            : counted
+              ? t('forgeRun.review.anonymizeTheseFields', { count: piiFieldCount })
+              : t('forgeRun.review.personalFields.anonymize')}
         </span>
       </label>
+      {fieldsRead && <ReviewPersonalFieldsRead read={fieldsRead} anonymizes={anonymizePII} />}
       {partly && <ReviewFieldsAsRead picked={picked} />}
       {!anonymizePII && (
         <p className="text-xs text-text-secondary" data-testid="anonymization-off">
@@ -150,7 +162,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
       {anonymizePII && textsLikeNames && <ReviewTextsLikeNames read={textsLikeNames} />}
       {anonymizePII && (
         <ReviewAnonymizationMethods
-          piiFieldCount={piiFieldCount}
+          piiFieldCount={counted ? piiFieldCount : null}
           rules={rules}
           setRule={setRule}
           applyPreset={applyPreset}
@@ -162,7 +174,8 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
 
 /** Props of {@link ReviewAnonymizationMethods}. */
 interface ReviewAnonymizationMethodsProps {
-  piiFieldCount: number;
+  /** The personal fields found, or null while they are not all known. */
+  piiFieldCount: number | null;
   rules: Record<ForgeAnonymizationCategory, AnonymizationMethod>;
   setRule: (category: ForgeAnonymizationCategory, method: AnonymizationMethod) => void;
   applyPreset: (
@@ -197,13 +210,15 @@ const ReviewAnonymizationMethods: React.FC<ReviewAnonymizationMethodsProps> = ({
 
   return (
     <>
-      <p className="text-xs text-text-secondary">
-        {t('forgeRun.review.anonymizationDesc', {
-          defaultValue:
-            '{{count}} PII fields detected. Configure anonymization method per category.',
-          count: piiFieldCount,
-        })}
-      </p>
+      {piiFieldCount !== null && (
+        <p className="text-xs text-text-secondary">
+          {t('forgeRun.review.anonymizationDesc', {
+            defaultValue:
+              '{{count}} PII fields detected. Configure anonymization method per category.',
+            count: piiFieldCount,
+          })}
+        </p>
+      )}
 
       <div
         data-testid="anonymization-preset-selector"

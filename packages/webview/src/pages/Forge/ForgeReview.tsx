@@ -30,7 +30,11 @@ import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 import { ReviewComplianceTab } from './ReviewComplianceTab';
 import { ReviewMetadataTab, type MetadataRequests } from './ReviewMetadataTab';
 import { ReviewAutomationTab, forgeRunMuteOffer } from './ReviewAutomationTab';
-import { personalFieldsLeft, personalFieldsPicked } from '../../utils/forgePersonalFields';
+import {
+  personalFieldsLeft,
+  personalFieldsPicked,
+  personalFieldsReadSaid,
+} from '../../utils/forgePersonalFields';
 import { muteOffered } from '../../utils/muteOffer';
 import { ReviewGapsTab, useUndecidedBlockingGaps } from './ReviewGapsTab';
 import { ReviewPlanLine, ReviewSourceTablesNote } from './ReviewPlanLine';
@@ -236,8 +240,22 @@ export const ForgeReview: React.FC = () => {
   // GDPR would be copied as the source holds it.
   const classification = useForgeClassification();
   const classificationReading = classification.pending;
+  // And for the personal fields of a graph no discovery of this run named
+  // them on: started before the plan brings them, those unticked for the last
+  // run would be anonymized with the others.
+  const personalFieldsRead = useForgeStore((s) => s.personalFieldsRead);
+  const leftAsReadAgain = useForgeStore((s) => s.leftAsReadAgain);
+  const fieldsRead = useMemo(
+    () => personalFieldsReadSaid(personalFieldsRead, graph, leftAsReadAgain),
+    [personalFieldsRead, graph, leftAsReadAgain],
+  );
+  const fieldsReading = fieldsRead?.reading === true && config?.anonymizePII === true;
+  const readsHoldRun = classificationReading || fieldsReading;
+  const readsHintId = fieldsReading
+    ? 'forge-personal-fields-execute-hint'
+    : 'forge-classification-execute-hint';
   // Then which texts no rule replaces read as someone's name: said, waited on by nothing.
-  const textsLikeNames = useForgeTextsLikeNames(classificationReading);
+  const textsLikeNames = useForgeTextsLikeNames(readsHoldRun, fieldsRead?.notRead);
   // The plan, and why it could not be made, are the store's: the input step
   // asks for it as it moves the page here, before this screen's chunk has
   // loaded (useForgeStore's plan listener). After a discovery it is asked
@@ -550,6 +568,7 @@ export const ForgeReview: React.FC = () => {
         anonymized: personalFields.anonymized,
         left: personalFieldsLeft(personalFields),
       },
+      fieldsRead,
       textsLikeNames: textsLikeNames.fields.length,
       textsReading: textsLikeNames.pending,
       textsNotRead:
@@ -763,6 +782,7 @@ export const ForgeReview: React.FC = () => {
               <ReviewAnonymizationTab
                 classification={classification}
                 textsLikeNames={textsLikeNames}
+                fieldsRead={fieldsRead}
               />
               <div className="flex flex-col gap-2 border-t border-subtle pt-3">
                 <h4 className="text-xs font-semibold text-text-primary">
@@ -899,11 +919,11 @@ export const ForgeReview: React.FC = () => {
                 type="button"
                 data-testid="simulate-button"
                 onClick={handleSimulate}
-                disabled={!graph || !config || filesBlocked || classificationReading}
+                disabled={!graph || !config || filesBlocked || readsHoldRun}
                 aria-describedby={[
                   'forge-simulate-caption',
                   filesBlocked ? 'forge-files-execute-hint' : '',
-                  classificationReading ? 'forge-classification-execute-hint' : '',
+                  readsHoldRun ? readsHintId : '',
                   wholeOrg ? 'forge-all-simulation' : '',
                 ]
                   .filter(Boolean)
@@ -944,11 +964,11 @@ export const ForgeReview: React.FC = () => {
             <button
               data-testid="execute-button"
               onClick={handleExecute}
-              disabled={!graph || !config || filesBlocked || classificationReading}
+              disabled={!graph || !config || filesBlocked || readsHoldRun}
               aria-describedby={
                 [
                   filesBlocked ? 'forge-files-execute-hint' : '',
-                  classificationReading ? 'forge-classification-execute-hint' : '',
+                  readsHoldRun ? readsHintId : '',
                   undecidedBlocking > 0 ? 'forge-gaps-execute-hint' : '',
                   muteAutomation ? 'forge-mute-execute-hint' : '',
                   // What a clone of the whole org copies as it is, said
@@ -962,13 +982,11 @@ export const ForgeReview: React.FC = () => {
             >
               {executeLabel}
             </button>
-            {classificationReading && (
-              <p
-                id="forge-classification-execute-hint"
-                data-testid="forge-classification-execute-hint"
-                className="text-xs text-text-secondary"
-              >
-                {t('forgeRun.review.classification.executeWaits')}
+            {readsHoldRun && (
+              <p id={readsHintId} data-testid={readsHintId} className="text-xs text-text-secondary">
+                {fieldsReading
+                  ? t('forgeRun.review.personalFields.executeWaits')
+                  : t('forgeRun.review.classification.executeWaits')}
               </p>
             )}
             {filesBlocked && (

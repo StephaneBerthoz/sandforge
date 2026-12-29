@@ -186,8 +186,9 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     graph: ForgeGraph,
     config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII' | 'anonymizationMode'>,
     signal?: AbortSignal,
+    notRead?: (objectApiName: string) => void,
   ): Promise<ForgeGraph> {
-    return this.deps.discoveryService.readPersonalFields(graph, config, signal);
+    return this.deps.discoveryService.readPersonalFields(graph, config, signal, notRead);
   }
 
   /**

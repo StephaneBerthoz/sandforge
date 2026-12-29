@@ -878,11 +878,16 @@ describe('GraphDiscoveryService', () => {
         return makeContactDescribe();
       });
 
+      const notRead: string[] = [];
       const graph = await service.readPersonalFields(
         starterGraph,
         createConfig({ anonymizePII: true }),
+        undefined,
+        (objectApiName) => notRead.push(objectApiName),
       );
 
+      // Named, for Review never to say that they hold no personal field.
+      expect(notRead).toEqual(['Account']);
       expect(graph.nodes.find((n) => n.objectApiName === 'Account')).toEqual(starterGraph.nodes[0]);
       expect(graph.nodes.find((n) => n.objectApiName === 'Contact')?.piiFields).toEqual(['Email']);
     });

@@ -44,8 +44,10 @@ import type { ForgeAIDraft } from '../pages/Forge/useForgeAIPlan';
 import {
   graphToReadAgain,
   leftAsReadBy,
+  personalFieldsReadAfter,
   withClassificationBefore,
   withPersonalFieldsRead,
+  type PersonalFieldsRead,
 } from '../utils/forgePersonalFields';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
 import { muteRefusalWords } from '../utils/muteRefusal';
@@ -484,6 +486,7 @@ const INITIAL_STATE = {
   anonymizeChoicesFrom: null as string | null,
   templateSetAside: null as string | null,
   leftAsReadAgain: null as Record<string, string[]> | null,
+  personalFieldsRead: null as PersonalFieldsRead | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
   checkpointFirst: false,
@@ -599,6 +602,18 @@ export interface ForgeState {
    * again (`takeGraphAgain`), by object; null of any other graph.
    */
   leftAsReadAgain: Record<string, string[]> | null;
+  /**
+   * Where the read of the personal fields of this graph stands, when no
+   * discovery of this run named them: a past run's taken again, a starter
+   * template's. Null of a graph just discovered, which came with them.
+   */
+  personalFieldsRead: PersonalFieldsRead | null;
+  /**
+   * Wait for the personal fields of the graph just set, which the extension
+   * reads as it plans the run: its answer ends the wait, with the objects it
+   * could not read.
+   */
+  awaitPersonalFields: () => void;
   /**
    * Keep the personal fields a template anonymized, with the mode it was
    * saved in and its name, or none (null).
@@ -1220,7 +1235,12 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       graph: withExcludedLeftOut(graph, state.config?.excludedObjects),
       templateSetAside: null,
       leftAsReadAgain: null,
+      personalFieldsRead: null,
     }));
+  },
+
+  awaitPersonalFields(): void {
+    set({ personalFieldsRead: { reading: true, notRead: [] } });
   },
 
   takeGraphAgain(run: ForgeExecutionResult): void {
@@ -1230,6 +1250,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         graph: withExcludedLeftOut(graphToReadAgain(run.graph), state.config?.excludedObjects),
         templateSetAside: null,
         leftAsReadAgain: left,
+        personalFieldsRead: { reading: true, notRead: [] },
         // Review names no preset over fields it did not choose.
         ...(Object.keys(left).length === 0 ? { anonymizationPresetId: '' } : {}),
       };
@@ -1758,7 +1779,15 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   },
 
   awaitPlan(requestId: string, readsFirst: boolean): void {
-    set({ plan: null, planError: null, planAsked: { requestId, readsFirst } });
+    set(({ personalFieldsRead: read }) => ({
+      plan: null,
+      planError: null,
+      planAsked: { requestId, readsFirst },
+      // Each plan reads again the objects the one before could not.
+      ...(read && read.notRead.length > 0
+        ? { personalFieldsRead: { ...read, reading: true } }
+        : {}),
+    }));
   },
 
   setComplianceReport(report: ComplianceReport | null): void {
@@ -1899,6 +1928,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       directDiscoveryError: null,
       reviewSkipped: false,
       retrying: null,
+      personalFieldsRead: null,
       // Preserve: config, templates, history, anonymizationRules, anonymizationPresetId
     });
   },
@@ -2185,6 +2215,7 @@ function takePlanMessage(event: MessageEvent): void {
     const payload = (data.payload ?? {}) as { message?: unknown };
     useForgeStore.setState({
       planError: typeof payload.message === 'string' ? payload.message : '',
+      ...withPersonalFieldsReadEnded(store),
     });
     return;
   }
@@ -2194,8 +2225,23 @@ function takePlanMessage(event: MessageEvent): void {
   // objects hold: built without discovery, it named none, and the
   // Anonymization tab counted zero with the toggle on.
   store.setPlan(payload.plan);
-  if (payload.graph && underReview) store.fillPersonalFields(payload.graph);
-  useForgeStore.setState({ planError: null });
+  // Waited for, they are taken wherever the page is: left with Back before
+  // they came, Review said on its return that the graph names none.
+  if (payload.graph && (underReview || store.personalFieldsRead?.reading)) {
+    store.fillPersonalFields(payload.graph);
+  }
+  useForgeStore.setState({
+    planError: null,
+    ...withPersonalFieldsReadEnded(store, payload.personalFieldsNotRead ?? []),
+  });
+}
+
+/** The end of the read of the personal fields the plan was asked with, when one was waited for. */
+function withPersonalFieldsReadEnded(
+  { personalFieldsRead: read, graph }: ForgeState,
+  notRead?: readonly string[],
+): Pick<ForgeState, 'personalFieldsRead'> | Record<string, never> {
+  return read?.reading ? { personalFieldsRead: personalFieldsReadAfter(read, graph, notRead) } : {};
 }
 
 /** What the store takes of the extension's messages, whatever screen is shown. */
