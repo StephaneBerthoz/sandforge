@@ -309,8 +309,10 @@ What a restore does, in order:
 - Asks before writing when the org now answers with another org id than the
   one the backup recorded, as a sandbox does once refreshed: the records the
   backup saved belonged to the org it was, and the restore cannot put them
-  back. Declined, nothing is written. A backup that recorded no org id is
-  restored without the question
+  back. Declined, nothing is written, and the page says that the org was
+  refreshed or replaced since, and that restoring again and choosing _Restore
+  anyway_ accepts it. A backup that recorded no org id is restored without the
+  question
 - Forgets, before it puts back a record a masking of whole objects had
   handled, where that masking stopped: a resume would read on past it, and
   leave it unmasked. The result says so, no Resume is offered any more, and

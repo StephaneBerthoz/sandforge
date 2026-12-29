@@ -284,6 +284,17 @@ const WRITTEN: readonly Written[] = [
 
 /** A refusal a handler writes in one piece, as its panel is sent it, and what of it stands in its source. */
 const IN_PLACE: ReadonlyArray<readonly [string, string[], string[]]> = [
+  ...(
+    [
+      ['and the restore into the org it is now was not confirmed.', 'orgReplaced'],
+      ['and nothing here can ask whether to restore into the org it is now.', 'orgReplacedUnasked'],
+    ] as const
+  ).map(([end, key]): readonly [string, string[], string[]] => [
+    'Restore not run: Acme UAT answers as org 00D000000000002AAA, not as org 00D000000000001AAA, ' +
+      `which backup b-1 was taken from, ${end}`,
+    [key],
+    ['Restore not run: ', ' answers as org ', ', not as org ', ' was taken from, ', end],
+  ]),
   [
     'A masking run in slices (set set-1) writes to org org-1 now, and holds its backups and ' +
       'restores until it ends: wait for it, or stop it; once stopped, Resume masks the rest, and ' +
@@ -444,6 +455,31 @@ function sources(): string {
     .join('\n');
 }
 
+/** What stands for a name or an id in a sentence. */
+const HOLE = '\u0000';
+
+/**
+ * What the handler of a restore refuses it with before its first write, in
+ * its own words: each sentence it writes, its names and ids left out.
+ */
+function restoreRefusals(): string[] {
+  const handler = readFileSync(path.join(SRC, 'bridge/handlers/DataOpsHandler.ts'), 'utf8');
+  const from = handler.indexOf('private async handleRollback(');
+  const to = handler.indexOf('sendOperationStarted(this.deps, rollbackOpId', from);
+  expect(from).toBeGreaterThan(0);
+  expect(to).toBeGreaterThan(from);
+  const code = handler
+    .slice(from, to)
+    .replace(/^\s*(?:\/\/|\/?\*).*$/gm, '')
+    .replace(/\\(['"`])/g, '$1')
+    .replace(/['"`]\s*\+\s*['"`]/g, '')
+    // What goes to the log is not told to the page.
+    .replace(/this\.deps\.log\([^;]*;/g, '');
+  return [...code.matchAll(/(['`])((?:(?!\1).)*)\1/gs)]
+    .map(([, , said]) => said.replace(/\$\{[^}]*\}/g, HOLE))
+    .filter((said) => said.split(HOLE).join('').trim().split(/\s+/).length > 3);
+}
+
 const words = (text: string): string[] | undefined =>
   keysOf(dataOpsRefusalWords(text)) ?? keysOf(emptyingRefusalWords(text));
 
@@ -465,6 +501,18 @@ describe('what the DataOps page is refused, as the page is told it', () => {
 
   it.each(SAMPLES)('recognizes %s', (said, keys) => {
     expect(words(said)).toEqual(keys);
+  });
+
+  it('has words for every sentence a restore is refused with before it writes', () => {
+    const refusals = restoreRefusals();
+    // Read from the handler: the count falls to none if it is written another way.
+    expect(refusals.length).toBeGreaterThan(5);
+    const known = dataOpsRefusalWordings().map(({ said }) => said.replace(/\{\{\w+\}\}/g, HOLE));
+    const unworded = refusals.filter(
+      (refusal) =>
+        !known.some((said) => refusal.split(HOLE).every((piece) => said.includes(piece))),
+    );
+    expect(unworded).toEqual([]);
   });
 
   it('knows no sentence that nothing writes', async () => {

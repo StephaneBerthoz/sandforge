@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { dataOpsRefusalWordings } from '@sandforge/shared';
 import i18n from '../../i18n';
@@ -85,6 +87,42 @@ describe('what the DataOps page is refused, in the interface language', () => {
     });
     expect(said).toContain(`« ${fr.dataops.restoreConfirm.erasedSince.accept} »`);
     expect(said).not.toContain('host words');
+  });
+
+  it('says a restore into a refreshed sandbox without the ids of its orgs, and how to accept it', async () => {
+    const refused = (end: string): string =>
+      shown({
+        code: 'ORG_REPLACED_SINCE_BACKUP',
+        message:
+          'Restore not run: Acme UAT answers as org 00D000000000002AAA, not as org ' +
+          `00D000000000001AAA, which backup b-1 was taken from, ${end}`,
+      });
+    await i18n.changeLanguage('fr');
+    const declined = refused('and the restore into the org it is now was not confirmed.');
+    expect(declined).toContain('Acme UAT a été rafraîchie');
+    expect(declined).toContain("rien n'a été écrit");
+    expect(declined).not.toMatch(/00D|b-1|Restore/);
+    const unasked = refused('and nothing here can ask whether to restore into the org it is now.');
+    expect(unasked).toContain('Acme UAT a été rafraîchie');
+    expect(unasked).toContain('Developer: Reload Window');
+    expect(unasked).not.toMatch(/00D|b-1/);
+  });
+
+  it('names the button of the editor’s question as the editor shows it, in every language', () => {
+    for (const [locale, catalogue] of Object.entries(LOCALES)) {
+      const suffix = locale === 'en' ? '' : `.${locale.toLowerCase()}`;
+      const editor = JSON.parse(
+        readFileSync(
+          path.join(__dirname, `../../../../extension/l10n/bundle.l10n${suffix}.json`),
+          'utf8',
+        ),
+      ) as Record<string, string>;
+      for (const key of ['orgReplaced', 'orgReplacedUnasked']) {
+        expect(textOf(catalogue, `dataops.refused.${key}`), locale).toContain(
+          editor['Restore anyway'],
+        );
+      }
+    }
   });
 
   it('says how many emails would go out past what is left, limit by limit, and offers no mute', async () => {

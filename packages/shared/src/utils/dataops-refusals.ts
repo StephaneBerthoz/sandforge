@@ -94,6 +94,21 @@ const REFUSALS: readonly Wording[] = [
       'writes back by record Id, and an Id belongs to the org that holds it: to bring these ' +
       'records from {{from}} into {{name}}, copy them with Forge or Sync.',
   ),
+  ...(
+    [
+      ['dataops.refused.orgReplaced', 'and the restore into the org it is now was not confirmed.'],
+      [
+        'dataops.refused.orgReplacedUnasked',
+        'and nothing here can ask whether to restore into the org it is now.',
+      ],
+    ] as const
+  ).map(([key, end]) =>
+    wording(
+      key,
+      'Restore not run: {{name}} answers as org {{_}}, not as org {{_}}, which backup {{_}} was ' +
+        `taken from, ${end}`,
+    ),
+  ),
   wording(
     'dataops.refused.restoreElsewhere',
     `The records of backup {{_}} are not on this host: ${ON_EACH_HOST} Nothing was written. ` +
