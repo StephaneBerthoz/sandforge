@@ -9,6 +9,7 @@ import {
   directRelationsOf,
   giveDirectRelations,
   givenFieldsOf,
+  linkedOfTheResult,
   linkedToThePlatformLines,
   mayMeetDirectRelations,
   relationsGiven,
@@ -394,6 +395,18 @@ describe('what a run and a simulation say of them', () => {
       '1 record(s) linked to the relation the platform makes of their contact with its account, ' +
         "not written; 1 given the source's fields it lacked.",
     ]);
+  });
+
+  it('counts the records linked rather than written, whatever they were linked to', () => {
+    expect(linkedOfTheResult({})).toBe(0);
+    expect(
+      linkedOfTheResult({
+        writtenByThePlatform: { records: 2, given: 1 },
+        directRelations: { records: 3, given: 0 },
+        linkedToExisting: { records: 4, refusal: 'DUPLICATE_VALUE: held' },
+        linkedToCreated: { records: 5 },
+      }),
+    ).toBe(14);
   });
 
   it('says of a contact an upsert would update that its relation keeps what it holds', () => {

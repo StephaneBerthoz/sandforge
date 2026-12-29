@@ -458,6 +458,23 @@ export function linkedToThePlatformLines(
   ];
 }
 
+/** Of an object's records counted skipped, those the run linked rather than wrote. */
+export function linkedOfTheResult(
+  result: Partial<
+    Pick<
+      SyncObjectResult,
+      'writtenByThePlatform' | 'directRelations' | 'linkedToExisting' | 'linkedToCreated'
+    >
+  >,
+): number {
+  return [
+    result.writtenByThePlatform,
+    result.directRelations,
+    result.linkedToExisting,
+    result.linkedToCreated,
+  ].reduce((sum, linked) => sum + (linked?.records ?? 0), 0);
+}
+
 /** The lines the command prints of them under what a run's gate counted. */
 export function directRelationsCheckLines(
   check: Pick<SyncWriteCheck, 'relationsLinked' | 'relationsByThePlatform'>,

@@ -258,6 +258,7 @@ import {
 import { ConflictResolver } from '../src/modules/sync/ConflictResolver.js';
 import {
   directRelationsCheckLines,
+  linkedOfTheResult,
   linkedToThePlatformLines,
 } from '../src/modules/sync/directRelations.js';
 import { FieldMappingService } from '../src/modules/sync/FieldMapping.js';
@@ -2165,23 +2166,6 @@ export function objectCountsLine(
     `succeeded, ${result.failed ?? 0} failed, ${skipped} skipped` +
     (linked > 0 ? `, ${linked} linked` : '')
   );
-}
-
-/** Of an object's records counted skipped, those the run linked rather than wrote. */
-function linkedOfTheResult(
-  result: Partial<
-    Pick<
-      SyncObjectResult,
-      'writtenByThePlatform' | 'directRelations' | 'linkedToExisting' | 'linkedToCreated'
-    >
-  >,
-): number {
-  return [
-    result.writtenByThePlatform,
-    result.directRelations,
-    result.linkedToExisting,
-    result.linkedToCreated,
-  ].reduce((sum, linked) => sum + (linked?.records ?? 0), 0);
 }
 
 /**
