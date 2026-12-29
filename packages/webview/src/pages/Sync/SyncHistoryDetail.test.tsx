@@ -206,7 +206,11 @@ describe('SyncHistoryDetail', () => {
 
   it('says of a run that anonymized that what an earlier run copied is not', () => {
     const entry = makeMockEntry();
-    entry.result.anonymization = { fields: {}, saltFingerprint: 'abc', saltSource: 'secretStorage' };
+    entry.result.anonymization = {
+      fields: {},
+      saltFingerprint: 'abc',
+      saltSource: 'secretStorage',
+    };
     entry.result.objectResults[0] = { ...entry.result.objectResults[0], alreadyCopied: 2 };
     useSyncHistoryStore.setState({ selectedEntry: entry });
     render(<SyncHistoryDetail />);

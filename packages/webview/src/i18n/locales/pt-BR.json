@@ -2396,6 +2396,7 @@
       "notes": {
         "named": "{{name}}",
         "aLimit": "um limite do Salesforce",
+        "someAutomation": "Um gatilho ou um Flow da org",
         "leftOutAsConfirmed": "Deixado fora da execução, como confirmado antes de ela gravar.",
         "earlierRunsUnread": "Não foi possível ler o que execuções anteriores desta configuração gravaram ({{why}}): uma referência a um registro gravado por uma delas foi enviada como está na origem.",
         "linksUnkept": "Não foi possível guardar, para todos, em qual registro do destino cada registro gravado por esta execução se tornou ({{why}}): uma execução posterior pode enviar uma referência a um deles como está na origem.",

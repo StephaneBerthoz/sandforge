@@ -2396,6 +2396,7 @@
       "notes": {
         "named": "{{name}}",
         "aLimit": "a Salesforce limit",
+        "someAutomation": "A trigger or a Flow of the org",
         "leftOutAsConfirmed": "Left out of the run, as confirmed before it wrote.",
         "earlierRunsUnread": "What earlier runs of this configuration wrote could not be read ({{why}}): a lookup at a record one of them wrote went as the source holds it.",
         "linksUnkept": "Which record of the target each record this run wrote became could not all be kept ({{why}}): a later run may send a lookup at one of them as the source holds it.",

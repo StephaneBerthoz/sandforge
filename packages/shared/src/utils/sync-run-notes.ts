@@ -14,7 +14,7 @@ const NAMED = `${NOTES}.named`;
 export const RUN_NOTE_LISTS: WordingLists = {
   /** What hit a limit: a trigger, named by the org's answer, or something of its. */
   automation: [
-    wording('seed.limits.someAutomation', "The target's automation"),
+    wording(`${NOTES}.someAutomation`, "The target's automation"),
     wording(NAMED, '{{name}}'),
   ],
   /** The limit it hit, in the platform's words. */

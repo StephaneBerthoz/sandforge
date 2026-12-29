@@ -127,7 +127,8 @@ describe('CDCSubscriptionPanel', () => {
     expect(screen.getByTestId('cdc-kept').textContent).toBe(
       'What a session writes is kept as it writes it: once it has stopped, Earlier sessions, ' +
         'below, lists it, and its removal gives back what it wrote over, brings back from the ' +
-        'recycle bin what it deleted, and deletes what it created.',
+        'recycle bin what it deleted, and deletes what it created. A record it deleted does ' +
+        'not come back when the one it hung from was deleted later.',
     );
     expect(screen.queryByText(/is not kept/)).toBeNull();
   });

@@ -26,7 +26,7 @@ describe('the notes only a run of Sync writes', () => {
     expect(said("The target's automation")).toEqual([
       {
         key: 'sync.written.notes.limitSmaller',
-        params: { ...held, who: [{ key: 'seed.limits.someAutomation', params: {} }] },
+        params: { ...held, who: [{ key: 'sync.written.notes.someAutomation', params: {} }] },
       },
     ]);
     expect(said('Ledger_Trigger')).toEqual([

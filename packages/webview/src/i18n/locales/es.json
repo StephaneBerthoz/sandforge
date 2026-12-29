@@ -2396,6 +2396,7 @@
       "notes": {
         "named": "{{name}}",
         "aLimit": "un límite de Salesforce",
+        "someAutomation": "Un desencadenador o un Flow de la org",
         "leftOutAsConfirmed": "Queda fuera de la ejecución, como se confirmó antes de que escribiera.",
         "earlierRunsUnread": "No se pudo leer lo que escribieron las ejecuciones anteriores de esta configuración ({{why}}): una referencia a un registro escrito por una de ellas se envió tal como la tiene el origen.",
         "linksUnkept": "No se pudo guardar para todos en qué registro del destino se convirtió cada registro que escribió esta ejecución ({{why}}): una ejecución posterior puede enviar una referencia a uno de ellos tal como la tiene el origen.",

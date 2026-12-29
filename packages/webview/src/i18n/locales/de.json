@@ -2396,6 +2396,7 @@
       "notes": {
         "named": "{{name}}",
         "aLimit": "ein Salesforce-Limit",
+        "someAutomation": "Ein Trigger oder ein Flow der Org",
         "leftOutAsConfirmed": "Aus dem Lauf ausgelassen, wie vor dem Schreiben bestätigt.",
         "earlierRunsUnread": "Was frühere Läufe dieser Konfiguration geschrieben haben, konnte nicht gelesen werden ({{why}}): Ein Verweis auf einen von ihnen geschriebenen Datensatz ging so hinaus, wie die Quelle ihn enthält.",
         "linksUnkept": "Welcher Datensatz des Ziels aus jedem von diesem Lauf geschriebenen Datensatz wurde, konnte nicht für alle festgehalten werden ({{why}}): Ein späterer Lauf sendet einen Verweis auf einen davon möglicherweise so, wie die Quelle ihn enthält.",

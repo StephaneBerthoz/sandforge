@@ -2396,6 +2396,7 @@
       "notes": {
         "named": "{{name}}",
         "aLimit": "une limite de Salesforce",
+        "someAutomation": "Un déclencheur ou un Flow de l'org",
         "leftOutAsConfirmed": "Laissé hors de l'exécution, comme confirmé avant qu'elle écrive.",
         "earlierRunsUnread": "Ce que les exécutions précédentes de cette configuration ont écrit n'a pas pu être lu ({{why}}) : une référence à un enregistrement écrit par l'une d'elles est partie telle que la source la contient.",
         "linksUnkept": "L'enregistrement de la cible que chaque enregistrement écrit par cette exécution est devenu n'a pas pu être retenu pour tous ({{why}}) : une exécution suivante peut envoyer une référence à l'un d'eux telle que la source la contient.",

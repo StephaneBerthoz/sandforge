@@ -871,7 +871,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       {
         key: 'sync.written.notes.limitMore',
         params: {
-          who: [{ key: 'seed.limits.someAutomation', params: {} }],
+          who: [{ key: 'sync.written.notes.someAutomation', params: {} }],
           hit: [{ key: 'sync.written.notes.aLimit', params: {} }],
           from: '116',
           count: 1,
