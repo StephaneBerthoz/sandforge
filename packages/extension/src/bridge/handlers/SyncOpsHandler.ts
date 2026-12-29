@@ -2129,7 +2129,12 @@ export class SyncOpsHandler implements DomainHandler {
           // query, the fields are read in column groups (`readColumnsApart`),
           // the first with the filter and the order, to the bound; the others by
           // the ids it returned.
-          const described = (await conn.describe(safeObj)).fields.map((field) => field.name);
+          // Asked once: an object read by its related records' ids is read
+          // 200 of them at a time.
+          const describe = () => conn.describe(safeObj);
+          const described = (
+            await describeCached(config.sourceOrgId, safeObj, describe)
+          ).fields.map((field) => field.name);
           const fields = described.length > 0 ? described : ['Id'];
           const pages = {
             // jsforce hands back a thenable `Query`, not a Promise.

@@ -1531,6 +1531,19 @@ export function buildQueryFn(
   bound: number = SYNC_READ_CAP_DEFAULT,
   onCut?: (objectApiName: string, read: number) => void,
 ) {
+  /** Each object's fields, asked once: one read by its related records' ids is read 200 at a time. */
+  const fieldsOf = new Map<string, Promise<string[]>>();
+  const fieldsRead = (object: string): Promise<string[]> => {
+    const asked = fieldsOf.get(object);
+    if (asked) return asked;
+    const fields = conn
+      .sobject(object)
+      .describe()
+      .then((described) => wholeReadFieldsOf(described.fields));
+    fieldsOf.set(object, fields);
+    fields.catch(() => fieldsOf.delete(object));
+    return fields;
+  };
   return async (
     _orgId: string,
     objectConfig: SyncObjectConfig,
@@ -1546,8 +1559,7 @@ export function buildQueryFn(
       query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),
       queryMore: async (url: string) => conn.queryMore<Record<string, unknown>>(url),
     };
-    const described = await conn.sobject(object).describe();
-    const fields = wholeReadFieldsOf(described.fields);
+    const fields = await fieldsRead(object);
     let truncated = false;
     // Asked by name with no LIMIT, the rows come a page of 2 000 at most at
     // a time: every page is read, as the panel reads them.

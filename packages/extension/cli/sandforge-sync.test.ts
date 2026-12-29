@@ -1306,6 +1306,31 @@ describe('the read of an object', () => {
     expect(conn.query).not.toHaveBeenCalledWith(expect.stringContaining('LIMIT'));
   });
 
+  it('describes an object once, however many lists of related records it is read by', async () => {
+    let refused = true;
+    const describe = vi.fn(async () => {
+      if (refused) throw new Error('REQUEST_LIMIT_EXCEEDED');
+      return { fields: [{ name: 'Id', type: 'id' }] };
+    });
+    const conn = {
+      query: vi.fn(async () => ({ records: [], done: true })),
+      queryMore: vi.fn(),
+      sobject: vi.fn(() => ({ describe })),
+    };
+    const [account] = buildConfig(parseArgs(argv(...MINIMAL))).objects;
+    const read = buildQueryFn(conn as unknown as Connection);
+
+    // One that failed is asked again.
+    await expect(read('SRC', account)).rejects.toThrow('REQUEST_LIMIT_EXCEEDED');
+    refused = false;
+    for (const n of [1, 2, 3]) await read('SRC', account, { among: `'00100000000000${n}AAA'` });
+    await read('SRC', { ...account, objectApiName: 'Contact' });
+
+    expect(conn.query).toHaveBeenCalledTimes(4);
+    expect(conn.sobject.mock.calls).toEqual([['Account'], ['Account'], ['Contact']]);
+    expect(describe).toHaveBeenCalledTimes(3);
+  });
+
   it("reads a delta from its bound, with the object's filter kept whole, as the panel does", async () => {
     const conn = {
       query: vi.fn(async () => ({ records: [], done: true })),

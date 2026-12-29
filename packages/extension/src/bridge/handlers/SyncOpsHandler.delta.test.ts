@@ -301,6 +301,25 @@ describe('sync:execute of a saved delta configuration', () => {
     new SyncConfigStore(deps.configStore).save(deltaConfig());
   });
 
+  // Read 200 related records at a time, an object was described before each read.
+  it('describes an object of the source once for the run, its reads included', async () => {
+    mockOrgs(sourceRows());
+
+    await run(handler, 'run-1', deltaConfig());
+
+    expect(lastResult(deps).status).toBe('success');
+    const connections = vi.mocked(getJsforceConnection).mock;
+    let described = 0;
+    for (const [at, [orgId]] of connections.calls.entries()) {
+      if (orgId !== 'src-org') continue;
+      const conn = await (connections.results[at]?.value as ReturnType<
+        typeof getJsforceConnection
+      >);
+      described += vi.mocked(conn.describe).mock.calls.length;
+    }
+    expect(described).toBe(1);
+  });
+
   it('reads whole first, then only what changed since the watermark, and carries the deletion', async () => {
     const source = sourceRows();
     const orgs = mockOrgs(source);
