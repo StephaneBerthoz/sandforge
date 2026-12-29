@@ -42,6 +42,7 @@ import {
   splitStandardPricebookEntries,
 } from '@sandforge/shared';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
+import { onTheTargetsUniqueFields } from './targetUniqueFields.js';
 import {
   ContactPointNeutralizer,
   unreachableFieldsOf,
@@ -2802,7 +2803,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   ): Promise<void> {
     const wroteOver = this.duplicatesOfOthers.before(rows);
     const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
-    this.deps.anonymizer.anonymize(rows, rules, objectApiName);
+    const { describeFields, anonymizer } = this.deps;
+    const onTarget = await onTheTargetsUniqueFields(rules, objectApiName, describeFields);
+    anonymizer.anonymize(rows, onTarget, objectApiName);
     await this.neutralizeContactPoints(objectApiName, rows);
     redactTexts?.();
     wroteOver();

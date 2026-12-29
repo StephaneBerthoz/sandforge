@@ -1130,6 +1130,82 @@ describe('SmartAnonymizer', () => {
     });
   });
 
+  describe('a field the org holds unique', () => {
+    /** The identity numbers a run writes over `count` of them, all of the same last four. */
+    const written = (
+      count: number,
+      over: Partial<AnonymizationRule>,
+      read: (n: number) => unknown = (n) => `P${String(n).padStart(6, '0')}-0042`,
+    ): unknown[] =>
+      new SmartAnonymizer(undefined, 'salt')
+        .anonymize(
+          Array.from({ length: count }, (_, n) => ({ Id: `003${n}`, Passport__c: read(n) })),
+          [
+            makeRule({
+              fieldApiName: 'Passport__c',
+              fieldType: 'string',
+              fieldLength: 20,
+              unique: true,
+              ...over,
+            }),
+          ],
+          'Contact' as ApiName,
+        )
+        .map((row) => row.Passport__c);
+
+    // 200 records are a call, 2,000 a batch of the Bulk API.
+    it.each([200, 2000])(
+      'takes no value twice over %s records, whatever the method, and never the one it held',
+      (count) => {
+        for (const method of [
+          'fake',
+          'mask',
+          'hash',
+          'redact',
+          'shuffle',
+          'preserve_format',
+          'age_band',
+          'generalize',
+        ] as const) {
+          const values = written(count, { method });
+          expect(new Set(values.map((v) => String(v).toLowerCase())).size, method).toBe(count);
+          expect(
+            values.every((v) => typeof v === 'string' && v.length > 0 && v.length <= 20),
+            method,
+          ).toBe(true);
+        }
+      },
+    );
+
+    it('takes a digest cut to a few characters for no two records', () => {
+      const values = written(2000, { method: 'hash', fieldLength: 5 });
+      expect(new Set(values).size).toBe(2000);
+    });
+
+    it('takes a value of its own in place of nothing where the org requires it, a number too', () => {
+      const texts = written(200, { method: 'nullify', required: true });
+      expect(new Set(texts).size).toBe(200);
+      const cut = written(200, { method: 'truncate', required: true });
+      expect(new Set(cut).size).toBe(200);
+      expect(cut).not.toContain('');
+
+      const numbers = written(
+        200,
+        { method: 'nullify', required: true, fieldType: 'double', fieldLength: undefined },
+        (n) => 10_000_000 + n,
+      );
+      expect(new Set(numbers).size).toBe(200);
+      expect(numbers.every((v) => typeof v === 'number' && String(v).length === 8)).toBe(true);
+    });
+
+    it('repeats as its method writes it where the org lets it', () => {
+      expect(new Set(written(200, { method: 'redact', unique: undefined }))).toEqual(
+        new Set(['[REDACTED]']),
+      );
+      expect(new Set(written(200, { method: 'truncate' }))).toEqual(new Set(['']));
+    });
+  });
+
   describe('constructor', () => {
     it('creates its own PersonaRegistry if none provided', () => {
       const anon = new SmartAnonymizer();

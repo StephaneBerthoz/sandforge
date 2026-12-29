@@ -198,11 +198,12 @@ export class ValuesApart {
 
   /**
    * A whole number of as many digits as the one read, or as the field takes
-   * where those are few and the layout is not asked for.
+   * where those are few and the layout is not asked for. Where nothing says
+   * how many it takes, the one read does: it fits.
    */
   private number(rule: RuleOnItsField, read: string, n: number, likeIt: boolean): number {
-    const most = Math.min(rule.takes?.digits ?? MOST_DIGITS, MOST_DIGITS);
     const digits = /^-?(\d+)/.exec(read)?.[1].length ?? 1;
+    const most = Math.min(rule.takes?.digits ?? digits, MOST_DIGITS);
     const width = likeIt || digits >= ENOUGH_DIGITS ? Math.min(digits, most) : most;
     const least = 10n ** BigInt(width - 1);
     const drawn = this.digest(`number|${scopeOf(rule)}|${n}|${read}`).readBigUInt64BE();

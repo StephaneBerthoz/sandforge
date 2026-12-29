@@ -19,6 +19,8 @@ import {
 } from '../../core/common/contactPointLists.js';
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
+import type { RuleOnItsField } from '../dataops/fieldTakes.js';
+import { ValuesApart } from '../dataops/valuesApart.js';
 import { namePartOf } from './namedPersonFields.js';
 import { NamesDrawnAhead } from './namesDrawnAhead.js';
 
@@ -578,6 +580,22 @@ function wholeNameOf({ firstName, lastName }: AnonymizedPersona, held: string): 
     : whole;
 }
 
+/** A rule as the keeper of the values apart reads it: what its field takes. */
+function onItsField(rule: AnonymizationRule): RuleOnItsField {
+  return {
+    objectApiName: rule.objectApiName,
+    fieldApiName: rule.fieldApiName,
+    method: 'fake',
+    config: {},
+    takes: {
+      type: rule.fieldType?.toLowerCase() ?? 'string',
+      ...(rule.fieldLength !== undefined ? { length: rule.fieldLength } : {}),
+      unique: true,
+      ...(rule.required === true ? { required: true as const } : {}),
+    },
+  };
+}
+
 /**
  * Applies anonymization rules to records using 10 methods.
  * Uses PersonaRegistry for cross-object coherent fake data.
@@ -587,6 +605,9 @@ export class SmartAnonymizer {
 
   /** HMAC key for the `hash` method. See the constructor for the fallback. */
   private readonly hashSalt: string;
+
+  /** Keeps apart the values of a field no two records may hold one of. */
+  private readonly apart: ValuesApart;
 
   /**
    * @param personaRegistry - Shared registry for cross-object coherent fakes.
@@ -604,6 +625,7 @@ export class SmartAnonymizer {
   constructor(personaRegistry?: PersonaRegistry, hashSalt?: string) {
     this.hashSalt = hashSalt ?? randomBytes(32).toString('hex');
     this.personaRegistry = personaRegistry ?? new PersonaRegistry(this.hashSalt);
+    this.apart = new ValuesApart(this.hashSalt);
   }
 
   /** Get the persona registry for inspection/testing. */
@@ -647,17 +669,40 @@ export class SmartAnonymizer {
           ? rule.fieldType?.toLowerCase() === CHECKBOX_TYPE
             ? false
             : null
-          : fitted(this.writtenOver(rule, String(value), recordId, names), rule.fieldLength);
+          : this.fittedApart(rule, value, this.writtenOver(rule, String(value), recordId, names));
+        // An empty text is no value either: `truncate` keeps nothing.
+        const empty = written === null || written === '';
         record[rule.fieldApiName] =
-          written === null && rule.required === true ? this.madeUp(rule, recordId) : written;
+          empty && rule.required === true ? this.madeUp(rule, value, recordId) : written;
       }
     }
 
     return records;
   }
 
-  /** What a field the org requires takes in place of nothing, which costs the whole record. */
-  private madeUp(rule: AnonymizationRule, recordId: string): string | number | null {
+  /**
+   * A value within its field's length and, of a field the org holds unique,
+   * no other record's: `[REDACTED]`, a mask's last four characters, a band of
+   * years are one value for many, and a digest cut short may be. The first
+   * record of a value takes it, each other one made up for it.
+   */
+  private fittedApart(rule: AnonymizationRule, held: unknown, written: unknown): unknown {
+    return fitted(
+      rule.unique === true ? this.apart.of(onItsField(rule), held, written) : written,
+      rule.fieldLength,
+    );
+  }
+
+  /**
+   * What a field the org requires takes in place of nothing, which costs the
+   * whole record: one value a record where the org holds it unique, as the
+   * number made up for one is the same for all.
+   */
+  private madeUp(rule: AnonymizationRule, held: unknown, recordId: string): string | number | null {
+    if (rule.unique === true) {
+      const own = this.apart.madeUp(onItsField(rule), held);
+      if (own !== undefined) return own;
+    }
     const token = this.tokenOf(rule.fieldApiName, recordId);
     return madeUpWhereRequired(rule.fieldType ?? 'string', token, rule.fieldLength) ?? null;
   }
