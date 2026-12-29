@@ -116,6 +116,26 @@ describe('SyncRemovalHandler', () => {
       'sync:removal:info:response',
     )[0]?.payload.info;
   const trail = () => new AuditTrailStore(store).list().entries;
+  /** Has the handler tell the maskings left open on the target of what it puts back. */
+  const tellMaskingsLeftOpen = (): void => {
+    const journals = new MaskingJournals({
+      backups: () => path.join(dir, 'backups'),
+      checkpoints: () => new MaskingCheckpointStore(store),
+      log: () => undefined,
+      snapshots: () => ({ taken: [], has: () => false }),
+      setOpen: () => false,
+      writtenByOthers: () => [],
+    });
+    handler.setMaskingRuns((orgId) =>
+      runsPutBackOf({
+        orgId,
+        config: store,
+        journals,
+        templateRules: () => undefined,
+        files: new BackupRecordStore(nodeBackupFiles(dir)),
+      }),
+    );
+  };
 
   /** A run ten minutes ago that created two accounts and a file. */
   async function ran(runId = 'run-1'): Promise<void> {
@@ -845,23 +865,6 @@ describe('SyncRemovalHandler', () => {
       vi.mocked(removalOrg).mockReturnValue(target);
     });
 
-    /** The maskings left stopped on an org, as the panel reads them. */
-    const maskingRunsOf = (orgId: string): ReturnType<typeof runsPutBackOf> =>
-      runsPutBackOf({
-        orgId,
-        config: store,
-        journals: new MaskingJournals({
-          backups: () => path.join(dir, 'backups'),
-          checkpoints: () => new MaskingCheckpointStore(store),
-          log: () => undefined,
-          snapshots: () => ({ taken: [], has: () => false }),
-          setOpen: () => false,
-          writtenByOthers: () => [],
-        }),
-        templateRules: () => undefined,
-        files: new BackupRecordStore(nodeBackupFiles(dir)),
-      });
-
     it('is listed and offered with what it wrote over, though it created nothing', async () => {
       await handler.handle(buildMsg('sync:removal:info', { runId: 'run-over' }));
 
@@ -910,7 +913,7 @@ describe('SyncRemovalHandler', () => {
         // Went on after the run: the value the run kept is from before it.
         lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       });
-      handler.setMaskingRuns((orgId) => maskingRunsOf(orgId));
+      tellMaskingsLeftOpen();
 
       // Its confirmation says it first, with the count, and nothing is written.
       await handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-over' }));
@@ -978,7 +981,7 @@ describe('SyncRemovalHandler', () => {
         lastId: fakeId('001', 9),
         lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       });
-      handler.setMaskingRuns((orgId) => maskingRunsOf(orgId));
+      tellMaskingsLeftOpen();
 
       await handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-dated' }));
 
@@ -1285,6 +1288,32 @@ describe('SyncRemovalHandler', () => {
       vi.mocked(deps.broker.postToWebview).mockClear();
       await handler.handle(buildMsg('sync:remove', { runId: 'run-deleted' }));
       expect(errors()[0]?.payload.code).toBe('ALREADY_REMOVED');
+    });
+
+    it('says to the page, by a code, of which records a masking left stopped could not be told', async () => {
+      const { listed } = openMasking(store, dir, {
+        orgId: TARGET,
+        objectApiName: 'Contact',
+        field: 'LastName',
+        lastId: fakeId('003', 99),
+        lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      });
+      tellMaskingsLeftOpen();
+      vi.spyOn(org, 'describeGlobal').mockRejectedValue(new Error('QUERY_TIMEOUT'));
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-deleted' }));
+
+      expect(answer()).toMatchObject({ undeleted: [{ undeleted: 2 }] });
+      expect(await listed()).toEqual([C1, C2]);
+      const said = posted<BaseMessage & { payload: { code?: string } }>('notification').map(
+        (m) => m.payload,
+      );
+      expect(said.map(({ code }) => code)).toEqual(['MASKING_SET_MASKS_AGAIN', 'MASKING_NOT_TOLD']);
+      expect(said[1]).toMatchObject({
+        level: 'warning',
+        message: expect.stringContaining('Which Contact records came back') as string,
+        params: { object: 'Contact', why: 'QUERY_TIMEOUT' },
+      });
     });
 
     it('counts apart those the org brings back no more, deleted before a record they hang from', async () => {

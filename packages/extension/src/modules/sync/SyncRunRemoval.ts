@@ -87,6 +87,7 @@ import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
 import { landedLate } from './landedLate.js';
 import { runCallsNow, type CallEnded, type CallLanding } from './unansweredCalls.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
+import type { MaskingNotice } from '../dataops/restoredRuns.js';
 import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
   byAPerson,
@@ -212,6 +213,12 @@ export interface SyncRunRemovalInput {
    * resume masks it again, where it would have left it in clear.
    */
   maskings?: MaskingsTold;
+  /**
+   * Told of the records that came back with others and that such a masking
+   * could not be told of, as the undeletes end: the sentence of the outcome's
+   * notes, and the code the panel words it by.
+   */
+  onMaskingNotTold?: (notice: MaskingNotice & { message: string }) => void;
   /** Stops the removal before its next call to the org. */
   signal?: AbortSignal;
   /** Told how many of the run's creations are settled, after each step. */
@@ -603,7 +610,11 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
-            notes.push(...along.notes());
+            const untold = along.notices();
+            for (const [at, message] of along.notes().entries()) {
+              notes.push(message);
+              if (untold[at]) input.onMaskingNotTold?.({ message, ...untold[at] });
+            }
             if (unchanged && undeleted.wrote) {
               const writerOf = writerOnce(input.org);
               for (const { objectApiName, ids } of back) {

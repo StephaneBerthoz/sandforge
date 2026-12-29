@@ -577,6 +577,7 @@ export {
   type EmptyingReasonWords,
 } from './utils/emptying-reasons.js';
 export { emptyingRefusalWordings, emptyingRefusalWords } from './utils/emptying-refusals.js';
+export { maskingUntoldWords } from './utils/masking-untold.js';
 export {
   resumeRefusalKeys,
   resumeRefusalWords,

@@ -11,6 +11,7 @@
  * which its own part of the page loads.
  */
 
+import { MASKING_UNTOLD } from './masking-untold.js';
 import {
   wording,
   wordsIn,
@@ -297,33 +298,7 @@ const REFUSALS: readonly Wording[] = [
   ),
 
   // One left stopped, which could not be told of the records a restore puts back.
-  wording(
-    'dataops.refused.maskingNotTold',
-    'No more {{apiName}} records were put back: a masking left stopped on this org would leave ' +
-      'them unmasked once resumed.',
-  ),
-  wording(
-    'dataops.refused.maskingNotToldAny',
-    'No more records were put back: a masking left stopped on this org would leave them unmasked ' +
-      'once resumed.',
-  ),
-  wording(
-    'dataops.refused.journalUnopened',
-    'Its journal, {{path}}, could not be opened ({{why}}): close what holds it, or give yourself ' +
-      'the right to read it.',
-  ),
-  wording(
-    'dataops.refused.placeNotKept',
-    'Where it stopped could not be kept ({{why}}): free room on the disk.',
-  ),
-  wording('dataops.refused.journalUnread', 'Its journal was not read ({{why}}).'),
-  wording('dataops.refused.startAgain', 'Then start this again.'),
-  wording(
-    'dataops.refused.setNotTold',
-    'No more {{apiName}} records were put back: the masking in slices {{_}} is still open, and ' +
-      'those it has to mask again could not be noted — {{why}}. Free room on the disk and restore ' +
-      'again, or give that masking up first.',
-  ),
+  ...MASKING_UNTOLD,
 
   // One given up.
   wording(

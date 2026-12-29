@@ -293,7 +293,10 @@ const emailsSaid = (act: DataOpsAct, mute?: DataOpsEmailsMute): string =>
 /** The keys a refusal is said by, in their order. */
 const keysOf = (words: readonly { key: string }[] | undefined): string[] | undefined =>
   words?.map(({ key }) =>
-    key.replace(/^(?:dataops(?:Empty)?\.refused|common\.callsRunning)\./, ''),
+    key.replace(
+      /^(?:dataops(?:Empty)?\.refused|common\.(?:callsRunning|stoppedMasking\.refused))\./,
+      '',
+    ),
   );
 
 /** Each refusal a function of the extension writes, with the keys the panel says it by. */

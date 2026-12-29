@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 
 import { callsHoldWords } from '../../utils/callsRunning';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { maskingUntoldText } from '../../utils/maskingUntold';
 
 /**
  * A call as a line of the card names it: the one the run stopped during, or
@@ -179,7 +180,9 @@ export function removalErrorShown(
   removal: RemovalRefused & { error: string },
   of: RemovalRefusedOf,
 ): { message: string; code?: string | null } {
-  const said = removalRefusalWords(t, removal, of);
+  const said =
+    removalRefusalWords(t, removal, of) ??
+    maskingUntoldText(removal.error, (key, options) => t(key, options ?? {}));
   return said === undefined
     ? { message: removal.error, code: removal.errorCode }
     : { message: said };

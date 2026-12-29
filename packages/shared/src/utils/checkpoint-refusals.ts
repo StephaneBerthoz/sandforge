@@ -11,6 +11,7 @@
  */
 
 import { CALLS_RUNNING, FROM_THEN } from './calls-running.js';
+import { MASKING_UNTOLD } from './masking-untold.js';
 import {
   countOf,
   NUMBERS,
@@ -727,6 +728,8 @@ const KEPT: readonly Wording[] = [
 // What opens with words of its own before what opens with a name.
 const REFUSALS: readonly Wording[] = [
   ...NOTHING,
+  // What stopped it part way, before a masking left stopped was told of what it puts back.
+  ...MASKING_UNTOLD,
   ...KEPT,
   ...FILES,
   ...RUN_WRITING,

@@ -423,7 +423,16 @@
       "readsAgain_other": "Die Maskierung in Abschnitten {{set}}, auf einen Filter beschränkt, ist noch offen, und {{formatted}} Datensätze, die sie erneut lesen soll, enthalten ihre Werte. Auf der Registerkarte „Maskierung“ von DataOps liest „Fortsetzen“ sie erneut mit dem Filter und maskiert die, die er noch auswählt, und „Den Lauf aufgeben“ lässt sie, wie sie jetzt sind.",
       "neverRead_one": "{{formatted}} Datensatz von {{object}} kam aus dem Papierkorb zurück, den die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt ihn, wie er ist. Ist diese Maskierung fertig, maskiert ihn ein neuer Lauf mit demselben Filter, wenn der Filter ihn auswählt.",
       "neverRead_other": "{{formatted}} Datensätze von {{object}} kamen aus dem Papierkorb zurück, die die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt sie, wie sie sind. Ist diese Maskierung fertig, maskiert ein neuer Lauf mit demselben Filter die, die der Filter auswählt.",
-      "notTold": "Welche Datensätze von {{object}} mit den anderen aus dem Papierkorb zurückkamen, ließ sich nicht lesen ({{why}}): Die gestoppte Maskierung weiß nichts von ihnen. Ist ihre Fortsetzung fertig, führen Sie diese Maskierung als neuen Lauf erneut aus: Er geht alle Datensätze durch."
+      "notTold": "Welche Datensätze von {{object}} mit den anderen aus dem Papierkorb zurückkamen, ließ sich nicht lesen ({{why}}): Die gestoppte Maskierung weiß nichts von ihnen. Ist ihre Fortsetzung fertig, führen Sie diese Maskierung als neuen Lauf erneut aus: Er geht alle Datensätze durch.",
+      "refused": {
+        "maskingNotTold": "Es wurden keine weiteren {{apiName}}-Datensätze zurückgeschrieben: Eine gestoppte Maskierung dieser Org würde sie beim Fortsetzen unmaskiert lassen.",
+        "maskingNotToldAny": "Es wurden keine weiteren Datensätze zurückgeschrieben: Eine gestoppte Maskierung dieser Org würde sie beim Fortsetzen unmaskiert lassen.",
+        "journalUnopened": "Ihr Journal, {{path}}, konnte nicht geöffnet werden ({{why}}): Schließen Sie, was es offen hält, oder geben Sie sich das Recht, es zu lesen.",
+        "placeNotKept": "Wo sie gestoppt hat, konnte auf diesem Rechner nicht festgehalten werden ({{why}}): Schaffen Sie Platz auf dem Datenträger.",
+        "journalUnread": "Ihr Journal wurde nicht gelesen ({{why}}).",
+        "startAgain": "Starten Sie danach erneut.",
+        "setNotTold": "Es wurden keine weiteren {{apiName}}-Datensätze zurückgeschrieben: Eine Maskierung in Abschnitten ist noch offen, und die Datensätze, die sie erneut maskieren muss, konnten nicht vermerkt werden ({{why}}). Schaffen Sie Platz auf dem Datenträger und starten Sie erneut, oder geben Sie diese Maskierung zuerst auf („Den Lauf aufgeben“ auf der Registerkarte „Maskierung“ von DataOps)."
+      }
     },
     "saveRefused": {
       "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
@@ -4672,13 +4681,6 @@
       "uncounted": "Die Org hat nicht gesagt, wie viele {{apiName}}-Datensätze sie enthält.",
       "setWithoutObject": "Die Abschnitte dieser Maskierung enthalten kein {{apiName}}: Es wurde nichts weiter maskiert.",
       "sliceMoved": "Die Sicherung des Abschnitts {{at}} von {{apiName}} enthält den Datensatz nicht mehr, bei dem der Lauf gestoppt hat: Es ist nicht die Datei, aus der der Abschnitt maskiert wurde, und es wurde nichts weiter davon maskiert.",
-      "maskingNotTold": "Es wurden keine weiteren {{apiName}}-Datensätze zurückgeschrieben: Eine gestoppte Maskierung dieser Org würde sie beim Fortsetzen unmaskiert lassen.",
-      "maskingNotToldAny": "Es wurden keine weiteren Datensätze zurückgeschrieben: Eine gestoppte Maskierung dieser Org würde sie beim Fortsetzen unmaskiert lassen.",
-      "journalUnopened": "Ihr Journal, {{path}}, konnte nicht geöffnet werden ({{why}}): Schließen Sie, was es offen hält, oder geben Sie sich das Recht, es zu lesen.",
-      "placeNotKept": "Wo sie gestoppt hat, konnte auf diesem Rechner nicht festgehalten werden ({{why}}): Schaffen Sie Platz auf dem Datenträger.",
-      "journalUnread": "Ihr Journal wurde nicht gelesen ({{why}}).",
-      "startAgain": "Starten Sie danach erneut.",
-      "setNotTold": "Es wurden keine weiteren {{apiName}}-Datensätze zurückgeschrieben: Eine Maskierung in Abschnitten ist noch offen, und die Datensätze, die sie erneut maskieren muss, konnten nicht vermerkt werden ({{why}}). Schaffen Sie Platz auf dem Datenträger und stellen Sie erneut wieder her, oder geben Sie diese Maskierung zuerst auf („{{abandon}}“).",
       "journalHeld": "Nichts wurde aufgegeben: Das Journal des Laufs, {{path}}, konnte nicht gelöscht werden ({{why}}). Schließen Sie, was es offen hält, oder geben Sie sich das Recht, in seinen Ordner zu schreiben, und geben Sie den Lauf dann erneut auf.",
       "cleanupNoDate": "{{label}}-Datensätze tragen kein Datum der letzten Änderung.",
       "cleanupNotLookup": "{{apiName}} ist kein Lookup-Feld von {{label}}, das einen Datensatz ohne übergeordneten Datensatz lassen kann.",

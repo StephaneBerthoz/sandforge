@@ -141,6 +141,20 @@ describe('removalRefusalWords, on a page in French', () => {
     expect(words('NOT_KEPT', null, { notKept: 'seed.removal.notKept' })).toContain('seed');
   });
 
+  it('says what a masking left stopped keeps from being given back, with what to do and no hint', () => {
+    const error =
+      'No more Contact records were put back: a masking left stopped on this org would leave ' +
+      'them unmasked once resumed. Its journal was not read (EIO: i/o error). Then start this again.';
+    expect(removalErrorShown(i18n.t, { error, errorCode: 'REMOVE_ERROR' }, { org: 'DEV' })).toEqual(
+      {
+        message:
+          "Plus aucun enregistrement Contact n'a été remis : un masquage resté arrêté sur cette " +
+          "org les laisserait non masqués une fois repris. Son journal n'a pas été lu (EIO: i/o " +
+          'error). Relancez ensuite.',
+      },
+    );
+  });
+
   it('leaves the banner what the org answered, with its code, and no hint under words of its own', () => {
     const of = { org: 'DEV' };
     expect(

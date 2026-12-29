@@ -423,7 +423,16 @@
       "readsAgain_other": "Le masquage en tranches {{set}}, limité par un filtre, est encore ouvert, et {{formatted}} enregistrements qu'il doit relire contiennent leurs valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » les relit avec le filtre et masque ceux qu'il retient encore, et « Abandonner l'exécution » les laisse tels qu'ils sont maintenant.",
       "neverRead_one": "{{formatted}} enregistrement {{object}} est revenu de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, l'ait jamais lu : sa reprise le laisse tel quel. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre le masque si le filtre le retient.",
       "neverRead_other": "{{formatted}} enregistrements {{object}} sont revenus de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, les ait jamais lus : sa reprise les laisse tels quels. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre masque ceux que le filtre retient.",
-      "notTold": "Les enregistrements {{object}} revenus de la corbeille avec les autres n'ont pas pu être lus ({{why}}) : le masquage arrêté n'en a pas été averti. Une fois sa reprise terminée, relancez ce masquage par une nouvelle exécution : elle passe sur tous les enregistrements."
+      "notTold": "Les enregistrements {{object}} revenus de la corbeille avec les autres n'ont pas pu être lus ({{why}}) : le masquage arrêté n'en a pas été averti. Une fois sa reprise terminée, relancez ce masquage par une nouvelle exécution : elle passe sur tous les enregistrements.",
+      "refused": {
+        "maskingNotTold": "Plus aucun enregistrement {{apiName}} n'a été remis : un masquage resté arrêté sur cette org les laisserait non masqués une fois repris.",
+        "maskingNotToldAny": "Plus aucun enregistrement n'a été remis : un masquage resté arrêté sur cette org les laisserait non masqués une fois repris.",
+        "journalUnopened": "Son journal, {{path}}, n'a pas pu être ouvert ({{why}}) : fermez ce qui le retient, ou donnez-vous le droit de le lire.",
+        "placeNotKept": "L'endroit où il s'est arrêté n'a pas pu être gardé sur cette machine ({{why}}) : libérez de la place sur le disque.",
+        "journalUnread": "Son journal n'a pas été lu ({{why}}).",
+        "startAgain": "Relancez ensuite.",
+        "setNotTold": "Plus aucun enregistrement {{apiName}} n'a été remis : un masquage par tranches est encore ouvert, et ceux qu'il doit masquer de nouveau n'ont pas pu être notés ({{why}}). Libérez de la place sur le disque et relancez, ou renoncez d'abord à ce masquage (« Abandonner l'exécution », dans l'onglet Masquage de DataOps)."
+      }
     },
     "saveRefused": {
       "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",
@@ -4672,13 +4681,6 @@
       "uncounted": "L'org n'a pas dit combien d'enregistrements {{apiName}} elle contient.",
       "setWithoutObject": "Les tranches de ce masquage ne contiennent pas {{apiName}} : rien de plus n'a été masqué.",
       "sliceMoved": "La sauvegarde de la tranche {{at}} de {{apiName}} ne contient plus l'enregistrement où l'exécution s'est arrêtée : ce n'est pas le fichier à partir duquel la tranche a été masquée, et rien de plus n'en a été masqué.",
-      "maskingNotTold": "Plus aucun enregistrement {{apiName}} n'a été remis : un masquage resté arrêté sur cette org les laisserait non masqués une fois repris.",
-      "maskingNotToldAny": "Plus aucun enregistrement n'a été remis : un masquage resté arrêté sur cette org les laisserait non masqués une fois repris.",
-      "journalUnopened": "Son journal, {{path}}, n'a pas pu être ouvert ({{why}}) : fermez ce qui le retient, ou donnez-vous le droit de le lire.",
-      "placeNotKept": "L'endroit où il s'est arrêté n'a pas pu être gardé sur cette machine ({{why}}) : libérez de la place sur le disque.",
-      "journalUnread": "Son journal n'a pas été lu ({{why}}).",
-      "startAgain": "Relancez ensuite.",
-      "setNotTold": "Plus aucun enregistrement {{apiName}} n'a été remis : un masquage par tranches est encore ouvert, et ceux qu'il doit masquer de nouveau n'ont pas pu être notés ({{why}}). Libérez de la place sur le disque et relancez la restauration, ou renoncez d'abord à ce masquage (« {{abandon}} »).",
       "journalHeld": "Rien n'a été abandonné : le journal de l'exécution, {{path}}, n'a pas pu être supprimé ({{why}}). Fermez ce qui le retient, ou donnez-vous le droit d'écrire dans son dossier, puis renoncez de nouveau à l'exécution.",
       "cleanupNoDate": "Les enregistrements {{label}} ne portent pas de date de dernière modification.",
       "cleanupNotLookup": "{{apiName}} n'est pas un champ de référence de {{label}} qui peut laisser un enregistrement sans son parent.",

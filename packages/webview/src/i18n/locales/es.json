@@ -423,7 +423,16 @@
       "readsAgain_other": "El enmascaramiento en tramos {{set}}, limitado por un filtro, sigue abierto, y {{formatted}} registros que debe volver a leer contienen sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» los vuelve a leer con el filtro y enmascara los que aún elige, y «Abandonar la ejecución» los deja como están ahora.",
       "neverRead_one": "{{formatted}} registro de {{object}} volvió de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, lo hubiera leído: su reanudación lo deja como está. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro lo enmascara si el filtro lo elige.",
       "neverRead_other": "{{formatted}} registros de {{object}} volvieron de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, los hubiera leído: su reanudación los deja como están. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro enmascara los que el filtro elige.",
-      "notTold": "No se pudo leer qué registros de {{object}} volvieron de la papelera de reciclaje con los demás ({{why}}): el enmascaramiento detenido no sabe de ellos. Cuando termine su reanudación, ejecute de nuevo ese enmascaramiento como una ejecución nueva: recorre todos los registros."
+      "notTold": "No se pudo leer qué registros de {{object}} volvieron de la papelera de reciclaje con los demás ({{why}}): el enmascaramiento detenido no sabe de ellos. Cuando termine su reanudación, ejecute de nuevo ese enmascaramiento como una ejecución nueva: recorre todos los registros.",
+      "refused": {
+        "maskingNotTold": "No se devolvieron más registros de {{apiName}}: un enmascaramiento que quedó detenido en esta org los dejaría sin enmascarar al reanudarse.",
+        "maskingNotToldAny": "No se devolvieron más registros: un enmascaramiento que quedó detenido en esta org los dejaría sin enmascarar al reanudarse.",
+        "journalUnopened": "Su diario, {{path}}, no se pudo abrir ({{why}}): cierre lo que lo retiene o dese el derecho de leerlo.",
+        "placeNotKept": "El punto donde se detuvo no se pudo guardar en este equipo ({{why}}): libere espacio en el disco.",
+        "journalUnread": "Su diario no se leyó ({{why}}).",
+        "startAgain": "Después, vuelva a empezar.",
+        "setNotTold": "No se devolvieron más registros de {{apiName}}: un enmascaramiento por tramos sigue abierto, y no se pudieron anotar los que debe volver a enmascarar ({{why}}). Libere espacio en el disco y vuelva a empezar, o renuncie primero a ese enmascaramiento («Abandonar la ejecución», en la pestaña Enmascaramiento de DataOps)."
+      }
     },
     "saveRefused": {
       "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",
@@ -4672,13 +4681,6 @@
       "uncounted": "La org no dijo cuántos registros de {{apiName}} contiene.",
       "setWithoutObject": "Los tramos de este enmascaramiento no contienen {{apiName}}: no se enmascaró nada más.",
       "sliceMoved": "El respaldo del tramo {{at}} de {{apiName}} ya no contiene el registro donde se detuvo la ejecución: no es el archivo a partir del cual se enmascaró el tramo, y no se enmascaró nada más de él.",
-      "maskingNotTold": "No se devolvieron más registros de {{apiName}}: un enmascaramiento que quedó detenido en esta org los dejaría sin enmascarar al reanudarse.",
-      "maskingNotToldAny": "No se devolvieron más registros: un enmascaramiento que quedó detenido en esta org los dejaría sin enmascarar al reanudarse.",
-      "journalUnopened": "Su diario, {{path}}, no se pudo abrir ({{why}}): cierre lo que lo retiene o dese el derecho de leerlo.",
-      "placeNotKept": "El punto donde se detuvo no se pudo guardar en este equipo ({{why}}): libere espacio en el disco.",
-      "journalUnread": "Su diario no se leyó ({{why}}).",
-      "startAgain": "Después, vuelva a empezar.",
-      "setNotTold": "No se devolvieron más registros de {{apiName}}: un enmascaramiento por tramos sigue abierto, y no se pudieron anotar los que debe volver a enmascarar ({{why}}). Libere espacio en el disco y restaure de nuevo, o renuncie primero a ese enmascaramiento («{{abandon}}»).",
       "journalHeld": "No se abandonó nada: el diario de la ejecución, {{path}}, no se pudo eliminar ({{why}}). Cierre lo que lo retiene o dese el derecho de escribir en su carpeta, y renuncie de nuevo a la ejecución.",
       "cleanupNoDate": "Los registros de {{label}} no llevan fecha de última modificación.",
       "cleanupNotLookup": "{{apiName}} no es un campo de búsqueda de {{label}} que pueda dejar un registro sin su padre.",

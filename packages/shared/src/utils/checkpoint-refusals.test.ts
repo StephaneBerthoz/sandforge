@@ -74,6 +74,9 @@ describe('checkpointRefusalKeys', () => {
     const keys = checkpointRefusalKeys();
     expect(new Set(keys).size).toBe(keys.length);
     for (const key of CHECKPOINT_NOTHING_KEYS) expect(keys).toContain(key);
-    expect(keys.every((key) => key.startsWith(`${KEY}.`))).toBe(true);
+    // What stops it before a masking left stopped is told is said by every page.
+    const own = keys.filter((key) => !key.startsWith('common.stoppedMasking.refused.'));
+    expect(own.length).toBeLessThan(keys.length);
+    expect(own.every((key) => key.startsWith(`${KEY}.`))).toBe(true);
   });
 });

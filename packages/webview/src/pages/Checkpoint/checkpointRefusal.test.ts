@@ -163,6 +163,23 @@ describe('a refusal of a checkpoint, on a page in French', () => {
     ).toContain(t('checkpoint.transfer.import'));
   });
 
+  it('says what a masking left stopped keeps from being put back, why and what to do', () => {
+    expect(
+      checkpointErrorText(
+        t,
+        'No more Contact records were put back: a masking left stopped on this org would leave ' +
+          'them unmasked once resumed. Where it stopped could not be kept (ENOSPC): free room on ' +
+          'the disk. Then start this again.',
+        'REWIND_FAILED',
+        { orgName: ORG, kind: 'rewind' },
+      ),
+    ).toBe(
+      "Plus aucun enregistrement Contact n'a été remis : un masquage resté arrêté sur cette org " +
+        "les laisserait non masqués une fois repris. L'endroit où il s'est arrêté n'a pas pu être " +
+        'gardé sur cette machine (ENOSPC) : libérez de la place sur le disque. Relancez ensuite.',
+    );
+  });
+
   it('writes a day as the page does, whatever this machine’s clock', () => {
     expect(
       checkpointErrorText(

@@ -423,7 +423,16 @@
       "readsAgain_other": "The masking in slices {{set}}, held to a filter, is still open, and {{formatted}} records it is to read again hold their values. On the Masking tab of DataOps, “Resume” reads them again with the filter and masks those it still chooses, and “Abandon the run” leaves them as they are now.",
       "neverRead_one": "{{formatted}} {{object}} record came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves it as it is. Once that masking is done, a new run with the same filter masks it if the filter keeps it.",
       "neverRead_other": "{{formatted}} {{object}} records came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves them as they are. Once that masking is done, a new run with the same filter masks those the filter keeps.",
-      "notTold": "Which {{object}} records came back from the recycle bin with the others could not be read ({{why}}), so the stopped masking was not told of them. Once its resume is done, run that masking again as a new run: it goes over every record."
+      "notTold": "Which {{object}} records came back from the recycle bin with the others could not be read ({{why}}), so the stopped masking was not told of them. Once its resume is done, run that masking again as a new run: it goes over every record.",
+      "refused": {
+        "maskingNotTold": "No more {{apiName}} records were put back: a masking left stopped on this org would leave them unmasked once resumed.",
+        "maskingNotToldAny": "No more records were put back: a masking left stopped on this org would leave them unmasked once resumed.",
+        "journalUnopened": "Its journal, {{path}}, could not be opened ({{why}}): close what holds it, or give yourself the right to read it.",
+        "placeNotKept": "Where it stopped could not be kept on this machine ({{why}}): free room on the disk.",
+        "journalUnread": "Its journal was not read ({{why}}).",
+        "startAgain": "Then start this again.",
+        "setNotTold": "No more {{apiName}} records were put back: a masking in slices is still open, and those it has to mask again could not be noted ({{why}}). Free room on the disk and start this again, or give that masking up first (“Abandon the run”, on the Masking tab of DataOps)."
+      }
     },
     "saveRefused": {
       "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",
@@ -4672,13 +4681,6 @@
       "uncounted": "The org did not say how many {{apiName}} records it holds.",
       "setWithoutObject": "The slices of this masking hold no {{apiName}}: nothing more was masked.",
       "sliceMoved": "The backup of slice {{at}} of {{apiName}} no longer holds the record the run stopped at: it is not the file the slice was masked from, and nothing more of it was masked.",
-      "maskingNotTold": "No more {{apiName}} records were put back: a masking left stopped on this org would leave them unmasked once resumed.",
-      "maskingNotToldAny": "No more records were put back: a masking left stopped on this org would leave them unmasked once resumed.",
-      "journalUnopened": "Its journal, {{path}}, could not be opened ({{why}}): close what holds it, or give yourself the right to read it.",
-      "placeNotKept": "Where it stopped could not be kept on this machine ({{why}}): free room on the disk.",
-      "journalUnread": "Its journal was not read ({{why}}).",
-      "startAgain": "Then start this again.",
-      "setNotTold": "No more {{apiName}} records were put back: a masking in slices is still open, and those it has to mask again could not be noted ({{why}}). Free room on the disk and restore again, or give that masking up first (“{{abandon}}”).",
       "journalHeld": "Nothing was given up: the journal of the run, {{path}}, could not be deleted ({{why}}). Close what holds it, or give yourself the right to write in its folder, then give the run up again.",
       "cleanupNoDate": "{{label}} records carry no date of last modification.",
       "cleanupNotLookup": "{{apiName}} is not a lookup of {{label}} that can leave a record without its parent.",

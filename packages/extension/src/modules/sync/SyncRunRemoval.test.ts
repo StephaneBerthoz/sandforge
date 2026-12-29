@@ -745,6 +745,39 @@ describe('removeSyncRun, of a run that deleted the record a lookup it does not c
     rmSync(folder, { recursive: true, force: true });
   });
 
+  it('says of which records a masking left stopped could not be told, in its notes and by a code', async () => {
+    const { org, run: deleting } = synced();
+    org.describeGlobal = async () => {
+      throw new Error('QUERY_TIMEOUT');
+    };
+    const maskings = {
+      goneThrough: () => ['Contact'],
+      before: async () => undefined,
+      beforeUndelete: async () => undefined,
+    } as unknown as MaskingsTold;
+    const notTold: unknown[] = [];
+
+    const { notes } = await removeSyncRun({
+      run: deleting,
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      backups,
+      undelete: (ids) => org.undelete(ids),
+      maskings,
+      onMaskingNotTold: (said) => notTold.push(said),
+    });
+
+    const message = expect.stringContaining(
+      'Which Contact records came back from the recycle bin with the others could not be read ' +
+        '(QUERY_TIMEOUT), so the masking left stopped on this org was not told of them.',
+    ) as string;
+    expect(notes).toEqual([message]);
+    expect(notTold).toEqual([
+      { message, code: 'MASKING_NOT_TOLD', params: { object: 'Contact', why: 'QUERY_TIMEOUT' } },
+    ]);
+  });
+
   it('keeps a record someone changed between the run and its removal, before the undelete', async () => {
     const { org, run: deleting } = synced();
     org.edit('Contact', REPORT, { Title: 'Changed since' }, fakeId('005', 42));

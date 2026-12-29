@@ -1517,6 +1517,8 @@ export class SyncRemovalHandler implements DomainHandler {
     const clock = orgClock();
     /** The maskings left stopped on the target, told of what the removal puts back. */
     const maskings = this.maskingRuns?.(orgId);
+    /** The records that came back with others and that none of them could be told of. */
+    const notTold: ReturnType<typeof maskingsNotified> = [];
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
@@ -1636,7 +1638,7 @@ export class SyncRemovalHandler implements DomainHandler {
         // What it deleted, as the source had deleted them, comes back from the recycle bin.
         undelete: (ids) => conn.soap.undelete(ids),
         create: createCallOver(conn),
-        ...(maskings ? { maskings } : {}),
+        ...(maskings ? { maskings, onMaskingNotTold: (said) => notTold.push(said) } : {}),
         ...(sweepParts
           ? {
               // The removal's sizes and smaller calls, which the sweep spends with it.
@@ -1775,7 +1777,7 @@ export class SyncRemovalHandler implements DomainHandler {
     } finally {
       settle(runError);
       // Said of a removal stopped part way too: what it gave back is in clear.
-      for (const { message, ...words } of maskingsNotified(maskings, 'page')) {
+      for (const { message, ...words } of [...maskingsNotified(maskings, 'page'), ...notTold]) {
         const options = { autoDismissMs: null, ...words };
         sendNotification(this.deps, 'warning', 'Deletion of a run’s records', message, options);
       }

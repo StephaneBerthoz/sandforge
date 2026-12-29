@@ -57,6 +57,8 @@ function written(
       }
     } else if (name === 'apiName') {
       said.object = value;
+      // As the sentences the other pages say too hold it.
+      said.apiName = value;
     } else if (name === 'apiNames') {
       said.objects = listWords(value.split(NAMES), t);
     } else if (name === 'asked') {
