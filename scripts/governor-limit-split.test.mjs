@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, posix } from 'node:path';
 import ts from 'typescript';
+import { moduleFileOf, takenByImports } from './import-forms.mjs';
 
 /**
  * Every writer of records of Seed, Sync, Frozen and Autopilot sends its REST
@@ -44,23 +45,19 @@ import ts from 'typescript';
  * A listed file's constructions are read as TypeScript reads them: a
  * parenthesis in a comment at the end of a line (`connection, // the org (as
  * sf gives it`) carried the construction to the end of the file, and a `/*`
- * in a string hid the code up to the next comment. A function or a constant
- * a listed file exports that hands out a writer which splits, built there, is
- * one the file it is imported into builds too: that file is named, as one
- * naming `splitOnLimits` is.
+ * in a string hid the code up to the next comment. What a listed file exports
+ * that hands out a writer which splits, built there, is one the file it is
+ * imported into builds too: that file is named, as one naming `splitOnLimits`
+ * is, unless it is listed with how it bounds and says the smaller calls
+ * (`SPLITTING_TAKERS`).
  *
- * That rule reads a named import or re-export (`import { f } from`, `export {
- * f } from`) of a function that returns the writer it builds, keeps in a
- * constant or gets from another such function of the file. It does not follow,
- * and a file not listed still builds a writer that splits through them:
- * - a method of a class;
- * - `import * as`, an `export *` handed on to a third file, `await import(…)`;
- * - a default export, or a function held in an exported object;
- * - a writer handed back in an object, through `?:`, under `as`, or assigned
- *   to a name after its declaration and then returned.
- * One is in the listed files today: `loadWriters` hands a Frozen load's two
- * writers back in an object, to `FrozenDatasetHandler` alone, whose gate
- * bounds them (`limitBy`) and whose report says what they cost.
+ * That rule follows every form of an import (`import-forms.mjs`), from file to
+ * file: named, default, `import * as`, `import(…)`, and each `export … from`.
+ * It reads as handing out a writer a function, a method or an object that
+ * gives it back as it is or in an object, through `?:`, a cast, a wrapper
+ * built over it or a name assigned after its declaration. A writer read back
+ * out of an object by its property (`built.writer`) it takes for something
+ * else, as `writer.calls` is; none is handed on so today.
  *
  * A file this gate names wrongly is the gate's mistake: write the code that
  * misled it as a sample of the test of the same kind below, and narrow the
@@ -188,24 +185,33 @@ export const SPLITTING_CONSTRUCTORS = [
   'packages/extension/src/modules/frozendataset/loadWriters.ts',
 ];
 
+/**
+ * The files that get a writer which splits from a listed file rather than
+ * build it: `takes`, the name of what gives it, and `bounds`, how the smaller
+ * calls are bounded and said there. One that no longer takes it goes.
+ */
+export const SPLITTING_TAKERS = [
+  {
+    file: 'packages/extension/src/bridge/handlers/FrozenDatasetHandler.ts',
+    takes: 'loadWriters',
+    bounds:
+      'The gate of a load bounds the smaller calls of its two writers by what the target has ' +
+      'left (`limitBy`), and the load’s report says what they cost (`smallerCallsPart`).',
+  },
+];
+
 /** What a BulkDataWriter's construction says to split on limits. */
 const SPLITS_ON_LIMITS = /\bsplitOnLimits\s*:\s*true\b/;
 
 /** The writer that reads `splitOnLimits`, the one source besides the listed that names it. */
 export const BULK_DATA_WRITER = 'packages/extension/src/modules/sync/BulkDataWriter.ts';
 
-/**
- * The lines of `text` that name `splitOnLimits`, a line that opens with
- * `//`, `/*` or `*` taken for a comment. No block is cut out: a `/*` written
- * in a string (`'data/*'`) would open one up to the next comment and hide
- * the writer between.
- */
+/** The lines of `text` that name `splitOnLimits` in its code or in a string, no comment read. */
 export function splitOnLimitsLines(text) {
-  return text
+  if (!text.includes('splitOnLimits')) return [];
+  return withoutComments(text)
     .split('\n')
-    .flatMap((line, at) =>
-      !/^\s*(?:\/\/|\/\*|\*)/.test(line) && /\bsplitOnLimits\b/.test(line) ? [at + 1] : [],
-    );
+    .flatMap((line, at) => (/\bsplitOnLimits\b/.test(line) ? [at + 1] : []));
 }
 
 /** The fewest words a reason holds: a name or a word is no reason. */
@@ -221,19 +227,19 @@ function sourceFiles() {
 /**
  * The lines of the calls that create or update records in an org: a
  * `.create(`, `.upsert(` or `.update(` with a `.sobject(...)` in the 200
- * characters before it, on a line no comment opens — the shape
+ * characters before it, no comment read — the shape
  * `duplicate-rule-header.test.mjs` finds them by, a hash's `.update(` and a
  * template saved locally left out.
  */
 export function orgWriteLines(text) {
+  if (!text.includes('.sobject(')) return [];
+  const code = withoutComments(text);
   const lines = [];
   const pattern = /\.(create|upsert|update)\(/g;
   let match;
-  while ((match = pattern.exec(text)) !== null) {
-    const lineStart = text.lastIndexOf('\n', match.index) + 1;
-    if (/^\s*(\*|\/\/|\/\*)/.test(text.slice(lineStart, match.index))) continue;
-    if (!/\.sobject\(/.test(text.slice(Math.max(0, match.index - 200), match.index))) continue;
-    lines.push(text.slice(0, match.index).split('\n').length);
+  while ((match = pattern.exec(code)) !== null) {
+    if (!/\.sobject\(/.test(code.slice(Math.max(0, match.index - 200), match.index))) continue;
+    lines.push(code.slice(0, match.index).split('\n').length);
   }
   return lines;
 }
@@ -243,36 +249,59 @@ function parsed(text) {
   return ts.createSourceFile('read.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
+/** Where a node of a parsed text stands, the same in two parsings of that text. */
+const placeOf = (node) => `${node.pos}:${node.end}`;
+
+/** The module that holds `sendSplittingOnLimits`, as a file and as an import ends it. */
+const SPLIT_MODULE = /\/governorLimit\.[jt]s$/;
+
 /**
- * Whether `text` sends through `sendSplittingOnLimits`: imported from the
- * module that holds it, and called under the name it is imported by. Read
- * from the parsed code: a string that held a comment's opening hid the import
- * and the call from an expression over the text.
+ * Whether `file`, read by `read`, exports `sendSplittingOnLimits` as `name`:
+ * its own module, or one that exports it again, however many files between.
  */
-export function goesThrough(text) {
-  const file = parsed(text);
+function exportsTheSplit(file, name, read, seen = new Set()) {
+  if (file === undefined || seen.has(`${file} ${name}`)) return false;
+  if (SPLIT_MODULE.test(file)) return name === 'sendSplittingOnLimits';
+  seen.add(`${file} ${name}`);
+  const text = read(file);
+  if (text === undefined || !text.includes('export')) return false;
+  const source = parsed(text);
+  const again = exportedNames(source);
+  return takenByImports(source).some((taken) => {
+    const as = [taken.exportedAs, ...(again.get(taken.local) ?? [])];
+    if (!as.includes(name) && !as.includes('*')) return false;
+    const given = taken.name === '*' ? name : taken.name;
+    return exportsTheSplit(moduleFileOf(file, taken.from), given, read, seen);
+  });
+}
+
+/**
+ * Whether `text`, of the file `file`, sends through `sendSplittingOnLimits`:
+ * taken from the module that holds it, or from one that exports it again, and
+ * called as it is taken. Read from the parsed code: a string that held a
+ * comment's opening hid the import and the call from an expression over the
+ * text.
+ */
+export function goesThrough(text, file = 'read.ts', read = () => undefined) {
+  const source = parsed(text);
   const names = new Set();
-  for (const statement of file.statements) {
-    if (!ts.isImportDeclaration(statement)) continue;
-    const clause = statement.importClause;
-    const from = statement.moduleSpecifier;
-    if (!ts.isStringLiteral(from) || !from.text.endsWith('/governorLimit.js')) continue;
-    if (!clause || clause.isTypeOnly || !clause.namedBindings) continue;
-    if (!ts.isNamedImports(clause.namedBindings)) continue;
-    for (const element of clause.namedBindings.elements) {
-      const given = (element.propertyName ?? element.name).text;
-      if (given === 'sendSplittingOnLimits' && !element.isTypeOnly) names.add(element.name.text);
+  const places = new Set();
+  for (const { from, name, local, node } of takenByImports(source)) {
+    if (!(SPLIT_MODULE.test(from) && name === 'sendSplittingOnLimits')) {
+      if (!exportsTheSplit(moduleFileOf(file, from), name, read)) continue;
     }
+    if (local !== undefined) names.add(local);
+    if (node !== undefined) places.add(placeOf(node));
   }
   let called = false;
   const visit = (node) => {
     called ||=
       ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      names.has(node.expression.text);
+      (places.has(placeOf(node.expression)) ||
+        (ts.isIdentifier(node.expression) && names.has(node.expression.text)));
     if (!called) ts.forEachChild(node, visit);
   };
-  if (names.size > 0) visit(file);
+  if (names.size + places.size > 0) visit(source);
   return called;
 }
 
@@ -307,7 +336,7 @@ export function offendersOf(writers, files, read) {
       offenders.push(`${where}: no such file; the list names the writer where it is now`);
       continue;
     }
-    const through = goesThrough(text);
+    const through = goesThrough(text, writer.file, read);
     if (writer.exempt === undefined) {
       if (!through) {
         offenders.push(
@@ -329,11 +358,11 @@ export function offendersOf(writers, files, read) {
 }
 
 /**
- * `text` parsed, and its code with each comment and the inside of each
- * string, template and regular expression blanked, newlines kept: what a
- * construction says in code alone, at the same offsets.
+ * `text` parsed, and its code with each comment and, unless `strings` are
+ * kept, the inside of each string, template and regular expression blanked,
+ * newlines kept: what it says in code alone, at the same offsets.
  */
-function readCode(text) {
+function readCode(text, { strings = false } = {}) {
   const file = parsed(text);
   const chars = text.split('');
   const blank = (from, to) => {
@@ -350,10 +379,11 @@ function readCode(text) {
       blank(range.pos, range.end);
     }
     if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isRegularExpressionLiteral(node) ||
-      ts.isTemplateLiteralToken(node)
+      !strings &&
+      (ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node) ||
+        ts.isRegularExpressionLiteral(node) ||
+        ts.isTemplateLiteralToken(node))
     ) {
       blank(node.getStart(file) + 1, node.end - 1);
     }
@@ -363,9 +393,23 @@ function readCode(text) {
   return { file, code: chars.join('') };
 }
 
-/** Whether `node` is a construction of a BulkDataWriter: `new BulkDataWriter(…)`. */
-function buildsWriter(node, file) {
-  return ts.isNewExpression(node) && node.expression.getText(file) === 'BulkDataWriter';
+/** `text` with its comments blanked, a `/*` in a string read as the string it is. */
+function withoutComments(text) {
+  return readCode(text, { strings: true }).code;
+}
+
+/** What tells a construction of a BulkDataWriter in `file`, whatever name its import gives it. */
+function writerBuilderOf(file) {
+  const names = new Set(['BulkDataWriter']);
+  const places = new Set();
+  for (const { name, local, node } of takenByImports(file)) {
+    if (name !== 'BulkDataWriter') continue;
+    if (local !== undefined) names.add(local);
+    if (node !== undefined) places.add(placeOf(node));
+  }
+  return (node) =>
+    ts.isNewExpression(node) &&
+    (places.has(placeOf(node.expression)) || names.has(node.expression.getText(file)));
 }
 
 /**
@@ -375,143 +419,245 @@ function buildsWriter(node, file) {
  */
 export function writerConstructions(text) {
   const { file, code } = readCode(text);
+  const buildsWriter = writerBuilderOf(file);
   const found = [];
   const visit = (node) => {
-    if (buildsWriter(node, file)) found.push(code.slice(node.getStart(file), node.end));
+    if (buildsWriter(node)) found.push(code.slice(node.getStart(file), node.end));
     ts.forEachChild(node, visit);
   };
   visit(file);
   return found;
 }
 
-/**
- * The names under which `text` exports a writer that splits on limits, built
- * there: a function that returns one (built in its return, kept in a constant
- * it returns, or got from another such function of the file), or a constant
- * that holds one. A function that only runs with the writer it builds hands
- * none out.
- */
-export function splittingWriterExports(text) {
-  const { file, code } = readCode(text);
-  const splits = (node) =>
-    buildsWriter(node, file) && SPLITS_ON_LIMITS.test(code.slice(node.getStart(file), node.end));
-  /** Each top-level function or constant: its name, what it is given, whether exported. */
-  const declared = [];
-  const exportedAs = new Map();
-  const exported = (node) => (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
+/** The names each top-level variable, function or class of `file` is exported under. */
+function exportedNames(file) {
+  const names = new Map();
+  const add = (local, name) => names.set(local, [...(names.get(local) ?? []), name]);
+  const flags = (node) => ts.getCombinedModifierFlags(node);
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name) {
-      declared.push({ name: statement.name.text, value: statement });
-      if (exported(statement)) exportedAs.set(statement.name.text, [statement.name.text]);
+    if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
+      const local = statement.name?.text ?? 'default';
+      if (flags(statement) & ts.ModifierFlags.Default) add(local, 'default');
+      else if (flags(statement) & ts.ModifierFlags.Export) add(local, local);
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
-        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
-        declared.push({ name: declaration.name.text, value: declaration.initializer });
-        if (exported(declaration)) exportedAs.set(declaration.name.text, [declaration.name.text]);
+        if (!(flags(declaration) & ts.ModifierFlags.Export)) continue;
+        for (const local of boundNames(declaration.name)) add(local, local);
       }
-    } else if (
-      ts.isExportDeclaration(statement) &&
-      !statement.moduleSpecifier &&
-      statement.exportClause &&
-      ts.isNamedExports(statement.exportClause)
-    ) {
-      for (const element of statement.exportClause.elements) {
-        const local = (element.propertyName ?? element.name).text;
-        exportedAs.set(local, [...(exportedAs.get(local) ?? []), element.name.text]);
+    } else if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier) {
+      for (const element of statement.exportClause?.elements ?? []) {
+        add((element.propertyName ?? element.name).text, element.name.text);
       }
+    } else if (ts.isExportAssignment(statement)) {
+      add('default', 'default');
     }
   }
-  const handsOut = new Set();
-  /** Whether `node` is a writer that splits: built there, or got from a function that hands one out. */
-  const isSplittingWriter = (node, kept) => {
-    const bare =
-      ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) ? node.expression : node;
-    if (splits(bare)) return true;
-    if (ts.isIdentifier(bare)) return kept.has(bare.text) || handsOut.has(bare.text);
+  return names;
+}
+
+/** The variables a declaration of `name`, an identifier or a pattern, makes. */
+function boundNames(name) {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) =>
+    ts.isBindingElement(element) ? boundNames(element.name) : [],
+  );
+}
+
+const isPrivate = (member) =>
+  ts.isPrivateIdentifier(member.name ?? member) ||
+  (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Private) !== 0;
+
+/** The operators whose value is one of the two they stand between. */
+const EITHER = new Set([
+  ts.SyntaxKind.QuestionQuestionToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.CommaToken,
+  ts.SyntaxKind.EqualsToken,
+]);
+
+/**
+ * The names under which `text` exports a writer that splits on limits, built
+ * there or got through `taken`, what the file imports of others that hand one
+ * out (`names`, the variables that hold it, and `places`, the `held.name` that
+ * read it): the writer itself, an object that holds it, or a function or a
+ * method that gives either back. A function that only runs with the writer it
+ * builds hands none out.
+ */
+export function splittingWriterExports(text, taken = { names: [], places: [] }) {
+  const { file, code } = readCode(text);
+  const buildsWriter = writerBuilderOf(file);
+  const splits = (node) =>
+    buildsWriter(node) && SPLITS_ON_LIMITS.test(code.slice(node.getStart(file), node.end));
+  const places = new Set(taken.places);
+  /** Whether `node`, where `kept` names what holds one, is a writer that splits or hands one out. */
+  const holds = (node, kept) => {
+    if (splits(node) || places.has(placeOf(node))) return true;
+    if (
+      ts.isAwaitExpression(node) ||
+      ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isNonNullExpression(node)
+    ) {
+      return holds(node.expression, kept);
+    }
+    if (ts.isIdentifier(node)) return kept.has(node.text);
+    if (ts.isPropertyAccessExpression(node)) {
+      return node.expression.kind === ts.SyntaxKind.ThisKeyword && kept.has(node.getText(file));
+    }
+    if (ts.isConditionalExpression(node)) {
+      return holds(node.whenTrue, kept) || holds(node.whenFalse, kept);
+    }
+    if (ts.isBinaryExpression(node)) {
+      if (!EITHER.has(node.operatorToken.kind)) return false;
+      return holds(node.left, kept) || holds(node.right, kept);
+    }
+    if (ts.isArrayLiteralExpression(node)) return node.elements.some((one) => holds(one, kept));
+    if (ts.isSpreadElement(node)) return holds(node.expression, kept);
+    if (ts.isObjectLiteralExpression(node)) {
+      return node.properties.some((member) => memberHolds(member, kept));
+    }
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return givesBack(node, kept);
+    if (ts.isClassExpression(node)) return classHolds(node, kept);
+    if (ts.isNewExpression(node)) return (node.arguments ?? []).some((one) => holds(one, kept));
+    // A method of what holds one is not followed: `writer.write(rows)` gives no writer back.
     return (
-      ts.isCallExpression(bare) &&
-      ts.isIdentifier(bare.expression) &&
-      handsOut.has(bare.expression.text)
+      ts.isCallExpression(node) &&
+      (places.has(placeOf(node.expression)) || !ts.isPropertyAccessExpression(node.expression)) &&
+      holds(node.expression, kept)
     );
   };
-  /** Whether the function `fn` returns a writer that splits. */
-  const returnsOne = (fn) => {
-    if (fn.body === undefined) return false;
-    if (!ts.isBlock(fn.body)) return isSplittingWriter(fn.body, new Set());
-    const kept = new Set();
-    const returns = [];
+  /** Whether a member of an object or of a class is a writer that splits, or gives one back. */
+  const memberHolds = (member, kept) => {
+    if (ts.isShorthandPropertyAssignment(member)) return kept.has(member.name.text);
+    if (ts.isSpreadAssignment(member)) return holds(member.expression, kept);
+    if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) {
+      return givesBack(member, kept);
+    }
+    return member.initializer !== undefined && holds(member.initializer, kept);
+  };
+  /** `kept`, and what the declarations and the assignments of `body` hold one in, `known` told. */
+  const keptIn = (body, kept, skips) => {
+    const all = new Set(kept);
     const visit = (node) => {
-      if (node !== fn && ts.isFunctionLike(node)) return;
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        if (isSplittingWriter(node.initializer, kept)) kept.add(node.name.text);
+      if (ts.isVariableDeclaration(node) && node.initializer && holds(node.initializer, all)) {
+        for (const name of boundNames(node.name)) all.add(name);
+      } else if (ts.isFunctionDeclaration(node) && node.name && givesBack(node, all)) {
+        all.add(node.name.text);
+      } else if (ts.isClassDeclaration(node) && node.name && classHolds(node, all)) {
+        all.add(node.name.text);
+      } else if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        holds(node.right, all)
+      ) {
+        all.add(node.left.getText(file));
       }
-      if (ts.isReturnStatement(node) && node.expression) returns.push(node.expression);
-      ts.forEachChild(node, visit);
+      if (!skips(node)) ts.forEachChild(node, visit);
+    };
+    // Until nothing more holds one: a name may be read above where it is given.
+    for (let size = -1; size !== all.size;) {
+      size = all.size;
+      ts.forEachChild(body, visit);
+    }
+    return all;
+  };
+  /** Whether the function `fn` gives back a writer that splits, or what holds one. */
+  const givesBack = (fn, outer) => {
+    if (fn.body === undefined) return false;
+    if (!ts.isBlock(fn.body)) return holds(fn.body, outer);
+    const kept = keptIn(fn.body, outer, ts.isFunctionLike);
+    let found = false;
+    const visit = (node) => {
+      if (found || ts.isFunctionLike(node)) return;
+      if (ts.isReturnStatement(node) && node.expression) found = holds(node.expression, kept);
+      if (!found) ts.forEachChild(node, visit);
     };
     ts.forEachChild(fn.body, visit);
-    return returns.some((value) => isSplittingWriter(value, kept));
+    return found;
   };
-  let grown = true;
-  while (grown) {
-    grown = false;
-    for (const { name, value } of declared) {
-      if (handsOut.has(name)) continue;
-      const fn =
-        ts.isFunctionDeclaration(value) ||
-        ts.isArrowFunction(value) ||
-        ts.isFunctionExpression(value)
-          ? value
-          : undefined;
-      if (fn ? returnsOne(fn) : isSplittingWriter(value, new Set())) {
-        handsOut.add(name);
-        grown = true;
-      }
+  /** Whether a member of a class that its users reach is such a writer, or gives one back. */
+  const classHolds = (declared, outer) => {
+    const fields = new Set(outer);
+    for (const member of declared.members) {
+      if (!ts.isPropertyDeclaration(member) || !member.initializer) continue;
+      if (holds(member.initializer, outer)) fields.add(`this.${member.name.getText(file)}`);
     }
+    const kept = keptIn(declared, fields, (node) => ts.isClassLike(node));
+    return declared.members.some((member) => {
+      if (isPrivate(member)) return false;
+      const field = ts.isPropertyDeclaration(member) && `this.${member.name.getText(file)}`;
+      return field ? kept.has(field) : memberHolds(member, kept);
+    });
+  };
+  const kept = keptIn(
+    file,
+    new Set(taken.names),
+    (node) => !ts.isVariableStatement(node) && !ts.isVariableDeclarationList(node),
+  );
+  for (const statement of file.statements) {
+    // `export default …`, of an expression or of a function or a class without a name.
+    const unnamed =
+      (ts.isExportAssignment(statement) && holds(statement.expression, kept)) ||
+      (ts.isFunctionDeclaration(statement) && !statement.name && givesBack(statement, kept)) ||
+      (ts.isClassDeclaration(statement) && !statement.name && classHolds(statement, kept));
+    if (unnamed) kept.add('default');
   }
-  return [...handsOut].flatMap((name) => exportedAs.get(name) ?? []);
+  return [...exportedNames(file)].flatMap(([local, names]) => (kept.has(local) ? names : []));
 }
 
 /**
- * Where `text`, the file `file`, imports or re-exports one of `names` from
- * the module `listed`: each import's line and the name it takes.
+ * What each file of `files` takes that hands out a writer which splits on
+ * limits, from the files of `listed` on: by file, each import's line, the name
+ * it takes and the file it takes it from. One that exports it again, or gives
+ * back what it got through it, is followed in turn.
  */
-function takenFrom(file, text, listed, names) {
-  const taken = [];
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  for (const statement of source.statements) {
-    const from = statement.moduleSpecifier;
-    if (!(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement))) continue;
-    if (!from || !ts.isStringLiteral(from) || !from.text.startsWith('.')) continue;
-    const resolved = posix
-      .normalize(posix.join(posix.dirname(file), from.text))
-      .replace(/\.js$/, '.ts');
-    if (resolved !== listed && `${resolved}.ts` !== listed) continue;
-    const bindings = ts.isImportDeclaration(statement)
-      ? statement.importClause?.namedBindings
-      : statement.exportClause;
-    if (!bindings || !(ts.isNamedImports(bindings) || ts.isNamedExports(bindings))) continue;
-    for (const element of bindings.elements) {
-      const name = (element.propertyName ?? element.name).text;
-      if (!names.includes(name)) continue;
-      const line = source.getLineAndCharacterOfPosition(element.getStart(source)).line + 1;
-      taken.push({ line, name });
+function takenWriters(listed, files, read) {
+  const handedOut = new Map();
+  const takenBy = new Map();
+  const texts = new Map(files.map((file) => [file, read(file) ?? '']));
+  const look = (file) => {
+    const text = texts.get(file) ?? read(file);
+    if (text === undefined) return;
+    const names = [];
+    const places = [];
+    const exported = [];
+    const taken = [];
+    for (const { from, name, line, local, node, exportedAs } of takenByImports(parsed(text))) {
+      const module = moduleFileOf(file, from);
+      const given = handedOut.get(module) ?? [];
+      const known = name === '*' ? given : given.filter((one) => one === name);
+      if (known.length === 0) continue;
+      taken.push({ line, name: known.join(', '), from: module });
+      if (local !== undefined) names.push(local);
+      if (node !== undefined) places.push(placeOf(node));
+      if (exportedAs === '*') exported.push(...known.filter((one) => one !== 'default'));
+      else if (exportedAs !== undefined) exported.push(exportedAs);
     }
-  }
-  return taken;
+    if (taken.length > 0) takenBy.set(file, taken);
+    exported.push(...splittingWriterExports(text, { names, places }));
+    const before = handedOut.get(file) ?? [];
+    if (exported.every((name) => before.includes(name))) return;
+    handedOut.set(file, [...new Set([...before, ...exported])]);
+    // An import names the file it reads: no other needs parsing.
+    const named = posix.basename(file, '.ts');
+    for (const [other, said] of texts) if (other !== file && said.includes(named)) look(other);
+  };
+  for (const file of listed) look(file);
+  return takenBy;
 }
 
 /**
  * What is wrong with `listed` against the files `files` names, each read by
  * `read`: a file not listed, BulkDataWriter's own apart, that names
- * `splitOnLimits` at all, a listed one that builds a BulkDataWriter which does
- * not split, or none, and a listed file gone.
+ * `splitOnLimits` at all, or takes a writer that splits from a listed one and
+ * is not among `takers`, a listed one that builds a BulkDataWriter which does
+ * not split, or none, a listed file gone, and a taker that takes nothing.
  */
-export function splittingConstructorOffenders(listed, files, read) {
+export function splittingConstructorOffenders(listed, files, read, takers = []) {
   const offenders = [];
-  const handedOut = listed.flatMap((file) => {
-    const text = read(file);
-    return text === undefined ? [] : [{ file, names: splittingWriterExports(text) }];
-  });
+  const takenBy = takenWriters(listed, files, read);
   for (const file of files) {
     const text = read(file) ?? '';
     if (listed.includes(file)) {
@@ -531,16 +677,23 @@ export function splittingConstructorOffenders(listed, files, read) {
             'with its tests',
         );
       }
-      for (const { file: from, names } of handedOut) {
-        if (!names.some((name) => text.includes(name))) continue;
-        for (const { line, name } of takenFrom(file, text, from, names)) {
-          offenders.push(
-            `${file}:${line}: takes ${name}, a writer that splits on limits built in ${from}, ` +
-              'and is not among the writers that split on limits: list it once its gate bounds ' +
-              'the smaller calls and its result says them, with its tests',
-          );
-        }
+      const allowed = takers.filter((taker) => taker.file === file).map(({ takes }) => takes);
+      for (const { line, name, from } of takenBy.get(file) ?? []) {
+        if (allowed.includes(name)) continue;
+        offenders.push(
+          `${file}:${line}: takes ${name}, a writer that splits on limits got from ${from}, ` +
+            'and is not among the writers that split on limits: list it once its gate bounds ' +
+            'the smaller calls and its result says them, with its tests',
+        );
       }
+    }
+  }
+  for (const { file, takes, bounds } of takers) {
+    if (!(takenBy.get(file) ?? []).some(({ name }) => name === takes)) {
+      offenders.push(`${file}: takes no writer that splits through ${takes}; take it off the list`);
+    }
+    if (wordsOf(bounds).length < REASON_WORDS) {
+      offenders.push(`${file}: does not say how it bounds and says the smaller calls it takes`);
     }
   }
   for (const file of listed) {
@@ -563,7 +716,12 @@ test('every writer of records of Seed, Sync, Frozen and Autopilot is listed, and
 
 test('BulkDataWriter splits a call a limit refused for the writers whose gate bounds the smaller calls alone: a Sync run’s, a CSV import’s and a Frozen load’s', () => {
   assert.deepEqual(
-    splittingConstructorOffenders(SPLITTING_CONSTRUCTORS, sourceFiles(), readFromRoot),
+    splittingConstructorOffenders(
+      SPLITTING_CONSTRUCTORS,
+      sourceFiles(),
+      readFromRoot,
+      SPLITTING_TAKERS,
+    ),
     [],
   );
 });
@@ -739,6 +897,138 @@ test('reads a file not listed that takes a writer which splits from a listed fil
   );
 });
 
+test('follows a writer that splits from file to file, whatever form its import has', () => {
+  // The gate read `import { f }` and `export { f } from` alone: each of these
+  // took the writer of a listed file into one no gate bounds, and passed.
+  const forms = {
+    'cli/named.ts': "import { build as make } from './sync.js';\nmake(connection);\n",
+    'cli/default.ts': "import build from './sync.js';\nbuild(connection);\n",
+    'cli/defaultNamed.ts': "import { default as build } from './sync.js';\nbuild(connection);\n",
+    'cli/namespace.ts': "import * as sync from './sync.js';\nsync.build(connection);\n",
+    'cli/apart.ts': "import * as sync from './sync.js';\nconst { build } = sync;\n",
+    'cli/handedOn.ts': "import * as sync from './sync.js';\nrun(sync);\n",
+    'cli/awaited.ts': "const { build } = await import('./sync.js');\nbuild(connection);\n",
+    'cli/chained.ts': "import('./sync.js').then((sync) => sync.build(connection));\n",
+    'cli/read.ts': "const writer = (await import('./sync.js')).build(connection);\n",
+    'cli/again.ts': "export * from './sync.js';\n",
+    'cli/third.ts': "import { build } from './again.js';\nbuild(connection);\n",
+    'cli/whole.ts': "export * as sync from './sync.js';\n",
+    'cli/fourth.ts': "import { sync } from './whole.js';\nsync.build(connection);\n",
+    'cli/through.ts':
+      "import * as sync from './sync.js';\nexport const writerOf = () => sync.build(connection);\n",
+    'cli/fifth.ts': "import { writerOf } from './through.js';\nwriterOf();\n",
+  };
+  const files = {
+    'cli/sync.ts':
+      'export function build(connection) {\n' +
+      '  return new BulkDataWriter({ connection, splitOnLimits: true });\n}\n' +
+      'export default build;\nexport const runSync = (rows) => build(connection).write(rows);\n',
+    ...forms,
+    // What takes no writer: a type, the run alone, another module's function.
+    'cli/typed.ts': "import type { build } from './sync.js';\nlet make: typeof build;\n",
+    'cli/runs.ts': "import * as sync from './sync.js';\nawait sync.runSync(rows);\n",
+    'cli/runsLater.ts': "const { runSync } = await import('./sync.js');\nawait runSync(rows);\n",
+    'cli/other.ts': "import * as sync from './elsewhere.js';\nsync.build(connection);\n",
+    'cli/said.ts': "// import { build } from './sync.js';\nconst code = \"import('./sync.js')\";\n",
+    'cli/ran.ts': "await import('./sync.js');\n",
+  };
+  const read = (file) => files[file];
+  const offenders = splittingConstructorOffenders(['cli/sync.ts'], Object.keys(files), read);
+
+  assert.deepEqual(
+    offenders.map((offender) => offender.split(':')[0]),
+    Object.keys(forms),
+  );
+  assert.match(
+    offenders[0],
+    /^cli\/named\.ts:1: takes build, .* got from cli\/sync\.ts, and is not/,
+  );
+  assert.match(offenders[5], /^cli\/handedOn\.ts:2: takes build, default, /);
+  assert.match(offenders[14], /^cli\/fifth\.ts:1: takes writerOf, .* got from cli\/through\.ts/);
+});
+
+test('reads a writer that splits as handed out however a listed file gives it back, and none that is only used', () => {
+  const writer = 'new BulkDataWriter({ connection, splitOnLimits: true })';
+  const handing = {
+    object: `export const f = () => ({ writer: ${writer}, notes: [] });`,
+    shorthand: `export function f() {\n  const writer = ${writer};\n  return { writer };\n}`,
+    either: `export const f = (splits) => (splits ? ${writer} : undefined);`,
+    cast: `export const f = () => ${writer} as DataWriter;`,
+    later: `export function f() {\n  let writer;\n  writer = ${writer};\n  return writer;\n}`,
+    wrapped: `export const f = () => new Adapter(${writer});`,
+    inner: `export function f() {\n  const make = () => ${writer};\n  return { writer: make() };\n}`,
+    apart: `const both = () => ({ writer: ${writer} });\nexport function f() {\n  const { writer } = both();\n  return writer;\n}`,
+    method: `export class f {\n  writer() {\n    return ${writer};\n  }\n}`,
+    field: `export class f {\n  constructor() {\n    this.writer = ${writer};\n  }\n  get kept() {\n    return this.writer;\n  }\n}`,
+    held: `export const f = { writer: () => ${writer} };`,
+    renamed: `import { BulkDataWriter as Writer } from './BulkDataWriter.js';\nexport const f = () => new Writer({ connection, splitOnLimits: true });`,
+  };
+  for (const [way, text] of Object.entries(handing)) {
+    assert.deepEqual(splittingWriterExports(text), ['f'], way);
+  }
+  for (const text of [
+    `export default () => ${writer};`,
+    `export default function () {\n  return ${writer};\n}`,
+    `function f() {\n  return ${writer};\n}\nexport { f as default };`,
+  ]) {
+    assert.deepEqual(splittingWriterExports(text), ['default'], text);
+  }
+  const using = {
+    ran: `export async function f(rows) {\n  const writer = ${writer};\n  await writer.write(rows);\n  return { calls: writer.calls };\n}`,
+    privately: `export class f {\n  private readonly writer = ${writer};\n  private make() {\n    return ${writer};\n  }\n  run(rows) {\n    return this.writer.write(rows);\n  }\n}`,
+    plain: 'export const f = () => new BulkDataWriter({ connection });',
+    unexported: `const f = () => ${writer};\nexport const calls = 1;`,
+  };
+  for (const [way, text] of Object.entries(using)) {
+    assert.deepEqual(splittingWriterExports(text), [], way);
+  }
+});
+
+test('lets a listed taker take the writer it says it bounds, and names one that takes none or says nothing', () => {
+  const files = {
+    'src/writers.ts':
+      'export const writers = () => ({ writer: new BulkDataWriter({ splitOnLimits: true }) });\n' +
+      'export const spare = () => new BulkDataWriter({ splitOnLimits: true });\n',
+    'src/load.ts': "import { writers, spare } from './writers.js';\n",
+    'src/gone.ts': 'export const nothing = 1;\n',
+  };
+  const bounds = 'Its gate bounds the smaller calls by what is left, and its report says them.';
+  const offenders = splittingConstructorOffenders(
+    ['src/writers.ts'],
+    Object.keys(files),
+    (file) => files[file],
+    [
+      { file: 'src/load.ts', takes: 'writers', bounds },
+      { file: 'src/gone.ts', takes: 'writers', bounds },
+      { file: 'src/load.ts', takes: 'spare', bounds: 'later' },
+    ],
+  );
+
+  assert.deepEqual(offenders, [
+    'src/gone.ts: takes no writer that splits through writers; take it off the list',
+    'src/load.ts: does not say how it bounds and says the smaller calls it takes',
+  ]);
+});
+
+test('reads the code past a comment opened in a string, and beside a comment on its line', () => {
+  // A line that opened with a comment was read as one whole, the code after
+  // the comment with it; a comment that named the option was code.
+  assert.deepEqual(
+    splitOnLimitsLines(
+      "const FILES = 'data/*';\n/* the run's */ const deps = { splitOnLimits: true };\n" +
+        'run(deps); // splitOnLimits\n/** The end. */\n',
+    ),
+    [2],
+  );
+  assert.deepEqual(
+    orgWriteLines(
+      "const FILES = 'data/*';\n/* its rows */ conn.sobject('Account').create(rows);\n" +
+        "read(); // conn.sobject('Account').create(rows)\n/** The end. */\n",
+    ),
+    [2],
+  );
+});
+
 test('each of the four modules has its writers listed', () => {
   assert.deepEqual([...new Set(WRITERS.map((writer) => writer.module))].sort(), [
     'Autopilot',
@@ -774,6 +1064,38 @@ test('reads a writer that splits as such whatever its strings and its comments h
         'await send(rows, run);\n',
     ),
     true,
+  );
+
+  // By every form of import, from its module or from one that exports it again.
+  const limits = "'../../core/common/governorLimit.js'";
+  for (const taking of [
+    `import * as limits from ${limits};\nawait limits.sendSplittingOnLimits(rows, run);\n`,
+    `const { sendSplittingOnLimits: send } = await import(${limits});\nawait send(rows, run);\n`,
+    `export {};\nawait (await import(${limits})).sendSplittingOnLimits(rows, run);\n`,
+    "import { send } from './again.js';\nawait send(rows, run);\n",
+    "import * as again from './all.js';\nawait again.send(rows, run);\n",
+  ]) {
+    const files = {
+      'src/a/b/again.ts': `export { sendSplittingOnLimits as send } from ${limits};\n`,
+      'src/a/b/all.ts': "export * from './again.js';\n",
+    };
+    assert.equal(
+      goesThrough(taking, 'src/a/b/writer.ts', (file) => files[file]),
+      true,
+      taking,
+    );
+  }
+  assert.equal(
+    goesThrough(`import * as limits from ${limits};\nlimits.limitSplitting();\n`),
+    false,
+  );
+  assert.equal(
+    goesThrough(
+      "import { send } from './again.js';\nawait send(rows);\n",
+      'src/writer.ts',
+      () => 'export const send = 1;\n',
+    ),
+    false,
   );
 
   // Named, never called: in a comment, in a string, as a type.
