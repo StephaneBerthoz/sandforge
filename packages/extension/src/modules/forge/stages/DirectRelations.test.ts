@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   DirectRelations,
-  forgeDirectRelationsLines,
+  forgeDirectRelationsWords,
   RELATIONS_PER_UPDATE,
   type RelationsToLink,
 } from './DirectRelations.js';
@@ -103,7 +103,7 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
 
     const said = relations.summary().directRelations;
     expect(said).toEqual({ records: 2, given: 0, refusal: 'socket hang up' });
-    expect(forgeDirectRelationsLines(said).join('\n')).toContain(
+    expect(forgeDirectRelationsWords(said).join('\n')).toContain(
       'the others left as they are (socket hang up)',
     );
   });

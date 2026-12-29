@@ -4579,7 +4579,8 @@ const UPDATE_STEP_WORDS: Readonly<Record<RunUpdateStep, string>> = {
   lookups: 'a lookup filled in once its record exists',
   statuses: 'an order or a contract given back its status after it went in as a draft',
   invitees: "an event's invitee given its answer",
-  relations: "the relation of a contact with its own account given the source's fields it lacks",
+  relations:
+    'the relation of a contact with its own account given the role and the fields it lacks',
   publications:
     'a Knowledge article the source holds published, published once it went in as a draft',
   retry: 'a lookup the run it retries left empty filled in',

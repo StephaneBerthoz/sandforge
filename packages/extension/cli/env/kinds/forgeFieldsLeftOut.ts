@@ -16,7 +16,13 @@
  * all of their products (`clone/statusGivenShort.ts`).
  */
 import { z } from 'zod';
-import type { ForgeFieldNotWritten, ForgeFieldNotWrittenReason } from '@sandforge/shared';
+import type {
+  ForgeDirectRelations,
+  ForgeFieldNotWritten,
+  ForgeFieldNotWrittenReason,
+} from '@sandforge/shared';
+import { ACCOUNT_CONTACT_RELATION } from '../../../src/core/common/platformRecords.js';
+import { forgeDirectRelationsWords } from '../../../src/modules/forge/stages/DirectRelations.js';
 import {
   encryptedFieldsLeftOutSchema,
   fieldsLeftEmptyNotes,
@@ -37,6 +43,18 @@ const REASONS = {
   'not-creatable': 'not-creatable',
   unclassified: 'unclassified',
 } as const satisfies { [Reason in ForgeFieldNotWrittenReason]: Reason };
+
+const relationsFields = z.object({ records: countSchema, fields: z.array(z.string()) });
+
+/** What a clone gave the relations it linked to those the platform makes of a contact with its account. */
+const directRelationsSchema = z.object({
+  records: countSchema,
+  given: countSchema,
+  refusal: z.string().optional(),
+  without: relationsFields.extend({ refusal: z.string() }).optional(),
+  kept: relationsFields.optional(),
+  wouldGive: relationsFields.optional(),
+}) satisfies z.ZodType<Omit<ForgeDirectRelations, 'filled'>>;
 
 /**
  * What the `result` of a clone holds of them, a dry run's too: each list
@@ -59,6 +77,8 @@ export const forgeFieldsLeftOut = {
   writtenWithoutFields: writtenWithoutFieldsSchema.optional(),
   // The ids of the records are the clone's to verify, no one else's to read.
   lookupsLeftEmptyByFilter: z.array(lookupLeftEmptySchema.omit({ recordIds: true })).optional(),
+  // The relations linked to those the platform makes; the ids of those it filled are the removal's to read.
+  directRelations: directRelationsSchema.optional(),
   // Not fields: the articles published, or that would be, said under the same step.
   articles: articlesSchema.optional(),
 };
@@ -74,6 +94,9 @@ const notesOf = (result: z.infer<typeof resultSchema>, dryRun: boolean): string[
   ...fieldsLeftEmptyNotes(result, dryRun),
   ...linksLeftEmptyNotes(result.errors, dryRun),
   ...statusGivenShortNotes(result.errors),
+  ...forgeDirectRelationsWords(result.directRelations).map(
+    (words) => `${ACCOUNT_CONTACT_RELATION}: ${words}`,
+  ),
   ...articleNotes(result.articles, dryRun),
 ];
 

@@ -9128,6 +9128,13 @@
       "otherwise_one": "{{count}} aus einem anderen Grund abgelehnt, unter den Ablehnungen.",
       "otherwise_other": "{{count}} aus einem anderen Grund abgelehnt, unter den Ablehnungen."
     },
+    "directRelations": {
+      "title": "Beziehungen von Kontakten zu ihrem eigenen Account",
+      "wouldGive_one": "{{count}} Beziehung würde mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
+      "wouldGive_other": "{{count}} Beziehungen würden mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
+      "kept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind.",
+      "kept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind."
+    },
     "checkpointNow": {
       "why": "Bevor Ihre Tester beginnen, halten Sie {{org}} im jetzigen Stand als Punkt fest, zu dem Sie zurückkehren können. Das Zurücksetzen bringt die Org dann dorthin zurück, egal wer sie danach ändert.",
       "take": "Jetzt einen Prüfpunkt erstellen"

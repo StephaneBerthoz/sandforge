@@ -650,7 +650,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
         updateSteps: ['relations'],
       }).split('\n')[0],
     ).toBe(
-      "DEV runs automation as this clone updates records it inserted (the relation of a contact with its own account given the source's fields it lacks):",
+      'DEV runs automation as this clone updates records it inserted (the relation of a contact with its own account given the role and the fields it lacks):',
     );
   });
 

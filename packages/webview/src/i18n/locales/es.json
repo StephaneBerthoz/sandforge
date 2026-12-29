@@ -9128,6 +9128,13 @@
       "otherwise_one": "{{count}} rechazado por otro motivo, entre los rechazos.",
       "otherwise_other": "{{count}} rechazados por otro motivo, entre los rechazos."
     },
+    "directRelations": {
+      "title": "Relaciones de los contactos con su propia cuenta",
+      "wouldGive_one": "{{count}} relación se vincularía a la que la plataforma crea entre su contacto y la cuenta de este, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
+      "wouldGive_other": "{{count}} relaciones se vincularían a las que la plataforma crea entre un contacto y su cuenta, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
+      "kept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos.",
+      "kept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos."
+    },
     "checkpointNow": {
       "why": "Antes de que empiecen sus evaluadores, conserve {{org}} tal como está ahora como el punto al que volver. Retroceder la devuelve después a ese punto, quienquiera que la cambie a continuación.",
       "take": "Crear un punto de control ahora"

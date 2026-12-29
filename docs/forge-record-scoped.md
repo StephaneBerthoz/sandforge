@@ -180,7 +180,7 @@ ForgeOrchestrator.execute(graph, config)
                     readByObject[], failedReads[], files?,
                     fileContentFieldsLeftOut?, picklistValuesChanged?,
                     writtenWithoutFields?, sentAgainForALock?, articles?,
-                    contactPoints, writtenBetween? }
+                    directRelations?, contactPoints, writtenBetween? }
 ```
 
 ### Emails and phone numbers

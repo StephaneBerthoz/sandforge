@@ -9128,6 +9128,13 @@
       "otherwise_one": "{{count}} refused for another reason, among the refusals.",
       "otherwise_other": "{{count}} refused for another reason, among the refusals."
     },
+    "directRelations": {
+      "title": "Relations of contacts with their own accounts",
+      "wouldGive_one": "{{count}} relation would be linked to the one the platform makes of its contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
+      "wouldGive_other": "{{count}} relations would be linked to the ones the platform makes of a contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
+      "kept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty.",
+      "kept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty."
+    },
     "checkpointNow": {
       "why": "Before your testers start, keep {{org}} as it is now: it becomes the point to come back to, and a rewind returns it there, whoever changes it next.",
       "take": "Take a checkpoint now"

@@ -414,22 +414,41 @@ export class DirectRelations {
   }
 }
 
-/** The lines the command line ends on for the relations a clone linked: nothing when it linked none. */
-export function forgeDirectRelationsLines(said: ForgeDirectRelations | undefined): string[] {
+/**
+ * What a run's result keeps of them: none of the relations it filled once its
+ * ids are in its journal, which names every one.
+ */
+export function directRelationsKept(run: {
+  directRelations?: ForgeDirectRelations;
+  remapInJournal?: true;
+}): { directRelations?: ForgeDirectRelations } {
+  const { directRelations, remapInJournal } = run;
+  if (!directRelations) return {};
+  const { filled } = directRelations;
+  return {
+    directRelations:
+      remapInJournal && filled
+        ? { ...directRelations, filled: { ...filled, relations: [] } }
+        : directRelations,
+  };
+}
+
+/** What a run says of the relations it linked: nothing when it had nothing to give any. */
+export function forgeDirectRelationsWords(
+  said: Omit<ForgeDirectRelations, 'filled'> | undefined,
+): string[] {
   if (!said) return [];
   const { wouldGive } = said;
   if (wouldGive === undefined && said.given === 0 && !said.refusal && !said.without && !said.kept) {
     return [];
   }
-  const words =
-    wouldGive !== undefined
-      ? [
-          `${said.records} record(s) would be linked to the relation the platform makes of their ` +
-            `contact with its account, not inserted; ${wouldGive.records} would be given the ` +
-            `source's fields ${wouldGive.records === 1 ? 'it lacks' : 'they lack'} ` +
-            `(${wouldGive.fields.join(', ')}).`,
-          ...directRelationsLines({ ...said, given: 0 }, KEEPS_ITS_OWN).slice(1),
-        ]
-      : directRelationsLines(said, KEEPS_ITS_OWN);
-  return ['', `${ACCOUNT_CONTACT_RELATION}:`, ...words.map((line) => `  ${line}`)];
+  return wouldGive !== undefined
+    ? [
+        `${said.records} record(s) would be linked to the relation the platform makes of their ` +
+          `contact with its account, not inserted; ${wouldGive.records} would be given the ` +
+          `source's fields ${wouldGive.records === 1 ? 'it lacks' : 'they lack'} ` +
+          `(${wouldGive.fields.join(', ')}).`,
+        ...directRelationsLines({ ...said, given: 0 }, KEEPS_ITS_OWN).slice(1),
+      ]
+    : directRelationsLines(said, KEEPS_ITS_OWN);
 }

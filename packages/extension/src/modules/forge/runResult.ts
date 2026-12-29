@@ -11,6 +11,7 @@ import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@s
 
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import type { ExecutionSummary } from './ForgeExecutor.js';
+import { directRelationsKept } from './stages/DirectRelations.js';
 import type { CloneToVerify } from './forgeMaskingVerify.js';
 
 /** The entry the second pass reports the lookups it left empty under. */
@@ -240,7 +241,7 @@ export function forgeRunResult(
     ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
     // The relations linked to the ones the platform makes of a contact with
     // its account, and what they were given of the source's fields.
-    ...(summary.directRelations ? { directRelations: summary.directRelations } : {}),
+    ...directRelationsKept(summary),
     // The Knowledge articles published, and those left drafts as the source holds them.
     ...(summary.articles ? { articles: summary.articles } : {}),
     // The lookups a lookup filter refused that the run left empty, by record:

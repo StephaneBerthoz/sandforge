@@ -107,6 +107,25 @@ describe('the fields an org took no value of from a forge resource', () => {
     expect(others).toHaveLength(1);
   });
 
+  it('are named of the relations of contacts with their own accounts, what the clone gave them beside', () => {
+    const directRelations = {
+      records: 4,
+      given: 2,
+      without: { records: 1, fields: ['Roles'], refusal: 'FIELD_INTEGRITY_EXCEPTION' },
+      filled: { records: 1, relations: [{ id: '07k000000000001AAA', fields: ['Roles'] }] },
+    };
+
+    const lines = said(ran({ directRelations }));
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^ {6}AccountContactRelation: 4 record\(s\) linked to the relation/),
+    );
+    expect(lines).toContain(
+      '      AccountContactRelation: 1 of them given without Roles, which the target refused (FIELD_INTEGRITY_EXCEPTION).',
+    );
+    expect(lines.join()).not.toContain('07k000000000001AAA');
+  });
+
   it('are named of a run that ended in part too', () => {
     expect(
       said(ran({ fieldsNotWritten: [hidden('Region__c', 12)] }), {

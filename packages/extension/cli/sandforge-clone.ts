@@ -543,6 +543,7 @@ import {
 import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
+import { directRelationsKept, directRelationsText } from './clone/directRelations.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
 import { secondPassRulesOf } from './clone/secondPassRules.js';
@@ -2153,6 +2154,7 @@ export function summaryLines(
     }
   }
   lines.push(...sentAgainForALockLines(summary.sentAgainForALock));
+  lines.push(...directRelationsText(summary.directRelations));
   lines.push(...articleLines(summary.articles, dryRun));
   if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));
   if (summary.contactPoints) lines.push('', ...contactPointLines(summary.contactPoints, dryRun));
@@ -2648,6 +2650,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.writtenWithoutFields ? { writtenWithoutFields: summary.writtenWithoutFields } : {}),
     // Per object, the rows sent again for a record lock, and what became of them.
     ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
+    ...directRelationsKept(summary),
     // Per article object, the Knowledge articles published, or that would be, and those left drafts.
     ...(summary.articles ? { articles: summary.articles } : {}),
     // Per object and field, the records whose lookup a lookup filter refused

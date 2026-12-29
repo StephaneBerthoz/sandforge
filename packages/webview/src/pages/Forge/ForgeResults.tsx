@@ -76,6 +76,7 @@ import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
 import { articlesReportLines, ForgeArticlesResult } from './ForgeArticlesResult';
 import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
+import { directRelationsReportLines, ForgeDirectRelations } from './ForgeDirectRelations';
 import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { NamesInTextsResult } from '../../components/ui/NamesInTextsResult';
@@ -759,6 +760,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     }
 
     lines.push(...sentAgainReportLines(result?.sentAgainForALock));
+    lines.push(...directRelationsReportLines(result?.directRelations));
     lines.push(...articlesReportLines(result?.articles, simulation));
 
     // What the run anonymized, and what Verify found of its records and their values.
@@ -2083,6 +2085,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           </div>
         )}
         <ForgeSentAgainForALock entries={result?.sentAgainForALock} />
+        <ForgeDirectRelations said={result?.directRelations} />
         <ForgeArticlesResult entries={result?.articles} simulation={simulation} />
       </RunOutcome>
 

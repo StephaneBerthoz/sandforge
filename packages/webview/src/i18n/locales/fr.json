@@ -9128,6 +9128,13 @@
       "otherwise_one": "{{count}} refusé pour une autre raison, parmi les refus.",
       "otherwise_other": "{{count}} refusés pour une autre raison, parmi les refus."
     },
+    "directRelations": {
+      "title": "Relations des contacts avec leur propre compte",
+      "wouldGive_one": "{{count}} relation serait liée à celle que la plateforme crée entre son contact et le compte de celui-ci, sans être écrite. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
+      "wouldGive_other": "{{count}} relations seraient liées à celles que la plateforme crée entre un contact et son compte, sans être écrites. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
+      "kept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides.",
+      "kept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides."
+    },
     "checkpointNow": {
       "why": "Avant que vos testeurs ne commencent, gardez {{org}} telle qu'elle est maintenant comme point où revenir. Revenir à ce point l'y ramène ensuite, quel que soit l'auteur des changements à venir.",
       "take": "Créer un point de contrôle maintenant"

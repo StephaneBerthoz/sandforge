@@ -154,7 +154,7 @@
   "a lookup filled in once its record exists": "una búsqueda completada cuando su registro ya existe",
   "an order or a contract given back its status after it went in as a draft": "un pedido o un contrato que recupera su estado tras entrar como borrador",
   "an invitee of an event given its answer": "un invitado de un evento que recupera su respuesta",
-  "the relation of a contact with its own account given the source's fields it lacks": "la relación de un contacto con su propia cuenta, que recibe los campos del origen que le faltan",
+  "the relation of a contact with its own account given the role and the fields it lacks": "la relación de un contacto con su propia cuenta, que recibe el rol y los campos que le faltan",
   "a lookup the run it retries left empty filled in": "una búsqueda que la ejecución reintentada dejó vacía, completada",
   "a record the target holds written over": "un registro que el destino ya tiene, sobrescrito",
   "{0} is the smallest permission set of {1} that holds {2} ({3} hold it too). Assigned to the user the clone writes as, it keeps quiet what {2} excludes:": "{0} es el conjunto de permisos más pequeño de {1} que contiene {2} ({3} también lo contienen). Asignado al usuario con el que la clonación escribe, deja en silencio lo que {2} excluye:",

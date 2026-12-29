@@ -11,7 +11,7 @@ import type {
 } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { finishedRunStatus } from './runResult.js';
-import { forgeDirectRelationsLines } from './stages/DirectRelations.js';
+import { forgeDirectRelationsWords } from './stages/DirectRelations.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -287,7 +287,7 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
         `Completed ${RELATION}: 1 succeeded, 4 written by the platform with their contact, ` +
           "0 failed, 3 of the relations linked given the source's fields they lacked",
       );
-      expect(forgeDirectRelationsLines(summary.directRelations).join('\n')).toContain(
+      expect(forgeDirectRelationsWords(summary.directRelations).join('\n')).toContain(
         '4 record(s) linked to the relation the platform makes of their contact with its ' +
           "account, not written; 3 given the source's fields they lacked.",
       );
@@ -310,7 +310,7 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
         "their contact, 0 failed, 3 of the relations linked would be given the source's fields " +
         'they lack (IsActive, Roles)',
     );
-    expect(forgeDirectRelationsLines(summary.directRelations).join('\n')).toContain(
+    expect(forgeDirectRelationsWords(summary.directRelations).join('\n')).toContain(
       "3 would be given the source's fields they lack (IsActive, Roles).",
     );
   });
@@ -372,7 +372,7 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
 
     expect(orgs.updated).toEqual({});
     expect(summary.directRelations).toEqual({ records: 1, given: 0 });
-    expect(forgeDirectRelationsLines(summary.directRelations)).toEqual([]);
+    expect(forgeDirectRelationsWords(summary.directRelations)).toEqual([]);
   });
 
   it('ends the run partial, and names the field, where the target refuses one; the retry of it gives what it now takes', async () => {
@@ -527,7 +527,7 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
         );
       }
       expect(finishedRunStatus(real.summary)).toBe('success');
-      expect(forgeDirectRelationsLines(real.summary.directRelations).join('\n')).toContain(
+      expect(forgeDirectRelationsWords(real.summary.directRelations).join('\n')).toContain(
         '2 of them keep their own value of IsActive, Roles',
       );
     },
