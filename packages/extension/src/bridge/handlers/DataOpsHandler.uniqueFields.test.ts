@@ -425,6 +425,40 @@ describe('a masking of a field the org holds unique', () => {
       });
     });
 
+    it('ends partial when it masked every record but for its number, one apart the org refused whole', async () => {
+      connectTo(
+        REQUIRED,
+        {
+          refuses: ({ Id, Passport__c: value }) => {
+            if (Id === contact(3).Id) return { message: 'A contact of ward 3 is not changed.' };
+            return value === undefined
+              ? undefined
+              : { message: 'No passport is changed here.', fields: ['Passport__c'] };
+          },
+        },
+        3,
+      );
+
+      const result = await mask();
+
+      expect(result).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 0,
+        recordsFailed: 1,
+        recordsNotMasked: 3,
+      });
+      expect(result.objects[0]).toMatchObject({ keepAValue: 2, failed: 1 });
+      expect(result.message).toContain(
+        'Anonymization partial: 2 masked but for a field, 1 rejected by the org — those ' +
+          'rejected still hold their original values.',
+      );
+      expect(org.rows.map((row) => String(row.LastName).startsWith('Quist'))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+    });
+
     it('still says, once a run stopped was resumed, the record the first part left with its number', async () => {
       const locked = contact(2);
       let resumed = false;

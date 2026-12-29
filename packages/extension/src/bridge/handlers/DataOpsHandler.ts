@@ -253,13 +253,14 @@ import {
 import { noteRefused, withRefusedToStay } from '../../modules/dataops/refusedToStay.js';
 import {
   leftByObject,
-  maskedNow,
+  maskedWords,
   maskingAuditCounts,
   maskingAuditOutcome,
   maskingResultObjects,
   maskingStatus,
   maskingTotals,
   notInSnapshotOf,
+  ranSentence,
   rowsToResume,
   stillToMask,
   type MaskingTally,
@@ -5962,7 +5963,7 @@ export class DataOpsHandler implements DomainHandler {
       };
       const told =
         (left
-          ? `${reason} — ${maskedNow(tallies)} masked before it stopped; ` +
+          ? `${reason} — ${maskedWords(tallies)} before it stopped; ` +
             `${totals.recordsNotMasked} still hold their original values ` +
             `(${leftByObject(tallies)}).`
           : reason) + resumes.alreadyMaskedSentence(tallies);
@@ -7915,22 +7916,7 @@ export class DataOpsHandler implements DomainHandler {
         else live?.complete(went());
       }
 
-      const stillHeld =
-        recordsNotMasked > 0
-          ? `${recordsNotMasked} still hold their original values (${left})`
-          : 'every record it had counted';
-      const masked = maskedNow(tallies);
-      const ranMessage = cancelled
-        ? `Anonymization cancelled: ${masked} masked before the cancel — ${stillHeld}.`
-        : limitHit
-          ? `Anonymization stopped at ${limitHit.usagePercent}% of the org's daily API requests ` +
-            `(${limitHit.apiUsage} of ${limitHit.apiLimit}): ${masked} masked — ` +
-            `${stillHeld}. ${resumable ? 'Resume it' : 'Run it again'} once the org has ` +
-            'requests to spare.'
-          : recordsFailed === 0
-            ? `Anonymization ${status === 'success' ? 'completed' : status}: ${recordsProcessed} records processed.`
-            : `Anonymization ${status}: ${masked} masked, ${recordsFailed} rejected by the org` +
-              ' — those records still hold their original values.';
+      const ranMessage = ranSentence(tallies, { status, cancelled, limit: limitHit, resumable });
       const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet

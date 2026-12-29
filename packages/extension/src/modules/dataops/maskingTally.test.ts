@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import {
   leftByObject,
-  maskedNow,
+  maskedWords,
   maskingAuditCounts,
   maskingAuditOutcome,
   maskingResultObjects,
   maskingStatus,
   maskingTotals,
+  ranSentence,
   rowsToResume,
   stillToMask,
   type MaskingTally,
@@ -124,6 +125,67 @@ describe('the tally of a masking run', () => {
     expect(maskingAuditCounts([but])).toMatchObject([{ updated: 3, failed: 0 }]);
   });
 
+  describe('a run every record of which it masked but for a field, or had refused', () => {
+    /** Three records: two that keep a value, one the org refused. */
+    const written = tallyOf('Contact', {
+      total: 3,
+      masked: 2,
+      refused: 1,
+      values: { fields: [], keep: 2, keepIds: [] },
+    });
+
+    it('is partial, for it rewrote two of them, and says how many', () => {
+      expect(maskingStatus([written], false)).toBe('partial');
+      expect(ranSentence([written], { status: 'partial' })).toBe(
+        'Anonymization partial: 2 masked but for a field, 1 rejected by the org — those ' +
+          'rejected still hold their original values.',
+      );
+    });
+
+    it('is a failure when the org took none of them', () => {
+      expect(maskingStatus([tallyOf('Contact', { total: 3, refused: 3 })], false)).toBe('failure');
+    });
+
+    it('is recorded as cancelled, once it wrote, when the user stopped it', () => {
+      const stopped = { ...written, refused: 0, done: false };
+      expect(maskingAuditOutcome([stopped], 'partial', true)).toEqual({ outcome: 'cancelled' });
+      expect(ranSentence([stopped], { status: 'partial', cancelled: true })).toBe(
+        'Anonymization cancelled: 2 masked but for a field before the cancel — 3 still hold ' +
+          'their original values (Contact 3).',
+      );
+    });
+  });
+
+  it('says apart what a run masked whole and what it masked but for a field, whatever ended it', () => {
+    const values = { fields: [], keep: 1, keepIds: [] };
+    const ended = tallyOf('Contact', { total: 3, masked: 3, values });
+    const limit = { apiUsage: 960, apiLimit: 1_000, usagePercent: 96 };
+
+    expect(ranSentence([ended], { status: 'partial' })).toBe(
+      'Anonymization partial: 2 records processed and 1 masked but for a field.',
+    );
+    expect(
+      ranSentence([{ ...ended, total: 9, done: false }], {
+        status: 'partial',
+        limit,
+        resumable: true,
+      }),
+    ).toBe(
+      "Anonymization stopped at 96% of the org's daily API requests (960 of 1000): 2 masked and " +
+        '1 masked but for a field — 7 still hold their original values (Contact 7). Resume it ' +
+        'once the org has requests to spare.',
+    );
+    // As it was, of a run that left no value in a record it wrote.
+    const plain = tallyOf('Contact', { total: 3, masked: 2, refused: 1 });
+    expect(ranSentence([plain], { status: 'partial' })).toBe(
+      'Anonymization partial: 2 masked, 1 rejected by the org — those records still hold their ' +
+        'original values.',
+    );
+    expect(ranSentence([tallyOf('Contact', { total: 3, masked: 3 })], { status: 'success' })).toBe(
+      'Anonymization completed: 3 records processed.',
+    );
+  });
+
   it('counts, of a resume, the records the runs before it left with a value, and none of them twice', () => {
     const resumed = tallyOf('Contact', {
       total: 402,
@@ -142,7 +204,7 @@ describe('the tally of a masking run', () => {
       recordsNotMasked: 5,
     });
     // One of the two hundred it wrote keeps a value, and none of the others is its own.
-    expect(maskedNow([resumed])).toBe(199);
+    expect(maskedWords([resumed])).toBe('199 masked and 1 masked but for a field');
     expect(stillToMask([resumed])).toBe(2);
     expect(rowsToResume([resumed])).toBe(2);
   });

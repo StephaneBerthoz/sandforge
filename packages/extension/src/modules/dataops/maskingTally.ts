@@ -4,6 +4,7 @@
  */
 
 import type { AuditObjectCounts, AuditOutcome, MaskedValueInstead } from '@sandforge/shared';
+import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
@@ -158,11 +159,70 @@ function cameSince(tally: MaskingTally): number {
   return (tally.late ?? 0) + (tally.createdDuring ?? 0);
 }
 
+/** The rows the org took of a run, or that held nothing: those masked but for a field among them. */
+function doneWith(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + t.masked + t.nothingToMask, 0);
+}
+
 /** What a run masked itself: not the rows it read back, which held what the call before had sent. */
-export function maskedNow(tallies: readonly MaskingTally[]): number {
+function maskedNow(tallies: readonly MaskingTally[]): number {
   const before = (t: MaskingTally): number =>
     (t.alreadyMasked ?? 0) - (t.values?.keepReadBack ?? 0);
   return tallies.reduce((sum, t) => sum + processed(t) - before(t), 0);
+}
+
+/** Of the rows a run wrote, those that hold a value of theirs still, the rest of each masked. */
+function maskedButForAField(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + keptOfThoseCounted(t) - (t.values?.keepReadBack ?? 0), 0);
+}
+
+/** What a run masked, in words: `2 masked and 1 masked but for a field`. */
+export function maskedWords(tallies: readonly MaskingTally[]): string {
+  const all = maskedNow(tallies);
+  const but = maskedButForAField(tallies);
+  return [
+    ...(all > 0 || but === 0 ? [`${all} masked`] : []),
+    ...(but > 0 ? [`${but} masked but for a field`] : []),
+  ].join(' and ');
+}
+
+/** What a run says first as it ends: what it masked, what stopped it, and what it left. */
+export function ranSentence(
+  tallies: readonly MaskingTally[],
+  run: {
+    status: 'success' | 'partial' | 'failure';
+    cancelled?: boolean;
+    /** Set when the org's day of requests stopped it. */
+    limit?: SforceLimitInfo;
+    resumable?: boolean;
+  },
+): string {
+  const { status, cancelled, limit, resumable } = run;
+  const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
+  const masked = maskedWords(tallies);
+  const stillHeld =
+    recordsNotMasked > 0
+      ? `${recordsNotMasked} still hold their original values (${leftByObject(tallies)})`
+      : 'every record it had counted';
+  if (cancelled) return `Anonymization cancelled: ${masked} before the cancel — ${stillHeld}.`;
+  if (limit) {
+    return (
+      `Anonymization stopped at ${limit.usagePercent}% of the org's daily API requests ` +
+      `(${limit.apiUsage} of ${limit.apiLimit}): ${masked} — ${stillHeld}. ` +
+      `${resumable ? 'Resume it' : 'Run it again'} once the org has requests to spare.`
+    );
+  }
+  const but = maskedButForAField(tallies);
+  if (recordsFailed === 0) {
+    return (
+      `Anonymization ${status === 'success' ? 'completed' : status}: ` +
+      `${recordsProcessed} records processed${but > 0 ? ` and ${but} masked but for a field` : ''}.`
+    );
+  }
+  return (
+    `Anonymization ${status}: ${masked}, ${recordsFailed} rejected by the org — those ` +
+    `${but > 0 ? 'rejected' : 'records'} still hold their original values.`
+  );
 }
 
 /** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field. */
@@ -205,7 +265,8 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
  * What a masking run comes to: success only when every row it counted was
  * masked or held nothing to mask, failure when none was, partial otherwise. A
  * cancel that came before anything was written is still partial, as it always
- * was: the run was stopped, not refused. So is a run that left rows for want
+ * was: the run was stopped, not refused. So is one the org took records of,
+ * each of them masked but for a field. So is a run that left rows for want
  * of a copy alone, one that left none but could not keep it with its
  * snapshot or tell whether any came, and one that left only those that came
  * while it went.
@@ -217,9 +278,9 @@ export function maskingStatus(
   cancelled: boolean,
   unkept = false,
 ): 'success' | 'partial' | 'failure' {
-  const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
+  const { recordsFailed, recordsNotMasked } = maskingTotals(tallies);
   if (recordsNotMasked === 0) return unkept ? 'partial' : 'success';
-  if (recordsProcessed > 0) return 'partial';
+  if (doneWith(tallies) > 0) return 'partial';
   if (tallies.every((t) => leftToResume(t) === cameSince(t))) return 'partial';
   return cancelled && recordsFailed === 0 ? 'partial' : 'failure';
 }
@@ -239,8 +300,7 @@ export function maskingAuditOutcome(
   cancelled: boolean,
 ): { outcome: AuditOutcome; code?: string } {
   if (!cancelled || status === 'success') return { outcome: status };
-  const { recordsProcessed, recordsFailed } = maskingTotals(tallies);
-  return recordsProcessed + recordsFailed > 0
+  return doneWith(tallies) + maskingTotals(tallies).recordsFailed > 0
     ? { outcome: 'cancelled' }
     : { outcome: 'stopped', code: RUN_CANCELLED };
 }
