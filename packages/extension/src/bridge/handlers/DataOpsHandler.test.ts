@@ -703,6 +703,45 @@ describe('DataOpsHandler', () => {
       expect(error?.payload).toMatchObject({ code: 'ORG_AUTH_EXPIRED', orgId: 'org-1' });
     });
 
+    it('says a session that ended as it counts under the code that offers the reconnect, in the history too', async () => {
+      // It said the count had failed, in Salesforce's words alone.
+      const { query, sobject } = await countingOrg({});
+      query.mockRejectedValue(
+        Object.assign(new Error('INVALID_SESSION_ID: Session expired or invalid'), {
+          errorCode: 'INVALID_SESSION_ID',
+        }),
+      );
+      deps.infraServices = {
+        productionGuard: { check: vi.fn(), confirmIfNeeded: vi.fn() },
+      } as unknown as NonNullable<HandlerDeps['infraServices']>;
+
+      await handler.handle(
+        inboundRequest({
+          id: 'msg-a8c',
+          type: 'dataops:anonymize',
+          timestamp: Date.now(),
+          payload: { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] },
+        } as BaseMessage),
+      );
+
+      expect(sobject).not.toHaveBeenCalled();
+      const [error] = postedMessages().filter((m) => m.type === 'dataops:error');
+      expect(error?.payload).toMatchObject({
+        code: 'ORG_AUTH_EXPIRED',
+        orgId: 'org-1',
+        sessionEnded: true,
+      });
+      const trail = vi
+        .mocked(deps.configStore.set)
+        .mock.calls.filter(([key]) => key === 'audit:trail');
+      expect(trail[0]?.[1]).toEqual([
+        expect.objectContaining({
+          outcome: 'failure',
+          details: { code: 'ORG_AUTH_EXPIRED', reason: 'INVALID_SESSION_ID' },
+        }),
+      ]);
+    });
+
     it('says what narrows a count the org gave up on, on the page and on a command line', async () => {
       // A count of a large table that ran out of time ended the run on the
       // org's words alone, and running it again timed out the same way.

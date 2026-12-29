@@ -7,6 +7,7 @@ import { DataOpsHandler } from './DataOpsHandler.js';
 import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
@@ -582,16 +583,19 @@ describe('DataOpsHandler — what a masking reads', () => {
     function reach(
       contacts: SlicedOrg,
       leads: SlicedOrg,
-      refuses: (soql: string) => boolean = () => false,
+      refuses: (soql: string) => boolean | string = () => false,
     ): void {
       const of = (name: string): Record<string, (...args: unknown[]) => unknown> =>
         (name === 'Lead' ? leads : contacts).connection as never;
       vi.mocked(getJsforceConnection).mockResolvedValue({
         ...contacts.connection,
-        query: (soql: string, options?: unknown) =>
-          refuses(soql)
-            ? Promise.reject(new Error('QUERY_TIMEOUT: Your query request was running too long.'))
-            : of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options),
+        query: (soql: string, options?: unknown) => {
+          const why = refuses(soql);
+          if (why === false) return of(/ FROM (\w+)/.exec(soql)?.[1] ?? '').query(soql, options);
+          const said =
+            why === true ? 'QUERY_TIMEOUT: Your query request was running too long.' : why;
+          return Promise.reject(new Error(said));
+        },
         describe: (name: string) => of(name).describe(name),
         sobject: (name: string) => of(name).sobject(name),
       } as never);
@@ -1749,7 +1753,7 @@ describe('DataOpsHandler — what a masking reads', () => {
       const both = { objects: ['Contact', 'Lead'] };
       const REAL = 'lead1@corp-sample.test';
       /** The statements the org refuses from now on. */
-      let refuses: (soql: string) => boolean;
+      let refuses: (soql: string) => boolean | string;
       beforeEach(() => {
         refuses = () => false;
       });
@@ -1879,6 +1883,33 @@ describe('DataOpsHandler — what a masking reads', () => {
         expect(answer?.message).toContain('(Lead 1)');
         expect(answer?.message).toContain('Run it again');
         expect(await resumeOffered(templateId)).toBeUndefined();
+      });
+
+      it('offers to reconnect the org whose session ended before that object was read again, and says what may be left', async () => {
+        const { contacts, leads } = filledMeanwhile(2, () => {
+          refuses = (soql) =>
+            soql.includes(' FROM Lead') && 'INVALID_SESSION_ID: Session expired or invalid';
+        });
+        noteRefusedSession({ org: 'org-1', alias: 'UAT', renewal: 'Click Reconnect.' });
+        try {
+          const templateId = await template(CONTACTS_THEN_LEADS);
+          await run({ templateId, ...both, snapshot: true });
+        } finally {
+          forgetRefusedSessions();
+        }
+
+        expect(new Set(emails(contacts))).toEqual(new Set([MASKED]));
+        expect(emails(leads)).toEqual([REAL]);
+        const error = last('dataops:error');
+        // The code of a run that masked what it counted, and the Reconnect beside it.
+        expect(error).toMatchObject({
+          code: 'COUNT_FAILED',
+          recordsProcessed: 2,
+          orgId: 'org-1',
+          sessionEnded: true,
+        });
+        expect(error?.message).toContain('a record that came meanwhile keeps its values');
+        expect(error?.message).toContain('The session with "UAT" expired');
       });
 
       it('has the run fail, and its verification say incomplete, when that object cannot be read again', async () => {

@@ -19,7 +19,7 @@ import {
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
 import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
-import { refusedSession } from '../../core/connection/refusedSession.js';
+import { refusedSession, sessionEndedWords } from '../../core/connection/refusedSession.js';
 import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
 import type { ErrorResolver, OperationContext } from '../../modules/ai/ErrorResolver.js';
 import type { MessageBroker } from '../MessageBroker.js';
@@ -619,7 +619,7 @@ function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
   const refused = isAuthError(err) ? refusedSession() : undefined;
   if (refused === undefined) return undefined;
   const said = extractErrorMessage(err);
-  const ended = `The session with "${refused.alias}" expired while it was used. ${refused.renewal}`;
+  const ended = sessionEndedWords(refused);
   if (isRefusalAlone(err)) {
     const known = new OrgConnectionError(
       'ORG_AUTH_EXPIRED',

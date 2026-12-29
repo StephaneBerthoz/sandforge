@@ -57,7 +57,6 @@ import {
 } from './HandlerTypes.js';
 import type { Connection, QueryOptions, QueryResult } from 'jsforce';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
-import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
@@ -208,6 +207,12 @@ import {
   snapshotSentence,
 } from '../../modules/dataops/heldBySnapshot.js';
 import { filledSince, filledSinceSentence } from '../../modules/dataops/filledSince.js';
+import {
+  COUNT_FAILED,
+  countGaveUp,
+  orgReasonCode,
+  tooHeavyToRead,
+} from '../../modules/dataops/countRefusal.js';
 import type { LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
 import {
   MaskedContactPoints,
@@ -1042,8 +1047,7 @@ function templateNotFound(templateId: string): Error {
   return new Error(`Template "${templateId}" not found.`);
 }
 
-/** The code a masking run ends on, and is recorded with, when the org would not count an object's rows. */
-export const COUNT_FAILED = 'COUNT_FAILED';
+export { COUNT_FAILED };
 
 /**
  * The code of a run that failed before it wrote: the guard's refusal, or a
@@ -1060,32 +1064,6 @@ function stopCode(err: unknown): string | undefined {
  * snapshot it asked for was not taken, or holds only part of its rows.
  */
 export const SNAPSHOT_NOT_TAKEN = 'SNAPSHOT_NOT_TAKEN';
-
-/**
- * The codes an org answers a read too heavy for it with: a count or a query
- * that ran out of time, or one over too many rows. Running it again as it is
- * fails again.
- */
-const HEAVY_READ_CODES: ReadonlySet<string> = new Set(['QUERY_TIMEOUT', 'OPERATION_TOO_LARGE']);
-
-/** An API or system error code, as an org's error message starts with one. */
-const LEADING_CODE = /^([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+):/;
-
-/**
- * Why the org refused a call, as a code and never as its message: the
- * Salesforce code jsforce puts on `errorCode` (`INVALID_TYPE`,
- * `REQUEST_LIMIT_EXCEEDED`), the system's for a connection that broke
- * (`ECONNRESET`), or the code a message starts with. The audit trail keeps no
- * message: a Salesforce error can quote the value it refused.
- */
-function orgReasonCode(err: unknown): string {
-  if (typeof err === 'object' && err !== null) {
-    const { errorCode, code } = err as { errorCode?: unknown; code?: unknown };
-    if (typeof errorCode === 'string' && errorCode !== '') return errorCode;
-    if (typeof code === 'string' && code !== '') return code;
-  }
-  return LEADING_CODE.exec(extractErrorMessage(err))?.[1] ?? 'UNKNOWN';
-}
 
 /** Rows of each object a preview reads: the first ones a masking run masks. */
 const PREVIEW_ROWS = 5;
@@ -1657,35 +1635,6 @@ export class DataOpsHandler implements DomainHandler {
 
   /** See {@link setOnCommandLine}. */
   private onCommandLine = false;
-
-  /**
-   * A count the org gave up on, said with what narrows it: a large table
-   * counted on a field it does not index runs out of time, and runs out of
-   * time again, so the run is masked in slices on an indexed field. Any other
-   * refusal is in the org's own words. Both carry {@link COUNT_FAILED}, but for a
-   * connection that failed, whose own code the page offers a reconnect on.
-   *
-   * @param err - What the count was answered with.
-   * @param objectApiName - The object counted.
-   */
-  private countGaveUp(err: unknown, objectApiName: string): unknown {
-    if (err instanceof OrgConnectionError) return err;
-    const said = (message: string): Error =>
-      Object.assign(new Error(message), { code: COUNT_FAILED });
-    if (!HEAVY_READ_CODES.has(orgReasonCode(err))) return said(extractErrorMessage(err));
-    const way = this.onCommandLine
-      ? 'give --slices, which reads the object a slice at a time by Id and plans on the ' +
-        "org's own figure when no count comes, or narrow --where to an indexed field, such as a " +
-        'range of CreatedDate'
-      : 'mask in slices, which reads the object a slice at a time by Id and plans on the ' +
-        "org's own figure when no count comes, or narrow the run from the command line with " +
-        `sandforge dataops anonymize --object ${objectApiName} --where on an indexed field, such ` +
-        'as a range of CreatedDate';
-    return said(
-      `${extractErrorMessage(err)} The org gave up counting the ${objectApiName} records the ` +
-        `run would mask: ${way}. Nothing was masked.`,
-    );
-  }
 
   /** How long after a masking's last write what its duplicate rules wrote is read. */
   private duplicatesSettleMs = DUPLICATES_SETTLE_MS;
@@ -5229,7 +5178,8 @@ export class DataOpsHandler implements DomainHandler {
       try {
         total = await this.countRows(conn, objectApiName, undefined, where);
       } catch (err: unknown) {
-        throw this.countGaveUp(err, objectApiName);
+        const { onCommandLine } = this;
+        throw countGaveUp(err, { orgId: payload.orgId, objectApiName, onCommandLine });
       }
       work.push({
         objectName,
@@ -5403,7 +5353,7 @@ export class DataOpsHandler implements DomainHandler {
     objectApiName: string,
     err: unknown,
   ): Promise<number | undefined> {
-    if (!HEAVY_READ_CODES.has(orgReasonCode(err))) return undefined;
+    if (!tooHeavyToRead(err)) return undefined;
     try {
       const answer = await conn.request<unknown>(
         `/services/data/v${conn.version}/limits/recordCount?sObjects=${objectApiName}`,
@@ -5699,7 +5649,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       if (outcome.cancelled)
         return { failed: outcome.error, code: ABORTED_BEFORE_START, cancelled: true };
-      const heavy = HEAVY_READ_CODES.has(orgReasonCode(outcome.error));
+      const heavy = tooHeavyToRead(outcome.error);
       if (!heavy) return { failed: outcome.error, code: SNAPSHOT_NOT_TAKEN };
       if (halved >= SLICE_HALVINGS || size <= SLICE_SIZE_FLOOR) {
         return { failed: outcome.error, code: SLICE_REFUSAL.readTooHeavy };
@@ -6462,15 +6412,20 @@ export class DataOpsHandler implements DomainHandler {
             // run ends here, and is recorded as a failure with the object and
             // the org's reason, as a run a check of its own stops is. Once
             // the counts came before the guard, such a run left no entry.
+            const refusal = countGaveUp(err, {
+              orgId: payload.orgId,
+              objectApiName: safeObj,
+              onCommandLine: this.onCommandLine,
+            });
             recordWriteRun(this.deps, {
               ...run,
               outcome: 'failure',
               source: undefined,
               objects: [emptyCounts(safeObj)],
-              code: COUNT_FAILED,
+              code: refusal.code,
               details: { reason: orgReasonCode(err) },
             });
-            throw this.countGaveUp(err, safeObj);
+            throw refusal;
           }
         };
         /** Of a set of slices resumed, the object as the set keeps it. */

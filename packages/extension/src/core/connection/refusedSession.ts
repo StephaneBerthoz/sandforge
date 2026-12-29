@@ -86,6 +86,11 @@ export function refusedSession(
   return { org, alias, renewal, renewed };
 }
 
+/** Whose session ended, and what renews it, in the panel's words. */
+export function sessionEndedWords({ alias, renewal }: RefusedSession): string {
+  return `The session with "${alias}" expired while it was used. ${renewal}`;
+}
+
 /**
  * What an answer that refuses the session says, beside HTTP 401: SOAP answers
  * a fault under HTTP 500, and the Bulk API 1.0 its own word under 400.

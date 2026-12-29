@@ -434,7 +434,9 @@ mask:
   same way, and a run that kept no value ends partial for them too, for its
   resume to mask. When the org refuses that read, the run ends on
   `COUNT_FAILED`, exit code 1, with every record it had counted masked, and
-  names the object. What the run left is kept with that
+  names the object. A session that ended is said as one, there and as the
+  objects are counted: the page offers **Reconnect**, and the command line
+  gives the line that signs in again. What the run left is kept with that
   backup, which its verification reads: when this machine's store takes no more
   as the run ends, the run says so (`leftNotKept` in its `--json`) and ends
   partial, exit code 3, even with every record masked. The other way round, a
