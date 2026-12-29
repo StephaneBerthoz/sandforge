@@ -2991,6 +2991,7 @@
     },
     "resumeAnonymization": "Dort fortsetzen, wo er stoppte",
     "resumeHint": "Der Lauf vom {{date}} hat vor dem Ende gestoppt. Fortsetzen maskiert nur, was er übrig ließ; Anwenden maskiert jeden Datensatz erneut.",
+    "resumeMadeAgain": "Der Lauf vom {{date}} hat vor dem Ende gestoppt, und was er festgehalten hat, sagt nicht vollständig, wo. Fortsetzen geht von dem aus, was dieser Rechner noch von ihm hat: Ein Datensatz, den er danach vielleicht schon maskiert hat, wird erneut maskiert. Anwenden maskiert jeden Datensatz erneut.",
     "resumeLeaves": "Fortsetzen maskiert mit den Regeln, mit denen dieser Lauf begann, und lässt die Felder unverändert, die in der Org seitdem als personenbezogen gelten: {{fields}}. Ein neuer Lauf maskiert auch sie.",
     "resumeLeavesUnread": "Ob die Org seitdem weitere personenbezogene Felder hat, ist nicht bekannt: {{reason}}",
     "resumeRefused": "Fortsetzen wird für den letzten Lauf dieser Vorlage nicht angeboten. {{reason}}",

@@ -968,7 +968,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 />
                 {checkpoint && onResume && !openSet && (
                   <span className="text-xs text-text-primary" data-testid="resume-hint">
-                    {t('dataops.resumeHint', {
+                    {t(checkpoint.rebuilt ? 'dataops.resumeMadeAgain' : 'dataops.resumeHint', {
                       date:
                         formatStoredDate(checkpoint.savedAt, (d) => d.toLocaleString(uiLocale())) ??
                         t('common.dateUnknown'),

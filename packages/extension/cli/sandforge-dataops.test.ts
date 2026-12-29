@@ -2623,6 +2623,24 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
+    it('says in a resume’s dry run that where the run stopped was made again', () => {
+      const lines = resumeDryRunLines({
+        id: 'run-1',
+        savedAt: '2026-12-12T10:00:00.000Z',
+        rebuilt: true,
+        objects: [
+          { objectApiName: 'Contact', done: false, toReadBack: 0, toRetry: 0, toRead: 600 },
+        ],
+      });
+      expect(lines).toEqual([
+        'a resume carries on run run-1, which stopped at 2026-12-12T10:00:00.000Z:',
+        '  what the run kept does not say whole where it stopped: made again from what this ' +
+          'machine still holds of it, and records it may have masked past there are masked again',
+        '  Contact: masks the 600 record(s) past where it stopped',
+        'a dry run writes nothing',
+      ]);
+    });
+
     it('says in a resume’s dry run how many of the rows it reads back hold what the call sent, as the org answered', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',

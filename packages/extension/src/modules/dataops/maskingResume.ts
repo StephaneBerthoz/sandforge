@@ -24,6 +24,7 @@ import type { RunWriterHost } from '../sync/runWriter.js';
 import {
   sentValuesDigest,
   type MaskingCheckpointStore,
+  type MaskingRunKept,
   type MaskingWritingMark,
   type UnconfirmedRow,
 } from './MaskingCheckpointStore.js';
@@ -170,9 +171,12 @@ export const resumeRefusals = {
     `${noResume(run)}: what this machine noted as a run of it began writing does not read` +
     `${why !== undefined ? ` (${why})` : ''}, so where it stopped is not known. ${wholeAgain(run)}`,
   /** A run began writing, and is still going on in a process alive. */
-  markAlive: (run: MaskedRun, mark: MaskingWritingMark): string =>
+  markAlive: (
+    run: MaskedRun,
+    mark: Pick<MaskingWritingMark, 'runId' | 'startedAt'> & { pid: number },
+  ): string =>
     `${noResume(run)} while it goes on: run ${mark.runId} began writing at ${mark.startedAt}, ` +
-    `in process ${mark.writer.pid}, alive. Its end says where it stopped. The resume masked ` +
+    `in process ${mark.pid}, alive. Its end says where it stopped. The resume masked ` +
     'nothing.',
   /** A run began writing, kept no journal, and stopped without saying where it got. */
   markStopped: (run: MaskedRun, mark: MaskingWritingMark): string =>
@@ -232,7 +236,14 @@ export class FirstWrite {
    */
   constructor(
     private readonly store: MaskingCheckpointStore,
-    private readonly run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
+    private readonly run: {
+      runId: string;
+      carriesOn?: string;
+      orgId: string;
+      templateId: string;
+      /** What the run is, noted with it: what a resume with nothing else to go by starts from. */
+      kept?: MaskingRunKept;
+    },
     private readonly self: RunWriterHost,
     journal?: JournalOfRun,
     private readonly registered: () => void = () => undefined,
@@ -262,6 +273,7 @@ export class FirstWrite {
       startedAt: new Date().toISOString(),
       writer: { pid: this.self.pid, hostStartedAt: this.self.startedAt },
       journal: this.journal,
+      ...(this.run.kept ? { run: this.run.kept } : {}),
     };
     const replaces = this.replaced?.().slice(0, 50) ?? [];
     if (replaces.length > 0) mark.replaces = replaces;

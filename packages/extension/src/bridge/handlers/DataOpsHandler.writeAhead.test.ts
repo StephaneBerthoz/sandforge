@@ -22,6 +22,9 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
+import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import type { MaskingJournals } from '../../modules/dataops/maskingWriteAhead.js';
+import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { dataChangesOfOrg } from '../../modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -839,40 +842,56 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       return path.join(folder, 'masking-journal', name);
     }
 
-    it('refuses, naming the run killed, the resume of the run before it on a host that keeps no journal; the run after it is not refused', async () => {
-      const org = await runTwoKilled(false);
-      const killedAt = heldNow(org);
-
-      const next = processOver({ store: false });
+    /**
+     * A resume of `runId`, whose place was made again: said so, and read on
+     * from `from` rows, nothing readable left after it, nor anything to resume.
+     */
+    async function resumedFrom(
+      next: ReturnType<typeof processOver>,
+      org: ReturnType<typeof contactsOrg>,
+      runId: string,
+      from: number,
+    ): Promise<void> {
       await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
       const covered = next.last('dataops:anonymize:coverage:response')?.payload;
-      expect(covered?.checkpoint).toBeUndefined();
-      expect(covered?.resumeRefused).toMatch(
-        /^No resume carries on the last masking run of tpl-contact-points on org-1: run run-2 began writing at \S+ and stopped without saying where it got, keeping no journal, and a resume of where a run before it stopped would mask again what it masked\. The resume masked nothing; Apply masks every record of its objects again\.$/,
-      );
-      const updatesBefore = org.updates.length;
-      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-3');
-
-      expect(next.last('dataops:error')?.payload).toMatchObject({
-        code: 'NOTHING_TO_RESUME',
-        message: covered?.resumeRefused,
+      expect(covered?.resumeRefused).toBeUndefined();
+      expect(covered?.checkpoint).toMatchObject({
+        id: runId,
+        rebuilt: true,
+        objects: [{ objectApiName: 'Contact', done: false, toRead: org.rows.length - from }],
       });
-      // Not one of the 100 rows run 2 masked over what run 1 left is sent again.
-      expect(org.updates.slice(updatesBefore)).toEqual([]);
-      expect(org.rows).toEqual(killedAt);
+      const updatesBefore = org.updates.length;
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: runId }, `${runId}-resumed`);
 
-      // The way it names: a run of every record, after which nothing is refused.
-      await next.send('dataops:anonymize', POINTS, 'run-4');
       expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
         status: 'success',
+        recordsNotMasked: 0,
       });
+      expect(org.updates.slice(updatesBefore).flat()).toEqual(
+        org.rows.slice(from).map((row) => row.Id),
+      );
+      expect(unmasked(org.rows)).toBe(0);
+      expect(journals()).toEqual([]);
       await next.send('dataops:anonymize:coverage', POINTS, 'coverage-after');
       const after = next.last('dataops:anonymize:coverage:response')?.payload;
       expect(after?.resumeRefused).toBeUndefined();
       expect(after?.checkpoint).toBeUndefined();
+    }
+
+    it('resumes from its first record a run killed on a host that keeps no journal, and not the run before it', async () => {
+      const org = await runTwoKilled(false);
+      const killedAt = heldNow(org);
+      const next = processOver({ store: false });
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-3');
+
+      // Where run 1 stopped is not where the org stands.
+      expect(next.last('dataops:error')?.payload.code).toBe('NOTHING_TO_RESUME');
+      expect(org.rows).toEqual(killedAt);
+
+      await resumedFrom(next, org, 'run-2', 0);
     });
 
-    it('refuses the resume of the run before a run whose journal was given up on an error and removed', async () => {
+    it('resumes from its first record a run whose journal was given up on an error and removed', async () => {
       const org = await runTwoKilled(true, (n) => {
         // The journal can no longer be written from the first update on.
         if (n !== 1) return;
@@ -880,66 +899,39 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         rmSync(file);
         mkdirSync(file);
       });
-      const killedAt = heldNow(org);
       // Its removal, which the system refused here, went through.
       rmSync(path.join(folder, 'masking-journal'), { recursive: true, force: true });
 
-      const next = processOver();
-      const updatesBefore = org.updates.length;
-      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-3');
-
-      expect(next.last('dataops:error')?.payload.code).toBe('NOTHING_TO_RESUME');
-      expect(String(next.last('dataops:error')?.payload.message)).toContain(
-        'run run-2 began writing at',
-      );
-      expect(org.updates.slice(updatesBefore)).toEqual([]);
-      expect(org.rows).toEqual(killedAt);
+      await resumedFrom(processOver(), org, 'run-2', 0);
     });
 
-    it('refuses, naming the file, the resume of a run whose journal does not read, and a run of every record takes its place', async () => {
-      const org = await runTwoKilled(true, (n) => {
-        if (n !== 1) return;
-        const file = journalFile();
-        rmSync(file);
-        mkdirSync(file);
-      });
-      const killedAt = heldNow(org);
-      // Left as the system leaves a directory it would not remove; then a
-      // file whose lines do not read as a journal's.
-      const file = journalFile();
-      rmSync(file, { recursive: true });
-      writeFileSync(file, '{"kind":"head"\nnot a line\n');
+    it('resumes from its first record a run whose journal does not read from its first line on', async () => {
+      const org = await runTwoKilled(true);
+      writeFileSync(journalFile(), '{"kind":"head"\nnot a line\n');
 
-      const next = processOver();
-      await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
-      const covered = next.last('dataops:anonymize:coverage:response')?.payload;
-      expect(covered?.checkpoint).toBeUndefined();
-      expect(covered?.resumeRefused).toBe(
-        `No resume carries on the last masking run of tpl-contact-points on org-1: its journal, ` +
-          `${file}, does not read (line 1 is not JSON), so where it stopped is not known. The ` +
-          'resume masked nothing; Apply masks every record of its objects again.',
-      );
-      const updatesBefore = org.updates.length;
-      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-3');
-      expect(next.last('dataops:error')?.payload).toMatchObject({
-        code: 'NOTHING_TO_RESUME',
-        message: covered?.resumeRefused,
-      });
-      expect(org.updates.slice(updatesBefore)).toEqual([]);
-      expect(org.rows).toEqual(killedAt);
-
-      await next.send('dataops:anonymize', POINTS, 'run-4');
-      expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
-        status: 'success',
-      });
-      expect(journals()).toEqual([]);
-      await next.send('dataops:anonymize:coverage', POINTS, 'coverage-after');
-      expect(next.last('dataops:anonymize:coverage:response')?.payload.resumeRefused).toBe(
-        undefined,
-      );
+      await resumedFrom(processOver(), org, 'run-2', 0);
     });
 
-    it('takes no journal for where a run got once the run gave it up and went on: it stops short, and the resume is refused', async () => {
+    it('resumes a run from the last line of its journal that reads', async () => {
+      const org = await runTwoKilled(true);
+      // The answer of its second update, cut: the rows it sent are read back, and hold what it sent.
+      const lines = readFileSync(journalFile(), 'utf8').split('\n');
+      expect(lines.map((line) => line && (JSON.parse(line) as { kind: string }).kind)).toEqual([
+        'head',
+        'sent',
+        'state',
+        'sent',
+        'state',
+        'sent',
+        '',
+      ]);
+      lines[4] = lines[4].slice(0, -9);
+      writeFileSync(journalFile(), lines.join('\n'));
+
+      await resumedFrom(processOver(), org, 'run-2', 400);
+    });
+
+    it('resumes a run whose journal was given up on an error from where that journal stopped', async () => {
       let stale = '';
       const org = await runTwoKilled(true, (n) => {
         if (n !== 2) return;
@@ -949,30 +941,73 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         rmSync(file);
         mkdirSync(file);
       });
-      const killedAt = heldNow(org);
       // The directory gone, a journal that stopped at the second update is
-      // left where it was: read as it is, it says the run stood at row 400.
+      // left where it was: the run went on to row 600.
       const file = journalFile();
       rmSync(file, { recursive: true });
       writeFileSync(file, stale);
       expect(stale.split('\n').filter((line) => line !== '').length).toBeGreaterThan(1);
 
+      await resumedFrom(processOver(), org, 'run-2', 400);
+    });
+
+    it('holds a resume to the snapshot of its first run, whose journal and note do not read, and keeps the values that one kept', async () => {
+      saveContactPoints();
+      const org = contactsOrg(600);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      const hung = org.hangUpdate(2, true);
+      void processOver().send('dataops:anonymize', { ...POINTS, snapshot: true }, 'run-1');
+      await hung;
+      org.answerAll();
+      writeFileSync(journalFile(), 'cut\n');
+      const key = 'anonymization:writing:org-1:tpl-contact-points:run-1';
+      expect(config.has(key)).toBe(true);
+      config.set(key, { v: 2 }, 'anonymizationCheckpoints');
+      // Created since: no snapshot holds it.
+      org.rows.push({ ...org.rows[0], Id: idOf(601), Email: 'person601@example.com' });
+
       const next = processOver();
-      await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
-      const covered = next.last('dataops:anonymize:coverage:response')?.payload;
-      expect(covered?.checkpoint).toBeUndefined();
-      expect(covered?.resumeRefused).toBe(
-        'No resume carries on the last masking run of tpl-contact-points on org-1: run run-2 ' +
-          `gave its journal up on an error as it went, and ${file} stops short of where it got, ` +
-          'so where it stopped is not known. The resume masked nothing; Apply masks every record ' +
-          'of its objects again.',
-      );
-      const updatesBefore = org.updates.length;
-      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-2' }, 'run-3');
-      expect(next.last('dataops:error')?.payload.code).toBe('NOTHING_TO_RESUME');
-      expect(org.updates.slice(updatesBefore)).toEqual([]);
-      expect(org.rows).toEqual(killedAt);
-      expect(journals()).toHaveLength(1);
+      const offered = await offeredBy(next, POINTS, 'coverage');
+      expect(offered).toMatchObject({ id: 'run-1', rebuilt: true });
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
+
+      expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 1,
+        recordsNotInSnapshot: 1,
+      });
+      expect(org.rows.filter((row) => /^person/.test(String(row.Email))).map((r) => r.Id)).toEqual([
+        idOf(601),
+      ]);
+      // No second snapshot, which would keep masked values as those to give back.
+      expect(config.getKeysByPrefix('backup:').filter((k) => k.endsWith('-snapshot'))).toEqual([
+        'backup:run-1-snapshot',
+      ]);
+    });
+
+    it('masks again, once resumed, the records a restore put back while the journal of the run did not read', async () => {
+      const org = await runTwoKilled(true);
+      const lines = readFileSync(journalFile(), 'utf8').split('\n');
+      lines[4] = 'cut';
+      writeFileSync(journalFile(), lines.join('\n'));
+      const next = processOver();
+      const checkpoints = new MaskingCheckpointStore(config);
+      const journalsOfIt = (next.handler as unknown as { journals: MaskingJournals }).journals;
+      const back = new RunsPutBack({
+        orgId: 'org-1',
+        checkpoints,
+        journals: journalsOfIt,
+        sets: { list: () => [], get: () => undefined, save: () => undefined },
+      });
+
+      // The tenth contact, masked by the first update of the run.
+      await back.before('Contact', [{ id: idOf(10) }]);
+
+      // Its place is forgotten, as that of a run whose journal reads: the next run masks all.
+      expect(checkpoints.stopped('org-1', 'tpl-contact-points')).toBeUndefined();
+      expect(journals()).toEqual([]);
+      expect(await offeredBy(next, POINTS, 'coverage')).toBeUndefined();
+      expect(org.rows).toHaveLength(1000);
     });
 
     it('offers the resume once where the run stopped can be kept from its journal', async () => {
@@ -1145,7 +1180,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
 
     // A note that does not read: a folder that keeps what it holds but takes no new file.
     it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-      'refuses, touching neither, the resume of a run whose journal stops short and whose note does not read',
+      'resumes from where its journal stopped a run whose journal stops short and whose note does not read',
       async () => {
         saveContactPoints();
         const org = contactsOrg(5000);
@@ -1169,21 +1204,9 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         const key = 'anonymization:writing:org-1:tpl-contact-points:run-1';
         expect(config.has(key)).toBe(true);
         config.set(key, { run: 'run-1', journal: 'none', v: 2 }, 'anonymizationCheckpoints');
-        const killedAt = org.rows.map((row) => ({ ...row }));
 
-        const next = processOver();
-        await next.send('dataops:anonymize:coverage', POINTS, 'coverage');
-        const covered = next.last('dataops:anonymize:coverage:response')?.payload;
-        expect(covered?.checkpoint).toBeUndefined();
-        expect(covered?.resumeRefused).toMatch(/noted as a run of it began writing does not read/);
-        const updatesBefore = org.updates.length;
-        await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
-
-        expect(next.last('dataops:error')?.payload.code).toBe('NOTHING_TO_RESUME');
-        expect(org.updates.slice(updatesBefore)).toEqual([]);
-        expect(org.rows).toEqual(killedAt);
-        expect(journals()).toHaveLength(1);
-        expect(config.get(key)).toEqual({ run: 'run-1', journal: 'none', v: 2 });
+        await resumedFrom(processOver(), org, 'run-1', 2000);
+        expect(config.has(key)).toBe(false);
       },
     );
 
@@ -1250,11 +1273,12 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       org.answerAll();
       const next = processOver({ store: false });
       await next.send('dataops:anonymize:coverage', NULLS, 'coverage');
-      expect(next.last('dataops:anonymize:coverage:response')?.payload.resumeRefused).toMatch(
-        /run run-1 began writing/,
-      );
+      expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toMatchObject({
+        id: 'run-1',
+        rebuilt: true,
+      });
 
-      // The way the refusal names: every record has nothing left to mask.
+      // Not resumed, but run again: every record has nothing left to mask.
       const updatesBefore = org.updates.length;
       await next.send('dataops:anonymize', NULLS, 'run-2');
       expect(next.last('dataops:anonymize:response')?.payload).toMatchObject({

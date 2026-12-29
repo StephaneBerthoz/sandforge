@@ -2991,6 +2991,7 @@
     },
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",
+    "resumeMadeAgain": "L’exécution du {{date}} s’est arrêtée avant la fin, et ce qu’elle a gardé ne dit pas entièrement où. Reprendre repart de ce que cette machine en conserve : un enregistrement qu’elle a pu masquer au-delà est masqué de nouveau. Appliquer masque de nouveau chaque enregistrement.",
     "resumeLeaves": "Reprendre masque avec les règles du début de cette exécution et laisse tels quels les champs devenus personnels dans l’org depuis : {{fields}}. Une nouvelle exécution les masque aussi.",
     "resumeLeavesUnread": "Impossible de dire si l’org a d’autres champs personnels depuis : {{reason}}",
     "resumeRefused": "Reprendre n’est pas proposé pour la dernière exécution de ce modèle. {{reason}}",

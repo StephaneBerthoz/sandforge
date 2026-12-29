@@ -248,7 +248,10 @@ Options:
                          and filter left, from where it stopped; of a run in
                          slices, the rest of its set, with the key it was masked
                          with. A run killed outright is resumed too: it wrote
-                         where it got ahead of each call. With --dry-run, what the
+                         where it got ahead of each call. Where what it wrote does
+                         not read, the resume starts from the last place the
+                         machine still proves, said before anything is masked, and
+                         masks again the records past there. With --dry-run, what the
                          resume would do, by object: the records of the call it
                          stopped during read back by Id, the refused ones tried
                          again, those past where it stopped masked. With
@@ -1630,6 +1633,11 @@ function readBackSaid(toReadBack: number, held: number | null | undefined): stri
   );
 }
 
+/** Said of a resume, before it writes, when its run did not keep whole where it stopped. */
+const MADE_AGAIN =
+  'what the run kept does not say whole where it stopped: made again from what this machine ' +
+  'still holds of it, and records it may have masked past there are masked again';
+
 /**
  * What `--resume --dry-run` says a resume would do, object by object: the
  * records of the call the run stopped during, read back by Id first; those
@@ -1638,6 +1646,7 @@ function readBackSaid(toReadBack: number, held: number | null | undefined): stri
  */
 export function resumeDryRunLines(offered: ResumeOffered): string[] {
   const lines = [`a resume carries on run ${offered.id}, which stopped at ${offered.savedAt}:`];
+  if (offered.rebuilt) lines.push(`  ${MADE_AGAIN}`);
   for (const o of offered.objects ?? []) {
     const does: string[] = [];
     if (o.toReadBack > 0) does.push(readBackSaid(o.toReadBack, o.alreadyMasked));
@@ -2514,6 +2523,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // of the template left open are refused by the handler before the guard,
   // in its words: a refusal of the line's own said the same twice over.
 
+  if (args.mode === 'resume' && checkpoint?.rebuilt) log(MADE_AGAIN);
   // What the automatic template masks with, drawn from the org, said before the question.
   for (const line of automaticPlanLines(
     coverage.payload?.automatic as AutomaticMaskingPlan | undefined,

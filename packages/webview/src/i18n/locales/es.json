@@ -2991,6 +2991,7 @@
     },
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",
+    "resumeMadeAgain": "La ejecución del {{date}} se detuvo antes del final, y lo que guardó no dice por completo dónde. Reanudar parte de lo que esta máquina aún conserva de ella: un registro que quizá enmascaró más allá se enmascara de nuevo. Aplicar vuelve a enmascarar cada registro.",
     "resumeLeaves": "Reanudar enmascara con las reglas con las que empezó esa ejecución y deja como están los campos personales en la org desde entonces: {{fields}}. Una nueva ejecución también los enmascara.",
     "resumeLeavesUnread": "No se sabe si la org tiene otros campos personales desde entonces: {{reason}}",
     "resumeRefused": "Reanudar no se ofrece para la última ejecución de esta plantilla. {{reason}}",

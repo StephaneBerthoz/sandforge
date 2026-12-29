@@ -435,6 +435,12 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     checkpoint?: {
       id: string;
       savedAt: string;
+      /**
+       * Set when what the run kept of where it stopped did not say it, and
+       * the place was made again from the rest of what the machine holds:
+       * records the run masked past there are masked again.
+       */
+      rebuilt?: true;
       /** What a resume of it does, object by object. */
       objects?: MaskingResumeObject[];
       /** Of the automatic template, the rules a resume masks with: those the run started with. */

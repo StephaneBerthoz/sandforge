@@ -656,37 +656,50 @@ mask:
   will not read them leaves that number unsaid
 - **A resume carries on the last run, and no other.** Before its first
   write, a run of whole objects notes, beside the checkpoints, that it writes
-  the org; its end, or the reading of its journal, takes the note back.
-  While the note is there, no resume carries on a checkpoint kept before it:
-  a run killed with no journal -- on a host that keeps no backups, or once
-  its journal was given up on an error -- said nothing of where it got, and
-  a resume of the run before it would mask again, over what it masked, the
-  records that run had left. The Masking tab then offers no resume and says
-  why, and a resume is refused (`NOTHING_TO_RESUME`), naming that run and
-  when it began writing; Apply masks every record again. So is a resume whose journal does
-  not read, was given up by its run as it went on, is still written by a
-  process alive, or could not be kept as a checkpoint: such a journal is
-  never taken for a run that wrote nothing, nor for one to start over, and
-  the refusal names it. Each run keeps a note of its own, and the last run
-  that said where it got is kept by name, with the runs it took the place
-  of -- never by a date, which a clock set back can turn around. The journal
-  of that run, given up on an error and left on the disk, or of a run that
-  died writing and whose place it took, is never taken for where the org
-  stands, and is removed. The journal of a run that was writing while another
-  said where it got is no answer either way: the resume is refused, naming
-  it, and the journal is left; so is it when what this machine kept of the
-  last run that said where it got does not read, or the note of the run of
-  the journal does not. A run of every record of its objects, no resume,
-  takes at its first write the place of the runs already dead: once it says
-  where it got, or its journal does, their notes go, whether it read to its
-  end or stopped short. Read to its end, it takes back the note of a run that
-  died even when it had nothing left to write. The note of a run another
-  process is still writing stays: the run dates it again every hour it
-  writes, and is taken for dead a day after the last. A run that sent no
-  write leaves where the run before it stopped as it was. A note that cannot be kept stops the run before its
-  first write, nothing masked. On the command line, `--resume` and its dry
-  run say the same refusal, exit 1, and the same line without `--resume`
-  masks every record again
+  the org, and what it is of: its objects, the template's rules by a digest,
+  whether it keeps the values first. Its end, or the reading of its journal,
+  takes the note back. While the note is there, no resume carries on a
+  checkpoint kept before it as if nothing had been written since. Each run
+  keeps a note of its own, and the last run that said where it got is kept by
+  name, with the runs it took the place of -- never by a date, which a clock
+  set back can turn around. The journal of that run, given up on an error and
+  left on the disk, or of a run that died writing and whose place it took, is
+  never taken for where the org stands, and is removed. A run of every record
+  of its objects, no resume, takes at its first write the place of the runs
+  already dead: once it says where it got, or its journal does, their notes
+  go, whether it read to its end or stopped short. Read to its end, it takes
+  back the note of a run that died even when it had nothing left to write.
+  The note of a run another process is still writing stays: the run dates it
+  again every hour it writes, and is taken for dead a day after the last. A
+  run that sent no write leaves where the run before it stopped as it was. A
+  note that cannot be kept stops the run before its first write, nothing
+  masked
+- **A run whose notes do not say where it stopped is resumed all the same.**
+  Its journal does not read, or was given up by the run as it went on; its
+  note, or what the machine kept of the last run that said where it got, does
+  not read; it was killed with no journal, on a host that keeps no backups;
+  or its journal was being written while another run said where it got. A
+  masking only masks, so the resume starts from the last place this machine
+  still proves the run had reached: the lines of its journal before the first
+  that does not read, else what the store keeps of where it stopped, else the
+  first record of each of its objects, which its note or its snapshot names.
+  Records it may have masked past there are masked again: a hashed or
+  shuffled value is then masked twice, and no longer matches the one another
+  record was given for the same value, and someone a text already names by a
+  made-up name may take another on their own record. The snapshot stays the one the run
+  took before its first write, so a restore still gives back the first
+  values. The Masking tab, `--resume` and its dry run say that the place was
+  made again (`checkpoint.rebuilt` in `--json`), and the notes that did not
+  read go. With **Delete the field history of the masked records**
+  (`--purge-history`), such a resume deletes the history of the records it
+  finds empty too, as the run may have masked them. A resume is refused
+  (`NOTHING_TO_RESUME`), naming that run or its journal, while a process
+  alive writes it, when the disk refuses to read the journal or to keep the
+  checkpoint, and when nothing is left to start from: the note does not read
+  and the snapshot is gone, or a version before 1.96.0 left them, which did
+  not keep what the run is of. The Masking tab then offers no resume and says
+  why, and `--resume` and its dry run exit 1; Apply, or the same line without
+  `--resume`, masks every record again
 - **One masking of an org at a time, on a machine.** A masking notes that it
   begins, before its snapshot, with the process that writes it, where every
   VS Code window and command line of the machine reads it. Another masking of

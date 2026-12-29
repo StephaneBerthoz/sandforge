@@ -63,10 +63,14 @@
  * ({@link MaskingJournals.reading}): a journal that does not read, one a
  * process alive still writes, one whose checkpoint could not be kept, and a
  * mark no journal took back say that what the store keeps is not where the
- * org stands. The resume is refused, and the refusal names them: a journal
- * given up on an error, or a host that keeps no backups, left the
- * checkpoint of the run before, which a resume took up and masked again
- * over what the killed run had masked.
+ * org stands: a journal given up on an error, or a host that keeps no
+ * backups, left the checkpoint of the run before, which a resume took up and
+ * masked again over what the killed run had masked. Once no process writes
+ * that run any more, where it stopped is made again from the rest the
+ * machine holds of it (`maskingRebuilt.ts`), and the resume goes on from
+ * there. It is refused, the refusal naming what does not say it, while a
+ * process writes the run, when the disk refuses the reading or the keeping,
+ * and when nothing is left to make the place from.
  *
  * What it holds through is a process killed: each line is handed to the
  * system before the call it names goes, and the system keeps it when the
@@ -112,8 +116,10 @@ import {
   type MaskingCheckpoint,
   type MaskingCheckpointStore,
   type MaskingProgress,
+  type MaskingRunKept,
   type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
+import { rebuiltCheckpoint, type LeftOfRuns, type SnapshotsOfRuns } from './maskingRebuilt.js';
 import { FirstWrite, resumeRefusals, type MaskedRun } from './maskingResume.js';
 
 /** The folder, beside the backups' own, the journals go in. */
@@ -153,6 +159,12 @@ const headSchema = z.object({
   since: z.string().min(1).max(200).optional(),
   /** Set once the run has sent a call: what the head stands for includes what calls changed. */
   sent: z.literal(true).optional(),
+  /**
+   * Set by the versions whose restores tell a run what they put back even
+   * when its journal does not read. Of one without it, a restore may have put
+   * back records its lines say masked (`maskingRebuilt.ts`).
+   */
+  restoresTold: z.literal(true).optional(),
   /** The records the org refused, past what a checkpoint keeps: the run is not resumed. */
   beyond: z.number().int().positive().optional(),
   objects: z.array(journalProgressSchema),
@@ -221,6 +233,12 @@ export interface MaskingJournalsDeps {
    * stopped, and stays on the disk, where the resume finds it.
    */
   readOnly?: () => boolean;
+  /** What the machine holds of the snapshots of its runs, to make again where one stopped. */
+  snapshots?: (orgId: string, templateId: string) => SnapshotsOfRuns;
+  /** Whether a set of slices of the template is open on the org: its checkpoint is the one kept. */
+  setOpen?: (orgId: string, templateId: string) => boolean;
+  /** The maskings of the org another process of this machine writes, by what each noted there. */
+  writtenByOthers?: (orgId: string) => Array<{ runId: string; startedAt: string; pid: number }>;
 }
 
 /**
@@ -248,8 +266,14 @@ export function maskingJournalFile(folder: string, orgId: string, templateId: st
   return path.join(folder, `${name}.ndjson`);
 }
 
-/** A journal as it reads: its head and its lines after it, or why it does not read. */
-type JournalRead = { head: JournalHead; lines: CallLine[] } | { none: true } | { unread: string };
+/** A journal's head, and its lines after it. */
+interface JournalLines {
+  head: JournalHead;
+  lines: CallLine[];
+}
+
+/** A journal as it reads; or why it does not, with its lines before the first that does not. */
+type JournalRead = JournalLines | { none: true } | { unread: string; before?: JournalLines };
 
 /**
  * Read a journal: its head, then its lines. A last line with no end is one
@@ -270,12 +294,16 @@ function readJournal(file: string): JournalRead {
   if (pieces.length === 0) return { none: true };
   let head: JournalHead | undefined;
   const lines: CallLine[] = [];
+  const unread = (why: string): JournalRead => ({
+    unread: why,
+    ...(head ? { before: { head, lines } } : {}),
+  });
   for (const [at, piece] of pieces.entries()) {
     let value: unknown;
     try {
       value = JSON.parse(piece);
     } catch {
-      return { unread: `line ${at + 1} is not JSON` };
+      return unread(`line ${at + 1} is not JSON`);
     }
     if (at === 0) {
       const parsed = headSchema.safeParse(value);
@@ -284,7 +312,7 @@ function readJournal(file: string): JournalRead {
       continue;
     }
     const parsed = callLineSchema.safeParse(value);
-    if (!parsed.success) return { unread: `line ${at + 1} is no call of a masking run` };
+    if (!parsed.success) return unread(`line ${at + 1} is no call of a masking run`);
     lines.push(parsed.data);
   }
   return head ? { head, lines } : { none: true };
@@ -405,8 +433,22 @@ export function checkpointOfJournal(
   };
 }
 
+/** The notes that do not say where a run stopped, which may be made again from the rest. */
+interface NotesToRemake {
+  /** The journal's file, which goes once where its run stopped is kept. */
+  file?: string;
+  /** What of it reads. */
+  journal?: JournalLines;
+}
+
+/** Why a resume is refused, and, when that may be mended, the notes to make again. */
+interface Refused {
+  refusal: string;
+  remake?: NotesToRemake;
+}
+
 /** What an adoption did, and why a resume is refused when it is: see {@link MaskingJournals.reading}. */
-type Adopted = { state: JournalAdoption; refusal?: string };
+type Adopted = { state: JournalAdoption } & Partial<Refused>;
 
 /** What an adoption did: see {@link MaskingJournals.adopted}. */
 export type JournalAdoption =
@@ -484,26 +526,33 @@ export class MaskingJournals {
    * process alive writes it; where it stopped could not be kept; or a run
    * began writing and said nothing of where it got — its mark is still
    * there. Each of those is not where the org stands, and a read that failed
-   * is not taken for none. Never throws.
+   * is not taken for none. What no process writes any more is first made
+   * again from what the machine holds ({@link remade}), and refuses no resume
+   * then. Never throws.
    */
   reading(orgId: string, templateId: string): MaskingReading {
     const checkpoints = this.deps.checkpoints();
     const run: MaskedRun = { orgId, templateId, apply: this.deps.apply?.() ?? 'Apply' };
-    let refusal: string | undefined;
+    let refused: Partial<Refused> = {};
     try {
-      refusal = this.adopt(orgId, templateId, checkpoints, run).refusal;
+      refused = this.adopt(orgId, templateId, checkpoints, run);
     } catch (err: unknown) {
       const why = err instanceof Error ? err.message : String(err);
       this.deps.log(
         `[WARN] dataops:anonymize: the journal of ${templateId} on ${orgId} was not read: ${why}`,
       );
-      refusal = resumeRefusals.journalNotRead(run, why);
+      refused = { refusal: resumeRefusals.journalNotRead(run, why) };
     }
     try {
-      refusal ??= this.markRefusal(checkpoints, run);
+      if (refused.refusal === undefined) refused = this.markRefusal(checkpoints, run) ?? {};
+      if (refused.refusal !== undefined && refused.remake) {
+        refused = { refusal: this.remade(checkpoints, run, refused.refusal, refused.remake) };
+      }
     } catch (err: unknown) {
-      refusal = resumeRefusals.markUnread(run, err instanceof Error ? err.message : String(err));
+      const why = err instanceof Error ? err.message : String(err);
+      refused = { refusal: refused.refusal ?? resumeRefusals.markUnread(run, why) };
     }
+    const { refusal } = refused;
     return { checkpoints, ...(refusal !== undefined ? { refusal } : {}) };
   }
 
@@ -563,6 +612,88 @@ export class MaskingJournals {
     return kept;
   }
 
+  /**
+   * Make where the last run stopped again from what the machine holds, in
+   * place of the notes that do not say it (`maskingRebuilt.ts`): what of its
+   * journal reads, what the store keeps, its note, its snapshot. Kept as the
+   * run's checkpoint, the notes go.
+   *
+   * @returns Why no resume goes on all the same: a run one of the notes is of
+   *   still writes, or nothing left says a place a resume could start from.
+   */
+  private remade(
+    checkpoints: MaskingCheckpointStore,
+    run: MaskedRun,
+    refusal: string,
+    { file, journal }: NotesToRemake,
+  ): string | undefined {
+    const { orgId, templateId } = run;
+    const goingOn = this.goingOn(checkpoints, run);
+    if (goingOn !== undefined) return goingOn;
+    // A set of slices left open keeps its place in the same entry, and is what a resume carries on.
+    if (this.deps.setOpen?.(orgId, templateId)) return refusal;
+    const { marks, unreadRuns } = checkpoints.writingMarks(orgId, templateId);
+    const kept = checkpoints.stopped(orgId, templateId);
+    // Past the bound of refused records, a journal holds no place.
+    const reads = journal !== undefined && journal.head.beyond === undefined ? journal : undefined;
+    const made = rebuiltCheckpoint({
+      orgId,
+      templateId,
+      ...(reads ? { journal: this.placeOf(checkpoints, reads, file) } : {}),
+      ...(kept !== undefined && kept.setId === undefined ? { kept } : {}),
+      marks,
+      unreadRuns,
+      snapshots: this.deps.snapshots?.(orgId, templateId) ?? { taken: [], has: () => false },
+    });
+    if (made === undefined) return refusal;
+    const isAlive = (mark: MaskingWritingMark): boolean => !this.died(mark);
+    checkpoints.remake({ orgId, templateId, runId: made.runId }, made.checkpoint, isAlive);
+    if (file !== undefined) this.take(file);
+    this.deps.log(
+      `[WARN] dataops:anonymize: what the last masking run of ${templateId} on ${orgId} kept ` +
+        'does not say whole where it stopped. ' +
+        (made.checkpoint
+          ? `It is made again from what this machine holds of run ${made.runId}, which a resume ` +
+            'carries on: the records it may have masked past there are masked again.'
+          : 'By the last line of its journal that reads, nothing was left to mask.'),
+    );
+    return undefined;
+  }
+
+  /** Where the run of a journal stood at its last line that reads. */
+  private placeOf(
+    checkpoints: MaskingCheckpointStore,
+    { head, lines }: JournalLines,
+    file: string | undefined,
+  ): NonNullable<LeftOfRuns['journal']> {
+    const writtenAt = file && statSync(file, { throwIfNoEntry: false })?.mtime.toISOString();
+    const { checkpoint } = checkpointOfJournal(head, lines, writtenAt || head.startedAt);
+    return {
+      runId: head.runId,
+      ...(checkpoint ? { checkpoint } : {}),
+      // A restore finds the runs to tell by their notes.
+      restoresTold:
+        head.restoresTold === true &&
+        checkpoints.markOf(head.orgId, head.templateId, head.runId) !== undefined,
+    };
+  }
+
+  /** Why a resume is refused while a run whose note is kept writes: here, or in a process alive. */
+  private goingOn(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
+    const { marks, unreadRuns } = checkpoints.writingMarks(run.orgId, run.templateId);
+    if ([...marks.map((mark) => mark.runId), ...unreadRuns].some((id) => this.runsHere.has(id))) {
+      return resumeRefusals.writtenHere(run);
+    }
+    const alive = marks.find((mark) => !this.died(mark));
+    if (alive) return resumeRefusals.markAlive(run, { ...alive, pid: alive.writer.pid });
+    // A note that does not read names its run by its key alone: what that run noted elsewhere says it.
+    const other =
+      unreadRuns.length > 0
+        ? this.deps.writtenByOthers?.(run.orgId).find((w) => unreadRuns.includes(w.runId))
+        : undefined;
+    return other ? resumeRefusals.markAlive(run, other) : undefined;
+  }
+
   /** Whether the run a mark is of writes no more: neither in this handler nor in a process alive. */
   private died(mark: MaskingWritingMark): boolean {
     return (
@@ -576,15 +707,13 @@ export class MaskingJournals {
   }
 
   /** Why a resume is refused for the marks of runs that began writing and said nothing since. */
-  private markRefusal(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
+  private markRefusal(checkpoints: MaskingCheckpointStore, run: MaskedRun): Refused | undefined {
+    const goingOn = this.goingOn(checkpoints, run);
+    if (goingOn !== undefined) return { refusal: goingOn };
     const { marks, unread } = checkpoints.writingMarks(run.orgId, run.templateId);
-    const here = marks.find((mark) => this.runsHere.has(mark.runId));
-    if (here) return resumeRefusals.writtenHere(run);
-    const alive = marks.find((mark) => !this.died(mark));
-    if (alive) return resumeRefusals.markAlive(run, alive);
-    if (unread) return resumeRefusals.markUnread(run);
+    if (unread) return { refusal: resumeRefusals.markUnread(run), remake: {} };
     const stopped = marks.at(-1);
-    return stopped ? resumeRefusals.markStopped(run, stopped) : undefined;
+    return stopped ? { refusal: resumeRefusals.markStopped(run, stopped), remake: {} } : undefined;
   }
 
   /**
@@ -594,7 +723,13 @@ export class MaskingJournals {
    * @param journal - The journal the run writes, if it began one.
    */
   firstWrite(
-    run: { runId: string; carriesOn?: string; orgId: string; templateId: string },
+    run: {
+      runId: string;
+      carriesOn?: string;
+      orgId: string;
+      templateId: string;
+      kept?: MaskingRunKept;
+    },
     journal: MaskingWriteAhead | undefined,
   ): FirstWrite {
     const checkpoints = this.deps.checkpoints();
@@ -639,6 +774,19 @@ export class MaskingJournals {
     else rmSync(file, { force: true });
   }
 
+  /** A journal a process alive writes: said, and no resume carries its run on. */
+  private writtenByOther(run: MaskedRun, head: JournalHead): Adopted {
+    this.deps.log(
+      `[INFO] dataops:anonymize: masking run ${head.runId} of ${run.templateId} on ${run.orgId} ` +
+        `is still written by process ${head.writer.pid}, alive: where it stopped is read from ` +
+        'its journal once that process is gone, or after a day without a write.',
+    );
+    return {
+      state: 'writing',
+      refusal: resumeRefusals.writtenElsewhere(run, head.runId, head.writer.pid),
+    };
+  }
+
   private adopt(
     orgId: string,
     templateId: string,
@@ -660,9 +808,18 @@ export class MaskingJournals {
     if ('unread' in read) {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} does not read as the journal of a masking run ` +
-          `(${read.unread}), and is left as it is.`,
+          `(${read.unread}).`,
       );
-      return { state: 'unread', refusal: resumeRefusals.journalUnread(run, file, read.unread) };
+      const { before } = read;
+      if (before && this.writtenElsewhere(file, before.head)) {
+        return this.writtenByOther(run, before.head);
+      }
+      const ours = before?.head.orgId === orgId && before.head.templateId === templateId;
+      return {
+        state: 'unread',
+        refusal: resumeRefusals.journalUnread(run, file, read.unread),
+        remake: { file, ...(ours ? { journal: before } : {}) },
+      };
     }
     const { head, lines } = read;
     if (head.orgId !== orgId || head.templateId !== templateId) {
@@ -673,34 +830,26 @@ export class MaskingJournals {
           file,
           'it is the journal of another org or template',
         ),
+        remake: { file },
       };
     }
-    if (this.writtenElsewhere(file, head)) {
-      this.deps.log(
-        `[INFO] dataops:anonymize: masking run ${head.runId} of ${templateId} on ${orgId} is ` +
-          `still written by process ${head.writer.pid}, alive: where it stopped is read from ` +
-          'its journal once that process is gone, or after a day without a write.',
-      );
-      return {
-        state: 'writing',
-        refusal: resumeRefusals.writtenElsewhere(run, head.runId, head.writer.pid),
-      };
-    }
+    if (this.writtenElsewhere(file, head)) return this.writtenByOther(run, head);
+    /** The journal reads, and does not say by itself where the org stands. */
+    const remake: NotesToRemake = { file, journal: read };
     // Of a last run that said where it got that cannot be read, no journal is
     // told for where the org stands, nor removed: a read that failed is no answer.
     const settled = checkpoints.lastSettled(orgId, templateId);
     if (settled === 'unread') {
-      return { state: 'unread', refusal: resumeRefusals.settledUnread(run, file) };
+      return { state: 'unread', refusal: resumeRefusals.settledUnread(run, file), remake };
     }
     // The note of the run of the journal, which does not read: no answer
     // either way, and neither the journal nor the note is touched.
     const mark = checkpoints.markOf(orgId, templateId, head.runId);
     if (mark === 'unread') {
       this.deps.log(
-        `[WARN] dataops:anonymize: the note of masking run ${head.runId} does not read: ${file} ` +
-          'is left as it is.',
+        `[WARN] dataops:anonymize: the note of masking run ${head.runId} does not read.`,
       );
-      return { state: 'unread', refusal: resumeRefusals.markUnread(run) };
+      return { state: 'unread', refusal: resumeRefusals.markUnread(run), remake };
     }
     /**
      * The run of the journal said where it got through it: its note goes, and
@@ -714,9 +863,9 @@ export class MaskingJournals {
     if (mark?.journal === 'none') {
       this.deps.log(
         `[WARN] dataops:anonymize: ${file} was given up by masking run ${head.runId} as it ` +
-          'went, stops short of where it got, and is left as it is.',
+          'went, and stops short of where it got.',
       );
-      return { state: 'unread', refusal: resumeRefusals.journalCut(run, file, head.runId) };
+      return { state: 'unread', refusal: resumeRefusals.journalCut(run, file, head.runId), remake };
     }
     const savedAt =
       statSync(file, { throwIfNoEntry: false })?.mtime.toISOString() ?? new Date().toISOString();
@@ -744,12 +893,12 @@ export class MaskingJournals {
       if (made.sent) {
         this.deps.log(
           `[WARN] dataops:anonymize: ${file}, the journal of masking run ${head.runId}, was ` +
-            `begun before run ${settled.runId} said where it got, which did not take its place, ` +
-            'and is left as it is.',
+            `begun before run ${settled.runId} said where it got, which did not take its place.`,
         );
         return {
           state: 'unread',
           refusal: resumeRefusals.journalOverlapped(run, file, head.runId, settled.runId),
+          remake,
         };
       }
     }
@@ -863,6 +1012,7 @@ export class MaskingJournals {
         fingerprint: run.fingerprint,
         writer: { pid: self.pid, hostStartedAt: self.startedAt },
         startedAt: new Date().toISOString(),
+        restoresTold: true,
         ...(typeof settled === 'object' ? { since: settled.runId } : {}),
         ...(run.rules ? { rules: run.rules } : {}),
       },

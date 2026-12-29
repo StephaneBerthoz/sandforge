@@ -61,6 +61,7 @@ import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from '
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import { isFilledValue } from './personalDataFields.js';
 import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince.js';
+import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { keptPeople, type NamesFound } from './keptPeople.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
@@ -164,6 +165,12 @@ export interface MaskingOfSnapshot {
    */
   recognizedSince?: string[];
   recognizedSinceUnread?: true;
+  /**
+   * What the run is: what a resume needs to mask its objects from their first
+   * record when nothing else says where it stopped (`maskingRebuilt.ts`).
+   * Absent from a snapshot taken before it was kept.
+   */
+  run?: MaskingRunKept;
 }
 
 /** Of an object, the records a masking left because its snapshot holds no copy of them. */

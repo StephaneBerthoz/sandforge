@@ -206,6 +206,7 @@ import {
   refusedCount,
   sentValuesDigest,
   unconfirmedRowOf,
+  type MaskingRunKept,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import {
   leftByObject,
@@ -262,6 +263,7 @@ import {
   type MaskingStopped,
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
+import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { givenUpMessage, goesOnMessage } from '../../modules/dataops/stoppedRun.js';
 import {
@@ -1356,6 +1358,9 @@ export class DataOpsHandler implements DomainHandler {
     log: (line) => this.deps.log(line),
     apply: () => this.applyWord(),
     readOnly: () => this.backupRecords?.readOnly === true,
+    snapshots: (orgId, templateId) => snapshotsOfRuns(this.deps.configStore, orgId, templateId),
+    setOpen: (orgId, templateId) => this.sliceSets.openFor(orgId, templateId) !== undefined,
+    writtenByOthers: (orgId) => maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)),
   });
 
   /**
@@ -4827,7 +4832,13 @@ export class DataOpsHandler implements DomainHandler {
     operationId: string,
     orgId: string,
     work: readonly MaskingWork[],
-    options: { origin: string; stop: AbortSignal; template: { id: string; name: string } },
+    options: {
+      origin: string;
+      stop: AbortSignal;
+      template: { id: string; name: string };
+      /** What the run is, kept with the snapshot: a resume may have nothing else to go by. */
+      run: MaskingRunKept;
+    },
   ): Promise<
     | { taken?: { operationId: string; totalRecords: number } }
     | { refused: string; retryable: boolean }
@@ -4870,6 +4881,7 @@ export class DataOpsHandler implements DomainHandler {
         masking: {
           ...maskingOfSnapshot(operationId, options.template, masked),
           leftUnsaid: true,
+          run: options.run,
         },
       },
       options.origin,
@@ -5903,6 +5915,14 @@ export class DataOpsHandler implements DomainHandler {
     /** The rules a checkpoint of the run keeps: the automatic template's, which no store holds. */
     const rulesKept = (): { rules?: AnonymizationTemplateRule[] } =>
       template !== undefined && automatic !== undefined ? { rules: [...template.rules] } : {};
+    /** What the run is, as its note and its snapshot keep it (`maskingRebuilt.ts`). */
+    const runKept = (snapshot: boolean): MaskingRunKept => ({
+      fingerprint,
+      objects: tallies.map((t) => t.objectApiName),
+      snapshot,
+      ...(purge ? { purge: true } : {}),
+      ...rulesKept(),
+    });
     /** The objects the run addresses: Account joins them once the org says it has person accounts. */
     let plannedObjects = plannedAnonymizeObjects(payload, template);
 
@@ -6862,6 +6882,7 @@ export class DataOpsHandler implements DomainHandler {
           origin: replies.origin,
           stop: stop.signal,
           template: { id: template.id, name: template.name },
+          run: runKept(true),
         });
         // Stopped while the snapshot was read: the snapshot is not kept, and
         // nothing was masked.
@@ -6979,7 +7000,16 @@ export class DataOpsHandler implements DomainHandler {
       // Noted before its first write, so that no resume carries on a run before it meanwhile.
       const firstWrite = sliceSet
         ? undefined
-        : this.journals.firstWrite({ runId: operationId, carriesOn, orgId, templateId }, journal);
+        : this.journals.firstWrite(
+            {
+              runId: operationId,
+              carriesOn,
+              orgId,
+              templateId,
+              kept: runKept(copies !== undefined),
+            },
+            journal,
+          );
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       let fictionalNumbers: FictionalNumbers | undefined;
@@ -7491,7 +7521,11 @@ export class DataOpsHandler implements DomainHandler {
             // A record none of whose masked fields held anything is done, as
             // an erasure counts one; the audit trail keeps to what was written.
             if (Object.keys(update).length > 1) payloads.push(update);
-            else tally.nothingToMask++;
+            else {
+              tally.nothingToMask++;
+              // The run it resumes may have emptied it, and stopped before its history.
+              if (resumed?.rebuilt) purge?.add(safeObj, [String(original.Id)]);
+            }
           });
 
           for (let bi = 0; bi < payloads.length; bi += MASKING_BATCH_SIZE) {

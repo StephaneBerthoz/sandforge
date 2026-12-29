@@ -943,6 +943,23 @@ describe('AnonymizePanel', () => {
       expect(screen.getByTestId('confirm-resume-leaves').textContent).toContain('Contact.Title');
     });
 
+    it('says of a run whose place was made again that records may be masked twice', () => {
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{ ...stopped, checkpoint: { ...stopped.checkpoint, rebuilt: true } }}
+          onApply={vi.fn()}
+          onResume={vi.fn()}
+        />,
+      );
+      expect(screen.getByTestId('resume-hint').textContent).toMatch(
+        /^The run of .+ stopped before the end, and what it kept does not say whole where\. Resume goes on from what this machine still holds of it: a record it may have masked past there is masked again\. Apply masks every record again\.$/,
+      );
+      expect(screen.getByTestId('resume-btn')).toBeDefined();
+    });
+
     it('still applies the template whole from Apply', () => {
       const onApply = vi.fn();
       const onResume = vi.fn();

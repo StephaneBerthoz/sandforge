@@ -2991,6 +2991,7 @@
     },
     "resumeAnonymization": "Resume where it stopped",
     "resumeHint": "The run of {{date}} stopped before the end. Resume masks only what it left; Apply masks every record again.",
+    "resumeMadeAgain": "The run of {{date}} stopped before the end, and what it kept does not say whole where. Resume goes on from what this machine still holds of it: a record it may have masked past there is masked again. Apply masks every record again.",
     "resumeLeaves": "Resume masks with the rules that run started with. It leaves as they are the fields personal in the org since: {{fields}}. A new run masks them too.",
     "resumeLeavesUnread": "Whether the org has other personal fields since is not known: {{reason}}",
     "resumeRefused": "Resume is not offered for the last run of this template. {{reason}}",

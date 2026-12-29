@@ -424,8 +424,13 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
     expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
       marks: [mark('run-1'), mark('run-2')],
       unread: false,
+      unreadRuns: [],
     });
-    expect(store.writingMarks('org-1', 'tpl-2')).toEqual({ marks: [], unread: false });
+    expect(store.writingMarks('org-1', 'tpl-2')).toEqual({
+      marks: [],
+      unread: false,
+      unreadRuns: [],
+    });
     expect(store.markOf('org-1', 'tpl-1', 'run-2')).toEqual(mark('run-2'));
 
     store.unmark('org-1', 'tpl-1', 'run-1');
@@ -498,8 +503,49 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
     );
     config.set('anonymization:settled:org-1:tpl-1', { runId: 7 }, 'anonymizationCheckpoints');
     const store = new MaskingCheckpointStore(config);
-    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({ marks: [], unread: true });
+    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
+      marks: [],
+      unread: true,
+      unreadRuns: ['run-2'],
+    });
     expect(store.lastSettled('org-1', 'tpl-1')).toBe('unread');
+    // Its key names the template a restore is to tell of what it puts back.
+    expect(store.templatesOf('org-1')).toEqual(['tpl-1']);
+  });
+
+  it('keeps a place made again in place of the notes of the runs that stopped, but one still writing, and says who it takes the place of', () => {
+    const store = new MaskingCheckpointStore(config);
+    store.markWriting(mark('run-1'));
+    store.markWriting(mark('run-9'));
+    // Kept under another run's number, and one that does not read.
+    config.set('anonymization:writing:org-1:tpl-1:run-0', mark('run-3'), 'checkpoints');
+    config.set('anonymization:writing:org-1:tpl-1:run-2', { v: 2 }, 'checkpoints');
+    config.set('anonymization:settled:org-1:tpl-1', { runId: 7 }, 'checkpoints');
+
+    store.remake(
+      { orgId: 'org-1', templateId: 'tpl-1', runId: 'run-1' },
+      checkpoint({ id: 'run-1', rebuilt: true }),
+      ({ runId }) => runId === 'run-9',
+    );
+
+    expect(store.stopped('org-1', 'tpl-1')).toMatchObject({ id: 'run-1', rebuilt: true });
+    expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
+      marks: [mark('run-9')],
+      unread: false,
+      unreadRuns: [],
+    });
+    expect(store.lastSettled('org-1', 'tpl-1')).toEqual({
+      runId: 'run-1',
+      superseded: ['run-3', 'run-2'],
+    });
+  });
+
+  it('says of a checkpoint made again that it was, and nothing of one a run kept', async () => {
+    const count = async (): Promise<number> => 0;
+    expect(await resumeSaidOf(checkpoint({ rebuilt: true }), count)).toMatchObject({
+      rebuilt: true,
+    });
+    expect(await resumeSaidOf(checkpoint(), count)).not.toHaveProperty('rebuilt');
   });
 
   it('takes a note filed under another run’s number for the run it names, which takes it back, and leaves that number’s own run none', () => {
@@ -512,8 +558,9 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
     expect(store.writingMarks('org-1', 'tpl-1')).toEqual({
       marks: [mark('run-1'), mark('run-2')],
       unread: false,
+      unreadRuns: [],
     });
-    expect(store.writingMarks('org-2', 'tpl-1')).toEqual({ marks: [], unread: false });
+    expect(store.writingMarks('org-2', 'tpl-1').marks).toEqual([]);
     expect(store.templatesOf('org-1')).toEqual(['tpl-1']);
     expect(store.templatesOf('org-2')).toEqual([]);
     expect(store.markOf('org-1', 'tpl-1', 'run-1')).toEqual(mark('run-1'));
