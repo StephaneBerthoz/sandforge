@@ -11,6 +11,7 @@ import {
   baseRecords,
   clock,
   contact,
+  liveIds,
   opportunity,
   removeTaken,
   request,
@@ -178,6 +179,65 @@ describe('a rewind that deletes an account under which more hangs than one read 
       expect(said).toContain('did not give all the Opportunity records that hang from them');
       expect(said).toContain('QUERY_TIMEOUT');
       expect(said).not.toContain('records it does not delete hang from it');
+    },
+    paced(120_000),
+  );
+
+  it(
+    'says of the accounts it keeps that a record holds them or that what hangs from them could not all be read, when both kept some',
+    async () => {
+      const t = await accountsWithDeals([2_500, 1]);
+      clock.now = PREVIEWED;
+      const preview = await previewCheckpoint(
+        { org: t.org, store: t.store },
+        { ...request(t), acceptOutside: true, reusesPreview: true },
+      );
+      if (!preview.previewed) throw new Error(preview.refusal.message);
+      const read = t.org.query.bind(t.org);
+      t.org.query = (soql, options) =>
+        / FROM Opportunity WHERE AccountId IN .* AND Id > /.test(soql)
+          ? Promise.reject(new Error('QUERY_TIMEOUT: Your query request was running too long.'))
+          : read(soql, options);
+
+      const result = resultOf(
+        await rewound(t, preview.diff.previewId, {
+          request: { acceptOutside: true, acceptNoUndo: true, reusesPreview: preview.diff },
+          deps: {
+            onProgress: ({ phase }) => {
+              // On the first page by its id, under the second account.
+              if (phase !== 'deleting' || liveIds(t.org, 'Opportunity').includes(opportunity(50)))
+                return;
+              t.org.add('Opportunity', {
+                Id: opportunity(50),
+                Name: 'Made during the rewind',
+                AccountId: account(11),
+                CreatedById: COLLEAGUE,
+                LastModifiedById: COLLEAGUE,
+              });
+            },
+          },
+        }),
+      );
+
+      expect(result.deleted).toEqual([
+        expect.objectContaining({
+          objectApiName: 'Account',
+          keptDependents: 2,
+          heldBy: ['Opportunity'],
+          heldUnread: 1,
+        }),
+      ]);
+      expect(result.residual.filter(({ objectApiName }) => objectApiName === 'Account')).toEqual([
+        {
+          objectApiName: 'Account',
+          reason: 'kept',
+          count: 2,
+          ids: [account(10), account(11)],
+          message:
+            'Kept: records it does not delete hang from it (Opportunity), or what hangs from it ' +
+            'could not all be read, and its deletion would delete them too.',
+        },
+      ]);
     },
     paced(120_000),
   );

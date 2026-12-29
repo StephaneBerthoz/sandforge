@@ -572,12 +572,14 @@ const KEPT_WORDS: Readonly<Partial<Record<RewindPlanLeftReason, string>>> = {
  * Why a rewind kept a record it set out to delete: records it does not delete
  * hang from it — they existed at the checkpoint, were made while it was
  * taken, or someone changed them since the rewind began — and its delete
- * would take them along.
+ * would take them along. Beside some kept as what hangs from them could not
+ * be read, which of the two kept it is not known.
  */
-function keptForWords(holders: readonly string[]): string {
+function keptForWords({ heldBy, heldUnread = 0 }: ForgeUndoObjectResult): string {
+  const unread = heldUnread > 0 ? ' or what hangs from it could not all be read,' : '';
   return (
-    `Kept: records it does not delete hang from it (${holders.join(', ')}), and its deletion ` +
-    'would delete them too.'
+    `Kept: records it does not delete hang from it (${heldBy.join(', ')}),${unread} and its ` +
+    'deletion would delete them too.'
   );
 }
 
@@ -4755,9 +4757,10 @@ class Rewind {
           tallies.some((tally) => tally.left.recreate.get(name)?.has(id) === true)
             ? 'recreate'
             : BRICK_OF[cls];
-        const heldBy = brick === 'removal' ? this.keptForDependents(tallies, name, id) : undefined;
-        if (heldBy !== undefined) {
-          add(name, 'kept', id, { message: keptForWords(heldBy) });
+        const keptUnder =
+          brick === 'removal' ? this.keptForDependents(tallies, name, id) : undefined;
+        if (keptUnder !== undefined) {
+          add(name, 'kept', id, { message: keptForWords(keptUnder) });
           continue;
         }
         add(name, 'refused', id, {
@@ -4997,23 +5000,23 @@ class Rewind {
   }
 
   /**
-   * The objects whose records, staying, held a record the last pass to leave
-   * it set out to delete — records that existed at the checkpoint, were made
-   * while it was taken, or were changed since the rewind began — when that
-   * pass's removal kept every record of the object it left for them, and the
-   * org refused none: the rewind's own choice, never the org's refusal.
-   * Undefined for any other record.
+   * What the removal of its object ended in, of the last pass to leave a
+   * record it set out to delete, when records that stay — they existed at the
+   * checkpoint, were made while it was taken, or were changed since the rewind
+   * began — had it keep every one it left, and the org refused none: the
+   * rewind's own choice, never the org's refusal. Undefined for any other
+   * record.
    */
   private keptForDependents(
     tallies: readonly PassTally[],
     objectApiName: string,
     id: string,
-  ): string[] | undefined {
+  ): ForgeUndoObjectResult | undefined {
     for (const tally of tallies) {
       if (tally.left.removal.get(objectApiName)?.has(id) !== true) continue;
       const result = tally.deleted.get(objectApiName);
       return result && result.refused === 0 && result.keptDependents > 0 && result.heldBy.length > 0
-        ? result.heldBy
+        ? result
         : undefined;
     }
     return undefined;
