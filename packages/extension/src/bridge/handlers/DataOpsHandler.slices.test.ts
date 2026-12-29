@@ -690,8 +690,9 @@ describe('DataOpsHandler — masking in slices', () => {
       const { requests } = (short.answer!.slices as SliceSetResult).lastCheckLeft!;
 
       const asked = { snapshot: undefined, resumeFrom: await checkpointId() };
-      const low = await mask(org, { ...asked, maxRequests: requests - 1 }, 'low');
-      expect(low.needed).toBe(requests);
+      // Its first check found no record created lately, and did without the page kept for them.
+      const low = await mask(org, { ...asked, maxRequests: requests - 2 }, 'low');
+      expect(low.needed).toBe(requests - 1);
       const { sent, answer } = await mask(org, { ...asked, maxRequests: requests }, 'run-2');
 
       const set = answer!.slices as SliceSetResult;

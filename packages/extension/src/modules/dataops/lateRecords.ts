@@ -62,16 +62,16 @@ export class LateRecords {
    * mask, read with {@link select}.
    *
    * @param read - The page, with the fields it is given.
-   * @param late - Which of its records came too late; asked for once it holds one.
+   * @param late - Which of its records came too late, given the page; asked for once it holds one.
    */
   async among(
     objectApiName: string,
     read: (fields: string) => Promise<IdPage>,
-    late: () => Promise<(row: Row) => boolean>,
+    late: (ids: readonly Row[]) => Promise<(row: Row) => boolean>,
   ): Promise<IdPage> {
     const ids = await read('Id');
     if (ids.rows.length === 0) return ids;
-    const isLate = await late();
+    const isLate = await late(ids.rows);
     if (!ids.rows.some(isLate)) return { ...ids, rows: [] };
     const page = await this.whole(objectApiName, read);
     return { ...page, rows: page.rows.filter(isLate) };

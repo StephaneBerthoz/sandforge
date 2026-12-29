@@ -47,7 +47,7 @@ describe('sliceStatement', () => {
     );
   });
 
-  it('counts the rows created since in every range masked, and in one slice', () => {
+  it('counts the rows created since in every range masked, under the run filter', () => {
     expect(
       lateCountStatement('Contact', undefined, '2026-11-14T10:00:00.000Z', { untilId: END }),
     ).toBe(
@@ -55,12 +55,11 @@ describe('sliceStatement', () => {
     );
     expect(
       lateCountStatement('Contact', "LastName LIKE 'S%'", '2026-11-14T10:00:00.000Z', {
-        afterId: START,
         untilId: END,
       }),
     ).toBe(
       "SELECT COUNT() FROM Contact WHERE (LastName LIKE 'S%') AND CreatedDate >= " +
-        `2026-11-14T10:00:00Z AND Id > '${START}' AND Id <= '${END}'`,
+        `2026-11-14T10:00:00Z AND Id <= '${END}'`,
     );
   });
 

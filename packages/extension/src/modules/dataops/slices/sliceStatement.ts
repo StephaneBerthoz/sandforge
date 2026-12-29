@@ -80,15 +80,14 @@ export function sliceStatement(
 }
 
 /**
- * The count of the rows under the run's filter created since `since` in a
- * range by Id: every range a slice masked, `untilId` the end of the last; or
- * one slice's.
+ * The count of the rows under the run's filter created since `since` in every
+ * range a slice masked, `untilId` the end of the last.
  */
 export function lateCountStatement(
   objectApiName: string,
   where: string | undefined,
   since: string,
-  range: { afterId?: string; untilId: string },
+  range: { untilId: string },
 ): string {
   return (
     `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)}` +

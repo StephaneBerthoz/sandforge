@@ -1566,9 +1566,11 @@ sends no Bulk API batch.
 - **Created during the run.** Once every object was read to its end, the run
   counts the records past the last slice, and, in each range a slice had
   masked, those created since an hour before that slice was read, by the org's
-  clock, that no slice holds: one request a range, and where some are that
-  recent, one more per 2,000 of them, to tell by Id those the slices hold, and
-  another where one is held by none. No backup holds these, and they were not
+  clock, that no slice holds: two requests an object, and where some are that
+  recent, one more per 2,000 of them, whatever range they are in, to tell by Id
+  those the slices hold, and another where one is held by none. The plan counts
+  that check as if every record were that recent, as a load just before the
+  masking makes them. No backup holds these, and they were not
   masked. The hour is for a load or a trigger already at work, as in a run of
   whole objects. Of these, a record whose masked fields are all empty, or hold
   only what a masking writes, is not counted. The result says how many there
@@ -1835,10 +1837,11 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   through every record it counted, and that stopped before its last check, of
   the records created while it went, says that check alone is left, and in
   about how many requests `--resume` makes it: exit `3`, with
-  `slices.lastCheckLeft` under `--json`. That resume first sends again the
-  records the org refused, and deletes the field history the run had not
-  reached: the number counts both. A run that something else than
-  its requests stopped between two slices says what under `slices.stoppedFor`,
+  `slices.lastCheckLeft` under `--json`. A bound that cuts the check itself
+  ends the same way. The number is enough whether or not the records were
+  created just before the masking. That resume first sends again the records
+  the org refused, and deletes the field history the run had not reached: the
+  number counts both. A run that something else than its requests stopped between two slices says what under `slices.stoppedFor`,
   its code and its sentence: a disk with no room for the next slice
   (`SLICE_DISK_SHORT`), a slice the org would not read in time
   (`SLICE_READ_TOO_HEAVY`), one that could not be backed up

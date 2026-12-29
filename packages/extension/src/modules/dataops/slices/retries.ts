@@ -13,6 +13,7 @@ import { TOOLING_REQUEST_WEIGHT } from '../../../core/precheck/orgKindLive.js';
 import type { HistoryPurge } from '../maskingHistory.js';
 import type { MaskingTally } from '../maskingTally.js';
 import type { BackupSet, BackupSetObject } from './backupSet.js';
+import { lateReadsIn } from './lateRows.js';
 import {
   END_OF_OBJECT_REQUESTS,
   firstSliceRequests,
@@ -79,18 +80,21 @@ export function aheadOf(
   beside: ReadsBeside,
 ): SliceAhead {
   const refused = entry ? refusedIn(entry) : 0;
+  const lateReads = entry ? lateReadsIn(entry) : 0;
   return {
     rows: Math.max(0, rows - refused),
     ended: entry ? entry.done : rows === 0,
     duplicateRule: beside.duplicateRule,
     peopleReads: beside.peopleReads,
     ...(entry && refused > 0 ? { retries: retriesOf(entry, beside) } : {}),
+    ...(lateReads > 0 ? { lateReads } : {}),
+    ...(entry?.done && entry.lateCounted !== true ? { checkedFirst: true as const } : {}),
   };
 }
 
 /** What is left of a set whose slices were all gone through, and what its resume sends for it. */
 export interface ToLastCheck {
-  /** What the check alone takes, the end of an object not read to it yet found first. */
+  /** The most the check alone takes, the end of an object not read to it yet found first. */
   requests: number;
   /** The records on the lists of its slices, which the resume sends again before the check. */
   refused: number;
@@ -128,23 +132,29 @@ export async function toLastCheck(
   const ahead: SliceAhead[] = [];
   let refused = 0;
   let deletes = 0;
+  let late = 0;
+  let first = 0;
   for (const entry of objects) {
     const { objectApiName } = entry;
     const listed = refusedIn(entry);
     refused += listed;
-    ahead.push(aheadOf(entry, listed, listed > 0 ? await besideOf(objectApiName) : {}));
+    const taken = aheadOf(entry, listed, listed > 0 ? await besideOf(objectApiName) : {});
+    ahead.push(taken);
+    late += taken.lateReads ?? 0;
+    if (taken.checkedFirst) first += taken.lateReads ?? 0;
     const ids = pending.find((of) => of.objectApiName === objectApiName)?.ids.length ?? 0;
     deletes +=
       purge?.requestsFor(objectApiName, batchesIn(entry) + Math.ceil(ids / SLICE_WRITE_BATCH)) ?? 0;
   }
   return {
-    requests: toEnd * END_OF_OBJECT_REQUESTS + LAST_CHECK_REQUESTS * objects.length,
+    requests: toEnd * END_OF_OBJECT_REQUESTS + LAST_CHECK_REQUESTS * objects.length + late,
     refused,
     historyOf: pending.reduce((sum, { ids }) => sum + ids.length, 0),
     inAll:
       before +
       // A resume counts in two reads, not one, each object read to its end.
       (objects.length - toEnd) +
+      first +
       (refused > 0 ? lease : 0) +
       deletes +
       firstSliceRequests(ahead, { size, pageSize, resumes: true }),

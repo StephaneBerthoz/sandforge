@@ -3,12 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { LateRecords, type LateRecordsOrg } from '../lateRecords.js';
 import type { MaskingTally } from '../maskingTally.js';
 import type { BackupSetObject, BackupSlice } from './backupSet.js';
-import { countLateRows, lateBoundsOf, tookLateRows, type LateRowsReads } from './lateRows.js';
+import {
+  countLateRows,
+  lateBoundsOf,
+  lateReadsIn,
+  tookLateRows,
+  type LateRowsReads,
+} from './lateRows.js';
 
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 
 const BEGAN = '2026-11-14T10:00:00.000Z';
-const AN_HOUR_BEFORE = '2026-11-14T09:00:00Z';
 
 const sliceOf = (index: number, more: Partial<BackupSlice> = {}): BackupSlice => ({
   index,
@@ -88,20 +93,58 @@ describe('countLateRows', () => {
 
     expect(contact.slices.map((s) => s.lateLeft)).toEqual([3, undefined]);
     expect(contact).toMatchObject({ done: true, lateCounted: true });
+    // Three pages of Ids, the first two read again with their values; each file read once.
+    expect(vi.mocked(org.page).mock.calls.map(([, { afterId }]) => afterId)).toEqual([
+      ...[undefined, undefined, idOf(5), idOf(5), idOf(9), idOf(9)],
+    ]);
+    expect(vi.mocked(org.held).mock.calls.map(([, { index }]) => index)).toEqual([1, 2]);
   });
 
-  it('looks from an hour before the set began, then before each slice was read', async () => {
-    const org = reads([3, 1500], []);
+  it('reads the recent rows of every range at once, a page of their Ids for two thousand of them, and no more', async () => {
+    const recent = Array.from({ length: 5000 }, (_, i) => i + 1);
+    const contact = contactIn();
+    contact.slices = Array.from({ length: 50 }, (_, i) =>
+      sliceOf(i + 1, {
+        ...(i > 0 ? { afterId: idOf(i * 100) } : {}),
+        ...{ lastId: idOf((i + 1) * 100), rows: 100 },
+      }),
+    );
+    const org = reads(recent, recent, 2000);
 
-    await countLateRows(setOf(contactIn()), org);
+    expect(await countLateRows(setOf(contact), org)).toEqual([]);
+
+    expect(org.counts).toHaveLength(2);
+    expect(org.page).toHaveBeenCalledTimes(lateReadsIn(contact));
+    expect(lateReadsIn(contact)).toBe(3);
+    expect(contact.slices.some((s) => s.lateLeft !== undefined)).toBe(false);
+  });
+
+  it('looks from an hour before the first slice was read, and in each range from an hour before its own', async () => {
+    const contact = contactIn();
+    const org = reads([3, 1500, 1600], []);
+    const { page } = org;
+    // Of the second range, read at 10:10, one created before 9:10, which its slice would have held.
+    org.page = vi.fn<LateRowsReads['page']>(async (entry, bounds, fields) => {
+      const read = await page(entry, bounds, fields);
+      const at = (id: unknown) => (id === idOf(1600) ? '09:20' : '09:05');
+      const dated = read.rows.map((row) => ({
+        ...row,
+        CreatedDate: `2026-11-14T${at(row.Id)}:00.000+0000`,
+      }));
+      return { ...read, rows: dated };
+    });
+
+    await countLateRows(setOf(contact), org);
 
     expect(org.counts).toEqual([
       `SELECT COUNT() FROM Contact WHERE Id > '${idOf(2000)}'`,
-      `SELECT COUNT() FROM Contact WHERE CreatedDate >= ${AN_HOUR_BEFORE} AND Id <= '${idOf(2000)}'`,
-      `SELECT COUNT() FROM Contact WHERE CreatedDate >= 2026-11-14T09:00:05Z AND Id <= '${idOf(1000)}'`,
-      `SELECT COUNT() FROM Contact WHERE CreatedDate >= 2026-11-14T09:10:00Z AND ` +
-        `Id > '${idOf(1000)}' AND Id <= '${idOf(2000)}'`,
+      `SELECT COUNT() FROM Contact WHERE CreatedDate >= 2026-11-14T09:00:05Z AND Id <= '${idOf(2000)}'`,
     ]);
+    expect(vi.mocked(org.page).mock.calls[0]?.slice(1)).toEqual([
+      { untilId: idOf(2000), createdSince: '2026-11-14T09:00:05.000Z' },
+      'Id, CreatedDate',
+    ]);
+    expect(contact.slices.map((s) => s.lateLeft)).toEqual([1, 1]);
   });
 
   it('reads those past the last slice alone, and no file, of an object with no recent row in its ranges', async () => {

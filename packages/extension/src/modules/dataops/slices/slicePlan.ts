@@ -77,6 +77,20 @@ export const END_OF_OBJECT_REQUESTS = 2;
 /** The counts of an object's records created while the run went: past its last slice, and in its ranges. */
 export const LAST_CHECK_REQUESTS = 2;
 
+/** How many Ids a page of the records created lately in an object's ranges holds. */
+export const LATE_IDS_A_PAGE = 2_000;
+
+/**
+ * The most pages the last check reads of an object once it counted
+ * ({@link LAST_CHECK_REQUESTS}): every one of its `rows` created since an hour
+ * before the set began, as a load just before the masking makes them. How many
+ * were is not known before the check, and a resume told the counts alone was
+ * cut inside it.
+ */
+export function lateReadsOf(rows: number): number {
+  return rows > 0 ? 1 + Math.floor(rows / LATE_IDS_A_PAGE) : 0;
+}
+
 /** An object as a run is about to mask it. */
 export interface SliceAhead {
   /** The rows it has still to mask, those its slices hold on their lists apart. */
@@ -85,6 +99,10 @@ export interface SliceAhead {
   retries?: { updates: number; reads: number };
   /** Set when a set's slices hold every row of it: no read is left to find its end. */
   ended?: boolean;
+  /** The most pages its last check reads, of the rows its slices hold ({@link lateReadsOf}). */
+  lateReads?: number;
+  /** Set when a resume makes that check of it first too, before it writes. */
+  checkedFirst?: true;
   duplicateRule?: boolean;
   peopleReads?: number;
 }
@@ -97,7 +115,8 @@ const retried = ({ retries }: SliceAhead): number =>
  * What a masking in slices sends from its first write to the end of the first
  * slice it masks: its set opened, unless it resumes one, the rows the org
  * refused tried again, the objects with nothing left read to their end, and
- * that slice; of a set that has none left, the last check of each object.
+ * that slice; of a set that has none left, the last check of each object, at
+ * the most it takes.
  *
  * @param objects - In the order the run takes them.
  */
@@ -117,7 +136,7 @@ export function firstSliceRequests(
     }
     if (ended !== true) sent += END_OF_OBJECT_REQUESTS;
   }
-  return sent + LAST_CHECK_REQUESTS * objects.length;
+  return objects.reduce((sum, o) => sum + LAST_CHECK_REQUESTS + (o.lateReads ?? 0), sent);
 }
 
 /**
@@ -126,9 +145,9 @@ export function firstSliceRequests(
  * Per object: the count of its rows, each slice's snapshot pages and the org's
  * clock read before it, the read that finds the object ended, three reads of what
  * its duplicate rules wrote when it has one, the updates of a masking run and
- * the reads of whom their texts are about; then the counts of rows created
- * while it went. Of the run, the org's clock and its id. A backup in slices
- * writes nothing.
+ * the reads of whom their texts are about; then the check of the rows created
+ * while it went, at the most it reads. Of the run, the org's clock and its id.
+ * A backup in slices writes nothing.
  *
  * @param size - Rows a slice holds.
  * @param pageSize - Rows a page of a snapshot reads: 2,000 in a sandbox, 500 in production.
@@ -162,6 +181,8 @@ export function planSlices(
       // update are about, and what the duplicate rules wrote.
       reads +=
         2 + batches * (object.peopleReads ?? 0) + (object.duplicateRule === true ? 3 * slices : 0);
+      // The last check, had every row been created since an hour before.
+      reads += lateReadsOf(object.rows);
     }
     // The org's clock before each slice, and the counts of rows created as the run went.
     reads += slices + 2;
@@ -192,9 +213,10 @@ export function planSlices(
 export const AUTOMATION_READ_ABOUT = 13;
 
 /**
- * A plan's requests with those sent before it writes, and those that try the
- * rows the org refused again: a run counts its objects again, and masks the
- * first slice within `firstSlice` of them.
+ * A plan's requests with those sent before it writes, those that try the rows
+ * the org refused again, and the most the last check of the slices a set
+ * already holds takes: a run counts its objects again, and masks the first
+ * slice within `firstSlice` of them.
  *
  * @param cost - The plan of the slices alone ({@link planSlices}).
  * @param run.before - What is sent before the run's own counts, about.
@@ -206,9 +228,13 @@ export function withReadsBefore(
 ): Pick<SlicePlan, 'requests' | 'parts' | 'firstSlice'> {
   const { before } = run;
   const updates = ahead.reduce((sum, { retries }) => sum + (retries?.updates ?? 0), 0);
-  const reads = ahead.reduce((sum, { retries }) => sum + (retries?.reads ?? 0), before);
+  const first = ahead.reduce((sum, o) => sum + (o.checkedFirst ? (o.lateReads ?? 0) : 0), 0);
+  const reads = ahead.reduce(
+    (sum, { retries, lateReads = 0 }) => sum + (retries?.reads ?? 0) + lateReads,
+    before + first,
+  );
   // A resume counts in two reads, not one, an object read to its end.
-  const counts = ahead.reduce((sum, { ended }) => sum + (run.resumes && ended ? 2 : 1), 0);
+  const counts = ahead.reduce((sum, { ended }) => sum + (run.resumes && ended ? 2 : 1), first);
   return {
     requests: cost.requests + updates + reads,
     parts: {

@@ -7,6 +7,7 @@ import {
   END_OF_OBJECT_REQUESTS,
   firstSliceRequests,
   LAST_CHECK_REQUESTS,
+  lateReadsOf,
   planSlices,
   sliceRequests,
   slicesFor,
@@ -43,8 +44,9 @@ describe('slicePlan', () => {
     expect(plan.parts.snapshots).toBe(3 + 1 + 1);
     expect(plan.parts.updates).toBe(Math.ceil(3002 / 200));
     // The count before, the clock before each slice and before the read that finds the end, the
-    // two counts of rows created meanwhile; of the run, the org's clock and its id.
-    expect(plan.parts.reads).toBe(1 + 4 + 1 + 2 + 2);
+    // two counts of rows created meanwhile, and the two pages all of them would fill; of the run,
+    // the org's clock and its id.
+    expect(plan.parts.reads).toBe(1 + 4 + 1 + 2 + 2 + 2);
     expect(plan.requests).toBe(plan.parts.snapshots + plan.parts.updates + plan.parts.reads);
     expect(plan.diskBytes).toBe(3002 * (48 + 64 * 8));
     expect(plan.seconds).toBeGreaterThan(0);
@@ -58,7 +60,7 @@ describe('slicePlan', () => {
 
     // Three slices each, of a hundred records or less: one update a slice.
     expect(plan.parts.updates).toBe(3 + 3);
-    const each = 1 + 3 + 1 + 2;
+    const each = 1 + 3 + 1 + 2 + 1;
     expect(plan.parts.reads).toBe(each + 3 * 3 + each + 2);
     expect(planSlices([cases], 100, 2000, 'backup').parts.reads).toBe(3 + 2);
   });
@@ -158,5 +160,30 @@ describe('slicePlan', () => {
     const ended = [{ rows: 0, ended: true }];
     const resumed = { ...run, resumes: true };
     expect(withReadsBefore(cost, ended, resumed).firstSlice).toBe(20 + 2 + LAST_CHECK_REQUESTS);
+  });
+
+  it('counts the last check at the most it reads, twice of an object a resume checks first', () => {
+    const run = { size: 1000, pageSize: 2000, resumes: true, before: 20 };
+    const cost = planSlices([{ objectApiName: 'Lead', rows: 0, fields: 2 }], 1000, 2000, 'masking');
+    const lateReads = lateReadsOf(4000);
+    expect([lateReads, lateReadsOf(3999), lateReadsOf(1), lateReadsOf(0)]).toEqual([3, 2, 1, 0]);
+    const plain = withReadsBefore(cost, [{ rows: 0, ended: true }], run);
+
+    const once = withReadsBefore(cost, [{ rows: 0, ended: true, lateReads }], run);
+    const twice = withReadsBefore(
+      cost,
+      [{ rows: 0, ended: true, lateReads, checkedFirst: true }],
+      run,
+    );
+
+    expect(once.firstSlice).toBe(plain.firstSlice! + 3);
+    expect(once.requests).toBe(plain.requests + 3);
+    expect(twice.firstSlice).toBe(plain.firstSlice! + 6);
+    expect(twice.requests).toBe(plain.requests + 6);
+    expect(twice.parts.reads).toBe(plain.parts.reads + 6);
+    // With rows still to mask, the first slice comes before that check.
+    expect(firstSliceRequests([{ rows: 10, lateReads }], run)).toBe(
+      firstSliceRequests([{ rows: 10 }], run),
+    );
   });
 });

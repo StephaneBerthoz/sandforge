@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { HistoryPurge } from '../maskingHistory.js';
 import type { BackupSetObject, BackupSlice } from './backupSet.js';
 import { aheadOf, keepRetries, toLastCheck } from './retries.js';
-import { END_OF_OBJECT_REQUESTS, LAST_CHECK_REQUESTS } from './slicePlan.js';
+import { END_OF_OBJECT_REQUESTS, LAST_CHECK_REQUESTS, lateReadsOf } from './slicePlan.js';
 
 const slice = (index: number, refused: number): BackupSlice => ({
   index,
@@ -65,6 +65,21 @@ describe('aheadOf', () => {
   });
 });
 
+describe('aheadOf, of the check of what came while the run went', () => {
+  it('counts the pages every row its slices hold would fill, twice where a resume checks it first', () => {
+    const contacts = object('Contact', [0, 0, 0, 0]);
+    expect(aheadOf(contacts, 0, {})).toMatchObject({
+      ...{ lateReads: lateReadsOf(4000), checkedFirst: true },
+    });
+
+    const counted = aheadOf({ ...contacts, lateCounted: true }, 0, {});
+    expect(counted.lateReads).toBe(3);
+    expect(counted).not.toHaveProperty('checkedFirst');
+    expect(aheadOf({ ...contacts, done: false }, 0, {})).not.toHaveProperty('checkedFirst');
+    expect(aheadOf(object('Contact', []), 0, {})).not.toHaveProperty('lateReads');
+  });
+});
+
 describe('keepRetries', () => {
   it('keeps the most a run of the set took, and nothing of a run that had no record to try again', () => {
     const contacts = object('Contact', [5]);
@@ -90,9 +105,10 @@ describe('toLastCheck', () => {
 
     const left = await toLastCheck(set, { ...run, besideOf });
 
-    const check = END_OF_OBJECT_REQUESTS + 2 * LAST_CHECK_REQUESTS;
-    // One more than the run's own reads: an object read to its end is counted in two.
-    expect(left).toEqual({ requests: check, refused: 0, historyOf: 0, inAll: 20 + 1 + check });
+    const check = END_OF_OBJECT_REQUESTS + 2 * (LAST_CHECK_REQUESTS + 1);
+    // One more than the run's own reads: an object read to its end is counted in two, and its
+    // records created lately read.
+    expect(left).toEqual({ requests: check, refused: 0, historyOf: 0, inAll: 20 + 2 + check });
     expect(besideOf).not.toHaveBeenCalled();
   });
 
@@ -102,7 +118,24 @@ describe('toLastCheck', () => {
     const left = await toLastCheck(set, { ...run, besideOf: async () => ({ peopleReads: 1 }) });
 
     // Of two slices, each: the read of its records, that of whom their texts are about, an update.
-    expect(left).toMatchObject({ requests: 4, refused: 5, inAll: 20 + 2 + 3 + 2 * 3 + 4 });
+    // Of each object, the resume's first check then its last: two counts, and a page or two.
+    const check = 2 * 2 + 1 + 2;
+    const first = 2 + 1 + 2;
+    expect(left).toMatchObject({ requests: check, refused: 5, inAll: 20 + first + 3 + 6 + check });
+  });
+
+  it('counts the check at the most it reads, had every record been created lately, and twice of an object read to its end', async () => {
+    const whole = object('Contact', [0, 0, 0, 0]);
+    const cut = object('Account', [0, 0], { done: false });
+
+    const left = await toLastCheck(
+      { size: 1000, objects: [whole, cut] },
+      { ...run, besideOf: async () => ({}) },
+    );
+
+    const check =
+      END_OF_OBJECT_REQUESTS + 2 * LAST_CHECK_REQUESTS + lateReadsOf(4000) + lateReadsOf(2000);
+    expect(left).toMatchObject({ requests: check, inAll: 20 + 1 + lateReadsOf(4000) + check });
   });
 
   it('adds the field history a run left, and that of the records it sends again', async () => {
@@ -116,6 +149,8 @@ describe('toLastCheck', () => {
     const left = await toLastCheck(set, { ...run, purge, besideOf: async () => ({}) });
 
     // Two hundred records and one, then the refused one on its own: three calls of four requests.
-    expect(left).toMatchObject({ refused: 1, historyOf: 201, inAll: 20 + 1 + 3 + 12 + 2 + 2 });
+    expect(left).toMatchObject({
+      ...{ refused: 1, historyOf: 201, inAll: 20 + 1 + 1 + 3 + 12 + 2 + 3 },
+    });
   });
 });

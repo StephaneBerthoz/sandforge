@@ -25,7 +25,7 @@ import { main } from './sandforge-dataops.js';
 
 const idOf = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
-function contactsOf(count: number): SlicedRow[] {
+function contactsOf(count: number, created = '2020-01-01T00:00:00.000Z'): SlicedRow[] {
   return Array.from({ length: count }, (_, i) => ({
     Id: idOf('003', i + 1),
     FirstName: `First${i + 1}`,
@@ -36,7 +36,7 @@ function contactsOf(count: number): SlicedRow[] {
     MailingCity: 'Example City',
     MailingPostalCode: '75000',
     Birthdate: '1980-01-01',
-    CreatedDate: '2020-01-01T00:00:00.000Z',
+    CreatedDate: created,
   }));
 }
 
@@ -341,6 +341,57 @@ describe('what a masking in slices sends its org', () => {
     expect(counted).toBeLessThanOrEqual(requests);
   });
 
+  /** Contacts all created since an hour before the masking began: a load just before it, or the like. */
+  const orgJustLoaded = (count: number) => {
+    const held = new SlicedOrg(contactsOf(count, new Date().toISOString()));
+    return { org: new WiredOrg([held]), held };
+  };
+  it.each([
+    ['none of them created lately', orgOf, 200],
+    ['all of them created in the hour before it', orgJustLoaded, 200],
+    ['none of them created lately, in more slices', orgOf, 450],
+    ['all of them created in the hour before it, in more slices', orgJustLoaded, 450],
+    ['all of them created in the hour before it, past a page of two thousand', orgJustLoaded, 2100],
+  ])(
+    'masks all it counted, its last check made, on the number each of its lines says: %s',
+    async (_which, made, count) => {
+      const { org, held } = made(count);
+      const planned = (await run(org, '--dry-run')).plan!.requests;
+      const { set, counted, code } = await run(
+        org,
+        ...['--yes', '--max-requests', String(planned)],
+      );
+      expect(set).toMatchObject({ state: 'done', slicesLeft: false });
+      expect(set).not.toHaveProperty('lateNotCounted');
+      expect(code).toBeUndefined();
+      expect(inClear(held)).toBe(0);
+      expect(counted).toBeLessThanOrEqual(planned);
+
+      // Stopped at each request of the last check, before it or in it: the line says what makes it.
+      let stops = 0;
+      for (let most = counted - 1; ; most--) {
+        rmSync(store, { recursive: true, force: true });
+        const again = made(count);
+        const short = await run(again.org, '--yes', '--max-requests', String(most));
+        if (short.set?.slicesLeft !== false) break;
+        stops++;
+        expect(short).toMatchObject({ code: 3, set: { lateNotCounted: ['Contact'] } });
+        const { requests } = short.set.lastCheckLeft!;
+        expect(stderr).toContain(
+          `The same line with --resume makes it, in about ${requests} request(s)`,
+        );
+        const resumed = await run(
+          again.org,
+          ...['--yes', '--resume', '--max-requests', String(requests)],
+        );
+        expect(resumed.set).toMatchObject({ state: 'done' });
+        expect(resumed.code).toBeUndefined();
+        expect(resumed.counted).toBeLessThanOrEqual(requests);
+      }
+      expect(stops).toBeGreaterThan(1);
+    },
+  );
+
   /** A validation rule that names no field: a phone or an email may be what it wants otherwise. */
   const PHONES = { types: { Email: 'email', Phone: 'phone' } };
   /** That rule as the org lists it, its formula with it: what the run reads of it, in two queries. */
@@ -404,7 +455,8 @@ describe('what a masking in slices sends its org', () => {
         expect(set?.lastCheckLeft).toBeUndefined();
         expect(code).toBe(3);
         expect(counted).toBeLessThanOrEqual(requests);
-        expect(requests - counted).toBeLessThanOrEqual(4);
+        // Two of them for the records created lately, had there been any, checked first and last.
+        expect(requests - counted).toBeLessThanOrEqual(4 + 2);
       }
     },
   );

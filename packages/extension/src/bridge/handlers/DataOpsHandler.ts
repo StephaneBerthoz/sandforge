@@ -465,7 +465,6 @@ import {
 } from '../../modules/dataops/slices/setReach.js';
 import {
   countLateRows,
-  LATE_IDS_A_PAGE,
   lateBoundsOf,
   tookLateRows,
   type LateRowsReads,
@@ -495,6 +494,7 @@ import {
   END_OF_OBJECT_REQUESTS,
   firstSliceRequests,
   LAST_CHECK_REQUESTS,
+  LATE_IDS_A_PAGE,
   planSlices,
   sliceRequests,
   slicesFor,
@@ -7677,13 +7677,13 @@ export class DataOpsHandler implements DomainHandler {
       }
 
       // A run in slices that read every object to its end counts what was
-      // created meanwhile in a range a slice masked, or past its last slice:
-      // no snapshot holds those rows, so they are left, and said.
+      // created meanwhile in a range a slice masked, or past its last slice: no
+      // snapshot holds those rows, so they are left, and said; cut by its bound, what makes it.
       if (sliceSet) {
-        const { objects } = sliceSet;
         if (!cancelled && !usageAtStop() && !sliceStop) {
-          if (!noRoomFor(LAST_CHECK_REQUESTS * objects.length)) {
+          if (!noRoomFor(LAST_CHECK_REQUESTS * sliceSet.objects.length)) {
             lateUnread = await countLateRows(sliceSet, lateReads, tallies);
+            if (lateUnread.length > 0) noRoomFor(1);
           }
         }
         // Every record gone through, what the run stopped before is its last check.

@@ -467,9 +467,11 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
 
       const sent = org.requests - planned;
       expect(sent).toBeLessThanOrEqual(plan.requests);
-      // Nor does it frighten: what it adds is the people a slice before had read and the org's
-      // limits, beside what the org runs, which this org answers without a request.
-      expect(plan.requests - sent).toBeLessThanOrEqual(3 + 1 + AUTOMATION_READ_ABOUT);
+      // Nor does it frighten: what it adds is the people a slice before had read, the org's
+      // limits, and of each object the page of its records created lately, none of them here,
+      // beside what the org runs, which this org answers without a request.
+      const created = OBJECTS.length;
+      expect(plan.requests - sent).toBeLessThanOrEqual(3 + 1 + created + AUTOMATION_READ_ABOUT);
     });
 
     it('never sends more than --max-requests, wherever that stops it, and its resumes end the run', async () => {
