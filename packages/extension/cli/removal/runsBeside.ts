@@ -18,7 +18,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { SyncRemovalResult } from '@sandforge/shared';
-import { nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
+import { SEED_RUNS_DIR, nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
 import {
   earlierRunsOfTarget,
   type EarlierRunsOfTarget,
@@ -27,9 +27,11 @@ import {
   SYNC_RUNS_DIR,
   nodeSyncRunCreations,
   readRunFile,
+  writtenAgainBy,
   type SyncRunCreations,
   type SyncRunKept,
   type SyncRunRemovalState,
+  type SyncRunWrittenAgain,
 } from '../../src/modules/sync/SyncRunCreations.js';
 import { commandOf, nameOf, typedWord } from '../invocation.js';
 import { ownOptionWords, relayedBy } from '../relayWords.js';
@@ -140,6 +142,76 @@ interface Subject {
   beside?: RunsBeside | RunsNotRead;
 }
 
+/** The run as its file keeps it, and the runs beside it; undefined for a run taken back without them. */
+function keptBeside({ run, runs, beside }: Subject): RunsBeside | undefined {
+  if (runs) return { run, runs };
+  return beside && 'runs' in beside ? beside : undefined;
+}
+
+/** The folder a run's file is kept in. */
+const folderOf = ({ run, runs }: RunsBeside): string => dirname(resolve(runs.pathOf(run.runId)));
+
+/**
+ * What a removal says, before it deletes and in its preview, of the records
+ * of the run later runs wrote again (`writtenAgainBy`): that they read as
+ * changed since the run, whose changes those are, and the two ways on — each
+ * later run taken back first, or the option that takes them as they are. The
+ * runs `sandforge seed` keeps are told those of `sandforge sync` in the
+ * folder next to theirs, and the other way round.
+ *
+ * Counted as changed since the run and no more, 245 records three later runs
+ * of the same configuration had updated stayed, each run in turn, and nothing
+ * said that no person had touched them.
+ */
+export async function writtenAgainLines(
+  subject: Subject,
+  args: { target: string; includeChanged: boolean },
+): Promise<string[]> {
+  const from = keptBeside(subject);
+  if (!from) return [];
+  const folder = folderOf(from);
+  const seeds = basename(folder) === SEED_RUNS_DIR;
+  const stores: Array<{ command: 'sync' | 'seed'; runs: SyncRunCreations }> = [
+    { command: seeds ? 'seed' : 'sync', runs: from.runs },
+    ...(seeds ? [{ command: 'sync' as const, runs: nodeSyncRunCreations(dirname(folder)) }] : []),
+    ...(basename(folder) === SYNC_RUNS_DIR
+      ? [
+          {
+            command: 'seed' as const,
+            runs: nodeSyncRunCreations(dirname(folder), SEED_RUNS_DIR),
+          },
+        ]
+      : []),
+  ];
+  const later: Array<SyncRunWrittenAgain & { command: 'sync' | 'seed'; file: string }> = [];
+  for (const { command, runs } of stores) {
+    const kept = await runs.list().catch(() => []);
+    for (const again of writtenAgainBy(from.run, kept)) {
+      later.push({ ...again, command, file: runs.pathOf(again.runId) });
+    }
+  }
+  if (later.length === 0) return [];
+  later.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0);
+  const option = ownOptionWords('--include-changed', 'removal');
+  return [
+    ...later.map(({ records, runId, configName, startedAt, command, file }) => {
+      const taken =
+        relayedBy() === undefined
+          ? `: ${commandOf(command)} --remove ${typedWord(file)} --target ${typedWord(args.target)}`
+          : '';
+      return (
+        `${records} record(s) of the run were written again by a later run, ` +
+        `${nameOf(configName)} (${runId}, started ${startedAt})${taken}`
+      );
+    }),
+    args.includeChanged
+      ? 'what the later runs wrote in them goes with them, as --include-changed asks'
+      : 'such a record reads as changed since the run, and stays, until the later run is taken ' +
+        `back: take the later runs back first, the newest first, or take them as they are now ` +
+        `with ${option}, what the later runs wrote in them included`,
+  ];
+}
+
 /**
  * The earlier runs of the target a removal notes what it gives back on, and
  * the store that keeps the note: those beside the run's file, whether the
@@ -149,14 +221,9 @@ interface Subject {
 export async function earlierRunsBeside(
   subject: Subject,
 ): Promise<{ earlierRuns?: SyncRunKept[]; runs?: Pick<EarlierRunsOfTarget, 'updateRemoval'> }> {
-  const { beside } = subject;
-  const from = subject.runs
-    ? { run: subject.run, runs: subject.runs }
-    : beside && 'runs' in beside
-      ? beside
-      : undefined;
+  const from = keptBeside(subject);
   if (!from) return {};
-  const folder = dirname(resolve(from.runs.pathOf(from.run.runId)));
+  const folder = folderOf(from);
   const seeds = basename(folder) === SYNC_RUNS_DIR ? [nodeSeedRunCreations(dirname(folder))] : [];
   const { earlierRuns, updateRemoval } = await earlierRunsOfTarget(from.run, from.runs, seeds);
   return { runs: { updateRemoval }, earlierRuns };

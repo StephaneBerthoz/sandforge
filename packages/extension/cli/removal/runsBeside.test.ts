@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
+import { SEED_RUNS_DIR, nodeSeedRunCreations } from '../../src/modules/seed/SeedRunCreations.js';
 import {
   nodeSyncRunCreations,
   type SyncRunCreations,
@@ -15,6 +15,7 @@ import {
   ownRunFile,
   runsBesideSummary,
   withRemovalsBeside,
+  writtenAgainLines,
 } from './runsBeside.js';
 
 const A1 = '001000000000001AAA';
@@ -177,6 +178,85 @@ describe('earlierRunsBeside', () => {
     const removalStamps = { [A1]: '2026-12-01T13:00:00.000Z' };
     await store?.updateRemoval('seed-1', (state) => ({ ...state, removalStamps }));
     expect((await seeds.get('seed-1'))?.removal).toMatchObject({ removalStamps });
+  });
+});
+
+describe('writtenAgainLines', () => {
+  const args = { target: 'TGT', includeChanged: false };
+
+  it('names the later runs that wrote its records again, the newest first, how each is taken back, and the option', async () => {
+    const file = keep('run-1', A1, '2026-12-01T10:00:00.000Z', 'My lots');
+    keep('run-2', A1, '2026-12-01T11:00:00.000Z', 'My lots');
+    keep('run-3', A1, '2026-12-01T12:00:00.000Z', 'My lots');
+    keep('run-4', A2, '2026-12-01T13:00:00.000Z', 'My lots');
+    const run = (await runs.get('run-1')) as SyncRunKept;
+
+    for (const subject of [
+      { run, runs },
+      { run, beside: await runsBesideSummary(file, 'run-1') },
+    ]) {
+      const lines = await writtenAgainLines(subject, args);
+      expect(lines).toEqual([
+        expect.stringMatching(
+          /^1 record\(s\) of the run were written again by a later run, My lots \(run-3, started 2026-12-01T12:00:00\.000Z\): .*sandforge-sync\.ts --remove /,
+        ),
+        expect.stringContaining('(run-2, started 2026-12-01T11:00:00.000Z)'),
+        expect.stringMatching(
+          /^such a record reads as changed since the run, and stays, .* with --include-changed, /,
+        ),
+      ]);
+      expect(lines[0]).toContain(`${typedWord(runs.pathOf('run-3'))} --target TGT`);
+    }
+    expect((await writtenAgainLines({ run, runs }, { ...args, includeChanged: true })).at(-1)).toBe(
+      'what the later runs wrote in them goes with them, as --include-changed asks',
+    );
+  });
+
+  it('says nothing of a run no later one wrote over, of one taken back since, or read without the runs beside it', async () => {
+    keep('run-1', A1, '2026-12-01T10:00:00.000Z');
+    keep('run-2', A1, '2026-12-01T11:00:00.000Z');
+    const first = (await runs.get('run-1')) as SyncRunKept;
+
+    expect(
+      await writtenAgainLines({ run: (await runs.get('run-2')) as SyncRunKept, runs }, args),
+    ).toEqual([]);
+    expect(await writtenAgainLines({ run: first, beside: { why: 'gone' } }, args)).toEqual([]);
+
+    await runs.updateRemoval('run-2', (state) => ({
+      ...state,
+      undo: {
+        removedAt: '2026-12-01T12:00:00.000Z',
+        deleted: 1,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+      removalLeft: [],
+    }));
+    expect(await writtenAgainLines({ run: first, runs }, args)).toEqual([]);
+  });
+
+  it('names, of a seed, the sync of the folder next to its own that wrote over it', async () => {
+    const seeds = nodeSeedRunCreations(dir);
+    await seeds.record({
+      runId: 'seed-1',
+      targetOrgId: 'TGT',
+      startedAt: '2026-12-01T09:00:00.000Z',
+      status: 'success',
+      objectResults: [{ objectApiName: 'Account', createdIds: [A1] }],
+    });
+    runs = nodeSyncRunCreations(dir);
+    mkdirSync(dirname(runs.pathOf('run-2')));
+    keep('run-2', A1, '2026-12-01T11:00:00.000Z');
+    const store = nodeSyncRunCreations(dir, SEED_RUNS_DIR);
+
+    const [again] = await writtenAgainLines(
+      { run: (await store.get('seed-1')) as SyncRunKept, runs: store },
+      args,
+    );
+
+    expect(again).toContain('(run-2, started 2026-12-01T11:00:00.000Z)');
+    expect(again).toContain(`sandforge-sync.ts --remove ${typedWord(runs.pathOf('run-2'))}`);
   });
 });
 

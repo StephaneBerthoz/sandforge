@@ -235,6 +235,35 @@ describe('sandforge-sync --remove --preview', () => {
     expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'Before' })]);
   });
 
+  it('names the later run that wrote its records again, before it deletes and in its preview', async () => {
+    const first = await runThatWroteOver();
+    await runThatWroteOver();
+    const second = readdirSync(runsDir())
+      .filter((file) => file.endsWith('.ndjson'))
+      .map((file) => file.replace(/\.ndjson$/, ''))
+      .find((id) => id !== first);
+    expect(second).toBeDefined();
+    const named = `2 record(s) of the run were written again by a later run, `;
+
+    await main(argv('--remove', first, '--target', 'TGT', '--preview', '--json'));
+
+    const { notes } = JSON.parse(stdout) as { notes: string[] };
+    expect(notes).toContainEqual(expect.stringContaining(named));
+    expect(notes).toContainEqual(expect.stringContaining(`(${second}, started `));
+    expect(notes).toContainEqual(expect.stringContaining('with --include-changed'));
+
+    stdout = '';
+    await main(argv('--remove', first, '--target', 'TGT')).catch(() => undefined);
+
+    expect(stdout).toContain(named);
+    expect(stdout.indexOf(named)).toBeLessThan(stdout.indexOf('done in'));
+
+    // The later run has none after it.
+    stdout = '';
+    await main(argv('--remove', second ?? '', '--target', 'TGT', '--preview', '--json'));
+    expect(stdout).not.toContain('written again by a later run');
+  });
+
   it('says it on lines without --json, giving back before deleting', async () => {
     const runId = await runThatWroteOver();
 

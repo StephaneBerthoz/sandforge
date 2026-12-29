@@ -133,7 +133,7 @@ import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
-import { earlierRunsBeside, notToldApartLines } from './removal/runsBeside.js';
+import { earlierRunsBeside, notToldApartLines, writtenAgainLines } from './removal/runsBeside.js';
 import {
   subjectOfRunFile,
   subjectOfSummary,
@@ -4230,6 +4230,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // What it would give back, bring back and delete, read and said; nothing written.
   if (args.preview) {
     const { kept, refused } = backupsOfRun(run);
+    const again = await writtenAgainLines({ ...subject, run }, args);
     return previewRemoval(
       {
         tool: 'sandforge-sync',
@@ -4244,7 +4245,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
           bringBack: syncUndeletePlan(run),
           ...(refused !== undefined ? { unread: refused } : {}),
         },
-        changedWords: (objects) => notToldApartLines(subject, { objects }, args, argv.slice(2)),
+        changedWords: (objects) => [
+          ...again,
+          ...notToldApartLines(subject, { objects }, args, argv.slice(2)),
+        ],
       },
       args,
       subject,
@@ -4482,6 +4486,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     : []) {
     say(line);
   }
+  for (const line of await writtenAgainLines({ ...subject, run }, args)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +

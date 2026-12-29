@@ -132,6 +132,7 @@ import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './com
 import { changedRuleLines } from './removal/keptWords.js';
 import { givenBackHere } from './removal/givenBackHere.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
+import { writtenAgainLines } from './removal/runsBeside.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import {
@@ -3687,8 +3688,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const productionRefusal = (target: string, org: TypedTarget) =>
       removalRefusal(target, org, 'sandforge seed');
     const command = { tool: 'sandforge-seed' as const, name: 'sandforge seed' };
+    const again = await writtenAgainLines({ ...subject, run }, args);
     return previewRemoval(
-      { ...command, productionRefusal, sweepInput },
+      { ...command, productionRefusal, sweepInput, changedWords: () => again },
       args,
       subject,
       run,
@@ -3876,6 +3878,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
   if (plan.length === 0) say('nothing left of the run to remove');
   else for (const line of changedRuleLines(args.includeChanged)) say(line);
+  for (const line of await writtenAgainLines({ ...subject, run }, args)) say(line);
   if (args.sweep) {
     say(
       "before them, a sweep deletes what the target's automation made for the run, as the " +
