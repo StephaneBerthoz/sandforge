@@ -394,7 +394,7 @@ apply:
                              unless the journal directory keeps runs of the environment
   --accept-staging           apply to a sandbox marked Staging on the extension's Organizations
                              page, which may hold real data, what SandForge asks about there: a
-                             delete, a replay, accesses taken back, more than 10,000 records
+                             delete, a replay, accesses withdrawn, more than 10,000 records
                              written. On a terminal the question says the mark, and the alias
                              typed answers it; without it the plan refuses an apply --yes
                              (STAGING_UNCONFIRMED). A frozen resource is refused there, and no

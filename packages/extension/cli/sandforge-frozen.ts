@@ -505,10 +505,10 @@ ${checkpointFirstHelp({
                          any run of the extension) wrote by then
   --sweep-untied         with --sweep: delete too what it lists as tied to nothing
                          of the load; with --sweep-list, say what it would delete;
-                         refused when another run wrote to the target
-                         in the window — a load swept with it is none, a load
-                         this command ran from another sas into the org is one
-                         —, or when that user created records in the window on
+                         refused when another run wrote to the target in the
+                         window — a load the same sweep covers is none, a load
+                         this command ran from another sas into the org is one —,
+                         or when that user created records in the window on
                          objects people fill by hand (hand work, likely)
   --sweep-list           with remove: list what --sweep would delete, per object
                          with a few names and how many it ties to the load, and

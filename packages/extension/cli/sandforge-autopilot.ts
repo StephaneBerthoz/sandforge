@@ -334,7 +334,7 @@ Options:
                          assigns nothing                   (default: off)
   --fit share            fit the plan to the data storage the target has left:
                          keep the largest share of every selected object that
-                         fits, spread over its ids. A record goes with the
+                         fits, spread over its ids. A record follows the
                          parent written before it: a contact of a cut account
                          is cut, an account kept comes with all its contacts.
                          A self-reference and a lookup filled after its wave

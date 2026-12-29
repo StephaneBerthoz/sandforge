@@ -8,7 +8,7 @@
  * languages took them for one, and the translations said so on buttons that
  * delete.
  *
- * Two rules, over the English texts, which every other language starts from:
+ * Three rules, over the English texts, which every other language starts from:
  *
  *  - RULE 1, what comes before a deletion. Each text named below is a button, a
  *    title, a box to tick or a question whose yes deletes records of an org, or
@@ -27,8 +27,11 @@
  *    prints, what the MCP server answers, a message of the extension, a note a
  *    run keeps. Each string of `packages/extension/cli`, of the extension's
  *    sources and of the shared package is read, a sentence cut over several
- *    lines joined first, what a template fills in left out. A sentence that
- *    names a permission set, an assignment or a mute speaks of those.
+ *    lines joined first, what a template fills in left out. It is read piece by
+ *    piece, by option, sentence and clause: the help of a command is one string
+ *    of a thousand lines, and the one mention of a mute it holds would let
+ *    everything else of it through. A piece that names a permission set, an
+ *    assignment or a mute speaks of those, unless it says it of records.
  *
  * A flag (`--sweep`, `--remove`), a code or a JSON key is not a text, and keeps
  * its name. A comment is not one either.
@@ -156,11 +159,11 @@ const HOST_ACTS = [
 
 /** Words a removal, a sweep or a reload once used for a deletion. */
 const SAYS_IT_BESIDE = [
-  /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.,;:]+){0,3}\s+(?:back|along)\b/i,
-  /\bswept\b/i,
-  /\b(?:take|takes|took|taken)\s+(?:what|everything|all)\s+(?:it|they|the\s+\S+)\s+(?:had\s+)?(?:wrote|written|created)\b/i,
-  /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b/i,
-  /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b(?!\s+the\s+source)/i,
+  /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.,;:]+){0,3}\s+(?:back|along)\b(?!\s+past\s+Draft)/gi,
+  /\bswept\b/gi,
+  /\b(?:take|takes|took|taken)\s+(?:what|everything|all)\s+(?:it|they|the\s+\S+)\s+(?:had\s+)?(?:wrote|written|created)\b/gi,
+  /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b(?!\s+no\b)/gi,
+  /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b(?!\s+the\s+source)/gi,
 ];
 
 /** Texts RULE 2 lets through, by key, with what they take back instead. */
@@ -180,9 +183,16 @@ const HOST_TAKES_BACK_SOMETHING_ELSE = new Set([
 /** The sources whose sentences RULE 3 reads. */
 const SOURCES = ['packages/extension/cli', 'packages/extension/src', 'packages/shared/src'];
 
-/** What a sentence of the code names when it speaks of an access or of a consent, not of a record. */
+/** What a piece of a text names when it speaks of an access or of a consent, not of a record. */
 const NAMES_AN_ACCESS =
   /permission set|assign(?:ed|ment)|\bmutes?\b|--release-mute|confirmations? of Rewind step/i;
+
+/** What a deletion is said of, in its own words or in the few after them, whatever the piece names besides. */
+const SAID_OF_RECORDS =
+  /\b(?:records?|rows?|files?|the\s+(?:run|load|replay)\s+(?:wrote|created))\b/i;
+
+/** How many words after the ones refused still say what they are said of. */
+const WORDS_AFTER = 4;
 
 /** Files whose every sentence of the kind speaks of accesses, with which. */
 const ACCESS_FILES = new Map([
@@ -261,14 +271,59 @@ function leaves(node, path = [], acc = []) {
   return acc;
 }
 
-/** What of `text` says a deletion with another word, or null. */
-export function saysItBeside(text) {
-  for (const pattern of SAYS_IT_BESIDE) {
-    const match = pattern.exec(text);
-    if (match) return match[0];
-  }
-  return null;
+/**
+ * The pieces `text` is read by: each paragraph, option, item and table cell,
+ * then each sentence of it, and each clause between semicolons or dashes. What
+ * one names says nothing of its neighbor.
+ */
+export function piecesOf(text) {
+  return text
+    .split(/\n[ \t]*\n|\n(?=[ \t]{0,8}(?:--?[a-z]|[-*|][ \t]|\d+\.[ \t]))/i)
+    .flatMap((paragraph) =>
+      paragraph
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(/(?<=[.?!;])\s+|\s+(?:—|--|\|)\s+/),
+    )
+    .filter((piece) => piece !== '');
 }
+
+/** Everything in `text` that says a deletion with another word, in its order, each with where it ends. */
+export function saysItBeside(text) {
+  return SAYS_IT_BESIDE.flatMap((pattern) =>
+    [...text.matchAll(pattern)].map((match) => ({
+      words: match[0],
+      at: match.index,
+      end: match.index + match[0].length,
+    })),
+  ).sort((a, b) => a.at - b.at);
+}
+
+/**
+ * The pieces of `text` that say a deletion with another word, each with the
+ * words: none of a piece that speaks of an access, unless what it says is said
+ * of records.
+ */
+export function refusedIn(text) {
+  return piecesOf(text).flatMap((piece) => {
+    const ofAnAccess = NAMES_AN_ACCESS.test(piece);
+    const words = saysItBeside(piece)
+      .filter(({ words: said, end }) => {
+        const after = piece
+          .slice(end)
+          .split(' ')
+          .slice(0, WORDS_AFTER + 1)
+          .join(' ');
+        return !ofAnAccess || SAID_OF_RECORDS.test(`${said}${after}`);
+      })
+      .map(({ words: said }) => said);
+    return words.length === 0 ? [] : [{ piece, words }];
+  });
+}
+
+/** One refusal as a failure prints it. */
+const told = (where, words, text) =>
+  `${where}: ${words.map((word) => `“${word}”`).join(', ')} in: ${text}`;
 
 const panel = new Map(leaves(readJson('packages/webview/src/i18n/locales/en.json')));
 const host = Object.values(readJson('packages/extension/l10n/bundle.l10n.json'));
@@ -305,8 +360,8 @@ test('RULE 1: a notification of VS Code that asks before a deletion says so', ()
 test('RULE 2: no text of the panel says a deletion with another word', () => {
   const beside = [...panel].flatMap(([key, text]) => {
     if (TAKES_BACK_SOMETHING_ELSE.some(([pattern]) => pattern.test(key))) return [];
-    const words = saysItBeside(text);
-    return words === null ? [] : [`${key}: “${words}” in: ${text}`];
+    const words = saysItBeside(text).map(({ words: said }) => said);
+    return words.length === 0 ? [] : [told(key, words, text)];
   });
   assert.deepEqual(beside, []);
 });
@@ -315,8 +370,8 @@ test('RULE 2: nor does a notification or a setting of VS Code', () => {
   const texts = [...host.map((text) => [text, text]), ...manifest];
   const beside = texts.flatMap(([key, text]) => {
     if (HOST_TAKES_BACK_SOMETHING_ELSE.has(text)) return [];
-    const words = saysItBeside(text);
-    return words === null ? [] : [`${key}: “${words}” in: ${text}`];
+    const words = saysItBeside(text).map(({ words: said }) => said);
+    return words.length === 0 ? [] : [told(key, words, text)];
   });
   assert.deepEqual(beside, []);
 });
@@ -328,14 +383,13 @@ test('RULE 3: nor does a sentence of the command line, of the MCP server or of t
   const used = new Set();
   const beside = files.flatMap((file) =>
     sentencesOf(readFileSync(join(repoRoot, file), 'utf8'), file).flatMap(({ line, text }) => {
-      const said = text.replace(/\s+/g, ' ');
-      const words = saysItBeside(said);
-      if (words === null || NAMES_AN_ACCESS.test(said)) return [];
+      const refused = refusedIn(text);
+      if (refused.length === 0) return [];
       if (ACCESS_FILES.has(file) || CODE_TAKES_BACK_SOMETHING_ELSE.has(text)) {
         used.add(ACCESS_FILES.has(file) ? file : text);
         return [];
       }
-      return [`${file}:${line}: “${words}” in: ${said}`];
+      return refused.map(({ piece, words }) => told(`${file}:${line}`, words, piece));
     }),
   );
   assert.deepEqual(beside, []);
@@ -346,6 +400,30 @@ test('RULE 3: nor does a sentence of the command line, of the MCP server or of t
     ),
     [],
   );
+});
+
+test('a long text is read piece by piece, each for what it names itself', () => {
+  const help = [
+    'sandforge x — what it does',
+    '',
+    '  --mute-automation  assign the permission sets of the bypass for the run alone, and take',
+    '                     them back as it ends',
+    '  --sweep            first, the removal takes back the records the',
+    '                     automation made',
+    '  --yes              ask nothing; what a parent took along is said',
+  ].join('\n');
+  assert.deepEqual(
+    refusedIn(help).map(({ words }) => words),
+    [['removal takes', 'takes back'], ['took along']],
+  );
+  // In one sentence with a mute, what is said of records is refused still.
+  assert.deepEqual(
+    refusedIn('It takes back the permission sets of the mute and takes the records back.').map(
+      ({ words }) => words,
+    ),
+    [['takes the records back']],
+  );
+  assert.deepEqual(refusedIn('The mute is over; its permission sets are taken back.'), []);
 });
 
 test('a sentence of the code is read whole, and a comment is not one', () => {
@@ -363,7 +441,8 @@ test('a sentence of the code is read whole, and a comment is not one', () => {
 test('each exception of RULE 2 still lets a text through', () => {
   for (const sentence of HOST_TAKES_BACK_SOMETHING_ELSE) assert.ok(host.includes(sentence));
   const idle = TAKES_BACK_SOMETHING_ELSE.filter(
-    ([pattern]) => ![...panel].some(([key, text]) => pattern.test(key) && saysItBeside(text)),
+    ([pattern]) =>
+      ![...panel].some(([key, text]) => pattern.test(key) && saysItBeside(text).length > 0),
   );
   assert.deepEqual(
     idle.map(([pattern, why]) => `${pattern}: ${why}`),
@@ -381,7 +460,7 @@ test('the words RULE 2 refuses are read as a reader meets them', () => {
     'the removal again once it has ended, which takes what the job wrote',
     'their changes go with the records',
   ]) {
-    assert.notEqual(saysItBeside(text), null, text);
+    assert.notDeepEqual(saysItBeside(text), [], text);
   }
   for (const text of [
     'Take a checkpoint',
@@ -389,7 +468,9 @@ test('the words RULE 2 refuses are read as a reader meets them', () => {
     'Delete what this run created',
     'Undo brings them back while the bin holds them',
     'a sweep: the records it lists',
+    'A removal takes no --dry-run',
+    'an order the target will not take back past Draft',
   ]) {
-    assert.equal(saysItBeside(text), null, text);
+    assert.deepEqual(saysItBeside(text), [], text);
   }
 });
