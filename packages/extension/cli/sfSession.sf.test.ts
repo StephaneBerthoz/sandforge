@@ -99,18 +99,20 @@ describe('an org loaded through the sf of the machine', () => {
   /**
    * An org at a port of this machine that answers every call with `status`,
    * and an sf that could not renew its session: exit 0, the token it had
-   * stored, and a warning. The first `lost` calls are dropped, no answer sent.
+   * stored, and a warning. The first `lost` calls get no answer: their
+   * connection is dropped, or `held` open.
    */
   async function notRenewed(
     status: number,
     body: unknown,
     lost = 0,
+    held = false,
   ): Promise<{ url: string; calls: string[]; close: () => Promise<void> }> {
     const calls: string[] = [];
     const server = createServer((request, response) => {
       calls.push(`${request.method} ${request.url} ${request.headers.authorization}`);
       if (calls.length <= lost) {
-        request.socket.destroy();
+        if (!held) request.socket.destroy();
         return;
       }
       response.writeHead(status, { 'content-type': 'application/json' });
@@ -172,6 +174,33 @@ describe('an org loaded through the sf of the machine', () => {
       );
       expect(org.calls).toEqual([ASKED, ASKED]);
     } finally {
+      await org.close();
+    }
+  });
+
+  it('gives up at 20 s on a check the org never answers and asks once more, so that a session it refuses is told', async () => {
+    const org = await notRenewed(
+      401,
+      [{ message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' }],
+      1,
+      true,
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const refusal = loadOrg('dev').catch((err: unknown) => err);
+      await vi.waitFor(() => expect(org.calls).toEqual([ASKED]));
+
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(await refusal).toMatchObject({
+        code: 'SESSION_REFUSED',
+        message: expect.stringContaining(
+          'dev refused the session sf holds for it (INVALID_SESSION_ID: Session expired or invalid)',
+        ),
+      });
+      expect(org.calls).toEqual([ASKED, ASKED]);
+    } finally {
+      vi.useRealTimers();
       await org.close();
     }
   });
