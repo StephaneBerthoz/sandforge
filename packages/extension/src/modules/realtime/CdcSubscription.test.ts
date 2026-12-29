@@ -62,6 +62,37 @@ describe('CdcSubscription', () => {
     ]);
   });
 
+  it('closed while it opens, subscribes nothing more and closes the connection once it answers', async () => {
+    // Faye ignores a disconnect while it connects, and connects again for a
+    // subscription asked after one: the stream stayed open, read by nobody.
+    const { transport, subscribe } = mockTransport();
+    let answer: () => void = () => {};
+    subscribe.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const markSince = vi.fn();
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: { ...replayStore(), markSince },
+      onEvent: vi.fn(),
+      onUnreadable: vi.fn(),
+    });
+
+    const opening = subscription.open(['Lead', 'Contact']);
+    subscription.close();
+    expect(transport.disconnect).toHaveBeenCalledTimes(1);
+    answer();
+
+    expect(await opening).toEqual({ subscribed: [], refused: [], notes: [] });
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(transport.disconnect).toHaveBeenCalledTimes(2);
+    // Read by nobody, the channel is not one a session listened to.
+    expect(markSince).not.toHaveBeenCalled();
+  });
+
   it('replays a channel that had no change since it was first listened to, from then', async () => {
     // Listened to from the next event, a quiet channel stored no point, and
     // the next session started it at new events again: what was changed

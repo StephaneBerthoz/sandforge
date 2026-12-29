@@ -366,7 +366,9 @@ Before execution, the Review step shows:
   it watches, those it writes and how, whatever orgs are picked, none
   included; between other orgs than those picked, it names the session's own.
   Once that session has stopped, none of its objects stays ticked for the orgs
-  picked. A session that is connecting again can be stopped too.
+  picked. A session that is connecting again can be stopped too, and so can
+  one still starting, from a page opened again meanwhile: it ends there, and
+  keeps no connection open.
 - **What a session says is in VS Code's language** -- its notes, why a change or
   a decision was not applied, its notifications and its name in Live Operations
   follow the display language of VS Code, not one picked for the panel alone.

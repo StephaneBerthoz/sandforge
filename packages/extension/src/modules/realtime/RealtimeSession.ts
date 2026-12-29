@@ -8,7 +8,7 @@ import type {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
-import { CdcSubscription, type SubscribeOutcome } from './CdcSubscription.js';
+import { CdcSubscription, nothingSubscribed, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
 import { LaterWrites, type WrittenChange } from './laterWrites.js';
@@ -116,6 +116,12 @@ export class RealtimeSession {
   private limitNotes: string[] = [];
   private error: string | undefined;
   private stopped = false;
+  /** Settles {@link halted}: called by {@link stop}. */
+  private halt: () => void = () => {};
+  /** Settled once the session is stopped, for a start still on its way. */
+  private readonly halted = new Promise<void>((resolve) => {
+    this.halt = resolve;
+  });
 
   private buffer: ChangeEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -167,20 +173,30 @@ export class RealtimeSession {
   /**
    * Subscribe to every watched object.
    *
+   * Stopped meanwhile, it answers at once, whatever the connection it waited
+   * for comes to: the page reopened during a start can stop it, and an org
+   * that never answers held the start, and the next one, for good.
+   *
    * @returns What the org accepted and refused. With nothing accepted the
-   *   session ends in `error`.
+   *   session ends in `error`; stopped meanwhile, it stays stopped and
+   *   neither subscribed nor was refused anything.
    */
   async start(): Promise<SubscribeOutcome> {
     this.state = 'connecting';
     this.startedAt = this.now();
     let outcome: SubscribeOutcome;
     try {
-      outcome = await this.open(this.config.watchedObjects);
+      outcome = await Promise.race([
+        this.open(this.config.watchedObjects),
+        this.halted.then(nothingSubscribed),
+      ]);
     } catch (err: unknown) {
+      if (this.stopped) return nothingSubscribed();
       this.state = 'error';
       this.error = extractErrorMessage(err);
       throw err;
     }
+    if (this.stopped) return nothingSubscribed();
     this.watched = outcome.subscribed;
     this.refused = outcome.refused;
     this.notes = outcome.notes;
@@ -203,6 +219,7 @@ export class RealtimeSession {
    */
   async stop(): Promise<number> {
     this.stopped = true;
+    this.halt();
     this.state = 'disconnected';
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
@@ -384,6 +401,11 @@ export class RealtimeSession {
 
   private async open(objects: readonly string[]): Promise<SubscribeOutcome> {
     const transport = await this.deps.openTransport();
+    if (this.stopped) {
+      // Stopped while it opened: nothing holds this connection but here.
+      transport.disconnect();
+      return nothingSubscribed();
+    }
     transport.onDown((reason) => {
       void this.reconnect(reason);
     });
@@ -416,13 +438,10 @@ export class RealtimeSession {
       if (this.stopped) return;
       try {
         const outcome = await this.open(this.watched);
-        if (this.stopped) {
-          // Stopped while it opened: what it opened is closed, and it says
-          // nothing more. Its status, pushed once the next session ran, went
-          // for that session's.
-          this.closeSubscription();
-          return;
-        }
+        // Stopped while it opened, what it opened is closed, and it says
+        // nothing more. Its status, pushed once the next session ran, went
+        // for that session's.
+        if (this.stopped) return;
         if (outcome.subscribed.length > 0) {
           this.watched = outcome.subscribed;
           this.notes = [...this.notes, ...outcome.notes];

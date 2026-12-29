@@ -20,6 +20,11 @@ export interface SubscribeOutcome {
   notes: string[];
 }
 
+/** What a subscription closed before it opened came to. */
+export function nothingSubscribed(): SubscribeOutcome {
+  return { subscribed: [], refused: [], notes: [] };
+}
+
 /** Dependencies of a {@link CdcSubscription}. */
 export interface CdcSubscriptionDeps {
   /** The CometD connection to the source org. */
@@ -64,6 +69,7 @@ export class CdcSubscription {
    * of them again.
    */
   private readonly passed = new Map<string, number>();
+  private closed = false;
 
   /** @param deps - Transport, resume points and event sinks. */
   constructor(private readonly deps: CdcSubscriptionDeps) {}
@@ -71,11 +77,17 @@ export class CdcSubscription {
   /**
    * Subscribe to the change events of every object in `objects`.
    *
+   * Closed meanwhile, it asks for nothing more and closes the connection
+   * again once what it had asked is answered: the CometD client ignores a
+   * disconnect while it connects, and the stream it then opened was read by
+   * nobody.
+   *
    * @param objects - API names of the watched objects.
-   * @returns Which objects were subscribed, which were refused and why.
+   * @returns Which objects were subscribed, which were refused and why;
+   *   nothing of either when it was closed meanwhile.
    */
   async open(objects: readonly string[]): Promise<SubscribeOutcome> {
-    const outcome: SubscribeOutcome = { subscribed: [], refused: [], notes: [] };
+    const outcome = nothingSubscribed();
     const now = (this.deps.now ?? Date.now)();
     const say = this.deps.say ?? inEnglish;
     for (const objectApiName of objects) {
@@ -111,23 +123,27 @@ export class CdcSubscription {
       const from = stored ?? (since !== undefined ? REPLAY_ALL_RETAINED : REPLAY_NEW_EVENTS);
       try {
         await this.deps.transport.subscribe(channel, from, onMessage);
+        if (this.closed) break;
         outcome.subscribed.push(objectApiName);
         if (from === REPLAY_NEW_EVENTS) this.deps.replayStore.markSince?.(channel, now);
         if (since !== undefined && now - since > RETENTION_MS) {
           outcome.notes.push(say(SESSION_TEXTS.replayedSinceListened, { object: objectApiName }));
         }
       } catch (err: unknown) {
+        if (this.closed) break;
         if (stored !== undefined && err instanceof SubscriptionRefused && err.replayIdRefused) {
           // The org no longer holds the point to resume from: it keeps three
           // days of events, and a sandbox refresh starts the count again.
           // Replaying what it still holds loses the least.
           try {
             await this.deps.transport.subscribe(channel, REPLAY_ALL_RETAINED, onMessage);
+            if (this.closed) break;
             outcome.subscribed.push(objectApiName);
             outcome.notes.push(
               say(SESSION_TEXTS.replayedAllHeld, { object: objectApiName, replayId: stored }),
             );
           } catch (retryErr: unknown) {
+            if (this.closed) break;
             outcome.refused.push({ objectApiName, reason: refusalText(retryErr) });
           }
         } else {
@@ -135,11 +151,14 @@ export class CdcSubscription {
         }
       }
     }
-    return outcome;
+    if (!this.closed) return outcome;
+    this.deps.transport.disconnect();
+    return nothingSubscribed();
   }
 
   /** Close every subscription and the connection under them. */
   close(): void {
+    this.closed = true;
     for (const channel of [...this.passed.keys()]) this.storePassed(channel);
     this.deps.transport.disconnect();
   }

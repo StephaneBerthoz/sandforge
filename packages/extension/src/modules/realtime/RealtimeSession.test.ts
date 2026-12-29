@@ -178,6 +178,50 @@ describe('RealtimeSession', () => {
     expect(subject.running).toBe(false);
   });
 
+  describe('stopped while it starts', () => {
+    /** A session whose connection opens, or fails to, once the test says so. */
+    function opening() {
+      const made = session();
+      const settle = { open: (): void => {}, fail: (_reason: string): void => {} };
+      made.openTransport.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            settle.open = () => resolve(made.transport.transport);
+            settle.fail = (reason) => reject(new Error(reason));
+          }),
+      );
+      return { ...made, settle };
+    }
+
+    it('answers its start at once with nothing subscribed, and closes the connection when it opens', async () => {
+      const { subject, transport, out, settle } = opening();
+      const started = subject.start();
+      await subject.stop();
+
+      expect(await started).toEqual({ subscribed: [], refused: [], notes: [] });
+      settle.open();
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(transport.transport.disconnect).toHaveBeenCalledTimes(1);
+      expect(transport.transport.subscribe).not.toHaveBeenCalled();
+      expect(subject.snapshot()).toMatchObject({ status: 'disconnected', watchedObjects: [] });
+      expect(subject.snapshot().error).toBeUndefined();
+      expect(out.statuses).toEqual([]);
+    });
+
+    it('stays stopped, without an error, when the connection fails after', async () => {
+      const { subject, settle } = opening();
+      const started = subject.start();
+      await subject.stop();
+      settle.fail('ETIMEDOUT');
+
+      expect(await started).toEqual({ subscribed: [], refused: [], notes: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(subject.snapshot().status).toBe('disconnected');
+      expect(subject.snapshot().error).toBeUndefined();
+    });
+  });
+
   it('shows a change of an object it only watches, and applies nothing', async () => {
     const { subject, transport, out, store } = session();
     await subject.start();

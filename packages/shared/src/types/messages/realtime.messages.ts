@@ -153,6 +153,11 @@ export interface RealTimeStartedResponse extends BaseMessage {
   type: 'realtime:started';
   payload: {
     success: boolean;
+    /**
+     * Set, with no `error`, when the session `sessionId` was stopped before
+     * its start was answered: nothing runs, and nothing went wrong.
+     */
+    stopped?: true;
     sessionId?: string;
     /** The objects the session subscribed to. */
     watchedObjects: string[];

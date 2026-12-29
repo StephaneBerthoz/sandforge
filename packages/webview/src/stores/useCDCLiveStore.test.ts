@@ -354,6 +354,81 @@ describe('useCDCLiveStore', () => {
     expect(useCDCLiveStore.getState().sessionId).toBeNull();
   });
 
+  describe('the answer to a start', () => {
+    /** A message of the host that answers the request `correlationId`. */
+    const answering = (correlationId: string, payload: Record<string, unknown>): void => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'realtime:started', correlationId, payload },
+        }),
+      );
+    };
+    const starting = {
+      status: 'connecting',
+      sessionId: 'session-1',
+      watchedObjects: [],
+      sourceOrgId: 'org-src',
+      targetOrgId: 'org-tgt',
+      apply: [LEAD_APPLIED],
+    };
+    const stopped = { success: false, stopped: true, sessionId: 'session-1' };
+    const askedStatus = (): number =>
+      mockPostMessage.mock.calls.filter(
+        ([sent]) => (sent as PostedEnvelope).payload.type === 'realtime:status',
+      ).length;
+
+    it('that was stopped before it leaves the session ended, and nothing wrong', () => {
+      fromHost('realtime:status:response', starting);
+      useCDCLiveStore.getState().stopStream();
+      fromHost('realtime:stopped', { sessionId: 'session-1' });
+      answering('another-panel', stopped);
+      expect(useCDCLiveStore.getState()).toMatchObject({
+        status: 'disconnected',
+        sessionId: null,
+        error: null,
+      });
+    });
+
+    it('ends no wait but its own: the next start, asked meanwhile, goes on', () => {
+      const store = useCDCLiveStore.getState();
+      store.setOrgs('org-src', 'org-tgt');
+      store.startStream();
+      const pending = useCDCLiveStore.getState().pendingStartId;
+
+      answering('another-panel', stopped);
+      expect(useCDCLiveStore.getState()).toMatchObject({
+        status: 'connecting',
+        pendingStartId: pending,
+      });
+
+      answering(String(pending), { success: true, sessionId: 'session-2' });
+      expect(useCDCLiveStore.getState()).toMatchObject({
+        status: 'syncing',
+        sessionId: 'session-2',
+        sessionSourceOrgId: 'org-src',
+      });
+      expect(askedStatus()).toBe(0);
+    });
+
+    it('asked by a panel closed since keeps the orgs the host named, and has it say what runs', () => {
+      fromHost('realtime:status:response', starting);
+
+      answering('another-panel', {
+        success: true,
+        sessionId: 'session-1',
+        watchedObjects: ['Lead'],
+      });
+
+      expect(useCDCLiveStore.getState()).toMatchObject({
+        status: 'syncing',
+        sessionId: 'session-1',
+        sessionSourceOrgId: 'org-src',
+        sessionTargetOrgId: 'org-tgt',
+      });
+      expect(askedStatus()).toBe(1);
+    });
+  });
+
   it('reads what the host refused and settled for off realtime:started', () => {
     window.dispatchEvent(
       new MessageEvent('message', {

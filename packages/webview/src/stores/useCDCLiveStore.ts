@@ -493,20 +493,35 @@ function handleExtensionMessage(event: MessageEvent): void {
       break;
     }
     case 'realtime:started': {
+      const known = useCDCLiveStore.getState();
+      const mine = known.pendingStartId !== null;
+      // The answer to a start asked before this one, by this panel or by the
+      // one closed since, ends no wait but its own.
+      if (mine && msg.correlationId !== undefined && msg.correlationId !== known.pendingStartId) {
+        break;
+      }
       // A refused start answers `success: false`. Reporting 'syncing'
       // regardless flipped the badge to a success-green "Syncing" that never
       // changed and never received an event — the UI claimed a live stream
       // that does not exist.
       const started = msg.payload;
       const opened = started?.success !== false;
+      const named = opened ? (started?.sessionId ?? null) : null;
+      // Asked by the panel closed since, its orgs are those the host named.
+      const orgsKept = !mine && named !== null && named === known.sessionId;
       useCDCLiveStore.setState({
-        status: opened ? 'syncing' : 'error',
+        // One stopped before it was answered is over, and nothing went wrong.
+        status: opened ? 'syncing' : started?.stopped ? 'disconnected' : 'error',
         // `realtime:stop` has to name the stream this opened. A refused start
         // opened none, so it leaves no id behind to stop.
-        sessionId: opened ? (started?.sessionId ?? null) : null,
+        sessionId: named,
         // The orgs the start asked for are those the session runs between.
-        sessionSourceOrgId: opened ? useCDCLiveStore.getState().pendingSourceOrgId : null,
-        sessionTargetOrgId: opened ? useCDCLiveStore.getState().pendingTargetOrgId : null,
+        ...(orgsKept
+          ? {}
+          : {
+              sessionSourceOrgId: opened ? known.pendingSourceOrgId : null,
+              sessionTargetOrgId: opened ? known.pendingTargetOrgId : null,
+            }),
         pendingSourceOrgId: null,
         pendingTargetOrgId: null,
         refused: started?.refused ?? [],
@@ -515,6 +530,9 @@ function handleExtensionMessage(event: MessageEvent): void {
         error: started?.error ?? null,
         pendingStartId: null,
       });
+      // What a session this panel did not ask for watches and writes, and
+      // between which orgs, the host says.
+      if (opened && !mine) sendBridgeMessage('realtime:status');
       break;
     }
     case 'realtime:stopped': {

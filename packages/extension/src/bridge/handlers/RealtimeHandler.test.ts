@@ -538,6 +538,109 @@ describe('RealtimeHandler', () => {
     expect(writes).toEqual([]);
   });
 
+  describe('stopped while it starts, from a page opened again meanwhile', () => {
+    /** A session whose connection to the source opens once the test says so, listed as it runs. */
+    async function starting() {
+      const made = setup();
+      const registry = new BackgroundOperationRegistry();
+      const tracker = new LiveOperationTracker();
+      made.handler.setRegistry(registry);
+      made.handler.setLiveOperationTracker(tracker);
+      let open: () => void = () => {};
+      vi.mocked(made.access.openTransport).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            open = () => resolve(made.transport.transport);
+          }),
+      );
+      const asked = start();
+      const answered = made.handler.handle(asked);
+      await vi.advanceTimersByTimeAsync(0);
+      await made.handler.handle(request('realtime:status'));
+      const [status] = made.ofType('realtime:status:response');
+      expect(status.payload).toMatchObject({ status: 'connecting', watchedObjects: [] });
+      const sessionId = String(status.payload.sessionId);
+      await made.handler.handle(request('realtime:stop', { sessionId }));
+      return { ...made, registry, tracker, asked, answered, sessionId, open: () => open() };
+    }
+
+    it('answers its start as stopped, lists nothing, and closes the connection once it opens', async () => {
+      const { ofType, asked, answered, sessionId, open, transport, registry, tracker } =
+        await starting();
+
+      expect(ofType('realtime:stopped')[0].payload).toMatchObject({ sessionId, success: true });
+      await answered;
+      open();
+      await vi.advanceTimersByTimeAsync(0);
+
+      const [started, ...others] = ofType('realtime:started');
+      expect(others).toEqual([]);
+      expect(started.correlationId).toBe(asked.id);
+      expect(started.payload).toEqual({
+        success: false,
+        stopped: true,
+        sessionId,
+        watchedObjects: [],
+        refused: [],
+        notes: [],
+      });
+      expect(transport.transport.disconnect).toHaveBeenCalledTimes(1);
+      expect(transport.transport.subscribe).not.toHaveBeenCalled();
+      expect(registry.getActiveOperations()).toEqual([]);
+      expect(tracker.get(sessionId)).toBeUndefined();
+      tracker.dispose();
+    });
+
+    it('leaves its place to the next one, which the late connection does not touch', async () => {
+      const { handler, access, ofType, writes, open, transport, tracker } = await starting();
+      const next = fakeTransport();
+      vi.mocked(access.openTransport).mockResolvedValueOnce(next.transport);
+
+      await handler.handle(start());
+      open();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(ofType('realtime:started').map((m) => m.payload.success)).toEqual([false, true]);
+      expect(transport.transport.disconnect).toHaveBeenCalledTimes(1);
+      expect(next.transport.disconnect).not.toHaveBeenCalled();
+      next.send('/data/LeadChangeEvent', leadUpdate(7, 'Buyer'));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(writes).toHaveLength(1);
+      await handler.dispose();
+      tracker.dispose();
+    });
+  });
+
+  it('answers a start as stopped when the session is stopped before its answer goes', async () => {
+    // Subscribed, it was asked what it reads masked, then said running.
+    const { handler, access, ofType } = setup();
+    const source = access.reader('org-source');
+    let describe: () => void = () => {};
+    vi.mocked(access.reader).mockImplementationOnce(() => ({
+      ...source,
+      describe: async (objectApiName) => {
+        await new Promise<void>((resolve) => {
+          describe = resolve;
+        });
+        return source.describe(objectApiName);
+      },
+    }));
+    const answered = handler.handle(start());
+    await vi.advanceTimersByTimeAsync(0);
+
+    await handler.handle(request('realtime:stop', { sessionId: '' }));
+    expect(ofType('realtime:stopped')).toHaveLength(1);
+    // Its place is free at once, not once that read is answered.
+    await handler.handle(start());
+    describe();
+    await answered;
+
+    expect(ofType('realtime:started').map((m) => m.payload)).toEqual([
+      expect.objectContaining({ success: true }),
+      expect.objectContaining({ success: false, stopped: true }),
+    ]);
+  });
+
   it('gives the place back when a start is refused: the next one runs', async () => {
     const { handler, access, ofType } = setup();
     vi.mocked(access.reader).mockImplementationOnce(() => {

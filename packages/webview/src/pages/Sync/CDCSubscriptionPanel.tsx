@@ -89,7 +89,9 @@ export const CDCSubscriptionPanel: React.FC<CDCSubscriptionPanelProps> = ({ obje
   const sessionId = useCDCLiveStore((s) => s.sessionId);
 
   const isStreaming = status === 'syncing' || status === 'connecting' || status === 'paused';
-  // A session on its way has no name to stop it by yet; one connecting again has.
+  // The session this panel asked for has no name to stop it by until its start
+  // is answered. One connecting again has, and so has one the host named to a
+  // panel opened again as it started: stopping it answers its start.
   const isStarting = status === 'connecting' && sessionId === null;
   /** Whether the session writes: a watched object has Auto-Sync on. */
   const writes = watchedObjects.some((objectName) => autoSyncObjects[objectName]?.enabled);

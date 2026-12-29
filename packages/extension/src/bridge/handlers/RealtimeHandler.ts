@@ -344,7 +344,7 @@ interface RunningSession extends SessionAsked {
 export class RealtimeHandler implements DomainHandler {
   private current: RunningSession | undefined;
   /** A start under way, which holds the one session's place while Production Guard asks. */
-  private starting = false;
+  private starting: symbol | undefined;
   private lastMetrics: RealTimeSyncMetrics | null = null;
   private registry: BackgroundOperationRegistry | undefined;
   /** The Monitor's Live Operations, which list a session while it runs, with its Cancel. */
@@ -656,7 +656,8 @@ export class RealtimeHandler implements DomainHandler {
       return;
     }
 
-    this.starting = true;
+    const start = Symbol('start');
+    this.starting = start;
     try {
       const plans = parsed.apply.map((apply) =>
         applyPlanFor(
@@ -869,6 +870,22 @@ export class RealtimeHandler implements DomainHandler {
       // Held open from here to its end: what it writes is not offered for
       // removal meanwhile.
       if (run) this.openRuns.add(run.runId);
+      // Stopped before its start is answered, from the page opened again since:
+      // what runs is ended, its run closed, and it is not said to run.
+      const stoppedMeanwhile = (): boolean => {
+        if (this.current === current) return false;
+        this.post(
+          buildResponse(this.deps, msg, 'realtime:started', {
+            success: false,
+            stopped: true,
+            sessionId: session.sessionId,
+            watchedObjects: [],
+            refused: [],
+            notes: [],
+          }),
+        );
+        return true;
+      };
       let outcome: Awaited<ReturnType<RealtimeSession['start']>>;
       try {
         outcome = await session.start();
@@ -876,8 +893,12 @@ export class RealtimeHandler implements DomainHandler {
         await endRun();
         throw err;
       }
+      if (stoppedMeanwhile()) return;
       const snapshot = session.snapshot();
       if (outcome.subscribed.length > 0) {
+        // Its session holds the place from here: stopped before the answer
+        // goes, it leaves it to the next start.
+        this.starting = undefined;
         const count = outcome.subscribed.length;
         const description = this.say(count === 1 ? SESSION_TEXTS.namedOne : SESSION_TEXTS.named, {
           count,
@@ -909,6 +930,7 @@ export class RealtimeHandler implements DomainHandler {
             })),
         )
       ).filter((object) => object.fields.length > 0);
+      if (stoppedMeanwhile()) return;
       if (encryptedLeftOut.length > 0) current.encryptedLeftOut = encryptedLeftOut;
       this.post(
         buildResponse(this.deps, msg, 'realtime:started', {
@@ -925,7 +947,7 @@ export class RealtimeHandler implements DomainHandler {
     } catch (err: unknown) {
       refuse(extractErrorMessage(err));
     } finally {
-      this.starting = false;
+      if (this.starting === start) this.starting = undefined;
     }
   }
 
