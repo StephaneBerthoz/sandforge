@@ -23,7 +23,10 @@
  *   is nobody's. The
  *   name a record holds now is not one, nor is a field nobody writes read:
  *   a sandbox masked before holds names drawn from the names a masking
- *   writes, and a contact's composed `Name` read as another record's.
+ *   writes, and a contact's composed `Name` read as another record's. Of a
+ *   masking that replaces every personal field, the people its records point
+ *   at and that it did not mask are read in the org, and looked for in the
+ *   texts it wrote (`PeopleAMaskingLeft`).
  * The words that may be such a name or a sentence's, "please mark stone", are
  * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
@@ -53,7 +56,12 @@ import type {
   MaskingVerifiedRule,
   MaskingVerifiedTotals,
 } from '@sandforge/shared';
-import { NOT_ON_THIS_MACHINE, phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
+import {
+  AUTO_PERSONAL_TEMPLATE_ID,
+  NOT_ON_THIS_MACHINE,
+  phoneDigits,
+  SUBJECT_PHONE_MATCH_DIGITS,
+} from '@sandforge/shared';
 
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
@@ -69,6 +77,7 @@ import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince
 import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { keptPeople, type NamesFound } from './keptPeople.js';
+import { PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
 import { shortOfSet, type SetShort } from './slices/setReach.js';
@@ -96,7 +105,7 @@ export const VERIFY_IDS_SHOWN = 50;
 const FIELDS_PER_READ = 99;
 
 /** The text types a value kept from a masked field is looked for in. */
-const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
+export const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
   'string',
   'textarea',
   'email',
@@ -531,6 +540,8 @@ interface TextHolding {
   names?: NamesFound;
   /** The words that may be one of their names, in a text that holds none for sure. */
   doubts?: NamesFound;
+  /** Whether it holds words that may be the name of someone the masking did not mask. */
+  mayName?: true;
 }
 
 /**
@@ -590,13 +601,31 @@ export async function verifyMasking(
     const batches = await reads.kept(snapshotId, objectApiName, size);
     return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
   };
+  /** Of a masking of every personal field, those its records point at and that it did not mask. */
+  const others =
+    toVerify.from !== 'clone' && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID
+      ? new PeopleAMaskingLeft({
+          describe: (objectApiName) => asked(() => reads.describe(objectApiName)),
+          query: counted,
+          byId: (objectApiName) => byIdReads(counted, objectApiName),
+          hasRoom: () => requests() < maxRequests,
+          onBound: () => {
+            stoppedAtBound = true;
+          },
+          stopped: () => options.signal?.aborted === true,
+        })
+      : undefined;
   const people =
     toVerify.from === 'clone'
       ? undefined
-      : await keptPeople(readable, toVerify.parts, (object) =>
-          toVerify.rules
-            .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
-            .map((r) => r.fieldApiName),
+      : await keptPeople(
+          readable,
+          toVerify.parts,
+          (object) =>
+            toVerify.rules
+              .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
+              .map((r) => r.fieldApiName),
+          (object, id) => others?.masked(object, id),
         );
 
   // The people first: what each is named now tells a name left from one the masking wrote.
@@ -605,7 +634,7 @@ export async function verifyMasking(
     ...objectNames.filter((name) => !people?.holds(name)),
   ];
   const sayElsewhere = (text: TextHolding): void => {
-    const { tally, fieldApiName, id, found, inALink, names, doubts } = text;
+    const { tally, fieldApiName, id, found, inALink, names, doubts, mayName } = text;
     const say = <As extends string>(
       counts: Map<string, { fieldApiName: string; as: As; records: number; ids?: string[] }>,
       as: As,
@@ -620,9 +649,10 @@ export async function verifyMasking(
     for (const as of isLeft ? [...found, 'name' as const] : found) say(tally.elsewhere, as);
     const mayBeLeft =
       inALink ||
+      mayName === true ||
       (doubts !== undefined && people?.isLeft(doubts) === true) ||
       (names !== undefined && people?.mayBeLeft(names) === true);
-    if (!isLeft && mayBeLeft) say(tally.toReadAgain, 'words');
+    if (!isLeft && !found.includes('name') && mayBeLeft) say(tally.toReadAgain, 'words');
   };
   /** What the texts of the people themselves hold, said once all of them are read back. */
   const later: TextHolding[] = [];
@@ -750,8 +780,11 @@ export async function verifyMasking(
     tally.out.textFields = text.length;
     // Whom a record is about: their first name alone is looked for in its texts.
     const about = people?.lookupsOf(describe) ?? [];
+    // Whom the texts it wrote may name, though it did not mask them.
+    const wroteTexts = masked.some((f) => VERIFIED_TEXT_TYPES.has(f.type.toLowerCase()));
+    const pointed = (wroteTexts && others?.lookupsOf(describe)) || [];
     const columns = [
-      ...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name), ...about]),
+      ...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name), ...about, ...pointed]),
     ];
     // An object with no column to read is still read by Id: whether its
     // records are there is what the verification says of them.
@@ -797,6 +830,13 @@ export async function verifyMasking(
           refused = true;
           notRead(ids.length, unreadCodeOf(err));
           continue;
+        }
+        if (wroteTexts && others) {
+          const rows = ids.flatMap((id) => {
+            const current = held.get(keyOf(id));
+            return current ? [{ ...current, Id: id }] : [];
+          });
+          await others.readFor(objectApiName, describe, rows);
         }
         for (const row of batch) {
           if (!isRecordId(row.Id)) continue;
@@ -854,9 +894,9 @@ export async function verifyMasking(
           ];
           const needles = needlesOf(row, takenAway);
           const named = people !== undefined && !people.empty;
-          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named) {
-            continue;
-          }
+          const isNothingSought =
+            needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named;
+          if (isNothingSought && !others) continue;
           // Its own names, where its rules write them as they were.
           const keptAs = (name: string): unknown =>
             takenAway.some((field) => field.name.toLowerCase() === name.toLowerCase())
@@ -882,9 +922,14 @@ export async function verifyMasking(
               ...(tally.fields.has(field.name) ? { before: valueOf(row, field.name) } : {}),
             };
             const record = { ...current, Id: id };
+            const other =
+              tally.fields.has(field.name) && !found.includes('name')
+                ? others?.leftIn(value, record, valueOf(row, field.name))
+                : undefined;
+            if (other === 'name') found.push('name');
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
-            if (found.length === 0 && !inALink && !names && !doubts) continue;
+            if (found.length === 0 && !inALink && !names && !doubts && other === undefined) continue;
             const said = {
               tally,
               fieldApiName: field.name,
@@ -893,6 +938,7 @@ export async function verifyMasking(
               inALink,
               ...(names ? { names } : {}),
               ...(doubts ? { doubts } : {}),
+              ...(other === 'words' ? { mayName: true as const } : {}),
             };
             if (people?.holds(objectApiName)) later.push(said);
             else sayElsewhere(said);
@@ -949,11 +995,14 @@ export async function verifyMasking(
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? []).length > 0);
   if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;
+  const peopleNotRead = others?.notRead() ?? {};
   const verdict: MaskingVerdict =
     totals.valuesLeft + totals.foundElsewhere + totals.historyLeft > 0
       ? 'left'
       : totals.gone + totals.notRead + totals.notKept > 0 ||
           unseen ||
+          stoppedAtBound ||
+          peopleNotRead.peopleNotRead !== undefined ||
           toVerify.leftUnsaid === true ||
           history.some((h) => h.unread !== undefined) ||
           (toVerify.slices?.notTaken ?? 0) > 0 ||
@@ -972,6 +1021,7 @@ export async function verifyMasking(
     ...(toVerify.runId !== undefined ? { runId: toVerify.runId } : {}),
     ...(toVerify.leftUnsaid ? { leftUnsaid: true as const } : {}),
     ...recognizedSinceKept(toVerify),
+    ...peopleNotRead,
     objects: said,
     totals,
     reads: {

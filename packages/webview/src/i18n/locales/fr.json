@@ -4229,7 +4229,7 @@
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucune des valeurs cherchées n'y a été trouvée.",
         "cleanMasked": "Aucune valeur restante dans les champs que l'exécution a masqués : chaque enregistrement conservé a été relu, et aucun n'y contient une valeur qu'il avait avant.",
         "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
-        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
+        "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, le nom d'une personne vers laquelle ils pointent n'a pas pu être lu, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
       },
       "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
       "peopleNotRead_one": "Non cherché : le nom de {{formatted}} personne de {{object}} vers laquelle pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",

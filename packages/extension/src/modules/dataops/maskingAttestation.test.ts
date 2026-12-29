@@ -223,7 +223,7 @@ describe('the attestation of a masking', () => {
     });
     expect(markdown).toContain(
       '- Verdict: Incomplete: no value was found left, but records were not read, no copy of ' +
-        'them was kept, or the run did not say all it left.',
+        'them was kept, the name of someone they point at could not be read, or the run did not say all it left.',
     );
     expect(markdown).toContain(
       '3 record(s) of Contact are not in the snapshot: the run left them as they were, not ' +

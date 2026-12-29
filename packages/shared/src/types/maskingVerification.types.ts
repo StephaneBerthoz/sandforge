@@ -332,9 +332,10 @@ export interface MaskingVerification {
    */
   sendersApart?: number;
   /**
-   * Of a clone that anonymized everything, the people its records point at
-   * whose names could not be read: a copy may still hold one, so the verdict
-   * is never clean. Absent when every one was looked for.
+   * Of a clone that anonymized everything, or of a masking that replaced every
+   * personal field, the people its records point at whose names could not be
+   * read: a text may still hold one, so the verdict is never clean. Absent
+   * when every one was looked for.
    */
   peopleNotRead?: MaskingPeopleNotRead[];
   /**

@@ -8218,7 +8218,8 @@ export class DataOpsHandler implements DomainHandler {
           if (masked) {
             const slices = slicesHeld(entry?.slices ?? [], past, size);
             const describe = await described.describe(objectApiName);
-            toVerify.push({ objectApiName, described: describe, masked, slices });
+            const where = whereOfObject(parsed, template, o.objectName);
+            toVerify.push({ objectApiName, where, described: describe, masked, slices });
           }
           const taken = aheadOf(entry, rows, input);
           left.push({ ...input, rows: taken.rows });
@@ -8245,7 +8246,7 @@ export class DataOpsHandler implements DomainHandler {
             diskBytes: toSend.diskBytes,
             ...(diskFree !== undefined ? { diskFree } : {}),
             seconds: toSend.seconds,
-            verify: verificationRequests(toVerify),
+            verify: verificationRequests(toVerify, automatic !== undefined),
             apiBudget: await this.apiBudgetFor(conn, sent.requests),
           };
         };

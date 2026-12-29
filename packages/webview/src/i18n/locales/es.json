@@ -4229,7 +4229,7 @@
         "clean": "Ningún valor restante: se leyó cada registro conservado y en ninguno se encontró un valor buscado.",
         "cleanMasked": "Ningún valor restante en los campos que la ejecución enmascaró: se leyó cada registro conservado y ninguno contiene en ellos un valor que tenía antes.",
         "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento, en un campo o en su historial de campos.",
-        "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o de los que no se conservó ninguna copia, o la ejecución no indicó todo lo que dejó."
+        "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o de los que no se conservó ninguna copia, no se pudo leer el nombre de alguien a quien apuntan, o la ejecución no indicó todo lo que dejó."
       },
       "totals": "Conservados: {{kept}} · Verificados: {{verified}} · Desaparecidos desde entonces: {{gone}} · No leídos: {{notRead}} · Solicitudes: {{requests}} · {{seconds}} s",
       "peopleNotRead_one": "No buscado: el nombre de {{formatted}} persona de {{object}} a la que apuntan los registros de {{from}}, que no se pudo leer ({{code}}).",

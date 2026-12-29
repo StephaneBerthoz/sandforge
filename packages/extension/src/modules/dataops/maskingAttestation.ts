@@ -94,7 +94,7 @@ export interface MaskingAttestation {
   anonymizationMode: RunAnonymizationMode | null;
   /** Of a clone, the names whoever wrote in gave, looked for in the texts about their message alone. */
   sendersApart?: number;
-  /** Of a clone, the people its records point at whose names could not be read, looked for in no text: never clean. */
+  /** The people its records point at whose names could not be read, looked for in no text: never clean. */
   peopleNotRead?: MaskingPeopleNotRead[];
   /** Of a clone that kept the same owners, set: no text was read for the names of users. */
   ownersKept?: true;
@@ -226,7 +226,7 @@ const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'their field history.',
   incomplete:
     'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
-    'or the run did not say all it left.',
+    'the name of someone they point at could not be read, or the run did not say all it left.',
 };
 
 /**

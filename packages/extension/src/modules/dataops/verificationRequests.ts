@@ -7,7 +7,9 @@
 
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { historyFieldNames, historyOf } from './maskingHistory.js';
-import { mayHoldAValueKept, readGroups } from './maskingVerification.js';
+import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
+import { readsOfPeopleNotMasked } from './peopleNotMasked.js';
+import { lookupsAtPeople } from './peoplePointedAt.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** An object a masking writes, as a verification of it would read it. */
@@ -19,6 +21,8 @@ export interface ObjectToVerify {
   masked: readonly string[];
   /** The records each of its slices holds: read again a slice at a time. */
   slices: readonly number[];
+  /** The filter of the records it masks; absent, every one. */
+  where?: string | undefined;
 }
 
 interface DescribedField {
@@ -49,22 +53,33 @@ export function slicesHeld(
  * hundred records each, of an object whose history may hold those fields; and
  * whether the user reads encrypted fields in clear, when one is read. The
  * connection and the describes are the run's own.
+ *
+ * @param everyone - Whether the masking replaces every personal field: whom
+ *   the records point at and it does not mask is read too, for the texts it
+ *   wrote.
  */
-export function verificationRequests(objects: readonly ObjectToVerify[]): number {
+export function verificationRequests(objects: readonly ObjectToVerify[], everyone = false): number {
   const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));
+  const whole = new Set(objects.filter((o) => !o.where?.trim()).map((o) => o.objectApiName));
   let sent = 0;
   let encrypted = false;
   for (const { objectApiName, described, masked, slices } of objects) {
     const fields = (described as { fields?: readonly DescribedField[] } | undefined)?.fields ?? [];
+    const isText = ({ type = '' }: DescribedField): boolean =>
+      VERIFIED_TEXT_TYPES.has(type.toLowerCase());
     const read = fields.filter(
       (field) =>
         mayHoldAValueKept(field) ||
         (field.referenceTo ?? []).some((to) => names.has(to.toLowerCase())),
     );
     const written = masked.filter((name) => name !== 'Id');
-    const columns = new Set([...written, ...read.map(({ name }) => name)]);
+    const texts = new Set(fields.filter(isText).map(({ name }) => name));
+    const people = everyone && written.some((name) => texts.has(name));
+    const pointed = people ? lookupsAtPeople(fields, true) : [];
+    const columns = new Set([...written, ...[...read, ...pointed].map(({ name }) => name)]);
     const batches = slices.reduce((sum, rows) => sum + Math.ceil(rows / RECORDS_PER_CALL), 0);
     sent += batches * Math.max(1, readGroups([...columns]).length);
+    if (people) sent += batches * readsOfPeopleNotMasked(objectApiName, fields, whole);
     encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
     if (historyOf(described) && historyFieldNames(objectApiName, written, described).length > 0) {
       const rows = slices.reduce((sum, each) => sum + each, 0);

@@ -4229,7 +4229,7 @@
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und in keinem wurde ein gesuchter Wert gefunden.",
         "cleanMasked": "Kein Wert übrig in den Feldern, die der Lauf maskiert hat: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält darin einen Wert, den er vorher hatte.",
         "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
-        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
+        "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
       },
       "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
       "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Person aus {{object}}, auf die Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",

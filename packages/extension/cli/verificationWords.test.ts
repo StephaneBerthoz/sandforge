@@ -74,7 +74,7 @@ describe('the lines of a verification', () => {
     );
     expect(lines.at(-1)).toBe(
       'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +
-        'or the run did not say all it left.',
+        'the name of someone they point at could not be read, or the run did not say all it left.',
     );
     expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not masked by this run');
   });

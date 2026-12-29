@@ -45,6 +45,28 @@ describe('verificationRequests', () => {
     expect(asked('ValidatedFromAddress')).toBe(6);
   });
 
+  it('counts who the records point at besides, of a masking of every personal field that wrote a text', () => {
+    const cases: ObjectToVerify = {
+      objectApiName: 'Case',
+      described: {
+        fields: [
+          { name: 'Description', type: 'textarea' },
+          { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+          { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
+        ],
+      },
+      masked: ['Id', 'Description'],
+      slices: [200, 200],
+    };
+    // Of each two hundred: the cases, their roles, their contacts and their owners.
+    expect(verificationRequests([cases], true)).toBe(2 * 4);
+    expect(verificationRequests([cases])).toBe(2);
+    expect(verificationRequests([{ ...cases, masked: ['Id', 'Rank__c'] }], true)).toBe(2);
+    // One a role ties to a case may be past the filter of the contacts masked.
+    const people = { ...contacts({ slices: [] }), where: "LastName LIKE 'Q%'" };
+    expect(verificationRequests([cases, people], true)).toBe(2 * 4);
+  });
+
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {
     const { fields } = contacts().described as { fields: unknown[] };
     const described = { fields, childRelationships: HISTORY };

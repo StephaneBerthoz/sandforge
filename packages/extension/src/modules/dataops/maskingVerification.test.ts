@@ -509,6 +509,94 @@ describe('verifyMasking', () => {
     ]);
   });
 
+  describe('of a masking that replaces every personal field, whom a record points at and it did not mask', () => {
+    const CASE = '500000000000001AAA';
+    const BEFORE = 'Parcel of Jeanne Martinez for the fair';
+    const ofCases = (id = 'tpl-auto-personal'): MaskingToVerify => ({
+      from: 'snapshot',
+      backupId: 'run-1-snapshot',
+      template: { id, name: 'Any' },
+      rules: [{ objectApiName: 'Case', fieldApiName: 'Description', method: 'redact', config: {} }],
+      parts: [{ objectApiName: 'Case', snapshotId: 'run-1-snapshot', records: 1 }],
+    });
+
+    /** The case of a contact who kept their name, its description as `text` now. */
+    function casesOf(text: string, more: Record<string, unknown> = {}) {
+      const contact = { Id: ID_1, FirstName: 'Jeanne', LastName: 'Martinez' };
+      const org = orgOf(
+        { [CASE]: { Id: CASE, ContactId: ID_1, Description: text, ...more }, [ID_1]: contact },
+        { 'run-1-snapshot': [{ attributes: { type: 'Case' }, Id: CASE, Description: BEFORE }] },
+      );
+      const { describe, query } = org;
+      org.describe = async (name) =>
+        name === 'Case'
+          ? {
+              fields: [
+                { name: 'Id', type: 'id' },
+                { name: 'Subject', type: 'string' },
+                { name: 'Description', type: 'textarea' },
+                { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+              ],
+            }
+          : describe(name);
+      org.query = async (soql) => {
+        if (/ FROM CaseContactRole /.test(soql)) {
+          org.soql.push(soql);
+          return { totalSize: 0, records: [] };
+        }
+        return query(soql.replace(/ ORDER BY Id LIMIT \d+$/, ''));
+      };
+      return org;
+    }
+
+    it('counts their name in a text it wrote, and none where it was replaced', async () => {
+      const left = await verifyMasking(casesOf(BEFORE.toUpperCase()), ofCases(), OPTIONS);
+      expect(left.verdict).toBe('left');
+      expect(left.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Description', as: 'name', records: 1, ids: [CASE] },
+      ]);
+
+      // Their name stays on their own record, and in the texts it does not mask.
+      const written = casesOf('Parcel of Noor Vance for the fair', { Subject: 'Jeanne Martinez' });
+      const clean = await verifyMasking(written, ofCases(), OPTIONS);
+      expect(clean.verdict).toBe('clean');
+      expect(clean).not.toHaveProperty('peopleNotRead');
+    });
+
+    it('looks for none of a masking of chosen fields, and asks nothing more', async () => {
+      const org = casesOf('PARCEL OF JEANNE MARTINEZ FOR THE FAIR');
+      const verified = await verifyMasking(org, ofCases('tpl-gdpr-standard'), OPTIONS);
+      expect(verified.verdict).toBe('clean');
+      expect(org.soql).toHaveLength(1);
+    });
+
+    it('is never clean where the org refuses them, saying how many and of which records', async () => {
+      const org = casesOf('Parcel of Noor Vance for the fair');
+      const { query } = org;
+      org.query = async (soql) => {
+        if (/ FROM Contact /.test(soql)) {
+          throw Object.assign(new Error('no'), { errorCode: 'INSUFFICIENT_ACCESS' });
+        }
+        return query(soql);
+      };
+      const verified = await verifyMasking(org, ofCases(), OPTIONS);
+      expect(verified.verdict).toBe('incomplete');
+      expect(verified.peopleNotRead).toEqual([
+        { objectApiName: 'Contact', code: 'INSUFFICIENT_ACCESS', people: 1, from: ['Case'] },
+      ]);
+    });
+
+    it('is never clean where its bound left them unread', async () => {
+      const verified = await verifyMasking(casesOf('Parcel of Noor Vance'), ofCases(), {
+        ...OPTIONS,
+        maxRequests: 3,
+      });
+      expect(verified.totals).toMatchObject({ verified: 1, notRead: 0 });
+      expect(verified.reads.stoppedAtBound).toBe(true);
+      expect(verified.verdict).toBe('incomplete');
+    });
+  });
+
   it('says the words that may be a name for someone to read, and the verdict does not count them', async () => {
     const kept: BackupRecord[] = [
       { ...KEPT[0]!, FirstName: 'Mark', LastName: 'Stone' },

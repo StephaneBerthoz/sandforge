@@ -4229,7 +4229,7 @@
         "clean": "No value left: every record kept was read, and no value looked for was found in one.",
         "cleanMasked": "No value left in the fields the run masked: every record kept was read, and none holds in them a value it held before.",
         "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
-        "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, or the run did not say all it left."
+        "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, the name of someone they point at could not be read, or the run did not say all it left."
       },
       "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
       "peopleNotRead_one": "Not looked for: the name of {{formatted}} person of {{object}} that the {{from}} records point at, which could not be read ({{code}}).",

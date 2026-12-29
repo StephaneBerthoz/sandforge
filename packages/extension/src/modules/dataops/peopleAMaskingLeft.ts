@@ -1,0 +1,95 @@
+/**
+ * The people the records of a verified masking point at and that it did not
+ * mask, of a masking that replaces every personal field: the contact of a
+ * case, where the contacts were not among its objects. Their own record keeps
+ * their name, and the texts the masking wrote are to hold a made-up one
+ * (`PeopleNotMasked`): a verification that looks only for the people whose
+ * names were kept found no value left where every text named them.
+ *
+ * They are read in the org as the verification of a clone reads those of its
+ * source (`PeopleOfTheCopies`), and looked for in the texts the masking kept
+ * and wrote alone: a text it did not mask is none of its writing, and nothing
+ * says it was to change. A name such a text held before and still holds was
+ * left there; one that came since was typed after, and is no value left.
+ * Someone whose name could not be read is counted, and the verification is
+ * never clean then.
+ */
+
+import type { MaskingPeopleNotRead } from '@sandforge/shared';
+
+import { PeopleOfTheCopies, type PeopleOfTheCopiesRead } from '../forge/peopleOfTheCopies.js';
+import { KeptPeople } from './keptPeople.js';
+import type { PointingField } from './peoplePointedAt.js';
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** The fields of a describe with what they point at, as far as they are read here. */
+export function pointingFieldsOf(described: unknown): PointingField[] {
+  const fields = (described as { fields?: unknown } | null)?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.flatMap((field: unknown) => {
+    const { name, referenceTo, queryable } = (field ?? {}) as Record<string, unknown>;
+    if (typeof name !== 'string') return [];
+    return [
+      {
+        name,
+        ...(Array.isArray(referenceTo) ? { referenceTo: referenceTo.map(String) } : {}),
+        ...(queryable === false ? { queryable } : {}),
+      },
+    ];
+  });
+}
+
+/** The people a masking left as they are: see the module's comment. */
+export class PeopleAMaskingLeft {
+  private readonly names = new KeptPeople();
+
+  private readonly people: PeopleOfTheCopies;
+
+  constructor(org: Omit<PeopleOfTheCopiesRead, 'describe' | 'users'> & PeopleDescribed) {
+    this.people = new PeopleOfTheCopies(this.names, {
+      ...org,
+      describe: async (objectApiName) => pointingFieldsOf(await org.describe(objectApiName)),
+      users: true,
+    });
+  }
+
+  /** Note someone whose name the masking replaced on their own record: the names it kept are looked for. */
+  masked(objectApiName: string, id: string): void {
+    this.people.copied(objectApiName, [id], true);
+  }
+
+  /** The lookups of an object at people, which its records are read with. */
+  lookupsOf(described: unknown): string[] {
+    return this.people.lookupsOf(pointingFieldsOf(described));
+  }
+
+  /** Read who records of an object point at, their Id and their lookups among them. */
+  async readFor(objectApiName: string, described: unknown, rows: readonly Row[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.people.readFor(objectApiName, pointingFieldsOf(described), rows);
+  }
+
+  /**
+   * What a text the masking wrote still holds of them: a name, or words that
+   * may be one, for someone to read; undefined for neither.
+   *
+   * @param record - The record as read back, its Id and its lookups among it.
+   * @param before - The text as the masking kept it.
+   */
+  leftIn(text: string, record: Row, before: unknown): 'name' | 'words' | undefined {
+    if (typeof before !== 'string' || this.names.empty) return undefined;
+    if (this.names.foundIn(text, record, { before })?.before.length) return 'name';
+    return this.names.doubtsIn(text, record, { before })?.before.length ? 'words' : undefined;
+  }
+
+  /** Those whose name could not be read, by their object; nothing where every one was. */
+  notRead(): { peopleNotRead?: MaskingPeopleNotRead[] } {
+    return this.people.notRead();
+  }
+}
+
+/** What describes an object of the org. */
+interface PeopleDescribed {
+  describe: (objectApiName: string) => Promise<unknown>;
+}

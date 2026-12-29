@@ -131,11 +131,13 @@ export class KeptPeople {
    * (`namesSomeoneWhole`).
    *
    * @param fields - The fields the masking anonymized on the record, by API name.
+   * @returns Whether it anonymized the record's first and last name.
    */
-  takeFrom(objectApiName: string, row: Row, fields: readonly string[]): void {
+  takeFrom(objectApiName: string, row: Row, fields: readonly string[]): boolean {
     const id = String(valueOf(row, 'Id') ?? '');
     const names = [...new Set(fields)];
     const has = (field: string): boolean => names.some((name) => name.toLowerCase() === field);
+    const isNamed = has('firstname') && has('lastname');
     if (has('lastname')) {
       const last = valueOf(row, 'LastName');
       const firsts = ['FirstName', ...names.filter(isOtherFirstNameField)];
@@ -145,6 +147,12 @@ export class KeptPeople {
     for (const field of names) {
       if (namesSomeoneWhole(objectApiName, field)) this.people.addWhole(id, valueOf(row, field));
     }
+    return isNamed;
+  }
+
+  /** Take the first and last name of someone the masking did not anonymize; their key, when it is a name. */
+  addPerson(id: string, first: unknown, last: unknown): string | undefined {
+    return this.people.addPerson(id, first, last);
   }
 
   /**
@@ -278,11 +286,13 @@ export class KeptPeople {
  * its verification does.
  *
  * @param rulesOf - The fields the masking's rules name on an object.
+ * @param named - Told each record whose first and last name it anonymized.
  */
 export async function keptPeople(
   kept: KeptValues,
   parts: ReadonlyArray<{ objectApiName: string; snapshotId: string }>,
   rulesOf: (objectApiName: string) => readonly string[],
+  named?: (objectApiName: string, id: string) => void,
 ): Promise<KeptPeople> {
   const people = new KeptPeople();
   for (const part of parts) {
@@ -291,7 +301,10 @@ export async function keptPeople(
     if (!batches) continue;
     for await (const batch of batches) {
       for (const row of batch) {
-        people.takeFrom(part.objectApiName, row, ruled.length > 0 ? ruled : Object.keys(row));
+        const fields = ruled.length > 0 ? ruled : Object.keys(row);
+        if (people.takeFrom(part.objectApiName, row, fields)) {
+          named?.(part.objectApiName, String(valueOf(row, 'Id') ?? ''));
+        }
       }
     }
   }
