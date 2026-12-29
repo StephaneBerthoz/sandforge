@@ -254,6 +254,12 @@ import {
 } from './SyncFiles.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
 import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
+import {
+  narrowedReads,
+  readsRelatedOnly,
+  relatedRecordsOf,
+  type RelatedRecords,
+} from './relatedRecords.js';
 import type { SourceRowsFn } from './sourceLookups.js';
 import {
   OwnWritesOfRun,
@@ -281,6 +287,8 @@ export interface SourceRead {
    * SOQL datetime, as `sourceReadWhere` combines it with the filter.
    */
   changedSince?: string;
+  /** Only the records of these ids, quoted and joined, as `sourceReadWhere` takes them. */
+  among?: string;
   /**
    * Told when a bound stopped the read before the source was exhausted, and
    * whether a higher one would read more (`higherBoundReadsMore`).
@@ -381,6 +389,12 @@ export interface SyncOrchestratorDeps {
    * a configuration fails before its first write.
    */
   readSourceRows?: SourceRowsFn;
+  /**
+   * The most records of one object the source is read to, and what is told
+   * of an object whose related records (`SyncObjectConfig.relatedOnly`)
+   * passed it: its reads, by their ids, stop at none.
+   */
+  sourceBound?: { records: number; onCut: (objectApiName: string, read: number) => void };
   /**
    * What a run is held to before its first write: the records it writes,
    * counted under each filter (`countSource`), against the data storage the
@@ -1678,9 +1692,12 @@ function unreadablePatternRefusalOf(config: SyncConfig): string | undefined {
  */
 export class SyncOrchestrator {
   private readonly deps: SyncOrchestratorDeps;
+  /** The related records this run reads in place of the objects that ask for them alone. */
+  private readonly related: RelatedRecords | undefined;
 
-  constructor(deps: SyncOrchestratorDeps) {
-    this.deps = deps;
+  constructor(deps: SyncOrchestratorDeps, related?: RelatedRecords) {
+    this.deps = related ? { ...deps, ...narrowedReads(related, deps) } : deps;
+    this.related = related;
   }
 
   /**
@@ -1707,7 +1724,11 @@ export class SyncOrchestrator {
       );
     }
     try {
-      return await this.executeAlone(config);
+      const related = await this.relatedOf(config);
+      if (!related) return await this.executeAlone(config);
+      // Over the related records, under the lock this one holds.
+      const deps = { ...this.deps, runLock: () => undefined };
+      return await new SyncOrchestrator(deps, related).execute(config);
     } finally {
       taken?.release();
     }
@@ -2499,6 +2520,7 @@ export class SyncOrchestrator {
           ? { anonymization: anonymizer.report(true, awaited && ((name) => awaited.next(name))) }
           : {}),
         ...(matched.outcomes.length > 0 ? { matched: matched.outcomes } : {}),
+        ...(this.related ? { related: this.related.outcomes } : {}),
       };
       awaited?.keep(this.deps.signal?.aborted === true);
       // What it wrote over, its values kept first, is the run's to give back.
@@ -3126,6 +3148,37 @@ export class SyncOrchestrator {
     }
   }
 
+  /**
+   * Of a configuration that reads an object for its related records alone,
+   * those records (`relatedRecordsOf`), found before a run reads or writes
+   * anything else; undefined for any other, and for the run already over them.
+   */
+  private async relatedOf(config: SyncConfig): Promise<RelatedRecords | undefined> {
+    if (this.related || !readsRelatedOnly(config)) return undefined;
+    const { deps } = this;
+    const startTime = Date.now();
+    try {
+      const { lookups } = await this.writeOrderOf(config.objects);
+      const related = await relatedRecordsOf({
+        config,
+        lookups,
+        readSource: deps.readSourceRows,
+        describeSource: deps.sourceFields,
+        describeTarget: deps.describeTargetFields,
+        bound: deps.sourceBound?.records,
+        cancelled: () => deps.signal?.aborted === true,
+      });
+      for (const { objectApiName, records, cut } of related.outcomes) {
+        if (cut) deps.sourceBound?.onCut(objectApiName, records);
+      }
+      return related;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      const nothing = buildResult(config.id, `sync-${startTime}`, [], startTime, 'failure');
+      throw new SyncRunFailure(message, { ...nothing, error: message }, err);
+    }
+  }
+
   /** The records of the objects the run matches and never writes, found in the target (`matchParents`). */
   private matchedParentsOf(
     config: SyncConfig,
@@ -3137,6 +3190,7 @@ export class SyncOrchestrator {
       matched: config.matched ?? [],
       objects,
       lookups,
+      among: this.related?.ids,
       readSource: deps.readSourceRows,
       query: deps.queryTargetRows,
       describeSource: deps.sourceFields,
@@ -4414,6 +4468,23 @@ export class SyncOrchestrator {
    * object, with the objects it reached.
    */
   async simulate(config: SyncConfig): Promise<SyncSimulationResult> {
+    const askedAt = Date.now();
+    try {
+      const related = await this.relatedOf(config);
+      if (related) return await new SyncOrchestrator(this.deps, related).simulate(config);
+    } catch (err: unknown) {
+      if (!(err instanceof SyncRunFailure)) throw err;
+      return {
+        configId: config.id,
+        operationId: `sync-simulation-${askedAt}`,
+        direction: config.direction,
+        conflictStrategy: config.conflictStrategy,
+        objects: [],
+        duration: Date.now() - askedAt,
+        timestamp: new Date().toISOString(),
+        error: err.message,
+      };
+    }
     const fieldless = fieldlessRefusalOf(config);
     if (fieldless !== undefined) throw new Error(fieldless);
     const unreadable = unreadablePatternRefusalOf(config);
@@ -4461,6 +4532,7 @@ export class SyncOrchestrator {
       ...(writeCheck ? { writeCheck } : {}),
       ...(writeCheckUnread !== undefined ? { writeCheckUnread } : {}),
       ...(matched && matched.outcomes.length > 0 ? { matched: matched.outcomes } : {}),
+      ...(this.related ? { related: this.related.outcomes } : {}),
       ...ending,
     });
 

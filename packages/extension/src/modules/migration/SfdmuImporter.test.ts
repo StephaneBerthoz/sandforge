@@ -553,7 +553,8 @@ describe('SfdmuImporter', () => {
         undefined,
         undefined,
       ]);
-      // The slave object is read whole by Sync: said, not lost.
+      // Of the slave object, only the records related to the others: and said.
+      expect(config.objects.map(({ relatedOnly }) => relatedOnly)).toEqual([true, undefined]);
       expect(notesOn(notes, 'Contact')).toEqual([['upsertKey', 'LastName'], ['notMaster']]);
       expect(notesOn(notes, 'Account')).toEqual([['upsertKey', 'Name']]);
       // Each query names its fields, which are what Sync writes, as SFDMU does.
@@ -620,6 +621,34 @@ describe('SfdmuImporter', () => {
         ['deletesElsewhere', 'DeleteHierarchy'],
         ['notMaster'],
       ]);
+    });
+
+    // SFDMU deletes what the query selects in the target, master or not.
+    it('narrows no delete to its related records, and says of an object only read what it is', async () => {
+      const { config, notes } = await new SfdmuImporter({
+        readFile: async () =>
+          JSON.stringify({
+            objects: [
+              { query: 'SELECT Id FROM Case', operation: 'Delete', master: false },
+              {
+                query: 'SELECT Id, Name FROM Account',
+                operation: 'Readonly',
+                externalId: 'Name',
+                master: false,
+              },
+              { query: 'SELECT Id, LastName FROM Contact', operation: 'Insert', master: false },
+            ],
+          }),
+      }).import('/exports/export.json');
+
+      expect(config.objects.map((o) => [o.objectApiName, o.relatedOnly])).toEqual([
+        ['Case', undefined],
+        ['Contact', true],
+      ]);
+      expect(config.matched).toEqual([
+        { objectApiName: 'Account', matchKey: ['Name'], relatedOnly: true },
+      ]);
+      expect(notesOn(notes, 'Case').map(([code]) => code)).not.toContain('notMaster');
     });
 
     it('leaves the fields SFDMU fakes out of the write, and says so', async () => {

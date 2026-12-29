@@ -323,6 +323,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { conflictsSettledLines, simulatedConflictLines } from './syncConflictLines.js';
 import { rowsReadFrom } from './orgRows.js';
 import { matchedLines } from './syncMatchedLines.js';
+import { relatedLines } from './syncRelatedLines.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import {
   SFDMU_FLAG,
@@ -1539,7 +1540,7 @@ export function buildQueryFn(
     if (!API_NAME_RE.test(object)) throw new Error(`Not an SObject API name: ${object}`);
     // The panel's WHERE: the filter checked as query text, and on a delta
     // read the bound before it.
-    const clause = sourceReadWhere(objectConfig.where, read?.changedSince);
+    const clause = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
     const where = clause ? ` WHERE ${clause}` : '';
     const pages = {
       query: articleSource(async (q: string) => conn.query<Record<string, unknown>>(q)),
@@ -1624,7 +1625,7 @@ export function cliCountFn(conn: Connection, bound?: number) {
   ): Promise<number> => {
     const object = objectConfig.objectApiName;
     if (!API_NAME_RE.test(object)) throw new Error(`Not an SObject API name: ${object}`);
-    const clause = sourceReadWhere(objectConfig.where, read?.changedSince);
+    const clause = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
     const { totalSize } = await articleSource(async (q: string) => conn.query(q))(
       `SELECT COUNT() FROM ${object}${clause ? ` WHERE ${clause}` : ''}`,
     );
@@ -1640,7 +1641,7 @@ export function cliPersonAccountsFn(conn: Connection) {
   return async (objectConfig: SyncObjectConfig, read?: SourceRead): Promise<number> => {
     const object = objectConfig.objectApiName;
     if (!API_NAME_RE.test(object)) return 0;
-    const clause = sourceReadWhere(objectConfig.where, read?.changedSince);
+    const clause = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
     try {
       return (
         await conn.query(
@@ -2001,7 +2002,8 @@ export function simulationLines(
       );
     }
   }
-  lines.push(...matchedLines(simulation.matched).map((line) => `  ${line}`));
+  const unlike = [...matchedLines(simulation.matched), ...relatedLines(simulation.related)];
+  lines.push(...unlike.map((line) => `  ${line}`));
   if (simulation.writeCheck) {
     for (const line of writeCheckLines(simulation.writeCheck, target, source))
       lines.push(`  ${line}`);
@@ -3064,6 +3066,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
 
   /** The objects of the source whose read `--max-records-per-object` stopped short. */
   const readCuts = new Map<string, ReadCut>();
+  const noteReadCut = (objectApiName: string, read: number): void => {
+    readCuts.set(objectApiName, { objectApiName, read, bound: args.maxRecordsPerObject });
+  };
   /** Said on stderr, a line each, whatever the output: a pipeline's log keeps stderr. */
   const sayReadCuts = (): void => {
     const lines = readCutLines([...readCuts.values()], args);
@@ -3141,9 +3146,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     transformPipeline: new TransformPipeline(),
     // Each to the bound of the line, the objects of the source it cut short
     // kept for the summary.
-    querySource: buildQueryFn(sourceConn, args.maxRecordsPerObject, (objectApiName, read) => {
-      readCuts.set(objectApiName, { objectApiName, read, bound: args.maxRecordsPerObject });
-    }),
+    querySource: buildQueryFn(sourceConn, args.maxRecordsPerObject, noteReadCut),
+    sourceBound: { records: args.maxRecordsPerObject, onCut: noteReadCut },
     queryTarget: targetByKey({
       pages: {
         query: async (q) => targetConn.query<Record<string, unknown>>(q),
@@ -3646,7 +3650,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     log(`  ${line}`);
   }
   // And what it anonymized, by object, with the salt: names and counts.
-  for (const line of matchedLines(result.matched)) log(`  ${line}`);
+  for (const line of [...matchedLines(result.matched), ...relatedLines(result.related)]) {
+    log(`  ${line}`);
+  }
   for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
     log(`  ${line}`);
   }

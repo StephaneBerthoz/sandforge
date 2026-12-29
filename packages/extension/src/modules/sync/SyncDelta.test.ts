@@ -202,6 +202,27 @@ describe('planObjectRead', () => {
     ).toMatchObject({ read: 'full', reason: 'first_run' });
   });
 
+  // A record edited on another object can make one of this object related.
+  it('reads whole, at every run, an object read for its related records', () => {
+    const contacts = account({ relatedOnly: true });
+    const under = scopeFingerprint(CONFIG, contacts);
+    const stored = {
+      kind: 'stored' as const,
+      state: { version: 1 as const, entries: [{ ...watermark(), fingerprint: under }] },
+    };
+
+    expect(under).not.toBe(scopeFingerprint(CONFIG, account()));
+    const again = planObjectRead(CONFIG, contacts, stored);
+    expect(again).toMatchObject({ read: 'full', reason: 'related_only' });
+    // The watermark kept: what the source deleted since is still looked for.
+    expect(again).toHaveProperty('had');
+    expect(planObjectRead(CONFIG, contacts, { kind: 'none' })).toMatchObject({
+      read: 'full',
+      reason: 'first_run',
+      otherReasons: ['related_only'],
+    });
+  });
+
   it('reads whole an object a removal took copies of, since its watermark counted on them', () => {
     const plan = planObjectRead(CONFIG, account(), {
       kind: 'stored',

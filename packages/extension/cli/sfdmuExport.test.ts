@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { typedWord } from './invocation.js';
 import {
   SFDMU_FLAG,
   SFDMU_HELP,
@@ -253,20 +252,6 @@ describe('readSfdmuExport — an export as a run takes it', () => {
 });
 
 describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal', () => {
-  const slave = [
-    {
-      query: "SELECT Id, Name FROM Account WHERE Industry = 'Energy' ORDER BY Name LIMIT 20",
-      operation: 'Upsert',
-      externalId: 'Name',
-    },
-    {
-      query: 'SELECT Id, LastName FROM Contact',
-      operation: 'Insert',
-      master: false,
-    },
-    { query: 'SELECT Id, Subject FROM Case', operation: 'Insert', master: false },
-  ];
-
   it('says each thing once, with the objects it is said of', async () => {
     const run = await runOf([
       { query: 'SELECT Id, Name FROM Account', operation: 'Upsert', externalId: 'Name' },
@@ -348,30 +333,23 @@ describe('sfdmuNoteLines — what Sync does otherwise than SFDMU, in a terminal'
     expect(matched.filter((line) => line.includes('its key holds'))).toEqual([]);
   });
 
-  it('gives, of an object SFDMU narrows to one filtered object, the clone that does', async () => {
-    const line = sfdmuNoteLines(await runOf(slave)).find((said) => said.includes('master'));
+  it('copies, of an object that is no master, the records related to the others, and says so', async () => {
+    const run = await runOf([
+      {
+        query: "SELECT Id, Name FROM Account WHERE Industry = 'Energy'",
+        operation: 'Upsert',
+        externalId: 'Name',
+      },
+      { query: 'SELECT Id, LastName FROM Contact', operation: 'Insert', master: false },
+      { query: 'SELECT Id, Subject FROM Case', operation: 'Insert', master: false },
+    ]);
 
-    expect(line).toMatch(/^ {2}Contact, Case: master is false/);
-    expect(line).toContain('To copy the records Account chooses with what each reaches');
-    expect(line).toContain(
-      '--source SRC --target TGT --query ' +
-        typedWord("SELECT Id FROM Account WHERE Industry = 'Energy' ORDER BY Name LIMIT 20") +
-        ' --dry-run',
+    expect(run.objects.map(({ relatedOnly }) => relatedOnly)).toEqual([undefined, true, true]);
+    expect(sfdmuNoteLines(run)).toContain(
+      '  Contact, Case: master is false: of the records its filter selects, the run copies only ' +
+        'those related to the records of the other objects, as SFDMU does: those that name one ' +
+        'of them, and those they name. The run and --dry-run say how many.',
     );
-  });
-
-  it('gives no clone where no object, or more than one, is filtered', async () => {
-    const line = async (objects: unknown[]): Promise<string> =>
-      sfdmuNoteLines(await runOf(objects)).find((said) => said.includes('master')) ?? '';
-    const [, contact] = slave;
-
-    const whole = { query: 'SELECT Id, Name FROM Account', operation: 'Insert' };
-    expect(await line([whole, contact])).toMatch(/Add a WHERE to its query to read fewer\.$/);
-    const filtered = (object: string) => ({
-      query: `SELECT Id, Name FROM ${object} WHERE Name = 'A'`,
-      operation: 'Insert',
-    });
-    expect(await line([filtered('Account'), filtered('Lead'), contact])).not.toContain('--query');
   });
 
   it('names the emptying for deleteOldData, on the objects that ask it', async () => {

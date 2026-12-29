@@ -1810,6 +1810,7 @@
       "encryptedUnread": "{{object}}: {{fields}} are encrypted, and whether the user SandForge reads the source org as has View Encrypted Data could not be read ({{reason}}). The run leaves them out of every record, as they may be masks; open Review again once the org answers.",
       "readCap": "Each object is read from the source up to {{cap}} records, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.",
       "matchedOnly": "{{object}} — Matched on {{fields}}, never written: the lookups of the objects above name the record the target holds.",
+      "relatedOnly": "Only the records related to those of the other objects are read.",
       "upsertMatched": "Upsert, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is created.",
       "updateMatched": "Update, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is refused.",
       "matchedAsRead": "The fields an object is matched on are written as the source holds them, even when the run anonymizes or neutralizes: a personal field among them is copied as read."
@@ -2398,6 +2399,7 @@
         "no_modstamp": "Full read (the source gives no SystemModstamp for this object)",
         "not_saved": "Full read (not a saved configuration: no watermark is kept)",
         "removed": "Full read (a removal took back copies it had written)",
+        "related_only": "Full read (only its related records are read, looked for again at each run)",
         "target_refreshed": "Full read (the target sandbox was refreshed)",
         "source_refreshed": "Full read (the source sandbox was refreshed)",
         "anonymization_changed": "Full read (anonymization turned on or off, or another salt)",
@@ -2406,6 +2408,7 @@
       "also": {
         "scope_changed": "also: filter, fields, key, mapping or files changed",
         "removed": "also: a removal took back copies it had written",
+        "related_only": "also: only its related records are read, looked for again at each run",
         "target_refreshed": "also: the target sandbox was refreshed",
         "source_refreshed": "also: the source sandbox was refreshed",
         "anonymization_changed": "also: anonymization turned on or off, or another salt",
@@ -2602,6 +2605,12 @@
       "left": "Lookups left with the source's ids, which the target may refuse: {{reasons}}.",
       "notFound_one": "{{count}} not found in the target",
       "notFound_other": "{{count}} not found in the target"
+    },
+    "related": {
+      "line_one": "{{object}}: only the records related to those of the other objects are read, {{count}} found.",
+      "line_other": "{{object}}: only the records related to those of the other objects are read, {{count}} found.",
+      "cut": "The bound of a read left others out.",
+      "unrelated": "{{object}}: no lookup of the run ties it to another object, so every record its filter selects is read."
     }
   },
   "syncParts": {
@@ -2878,7 +2887,7 @@
       "contactPointKey": "Its key holds {{detail}}, which Sync writes as the source holds it, so the target org's automation can reach these addresses or numbers. To write them unreachable, key it on other fields on its row.",
       "fieldMappingOff": "useFieldMapping is off: SFDMU ignores its field mappings ({{detail}}), and so did this import.",
       "valueRows": "These rows of ValueMapping.csv are not applied, as a value mapping rule maps one exact value to another, with no regular expression, no eval and no empty value (#N/A, null, NULL, undefined), which SFDMU writes as an empty field: {{detail}}.",
-      "notMaster": "master is false: SFDMU copies only the records the other objects need. Sync has no such narrowing and reads every record its filter selects. Autopilot copies only the records the objects you tick point at: leave this object unticked there, and tick those that point at it.",
+      "notMaster": "master is false: of the records its filter selects, a run copies only those related to the records of the other objects, as SFDMU does: those that name one of them, and those they name. The simulation and the results say how many it found.",
       "limit": "LIMIT {{detail}} is not carried: Sync reads every record its filter selects. To read part of it, set a filter on its row, a range of CreatedDate for instance; to copy a sample of the source that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.",
       "queryClause": "“{{detail}}” in its query is not carried: Sync does not run the query.",
       "queryUnread": "Its query could not be read, so no filter comes from it: Sync reads every record of the object. Set a filter on its row.",

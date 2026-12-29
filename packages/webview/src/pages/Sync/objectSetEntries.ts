@@ -45,6 +45,7 @@ export function objectSetEntryOf(obj: Record<string, unknown>): ObjectSetEntry {
     where: typeof obj.where === 'string' ? obj.where : '',
     // Matched on fields: the row shows them, in the mode that takes them.
     ...(matchKey.length > 0 ? { keyMode: 'fields' as const, matchKey: matchKey.join(', ') } : {}),
+    ...(obj.relatedOnly === true ? { relatedOnly: true } : {}),
   };
 }
 

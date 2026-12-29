@@ -438,6 +438,8 @@ interface SyncReaders {
   readSourceIds: (objectConfig: SyncObjectConfig) => Promise<string[]>;
   /** The rows of a statement over the source: see `SyncOrchestratorDeps.readSourceRows`. */
   readSourceRows: SourceRowsFn;
+  /** The bound of a read, and what is told of related records past it. */
+  sourceBound: NonNullable<SyncOrchestratorDeps['sourceBound']>;
   /** Of an account's or a contact's records, those of person accounts: see `SyncOrchestratorDeps.countPersonAccounts`. */
   countPersonAccounts: (objectConfig: SyncObjectConfig, read?: SourceRead) => Promise<number>;
   /** What a delta configuration asks both orgs: see `SyncDelta`. */
@@ -1791,6 +1793,7 @@ export class SyncOpsHandler implements DomainHandler {
         // measures it, asking nobody.
         readSourceIds: readers.readSourceIds,
         readSourceRows: readers.readSourceRows,
+        sourceBound: readers.sourceBound,
         countSource: readers.countSource,
         countPersonAccounts: readers.countPersonAccounts,
         writeGate: this.writeGateFor(
@@ -2093,7 +2096,7 @@ export class SyncOpsHandler implements DomainHandler {
         // `LIMIT 1` riding on the filter would cut the read short while the
         // run still reported itself complete. A delta read adds its bound
         // before it, and keeps the filter whole in parentheses.
-        const where = sourceReadWhere(objectConfig.where, read?.changedSince);
+        const where = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
         if (where) {
           tail += ` WHERE ${where}`;
         }
@@ -2194,7 +2197,7 @@ export class SyncOpsHandler implements DomainHandler {
     ): Promise<number> => {
       const safeObj = sanitizeSoqlObjectName(objectConfig.objectApiName);
       let soql = `SELECT COUNT() FROM ${safeObj}`;
-      const where = sourceReadWhere(objectConfig.where, read?.changedSince);
+      const where = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
       if (where) {
         soql += ` WHERE ${where}`;
       }
@@ -2208,7 +2211,7 @@ export class SyncOpsHandler implements DomainHandler {
       read?: SourceRead,
     ): Promise<number> => {
       const safeObj = sanitizeSoqlObjectName(objectConfig.objectApiName);
-      const where = sourceReadWhere(objectConfig.where, read?.changedSince);
+      const where = sourceReadWhere(objectConfig.where, read?.changedSince, read?.among);
       const soql =
         `SELECT COUNT() FROM ${safeObj} WHERE IsPersonAccount = true` +
         (where ? ` AND (${where})` : '');
@@ -2415,6 +2418,10 @@ export class SyncOpsHandler implements DomainHandler {
       findInTarget,
       readSourceIds: (objectConfig) => sourceIds(objectConfig),
       readSourceRows: sourceRowsOver(fileOrg(sourceConn).pages, readCap),
+      sourceBound: {
+        records: readCap,
+        onCut: (objectApiName) => cutAtReadCap.add(objectApiName),
+      },
       countPersonAccounts,
       deltaReads,
       files,
@@ -3082,6 +3089,7 @@ export class SyncOpsHandler implements DomainHandler {
         // target, left as it is: found by the ids each insert reads.
         readSourceIds: readers.readSourceIds,
         readSourceRows: readers.readSourceRows,
+        sourceBound: readers.sourceBound,
         findInTarget: readers.findInTarget,
         // Held, before its first write, to the target's data storage, its
         // daily emails and the setting's volume: asked of the user who

@@ -1810,6 +1810,7 @@
       "encryptedUnread": "{{object}}: {{fields}} estão criptografados, e o SandForge não conseguiu ler se o usuário com que lê a org de origem tem a permissão View Encrypted Data ({{reason}}). A execução os deixa de fora de cada registro, pois podem ser máscaras; abra a revisão de novo quando a org responder.",
       "readCap": "Cada objeto é lido da origem até {{cap}} registros, conforme sandforge.sync.maxRecordsPerObject define (50.000 no máximo): um com mais é copiado em parte, e a execução o indica. Para copiar uma parte de uma org maior que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
       "matchedOnly": "{{object}} — Correspondido por {{fields}}, nunca gravado: os campos de pesquisa dos objetos acima apontam para o registro que o destino tem.",
+      "relatedOnly": "Apenas os registros relacionados aos dos outros objetos são lidos.",
       "upsertMatched": "Upsert, correspondido por {{fields}}: a execução lê o destino por eles antes de gravar; um registro encontrado é atualizado, um não encontrado é criado.",
       "updateMatched": "Atualização, correspondida por {{fields}}: a execução lê o destino por eles antes de gravar; um registro encontrado é atualizado, um não encontrado é recusado.",
       "matchedAsRead": "Os campos pelos quais um objeto é correspondido são gravados como a origem os mantém, mesmo quando a execução anonimiza ou neutraliza: um campo pessoal entre eles é copiado como foi lido."
@@ -2398,6 +2399,7 @@
         "no_modstamp": "Leitura completa (a origem não fornece SystemModstamp para este objeto)",
         "not_saved": "Leitura completa (configuração não salva: nenhuma marca é guardada)",
         "removed": "Leitura completa (uma remoção retirou cópias gravadas)",
+        "related_only": "Leitura completa (apenas seus registros relacionados são lidos, procurados a cada execução)",
         "target_refreshed": "Leitura completa (a sandbox de destino foi atualizada)",
         "source_refreshed": "Leitura completa (a sandbox de origem foi atualizada)",
         "anonymization_changed": "Leitura completa (anonimização ligada ou desligada, ou outro salt)",
@@ -2406,6 +2408,7 @@
       "also": {
         "scope_changed": "também: filtro, campos, chave, mapeamento ou arquivos alterados",
         "removed": "também: uma remoção retirou cópias gravadas",
+        "related_only": "também: apenas seus registros relacionados são lidos, procurados a cada execução",
         "target_refreshed": "também: a sandbox de destino foi atualizada",
         "source_refreshed": "também: a sandbox de origem foi atualizada",
         "anonymization_changed": "também: anonimização ligada ou desligada, ou outro salt",
@@ -2602,6 +2605,12 @@
       "left": "Campos de pesquisa deixados com os Ids da origem, que o destino pode recusar: {{reasons}}.",
       "notFound_one": "{{count}} não encontrado no destino",
       "notFound_other": "{{count}} não encontrados no destino"
+    },
+    "related": {
+      "line_one": "{{object}}: apenas os registros relacionados aos dos outros objetos são lidos, {{count}} encontrado.",
+      "line_other": "{{object}}: apenas os registros relacionados aos dos outros objetos são lidos, {{count}} encontrados.",
+      "cut": "O limite de uma leitura deixou outros de fora.",
+      "unrelated": "{{object}}: nenhum campo de pesquisa da execução o liga a outro objeto, então cada registro que seu filtro seleciona é lido."
     }
   },
   "syncParts": {
@@ -2878,7 +2887,7 @@
       "contactPointKey": "Sua chave contém {{detail}}, que o Sync grava como a origem o contém, então a automação da org de destino pode alcançar esses endereços ou números. Para gravá-los inalcançáveis, dê a ele, na linha dele, uma chave com outros campos.",
       "fieldMappingOff": "useFieldMapping está desligado: o SFDMU ignora seus mapeamentos de campos ({{detail}}), e esta importação também.",
       "valueRows": "Estas linhas de ValueMapping.csv não são aplicadas, pois uma regra de mapeamento de valores associa um valor exato a outro, sem expressão regular, sem eval e sem valor vazio (#N/A, null, NULL, undefined), que o SFDMU grava como um campo vazio: {{detail}}.",
-      "notMaster": "master é false: o SFDMU copia apenas os registros de que os outros objetos precisam. O Sync não tem essa restrição e lê todos os registros que seu filtro seleciona. O Autopilot copia apenas os registros para os quais apontam os objetos que você marca: deixe este objeto desmarcado lá, e marque os que apontam para ele.",
+      "notMaster": "master é false: dos registros que seu filtro seleciona, uma execução copia apenas os relacionados aos registros dos outros objetos, como o SFDMU: os que apontam para um deles e aqueles para os quais eles apontam. A simulação e os resultados dizem quantos ela encontrou.",
       "limit": "LIMIT {{detail}} não é levado: o Sync lê todos os registros que seu filtro seleciona. Para ler uma parte, defina um filtro em sua linha, um intervalo de CreatedDate por exemplo; para copiar uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
       "queryClause": "“{{detail}}” na query dele não é levado: o Sync não executa a query.",
       "queryUnread": "A query dele não pôde ser lida, então nenhum filtro vem dela: o Sync lê todos os registros do objeto. Defina um filtro na linha dele.",

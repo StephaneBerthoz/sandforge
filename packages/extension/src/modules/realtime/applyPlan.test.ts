@@ -206,6 +206,12 @@ describe('applyPlanFor', () => {
         'anonymizes them.',
     ],
     [
+      'copies only the records related to the other objects',
+      () => saved({ objects: [leadEntry({ relatedOnly: true })] }),
+      'copies only the Lead records related to those of its other objects, and a Real-Time ' +
+        'session writes every change',
+    ],
+    [
       'copies only the records a filter keeps',
       () => saved({ objects: [leadEntry({ where: "Status = 'Open'" })] }),
       'copies only the Lead records its filter keeps, and a Real-Time session writes every ' +

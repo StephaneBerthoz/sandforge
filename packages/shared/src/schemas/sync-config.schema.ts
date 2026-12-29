@@ -97,6 +97,7 @@ export const syncObjectConfigSchema = z.object({
   batchSize: z.number().int().positive().default(200),
   orderBy: z.string().optional(),
   where: z.string().optional(),
+  relatedOnly: z.boolean().optional(),
   insertOrder: z.number().int().nonnegative().default(0),
 });
 
@@ -112,6 +113,7 @@ export const syncMatchedObjectSchema = z.object({
   objectApiName: z.string().min(1),
   matchKey: z.array(z.string()).min(1),
   where: z.string().optional(),
+  relatedOnly: z.boolean().optional(),
   fieldMappings: z.array(fieldMappingSchema).optional(),
   transformRules: z.array(transformRuleSchema).optional(),
 });

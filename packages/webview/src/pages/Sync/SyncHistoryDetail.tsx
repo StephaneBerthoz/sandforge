@@ -21,6 +21,7 @@ import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
 import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
 import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
+import { SyncRelatedLines } from './SyncRelatedLines';
 import { SyncWrittenLines, hasWrittenLines, linkedOf } from './SyncWrittenLines';
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { heldRecordChoiceOf } from './heldRecordChoice';
@@ -178,6 +179,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
       )}
       {/* And the objects it matched and never wrote. */}
       <SyncMatchedOnlyLines matched={result.matched} testId="history-matched-only" />
+      <SyncRelatedLines related={result.related} testId="history-related" />
 
       {/* Per-object results */}
       <div className="flex flex-col gap-(--sf-space-2)">

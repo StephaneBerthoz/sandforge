@@ -65,12 +65,18 @@ export function sourceLookupsOf(
   });
 }
 
-/** The statement that reads the ids and the lookups of the records an object's own read returns. */
+/**
+ * The statement that reads the ids and the lookups of the records an object's
+ * own read returns, or of those `among` alone.
+ *
+ * @param among - Ids, quoted and joined (`idLists`).
+ */
 export function lookupsStatement(
   objectConfig: Pick<SyncObjectConfig, 'objectApiName' | 'where' | 'orderBy'>,
   lookups: readonly SourceLookup[],
+  among?: string,
 ): string {
-  const where = sourceReadWhere(objectConfig.where, undefined);
+  const where = sourceReadWhere(objectConfig.where, undefined, among);
   return (
     `SELECT ${['Id', ...lookups.map(({ field }) => assertSoqlIdentifier(field))].join(', ')} ` +
     `FROM ${assertSoqlIdentifier(objectConfig.objectApiName)}` +

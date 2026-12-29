@@ -129,6 +129,8 @@ export interface SyncMatchedObject {
   matchKey: string[];
   /** Which records of the source it matches: every one the others name when absent. */
   where?: string;
+  /** Its records bring in none of an object read for its related records (`SyncObjectConfig`). */
+  relatedOnly?: boolean;
   /** The renames its key is read through, where the source names a field otherwise. */
   fieldMappings?: FieldMapping[];
   /** The rules its key is read through, as the written objects' values go through theirs. */
@@ -149,6 +151,20 @@ export interface SyncMatchedOutcome {
   ambiguous: number;
   /** Those with an empty field in their key. */
   empty: number;
+}
+
+/**
+ * What a run, or a simulation of one, read of an object it reads for the
+ * records related to the others' alone (`SyncObjectConfig.relatedOnly`).
+ */
+export interface SyncRelatedOutcome {
+  objectApiName: ApiName;
+  /** The related records found, up to the bound of a read. */
+  records: number;
+  /** Set when that bound stopped the search: some related records were not read. */
+  cut?: true;
+  /** Set when no lookup ties it to another object of the run: it was read whole, as SFDMU reads it. */
+  unrelated?: true;
 }
 
 /**
@@ -296,6 +312,9 @@ export interface SyncFilesStorage {
  *   for the object, so the copies its watermark counted on are gone;
  * - `target_refreshed`: a sandbox refresh replaced the target since its
  *   watermark was recorded, so nothing the runs wrote is there;
+ * - `related_only`: the object is read for the records related to the others'
+ *   (`SyncObjectConfig.relatedOnly`), and one becomes related without being
+ *   edited: every run reads them all;
  * - `source_refreshed`: a sandbox refresh replaced the source since its
  *   watermark was recorded, so its records are another org's, those saved
  *   before the watermark among them;
@@ -318,6 +337,7 @@ export type SyncFullReadReason =
   | 'no_modstamp'
   | 'not_saved'
   | 'removed'
+  | 'related_only'
   | 'target_refreshed'
   | 'source_refreshed'
   | 'anonymization_changed'
@@ -420,7 +440,7 @@ export interface SyncObjectConfig {
   /**
    * The target fields an upsert or an update finds each record by, when the
    * two orgs share no ids and the target has no External ID to match on: one
-   * to three, read in the target before the write, as the run writes them.
+   * to five, read in the target before the write, as the run writes them.
    * A record found once is updated; one found by none is created by an
    * upsert and refused by an update; one found twice or more is refused.
    * Never together with `externalIdField`. Absent: the write finds its
@@ -436,6 +456,12 @@ export interface SyncObjectConfig {
   batchSize: number;
   orderBy?: string;
   where?: string;
+  /**
+   * Read only the records of this object, of those its filter selects, that
+   * are related to records of the configuration's other objects: those whose
+   * lookups name one of them, and those they name. SFDMU's `master: false`.
+   */
+  relatedOnly?: boolean;
   insertOrder: number;
 }
 
@@ -581,6 +607,8 @@ export interface SyncExecutionResult {
   cutAtReadCap?: ApiName[];
   /** What it found of the objects it matches and never writes (`SyncConfig.matched`). */
   matched?: SyncMatchedOutcome[];
+  /** What it read of the objects it reads for their related records alone. */
+  related?: SyncRelatedOutcome[];
 }
 
 /**
@@ -1879,6 +1907,8 @@ export interface SyncSimulationResult {
   cutAtReadCap?: ApiName[];
   /** What it found of the objects a run matches and never writes (`SyncConfig.matched`). */
   matched?: SyncMatchedOutcome[];
+  /** What a run would read of the objects it reads for their related records alone. */
+  related?: SyncRelatedOutcome[];
 }
 
 /** See {@link SyncSimulationResult.runningNow}. */

@@ -1810,6 +1810,7 @@
       "encryptedUnread": "{{object}} : {{fields}} sont chiffrés, et SandForge n'a pas pu lire si l'utilisateur avec lequel il lit l'org source a l'autorisation View Encrypted Data ({{reason}}). L'exécution les laisse hors de chaque enregistrement, car ce sont peut-être des masques ; rouvrez la revue quand l'org répondra.",
       "readCap": "Chaque objet est lu dans la source jusqu'à {{cap}} enregistrements, comme le règle sandforge.sync.maxRecordsPerObject (50 000 au plus) : un objet qui en a davantage est copié en partie, et l'exécution le dit. Pour copier une partie d'une org plus grande qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
       "matchedOnly": "{{object}} — Apparié sur {{fields}}, jamais écrit : les champs de référence des objets ci-dessus désignent l'enregistrement que détient la cible.",
+      "relatedOnly": "Seuls les enregistrements liés à ceux des autres objets sont lus.",
       "upsertMatched": "Upsert, apparié sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est créé.",
       "updateMatched": "Mise à jour, appariée sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est refusé.",
       "matchedAsRead": "Les champs sur lesquels un objet est apparié sont écrits tels que la source les détient, même quand l’exécution anonymise ou neutralise : un champ personnel parmi eux est copié tel quel."
@@ -2398,6 +2399,7 @@
         "no_modstamp": "Lecture complète (la source ne donne pas de SystemModstamp pour cet objet)",
         "not_saved": "Lecture complète (configuration non enregistrée : aucun repère n'est conservé)",
         "removed": "Lecture complète (un retrait a repris des copies écrites)",
+        "related_only": "Lecture complète (seuls ses enregistrements liés sont lus, recherchés à chaque exécution)",
         "target_refreshed": "Lecture complète (la sandbox cible a été rafraîchie)",
         "source_refreshed": "Lecture complète (la sandbox source a été rafraîchie)",
         "anonymization_changed": "Lecture complète (anonymisation activée ou désactivée, ou autre sel)",
@@ -2406,6 +2408,7 @@
       "also": {
         "scope_changed": "aussi : filtre, champs, clé, mappage ou fichiers modifiés",
         "removed": "aussi : un retrait a repris des copies écrites",
+        "related_only": "aussi : seuls ses enregistrements liés sont lus, recherchés à chaque exécution",
         "target_refreshed": "aussi : la sandbox cible a été rafraîchie",
         "source_refreshed": "aussi : la sandbox source a été rafraîchie",
         "anonymization_changed": "aussi : anonymisation activée ou désactivée, ou autre sel",
@@ -2602,6 +2605,12 @@
       "left": "Champs de référence laissés avec les Id de la source, que la cible peut refuser : {{reasons}}.",
       "notFound_one": "{{count}} introuvable dans la cible",
       "notFound_other": "{{count}} introuvables dans la cible"
+    },
+    "related": {
+      "line_one": "{{object}} : seuls les enregistrements liés à ceux des autres objets sont lus, {{count}} trouvé.",
+      "line_other": "{{object}} : seuls les enregistrements liés à ceux des autres objets sont lus, {{count}} trouvés.",
+      "cut": "La limite d'une lecture en a laissé d'autres de côté.",
+      "unrelated": "{{object}} : aucun champ de référence de l'exécution ne le relie à un autre objet, donc chaque enregistrement que son filtre sélectionne est lu."
     }
   },
   "syncParts": {
@@ -2878,7 +2887,7 @@
       "contactPointKey": "Sa clé contient {{detail}}, que Sync écrit tel que la source le contient : l'automatisation de l'org cible peut donc joindre ces adresses ou ces numéros. Pour les rendre injoignables, donnez-lui sur sa ligne une clé faite d'autres champs.",
       "fieldMappingOff": "useFieldMapping est désactivé : SFDMU ignore ses mappings de champs ({{detail}}), et cet import aussi.",
       "valueRows": "Ces lignes de ValueMapping.csv ne sont pas appliquées, car une règle de mapping de valeurs associe une valeur exacte à une autre, sans expression régulière, sans eval et sans valeur vide (#N/A, null, NULL, undefined), que SFDMU écrit comme un champ vide : {{detail}}.",
-      "notMaster": "master vaut false : SFDMU ne copie que les enregistrements dont les autres objets ont besoin. Sync n'a pas cette restriction et lit tous les enregistrements que son filtre sélectionne. Autopilot ne copie que les enregistrements vers lesquels pointent les objets que vous cochez : laissez cet objet décoché là-bas, et cochez ceux qui pointent vers lui.",
+      "notMaster": "master vaut false : parmi les enregistrements que son filtre sélectionne, une exécution ne copie que ceux liés aux enregistrements des autres objets, comme SFDMU : ceux qui en désignent un, et ceux qu'ils désignent. La simulation et les résultats disent combien elle en a trouvé.",
       "limit": "LIMIT {{detail}} n'est pas repris : Sync lit tous les enregistrements que son filtre sélectionne. Pour en lire une partie, mettez un filtre sur sa ligne, une plage de CreatedDate par exemple ; pour copier un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
       "queryClause": "« {{detail}} » dans sa query n'est pas repris : Sync n'exécute pas la query.",
       "queryUnread": "Sa query n'a pas pu être lue, et aucun filtre n'en vient : Sync lit tous les enregistrements de l'objet. Posez un filtre sur sa ligne.",

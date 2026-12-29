@@ -106,6 +106,7 @@ describe('SyncSimulationResults', () => {
               empty: 0,
             },
           ],
+          related: [{ objectApiName: 'Contact', records: 3 }],
         })}
         onRun={vi.fn()}
       />,
@@ -114,6 +115,7 @@ describe('SyncSimulationResults', () => {
     expect(screen.getByTestId('sync-simulation-matched-only-Pricebook2').textContent).toContain(
       'Of 3 records the lookups name, 2 found in the target.',
     );
+    expect(screen.getByTestId('sync-simulation-related-Contact').textContent).toContain('3 found');
   });
 
   it('says what the checkpoint asked first would hold and cost, and the refusal a run would meet', () => {

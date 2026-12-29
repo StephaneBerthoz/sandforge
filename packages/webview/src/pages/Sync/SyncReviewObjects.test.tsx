@@ -63,6 +63,22 @@ describe('SyncReviewObjects', () => {
     );
   });
 
+  it('says of an object read for its related records that the others are not', () => {
+    render(
+      <SyncReviewObjects
+        entries={[entry('Account', 'insert'), { ...entry('Contact', 'insert'), relatedOnly: true }]}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved
+      />,
+    );
+
+    const words = 'Only the records related to those of the other objects are read.';
+    expect(screen.getByTestId('sync-review-object-Contact').textContent).toContain(words);
+    expect(screen.getByTestId('sync-review-object-Account').textContent).not.toContain(words);
+  });
+
   it('says nothing of keys of fields where no object is matched on fields', () => {
     render(
       <SyncReviewObjects

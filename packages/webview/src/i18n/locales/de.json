@@ -1810,6 +1810,7 @@
       "encryptedUnread": "{{object}}: {{fields}} sind verschlüsselt, und SandForge konnte nicht lesen, ob der Benutzer, mit dem es die Quell-Org liest, die Berechtigung View Encrypted Data hat ({{reason}}). Der Lauf lässt sie aus jedem Datensatz weg, da es Masken sein können; öffnen Sie die Überprüfung erneut, sobald die Org antwortet.",
       "readCap": "Von jedem Objekt werden aus der Quelle bis zu {{cap}} Datensätze gelesen, wie sandforge.sync.maxRecordsPerObject es festlegt (höchstens 50.000): Eines mit mehr wird teilweise kopiert, und der Lauf meldet es. Um einen Teil einer größeren Org zu kopieren, der in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
       "matchedOnly": "{{object}} — Abgeglichen über {{fields}}, nie geschrieben: Die Lookup-Felder der Objekte oben verweisen auf den Datensatz, den das Ziel hält.",
+      "relatedOnly": "Nur die mit denen der anderen Objekte verknüpften Datensätze werden gelesen.",
       "upsertMatched": "Upsert, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener angelegt.",
       "updateMatched": "Update, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener abgelehnt.",
       "matchedAsRead": "Die Felder, über die ein Objekt abgeglichen wird, werden so geschrieben, wie die Quelle sie hält, auch wenn der Lauf anonymisiert oder neutralisiert: Ein personenbezogenes Feld darunter wird wie gelesen kopiert."
@@ -2398,6 +2399,7 @@
         "no_modstamp": "Vollständig gelesen (die Quelle liefert für dieses Objekt kein SystemModstamp)",
         "not_saved": "Vollständig gelesen (keine gespeicherte Konfiguration: es wird kein Wasserzeichen aufbewahrt)",
         "removed": "Vollständig gelesen (ein Entfernen hat geschriebene Kopien zurückgenommen)",
+        "related_only": "Vollständig gelesen (nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht)",
         "target_refreshed": "Vollständig gelesen (die Ziel-Sandbox wurde aktualisiert)",
         "source_refreshed": "Vollständig gelesen (die Quell-Sandbox wurde aktualisiert)",
         "anonymization_changed": "Vollständig gelesen (Anonymisierung ein- oder ausgeschaltet oder anderes Salt)",
@@ -2406,6 +2408,7 @@
       "also": {
         "scope_changed": "außerdem: Filter, Felder, Schlüssel, Zuordnung oder Dateien geändert",
         "removed": "außerdem: ein Entfernen hat geschriebene Kopien zurückgenommen",
+        "related_only": "außerdem: nur seine verknüpften Datensätze werden gelesen, bei jedem Lauf neu gesucht",
         "target_refreshed": "außerdem: die Ziel-Sandbox wurde aktualisiert",
         "source_refreshed": "außerdem: die Quell-Sandbox wurde aktualisiert",
         "anonymization_changed": "außerdem: Anonymisierung ein- oder ausgeschaltet oder anderes Salt",
@@ -2602,6 +2605,12 @@
       "left": "Lookup-Felder mit den Ids der Quelle belassen, die das Ziel ablehnen kann: {{reasons}}.",
       "notFound_one": "{{count}} im Ziel nicht gefunden",
       "notFound_other": "{{count}} im Ziel nicht gefunden"
+    },
+    "related": {
+      "line_one": "{{object}}: Nur die mit denen der anderen Objekte verknüpften Datensätze werden gelesen, {{count}} gefunden.",
+      "line_other": "{{object}}: Nur die mit denen der anderen Objekte verknüpften Datensätze werden gelesen, {{count}} gefunden.",
+      "cut": "Die Grenze eines Lesevorgangs hat weitere ausgelassen.",
+      "unrelated": "{{object}}: Kein Lookup-Feld des Laufs verknüpft es mit einem anderen Objekt, daher wird jeder Datensatz gelesen, den sein Filter auswählt."
     }
   },
   "syncParts": {
@@ -2878,7 +2887,7 @@
       "contactPointKey": "Sein Schlüssel enthält {{detail}}, das Sync so schreibt, wie die Quelle es enthält: Die Automatisierung der Ziel-Org kann diese Adressen oder Nummern also erreichen. Um sie unerreichbar zu schreiben, geben Sie ihm in seiner Zeile einen Schlüssel aus anderen Feldern.",
       "fieldMappingOff": "useFieldMapping ist aus: SFDMU ignoriert seine Feldzuordnungen ({{detail}}), und dieser Import auch.",
       "valueRows": "Diese Zeilen von ValueMapping.csv werden nicht angewendet, denn eine Wertezuordnungsregel ordnet einen exakten Wert einem anderen zu, ohne regulären Ausdruck, ohne eval und ohne leeren Wert (#N/A, null, NULL, undefined), den SFDMU als leeres Feld schreibt: {{detail}}.",
-      "notMaster": "master ist false: SFDMU kopiert nur die Datensätze, die die anderen Objekte brauchen. Sync kennt diese Einschränkung nicht und liest jeden Datensatz, den sein Filter auswählt. Autopilot kopiert nur die Datensätze, auf die die angekreuzten Objekte verweisen: Lassen Sie dieses Objekt dort unangekreuzt, und kreuzen Sie die an, die darauf verweisen.",
+      "notMaster": "master ist false: Von den Datensätzen, die sein Filter auswählt, kopiert ein Lauf wie SFDMU nur die, die mit Datensätzen der anderen Objekte verknüpft sind: die, die auf einen davon verweisen, und die, auf die diese verweisen. Die Simulation und die Ergebnisse sagen, wie viele er gefunden hat.",
       "limit": "LIMIT {{detail}} wird nicht übernommen: Sync liest jeden Datensatz, den sein Filter auswählt. Um einen Teil davon zu lesen, setzen Sie einen Filter in seiner Zeile, zum Beispiel einen Bereich von CreatedDate; um eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
       "queryClause": "„{{detail}}“ in seiner Query wird nicht übernommen: Sync führt die Query nicht aus.",
       "queryUnread": "Seine Query ließ sich nicht lesen, daher kommt von ihr kein Filter: Sync liest jeden Datensatz des Objekts. Setzen Sie einen Filter in seiner Zeile.",

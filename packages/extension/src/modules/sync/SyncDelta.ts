@@ -253,6 +253,8 @@ export function scopeFingerprint(
     // Left out without one, so a watermark recorded before keys still reads.
     matchKey: syncMatchKeyOf(objectConfig),
     where: blankToNull(objectConfig.where),
+    // Left out when off: a watermark recorded before it could be asked reads.
+    relatedOnly: objectConfig.relatedOnly ? true : undefined,
     fieldMappings: objectConfig.fieldMappings ?? [],
     // A mapping renames its field and the others go as read: an object's
     // write carried its mapped fields alone. Its watermark, recorded then,
@@ -363,9 +365,16 @@ export function planObjectRead(
   anonymizedWith?: string,
 ): ObjectReadPlan {
   const fingerprint = scopeFingerprint(config, objectConfig);
-  if (load === null) return { read: 'full', reason: 'not_saved', fingerprint };
-  if (load.kind === 'unreadable') return { read: 'full', reason: 'unreadable', fingerprint };
-  if (load.kind === 'none') return { read: 'full', reason: 'first_run', fingerprint };
+  // A record edited on another object can make one of this object related:
+  // read whole by its next runs too, whatever has this one read it so.
+  const related: SyncFullReadReason[] = objectConfig.relatedOnly ? ['related_only'] : [];
+  const whole = {
+    fingerprint,
+    ...(related.length > 0 ? { otherReasons: related } : {}),
+  };
+  if (load === null) return { read: 'full', reason: 'not_saved', ...whole };
+  if (load.kind === 'unreadable') return { read: 'full', reason: 'unreadable', ...whole };
+  if (load.kind === 'none') return { read: 'full', reason: 'first_run', ...whole };
   const entry = load.state.entries.find(
     (e) =>
       e.sourceOrgId === config.sourceOrgId &&
@@ -373,7 +382,7 @@ export function planObjectRead(
       e.objectApiName === objectConfig.objectApiName,
   );
   if (!entry) {
-    return { read: 'full', reason: load.state.resetAt ? 'reset' : 'first_run', fingerprint };
+    return { read: 'full', reason: load.state.resetAt ? 'reset' : 'first_run', ...whole };
   }
   // A refresh first: none of what an earlier run wrote under another scope,
   // or was taken back, is in the org that answers now.
@@ -389,6 +398,7 @@ export function planObjectRead(
     reasons.push(sameSalt ? 'anonymization_rule_changed' : 'anonymization_changed');
   }
   if (entry.removedAt !== undefined) reasons.push('removed');
+  reasons.push(...related);
   const [reason, ...otherReasons] = reasons;
   if (reason !== undefined) {
     return {
@@ -475,19 +485,26 @@ export function assertSoqlDateTime(literal: string): string {
 }
 
 /**
- * The WHERE a source read runs: the object's own filter and, on a delta read,
- * only the records changed after `changedSince`. The filter is checked where
- * it becomes query text and kept whole inside parentheses, so an `OR` of its
- * own cannot reach past the bound.
+ * The WHERE a source read runs: the object's own filter, on a delta read only
+ * the records changed after `changedSince`, and of an object read for its
+ * related records only those `among`. The filter is checked where it becomes
+ * query text and kept whole inside parentheses, so an `OR` of its own cannot
+ * reach past the bound.
+ *
+ * @param among - The ids a statement reads, quoted and joined (`idLists`).
  */
 export function sourceReadWhere(
   where: string | undefined,
   changedSince: string | undefined,
+  among?: string,
 ): string | undefined {
   const own = where?.trim() ? assertSoqlWhere(where) : undefined;
-  if (changedSince === undefined) return own;
-  const bound = `SystemModstamp > ${assertSoqlDateTime(changedSince)}`;
-  return own ? `${bound} AND (${own})` : bound;
+  const bounds = [
+    ...(changedSince === undefined ? [] : [`SystemModstamp > ${assertSoqlDateTime(changedSince)}`]),
+    ...(among === undefined ? [] : [`Id IN (${among})`]),
+  ];
+  if (bounds.length === 0) return own;
+  return [...bounds, ...(own ? [`(${own})`] : [])].join(' AND ');
 }
 
 /**

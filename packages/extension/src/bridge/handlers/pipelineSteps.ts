@@ -1064,6 +1064,7 @@ const WHOLE_READ_WORDS: Readonly<Record<Exclude<SyncFullReadReason, 'first_run'>
     'the last run did not anonymize as this one does, or under another SANDFORGE_FROZEN_SALT',
   scope_changed: 'its filter, fields, mapping, key or files changed since the last run',
   removed: 'a removal took back copies the last runs wrote',
+  related_only: 'only the records related to those of the other objects are read, all each run',
   reset: 'a full run was asked',
   unreadable: 'the watermark this store kept could not be read',
   no_modstamp: 'the source gives no SystemModstamp to read from',

@@ -115,11 +115,13 @@ describe('SyncHistoryDetail', () => {
               empty: 0,
             },
           ],
+          related: [{ objectApiName: 'Contact', records: 50 }],
         },
       },
     });
     render(<SyncHistoryDetail />);
 
+    expect(screen.getByTestId('history-related-Contact').textContent).toContain('50 found');
     expect(screen.getByTestId('history-matched-only-Pricebook2').textContent).toContain(
       '1 not found in the target',
     );

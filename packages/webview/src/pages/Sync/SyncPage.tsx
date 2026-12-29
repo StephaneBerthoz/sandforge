@@ -78,6 +78,7 @@ import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
 import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
 import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
+import { SyncRelatedLines } from './SyncRelatedLines';
 import { SyncWrittenLines, hasWrittenLines } from './SyncWrittenLines';
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -1515,6 +1516,7 @@ export const SyncPage: React.FC = () => {
                       matched={result.matched}
                       testId="sync-result-matched-only"
                     />
+                    <SyncRelatedLines related={result.related} testId="sync-result-related" />
                     {result.objectResults.map((obj) => (
                       <Card key={obj.objectApiName}>
                         <CardHeader

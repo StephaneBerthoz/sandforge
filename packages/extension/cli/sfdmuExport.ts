@@ -11,7 +11,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   groupImportNotes,
-  soqlRootQueryIssue,
   type MigrationImportNote,
   type MigrationImportNoteCode,
   type SyncConfig,
@@ -157,43 +156,12 @@ const KEY_NOTES: ReadonlySet<MigrationImportNoteCode> = new Set([
 const isMatched = (object: SyncObjectConfig): boolean =>
   object.operation === 'update' || object.operation === 'upsert';
 
-/**
- * The clone that copies what an export's one filtered object reaches: SFDMU
- * reads of a `master: false` object the records the others need, where Sync
- * reads them all. Undefined with no such object or several, and for a filter
- * the clone does not take.
- *
- * @param orgs - The two orgs of the line.
- */
-function cloneInstead(
-  objects: readonly SyncObjectConfig[],
-  notes: readonly MigrationImportNote[],
-  orgs: { source: string; target: string },
-): { root: string; line: string } | undefined {
-  const said = (code: MigrationImportNoteCode, object: string): MigrationImportNote | undefined =>
-    notes.find((note) => note.code === code && note.object === object);
-  const roots = objects.filter(
-    (object) => object.where?.trim() && !said('notMaster', object.objectApiName),
-  );
-  if (roots.length !== 1) return undefined;
-  const [{ objectApiName: root, where, orderBy }] = roots;
-  const limit = said('limit', root)?.detail;
-  const query =
-    `SELECT Id FROM ${root} WHERE ${where}` +
-    (orderBy ? ` ORDER BY ${orderBy}` : '') +
-    (limit ? ` LIMIT ${limit}` : '');
-  if (soqlRootQueryIssue(query) !== undefined) return undefined;
-  const words = ['--source', orgs.source, '--target', orgs.target, '--query', query, '--dry-run'];
-  return { root, line: `${commandOf('clone')} ${words.map((word) => typedWord(word)).join(' ')}` };
-}
-
 /** What a note's words name beside its detail. */
 interface NoteContext {
   objects: readonly string[];
   /** The lookup the note names (`MigrationImportNote.lookup`), when it names one. */
   lookup: string;
   target: string;
-  clone: { root: string; line: string } | undefined;
 }
 
 /**
@@ -276,12 +244,10 @@ const NOTE_WORDS: Readonly<
   valueRows: (detail) =>
     `these rows of ValueMapping.csv are not applied: ${detail}. A row maps one exact value to ` +
     'another, with no regular expression, no eval and no empty value.',
-  notMaster: (_detail, { clone }) =>
-    'master is false: SFDMU copies only the records the other objects need, and Sync reads ' +
-    'every record its filter selects.' +
-    (clone === undefined
-      ? ' Add a WHERE to its query to read fewer.'
-      : ` To copy the records ${clone.root} chooses with what each reaches: ` + clone.line),
+  notMaster: () =>
+    'master is false: of the records its filter selects, the run copies only those related to ' +
+    'the records of the other objects, as SFDMU does: those that name one of them, and those ' +
+    'they name. The run and --dry-run say how many.',
   limit: (detail) =>
     `LIMIT ${detail} is not carried: Sync reads every record its filter selects. Add a range of ` +
     'CreatedDate to its WHERE to read fewer.',
@@ -338,12 +304,7 @@ export function sfdmuNoteLines(run: Pick<SfdmuRun, 'file' | 'notes'>): string[] 
 }
 
 /** The notes in words: each names every object it is said of, where its words name one. */
-function worded(
-  notes: readonly MigrationImportNote[],
-  objects: readonly SyncObjectConfig[],
-  orgs: { source: string; target: string },
-): SfdmuRunNote[] {
-  const clone = cloneInstead(objects, notes, orgs);
+function worded(notes: readonly MigrationImportNote[], target: string): SfdmuRunNote[] {
   const groups = groupImportNotes(notes);
   return notes.map((note) => {
     const said = groups.find(
@@ -355,8 +316,7 @@ function worded(
       message: NOTE_WORDS[note.code](note.detail ?? '', {
         objects: said?.objects ?? [],
         lookup: note.lookup ?? '',
-        target: orgs.target,
-        clone,
+        target,
       }),
     };
   });
@@ -436,7 +396,7 @@ export async function readSfdmuExport(
   }
   const { config } = imported;
   if (config.objects.length === 0) {
-    const left = sfdmuNoteLines({ file, notes: worded(imported.notes, [], run) }).slice(1);
+    const left = sfdmuNoteLines({ file, notes: worded(imported.notes, run.target) }).slice(1);
     return refused(`it leaves no object to run.\n${left.join('\n')}`);
   }
   const matched = matchedByTheLine(line.match, config.objects);
@@ -445,8 +405,7 @@ export async function readSfdmuExport(
     imported.notes.filter(
       ({ code, object }) => !(KEY_NOTES.has(code) && matched.given.has(object ?? '')),
     ),
-    matched.objects,
-    run,
+    run.target,
   );
   // Left as they are, the update would go by the source's ids and the upsert
   // by nothing: neither is what the export asks.

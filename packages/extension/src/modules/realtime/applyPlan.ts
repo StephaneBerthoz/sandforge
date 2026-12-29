@@ -28,8 +28,8 @@ const VERBATIM_TYPES = new Set(['direct', 'rename']);
  *   other orgs, does not carry the object, or carries a transform rule on it
  *   that names no field or a Regex replace whose pattern is no regular
  *   expression, which a run of it refuses as well; or when it anonymizes what
- *   it copies, or filters the records of the object, which a session cannot
- *   do.
+ *   it copies, or filters the records of the object or copies the related ones
+ *   alone, which a session cannot do.
  */
 export function applyPlanFor(
   apply: RealTimeApplyObject,
@@ -87,6 +87,16 @@ export function applyPlanFor(
             `${apply.objectApiName} records its filter keeps, and a Real-Time session writes every ` +
             'change of the object. Run the configuration from the Sync page, or match ' +
             `${apply.objectApiName} by an external id to write all its changes.`,
+        );
+      }
+      // Nor can it tell which of them are related to the other objects'.
+      if (entry.relatedOnly) {
+        throw new Error(
+          `${apply.objectApiName}: the saved Sync configuration "${config.name}" copies only the ` +
+            `${apply.objectApiName} records related to those of its other objects, and a ` +
+            'Real-Time session writes every change of the object. Run the configuration from ' +
+            `the Sync page, or match ${apply.objectApiName} by an external id to write all its ` +
+            'changes.',
         );
       }
       // Applied, such a rule would change every field of every change written.

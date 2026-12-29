@@ -44,6 +44,23 @@ describe('SyncDeltaLine', () => {
     expect(text).toMatch(/^Delta since 2026-10-13 \d\d:57:30 · 3 changed/);
   });
 
+  // "The next run reads the changes since": no run of it does.
+  it('names no point the next run reads from for an object every run reads whole', () => {
+    const first = lineText(
+      outcome({
+        read: 'full',
+        reason: 'first_run',
+        otherReasons: ['related_only'],
+        recorded: '2026-10-13T10:00:00.000Z',
+      }),
+    );
+    expect(first).toContain(
+      'Full read (first run) · also: only its related records are read, looked for again at ' +
+        'each run',
+    );
+    expect(first).not.toContain('The next run reads');
+  });
+
   it('leaves deletions unsaid when the configuration does not carry them', () => {
     expect(lineText(outcome())).not.toContain('deleted');
   });

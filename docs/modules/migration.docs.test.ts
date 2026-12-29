@@ -202,7 +202,6 @@ describe('docs/modules/migration.md', () => {
       'unnamedParentKey',
       'fieldMappingOff',
       'valueRows',
-      'notMaster',
       'limit',
       'queryClause',
       'whereRefused',

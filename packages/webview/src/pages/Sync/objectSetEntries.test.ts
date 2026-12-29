@@ -33,6 +33,17 @@ describe('matchedOnlyOf', () => {
   });
 });
 
+describe('an object read for its related records', () => {
+  it('is said so on its row, and any other is not', () => {
+    const contact = { objectApiName: 'Contact', operation: 'insert' };
+    expect(objectSetEntryOf({ ...contact, relatedOnly: true }).relatedOnly).toBe(true);
+    expect(objectSetEntryOf(contact)).not.toHaveProperty('relatedOnly');
+    // Its row edited, the choice stays with the object.
+    const row = objectSetEntryOf({ ...contact, relatedOnly: true });
+    expect(objectOfEntry({ ...contact, relatedOnly: true }, row).relatedOnly).toBe(true);
+  });
+});
+
 describe('a key of fields', () => {
   it('shows an object matched on fields with its fields, in the fields mode', () => {
     expect(

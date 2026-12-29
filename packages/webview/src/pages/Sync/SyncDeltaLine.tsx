@@ -44,9 +44,11 @@ export const SyncDeltaLine: React.FC<SyncDeltaLineProps> = ({ delta, simulated, 
   }
 
   // Where the next run reads from. A configuration that is not saved, or a
-  // source without a stamp, keeps no watermark, and its reason says so.
+  // source without a stamp, keeps no watermark, and its reason says so; an
+  // object read for its related records is read whole by every run.
   let next: string | null = null;
-  if (!simulated) {
+  const everyRun = [delta.reason, ...(delta.otherReasons ?? [])].includes('related_only');
+  if (!simulated && !everyRun) {
     if (delta.recorded) next = t('sync.delta.recorded', { time: time(delta.recorded) });
     else if (delta.reason === 'not_saved' || delta.reason === 'no_modstamp') next = null;
     else next = delta.read === 'delta' ? t('sync.delta.kept') : t('sync.delta.notRecorded');

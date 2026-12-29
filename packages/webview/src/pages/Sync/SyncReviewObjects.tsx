@@ -130,6 +130,11 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
               >
                 {operationWords(entry)}
               </span>
+              {entry.relatedOnly && (
+                <span className="block text-text-secondary">
+                  {t('sync.reviewObjects.relatedOnly')}
+                </span>
+              )}
               {move && (
                 <span className="block text-text-secondary">
                   {t('sync.reviewObjects.after', { parent: move.after, field: move.field })}

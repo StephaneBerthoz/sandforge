@@ -546,7 +546,7 @@ function notesOf(entry: KeptEntry): MigrationImportNote[] {
   if (reachable.length > 0) add('contactPointKey', reachable.join(', '));
   if (entry.fieldMappingsIgnored > 0) add('fieldMappingOff', String(entry.fieldMappingsIgnored));
   if (entry.valueRowsLeft.length > 0) add('valueRows', entry.valueRowsLeft.join(', '));
-  if (entry.master === false) add('notMaster');
+  if (entry.master === false && !deletes) add('notMaster');
   const limit = entry.limit ?? read.limit;
   if (limit !== undefined) add('limit', String(limit));
   const where = whereOf(entry);
@@ -649,6 +649,7 @@ function csvDelimiterOf(script: SfdmuExport): string {
  * - ValueMapping.csv and valuesMapping to TransformRule[] (map_value)
  * - excludedFields to SyncObjectConfig.excludedFields
  * - master/child relationships to DependencyEdge[]
+ * - master: false to SyncObjectConfig.relatedOnly
  * - a Readonly object to SyncConfig.matched, found in the target and never written
  *
  * What it cannot carry, it says, object by object, in the notes of the result.
@@ -879,6 +880,10 @@ export class SfdmuImporter {
       batchSize: 200,
       orderBy: orderBy !== undefined && isSafeSoqlOrderBy(orderBy) ? orderBy : undefined,
       where: whereOf(obj),
+      // SFDMU deletes what its query selects in the target, master or not.
+      ...(obj.master === false && mapOperation(obj.sfdmuOperation) !== 'delete'
+        ? { relatedOnly: true }
+        : {}),
       insertOrder: index + 1,
     };
   }
@@ -985,6 +990,7 @@ function matchedObjectOf(entry: WithMappings<ReadEntry>): {
       objectApiName: entry.object,
       matchKey,
       ...(where !== undefined ? { where } : {}),
+      ...(entry.master === false ? { relatedOnly: true } : {}),
       ...(fieldMappings.length > 0 ? { fieldMappings } : {}),
       ...(transformRules.length > 0 ? { transformRules } : {}),
     },

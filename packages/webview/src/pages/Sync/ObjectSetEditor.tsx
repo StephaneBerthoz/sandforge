@@ -23,6 +23,8 @@ export interface ObjectSetEntry {
   keyMode?: 'externalId' | 'fields';
   /** The fields it is matched on, comma-separated as typed (`SyncObjectConfig.matchKey`). */
   matchKey?: string;
+  /** Set on an object read for its related records alone (`SyncObjectConfig.relatedOnly`): said, not edited. */
+  relatedOnly?: boolean;
 }
 
 /** ObjectSetEditor component props. */

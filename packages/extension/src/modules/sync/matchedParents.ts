@@ -44,6 +44,8 @@ export interface MatchedParentsInput {
   objects: readonly SyncObjectConfig[];
   /** The lookups each write carries, by the target's names. */
   lookups: ReadonlyMap<string, readonly WriteLookup[]>;
+  /** Of an object the run reads by the ids of its related records, those (`relatedRecordsOf`). */
+  among?: ReadonlyMap<string, readonly string[]> | undefined;
   /** The rows of a statement over the source; without it nothing can be matched. */
   readSource?: SourceRowsFn | undefined;
   /** The rows of a statement over the target, every page of it. */
@@ -232,7 +234,12 @@ export async function matchParents(input: MatchedParentsInput): Promise<MatchedP
       ),
       described?.fields,
     );
-    const rows = carried.length > 0 ? await readSource(lookupsStatement(object, carried)) : [];
+    const rows: Array<Record<string, unknown>> = [];
+    if (carried.length === 0) return { rows, carried };
+    const ids = input.among?.get(object.objectApiName);
+    for (const list of ids ? idLists(ids, IDS_PER_STATEMENT) : [undefined]) {
+      for (const row of await readSource(lookupsStatement(object, carried, list))) rows.push(row);
+    }
     return { rows, carried };
   };
 
