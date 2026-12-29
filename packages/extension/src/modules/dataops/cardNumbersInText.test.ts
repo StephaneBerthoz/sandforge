@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cardNumbersIn } from './cardNumbersInText.js';
+import { cardNumbersIn, isNamedAnIban, isNamedNoCard, readsAsACard } from './cardNumbersInText.js';
 
 /** What a text's card numbers read as, each as written. */
 const cardsOf = (text: string): string[] =>
@@ -125,6 +125,103 @@ describe('cardNumbersIn', () => {
     expect(cardsOf('3782 822463 10005 01 2026 0822')).toEqual(['3782 822463 10005']);
   });
 
+  it('finds a card any country gives, and leaves the numbers no card starts as', () => {
+    for (const card of [
+      '2200 0000 0000 0004', // Mir
+      '3528 0000 0000 0007', // JCB
+      '3600 0000 0000 0008', // Diners, sixteen digits
+      '3056 930902 5904', // Diners, fourteen
+      '5018 0000 0000 0009', // Maestro
+      '6011 0000 0000 0004', // Discover
+      '7000 0000 0000 0005', // a fuel card
+      '9792 0000 0000 0003', // Troy
+      '8600 0000 0000 0007', // UzCard
+      '1234 567890 12347', // an airline's, UATP
+      '100000000000009',
+    ]) {
+      expect(luhn(card.replace(/\D/g, '')), card).toBe(true);
+      expect(cardsOf(card), card).toEqual([card]);
+      expect(cardsOf(`Ref ${card}`), card).toEqual([card]);
+    }
+    for (const text of [
+      '1000 2000 3000 4000',
+      '0000000000000000',
+      '490154203237518', // an IMEI
+      '8933010000000000002', // the number of a SIM card, as long as the longest cards
+      '3300 0000 0000 0001',
+      '411111111111111118', // eighteen digits: no Visa
+      '7328 293200 0074', // a SIRET in a Diners' groups
+      '30569309025904', // fourteen digits run together: a SIRET as often
+    ]) {
+      expect(luhn(text.replace(/\D/g, '')), text).toBe(true);
+      expect(cardsOf(text), text).toEqual([]);
+    }
+  });
+
+  it('takes any number that passes Luhn for a card where the text says one before it', () => {
+    for (const before of [
+      'Card ',
+      'Card on file: ',
+      'Carte bancaire n° ',
+      'CB: ',
+      'Kreditkarte ',
+    ]) {
+      expect(cardsOf(`${before}1000 2000 3000 4000`), before).toEqual(['1000 2000 3000 4000']);
+    }
+    for (const before of ['Discard ', 'Carte SIM ', 'Order ', 'Card 12, order ', 'CBX ']) {
+      expect(cardsOf(`${before}1000 2000 3000 4000`), before).toEqual([]);
+    }
+  });
+
+  it('leaves two numbers side by side, each by its own groups or a sign that sets them apart', () => {
+    for (const text of [
+      '5500 0012 / 3400 0000',
+      '5500 0000/0000 0004',
+      '5500 0000 - 0000 0004',
+      '5500 0000\t0000 0004',
+      '550000 0000000004',
+      '55000000 00000004',
+      '7000-0000 0000 0005',
+    ]) {
+      expect(luhn(text.replace(/\D/g, '')), text).toBe(true);
+      expect(cardsOf(text), text).toEqual([]);
+    }
+    // Said to be a card, or an issuer's whose groups single signs split, it is one:
+    // left, a card typed so would stay readable.
+    expect(cardsOf('Card 5500 0000 / 0000 0004')).toEqual(['5500 0000 / 0000 0004']);
+    expect(cardsOf('5500-0000 0000 0004')).toEqual(['5500-0000 0000 0004']);
+  });
+
+  it('leaves the number the text names an IMEI, but one an American Express starts as', () => {
+    expect(luhn('104154203237516')).toBe(true);
+    expect(cardsOf('104154203237516')).toEqual(['104154203237516']);
+    for (const before of ['IMEI ', 'IMEI: ', 'IMEI 2: ', 'IMEI n° ', 'imei1 = ', 'IMEI/MEID ']) {
+      expect(cardsOf(`${before}104154203237516`), before).toEqual([]);
+      expect(cardsOf(`${before}378282246310005`), before).toEqual(['378282246310005']);
+      expect(cardsOf(`${before}4111111111111111`), before).toEqual(['4111111111111111']);
+    }
+    expect(isNamedNoCard('Vendor SIRET n° ', '73282932000074')).toBe(true);
+    expect(isNamedNoCard('Vendor SIRET n° ', '4111111111111111')).toBe(false);
+    expect(isNamedNoCard('Vendor ', '73282932000074')).toBe(false);
+  });
+
+  it('says that the text names a number an IBAN, its country before it or not', () => {
+    for (const before of ['IBAN ', 'IBAN: ', 'iban n° ', 'IBAN FR76 ', 'IBAN: GB29 NWBK ']) {
+      expect(isNamedAnIban(`${before}4111`, before.length), before).toBe(true);
+    }
+    for (const before of ['', 'Card ', 'IBAN sent, card ', 'IBANK ']) {
+      expect(isNamedAnIban(`${before}4111`, before.length), before).toBe(false);
+    }
+  });
+
+  it('reads a number alone as a card by the same rule', () => {
+    expect(readsAsACard('4111 1111 1111 1111', '')).toBe(true);
+    expect(readsAsACard('1000200030004000', '')).toBe(false);
+    expect(readsAsACard('1000200030004000', 'Card: ')).toBe(true);
+    expect(readsAsACard('20241105 0001234509', 'Card: ')).toBe(false);
+    expect(readsAsACard('4111 1111 1111 1112', '')).toBe(false);
+  });
+
   it('finds two cards, each beside its expiry or its cryptogram', () => {
     const [visa, mastercard, amex] = [
       '4111 1111 1111 1111',
@@ -140,6 +237,11 @@ describe('cardNumbersIn', () => {
   it('finds a card with one more group of four after it, and none where the number goes on', () => {
     expect(cardsOf('4111 1111 1111 1111 6855')).toEqual(['4111 1111 1111 1111']);
     expect(cardsOf('Card 5500-0000-0000-0004-1330, call')).toEqual(['5500-0000-0000-0004']);
+    expect(cardsOf('4111111111111111 6855')).toEqual(['4111111111111111']);
+    for (const sign of [' ', '.', '-', '/', ' / ', ' - ', '  ']) {
+      const card = ['4111', '1111', '1111', '1111'].join(sign);
+      expect(cardsOf(`Paid ${card}${sign}6855`), sign).toEqual([card]);
+    }
     for (const text of [
       '6855 4111 1111 1111 1111',
       '4111 1111 1111 1111 6855 12',

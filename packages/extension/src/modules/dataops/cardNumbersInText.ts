@@ -8,16 +8,26 @@
  * it as one number — a date, another card, a phone —, those digits prove
  * nothing, and the card was left whole in the text.
  *
- * One number in ten passes Luhn. Where a card is written as cards are not
- * usually — its groups split by a slash, a tab or two spaces, run into the
- * word before it or into letters after it, "4111111111111111EUR" — or stands
- * beside anything else than its date and its
- * cryptogram, its first digits must also be those a card issuer gives
+ * One number in ten passes Luhn. Its first digits must also be those a card
+ * is given somewhere ({@link mayBeIssued}), unless the text says a card just
+ * before it: an order number, a parcel's or an IMEI, which carries a Luhn
+ * digit by construction, starts so less than half of the time. Where a card is
+ * written as cards are not usually — its groups split by a slash, a tab or two
+ * spaces, run into the word before it or into letters after it,
+ * "4111111111111111EUR" — or stands beside anything else than its date and its
+ * cryptogram, they must be those of an issuer known in most countries
  * ({@link hasAnIssuer}): a row of years, "2021 / 2022 / 2023 / 2024", is no
  * card.
+ *
+ * A number the text names an IMEI is none, and neither are two numbers side by
+ * side, "5500 0012 / 3400 0000", a sign that sets things apart between groups
+ * a space splits. A bare number of sixteen digits that passes Luhn and starts
+ * as an issuer's is taken for a card, a reference one time in ten: nothing in
+ * the text tells the two apart, and left, it would leave a card readable.
  */
 
 import { passesLuhn } from '../../core/precheck/paymentIdentifiers.js';
+import { TO_THE_CODE } from './codeWords.js';
 
 /**
  * A number as a text writes one: digits with a space, a dot or a dash between
@@ -84,6 +94,78 @@ function hasAnIssuer(digits: string): boolean {
 }
 
 /**
+ * The first digits of the other cards of fifteen digits: the airlines' (UATP),
+ * and those JCB and enRoute gave.
+ */
+const FIFTEEN_DIGITS = /^(?:1|2014|2131|2149)/;
+
+/**
+ * The first digits of every other card of sixteen to nineteen: the rest of
+ * what banks give, 5 but the 51 to 55 of sixteen digits and all of 6, Diners
+ * and JCB, a fuel card's 7, a country's own from 9 — Troy, Humo, Mada, BC
+ * Card —, and those a country gives under another digit: BORICA, Carnet,
+ * Tarjeta Shopping, Hipercard, RuPay, UzCard, GPN.
+ */
+const OTHER_CARDS =
+  /^(?:1946|220[0-5]|2799|2869|30[0-5]|3095|3[689]|3841|5[06-9]|6|7|8[12]|8600|9)/;
+
+/** A Diners card of fourteen digits, four, six and four: run together, they are a SIRET's as often. */
+const DINERS = /^3(?:0[0-5]|095|[689])\d+$/;
+
+/**
+ * Whether digits start as a card given anywhere: asked of a number written as
+ * cards usually are, which nothing else says to be one.
+ */
+function mayBeIssued(digits: string): boolean {
+  if (hasAnIssuer(digits)) return true;
+  return (digits.length === CARD_FEWEST_DIGITS ? FIFTEEN_DIGITS : OTHER_CARDS).test(digits);
+}
+
+/**
+ * A word that says a card, up to a few words before the number: "Card on
+ * file: 4111…", "carte bancaire n° 4111…". Not that of a phone or a camera.
+ */
+const SAYS_A_CARD =
+  /(?<!\p{L})(?:(?:credit|debit|bank|kredit|giro|scheck)?(?:cards?|karten?(?:nummer|nr)?)|cartes?|carta|cart[aã]o|tarjeta|cb|cc|visa|mastercard|maestro|amex|american express|diners)(?!\p{L})(?![\s-]*(?:sim|sd)(?!\p{L}))[^\d\n]{0,30}$/iu;
+
+/** The word that names a device's number, just before it: "IMEI: 35…", "IMEI 2: 35…". */
+const NAMES_AN_IMEI = new RegExp(String.raw`(?<!\p{L})imei(?:\/meid)?\s?[12]?${TO_THE_CODE}`, 'iu');
+
+/** The word that names a company's place of business, just before its number of fourteen digits. */
+const NAMES_A_SIRET = new RegExp(String.raw`(?<!\p{L})siret${TO_THE_CODE}`, 'iu');
+
+/** How far before a number the words that name it are looked for. */
+const NAME_LOOKBACK = 56;
+
+/**
+ * Whether the text names a number a device's or a company's just before it,
+ * and the number is one: fifteen digits an American Express does not start
+ * with, or the fourteen of a SIRET. An American Express typed after "IMEI" is
+ * still one.
+ *
+ * @param before - The text that ends where the number starts.
+ */
+export function isNamedNoCard(before: string, digits: string): boolean {
+  if (digits.length === CARD_FEWEST_DIGITS) return !AMEX.test(digits) && NAMES_AN_IMEI.test(before);
+  return digits.length === 14 && NAMES_A_SIRET.test(before);
+}
+
+/**
+ * A number the text names an IBAN, its country and its check digits before it
+ * or not: "IBAN FR76 3000…". Where the digits after it are taken for a card,
+ * they are written as what the text says they are.
+ */
+const NAMES_AN_IBAN = new RegExp(
+  String.raw`(?<!\p{L})iban${TO_THE_CODE.replace(/\$$/, '')}(?:\p{L}{2}\d{2}\s?(?:\p{L}{4}\s?)?)?$`,
+  'iu',
+);
+
+/** Whether the text that ends where a number starts names it an IBAN. */
+export function isNamedAnIban(text: string, start: number): boolean {
+  return NAMES_AN_IBAN.test(text.slice(Math.max(0, start - NAME_LOOKBACK), start));
+}
+
+/**
  * The most digits a date and a cryptogram written beside a card hold: "12 27
  * 123", "12 2027", "12-2027 123".
  */
@@ -110,10 +192,34 @@ interface Run {
   issued: boolean;
 }
 
-/** Whether groups of these lengths are a card's: run together, four by four, or an Amex's four, six and five. */
+/** A sign that sets two things apart, where a space splits their digits: "5500 0012 / 3400 0000". */
+const SETS_APART = /[\t/\u2013]|\s-\s/;
+
+/**
+ * Whether a number read alone, by its shape, is a card: fifteen digits to
+ * nineteen that pass Luhn, in a card's groups, that start as one given
+ * somewhere or that the text says one.
+ *
+ * @param before - The text that ends where the number starts.
+ */
+export function readsAsACard(number: string, before: string): boolean {
+  const groups = number.match(/\d+/g) ?? [];
+  const digits = groups.join('');
+  return (
+    digits.length >= CARD_FEWEST_DIGITS &&
+    digits.length <= CARD_MOST_DIGITS &&
+    writtenAsACard(groups.map((group) => group.length)) &&
+    passesLuhn(digits) &&
+    (mayBeIssued(digits) || SAYS_A_CARD.test(before))
+  );
+}
+
+/** Whether groups of these lengths are a card's: run together, four by four, or an Amex's four, six and five, a Diners' four. */
 function writtenAsACard(lengths: readonly number[]): boolean {
   if (lengths.length === 1) return true;
-  if (lengths.length === 3) return lengths[0] === 4 && lengths[1] === 6 && lengths[2] === 5;
+  if (lengths.length === 3) {
+    return lengths[0] === 4 && lengths[1] === 6 && (lengths[2] === 5 || lengths[2] === 4);
+  }
   return (
     (lengths.length === 4 || lengths.length === 5) &&
     lengths.slice(0, -1).every((length) => length === 4) &&
@@ -146,19 +252,36 @@ function runsOf(
     if (run !== 4 && (run < CARD_FEWEST_DIGITS || run > CARD_MOST_DIGITS)) continue;
     let digits = '';
     const lengths: number[] = [];
+    const signs: string[] = [];
     let usual = !(glued && first === 0);
+    let says: string | undefined;
+    const before = (): string => (says ??= text.slice(Math.max(0, start - NAME_LOOKBACK), start));
     for (let last = first; last < groups.length; last++) {
       const [from, to] = groups[last];
       digits += text.slice(from, to);
       if (digits.length > CARD_MOST_DIGITS) break;
       lengths.push(to - from);
-      if (last > first) usual &&= USUAL_SIGN.test(text.slice(groups[last - 1][1], from));
-      if (digits.length < CARD_FEWEST_DIGITS) continue;
+      if (last > first) {
+        const sign = text.slice(groups[last - 1][1], from);
+        signs.push(sign);
+        usual &&= USUAL_SIGN.test(sign);
+      }
+      if (digits.length < CARD_FEWEST_DIGITS && !(lengths.length === 3 && DINERS.test(digits))) {
+        continue;
+      }
       if (last + 1 < groups.length && others.get(groups[last + 1][0])) continue;
       if (!writtenAsACard(lengths) || !passesLuhn(digits)) continue;
       const issued = hasAnIssuer(digits);
-      const plain = usual && !(lettered && last === groups.length - 1);
-      if (issued || (plain && !YEARS.test(digits))) runs.push({ first, last, digits, issued });
+      const apart = signs.filter((sign) => SETS_APART.test(sign)).length;
+      if (apart > 0 && apart < signs.length && !SAYS_A_CARD.test(before())) continue;
+      if (!issued) {
+        const plain = usual && !(lettered && last === groups.length - 1) && !YEARS.test(digits);
+        if (!plain || isNamedNoCard(before(), digits)) continue;
+        // Split by one sign alone, as a card's groups are: two are two numbers'.
+        const oneSign = signs.every((sign) => sign === signs[0]);
+        if (!(mayBeIssued(digits) && oneSign) && !SAYS_A_CARD.test(before())) continue;
+      }
+      runs.push({ first, last, digits, issued });
     }
   }
   return runs;

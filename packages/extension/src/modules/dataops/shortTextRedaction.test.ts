@@ -76,7 +76,6 @@ describe('redactShortText', () => {
     // the shape of a French social security number without its key, and an
     // order, an invoice or a build number has ten digits or more.
     const codes = [
-      'SIRET 732 829 320 00074',
       'EAN 3017620422003',
       'Commande 0123456789',
       'Invoice 2024-000123-4567',
@@ -88,6 +87,11 @@ describe('redactShortText', () => {
       expect(redactShortText(code, { known: KNOWN, digest, length: 80 }), code).toBe(code);
       // What the rule keeps from: redact on its own rewrites each.
       expect(redactText(code, { digest }), code).not.toBe(code);
+    }
+    // Named, a SIRET and an IMEI stay in a long text too.
+    for (const code of ['SIRET 732 829 320 00074', 'IMEI 356938035643809']) {
+      expect(redactShortText(code, { known: KNOWN, digest, length: 80 }), code).toBe(code);
+      expect(redactText(code, { digest }), code).toBe(code);
     }
   });
 
@@ -386,6 +390,27 @@ describe('redactShortText', () => {
     expect(redact('4111111111111111A7B2')).toBe('4111111111111111A7B2');
   });
 
+  it('takes a bare number that passes Luhn for a card where an issuer gives cards that start so, one an order may have too', () => {
+    const redact = (text: string): string =>
+      redactShortText(text, { known: KNOWN, digest, length: 80 });
+    // Nothing in these tells a card from a reference: left, a card typed there
+    // would stay readable.
+    expect(redact('Order 4539578763621486')).toBe('Order [CARD NUMBER]');
+    expect(redact('Ref 5500000000000004')).toBe('Ref [CARD NUMBER]');
+    expect(redact('4111 1111-1111 1111')).toBe('[CARD NUMBER]');
+    // No issuer gives these, though they pass Luhn.
+    for (const text of [
+      'Order 1000200030004000',
+      '1000 2000 3000 4000',
+      'SIM 8933010000000000002',
+    ]) {
+      expect(redact(text), text).toBe(text);
+    }
+    // The text says a card, or a bank account: whatever the first digits.
+    expect(redact('Card 1000 2000 3000 4000')).toBe('Card [CARD NUMBER]');
+    expect(redact('IBAN 4111 1111 1111 1111')).toBe('IBAN [IBAN]');
+  });
+
   it('takes a card beside an Amex cryptogram, beside another card, and beside an expiry and a cryptogram', () => {
     const redact = (text: string): string =>
       redactShortText(text, { known: KNOWN, digest, length: 80 });
@@ -457,9 +482,11 @@ describe('redactShortText', () => {
     // its key: read again by a long text's shapes, it became "[SSN]".
     expect(redact('378282246310005')).toBe('[CARD NUMBER]');
     expect(redactText('378282246310005', { digest })).toBe('[SSN]');
-    // An IMEI carries a Luhn check digit by construction: replaced as a card.
-    expect(redact('490154203237518')).toBe('[CARD NUMBER]');
-    expect(redact('IMEI 356938035643809')).toBe('IMEI [CARD NUMBER]');
+    // After "IMEI", an American Express is a card still.
+    expect(redact('IMEI 378282246310005')).toBe('IMEI [CARD NUMBER]');
+    // An IMEI carries a Luhn check digit by construction: no card starts so.
+    expect(redact('490154203237518')).toBe('490154203237518');
+    expect(redact('IMEI 356938035643809')).toBe('IMEI 356938035643809');
     // A social security number whose key holds stays one.
     expect(redact('185057800608491')).toBe('[SSN]');
   });

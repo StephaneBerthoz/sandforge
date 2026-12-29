@@ -14,8 +14,9 @@
  * - an IBAN whose check digits hold, run together or in groups of four;
  * - a French social security number of fifteen characters whose key holds, a
  *   US one as it is written;
- * - a card number of fifteen to nineteen digits that passes Luhn, written as
- *   a card is, what stands beside it read apart (`cardNumbersIn`);
+ * - a card number of fifteen to nineteen digits that passes Luhn, starts as
+ *   one is given somewhere and is written as a card is, what stands beside it
+ *   read apart (`cardNumbersIn`);
  * - a number written after its country code, of eight digits or more, or as
  *   a phone number is dialled at home: in the groups of a country, "06 12 34
  *   56 78", "(212) 555-0123", or after a word that says phone, "Tel
@@ -36,10 +37,10 @@
  * stays as it was read: a number of any other length and layout, two numbers
  * side by side whose digits together would pass Luhn, and the name of someone
  * neither the record nor the run holds (`RunNames`). An IMEI carries a Luhn check digit by
- * construction: run together, it is replaced as a card. A number of twenty
+ * construction, and stays: no card starts as one does. A number of twenty
  * digits by four whose first or last four read as an expiry or a year is
- * written as a card and its date are: where the other sixteen pass Luhn, they
- * are replaced as a card.
+ * written as a card and its date are: where the other sixteen pass Luhn and
+ * start as a card, they are replaced as one.
  *
  * Any other value the run empties is not looked for, nor one of fewer than three
  * characters: found as a word, a state or a country code — "IT", "DE", "IN" —
@@ -56,7 +57,7 @@
  * for the record's. The last name is looked for alone, whatever its case.
  */
 
-import { cardNumbersIn } from './cardNumbersInText.js';
+import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { namesThemAlone } from './firstNameAlone.js';
 import { nationalPhonesIn } from './nationalPhones.js';
@@ -490,7 +491,10 @@ function provenSpans(
     if (proof === undefined) continue;
     add(start, end - start, proof === 'phone' ? undefined : REDACTION_TOKENS[proof]);
   }
-  for (const [start, end] of cards) add(start, end - start, REDACTION_TOKENS.card);
+  for (const [start, end] of cards) {
+    const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
+    add(start, end - start, token);
+  }
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
   const plain = withoutAccents(text);

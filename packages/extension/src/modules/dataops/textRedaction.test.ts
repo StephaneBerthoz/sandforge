@@ -261,6 +261,27 @@ describe('redactText', () => {
     expect(redactText('Account no. 7004512345', { digest })).toBe('Account no. [ACCOUNT NUMBER]');
   });
 
+  it('leaves an IMEI and a SIRET their words name, and takes any other number that long for what it may be', () => {
+    for (const text of [
+      'Phone lost, IMEI 356938035643809, SIM blocked.',
+      'IMEI: 490154203237518',
+      'Vendor SIRET 73282932000074 checked',
+      'SIRET n° 732 829 320 00074.',
+    ]) {
+      expect(redactText(text, { digest }), text).toBe(text);
+    }
+    // After the same words, a number that is none of theirs is masked still.
+    expect(redactText('IMEI 4111 1111 1111 1111', { digest })).toBe('IMEI [CARD NUMBER]');
+    expect(redactText('SIRET 4111111111111111', { digest })).toBe('SIRET [CARD NUMBER]');
+    expect(redactText('IBAN: 4111111111111111', { digest })).toBe('IBAN: [IBAN]');
+    // Passes Luhn, and no card starts so: a long number, as any other.
+    expect(redactText('Paid with 1000200030004000', { digest })).toBe('Paid with [ACCOUNT NUMBER]');
+    // Two numbers, a slash between them, though their digits pass Luhn as one card.
+    expect(redactText('5500 0012 / 3400 0000', { digest })).toMatch(
+      /^\+3363998\d{4} \/ \+3363998\d{4}$/,
+    );
+  });
+
   it('leaves the numbers of a link, which are not a phone', () => {
     const text = 'See https://docs.example.org/kb/12345678?rev=20240115 for the steps.';
 

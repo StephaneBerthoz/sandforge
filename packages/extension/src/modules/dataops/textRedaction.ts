@@ -43,7 +43,14 @@ import {
   ibanLengthAt,
   passesLuhn,
 } from '../../core/precheck/paymentIdentifiers.js';
-import { NUMBER_IN_TEXT, US_SSN_AMONG, cardNumbersIn } from './cardNumbersInText.js';
+import {
+  NUMBER_IN_TEXT,
+  US_SSN_AMONG,
+  cardNumbersIn,
+  isNamedAnIban,
+  isNamedNoCard,
+  readsAsACard,
+} from './cardNumbersInText.js';
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
@@ -788,7 +795,10 @@ function numberReplacement(
   if (THOUSANDS.test(number) && besideItsCurrency(before, after)) return undefined;
   const written = number.startsWith('+') || /[ .()-]/.test(number);
   if (!number.startsWith('+') && !number.includes('(') && digits.length >= 13) {
-    if (digits.length <= 19 && passesLuhn(digits)) return REDACTION_TOKENS.card;
+    // "IMEI 35…", "SIRET 732 829 320 00074": the text says what it is, no one's.
+    if (isNamedNoCard(before, digits)) return undefined;
+    const short = digits.length < 15 && passesLuhn(digits);
+    if (short || readsAsACard(number, before)) return REDACTION_TOKENS.card;
   }
   if (digits.length > 15) return REDACTION_TOKENS.account;
   // Eight or nine digits run together are a case or an order number as often
@@ -1154,7 +1164,10 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   const ibans = ibansOf(text).filter(([start]) => !inLink(start));
   for (const [start, end] of ibans) add(start, end - start, 2, REDACTION_TOKENS.iban);
   for (const { index, found: nir } of matchesOf(NIR_IN_TEXT, text)) {
-    if (!inLink(index)) add(index, nir.length, 3, REDACTION_TOKENS.ssn);
+    // Fifteen digits after "IMEI" are a device's, though they have the shape.
+    const before = text.slice(Math.max(0, index - ACCOUNT_LOOKBACK), index);
+    if (inLink(index) || isNamedNoCard(before, nir.replace(/\s/g, ''))) continue;
+    add(index, nir.length, 3, REDACTION_TOKENS.ssn);
   }
   const held = heldPhonesIn(
     text,
@@ -1190,7 +1203,8 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
   }
   for (const [start, end] of taken) {
     const named = ACCOUNT_BEFORE.test(text.slice(Math.max(0, start - ACCOUNT_LOOKBACK), start));
-    add(start, end - start, 4, named ? REDACTION_TOKENS.account : REDACTION_TOKENS.card);
+    const token = isNamedAnIban(text, start) ? REDACTION_TOKENS.iban : REDACTION_TOKENS.card;
+    add(start, end - start, 4, named ? REDACTION_TOKENS.account : token);
   }
   for (const { start, starts, end, key } of held) {
     const phone = known.phones.get(key);

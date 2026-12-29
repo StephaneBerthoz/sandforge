@@ -744,9 +744,13 @@ mask:
   a number written after "account", "acct", "compte" or "RIB" become
   `[IBAN]`, `[CARD NUMBER]`, `[SSN]` and `[ACCOUNT NUMBER]`. An IBAN is one
   whose country gives IBANs, as long as that country writes them, whose check
-  digits hold (mod 97), and a card number one that passes the Luhn check: a
+  digits hold (mod 97), and a card number one that passes the Luhn check and,
+  since 1.96.0, starts as a card is given somewhere, or stands after a word
+  that says a card (see below): a
   product's code of the same shape, as a sample case's subject holds, stays,
-  and so does a word written after an IBAN. The personal data inventory reads
+  and so does a word written after an IBAN. A number the text names an IMEI
+  or a SIRET, `IMEI 356938035643809`, `SIRET 732 829 320 00074`, stays; one of
+  more than fifteen digits that is no card becomes `[ACCOUNT NUMBER]`. The personal data inventory reads
   them so too. A card is found in the layouts a short text's is (see
   below), and the date or the expiry beside it stays, `[CARD NUMBER] 12/27`;
   its cryptogram, and a few digits that are nothing alone, go with it. It replaces too
@@ -824,7 +828,9 @@ mask:
   replaced: an email address, an IBAN whose check digits hold, a French
   social security number of fifteen characters whose key holds, a US one as
   it is written, a card number of fifteen to nineteen digits that passes
-  Luhn, written as a card is -- run together, or in a card's groups split by
+  Luhn and starts as a card is given somewhere -- a bank's, an airline's, a
+  fuel company's, a country's own --, or that a word before it says a card,
+  `Card 1000 2000 3000 4000`, written as a card is -- run together, or in a card's groups split by
   spaces, dots or dashes, of one kind or several, `4111-1111 1111.1111`, a
   no-break or a thin space read as a space and a no-break hyphen as a
   hyphen, as in a long text; split otherwise, by slashes, tabs, two spaces or
@@ -844,10 +850,14 @@ mask:
   may give, or whose first or last four read
   as an expiry or a year, or of twenty-three whose first four read so or
   whose last seven read as an expiry and a cryptogram, has the rest
-  replaced where it passes Luhn, as a card and its date are written so); a
+  replaced where it passes Luhn and starts as a card, as a card and its date are written so); a
   row of years, `2023 2024 2025 2026`, stays;
   two numbers side by side,
-  `Lot 20241105 0001234509`, stay as read --, a number
+  `Lot 20241105 0001234509` or, since 1.96.0, `5500 0012 / 3400 0000`, a sign
+  that sets things apart between groups a space splits, stay as read. A
+  bare number of sixteen digits that passes Luhn and starts as an issuer's,
+  which one reference in ten may, is replaced: nothing in the text tells it
+  from a card --, a number
   written after its country code (`+`), one written as it is dialled at home
   since 1.95.0 -- in the groups of a country, `06 12 34 56 78`,
   `(212) 555-0123`, `212-555-0123`, `020 7946 0958`, or in any layout after a
@@ -861,8 +871,9 @@ mask:
   `acme.example` where the record holds `https://www.acme.example/`, as in a
   long text, never a page under it nor any other link. An
   identifier takes the token of what proved it: a card `[CARD NUMBER]`, never
-  `[SSN]`. An IMEI carries a Luhn check digit by construction: run together,
-  it is replaced as a card. Any other
+  `[SSN]`, and `[IBAN]` where the text says an IBAN just before it. An IMEI,
+  which carries a Luhn check digit by construction, stays since 1.96.0: no
+  card starts as one, and one the text names is read so. Any other
   number stays as read, with or without separators -- ten digits in a row, an
   order number as often as a phone; groups a part number is written in too
   after a word that names one or inside a longer code, `Order 212-555-0123`,
