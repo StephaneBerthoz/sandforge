@@ -9,6 +9,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { openMasking } from '../../test/openMasking.js';
 import { BackupRecordStore, nodeBackupFiles } from './BackupRecordStore.js';
 import type { BinReads } from './comesAlong.js';
+import { askedOfMasking } from './maskingLine.js';
 import { MaskingCheckpointStore, type MaskingProgress } from './MaskingCheckpointStore.js';
 import { maskingsAhead, maskingsAheadLines, runsPutBackOf } from './maskingsAhead.js';
 import { everyMaskingTold } from './maskingsTold.js';
@@ -67,6 +68,9 @@ describe('what an act would do to the maskings left stopped', () => {
       backups: () => path.join(folder, 'backups'),
       checkpoints: () => checkpoints,
       log: () => undefined,
+      snapshots: () => ({ taken: [], has: () => false }),
+      setOpen: () => false,
+      writtenByOthers: () => [],
     });
   });
 
@@ -157,6 +161,35 @@ describe('what an act would do to the maskings left stopped', () => {
     });
   });
 
+  it('counts a record once behind two maskings of one template, each held to a filter of its own, and has both keep their place', async () => {
+    const GROUPS = ["LastName LIKE 'A%'", "LastName LIKE 'B%'"];
+    for (const [at, where] of GROUPS.entries()) {
+      checkpoints.save({
+        id: `run-${at}`,
+        orgId: 'org-1',
+        templateId: 'tpl-1',
+        fingerprint: String(at).repeat(64),
+        asked: askedOfMasking({ objects: ['Contact'], where }, ['Contact']),
+        savedAt: SAVED_AT,
+        objects: [{ objectApiName: 'Contact', done: false, afterId: contact(3 + at), refused: [] }],
+      });
+    }
+    const waiting = (): number => checkpoints.progressOn('org-1').length;
+    expect(waiting()).toBe(2);
+
+    const told = maskings();
+    const ahead = await maskingsAhead(told, act([contact(2), contact(4), contact(9)]));
+
+    expect(ahead).toEqual({
+      inClear: [{ objectApiName: 'Contact', records: 2 }],
+      forgotten: true,
+    });
+    expect(waiting()).toBe(2);
+    // The act has the one that had gone past the fourth contact alone forget its place.
+    await told.beforeUndelete([contact(4)], undefined, HELD_AT);
+    expect(waiting()).toBe(1);
+  });
+
   it('counts what a masking in slices takes again, and leaves its set and its lists as they are', async () => {
     const { set, listed } = openMasking(config, folder, {
       orgId: 'org-1',
@@ -243,6 +276,9 @@ describe('what an act would do to the maskings left stopped', () => {
       backups: () => path.join(folder, 'backups'),
       checkpoints: () => checkpoints,
       log: () => undefined,
+      snapshots: () => ({ taken: [], has: () => false }),
+      setOpen: () => false,
+      writtenByOthers: () => [],
     };
     const dead = new MaskingJournals({ ...deps, self: { pid: 1, startedAt: SAVED_AT } });
     const run = { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' };

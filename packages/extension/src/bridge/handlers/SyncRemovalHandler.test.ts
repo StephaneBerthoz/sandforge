@@ -895,6 +895,9 @@ describe('SyncRemovalHandler', () => {
         backups: () => path.join(dir, 'backups'),
         checkpoints: () => new MaskingCheckpointStore(store),
         log: () => undefined,
+        snapshots: () => ({ taken: [], has: () => false }),
+        setOpen: () => false,
+        writtenByOthers: () => [],
       });
       handler.setMaskingRuns((orgId) =>
         runsPutBackOf({
