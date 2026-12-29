@@ -58,6 +58,7 @@ import type { BackupRecord } from './BackupRecordStore.js';
 import { RECORDS_PER_CALL, isRecordId, readRecordsById, type OrgSession } from './RecordRemoval.js';
 import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.js';
 import { isFilledValue } from './personalDataFields.js';
+import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
 import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
@@ -152,6 +153,12 @@ export interface MaskingOfSnapshot {
    * was kept.
    */
   leftUnsaid?: true;
+  /**
+   * Of a run of the automatic template that a resume carried on, what that
+   * resume left as it is (`recognizedSince.ts`).
+   */
+  recognizedSince?: string[];
+  recognizedSinceUnread?: true;
 }
 
 /** Of an object, the records a masking left because its snapshot holds no copy of them. */
@@ -231,8 +238,12 @@ export interface KeptPart {
   records: number;
 }
 
-/** A masking to verify: where its values are kept, and what it masked with. */
-export interface MaskingToVerify {
+/**
+ * A masking to verify: where its values are kept, what it masked with, and,
+ * of a run a resume carried on, the fields personal in the org since that it
+ * did not mask.
+ */
+export interface MaskingToVerify extends RecognizedSinceKept {
   from: MaskingVerifiedFrom;
   backupId: string;
   template?: { id?: string; name: string };
@@ -817,6 +828,7 @@ export async function verifyMasking(
     ...(toVerify.keptAt !== undefined ? { keptAt: toVerify.keptAt } : {}),
     ...(toVerify.runId !== undefined ? { runId: toVerify.runId } : {}),
     ...(toVerify.leftUnsaid ? { leftUnsaid: true as const } : {}),
+    ...recognizedSinceKept(toVerify),
     objects: said,
     totals,
     reads: { requests, maxRequests, stoppedAtBound, durationMs: Math.max(0, now() - started) },
@@ -1030,6 +1042,7 @@ export function maskingToVerifyOf(
         runId: masking?.runId ?? backupId.slice(0, -SNAPSHOT_SUFFIX.length),
         ...(masking?.notInSnapshot ? { notInSnapshot: masking.notInSnapshot } : {}),
         ...(masking?.leftUnsaid ? { leftUnsaid: true as const } : {}),
+        ...recognizedSinceKept(masking ?? {}),
         parts: (meta.objects ?? []).map((o) => ({
           objectApiName: o.objectApiName,
           snapshotId: backupId,
@@ -1087,6 +1100,7 @@ export function maskingToVerifyOf(
         : {}),
       rules,
       keptAt: set.startedAt,
+      ...recognizedSinceKept(set),
       parts,
       slices: { restored, notTaken, notKept: lateRowsOf(set), ...shortOfSet(set) },
     },

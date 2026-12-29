@@ -954,6 +954,14 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     anonymizationMode?: RunAnonymizationMode;
     /** Of the automatic template, the rules the run masked with. */
     automatic?: AutomaticMaskingPlan;
+    /**
+     * Of a resume of the automatic template, the fields personal in the org
+     * since the run it carries on began, each `Object.Field`: it left them as
+     * they were. Absent when there are none.
+     */
+    recognizedSince?: string[];
+    /** Why those fields could not be told: the org would not read one of its objects. */
+    recognizedSinceUnread?: string;
     status: string;
     recordsProcessed: number;
     /** Records the org refused to update: they still hold their original values. */

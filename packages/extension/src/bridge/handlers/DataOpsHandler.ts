@@ -150,6 +150,11 @@ import {
   parentsAmong,
 } from '../../modules/dataops/restoreBin.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
+import {
+  keepRecognizedSince,
+  recognizedSinceSentence,
+  type RecognizedSince,
+} from '../../modules/dataops/recognizedSince.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
@@ -5819,6 +5824,8 @@ export class DataOpsHandler implements DomainHandler {
     let template = this.findTemplate(payload.templateId);
     /** Of the automatic template, the rules the run masks with, drawn from the org. */
     let automatic: AutomaticMaskingPlan | undefined;
+    /** Of a resume of it, the fields personal in the org since that run began, which it leaves. */
+    let since: RecognizedSince | undefined;
     /** The rules a checkpoint of the run keeps: the automatic template's, which no store holds. */
     const rulesKept = (): { rules?: AnonymizationTemplateRule[] } =>
       template !== undefined && automatic !== undefined ? { rules: [...template.rules] } : {};
@@ -6164,13 +6171,16 @@ export class DataOpsHandler implements DomainHandler {
       // or those Preview showed, read from the org if it showed none, and for
       // a pipeline, which nobody showed any. The next run reads the org again.
       if (template !== undefined && isAutomaticTemplate(template)) {
+        const { orgId, objects, resumeFrom } = payload;
+        const read = replies.voice === 'step' ? 'again' : 'kept';
         const planned = await this.automaticPlans.of(
-          payload.orgId,
-          payload.objects,
-          replies.voice === 'step' ? 'again' : 'kept',
-          payload.resumeFrom !== undefined,
+          orgId,
+          objects,
+          read,
+          resumeFrom !== undefined,
         );
-        this.automaticPlans.forget(payload.orgId);
+        if (resumeFrom) since = await this.automaticPlans.since(orgId, objects, planned);
+        this.automaticPlans.forget(orgId);
         template = planned.template;
         automatic = planned.plan;
         plannedObjects = plannedAnonymizeObjects(payload, template);
@@ -6833,7 +6843,8 @@ export class DataOpsHandler implements DomainHandler {
         );
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
-      copies?.carryOn(work);
+      copies?.carryOn(work, since);
+      if (sliceSet && since) keepRecognizedSince(sliceSet, since);
       /** A page of an object the run holds to, by Id. */
       const idsOf = async (w: MaskingWork, bounds: SliceBounds, read: string): Promise<IdPage> => {
         const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize, read);
@@ -7825,6 +7836,7 @@ export class DataOpsHandler implements DomainHandler {
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
         createdMeanwhileSentence(work, notLookedFor, resumable) +
+        recognizedSinceSentence(since, this.applyWord()) +
         (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
@@ -7836,6 +7848,7 @@ export class DataOpsHandler implements DomainHandler {
         templateId: payload.templateId,
         anonymizationMode: automatic ? 'everything' : 'standard',
         ...(automatic ? { automatic } : {}),
+        ...since,
         status,
         recordsProcessed,
         recordsFailed,

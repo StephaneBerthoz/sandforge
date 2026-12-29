@@ -183,6 +183,35 @@ describe('the handoff note of Back into service', () => {
     );
   });
 
+  it('names the fields a resume of the masking left, beside a verdict held to those it masked', () => {
+    const at = '2026-11-18T09:30:00.000Z';
+    const note = recoveryHandoffNoteOf({
+      status: status({
+        maskedAt: at,
+        masking: {
+          at,
+          by: 'dataops',
+          verification: {
+            verifiedAt: '2026-11-18T09:31:00.000Z',
+            verdict: 'clean',
+            verified: 118,
+            valuesLeft: 0,
+            foundElsewhere: 0,
+            recordsGone: 0,
+            recordsNotRead: 0,
+            recognizedSince: ['Contact.Title'],
+          },
+        },
+      }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(note).toContain('No value left in the fields the run masked:');
+    expect(note).toContain(
+      '\n- Not masked: Contact.Title: personal in the org since the run began',
+    );
+  });
+
   it('says a masking not verified, and one whose verification found values left', () => {
     const at = '2026-11-18T09:30:00.000Z';
     const unverified = recoveryHandoffNoteOf({

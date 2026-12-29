@@ -306,6 +306,14 @@ export interface MaskingVerification {
    * nowhere here: the verdict is never clean.
    */
   leftUnsaid?: true;
+  /**
+   * Of a masking of everything that a resume carried on, the fields personal
+   * in the org since it began, each `Object.Field`: a resume masks with the
+   * rules the run began with, and left them as they were. Absent when none.
+   */
+  recognizedSince?: string[];
+  /** Set when the resume could not tell them all: any other such field kept its values. */
+  recognizedSinceUnread?: true;
   objects: MaskingVerifiedObject[];
   totals: MaskingVerifiedTotals;
   reads: MaskingVerifiedReads;

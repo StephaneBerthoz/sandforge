@@ -16,11 +16,9 @@ import {
   type MaskingVerification,
 } from '@sandforge/shared';
 
-import {
-  CLONE_VERDICT_WORDS,
-  MASKING_VERDICT_WORDS,
-} from '../src/modules/dataops/maskingAttestation.js';
+import { verdictWordsOf } from '../src/modules/dataops/maskingAttestation.js';
 import { sendersApartWords } from '../src/modules/dataops/namesInTexts.js';
+import { recognizedSinceWords } from '../src/modules/dataops/recognizedSince.js';
 import { notReachedWords } from '../src/modules/dataops/slices/setReach.js';
 
 /** What a value found elsewhere was found as, in a line. */
@@ -195,7 +193,8 @@ export function verificationLines(verification: MaskingVerification): string[] {
             'restored since.',
     );
   }
-  lines.push((clone ? CLONE_VERDICT_WORDS : MASKING_VERDICT_WORDS)[verification.verdict]);
+  for (const words of recognizedSinceWords(verification)) lines.push(`  not masked: ${words}`);
+  lines.push(verdictWordsOf(verification));
   return lines;
 }
 

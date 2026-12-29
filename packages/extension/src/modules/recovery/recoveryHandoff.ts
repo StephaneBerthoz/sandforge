@@ -40,7 +40,8 @@ import {
 } from '../audit/handoffSections.js';
 import type { AuditOrgInput } from '../audit/readAudits.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
-import { MASKING_VERDICT_WORDS } from '../dataops/maskingAttestation.js';
+import { verdictWordsOf } from '../dataops/maskingAttestation.js';
+import { recognizedSinceWords } from '../dataops/recognizedSince.js';
 
 /** What a folder of the notes is made with: its owner alone lists them. */
 export const RECOVERY_HANDOFF_DIR_MODE = 0o700;
@@ -239,7 +240,8 @@ function maskingLines(
     return lines;
   }
   lines.push(
-    `- Verified: ${secondOf(found.verifiedAt)}. ${MASKING_VERDICT_WORDS[found.verdict]}`,
+    `- Verified: ${secondOf(found.verifiedAt)}. ${verdictWordsOf({ from: 'snapshot', ...found })}`,
+    ...recognizedSinceWords(found).map((words) => `- Not masked: ${words}.`),
     `- Records read again: ${found.verified}; values left in the fields it masked: ` +
       `${found.valuesLeft}; found elsewhere in their text fields: ${found.foundElsewhere}; ` +
       (found.historyLeft !== undefined

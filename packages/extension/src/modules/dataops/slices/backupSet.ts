@@ -180,6 +180,13 @@ const setSchema = z.object({
   readAs: z
     .union([z.object({ viewAllData: z.boolean() }), z.object({ unread: z.string().max(4000) })])
     .optional(),
+  /**
+   * Of a masking with the automatic template that a resume carried on, the
+   * fields personal in the org since it began, which it left as they were, and
+   * whether it could not tell them all (`recognizedSince.ts`).
+   */
+  recognizedSince: z.array(z.string().max(255)).optional(),
+  recognizedSinceUnread: z.literal(true).optional(),
   objects: z.array(objectSchema),
 });
 

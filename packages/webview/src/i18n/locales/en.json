@@ -3415,6 +3415,7 @@
       "notKept": "This run kept no values: there is nothing to compare the org with, so it cannot be verified. Leave “Keep the values first” ticked on the next run.",
       "verdict": {
         "clean": "No value left: every record kept was read, and none holds a value it held before.",
+        "cleanMasked": "No value left in the fields the run masked: every record kept was read, and none holds in them a value it held before.",
         "left": "Values left: records still hold a value they held before the masking, in a field or in their field history.",
         "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, or the run did not say all it left."
       },
@@ -3440,6 +3441,8 @@
       "leftUnmasked_one": "{{object}}: this run did not mask {{formatted}} record. Its backup holds no copy of it, so it was left as it was. Another run masks it: verify that run's own backup, as this one stays incomplete.",
       "leftUnmasked_other": "{{object}}: this run did not mask {{formatted}} records. Its backup holds no copy of them, so they were left as they were. Another run masks them: verify that run's own backup, as this one stays incomplete.",
       "leftUnsaid": "The run did not say, with its backup, every record it left as it was: it was stopped before its end, could not look for the records created while it went, or could not update the backup. Some may hold their values and not be counted here. Resume the run to its end, or apply again, then verify.",
+      "notMaskedSince": "Not masked: {{fields}}. These fields are personal in the org since the run began; it was resumed with the rules it began with, and they keep their values. A new run masks them.",
+      "notMaskedSinceUnread": "Whether the org has other personal fields since the run began is not known: it was resumed with the rules it began with, and any such field keeps its values.",
       "slices": "Slices: {{read}} read, {{restored}} restored since, {{notTaken}} never backed up. Records no slice kept: {{notKept}}.",
       "notReached_one": "{{object}}: the run stopped before {{formatted}} record, which no slice holds: it was not masked. Resumed to its end, it masks it; abandoned, a new run does.",
       "notReached_other": "{{object}}: the run stopped before {{formatted}} records, which no slice holds: they were not masked. Resumed to its end, it masks them; abandoned, a new run does.",
@@ -4593,6 +4596,8 @@
       "backup": "Backup",
       "template": "Template",
       "verified": "Records verified",
+      "recognizedSince": "Not masked, personal in the org since the run began",
+      "recognizedSinceUnread": "Other fields personal in the org since the run began: not known",
       "valuesLeft": "Values left",
       "foundElsewhere": "Found elsewhere",
       "recordsGone": "Records gone since",

@@ -121,6 +121,30 @@ describe('the maskings of a trail', () => {
     ]);
   });
 
+  it('reads the fields a resume of the masking left, as its verification recorded them', () => {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    const trail = new AuditTrailStore(store);
+    const clean = verified('run-1-snapshot', '2026-11-18T09:10:00.000Z', 'success');
+    trail.append(masked('run-1', '2026-11-18T09:00:00.000Z'));
+    trail.append({
+      ...clean,
+      details: {
+        ...clean.details,
+        recognizedSince: 'Contact.Title, Lead.Company',
+        recognizedSinceUnread: true,
+      },
+    });
+
+    const [masking] = maskingsOfTrail(store, 'editor', () => true);
+
+    expect(masking?.verification).toMatchObject({
+      verdict: 'clean',
+      recognizedSince: ['Contact.Title', 'Lead.Company'],
+      recognizedSinceUnread: true,
+    });
+  });
+
   it('reads a verification that found values left as left, one that read part as incomplete', () => {
     const store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();

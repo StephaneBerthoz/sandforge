@@ -107,6 +107,8 @@ export const VerificationResult: React.FC<{
   /** The org the records open in, as the page names it. */
   const orgName = found.org.name;
   const clone = found.from === 'clone';
+  /** Whether a resume left fields personal in the org since its run began: said beside the verdict. */
+  const resumeLeft = found.recognizedSince !== undefined || found.recognizedSinceUnread === true;
   const sourceApart = (totals.sourceGone ?? 0) + (totals.changedInSource ?? 0);
   return (
     <div
@@ -121,8 +123,20 @@ export const VerificationResult: React.FC<{
       >
         {clone
           ? t(`dataops.verify.clone.verdict.${found.verdict}`)
-          : t(`dataops.verify.verdict.${found.verdict}`)}
+          : found.verdict === 'clean' && resumeLeft
+            ? t('dataops.verify.verdict.cleanMasked')
+            : t(`dataops.verify.verdict.${found.verdict}`)}
       </p>
+      {found.recognizedSince && (
+        <p className="text-status-warning" data-testid="masking-verify-not-masked">
+          {t('dataops.verify.notMaskedSince', { fields: found.recognizedSince.join(', ') })}
+        </p>
+      )}
+      {found.recognizedSinceUnread && (
+        <p className="text-status-warning" data-testid="masking-verify-not-masked-unread">
+          {t('dataops.verify.notMaskedSinceUnread')}
+        </p>
+      )}
       <p className="text-text-secondary" data-testid="masking-verify-totals">
         {t(clone ? 'dataops.verify.clone.totals' : 'dataops.verify.totals', {
           kept: formatNumber(totals.kept),

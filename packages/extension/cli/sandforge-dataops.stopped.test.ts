@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,6 +38,7 @@ const validateConnection = vi.hoisted(() => vi.fn());
 import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
+import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main } from './sandforge-dataops';
 
@@ -211,6 +212,62 @@ describe('sandforge-dataops after a masking that stopped', () => {
     // The line without --resume draws them from the org.
     expect(await run('--dry-run')).toBeUndefined();
     expect(rules()).toContain('5 rule(s) drawn from the org on Contact');
+  });
+
+  it('names at the end of a resume, in its answer and in its attestation, the fields personal since, which it left in clear', async () => {
+    await stopped();
+    classified.push('Title');
+    const attestation = join(store, 'attestation.md');
+
+    const line = ['--resume', '--yes', '--verify', '--out', attestation];
+    expect(await run(...line, '--json')).toBeUndefined();
+
+    expect(org.row(REFUSED)?.Title).toBe('Head nurse, ward 1');
+    const answer = JSON.parse(stdout) as {
+      posted: Array<{ type: string; payload: Record<string, unknown> }>;
+      verification: { verdict: string; recognizedSince?: string[] };
+    };
+    const ended = answer.posted.find((m) => m.type === 'dataops:anonymize:response')?.payload;
+    expect(ended?.recognizedSince).toEqual(['Contact.Title']);
+    expect(ended?.message).toContain('Not masked, as a resume keeps to the rules its run began');
+    expect(ended?.message).toContain('The same line without --resume masks them');
+    expect(answer.verification).toMatchObject({
+      verdict: 'clean',
+      recognizedSince: ['Contact.Title'],
+    });
+    expect(stderr).toContain('  not masked: Contact.Title: personal in the org since');
+    expect(stderr).toContain('No value left in the fields the run masked');
+    const attested = readFileSync(attestation, 'utf8');
+    expect(attested).toMatch(
+      /those SandForge recognized as personal when the run began, on \S+\. /,
+    );
+    expect(attested).toContain('- Not masked: Contact.Title');
+
+    // A run of its own masks it, and says no more of it.
+    expect(await run('--yes', '--verify', '--out', attestation)).toBeUndefined();
+    expect(readFileSync(attestation, 'utf8')).not.toContain('Not masked');
+    expect(stdout).toContain('No value left: every record kept was read');
+  });
+
+  it('keeps with a set of slices the fields its resume left, for the verification asked of it later', async () => {
+    const inSlices = ['--slices', '--max-records', '100', '--yes'];
+    expect(await run(...inSlices)).toBe(3);
+    org.refuse.clear();
+    classified.push('Title');
+
+    expect(await run('--resume', ...inSlices)).toBeUndefined();
+    expect(stdout).toContain('Not masked, as a resume keeps to the rules its run began with');
+
+    const [set] = new BackupSetStore(fileConfigStore(join(store, 'snapshots.json'))).list();
+    expect(set).toMatchObject({ state: 'done', recognizedSince: ['Contact.Title'] });
+    stdout = '';
+    await main(
+      ['node', 'sandforge-dataops.ts', 'verify', '--org', 'ORG', '--backup', set!.setId].concat([
+        '--store',
+        store,
+      ]),
+    );
+    expect(stdout).toContain('  not masked: Contact.Title: personal in the org since');
   });
 
   it('refuses a resume, and its dry run, for a field the org hides since, naming the line that works', async () => {

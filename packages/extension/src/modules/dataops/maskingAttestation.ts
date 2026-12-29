@@ -32,6 +32,7 @@ import type {
 import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
 
 import { sendersApartWords } from './namesInTexts.js';
+import { recognizedSinceKept, recognizedSinceWords } from './recognizedSince.js';
 import { notReachedWords } from './slices/setReach.js';
 
 /** The version of the attestation's JSON, under its first key. */
@@ -90,6 +91,13 @@ export interface MaskingAttestation {
   run: { id?: string };
   /** Of a snapshot whose run did not say every record it left as it was: never clean. */
   leftUnsaid?: true;
+  /**
+   * Of a run in the mode `everything` that a resume carried on, the fields
+   * personal in the org since it began, which it did not mask, and whether
+   * they could not all be told. Neither is there of a run no resume carried on.
+   */
+  recognizedSince?: string[];
+  recognizedSinceUnread?: true;
   backup: { id: string; from: MaskingVerifiedFrom; keptAt?: string };
   totals: MaskingVerifiedTotals;
   objects: AttestedObject[];
@@ -120,6 +128,7 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
     ...(verification.leftUnsaid ? { leftUnsaid: true as const } : {}),
+    ...recognizedSinceKept(verification),
     backup: {
       id: verification.backupId,
       from: verification.from,
@@ -188,9 +197,9 @@ export function attestationJson(verification: MaskingVerification): {
 
 /**
  * What a verdict says of a masking: in its attestation, on the command line,
- * and in the note of an org put back into service.
+ * and in the note of an org put back into service ({@link verdictWordsOf}).
  */
-export const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
+const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean: 'No value left: every record kept was read, and none holds a value it held before.',
   left:
     'Values left: records still hold a value they held before the masking, in a field or in ' +
@@ -204,7 +213,7 @@ export const MASKING_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
  * What a verdict says of a clone, its copies set against the source they were
  * made from: in its attestation, and on the command line.
  */
-export const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
+const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
   clean:
     'No value left: every copy was read and set against its source record, and none holds a ' +
     'value of it, nor an address or a number that reaches someone.',
@@ -215,6 +224,24 @@ export const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'Incomplete: no value was found left, but copies were not read, their source record is ' +
     'gone or changed since the run, or an anonymized field was not compared.',
 };
+
+/**
+ * What the verdict of a verification says, of a clone or of a masking. A
+ * masking its resume left fields of is clean in those it masked alone: "none
+ * holds a value it held before" was said with such a field in clear.
+ */
+export function verdictWordsOf(
+  found: Pick<
+    MaskingVerification,
+    'from' | 'verdict' | 'recognizedSince' | 'recognizedSinceUnread'
+  >,
+): string {
+  if (found.from === 'clone') return CLONE_VERDICT_WORDS[found.verdict];
+  return found.verdict === 'clean' && recognizedSinceWords(found).length > 0
+    ? 'No value left in the fields the run masked: every record kept was read, and none holds in ' +
+        'them a value it held before. Those it did not mask are named apart.'
+    : MASKING_VERDICT_WORDS[found.verdict];
+}
 
 /** What a value found elsewhere was found as. */
 const FOUND_AS_WORDS: Readonly<Record<MaskingFoundAs, string>> = {
@@ -262,6 +289,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
   const clone = attested.backup.from === 'clone';
   const named = (org: { name: string; type?: string }): string =>
     `${org.name}${org.type ? ` (${org.type})` : ''}`;
+  const began = attested.backup.keptAt !== undefined ? `, on ${attested.backup.keptAt}` : '';
   const lines: string[] = [
     '# Masking attestation',
     '',
@@ -277,14 +305,17 @@ export function attestationMarkdown(verification: MaskingVerification): string {
       : [`- Template: ${attested.template?.name ?? 'not recorded'}`]),
     `- Anonymization: ${
       attested.anonymizationMode === 'everything'
-        ? 'everything: the fields named under Rules, those SandForge recognizes as personal. A ' +
-          'field it does not recognize is not among them, and keeps its value'
+        ? 'everything: the fields named under Rules, those SandForge ' +
+          // The rules of a masking are those of the org as it began, resumed or not.
+          `${clone ? 'recognizes as personal' : `recognized as personal when the run began${began}`}. ` +
+          'A field it does not recognize is not among them, and keeps its value'
         : attested.anonymizationMode === 'standard'
           ? clone
             ? 'standard, the personal fields its selection named'
             : "standard, the template's rules"
           : 'not recorded'
     }`,
+    ...recognizedSinceWords(attested).map((words) => `- Not masked: ${words}`),
     ...(clone
       ? [
           '- Values compared with: the source record of each copy, read again by Id in the org ' +
@@ -298,7 +329,7 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     `- Verified: ${attested.verifiedAt}, ${reads.requests} request(s) of at most ` +
       `${reads.maxRequests}, in ${Math.round(reads.durationMs / 1000)} s` +
       (reads.stoppedAtBound ? ', stopped at that bound' : ''),
-    `- Verdict: ${(clone ? CLONE_VERDICT_WORDS : MASKING_VERDICT_WORDS)[attested.verdict]}`,
+    `- Verdict: ${verdictWordsOf(verification)}`,
     '',
     '## Counts',
     '',

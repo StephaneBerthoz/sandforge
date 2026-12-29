@@ -23,6 +23,8 @@
  * said.
  */
 
+import { isDeepStrictEqual } from 'node:util';
+
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { idKey } from '../forge/sample/sampleRank.js';
@@ -34,6 +36,7 @@ import {
 } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
 import type { MaskingOfSnapshot, NotInSnapshot } from './maskingVerification.js';
+import { keepRecognizedSince, type RecognizedSince } from './recognizedSince.js';
 import { idsHeld, type SnapshotRows } from './snapshotRows.js';
 
 /** An object of a masking run: its counts, and what a checkpoint keeps of it. */
@@ -61,9 +64,10 @@ export interface LeftSaid {
   /**
    * Before a resume writes: what is left is not all said until it ends.
    *
+   * @param since - The fields the resume leaves, when its rules were drawn from the org.
    * @throws When the store cannot keep it: the resume is to write nothing.
    */
-  open(): void;
+  open(since?: RecognizedSince): void;
   /** The records of an object left so far, all of them, each time: missed, they are said at the end. */
   keep(left: NotInSnapshot): void;
   /**
@@ -98,12 +102,13 @@ export class HeldBySnapshot {
    * where they stopped says it, or the snapshot. One past where they stopped
    * is met again, and counted then.
    *
+   * @param since - Of the automatic template, the fields the resume leaves, kept with the snapshot.
    * @throws When the store cannot keep that the snapshot's run goes on.
    */
-  carryOn(work: readonly MaskedWork[]): void {
+  carryOn(work: readonly MaskedWork[], since?: RecognizedSince): void {
     if (!this.snapshot.resumed) return;
     const kept = this.snapshot.said.left();
-    this.snapshot.said.open();
+    this.snapshot.said.open(since);
     for (const { tally, progress } of work) {
       const { objectApiName } = tally;
       const said = kept.find((left) => left.objectApiName === objectApiName);
@@ -324,12 +329,15 @@ export function leftSaidWith(
     store.set(key, { ...store.get<object>(key), masking }, 'backups');
   return {
     left: () => kept()?.notInSnapshot ?? [],
-    open: () => {
+    open: (since) => {
       const masking = kept();
       // A snapshot kept before its run was with it says nothing of what is left.
-      if (!masking || masking.leftUnsaid) return;
+      if (!masking) return;
+      const now: MaskingOfSnapshot = { ...masking, leftUnsaid: true };
+      if (since !== undefined) keepRecognizedSince(now, since);
+      if (isDeepStrictEqual(now, masking)) return;
       try {
-        keep({ ...masking, leftUnsaid: true });
+        keep(now);
       } catch (err: unknown) {
         throw new Error(
           `The masking wrote nothing: that it goes on could not be kept with snapshot ` +

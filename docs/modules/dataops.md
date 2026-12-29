@@ -1042,7 +1042,9 @@ mask:
   that stops keeps its rules with where it stopped, for its resume alone:
   every other run masks with the rules of the day. A resume says, before you
   confirm it, the fields personal in the org since that run began, which it
-  leaves as they are and a new run masks. It is listed by
+  leaves as they are and a new run masks; it says them again as it ends
+  (`recognizedSince` in `--json`), and so does the verification of that
+  masking, whose verdict then speaks of the fields it masked alone. It is listed by
   `sandforge dataops templates`, run with `--template tpl-auto-personal` or
   `--anonymize-everything`, and has no file to export. The command line takes
   it too when `SANDFORGE_ANONYMIZATION=everything` is set and the line names no
@@ -1641,9 +1643,12 @@ those values. It writes nothing.
   masking run, the backup and when it was kept, the counts per object and
   per field, the records of each object the run left unmasked among them, and
   the requests and time it took. In the mode `everything` it says what that
-  replaced: the fields it names under Rules, those SandForge recognizes as
-  personal; a field it does not recognize is not among them, and keeps its
-  value. It holds no value and no
+  replaced: the fields it names under Rules, those SandForge recognized as
+  personal when the run began, with that date; a field it does not recognize
+  is not among them, and keeps its value. Of a run a resume carried on, it
+  names under Not masked (`recognizedSince`) the fields personal in the org
+  since, which keep their values, or says that they are not known
+  (`recognizedSinceUnread`). It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
   the JSON file gives back. Its `history` lists, per object, the history
   object and the lines left, or that the object keeps none. The rules a set

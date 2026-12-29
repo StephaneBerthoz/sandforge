@@ -8,6 +8,7 @@ import {
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import type { InventoryDetector } from '../../modules/dataops/PersonalDataInventory.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
+import type { RecognizedSince } from '../../modules/dataops/recognizedSince.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
 /**
@@ -34,13 +35,6 @@ export interface AutomaticPlanReads {
 
 /** How a plan is wanted: read from the org again, or the one already shown when there is one. */
 export type AutomaticPlanRead = 'again' | 'kept';
-
-/** What a resume leaves that a run would mask today, or why it could not be told. */
-export interface RecognizedSince {
-  /** The fields, each `Object.Field`; absent when there are none. */
-  recognizedSince?: string[];
-  recognizedSinceUnread?: string;
-}
 
 /**
  * The plans of the automatic masking template, kept for an hour per org and

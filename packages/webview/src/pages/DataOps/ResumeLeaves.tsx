@@ -12,8 +12,7 @@ export interface ResumeLeavesProps {
 /**
  * What a resume of the automatic template leaves as it is: the fields personal
  * in the org since the run began, which its rules do not name. Said where
- * Resume is offered and where it is confirmed, a run that ends saying nothing
- * of them.
+ * Resume is offered and where it is confirmed, before it is asked for.
  */
 export const ResumeLeaves: React.FC<ResumeLeavesProps> = ({ checkpoint, testId }) => {
   const { t } = useTranslation();

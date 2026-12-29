@@ -3415,6 +3415,7 @@
       "notKept": "Esta ejecución no conservó ningún valor: no hay con qué comparar la org, así que no se puede verificar. Deje marcada «Conservar primero los valores» en la próxima ejecución.",
       "verdict": {
         "clean": "Ningún valor restante: se leyó cada registro conservado y ninguno contiene un valor que tenía antes.",
+        "cleanMasked": "Ningún valor restante en los campos que la ejecución enmascaró: se leyó cada registro conservado y ninguno contiene en ellos un valor que tenía antes.",
         "left": "Valores restantes: hay registros que aún contienen un valor que tenían antes del enmascaramiento, en un campo o en su historial de campos.",
         "incomplete": "Incompleto: no se encontró ningún valor restante, pero hay registros que no se leyeron o de los que no se conservó ninguna copia, o la ejecución no indicó todo lo que dejó."
       },
@@ -3440,6 +3441,8 @@
       "leftUnmasked_one": "{{object}}: esta ejecución no enmascaró {{formatted}} registro. Su respaldo no contiene ninguna copia de él, así que quedó como estaba. Otra ejecución lo enmascara: verifique entonces el respaldo de esa otra ejecución, porque este sigue incompleto.",
       "leftUnmasked_other": "{{object}}: esta ejecución no enmascaró {{formatted}} registros. Su respaldo no contiene ninguna copia de ellos, así que quedaron como estaban. Otra ejecución los enmascara: verifique entonces el respaldo de esa otra ejecución, porque este sigue incompleto.",
       "leftUnsaid": "La ejecución no indicó, con su respaldo, todos los registros que dejó como estaban: se detuvo antes del final, no pudo buscar los registros creados mientras avanzaba, o no pudo actualizar el respaldo. Algunos pueden conservar sus valores sin contarse aquí. Reanude la ejecución hasta el final, o pulse Aplicar de nuevo, y luego verifique.",
+      "notMaskedSince": "Sin enmascarar: {{fields}}. Estos campos son personales en la org desde que empezó la ejecución; se reanudó con las reglas con las que empezó, y conservan sus valores. Una nueva ejecución los enmascara.",
+      "notMaskedSinceUnread": "No se sabe si la org tiene otros campos personales desde que empezó la ejecución: se reanudó con las reglas con las que empezó, y cualquier campo así conserva sus valores.",
       "slices": "Tramos: {{read}} leídos, {{restored}} restaurados desde entonces, {{notTaken}} nunca respaldados. Registros que ningún tramo conservó: {{notKept}}.",
       "notReached_one": "{{object}}: la ejecución se detuvo antes de {{formatted}} registro, que ningún tramo contiene: no se enmascaró. Reanudada hasta el final, lo enmascara; abandonada, lo hace una nueva ejecución.",
       "notReached_other": "{{object}}: la ejecución se detuvo antes de {{formatted}} registros, que ningún tramo contiene: no se enmascararon. Reanudada hasta el final, los enmascara; abandonada, lo hace una nueva ejecución.",
@@ -4593,6 +4596,8 @@
       "backup": "Respaldo",
       "template": "Plantilla",
       "verified": "Registros verificados",
+      "recognizedSince": "Sin enmascarar, personales en la org desde que empezó la ejecución",
+      "recognizedSinceUnread": "Otros campos personales en la org desde que empezó la ejecución: no se sabe",
       "valuesLeft": "Valores restantes",
       "foundElsewhere": "Encontrados en otro campo",
       "recordsGone": "Registros desaparecidos desde entonces",

@@ -340,6 +340,9 @@ export const recoveryStatusSchema = z
             recordsNotRead: countSchema,
             /** Of those, the ones the backup holds no copy of; absent of a verification before 1.96.0, or of a clone's. */
             recordsNotKept: countSchema.optional(),
+            /** The fields a resume of the masking left, personal in the org since it began. */
+            recognizedSince: z.array(z.string().min(1).max(255)).optional(),
+            recognizedSinceUnread: z.literal(true).optional(),
           })
           .optional(),
       })

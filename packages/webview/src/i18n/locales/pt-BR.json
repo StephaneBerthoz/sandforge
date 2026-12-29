@@ -3415,6 +3415,7 @@
       "notKept": "Esta execução não guardou nenhum valor: não há com o que comparar a org, então ela não pode ser verificada. Deixe “Guardar os valores antes” marcado na próxima execução.",
       "verdict": {
         "clean": "Nenhum valor restante: cada registro guardado foi lido, e nenhum contém um valor que tinha antes.",
+        "cleanMasked": "Nenhum valor restante nos campos que a execução mascarou: cada registro guardado foi lido, e nenhum contém neles um valor que tinha antes.",
         "left": "Valores restantes: há registros que ainda contêm um valor que tinham antes do mascaramento, em um campo ou no seu histórico de campos.",
         "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada, ou a execução não informou tudo o que deixou."
       },
@@ -3440,6 +3441,8 @@
       "leftUnmasked_one": "{{object}}: esta execução não mascarou {{formatted}} registro. O backup dela não contém nenhuma cópia dele, então ficou como estava. Outra execução o mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
       "leftUnmasked_other": "{{object}}: esta execução não mascarou {{formatted}} registros. O backup dela não contém nenhuma cópia deles, então ficaram como estavam. Outra execução os mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
       "leftUnsaid": "A execução não informou, com o backup dela, todos os registros que deixou como estavam: foi interrompida antes do fim, não conseguiu procurar os registros criados enquanto avançava, ou não conseguiu atualizar o backup. Alguns podem manter seus valores sem serem contados aqui. Retome a execução até o fim, ou clique em Aplicar de novo, e depois verifique.",
+      "notMaskedSince": "Não mascarados: {{fields}}. Esses campos são pessoais na org desde que a execução começou; ela foi retomada com as regras com que começou, e eles mantêm seus valores. Uma nova execução os mascara.",
+      "notMaskedSinceUnread": "Não se sabe se a org tem outros campos pessoais desde que a execução começou: ela foi retomada com as regras com que começou, e qualquer campo assim mantém seus valores.",
       "slices": "Partes: {{read}} lidas, {{restored}} restauradas desde então, {{notTaken}} nunca copiadas. Registros que nenhuma parte guardou: {{notKept}}.",
       "notReached_one": "{{object}}: a execução parou antes de {{formatted}} registro, que nenhuma parte contém: ele não foi mascarado. Retomada até o fim, ela o mascara; abandonada, uma nova execução o faz.",
       "notReached_other": "{{object}}: a execução parou antes de {{formatted}} registros, que nenhuma parte contém: eles não foram mascarados. Retomada até o fim, ela os mascara; abandonada, uma nova execução o faz.",
@@ -4593,6 +4596,8 @@
       "backup": "Backup",
       "template": "Modelo",
       "verified": "Registros verificados",
+      "recognizedSince": "Não mascarados, pessoais na org desde que a execução começou",
+      "recognizedSinceUnread": "Outros campos pessoais na org desde que a execução começou: não se sabe",
       "valuesLeft": "Valores restantes",
       "foundElsewhere": "Encontrados em outro campo",
       "recordsGone": "Registros sumidos desde então",

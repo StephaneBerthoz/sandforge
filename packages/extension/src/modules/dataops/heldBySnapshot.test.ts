@@ -442,6 +442,14 @@ describe('what a snapshot keeps of the records it holds no copy of', () => {
       expect(kept.get(key)).toEqual({ orgId: 'org', masking: MASKING });
     });
 
+    it('keeps with them the fields a resume leaves, past the end of its run', () => {
+      const { said, masking } = storeOf(MASKING);
+
+      said.open({ recognizedSince: ['Contact.Title'] });
+      expect(said.close([], true)).toBeUndefined();
+      expect(masking()).toEqual({ ...MASKING, recognizedSince: ['Contact.Title'] });
+    });
+
     it('keeps that all is not said when the store takes no more, whatever comes after, and gives back why', () => {
       const { said, masking, log, full } = storeOf({ ...MASKING, leftUnsaid: true });
       full.now = true;
@@ -464,6 +472,8 @@ describe('what a snapshot keeps of the records it holds no copy of', () => {
       const open = storeOf({ ...MASKING, leftUnsaid: true });
       open.full.now = true;
       expect(() => open.said.open()).not.toThrow();
+      expect(() => open.said.open({})).not.toThrow();
+      expect(() => open.said.open({ recognizedSince: ['Contact.Title'] })).toThrow(/disk full/);
     });
 
     it('says that a snapshot which keeps nothing of its run could not be told what was left', () => {

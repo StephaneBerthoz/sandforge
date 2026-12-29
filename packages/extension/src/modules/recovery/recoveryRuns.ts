@@ -39,6 +39,7 @@ import type { ConfigEntry } from '../../core/storage/ConfigStoreBackend.js';
 import { AuditTrailStore } from '../audit/auditTrail.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { organizationIdsAmong, type DataChangeOrg } from '../dataops/dataChangesKept.js';
+import { recognizedSinceKept, type RecognizedSinceKept } from '../dataops/recognizedSince.js';
 import { BACKUP_SET_PREFIX } from '../dataops/slices/backupSet.js';
 
 /** A masking as step 3 counts it: when, where it ran, and its verification. */
@@ -68,6 +69,17 @@ function countOf(details: AuditLogEntry['details'], key: string): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+/** What an entry's details say a resume of the masking left: its fields, joined in one text. */
+function leftByResumeOf(details: AuditLogEntry['details']): RecognizedSinceKept {
+  const fields = details?.['recognizedSince'];
+  return recognizedSinceKept({
+    ...(typeof fields === 'string'
+      ? { recognizedSince: fields.split(', ').filter((field) => field !== '') }
+      : {}),
+    ...(details?.['recognizedSinceUnread'] === true ? { recognizedSinceUnread: true } : {}),
+  });
+}
+
 /** A verification, as step 3 says it, from the audit entry its handler recorded. */
 function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined {
   const verdict = VERDICT_OF[entry.outcome ?? ''];
@@ -87,6 +99,7 @@ function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined 
     ...(typeof details?.['recordsNotKept'] === 'number'
       ? { recordsNotKept: countOf(details, 'recordsNotKept') }
       : {}),
+    ...leftByResumeOf(details),
   };
 }
 

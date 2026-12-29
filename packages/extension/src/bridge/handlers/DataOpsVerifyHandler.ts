@@ -241,6 +241,10 @@ export class DataOpsVerifyHandler implements DomainHandler {
         recordsNotRead: totals.notRead + totals.notKept,
         recordsNotKept: totals.notKept,
         ...(verification.leftUnsaid ? { leftUnsaid: true } : {}),
+        ...(verification.recognizedSince
+          ? { recognizedSince: verification.recognizedSince.join(', ') }
+          : {}),
+        ...(verification.recognizedSinceUnread ? { recognizedSinceUnread: true } : {}),
         ...(notReached.length > 0 ? { notReached: notReached.join('; ') } : {}),
         requests: verification.reads.requests,
       },

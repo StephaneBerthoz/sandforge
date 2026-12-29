@@ -114,6 +114,31 @@ describe('MaskingVerify', () => {
     expect(verify.mutate).toHaveBeenCalledWith({ orgId: 'org-1', backupId: 'run-1-snapshot' });
   });
 
+  it('names the fields a resume left beside a verdict held to those it masked', () => {
+    const clean = {
+      verdict: 'clean' as const,
+      objects: [],
+      totals: { ...found().totals, valuesLeft: 0, foundElsewhere: 0 },
+    };
+    verify.data = found({ ...clean, recognizedSince: ['Contact.Title'] });
+    const { unmount } = render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'No value left in the fields the run masked',
+    );
+    expect(screen.getByTestId('masking-verify-not-masked').textContent).toContain(
+      'Not masked: Contact.Title.',
+    );
+    expect(screen.queryByTestId('masking-verify-not-masked-unread')).toBeNull();
+    unmount();
+
+    verify.data = found({ ...clean, recognizedSinceUnread: true });
+    render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+    expect(screen.getByTestId('masking-verify-verdict').textContent).toContain(
+      'No value left in the fields the run masked',
+    );
+    expect(screen.getByTestId('masking-verify-not-masked-unread')).toBeTruthy();
+  });
+
   it('names each value left and each value found elsewhere, with the Ids to open', () => {
     verify.data = found();
 

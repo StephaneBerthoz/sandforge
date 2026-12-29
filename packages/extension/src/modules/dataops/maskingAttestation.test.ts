@@ -67,6 +67,21 @@ const READS: VerifyReads = {
   }),
 };
 
+/** The same org after a masking that left nothing. */
+const CLEAN_READS: VerifyReads = {
+  ...READS,
+  query: async (statement) => {
+    const records = [...statement.matchAll(/'([^']+)'/g)].map((m) => ({
+      Id: m[1]!,
+      FirstName: 'Avery',
+      LastName: 'Lane',
+      Email: 'avery.lane@example.invalid',
+      Description: null,
+    }));
+    return { totalSize: records.length, records };
+  },
+};
+
 const TO_VERIFY: MaskingToVerify = {
   from: 'snapshot',
   backupId: 'run-1-snapshot',
@@ -144,9 +159,41 @@ describe('the attestation of a masking', () => {
     );
     expect(attestationOf(everything).anonymizationMode).toBe('everything');
     expect(attestationMarkdown(everything)).toContain(
-      '- Anonymization: everything: the fields named under Rules, those SandForge recognizes as ' +
-        'personal. A field it does not recognize is not among them, and keeps its value\n',
+      '- Anonymization: everything: the fields named under Rules, those SandForge recognized as ' +
+        'personal when the run began, on 2026-12-01T10:00:00.000Z. A field it does not recognize ' +
+        'is not among them, and keeps its value\n',
     );
+    expect(attestationMarkdown(everything)).not.toContain('Not masked');
+    expect(attestationOf(everything)).not.toHaveProperty('recognizedSince');
+  });
+
+  it('names the fields personal in the org since, which a resume left, and calls clean those it masked alone', async () => {
+    const attest = async (since: Partial<MaskingToVerify>) => {
+      const verification = await verifyMasking(
+        CLEAN_READS,
+        {
+          ...TO_VERIFY,
+          template: { id: 'tpl-auto-personal', name: 'Recognized personal fields (automatic)' },
+          ...since,
+        },
+        { verificationId: 'v-3', org: { name: 'UAT', type: 'Sandbox' } },
+      );
+      expect(verification.verdict).toBe('clean');
+      return { json: attestationOf(verification), markdown: attestationMarkdown(verification) };
+    };
+
+    const known = await attest({ recognizedSince: ['Contact.Title'] });
+    expect(known.json.recognizedSince).toEqual(['Contact.Title']);
+    expect(known.markdown).toContain(
+      '- Not masked: Contact.Title: personal in the org since the run began, and not masked.',
+    );
+    expect(known.markdown).toContain('- Verdict: No value left in the fields the run masked:');
+    expect(known.markdown).not.toContain('none holds a value it held before');
+
+    const unknown = await attest({ recognizedSinceUnread: true });
+    expect(unknown.json).toMatchObject({ recognizedSinceUnread: true });
+    expect(unknown.markdown).toContain('- Not masked: whether the org had any personal fields');
+    expect(unknown.markdown).toContain('- Verdict: No value left in the fields the run masked:');
   });
 
   it('says which records the run left with no copy in its snapshot, and never that they are masked', async () => {

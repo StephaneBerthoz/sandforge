@@ -3415,6 +3415,7 @@
       "notKept": "Cette exécution n'a conservé aucune valeur : rien ne permet de comparer l'org, elle ne peut donc pas être vérifiée. Laissez « Conserver d'abord les valeurs » coché à la prochaine exécution.",
       "verdict": {
         "clean": "Aucune valeur restante : chaque enregistrement conservé a été relu, et aucun ne contient une valeur qu'il avait avant.",
+        "cleanMasked": "Aucune valeur restante dans les champs que l'exécution a masqués : chaque enregistrement conservé a été relu, et aucun n'y contient une valeur qu'il avait avant.",
         "left": "Valeurs restantes : des enregistrements contiennent encore une valeur qu'ils avaient avant le masquage, dans un champ ou dans leur historique des champs.",
         "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
       },
@@ -3440,6 +3441,8 @@
       "leftUnmasked_one": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrement. Sa sauvegarde n'en contient pas de copie : il a été laissé tel quel. Une autre exécution le masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
       "leftUnmasked_other": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrements. Sa sauvegarde n'en contient pas de copie : ils ont été laissés tels quels. Une autre exécution les masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
       "leftUnsaid": "L'exécution n'a pas indiqué, avec sa sauvegarde, tous les enregistrements qu'elle a laissés tels quels : elle a été arrêtée avant la fin, n'a pas pu chercher les enregistrements créés pendant qu'elle avançait, ou n'a pas pu mettre à jour la sauvegarde. Certains peuvent garder leurs valeurs sans être comptés ici. Reprenez l'exécution jusqu'au bout, ou appliquez à nouveau, puis vérifiez.",
+      "notMaskedSince": "Non masqués : {{fields}}. Ces champs sont devenus personnels dans l’org depuis le début de l’exécution ; elle a été reprise avec ses règles du début, et ils gardent leurs valeurs. Une nouvelle exécution les masque.",
+      "notMaskedSinceUnread": "Impossible de dire si l’org a d’autres champs personnels depuis le début de l’exécution : elle a été reprise avec ses règles du début, et un tel champ garde ses valeurs.",
       "slices": "Tranches : {{read}} relues, {{restored}} restaurées depuis, {{notTaken}} jamais sauvegardées. Enregistrements qu'aucune tranche n'a conservés : {{notKept}}.",
       "notReached_one": "{{object}} : l'exécution s'est arrêtée avant {{formatted}} enregistrement, qu'aucune tranche ne contient : il n'a pas été masqué. Reprise jusqu'au bout, elle le masque ; abandonnée, une nouvelle exécution s'en charge.",
       "notReached_other": "{{object}} : l'exécution s'est arrêtée avant {{formatted}} enregistrements, qu'aucune tranche ne contient : ils n'ont pas été masqués. Reprise jusqu'au bout, elle les masque ; abandonnée, une nouvelle exécution s'en charge.",
@@ -4593,6 +4596,8 @@
       "backup": "Sauvegarde",
       "template": "Modèle",
       "verified": "Enregistrements vérifiés",
+      "recognizedSince": "Non masqués, devenus personnels dans l’org depuis le début de l’exécution",
+      "recognizedSinceUnread": "Autres champs devenus personnels dans l’org depuis le début de l’exécution : inconnus",
       "valuesLeft": "Valeurs restantes",
       "foundElsewhere": "Trouvées ailleurs",
       "recordsGone": "Enregistrements disparus depuis",

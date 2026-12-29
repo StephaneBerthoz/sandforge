@@ -3415,6 +3415,7 @@
       "notKept": "Dieser Lauf hat keine Werte aufbewahrt: Es gibt nichts, womit die Org verglichen werden kann, daher lässt er sich nicht prüfen. Lassen Sie beim nächsten Lauf „Die Werte vorher aufbewahren“ angehakt.",
       "verdict": {
         "clean": "Kein Wert übrig: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält einen Wert, den er vorher hatte.",
+        "cleanMasked": "Kein Wert übrig in den Feldern, die der Lauf maskiert hat: Jeder aufbewahrte Datensatz wurde gelesen, und keiner enthält darin einen Wert, den er vorher hatte.",
         "left": "Werte übrig: Datensätze enthalten noch einen Wert, den sie vor der Maskierung hatten, in einem Feld oder in ihrem Feldverlauf.",
         "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
       },
@@ -3440,6 +3441,8 @@
       "leftUnmasked_one": "{{object}}: Dieser Lauf hat {{formatted}} Datensatz nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieb er unverändert. Ein weiterer Lauf maskiert ihn: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
       "leftUnmasked_other": "{{object}}: Dieser Lauf hat {{formatted}} Datensätze nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieben sie unverändert. Ein weiterer Lauf maskiert sie: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
       "leftUnsaid": "Der Lauf hat in seiner Sicherung nicht alle Datensätze angegeben, die er unverändert ließ: Er wurde vor dem Ende angehalten, konnte nicht nach den währenddessen erstellten Datensätzen suchen oder konnte die Sicherung nicht aktualisieren. Einige können ihre Werte behalten, ohne hier gezählt zu sein. Setzen Sie den Lauf bis zum Ende fort oder klicken Sie erneut auf „Anwenden“, und prüfen Sie dann.",
+      "notMaskedSince": "Nicht maskiert: {{fields}}. Diese Felder gelten in der Org erst seit Beginn des Laufs als personenbezogen; er wurde mit seinen anfänglichen Regeln fortgesetzt, und sie behalten ihre Werte. Ein neuer Lauf maskiert sie.",
+      "notMaskedSinceUnread": "Ob die Org seit Beginn des Laufs weitere personenbezogene Felder hat, ist nicht bekannt: Er wurde mit seinen anfänglichen Regeln fortgesetzt, und ein solches Feld behält seine Werte.",
       "slices": "Abschnitte: {{read}} gelesen, {{restored}} seitdem wiederhergestellt, {{notTaken}} nie gesichert. Datensätze, die kein Abschnitt aufbewahrt hat: {{notKept}}.",
       "notReached_one": "{{object}}: Der Lauf endete vor {{formatted}} Datensatz, den kein Abschnitt enthält: Er wurde nicht maskiert. Bis zum Ende fortgesetzt, maskiert ihn der Lauf; aufgegeben, tut es ein neuer Lauf.",
       "notReached_other": "{{object}}: Der Lauf endete vor {{formatted}} Datensätzen, die kein Abschnitt enthält: Sie wurden nicht maskiert. Bis zum Ende fortgesetzt, maskiert sie der Lauf; aufgegeben, tut es ein neuer Lauf.",
@@ -4593,6 +4596,8 @@
       "backup": "Sicherung",
       "template": "Vorlage",
       "verified": "Geprüfte Datensätze",
+      "recognizedSince": "Nicht maskiert, in der Org seit Beginn des Laufs personenbezogen",
+      "recognizedSinceUnread": "Weitere seit Beginn des Laufs personenbezogene Felder der Org: nicht bekannt",
       "valuesLeft": "Übrige Werte",
       "foundElsewhere": "Anderswo gefunden",
       "recordsGone": "Seitdem verschwundene Datensätze",
