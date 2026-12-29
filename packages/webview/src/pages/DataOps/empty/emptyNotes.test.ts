@@ -86,6 +86,18 @@ describe('emptyNotesWords', () => {
     }
   });
 
+  it('says in German that what the jobs still delete sets off the automation, one or several', async () => {
+    await i18n.changeLanguage('de');
+    const running = (jobs: number): string[] =>
+      emptyNotesWords([notice('EMPTY_JOBS_RUNNING', { count: jobs, formatted: jobs })], t);
+    expect(running(1)[0]).toMatch(
+      /was der Job ab jetzt löscht, löst die Automatisierung der Org aus\.$/,
+    );
+    expect(running(2)[0]).toMatch(
+      /was die Jobs ab jetzt löschen, löst die Automatisierung der Org aus\.$/,
+    );
+  });
+
   it('says the reason a note holds in the same language', async () => {
     await i18n.changeLanguage('fr');
     expect(

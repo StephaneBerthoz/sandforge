@@ -13266,8 +13266,8 @@
     },
     "note": {
       "nothingLeft": "Die Org enthält nichts mehr, was die Simulation löschen würde: Nichts wurde gesendet.",
-      "jobsRunning_one": "Nach zehn Minuten lief in der Org noch {{formatted}} Bulk-API-Job: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was der Job ab jetzt löscht, führt die Automatisierung der Org aus.",
-      "jobsRunning_other": "Nach zehn Minuten liefen in der Org noch {{formatted}} Bulk-API-Jobs: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was die Jobs ab jetzt löschen, führt die Automatisierung der Org aus.",
+      "jobsRunning_one": "Nach zehn Minuten lief in der Org noch {{formatted}} Bulk-API-Job: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was der Job ab jetzt löscht, löst die Automatisierung der Org aus.",
+      "jobsRunning_other": "Nach zehn Minuten liefen in der Org noch {{formatted}} Bulk-API-Jobs: Was stummgeschaltet war, wurde trotzdem wiederhergestellt, und was die Jobs ab jetzt löschen, löst die Automatisierung der Org aus.",
       "sinceUnread": "Ob nach der Simulation {{object}}-Datensätze angelegt wurden, konnte nicht gelesen werden: {{reason}}",
       "journalUnwritten": "Das Journal dieses Leerens konnte nicht geschrieben werden ({{reason}}): Es wurde dort angehalten, damit seinem Rückgängig nichts von dem fehlt, was es gelöscht hat.",
       "refusedAgain_one": "Die Org hat den {{formatted}} Datensatz, den dieses Leeren übrig gelassen hatte, erneut verweigert; der Grund steht oben. Er bleibt, und das Leeren ist abgeschlossen. Rückgängig holt zurück, was es gelöscht hat.",
