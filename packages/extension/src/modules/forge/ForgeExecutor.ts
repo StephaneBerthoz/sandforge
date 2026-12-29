@@ -5351,11 +5351,14 @@ class SimulatedIds {
    */
   private readonly uniqueValues = new Map<string, Map<string, string>>();
 
-  /** A new id for a record of the object whose ids begin with `keyPrefix`. */
+  /**
+   * A new id for a record of the object whose ids begin with `keyPrefix`: as
+   * of any id, its first fifteen characters name the record alone.
+   */
   idFor(keyPrefix: string | null | undefined): string {
     this.issued++;
     const prefix = keyPrefix && /^[A-Za-z0-9]{3}$/.test(keyPrefix) ? keyPrefix : '000';
-    const id = `${prefix}SIM${String(this.issued).padStart(12, '0')}`;
+    const id = `${prefix}SIM${String(this.issued).padStart(9, '0')}AAA`;
     this.ids.add(id);
     return id;
   }

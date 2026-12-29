@@ -270,7 +270,7 @@ describe('ForgeExecutor, an opportunity cloned again into the org that holds its
 
 describe('ForgeExecutor, an order cloned into an org that prices one of its products otherwise', () => {
   /** The clone of the order, into an org that holds the first product at 120 where the source sells it at 100. */
-  async function cloneOrder(dryRun = false) {
+  async function cloneOrder(dryRun = false, { heldIn = 'USD' } = {}) {
     const { deps, held } = target();
     held.Product2 = [{ Id: id('01t', 801), Name: 'Product 1', Code__c: 'C-1' }];
     held.PricebookEntry = [
@@ -278,7 +278,7 @@ describe('ForgeExecutor, an order cloned into an org that prices one of its prod
         Id: id('01u', 801),
         Pricebook2Id: TARGET_BOOK,
         Product2Id: id('01t', 801),
-        CurrencyIsoCode: 'USD',
+        CurrencyIsoCode: heldIn,
         UnitPrice: 120,
       },
     ];
@@ -319,5 +319,12 @@ describe('ForgeExecutor, an order cloned into an org that prices one of its prod
     const real = await cloneOrder();
     expect(summary.wouldInsertCount).toBe(real.summary.successCount);
     expect(summary.listPricesLeftOut).toBe(1);
+  });
+
+  it('keeps in a dry run the list price of each line whose price the run would write, at its own amount', async () => {
+    const { summary } = await cloneOrder(true, { heldIn: 'EUR' });
+
+    expect(summary.wouldInsertCount).toBe(6);
+    expect(summary.listPricesLeftOut).toBeUndefined();
   });
 });
