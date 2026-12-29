@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { phoneDigits, type CopiesHolding, type LocalCopy } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compressedSnapshotFiles } from '../checkpoint/compressedSnapshotFiles.js';
+import { overwriteBackupIdOf } from '../sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles, type BackupRecord } from './BackupRecordStore.js';
 import { phoneTail, sameText } from './SubjectSearch.js';
 
@@ -104,19 +105,25 @@ export function recordsOfCheckpoint(
   };
 }
 
-/** The values the journal of a rewind keeps, in its folder: of an object it wrote over none, none. */
+/**
+ * The values the journal of a rewind keeps, in its folder, under the backup
+ * the rewind names after itself (`overwriteBackupIdOf`): of an object it
+ * wrote over none, none. Found by the end of the files' names, `Visit__c` was
+ * read in the file of `Pack__Visit__c`, another object's records.
+ */
 export function recordsOfJournal(checkpointDir: string, rewindId: string): CopyRecords {
   const store = new BackupRecordStore(nodeBackupFiles(join(checkpointDir, 'rewinds', rewindId)));
+  const backupId = overwriteBackupIdOf(rewindId);
   return async (objectApiName) => {
-    const names = await store.names();
-    if (names === undefined) return 'unread';
-    const suffix = new RegExp(`^(.+)__(${objectApiName})\\.(?:ndjson|json)$`, 'i');
-    for (const file of names) {
-      const [, id, name] = suffix.exec(file) ?? [];
-      const batches = id && name ? await store.batches(id, name, BATCH) : undefined;
-      if (batches) return batches;
-    }
-    return 'none';
+    const held = await store.names();
+    if (held === undefined) return 'unread';
+    const files = store.namesOf(backupId, objectApiName);
+    // An object is asked for whatever its case, and a file is named in its own.
+    const file = [...held].find((name) => files.some((one) => sameName(one, name)));
+    if (file === undefined) return 'none';
+    const at = backupId.length + '__'.length;
+    const name = file.slice(at, at + objectApiName.length);
+    return (await store.batches(backupId, name, BATCH)) ?? 'unread';
   };
 }
 

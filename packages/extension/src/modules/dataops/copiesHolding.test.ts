@@ -321,4 +321,30 @@ describe('the records of a copy', () => {
     writeFileSync(join(dir, 'rewinds', 'rw-2', 'backups'), '');
     expect(await readOf(recordsOfJournal(dir, 'rw-2'), 'Contact')).toBe('unread');
   });
+
+  it('never reads the records of a packaged object for those of the plain one that ends like it, nor the other way', async () => {
+    const dir = scratch();
+    const VISIT = 'a00xx0000000001AAA';
+    const PACKED = 'a01xx0000000001AAA';
+    const journalOf = (rewindId: string): BackupRecordStore =>
+      new BackupRecordStore(nodeBackupFiles(join(dir, 'rewinds', rewindId)));
+
+    // The rewind wrote over one of the two alone.
+    await kept(journalOf('rw-pack'), 'sync-before-rw-pack', 'Pack__Visit__c', [{ Id: PACKED }]);
+    expect(await readOf(recordsOfJournal(dir, 'rw-pack'), 'visit__c')).toBe('none');
+    expect(await readOf(recordsOfJournal(dir, 'rw-pack'), 'pack__visit__c')).toEqual([
+      { Id: PACKED },
+    ]);
+    await kept(journalOf('rw-plain'), 'sync-before-rw-plain', 'Visit__c', [{ Id: VISIT }]);
+    expect(await readOf(recordsOfJournal(dir, 'rw-plain'), 'Pack__Visit__c')).toBe('none');
+
+    // It wrote over both.
+    const both = journalOf('rw-both');
+    await kept(both, 'sync-before-rw-both', 'Pack__Visit__c', [{ Id: PACKED }]);
+    await kept(both, 'sync-before-rw-both', 'Visit__c', [{ Id: VISIT }]);
+    expect(await readOf(recordsOfJournal(dir, 'rw-both'), 'Visit__c')).toEqual([{ Id: VISIT }]);
+    expect(await readOf(recordsOfJournal(dir, 'rw-both'), 'Pack__Visit__c')).toEqual([
+      { Id: PACKED },
+    ]);
+  });
 });
