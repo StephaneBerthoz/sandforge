@@ -73,6 +73,26 @@ describe('LaterWrites', () => {
     ).toEqual({ refused: false, change: held, overtaken: [] });
   });
 
+  it('refuses to have the source win over a deletion though the target has no field of the change', () => {
+    const writes = new LaterWrites();
+    const nothingShown = { ...held, record: { Ext__c: 'K1' }, targetValues: {} };
+    writes.note(RECORD, { replayId: 4, fields: ['Title'] });
+    expect(writes.stillToWrite(RECORD, nothingShown, 'source_wins')).toEqual({
+      refused: false,
+      change: nothingShown,
+      overtaken: [],
+    });
+
+    writes.note(RECORD, { replayId: 5 });
+
+    // The record's key is written all the same, which would create it again, empty.
+    expect(writes.stillToWrite(RECORD, nothingShown, 'source_wins')).toEqual({ refused: true });
+    // These write nothing, over a deletion too.
+    for (const decision of ['merge', 'manual'] as const) {
+      expect(writes.stillToWrite(RECORD, nothingShown, decision)).toMatchObject({ refused: false });
+    }
+  });
+
   it('refuses once every field asked for was written, and once the record was deleted', () => {
     const writes = new LaterWrites();
     writes.note(RECORD, { replayId: 5, fields: ['Title', 'Company', 'Phone'] });

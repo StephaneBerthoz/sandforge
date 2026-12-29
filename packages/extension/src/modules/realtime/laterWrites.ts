@@ -66,8 +66,10 @@ export class LaterWrites {
    * What a decision on a held change can still write: the change less the
    * fields a later one wrote. Refused when none is left of those it asks for,
    * when the record was deleted since, and for a deletion once anything of the
-   * record was written. A decision that asks for no field writes nothing, and
-   * is never refused.
+   * record was written. A `merge` or a `manual` one that asks for no field
+   * writes nothing, and is never refused; the source wins by the record's key
+   * alone where the target has no field of the change, and that write would
+   * make a deleted record again, empty.
    *
    * @param record - The record, as {@link note} was given it.
    * @param change - The change as it was held.
@@ -93,8 +95,8 @@ export class LaterWrites {
         ? pickWrites(picks?.[field])
         : resolution !== 'merge' || change.record[field] !== null,
     );
-    if (asked.length === 0) return { refused: false, change, overtaken: [] };
-    if (later(known.deleted)) return { refused: true };
+    const writes = asked.length > 0 || resolution === 'source_wins';
+    if (writes && later(known.deleted)) return { refused: true };
     const overtaken = asked.filter((field) => later(known.fields.get(field)));
     if (overtaken.length === 0) return { refused: false, change, overtaken };
     if (overtaken.length === asked.length) return { refused: true };

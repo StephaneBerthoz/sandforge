@@ -769,6 +769,13 @@ describe('RealtimeSession', () => {
       expect(
         (await deletedSince.subject.resolveConflict(change.conflictId, 'source_wins')).success,
       ).toBe(false);
+      // Though the target has no field of it: its key alone would make the record again.
+      const nothingShown = { ...change, record: { Ext__c: 'K1' }, targetValues: {} };
+      const keyAlone = await overtakenBy(undefined, nothingShown);
+      expect(
+        (await keyAlone.subject.resolveConflict(change.conflictId, 'source_wins')).success,
+      ).toBe(false);
+      expect(keyAlone.resolve).not.toHaveBeenCalled();
 
       const deletion: HeldChange = {
         ...change,
