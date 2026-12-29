@@ -7266,7 +7266,7 @@
       "leadUnsure": "The records written before this part of the run may hold these personal fields as the source does:",
       "notRead": "its fields could not be read",
       "mayBeUnticked": "Some of them may have been unticked for that part, which did not keep who left them.",
-      "putRight": "This part anonymized them. To put those records right, remove them from the history and clone again, or mask them in DataOps."
+      "putRight": "This part anonymized them. To put those records right, delete them from the history and clone again, or mask them in DataOps."
     },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",

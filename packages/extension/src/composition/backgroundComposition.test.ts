@@ -1473,7 +1473,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       '• Account: Phone, Website',
       `• Contact: ${many.slice(0, 8).join(', ')} and 2 more`,
       '• Lead: its fields could not be read',
-      'This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.',
+      'This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.',
     ]);
 
     const unsure = runQuestionDetail({

@@ -1543,7 +1543,7 @@ function copiedAsReadLines({ objects, unsure, mayBeUnticked }: ForgeCopiedAsRead
   }
   lines.push(
     vscode.l10n.t(
-      'This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.',
+      'This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.',
     ),
   );
   return lines;

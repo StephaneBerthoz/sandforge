@@ -157,7 +157,7 @@ describe('ForgeDiscovery — Clone directly', () => {
     const [execute] = posted('forge:execute');
     const state = useForgeStore.getState();
     expect(execute.payload).toEqual({
-      graph: { ...DISCOVERED, classification: { requests: 1, refused: [] } },
+      graph: { ...DISCOVERED, classification: { requests: 1, refused: [], readFor: ['Contact'] } },
       config: CONFIG,
       anonymizationRules: state.anonymizationRules,
       reviewSkipped: true,

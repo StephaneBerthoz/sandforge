@@ -137,7 +137,7 @@
   "• {0}: its fields could not be read": "• {0}: its fields could not be read",
   "• {0}: {1} and {2} more": "• {0}: {1} and {2} more",
   "Some of them may have been unticked for the run that wrote those records: it did not keep who left them.": "Some of them may have been unticked for the run that wrote those records: it did not keep who left them.",
-  "This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.": "This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.",
+  "This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.": "This run anonymizes them in what it still has to write. To put those records right, delete them from the history of Forge once it ends and clone again, or mask them in DataOps.",
   "Not counted: {0}, {1} records, held back for a record type closed to the user the run writes as.": "Not counted: {0}, {1} records, held back for a record type closed to the user the run writes as.",
   "Not counted: {0}, {1} records, held back for a record type the target has none of, which it would refuse.": "Not counted: {0}, {1} records, held back for a record type the target has none of, which it would refuse.",
   "Not counted: {0}, {1} records held back with a record they cannot be written without, held back itself.": "Not counted: {0}, {1} records held back with a record they cannot be written without, held back itself.",
