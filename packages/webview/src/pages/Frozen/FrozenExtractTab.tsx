@@ -45,7 +45,7 @@ import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
-import { orgsToPick } from '../../utils/orgsToPick';
+import { orgsToPick } from '../../utils/orgFormatters';
 
 /** Draft row for one coverage axis. */
 interface AxisDraft {

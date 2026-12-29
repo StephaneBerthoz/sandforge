@@ -34,7 +34,7 @@ import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { formatNumber } from '../../utils/formatters';
-import { orgsToPick } from '../../utils/orgsToPick';
+import { orgsToPick } from '../../utils/orgFormatters';
 import { CheckpointList } from './CheckpointList';
 import {
   ExportCheckpoint,

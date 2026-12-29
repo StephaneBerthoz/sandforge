@@ -9,7 +9,7 @@ import de from '../i18n/locales/de.json';
 import es from '../i18n/locales/es.json';
 import ja from '../i18n/locales/ja.json';
 import ptBR from '../i18n/locales/pt-BR.json';
-import { deducedSandboxKind, orgOptionLabel, orgTypeLabel } from './orgFormatters';
+import { deducedSandboxKind, orgOptionLabel, orgsToPick, orgTypeLabel } from './orgFormatters';
 
 let instance: I18n;
 
@@ -189,5 +189,22 @@ describe('orgOptionLabel', () => {
         instance.t,
       ),
     ).toBe('00D000000000001AAA [PROD]');
+  });
+});
+
+const pickable = (id: string, status: SalesforceOrg['status']): SalesforceOrg =>
+  ({ id, alias: id, status, orgType: 'Sandbox', tags: [] }) as unknown as SalesforceOrg;
+
+describe('orgsToPick', () => {
+  const orgs = [pickable('dev', 'connected'), pickable('qa', 'expired'), pickable('uat', 'error')];
+
+  it('lists the connected orgs alone while none is picked', () => {
+    for (const none of ['', null, undefined]) {
+      expect(orgsToPick(orgs, none).map(({ id }) => id)).toEqual(['dev']);
+    }
+  });
+
+  it('keeps the org picked, with its status, once its session has ended', () => {
+    expect(orgsToPick(orgs, 'qa')).toEqual([orgs[0], orgs[1]]);
   });
 });

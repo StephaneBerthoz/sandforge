@@ -12,7 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { copiesProductionData, guardTierOf, isCurrencyCode } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
-import { orgsToPick } from '../../utils/orgsToPick';
+import { orgsToPick } from '../../utils/orgFormatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 import { frozenErrorWords, megabytes, type FrozenErrorPayload } from '../Frozen/frozenErrorWords';
 

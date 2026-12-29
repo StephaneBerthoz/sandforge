@@ -81,7 +81,7 @@ import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeS
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
-import { orgsToPick } from '../../utils/orgsToPick';
+import { orgsToPick } from '../../utils/orgFormatters';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 
