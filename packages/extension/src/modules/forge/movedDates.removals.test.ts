@@ -356,3 +356,101 @@ describe('two runs tied in one org, the earlier taken back first', () => {
     },
   );
 });
+
+describe('a run that wrote over, or deleted, what another made', () => {
+  const BACKUP = 'sync-before-later';
+  const removed = (over: Partial<SyncRunKept>) => {
+    const target = datesIn(ORG, 'later').watching(org);
+    return removeSyncRun({
+      run: {
+        runId: 'later',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'src-org',
+        targetOrgId: ORG,
+        startedAt: sec(LATER),
+        firstWrittenAt: sec(LATER + 2),
+        lastWriteAt: sec(LATER + 60),
+        lastWrittenAt: sec(LATER + 60),
+        end: { at: sec(LATER + 61), status: 'success' },
+        created: [],
+        ...over,
+      },
+      org: target,
+      includeChanged: false,
+      runUserId: MEMORY_ORG_USER,
+      store: {
+        updateRemoval: async (runId, change) => {
+          kept.set(runId, change(kept.get(runId) ?? {}));
+        },
+      },
+      undelete: (asked) => org.undelete(asked),
+      backups: {
+        batches: async (operationId, objectApiName) =>
+          operationId === BACKUP && objectApiName === 'Account'
+            ? {
+                async *[Symbol.asyncIterator]() {
+                  yield [{ Id: ACCOUNT, Description: 'Before' }];
+                },
+              }
+            : null,
+      },
+    });
+  };
+
+  it.each(['clone', 'load'] as const)(
+    'gives a record of a %s back its value and its date: that run is then taken back whole',
+    async (kind) => {
+      const before = wrote('earlier', kind, 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
+      wrote('later', 'sync', LATER, []);
+      org.edit('Account', ACCOUNT, { Description: 'After' });
+      org.touch('Account', ACCOUNT, sec(LATER + 5));
+
+      const { result } = await removed({
+        overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNT] }],
+        heldBefore: { [ACCOUNT.slice(0, 15)]: { at: sec(5), by: MEMORY_ORG_USER } },
+      });
+      expect(result.status).toBe('success');
+      expect(org.all('Account')).toEqual([expect.objectContaining({ Description: 'Before' })]);
+      expect(await takenBack(before)).toEqual({});
+    },
+  );
+
+  it('keeps it when a person had changed it before the run that wrote over it', async () => {
+    const before = wrote('earlier', 'clone', 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
+    wrote('later', 'sync', LATER, []);
+    org.edit('Account', ACCOUNT, { Description: 'After' });
+    org.touch('Account', ACCOUNT, sec(LATER + 5));
+
+    await removed({
+      overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNT] }],
+      heldBefore: { [ACCOUNT.slice(0, 15)]: { at: sec(900), by: COLLEAGUE } },
+    });
+    expect(await takenBack(before)).toEqual({ Account: 1 });
+  });
+
+  it('brings back a line it had deleted: the opportunity it dates is no change of the run that made it', async () => {
+    const { earlier } = TIED[ROLE_OF];
+    const before = wrote('earlier', 'clone', 0, earlier);
+    org.add(
+      'OpportunityLineItem',
+      { Id: LINE, OpportunityId: OPPORTUNITY, LastModifiedById: COLLEAGUE },
+      sec(3),
+    );
+    wrote('later', 'sync', LATER, []);
+    org.trash('OpportunityLineItem', LINE);
+    // Dated as the earlier run left them: what the later one's own delete dated is told apart.
+    for (const [objectApiName, id] of earlier) org.touch(objectApiName, id, sec(5));
+
+    await removed({ deleted: [{ objectApiName: 'OpportunityLineItem', ids: [LINE] }] });
+    expect(org.all('OpportunityLineItem')).toHaveLength(1);
+    expect(org.all('Opportunity')).toEqual([
+      expect.not.objectContaining({ LastModifiedDate: sec(5) }),
+    ]);
+
+    // The line, a colleague's, would hold its opportunity: gone, it dates nothing here.
+    org.datesAbove.clear();
+    org.hardDelete('OpportunityLineItem', LINE);
+    expect(await takenBack(before)).toEqual({});
+  });
+});
