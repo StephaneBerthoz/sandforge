@@ -150,6 +150,26 @@ describe('relationsMadeAgain', () => {
     expect(live()).toHaveLength(1);
   });
 
+  it('leaves one whose contact went with an account still to come back, though the run names no contact', async () => {
+    org.trash('Contact', C1);
+
+    // Left: the account of the contact, and the relation. Nothing says the contact is to come back.
+    const first = await again({ undeleted: undeletes({ left: [A1, R1] }, true) });
+
+    expect(first.objects[0]).toMatchObject({ refused: 1, goneForGood: 0 });
+    expect(first.objects[0].reasons).toEqual([expect.stringContaining('the next removal')]);
+    expect(first).toMatchObject({ left: [A1, R1], gone: [] });
+
+    // Answered gone by its own undelete, as the bin holds it no more: it stays to make all the same.
+    const gone = await again({ undeleted: undeletes({ left: [A1] }) });
+    expect(gone).toMatchObject({ left: [A1, R1], gone: [], objects: [{ refused: 1 }] });
+
+    // Nothing else is to come back: neither does the contact.
+    const over = await again({ undeleted: undeletes({ left: [R1] }, true) });
+    expect(over).toMatchObject({ left: [], gone: [R1], objects: [{ goneForGood: 1 }] });
+    expect(org.creates).toEqual([]);
+  });
+
   it('counts gone for good one whose account never comes back, and one whose backup was deleted', async () => {
     org.trash('Account', A2);
     const noAccount = await again();

@@ -92,6 +92,8 @@ const page = (records: unknown[]) => ({ records, totalSize: records.length, done
 
 let dir: string;
 let target: MemoryRestoreOrg;
+/** What the next undelete ends on, for a test that has it fail: those after it go through. */
+let undeleteOnce: ((ids: string[]) => Promise<unknown>) | undefined;
 
 /** A source that deleted both accounts since the run before, and the target that holds them. */
 function orgs(): void {
@@ -161,7 +163,11 @@ function orgs(): void {
     soap: {
       getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
       getUserInfo: async () => ({ userId: MEMORY_ORG_USER }),
-      undelete: async (ids: string[]) => target.undelete(ids),
+      undelete: async (ids: string[]) => {
+        const once = undeleteOnce;
+        undeleteOnce = undefined;
+        return once ? once(ids) : target.undelete(ids);
+      },
     },
     sobject: (name: string) => ({
       describe: async () => describedAs(name),
@@ -185,6 +191,7 @@ beforeEach(() => {
   vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
   // No sf on the PATH: a test that reached it would fail, never run it.
   vi.stubEnv('PATH', dir);
+  undeleteOnce = undefined;
   orgs();
 });
 afterEach(() => {
@@ -293,6 +300,50 @@ describe('sandforge-sync, a relation a person made with a contact of an account 
         'new Ids with what the run kept of them',
     );
     expect(removed.stdout).toContain('1 made again under new Ids');
+    expect(target.all('Account')).toHaveLength(2);
+    expect(target.all(RELATION)).toEqual([
+      expect.objectContaining({ ContactId: CONTACT, AccountId: A2, Roles: 'Influencer' }),
+    ]);
+  });
+
+  // The contact is in neither list of the run: it went with its account, and only that one is left.
+  it.each([
+    {
+      how: 'refuses the account of its contact, its row locked',
+      fails: async (ids: string[]) => {
+        const locked = { statusCode: 'UNABLE_TO_LOCK_ROW', message: 'unable to obtain access' };
+        return Promise.all(
+          ids.map(async (id) =>
+            id === A1
+              ? { id, success: false, errors: [locked] }
+              : ((await target.undelete([id])) as unknown[])[0],
+          ),
+        );
+      },
+      back: 1,
+    },
+    {
+      how: 'breaks before it answers',
+      fails: async (): Promise<never> => {
+        throw new Error('read ECONNRESET');
+      },
+      back: 0,
+    },
+  ])('stays to make again when the first undelete $how', async ({ fails, back }) => {
+    const { summary } = await deletedBoth();
+    undeleteOnce = fails;
+
+    const first = await remove(summary);
+
+    expect(first.code, first.stderr).toBe(PARTIAL_EXIT);
+    expect(target.all('Account')).toHaveLength(back);
+    expect(first.stdout).toContain('the next removal of the run makes it again');
+    expect(first.stdout).not.toContain('cannot be made again');
+
+    const next = await remove(summary);
+
+    expect(next.code, next.stderr).toBe(DONE_EXIT);
+    expect(next.stdout).toContain('1 made again under new Ids');
     expect(target.all('Account')).toHaveLength(2);
     expect(target.all(RELATION)).toEqual([
       expect.objectContaining({ ContactId: CONTACT, AccountId: A2, Roles: 'Influencer' }),

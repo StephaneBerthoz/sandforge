@@ -10,7 +10,9 @@
  * under a new id, once every undelete is through and both its ends are back.
  * A contact has one relation to an account at most: one it has already, given
  * back by the org or made since, is not made twice, and what a person wrote on
- * it stays. One whose contact or account never comes back is gone as it is.
+ * it stays. One whose contact or account is not back waits for the next removal
+ * while any other record of the run is still to bring back, and is gone for
+ * good once none is.
  */
 
 import { limitCauseOf, recordWriteHeaders, type ForgeRemovalSteps } from '@sandforge/shared';
@@ -245,6 +247,12 @@ export async function relationsMadeAgain(input: RelationsAgainInput): Promise<Sy
         ),
       );
       const toComeBack = new Set(undeleted.left.map(keyOf));
+      /**
+       * Whether the next removal has other records to bring back. A contact
+       * that went with its account is named nowhere when the run deleted no
+       * contact: only its account is left to come back, and brings it along.
+       */
+      const othersToCome = [...toComeBack].some((key) => !named.has(key));
       const making: Making[] = [];
       for (const id of missing) {
         const relation = relations.get(keyOf(id));
@@ -254,13 +262,12 @@ export async function relationsMadeAgain(input: RelationsAgainInput): Promise<Sy
           continue;
         }
         const { contact, account } = relation;
-        const away = [
-          ...(contacts.has(keyOf(contact)) ? [] : [contact]),
-          ...(accounts.has(keyOf(account)) ? [] : [account]),
-        ];
-        if (away.length > 0) {
-          const waits = away.every((end) => toComeBack.has(keyOf(end)));
-          settle([id], waits ? 'refused' : 'goneForGood', waits ? END_NOT_BACK : END_GONE);
+        if (!contacts.has(keyOf(contact)) || !accounts.has(keyOf(account))) {
+          settle(
+            [id],
+            othersToCome ? 'refused' : 'goneForGood',
+            othersToCome ? END_NOT_BACK : END_GONE,
+          );
         } else if (has.has(pairOf(relation))) settle([id], 'alreadyBack');
         else {
           has.add(pairOf(relation));
