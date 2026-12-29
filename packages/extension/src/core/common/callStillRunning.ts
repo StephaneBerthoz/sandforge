@@ -10,6 +10,9 @@
  * once the org can no longer be running the call.
  */
 
+/** The code of what is refused while the org may still be running a call of the run. */
+export const CALL_UNDERWAY = 'CALL_UNDERWAY';
+
 /** How long Salesforce lets one transaction run, at most. */
 export const LONGEST_CALL_MS = 10 * 60_000;
 
@@ -35,6 +38,17 @@ export function callLeftMs(sentAt: number, orgNow: number): number {
 export function callEndsWords(until: string, leftMs: number): string {
   const minutes = Math.max(1, Math.ceil((leftMs - 1_000) / 60_000));
   return `${until}, in about ${String(minutes)} minute(s)`;
+}
+
+/**
+ * Why a call is not settled while the org may still be running it, and from
+ * when it may be: what is not there yet is not what it did not write.
+ */
+export function mayStillRunWords(until: string, leftMs: number): string {
+  return (
+    'the org may still be running it, which Salesforce lets last ten minutes at most, and what ' +
+    `it writes would come after this read: ask again from ${callEndsWords(until, leftMs)}`
+  );
 }
 
 /** The date `leftMs` from `now`, by this machine's clock, to the second above: what is said, and read. */

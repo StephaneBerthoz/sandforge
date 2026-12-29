@@ -445,6 +445,9 @@ const WRITE_LINES: ReadonlySet<Line['kind']> = new Set([
   'wrote',
 ]);
 
+/** Lines written with no call of the rewind answered before them: a pass taken up, an undo. */
+const NO_ANSWER_LINES: ReadonlySet<Line['kind']> = new Set(['resumed', 'linksUndone', 'undo']);
+
 // ─── What a journal says ─────────────────────────────────────────────────────
 
 /** Ids of one object. */
@@ -541,6 +544,11 @@ export interface RewindJournalRead {
    * does, as in a journal of an earlier version.
    */
   orgAheadMs?: number;
+  /**
+   * The insert of records to make again it stopped during, no line after it
+   * saying that the org answered; absent when it stopped anywhere else.
+   */
+  remaking?: { objectApiName: string; rows: number; at: string };
   /** When it went through, by this machine's clock; absent from one stopped part way. */
   endedAt?: string;
   /** What its removals left on records, and when they ran: for its next pass. */
@@ -1332,6 +1340,7 @@ class FactsFold {
   private orgAheadMs: number | undefined;
   /** Taken up again, and nothing written since. */
   private takenUp = false;
+  private remaking: RewindJournalRead['remaking'];
 
   line(line: Line): void {
     if (this.head === undefined) {
@@ -1356,6 +1365,11 @@ class FactsFold {
       this.lastWrite = Math.max(this.lastWrite, Date.parse(line.at));
     }
     if ('step' in line) this.step = Math.max(this.step, line.step);
+    // One call at a time: any line of the rewind after an insert's came once
+    // the org had answered it. Neither a later pass nor an undo says that.
+    if (line.kind === 'recreating') {
+      this.remaking = { objectApiName: line.objectApiName, rows: line.ids.length, at: line.at };
+    } else if (!NO_ANSWER_LINES.has(line.kind)) this.remaking = undefined;
     if ('orgAheadMs' in line && !this.takenUp) {
       this.orgAheadMs = line.orgAheadMs ?? this.orgAheadMs;
     }
@@ -1410,6 +1424,7 @@ class FactsFold {
         ? { lastWriteAt: new Date(this.lastWrite).toISOString() }
         : {}),
       ...(this.orgAheadMs !== undefined ? { orgAheadMs: this.orgAheadMs } : {}),
+      ...(this.remaking ? { remaking: this.remaking } : {}),
       ...(this.endedAt !== undefined ? { endedAt: this.endedAt } : {}),
       rewind: foldState(this.rewindStates),
       undo: foldState(this.undoStates),
@@ -1632,6 +1647,23 @@ export async function readRewindJournal(
   const kept = await keptJournal(folder, rewindId);
   if (!kept) throw new CheckpointStoreError('notFound', 'No journal of this rewind is kept.');
   return readJournalFile(kept.file);
+}
+
+/**
+ * The insert of records to make again a rewind stopped during, with how far
+ * the org's clock stood ahead of this machine's then, when its journal says;
+ * undefined when it stopped anywhere else, or wrote no journal.
+ *
+ * @throws {CheckpointStoreError} `damaged`, when its journal cannot be read.
+ */
+export async function rewindRemaking(
+  folder: CheckpointFolder,
+  rewindId: string,
+): Promise<(NonNullable<RewindJournalRead['remaking']> & { orgAheadMs?: number }) | undefined> {
+  const facts = (await keptJournal(folder, rewindId))?.facts;
+  if (!facts?.remaking) return undefined;
+  const { orgAheadMs } = facts;
+  return { ...facts.remaking, ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) };
 }
 
 /** The lock's org must be the folder's: the journal is written under it alone. */

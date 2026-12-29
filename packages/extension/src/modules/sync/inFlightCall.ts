@@ -23,7 +23,11 @@
  * the org's clock stood as the run wrote, by the reading its file keeps
  * (`clockReadings`), or, of a file that keeps none, when the sweep read it
  * ({@link orgClock}), checked against how the org dated the run's own
- * records, and a call that cannot be placed so settles nothing. Nor does what
+ * records, and a call that cannot be placed so settles nothing. Nor does a
+ * look at a call the org may still be running, ten minutes at most after it
+ * went (`callStillRunning`): a run killed during a call, listed at once with
+ * nothing of it there, was settled, and the org wrote its rows a moment
+ * later, in no list and copied again by the next run. Nor does what
  * a user without View All Data was shown: a sweep and its listing leave out,
  * without a word, what sharing hides from the user they read as.
  *
@@ -43,6 +47,12 @@ import type {
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import {
+  LONGEST_CALL_MS,
+  callLeftMs,
+  endsAt,
+  mayStillRunWords,
+} from '../../core/common/callStillRunning.js';
 import { unseenIn, type ReadAsConnection } from '../../core/metadata/readAs.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
@@ -83,6 +93,11 @@ export interface InFlightCall {
    * settles it then; the person does, {@link ACCEPT_UNREAD_CALL}.
    */
   unchecked?: CallUnchecked;
+  /**
+   * Set while the org may still be running it: when the same line may settle
+   * it, by this machine's clock.
+   */
+  retryAt?: string;
 }
 
 /** Why a call's window cannot be checked: see {@link InFlightCall.unchecked}. */
@@ -212,6 +227,7 @@ export function inFlightCallJson(call: InFlightCall | undefined): { inFlightCall
       ...(call.broke ? { broke: true as const } : {}),
       // Its window not checked, and why: what the line says, the JSON says.
       ...(call.unchecked ? { unchecked: call.unchecked } : {}),
+      ...(call.retryAt !== undefined ? { retryAt: call.retryAt } : {}),
     },
   };
 }
@@ -467,7 +483,19 @@ export async function sweepInputOfRun(
       return middle.written ?? (middle.complete ? null : undefined);
     });
   }
-  return { ...input, calledObjects: objects, unansweredRows: unanswered };
+  return {
+    ...input,
+    calledObjects: objects,
+    unansweredRows: unanswered,
+    ...(calls.length > 0
+      ? {
+          calls: calls.map(({ objectApiName, at }) => {
+            const ahead = aheadAt(run.clock, at);
+            return { objectApiName, at, ...(ahead !== undefined ? { ahead } : {}) };
+          }),
+        }
+      : {}),
+  };
 }
 
 /** Whether `names` holds `name`, spelled either way. */
@@ -507,7 +535,7 @@ export function callUncovered(
       words: `the sweep did not look at ${object}: what the call left there is to check by hand`,
     };
   }
-  if (ahead === undefined) {
+  if (ahead === undefined || listing.readAt === undefined) {
     return {
       why: { code: 'clockUnread' },
       words: "the org's clock could not be read, and the call's date is this machine's",
@@ -524,6 +552,20 @@ export function callUncovered(
     };
   }
   return undefined;
+}
+
+/**
+ * How long the org could still be running the call as the listing began to
+ * read, in milliseconds; 0 once it could not.
+ *
+ * @param ahead - As {@link callUncovered} takes it.
+ */
+export function callRunningFor(
+  listing: Pick<ForgeSweepListing, 'readAt'>,
+  call: Pick<InFlightCall, 'at'>,
+  ahead: number,
+): number {
+  return callLeftMs(Date.parse(call.at) + ahead, Date.parse(listing.readAt ?? ''));
 }
 
 /** The leeway of the org's clock, from one read to the next: its dates are to the second. */
@@ -657,6 +699,17 @@ function callLeftWords(
   };
 }
 
+/**
+ * When the records of the call's object the listing names were created at the
+ * latest: the end of the run's window, or of the call when it came later.
+ */
+function lastDateOf(windowEnd: string, call: Pick<InFlightCall, 'at'>, ahead: number): string {
+  const end = Date.parse(call.at) + ahead + LONGEST_CALL_MS;
+  return end > Date.parse(windowEnd)
+    ? new Date(Math.floor(end / 1000) * 1000).toISOString().replace('.000Z', 'Z')
+    : windowEnd;
+}
+
 /** What settling the call did, and the line that says it. */
 export interface CallSettled {
   settled: boolean;
@@ -665,6 +718,8 @@ export interface CallSettled {
   why?: CallStaysWhy;
   /** Set when its window cannot be checked, and why ({@link InFlightCall.unchecked}). */
   unchecked?: CallUnchecked;
+  /** Set while the org may still be running it ({@link InFlightCall.retryAt}). */
+  retryAt?: string;
 }
 
 /**
@@ -713,6 +768,24 @@ export async function settleCoveredCall(input: {
     line: `${named} stays named: ${words}`,
     why,
   });
+  // As the call went, by the run's file: the clock now may have been set since.
+  const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
+  // First of all: neither what the listing found, nor the person's word it
+  // sends to, says anything of rows the org has yet to write.
+  if (listing?.readAt !== undefined && ahead !== undefined) {
+    const leftMs = callRunningFor(listing, call, ahead);
+    if (leftMs > 0) {
+      const now = input.now?.() ?? new Date();
+      const retryAt = endsAt(leftMs, now.getTime());
+      return {
+        ...stays({
+          why: { code: 'stillRunning', retryAt },
+          words: mayStillRunWords(retryAt, leftMs),
+        }),
+        retryAt,
+      };
+    }
+  }
   // Nothing of the run left in the org or its recycle bin: the window has
   // nothing of the org's to be dated by, and this machine's clock alone set
   // it wrong by as much as the clock moved since — a listing that found
@@ -749,8 +822,6 @@ export async function settleCoveredCall(input: {
       unchecked: 'userUnknown',
     };
   }
-  // As the call went, by the run's file: the clock now may have been set since.
-  const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) return stays(uncovered);
   if (!listing?.window || ahead === undefined) {
@@ -799,7 +870,10 @@ export async function settleCoveredCall(input: {
   const left = callLeftWords(
     call,
     callLeft(call.objectApiName, listing, sweep),
-    listing.window,
+    listing.window && {
+      from: listing.window.from,
+      to: lastDateOf(listing.window.to, call, ahead),
+    },
     input.optionWords,
   );
   if (left !== undefined) return stays(left);
@@ -887,8 +961,14 @@ export async function callAfterSweep(input: {
   for (const one of [call, ...restCallsOpen(input.run).filter((other) => !same(other))]) {
     const settled = await settleCoveredCall({ ...rest, store, call: one });
     say(settled.line, settled.why);
-    if (!settled.settled)
-      named ??= settled.unchecked ? { ...one, unchecked: settled.unchecked } : one;
+    if (!settled.settled) {
+      const { unchecked, retryAt } = settled;
+      named ??= {
+        ...one,
+        ...(unchecked ? { unchecked } : {}),
+        ...(retryAt !== undefined ? { retryAt } : {}),
+      };
+    }
   }
   return named ?? { ...call, settled: true, by: input.by };
 }

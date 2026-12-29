@@ -503,6 +503,7 @@ describe('acceptLoadCalls', () => {
         createdOf: () => [],
         store: { settleCall: async () => true },
         removal: {
+          serverTime: async () => new Date().toISOString(),
           query: async () => ({ totalSize: 0, records: [] }),
           queryDeleted: async () => ({ records: [] }),
         },
@@ -529,6 +530,7 @@ describe('settleLoadCall', () => {
     unread: [],
     handWork: [],
     window: { from: '2026-10-01T10:00:01.000Z', to: '2026-10-01T10:01:04.000Z' },
+    readAt: '2026-10-01T11:00:00.000Z',
   } as unknown as ForgeSweepListing;
   const CREATED = [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }];
 
@@ -565,6 +567,18 @@ describe('settleLoadCall', () => {
 
     expect(settled.settled).toBe(true);
     expect(marks).toEqual([[CALL_OPEN.call, LOADED_AT, 'sweep-list', expect.any(String)]]);
+  });
+
+  it('writes no mark while the org may still be running the call, and says from when it may', async () => {
+    // Read four minutes after the call went: its rows may come after the list.
+    const { settled, marks } = await settle({
+      listing: { ...SWEPT, readAt: '2026-10-01T10:04:03.000Z' },
+      now: () => new Date('2026-10-01T10:04:03.000Z'),
+    });
+
+    expect(settled).toMatchObject({ settled: false, retryAt: '2026-10-01T10:10:03Z' });
+    expect(settled.line).toContain('stays named: the org may still be running it');
+    expect(marks).toEqual([]);
   });
 
   it.each([

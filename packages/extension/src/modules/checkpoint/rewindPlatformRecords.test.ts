@@ -67,6 +67,7 @@ describe('platformRecordsOf', () => {
   it('inserts only the records the platform did not write, the journal told of them first', async () => {
     const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
     const told: string[][] = [];
+    const wrote = vi.fn(async () => undefined);
     const writer = {
       create: vi.fn(async () => {
         expect(told).toEqual([['07k000000000099AAA']]);
@@ -75,27 +76,54 @@ describe('platformRecordsOf', () => {
       update: vi.fn(),
     };
 
-    const answers = await theirs.create(
-      writer,
-      ['07k000000000098AAA', '07k000000000099AAA'],
-      async (ids) => {
-        told.push(ids);
-      },
-    );
+    const answers = await theirs.create(writer, ['07k000000000098AAA', '07k000000000099AAA'], {
+      recreating: async (_object, ids) => void told.push([...ids]),
+      wrote,
+    });
 
     expect(writer.create).toHaveBeenCalledWith(RELATION, [batch[1]]);
+    // What it made is named after it: nothing more is to say.
+    expect(wrote).not.toHaveBeenCalled();
     expect(answers).toEqual([
       { success: true, id: written(1) },
       { success: true, id: written(2) },
     ]);
   });
 
+  it.each([
+    ['refused every record', [{ success: false, errors: [{ message: 'refused' }] }], 1],
+    ['was never reached', Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), 1],
+    ['lost its answer', Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }), 0],
+  ])(
+    'says the insert over once the org %s, unless it may have written',
+    async (_what, answer, said) => {
+      const theirs = await platformRecordsOf(answering([]), RELATION, [batch[1]], Recreated.none);
+      const wrote = vi.fn(async () => undefined);
+      const writer = {
+        create: async () => {
+          if (answer instanceof Error) throw answer;
+          return answer;
+        },
+        update: vi.fn(),
+      };
+
+      await theirs
+        .create(writer, ['07k000000000099AAA'], { recreating: async () => undefined, wrote })
+        .catch((err: unknown) => expect(err).toBe(answer));
+
+      expect(wrote).toHaveBeenCalledTimes(said);
+    },
+  );
+
   it('sends no insert when the platform wrote every record of the batch', async () => {
     const both = [...direct, { Id: written(2), AccountId: account, ContactId: contact(2) }];
     const theirs = await platformRecordsOf(answering(both), RELATION, batch, Recreated.none);
     const writer = { create: vi.fn(), update: vi.fn() };
 
-    const answers = await theirs.create(writer, ['a', 'b'], async () => undefined);
+    const answers = await theirs.create(writer, ['a', 'b'], {
+      recreating: async () => undefined,
+      wrote: async () => undefined,
+    });
 
     expect(writer.create).not.toHaveBeenCalled();
     expect(answers.map((answer) => answer?.id)).toEqual([written(1), written(2)]);

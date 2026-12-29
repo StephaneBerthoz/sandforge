@@ -633,6 +633,35 @@ describe('SyncRunRemoval', () => {
     );
   });
 
+  it('says of a call the org may still be running that the list does not hold all of it, and from when it does', () => {
+    // An empty list, read a minute after the window closed, said nothing of
+    // the call: it read as nothing left, and the org wrote the records after.
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Contact', rows: 2 } },
+    });
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: { looked: ['Contact'], found: [], unread: [], handWork: [] },
+      call: {
+        objectApiName: 'Contact',
+        rows: 2,
+        settled: false,
+        // Local time, as the card says it.
+        retryAt: new Date(2026, 9, 14, 8, 10, 5).toISOString(),
+      },
+    });
+
+    const said = screen.getByTestId('sync-sweep-call-running').textContent;
+    expect(said).toContain(
+      'The call of 2 Contact rows the run stopped during may still be running',
+    );
+    expect(said).toContain('what it writes after this list was read is not in it');
+    expect(said).toContain('from 2026-10-14 08:10:05 on');
+    expect(screen.queryByTestId('sync-sweep-call-settled')).toBeNull();
+  });
+
   it('says the call settled once the sweep found nothing of it left', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', {

@@ -35,7 +35,7 @@ const LISTING = '--sweep-list';
 /** An ISO date, to the second, as a sweep's window says it. */
 const second = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-/** A listing that looked at `looked` from `from` to `to`, epoch milliseconds on the org's clock. */
+/** A listing that looked at `looked` from `from` to `to`, epoch milliseconds on the org's clock, read an hour later. */
 function listing(
   from: number,
   to: number,
@@ -47,6 +47,7 @@ function listing(
     unread: [],
     handWork: [],
     window: { from: second(from), to: second(to) },
+    readAt: new Date(to + 3_600_000).toISOString(),
     ...extra,
   };
 }
@@ -191,6 +192,7 @@ describe('what a sweep of a run that stopped during a call is told', () => {
       ...built,
       calledObjects: ['Contact'],
       unansweredRows: [{ objectApiName: 'Contact', rows: CALL.rows }],
+      calls: [{ objectApiName: 'Contact', at: CALL.at }],
     });
     expect(clock.ahead()).toBeDefined();
     expect(removal.queryDeleted).not.toHaveBeenCalled();
@@ -495,6 +497,8 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
 describe('settling the call once a sweep looked through its window', () => {
   const covering = listing(AT - 5_000, AT + SWEEP_TRAIL_MS);
   const now = () => new Date('2026-10-14T09:00:00.000Z');
+  /** When the org can no longer be running the call: the last date a record of it bears. */
+  const CALL_ENDS = second(AT + 10 * 60_000);
   /** A run that wrote one account, dated as its file dates it, then stopped during `CALL`. */
   const run = {
     runId: 'run-cut',
@@ -571,12 +575,12 @@ describe('settling the call once a sweep looked through its window', () => {
         'run, which --sweep takes; 1 made late, which --sweep-late takes; 1 tied to nothing, ' +
         'which --sweep-untied takes unless hand work is seen; 150 the call or a person made, ' +
         `which no sweep takes: to look at and delete by hand, created from ` +
-        `${covering.window?.from} to ${covering.window?.to}, at most 3 of them the call's; ` +
+        `${covering.window?.from} to ${CALL_ENDS}, at most 3 of them the call's; ` +
         '--sweep-list lists them',
       why: {
         code: 'left',
         left: { tied: 2, late: 1, untied: 1, handWork: 150, kept: 0 },
-        window: covering.window,
+        window: { ...covering.window, to: CALL_ENDS },
       },
     });
   });
@@ -614,7 +618,7 @@ describe('settling the call once a sweep looked through its window', () => {
       '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
         "the run's user created in its window are still in the org — 1 made late, which " +
         '--sweep-late takes; 2 the call or a person made, which no sweep takes: to look at and ' +
-        `delete by hand, created from ${covering.window?.from} to ${covering.window?.to}; 2 the ` +
+        `delete by hand, created from ${covering.window?.from} to ${CALL_ENDS}; 2 the ` +
         'sweep kept or the org refused; --sweep-list lists them',
     );
     expect(settled.why).toMatchObject({

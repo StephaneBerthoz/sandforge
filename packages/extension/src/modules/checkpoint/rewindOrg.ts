@@ -383,6 +383,7 @@ import {
   type RewindJournalRead,
 } from './rewindJournal.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
+import { remakingUnderway } from './remakingUnderway.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
 import {
   heldInPlaceReason,
@@ -2242,6 +2243,9 @@ class Rewind {
     const { organizationId } = this.lock;
     const other = await otherRewindOf(this.deps.store, organizationId, checkpoint.checkpointId);
     const stoppedBefore = takenUpNext(checkpoint.lastRewind, other);
+    const { store } = this.deps;
+    const said = { orgName, readAt: tr, nothingDone: NOTHING_WRITTEN, now: this.now };
+    refusals.push(...(await remakingUnderway({ store, organizationId, org: this.org, ...said })));
     const writing = writes(first.plan);
     if (!writing) {
       const [refused, ...also] = refusals;
@@ -3764,9 +3768,7 @@ class Rewind {
           // What the platform wrote with a record made before is there already.
           const theirs = await platformRecordsOf(this.org, objectApiName, records, made);
           if (theirs.unread !== undefined) addReason(result.reasons, theirs.unread);
-          const answers = await theirs.create(this.org, from, (ids) =>
-            journal.recreating(objectApiName, ids),
-          );
+          const answers = await theirs.create(this.org, from, journal);
           const pairs: RecreatedPair[] = [];
           batch.forEach((row, place) => {
             const answer = answers[place];

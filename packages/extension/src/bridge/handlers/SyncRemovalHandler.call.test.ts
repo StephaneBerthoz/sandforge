@@ -510,6 +510,43 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect(org.rows.get('Account')?.map((row) => row.Id)).toEqual([ACCOUNT]);
   });
 
+  it('settles nothing while the org may still be running the call, says from when the list may, and then settles it', async () => {
+    // Read a minute after the window closed, the list found nothing of the
+    // call, which the org held on a lock: settled, what it wrote a moment
+    // later was named nowhere, and copied again by the next run.
+    const wrote = org.rows.get('Contact') ?? [];
+    org.rows.set('Contact', []);
+    vi.setSystemTime(Date.parse('2026-09-20T10:03:05.000Z'));
+    const listed = async (): Promise<unknown> => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-killed' }));
+      return vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([message]) => message as BaseMessage & { payload: { call?: unknown } })
+        .find((message) => message.type === 'sync:remove:sweep:response')?.payload.call;
+    };
+
+    expect(await listed()).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      retryAt: '2026-09-20T10:12:05Z',
+    });
+    expect((await runs.get('run-killed'))?.inFlight).toBeDefined();
+
+    // What the call wrote five minutes after it went keeps it named past them.
+    org.rows.set(
+      'Contact',
+      wrote.map((row) => ({ ...row, CreatedDate: '2026-09-20T10:07:05.000+0000' })),
+    );
+    vi.setSystemTime(Date.parse('2026-09-20T10:12:05.000Z'));
+    expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: false });
+
+    org.rows.set('Contact', []);
+    expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: true });
+    expect((await runs.get('run-killed'))?.inFlight).toBeUndefined();
+  });
+
   it('keeps the call named by the sweep and by the list of a user without View All Data, and says who settles it', async () => {
     // Nothing of the call was shown to that user, who may not see it: the
     // list settled the call, and the run's next removals named it no more.

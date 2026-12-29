@@ -287,7 +287,10 @@ describe('sandforge-seed --remove', () => {
     org = new MemoryRemovalOrg({
       Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: false }],
     });
-    const at = new Date(Date.now() - 10 * 60_000).toISOString();
+    // Past the ten minutes a call may run, and in the middle of a second: a
+    // millisecond between the two clocks carries no date to another one.
+    const second = Math.floor((Date.now() - 11 * 60_000) / 1_000) * 1_000;
+    const at = new Date(second + 500).toISOString();
     org.add('Account', { Id: A1 }, at);
     org.add('Account', { Id: A2 }, at);
     org.add('Contact', { Id: C1, AccountId: A1 }, at);
@@ -1398,7 +1401,7 @@ describe('sandforge-seed --remove', () => {
     const runId = 'sandforge-seed-killed-rest';
     let runFile: string;
     /**
-     * When the call went, ten minutes ago, on this machine's clock and the
+     * When the call went, eleven minutes ago, on this machine's clock and the
      * org's: when the org dated the account the run created, as the outer
      * set-up adds it.
      */
@@ -1429,12 +1432,17 @@ describe('sandforge-seed --remove', () => {
     /** What the run's file says now, its last line first. */
     const lastLine = (): unknown =>
       JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? '');
+    /** When the org can no longer be running the call, to the second, as a line says it. */
+    const callEnds = (): string =>
+      new Date(Date.parse(at) + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
     /** A listing that looked at Account and Contact from `from` to `to`, epoch milliseconds. */
     const listingOf = (from: number, to: number): ForgeSweepListing => ({
       window: {
         from: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'),
         to: new Date(to).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       },
+      // An hour on: the org could no longer be running the call.
+      readAt: new Date(to + 3_600_000).toISOString(),
       looked: ['Account', 'Contact', 'Task'],
       found: [],
       unread: [],
@@ -1668,7 +1676,7 @@ describe('sandforge-seed --remove', () => {
         "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
           'user created in its window are still in the org — 1 tied to nothing, which ' +
           '--sweep-untied takes unless hand work is seen; 2 the call or a person made, which no ' +
-          `sweep takes: to look at and delete by hand, created from ${covering.window?.from} to ${covering.window?.to}; ` +
+          `sweep takes: to look at and delete by hand, created from ${covering.window?.from} to ${callEnds()}; ` +
           '--sweep-list lists them',
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
@@ -1698,7 +1706,7 @@ describe('sandforge-seed --remove', () => {
         '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
           "run's user created in its window are still in the org — 150 the call or a person made, " +
           `which no sweep takes: to look at and delete by hand, created from ${covering.window?.from} to ` +
-          `${covering.window?.to}; --sweep-list lists them`,
+          `${callEnds()}; --sweep-list lists them`,
       );
       expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Account', rows: 150, at });
       expect(readFileSync(runFile, 'utf8')).toBe(before);

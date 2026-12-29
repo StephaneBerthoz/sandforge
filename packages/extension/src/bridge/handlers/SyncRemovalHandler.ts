@@ -1037,6 +1037,7 @@ export class SyncRemovalHandler implements DomainHandler {
                   settled: call.settled === true,
                   ...brokeOf(call),
                   ...uncheckedOf(call, this.creations?.pathOf(run.runId)),
+                  ...(call.retryAt !== undefined ? { retryAt: call.retryAt } : {}),
                 },
               }
             : {}),

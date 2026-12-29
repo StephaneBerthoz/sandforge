@@ -23,6 +23,9 @@
  * Refused alike as a user without View All Data, whose reads leave out what
  * sharing hides from it: a record of the run it cannot see read as gone, and
  * the word settled the call of a run whose records were in the org.
+ *
+ * Refused too (`CALL_UNDERWAY`) while the org may still be running the call,
+ * with the time to give the word again (`wordBeforeCallEnds.ts`).
  */
 
 import { unseenIn } from '../src/core/metadata/readAs.js';
@@ -49,6 +52,7 @@ import { BROUGHT_BACK_NO_MORE, bringBackCounts } from './removal/bringBackLines.
 import type { RunRefusal } from './runRefused.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { stagingArgsOf, type StagingArgs } from './stagingGate.js';
+import { wordBeforeCallEnds } from './wordBeforeCallEnds.js';
 import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
 
 /** The flags of a removal that settle a job or a call at the person's word, each with its value. */
@@ -217,6 +221,9 @@ export async function acceptUnreadCalls(input: {
   let why: CallUnchecked;
   /** Why finding no record of the run does not tell that none is left. */
   let unseen: string | undefined;
+  /** Why the word is given too early: the org may be writing the call's rows now. */
+  let tooEarly: RunRefusal | undefined;
+  const settling = restCallsOpen(run).filter((call) => accepted.some((word) => names(word, call)));
   try {
     if (created) {
       // Read whole: a record of the run anywhere in it dates the window.
@@ -239,6 +246,14 @@ export async function acceptUnreadCalls(input: {
     // see is no record gone. A run that names no record had none looked for.
     if (checkable === undefined && [run.created, run.overwritten ?? []].some(namesRecords)) {
       unseen = await unseenIn(input.removal, 'the org');
+    }
+    if (checkable === undefined && unseen === undefined) {
+      tooEarly = await wordBeforeCallEnds({
+        calls: settling,
+        serverTime: () => input.removal.serverTime(),
+        clock: run.clock,
+        now: input.now,
+      });
     }
   } catch (err: unknown) {
     return refuse({
@@ -265,14 +280,14 @@ export async function acceptUnreadCalls(input: {
         'who has View All Data. Nothing was deleted.',
     });
   }
+  if (tooEarly !== undefined) refuse(tooEarly);
   const unchecked =
     why === 'runGone'
       ? 'nothing the run created being left in the org or its recycle bin'
       : 'the run created nothing, and the user it wrote as cannot be told';
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const settled: InFlightCall[] = [];
-  for (const call of restCallsOpen(run)) {
-    if (!accepted.some((word) => names(word, call))) continue;
+  for (const call of settling) {
     const named = `  the call of ${call.rows} ${call.objectApiName} row(s) ${callWord(call)}`;
     if (!(await input.runs.settleInFlight(run.runId, call, 'accepted', settledAt))) {
       say(`${named}: you accepted it, but the run's file could not take the mark`);

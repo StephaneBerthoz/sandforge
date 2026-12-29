@@ -292,8 +292,11 @@ describe('sandforge-frozen load, after a load killed during a Bulk API job the o
 });
 
 describe('sandforge-frozen load, after a load a window still open ran, which named nothing but a call that broke', () => {
-  /** The journal of that load as its window closed it, the process of the window running on. */
-  async function endedInAnotherWindow(): Promise<string> {
+  /**
+   * The journal of that load as its window closed it, the process of the window
+   * running on, every date of it carried back by `minutes`.
+   */
+  async function endedInAnotherWindow(minutes: number): Promise<string> {
     const store = new SasReferenceIdMappingStore(sas, { orgId: world.organizationId });
     const journal = store.journal(new Date());
     await journal.sending('Account', 2);
@@ -301,14 +304,17 @@ describe('sandforge-frozen load, after a load a window still open ran, which nam
     journal.created('Account', []);
     await journal.close();
     const file = join(sas, readdirSync(sas)[0]);
-    const text = readFileSync(file, 'utf8');
+    const text = readFileSync(file, 'utf8').replace(
+      /(?<=":")\d{4}-\d{2}-\d{2}T[\d:.]+Z(?=")/g,
+      (date) => new Date(Date.parse(date) - minutes * 60_000).toISOString(),
+    );
     writeFileSync(file, text.replace(`"pid":${process.pid}`, `"pid":${process.ppid}`));
     const at = /"at":"([^"]+)","object":"Account","broken":2/.exec(text)?.[1];
     return at ?? '';
   }
 
   it('names the call, settles it at the word its refusal gives, and then loads', async () => {
-    const at = await endedInAnotherWindow();
+    const at = await endedInAnotherWindow(11);
 
     expect(await frozen('load', '--yes', '--json')).toBe(FAILED_EXIT);
     const { refused } = JSON.parse(stdout) as { refused?: { code: string; message: string } };
@@ -320,5 +326,23 @@ describe('sandforge-frozen load, after a load a window still open ran, which nam
 
     expect(await frozen('load', '--yes')).toBe(DONE_EXIT);
     expect(namesOf('Account')).toHaveLength(2);
+  });
+
+  it('refuses that word while the org may still be writing the call, with the time to give it again', async () => {
+    // Settled four minutes after it went, the call was named no more, the
+    // load after it ran, and the org wrote the same accounts beside its own.
+    const at = await endedInAnotherWindow(4);
+
+    expect(await frozen('remove', '--accept-unread-call', `Account@${at}`, '--json')).toBe(
+      FAILED_EXIT,
+    );
+
+    const { refused } = JSON.parse(stdout) as { refused?: { code: string; retryAt?: string } };
+    expect(refused?.code).toBe('CALL_UNDERWAY');
+    // Ten minutes after the call, by the org's clock, to a second or two.
+    const early = Date.parse(at) + 10 * 60_000 - Date.parse(refused?.retryAt ?? '');
+    expect(Math.abs(early)).toBeLessThan(5_000);
+    expect(await frozen('load', '--yes')).toBe(FAILED_EXIT);
+    expect(namesOf('Account')).toHaveLength(0);
   });
 });

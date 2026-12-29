@@ -1503,6 +1503,8 @@ export interface CheckpointRefusalLike {
   message: string;
   /** Of a take past its limit, the least limit it is not refused at. */
   holdingLimit?: number;
+  /** Of a refusal that waiting ends, when the same line may go, by this machine's clock. */
+  retryAt?: string;
 }
 
 // ─── Words ───────────────────────────────────────────────────────────────────
@@ -4129,8 +4131,13 @@ function refusalOfAnswer(answer: PanelAnswer, what: string): CheckpointRefusalLi
   }
   const message = typeof payload.message === 'string' ? payload.message : JSON.stringify(payload);
   const code = typeof payload.code === 'string' ? payload.code : answer.outcome.toUpperCase();
-  const { holdingLimit: limit } = payload;
-  return { code, message, ...(typeof limit === 'number' ? { holdingLimit: limit } : {}) };
+  const { holdingLimit: limit, retryAt } = payload;
+  return {
+    code,
+    message,
+    ...(typeof limit === 'number' ? { holdingLimit: limit } : {}),
+    ...(typeof retryAt === 'string' ? { retryAt } : {}),
+  };
 }
 
 /**

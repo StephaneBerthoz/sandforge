@@ -25,7 +25,8 @@ describe('the call of a Frozen load that nothing of the load dates', () => {
       'stopped during a call of 150 Contact row(s), 2026-12-01 10:02, before it named a record ' +
         'it created: what the org took of it is named nowhere, and nothing of the load dates ' +
         "the call's window, which no sweep can check; look for it among the Contact records the " +
-        "load's user created from then, and once that is done, its removal with " +
+        "load's user created from then and in the ten minutes after, the longest a call runs, and " +
+        'once that is done, its removal with ' +
         '--accept-unread-call Contact@2026-12-01T10:02:00.000Z settles it at your word, deleting ' +
         'nothing',
     );

@@ -18,6 +18,7 @@ import {
   PICKED,
   PREVIEWED,
   PRICE_BOOK_HELD,
+  REWOUND,
   RewindTestOrg,
   SINCE,
   STAMP_FIELDS,
@@ -1222,6 +1223,55 @@ describe('rewindOrg: records the recycle bin no longer gives back, made again un
     ]);
     expect(result.apiRequests.used).toBe(spent(t.org) - asked);
     expect(result.apiRequests.used).toBeLessThanOrEqual(preview.estimate.apiRequests);
+  });
+
+  it('waits for the insert the last rewind stopped during: refused with its preview while Salesforce may still be running it, it makes no record twice once that is over', async () => {
+    const t = await taken();
+    emptiedFromTheBin(t.org);
+    const now = (): Date => new Date(clock.now);
+    const preview = (): ReturnType<typeof previewCheckpoint> =>
+      previewCheckpoint({ org: t.org, store: t.store, now }, request(t));
+    const rewind = async (org: RewindTestOrg): Promise<RewindOutcome> => {
+      const read = await preview();
+      if (!read.previewed) throw new Error(read.refusal.message);
+      return rewound(t, read.diff.previewId, {
+        deps: { org, now },
+        request: { acceptRecreate: true },
+      });
+    };
+    clock.now = REWOUND;
+    // The insert goes, held on a lock: its connection breaks before the org writes it.
+    let writes: (() => Promise<unknown>) | undefined;
+    const losing = Object.create(t.org, {
+      create: {
+        value: (name: string, records: Array<Record<string, unknown>>) => {
+          writes = () => t.org.create(name, records);
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        },
+      },
+    }) as RewindTestOrg;
+    await expect(rewind(losing)).rejects.toThrow('socket hang up');
+
+    clock.now += 60_000;
+    const refused = {
+      code: 'RUN_WRITING',
+      message: expect.stringMatching(
+        /^The last rewind of DEV-ED stopped during the call that made 1 Account record\(s\) again, which Salesforce may still be running, ten minutes at most after it went: made again now, they would be there twice\. Rewind again from \S+Z, in about \d+ minute\(s\)\. No record /,
+      ) as unknown,
+      retryAt: expect.stringMatching(/Z$/) as unknown,
+    };
+    expect(await preview()).toMatchObject({ previewed: true, refusal: refused });
+    expect(await rewind(t.org)).toMatchObject({ rewound: false, refusal: refused });
+    expect(t.org.creates).toEqual([]);
+
+    // The org ends the call, and the ten minutes pass.
+    await writes?.();
+    clock.now += 10 * 60_000;
+    expect(await preview()).not.toHaveProperty('refusal');
+    expect(resultOf(await rewind(t.org)).status).toBe('success');
+
+    expect(t.org.all('Account').filter((row) => row.Name === 'Account two')).toHaveLength(1);
+    expect(liveAsHeld(stateOf(t.org), t.folder)).toEqual(t.atCheckpoint.live);
   });
 
   it('gives a record of the checkpoint whose lookup named a record made again the record’s new Id', async () => {

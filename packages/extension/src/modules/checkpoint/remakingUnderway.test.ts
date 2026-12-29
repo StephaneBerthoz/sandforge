@@ -1,0 +1,147 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { OrgCheckpoint } from '@sandforge/shared';
+
+import {
+  openCheckpointStore,
+  type CheckpointFolder,
+  type CheckpointRead,
+  type OrgCheckpointStore,
+  type OrgLock,
+} from './OrgCheckpointStore.js';
+import { remakingUnderway } from './remakingUnderway.js';
+import { openRewindJournal, type RewindJournal } from './rewindJournal.js';
+
+const ORG_ID = '00D000000000001AAA';
+const ACCOUNTS = ['001000000000001AAA', '001000000000002AAA'];
+/** When the insert went, by this machine's clock, and how far ahead the org's stands. */
+const SENT = Date.parse('2026-10-22T15:00:00.000Z');
+const AHEAD = 90_000;
+
+describe('remakingUnderway', () => {
+  let dir: string;
+  let store: OrgCheckpointStore;
+  let folder: CheckpointFolder;
+  let lock: OrgLock;
+  let journal: RewindJournal;
+  /** What the checkpoint's file says of its last rewind, beside its id. */
+  let last: Partial<NonNullable<OrgCheckpoint['lastRewind']>>;
+  let machine: number;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-remaking-'));
+    const opened = openCheckpointStore({
+      root: join(dir, 'checkpoints'),
+      locksDir: join(dir, 'locks'),
+    });
+    if (!('store' in opened)) throw new Error('refused');
+    store = opened.store;
+    folder = await store.create(ORG_ID, 'ck-20261022-140512-a1b2');
+    const taken = store.lock(ORG_ID, 'rewind', folder.checkpointId);
+    if (!('lock' in taken)) throw new Error('the org’s lock is held');
+    lock = taken.lock;
+    machine = SENT;
+    last = {};
+    journal = await openRewindJournal({
+      folder,
+      lock,
+      startedAt: new Date(SENT + AHEAD).toISOString(),
+      userId: '005000000000001AAA',
+      now: () => new Date(machine),
+    });
+  });
+
+  afterEach(async () => {
+    await journal.close();
+    lock.release();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** The guard, `after` the insert went, on a read of the org begun `readAfter` it. */
+  const asked = (after: number, readAfter = after): ReturnType<typeof remakingUnderway> => {
+    machine = SENT + after;
+    const read = {
+      folder,
+      checkpoint: { lastRewind: { rewindId: journal.rewindId, ...last } },
+    } as unknown as CheckpointRead;
+    return remakingUnderway({
+      store: { checkpointsOf: async () => [read] },
+      organizationId: ORG_ID,
+      orgName: 'DEV-ED',
+      org: { serverTime: async () => new Date(machine + AHEAD).toISOString() },
+      readAt: new Date(SENT + AHEAD + readAfter).toISOString(),
+      nothingDone: 'No record was written.',
+      now: () => new Date(machine),
+    });
+  };
+
+  it('refuses until ten minutes after the insert went, by the org’s clock, and names when on this machine’s', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+
+    expect(await asked(4 * 60_000)).toEqual([
+      {
+        code: 'RUN_WRITING',
+        message:
+          'The last rewind of DEV-ED stopped during the call that made 2 Account record(s) again, ' +
+          'which Salesforce may still be running, ten minutes at most after it went: made again ' +
+          'now, they would be there twice. Rewind again from 2026-10-22T15:10:00Z, in about 6 ' +
+          'minute(s). No record was written.',
+        retryAt: '2026-10-22T15:10:00Z',
+      },
+    ]);
+    expect(await asked(10 * 60_000)).toEqual([]);
+  });
+
+  it('refuses a read of the org made before the insert was over, though it is by now', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+
+    const [refusal] = await asked(15 * 60_000, 4 * 60_000);
+
+    expect(refusal?.message).toContain('may have written after DEV-ED was read. Rewind again');
+    expect(refusal).not.toHaveProperty('retryAt');
+  });
+
+  it('holds the rewind after an undo of the one that stopped, which took back nothing of the insert', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+    await journal.undone({}, 'success');
+    last = { undoneAt: new Date(SENT + 60_000).toISOString() };
+
+    expect(await asked(2 * 60_000)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'its answer came',
+      () => journal.recreated('Account', [{ from: ACCOUNTS[0], id: ACCOUNTS[1] }]),
+    ],
+    ['the org refused every record', () => journal.wrote()],
+    ['the rewind went on', () => journal.relinked([{ from: ACCOUNTS[0], id: ACCOUNTS[1] }])],
+  ])('refuses nothing once %s', async (_what, then) => {
+    await then();
+
+    expect(await asked(60_000)).toEqual([]);
+  });
+
+  it('refuses nothing after a rewind that went through, or none at all, or whose journal is lost', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+    last = { endedAt: new Date(SENT).toISOString() };
+    expect(await asked(60_000)).toEqual([]);
+
+    last = { rewindId: 'rw-20261022-150000-ffff' };
+    expect(await asked(60_000)).toEqual([]);
+
+    expect(
+      await remakingUnderway({
+        store: { checkpointsOf: async () => [{ folder } as CheckpointRead] },
+        organizationId: ORG_ID,
+        orgName: 'DEV-ED',
+        org: { serverTime: async () => new Date(SENT).toISOString() },
+        readAt: new Date(SENT).toISOString(),
+        nothingDone: 'No record was written.',
+      }),
+    ).toEqual([]);
+  });
+});

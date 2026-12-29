@@ -111,6 +111,7 @@ import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { maskedAfterList } from './sinceAccepted.js';
 import { spooledRows } from './orgStreams.js';
 import { sayRequired, type RequiredAside } from './remadeRequired.js';
+import { remakingUnderway } from './remakingUnderway.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { muteOfSteps, type MuteOfWrites } from './rewindOrg.js';
@@ -138,7 +139,7 @@ import type { TakeOrg } from './takeCheckpoint.js';
 export interface PreviewDeps {
   /** The org, as a take reads it: queries and describes, its global describe and its clock. */
   org: TakeOrg;
-  /** The store the checkpoint is kept in: who holds the org's lock now, and its other rewinds. */
+  /** The store the checkpoint is kept in: who holds the org’s lock now, its other rewinds and its last. */
   store: Pick<OrgCheckpointStore, 'heldBy' | 'checkpointsOf'>;
   /**
    * What the org runs as records of `objects` are updated, deleted or
@@ -742,6 +743,15 @@ export async function previewCheckpoint(
 
   const holder = deps.store.heldBy(checkpoint.org.organizationId);
   const writing = holder === undefined ? await deps.runWriting?.(guard.org.id) : undefined;
+  const [remaking] = await remakingUnderway({
+    store: deps.store,
+    organizationId: checkpoint.org.organizationId,
+    orgName,
+    org,
+    readAt,
+    nothingDone: NOTHING_WRITTEN,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   // An erasure since comes last: what nothing lifts is said first, and the
   // page's box beside the erasure lifts the one left.
   const refusal =
@@ -749,7 +759,8 @@ export async function previewCheckpoint(
       ? lockedRefusal(orgName, holder)
       : writing !== undefined
         ? ({ code: 'RUN_WRITING', message: writing } satisfies CheckpointRefusal)
-        : (muteRefusal ??
+        : (remaking ??
+          muteRefusal ??
           budgetRefusal(
             'rewind',
             {

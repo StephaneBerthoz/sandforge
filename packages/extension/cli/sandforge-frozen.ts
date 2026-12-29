@@ -520,7 +520,9 @@ ${checkpointFirstHelp({
                          and nothing of it is left there: no step names it again,
                          and loads of the sas are no longer refused for it. So for a
                          call that broke once it was out, its answer never back,
-                         while the load went on
+                         while the load went on. Never within ten minutes of the
+                         call, which the org may still be running: its line, and
+                         "retryAt" under --json, say when to ask again
   --accept-unread-call <Object>@<date>
                          with remove: settle at your word, deleting nothing, the
                          call a load of the sas was killed during, or one that broke
@@ -529,8 +531,10 @@ ${checkpointFirstHelp({
                          call in its window by — taken back whole, or killed before it
                          named a record. Refused while its records still date it
                          (UNREAD_CALL_READABLE, exit 1), --sweep-list then looking
-                         through it, or to a user without View All Data. The step ends
-                         there. Repeated for each call
+                         through it, or to a user without View All Data; and within
+                         ten minutes of the call (CALL_UNDERWAY, exit 1, "retryAt" the
+                         time to give it again). The step ends there. Repeated for
+                         each call
   --accept-unread-job <id>
                          with remove: settle at your word, deleting nothing, a Bulk
                          API job of a load of the sas the org can no longer be asked

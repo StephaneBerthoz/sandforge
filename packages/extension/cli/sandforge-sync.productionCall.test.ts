@@ -79,7 +79,8 @@ describe('a Sync run of the page into a production org, its window closed during
   beforeEach(async () => {
     storage = mkdtempSync(join(tmpdir(), 'sandforge-sync-production-call-'));
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(storage, 'journal'));
-    org = new MemoryRemovalOrg();
+    // Its clock read as it is asked: a test moves both clocks.
+    org = new MemoryRemovalOrg({}, { now: () => Date.now() });
     // A contact of someone else's, long before the run: the object is there.
     org.add(
       'Contact',
@@ -162,6 +163,7 @@ describe('a Sync run of the page into a production org, its window closed during
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     rmSync(storage, { recursive: true, force: true });
@@ -185,6 +187,42 @@ describe('a Sync run of the page into a production org, its window closed during
     return answer?.payload.info as SyncRunRemovalInfo | null | undefined;
   };
 
+  /**
+   * The org describes a contact as a real one does: who created it and when,
+   * the account it hangs from, and records that may be deleted.
+   */
+  const describeContact = (): void => {
+    org.changeSchema(
+      'Contact',
+      [
+        ['Id', 'id'],
+        ['Name', 'string'],
+        ['CreatedById', 'reference', 'User'],
+        ['CreatedDate', 'datetime'],
+        ['LastModifiedById', 'reference', 'User'],
+        ['LastModifiedDate', 'datetime'],
+        ['AccountId', 'reference', 'Account'],
+      ].map(([name, type, to]) => ({
+        name,
+        label: name,
+        type,
+        ...(to ? { referenceTo: [to] } : {}),
+      })),
+    );
+    const described = org.describe.bind(org);
+    vi.spyOn(org, 'describe').mockImplementation(async (name: string) => ({
+      ...((await described(name)) as object),
+      queryable: true,
+      deletable: true,
+    }));
+  };
+
+  /** Both clocks moved to `minutes` after the call went. */
+  const minutesAfter = (minutes: number): void => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(at) + minutes * 60_000);
+  };
+
   /** The command the card gives, as it gives it: the run's file, the target's alias, the list. */
   const cardCommand = async (): Promise<number> => {
     stdout = '';
@@ -205,7 +243,41 @@ describe('a Sync run of the page into a production org, its window closed during
     }
   };
 
+  it('is not settled by a listing the org may answer before it has written the call, which says when to ask again', async () => {
+    // Settled three minutes after it went, the listing having found nothing,
+    // the call was named no more, and the org wrote its contacts after.
+    describeContact();
+    minutesAfter(3);
+    expect(await cardCommand()).toBe(0);
+    const { inFlightCall } = JSON.parse(stdout);
+    expect(inFlightCall).toEqual({
+      objectApiName: 'Contact',
+      rows: 2,
+      at,
+      retryAt: expect.stringMatching(/Z$/),
+    });
+    expect(Math.abs(Date.parse(inFlightCall.retryAt) - Date.parse(at) - 600_000)).toBeLessThan(
+      5_000,
+    );
+    expect(stderr).toContain(
+      'stays named: the org may still be running it, which Salesforce lets last ten minutes at ' +
+        `most, and what it writes would come after this read: ask again from ${inFlightCall.retryAt}`,
+    );
+    expect((await info())?.inFlight).toMatchObject({ objectApiName: 'Contact', rows: 2 });
+
+    // Written nine minutes after the call went, past the run's own window.
+    const wrote = new Date(Date.parse(at) + 9 * 60_000).toISOString();
+    org.add('Contact', { Id: fakeId('003', 1), CreatedById: MEMORY_ORG_USER }, wrote);
+    minutesAfter(11);
+    expect(await cardCommand()).toBe(0);
+    expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
+    expect(stderr).toContain(
+      "1 Contact record(s) the run's user created in its window are still in the org",
+    );
+  });
+
   it('is refused before any button, then listed and settled by the command the card gives, deleting nothing, and named no more', async () => {
+    minutesAfter(11);
     expect(await info()).toMatchObject({
       inFlight: { objectApiName: 'Contact', rows: 2 },
       runFile,
@@ -230,32 +302,9 @@ describe('a Sync run of the page into a production org, its window closed during
     const wrote = new Date(Date.parse(at) + 1_000).toISOString();
     const left = [fakeId('003', 1), fakeId('003', 2)];
     for (const id of left) org.add('Contact', { Id: id, CreatedById: MEMORY_ORG_USER }, wrote);
-    // Described as a real org describes a contact: who created it and when,
-    // the account it hangs from, and records that may be deleted.
-    org.changeSchema(
-      'Contact',
-      [
-        ['Id', 'id'],
-        ['Name', 'string'],
-        ['CreatedById', 'reference', 'User'],
-        ['CreatedDate', 'datetime'],
-        ['LastModifiedById', 'reference', 'User'],
-        ['LastModifiedDate', 'datetime'],
-        ['AccountId', 'reference', 'Account'],
-      ].map(([name, type, to]) => ({
-        name,
-        label: name,
-        type,
-        ...(to ? { referenceTo: [to] } : {}),
-      })),
-    );
-    const described = org.describe.bind(org);
-    vi.spyOn(org, 'describe').mockImplementation(async (name: string) => ({
-      ...((await described(name)) as object),
-      queryable: true,
-      deletable: true,
-    }));
+    describeContact();
 
+    minutesAfter(11);
     expect(await cardCommand()).toBe(0);
     expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('settled');
     expect(stderr).toContain(

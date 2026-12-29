@@ -383,20 +383,20 @@ describe('sandforge-clone, a run whose journal the disk refuses', () => {
   });
 
   it('refuses the resume while the disk still takes nothing, the journal kept as it was', async () => {
-    orgs(({ name }) => {
+    const { creates } = orgsKeepingRecords(({ name }) => {
       if (name === 'Contact') disk.room = 10;
     });
     await clone(...lineOf('--json'));
     const journal = journalOf();
     const before = readFileSync(journal, 'utf8');
     disk.room = 0;
-    const { creates } = orgs();
+    const sent = creates.length;
 
     const ran = await clone(...lineOf('--resume', journal, '--json'));
 
     expect(ran.code).toBe(FAILED_EXIT);
     expect(JSON.parse(ran.stdout)).toMatchObject({ refused: { code: 'RUN_FILE_UNWRITTEN' } });
-    expect(creates).toEqual([]);
+    expect(creates).toHaveLength(sent);
     expect(readFileSync(journal, 'utf8')).toBe(before);
 
     const removal = await clone('--remove', journal, '--target', 'TGT', '--json');

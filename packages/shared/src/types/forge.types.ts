@@ -2232,6 +2232,13 @@ export interface ForgeSweepListing {
   refusalReasons?: ForgeSweepRefusalReason[];
   /** The span looked in; absent when the run's writes were not dated. */
   window?: ForgeSweepWindow;
+  /**
+   * Of a run with a call no answer came for, when the list began to be read,
+   * ISO 8601 by the org's clock: the org may have been running that call
+   * still, whose records then came after it. Absent for any other run, and
+   * when the org did not say its time.
+   */
+  readAt?: string;
   /** The objects looked at, by API name. */
   looked: string[];
   /** Per object, what was found; objects with nothing found are left out. */

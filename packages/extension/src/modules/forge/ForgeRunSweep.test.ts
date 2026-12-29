@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HAND_WORK_OBJECTS, sweepTakenObjects } from '@sandforge/shared';
 import type {
   ForgeLastModified,
+  ForgeSweepListing,
   ForgeTargetAutomation,
   ForgeTargetFlow,
   ForgeWrittenBetween,
@@ -1487,6 +1488,80 @@ describe('listSweep', () => {
     );
     // Without it, the object is not looked at.
     expect((await listSweep(org, input())).looked).not.toContain('Widget__c');
+  });
+
+  describe('of a run that stopped during a call the org may run for ten minutes', () => {
+    /** The run stopped half a minute after its last write, during a call of widgets. */
+    const CALLED = [{ objectApiName: 'Widget__c', at: '2026-10-15T09:02:30.000Z', ahead: 0 }];
+    /** Seven minutes after that call went: long past the window of the run's own writes. */
+    const LANDED = '2026-10-15T09:09:30.000+0000';
+    const asked = (overrides: Partial<SweepInput> = {}): SweepInput =>
+      input({ calledObjects: ['Widget__c'], calls: CALLED, ...overrides });
+    const orgOfWidgets = (created: string): TiedOrg => {
+      const org = orgAfterRun();
+      org.shape('Widget__c', {});
+      org.add('Widget__c', rec(id('a00', 1), 'Widget 1', RUN_USER, created));
+      return org;
+    };
+    const widgetsOf = (listing: ForgeSweepListing): number =>
+      [...listing.found, ...listing.handWork]
+        .filter(({ objectApiName }) => objectApiName === 'Widget__c')
+        .reduce((sum, { count }) => sum + count, 0);
+
+    it('lists what the call wrote after the run’s window, and says when it was read, by the org’s clock', async () => {
+      // The call held on a lock wrote its widget minutes after the run was
+      // killed: no list named it, and the listing that found nothing settled it.
+      const org = orgOfWidgets(LANDED);
+      org.serverTime = async () => '2026-10-15T09:20:00.000Z';
+
+      const listing = await listSweep(org, asked());
+
+      expect(widgetsOf(listing)).toBe(1);
+      expect(listing.readAt).toBe('2026-10-15T09:20:00.000Z');
+      // The window said is the run's own: the others are looked at no further.
+      expect(listing.window?.to).toBe('2026-10-15T09:03:00Z');
+      expect(widgetsOf(await listSweep(org, asked({ calls: [] })))).toBe(0);
+    });
+
+    it('lists it past an earlier removal of the run, whose own doing ends every other list', async () => {
+      const org = orgOfWidgets(LANDED);
+      const listing = await listSweep(
+        org,
+        asked({ ties: { removalBegan: '2026-10-15T09:05:00.000Z' } }),
+      );
+      expect(widgetsOf(listing)).toBe(1);
+    });
+
+    it('lists nothing created once the ten minutes are over, nor what someone else created', async () => {
+      expect(widgetsOf(await listSweep(orgOfWidgets(at(12 * 60)), asked()))).toBe(0);
+      const org = orgAfterRun();
+      org.shape('Widget__c', {});
+      org.add('Widget__c', rec(id('a00', 2), 'Theirs', COLLEAGUE, LANDED));
+      expect(widgetsOf(await listSweep(org, asked()))).toBe(0);
+    });
+
+    it('sweeps what landed after the window as tied to nothing: only when asked for that too', async () => {
+      const org = orgOfWidgets(LANDED);
+      await sweepRunRecords(org, asked(), NO_SPANS);
+      expect(org.ids('Widget__c')).toHaveLength(1);
+    });
+
+    it('says no date it was read at when the org did not say its time', async () => {
+      const org = orgOfWidgets(SOON_AFTER);
+      org.serverTime = async () => {
+        throw new Error('timed out');
+      };
+      const listing = await listSweep(org, asked());
+      expect(listing.readAt).toBeUndefined();
+      expect(widgetsOf(listing)).toBe(1);
+    });
+
+    it('asks the org its time for no run without such a call', async () => {
+      const org = orgAfterRun();
+      const serverTime = vi.spyOn(org, 'serverTime');
+      expect((await listSweep(org, input())).readAt).toBeUndefined();
+      expect(serverTime).not.toHaveBeenCalled();
+    });
   });
 
   it('says an object it cannot tell creators by, and one the automation creates that the org lacks', async () => {

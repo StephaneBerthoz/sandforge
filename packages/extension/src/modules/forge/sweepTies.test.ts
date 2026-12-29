@@ -178,6 +178,22 @@ describe('sweepTiesOf: when a tied record came', () => {
     expect(ties.size).toBe(0);
   });
 
+  it('names as tied to nothing what a call of the run may have written since, removal begun or not', () => {
+    const late = found(key('a00', 1), 8 * 60_000);
+    const cut = {
+      window: { from: RUN_FIRST, to: RUN_LAST + 60_000 },
+      removalBegan: RUN_CASE_AT + 100_000,
+    };
+    const ties = sweepTiesOf(input([{ ...late, mayBeOfCall: true }], cut));
+    expect(ties.get(late.key)?.class).toBe('untied');
+    expect(sweepTiesOf(input([late], cut)).size).toBe(0);
+    // Tied to a record of the run, it may as well be the removal's own doing.
+    const under500 = found(task, 8 * 60_000, [under(CASE)]);
+    expect(
+      sweepTiesOf(input([{ ...under500, mayBeOfCall: true }], cut)).get(under500.key)?.class,
+    ).toBe('untied');
+  });
+
   it('names nothing tied to nothing outside the run’s window', () => {
     const ties = sweepTiesOf(
       input([found(task, 10 * 60_000)], { window: { from: RUN_FIRST, to: RUN_LAST + 60_000 } }),

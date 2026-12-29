@@ -660,6 +660,10 @@ Remove what a run created:
                          names and how many it ties to the run, and delete
                          nothing, the run's records included; exit 3, as a
                          refused --sweep, when it says the sweep is refused.
+                         It, or --sweep, settles a call the run stopped during
+                         once nothing of it is left, never within ten minutes
+                         of the call, which the org may still be running
+                         ("inFlightCall": {"retryAt"}, the time to ask again).
                          What a sweep leaves: what another user created; what
                          is tied to nothing, unless --sweep-untied; what came
                          more than 15 minutes after its record, or after the
@@ -683,7 +687,9 @@ Remove what a run created:
                          its recycle bin, dates, as its removal's line names
                          it; refused (UNREAD_CALL_READABLE, exit 1) while a
                          record of the run is still there, or to a user without
-                         View All Data. Repeated per call.
+                         View All Data; and (CALL_UNDERWAY, exit 1) within ten
+                         minutes of the call, "retryAt" the time to give it
+                         again. Repeated per call.
 ${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
                          delete, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org

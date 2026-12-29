@@ -109,7 +109,7 @@ export function resumeHeld(
     words: (reconciled: InFlightReconciliation, target: string) => string;
     retryAt: (reconciled: InFlightReconciliation) => string | undefined;
   },
-): (RunRefusal & { retryAt?: string }) | undefined {
+): RunRefusal | undefined {
   const calls = reconciled.callsUnderway ?? [];
   const others = besideCallsUnderway(reconciled);
   const untold = uncertainRows(others) > 0 && !asked.writeUncertain;

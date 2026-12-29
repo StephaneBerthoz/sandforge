@@ -13,6 +13,8 @@ import { saidLine, saidLines, saidList } from './saidLine.js';
 export interface RunRefusal {
   code: string;
   message: string;
+  /** When the same line may go, by this machine's clock: of a refusal that waiting alone ends. */
+  retryAt?: string;
 }
 
 /**

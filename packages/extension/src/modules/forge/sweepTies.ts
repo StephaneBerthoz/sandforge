@@ -180,6 +180,12 @@ export interface SweepCandidate {
   automatedProcess: boolean;
   /** Its lookups to records the sweep knows: the run's, and the others found. */
   references: readonly SweepReference[];
+  /**
+   * Created by the run's user while the org could still be running a call of
+   * the run on its object: past the run's window, or once an earlier removal
+   * had begun, it may be that call's.
+   */
+  mayBeOfCall?: true;
 }
 
 /** A lookup of a record of the run to a record found. */
@@ -334,10 +340,12 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
 
   const ties = new Map<string, SweepTie>();
   for (const candidate of input.candidates) {
-    // A record created once the removal was under way is its doing.
-    if (!(candidate.created < input.removalBegan)) continue;
+    // A record created once the removal was under way is its doing, unless a
+    // call of the run may have written it since: tied to nothing then.
+    const since = !(candidate.created < input.removalBegan);
+    if (since && !candidate.mayBeOfCall) continue;
     let best: { class: Exclude<SweepClass, 'untied'>; sameSave: boolean } | undefined;
-    for (const root of roots.get(candidate.key)?.keys() ?? []) {
+    for (const root of since ? [] : (roots.get(candidate.key)?.keys() ?? [])) {
       const anchor = input.anchors.get(root);
       if (!anchor) continue;
       const told = classFrom(candidate, anchor, input);
@@ -359,7 +367,7 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
       continue;
     }
     const inWindow = candidate.created >= input.window.from && candidate.created <= input.window.to;
-    if (!candidate.automatedProcess && inWindow) {
+    if (!candidate.automatedProcess && (inWindow || candidate.mayBeOfCall)) {
       ties.set(candidate.key, { class: 'untied', sameSave: false, turn });
     }
   }

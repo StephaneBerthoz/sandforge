@@ -30,6 +30,7 @@ const CREATED = [{ objectApiName: 'Account', ids: [ACCOUNT] }];
 /** What a sweep's listing says of a window that reaches a minute past the call, nothing found. */
 const COVERING: ForgeSweepListing = {
   window: { from: '2026-10-01T10:00:00Z', to: '2026-10-01T10:01:10Z' },
+  readAt: '2026-10-01T11:00:00.000Z',
   looked: ['Account', 'Contact'],
   found: [],
   unread: [],
@@ -278,6 +279,10 @@ describe('the call of a load, as the panel names it', () => {
           { objectApiName: 'Contact', rows: CALL.rows },
           { objectApiName: 'Case', rows: broke.rows },
         ],
+        calls: [
+          { objectApiName: 'Contact', at: CALL.at },
+          { objectApiName: 'Case', at: broke.at },
+        ],
       },
     );
   });
@@ -297,6 +302,7 @@ describe('the call of a load, as the panel names it', () => {
     expect(calledOf(load)).toEqual({
       calledObjects: ['Contact'],
       unansweredRows: [{ objectApiName: 'Contact', rows: CALL.rows }],
+      calls: [{ objectApiName: 'Contact', at: CALL.at }],
     });
     expect(calledOf({ inFlight: settled })).toEqual({});
     expect(calledOf({})).toEqual({});

@@ -864,6 +864,8 @@ export type CallStaysWhy =
   | { code: 'notLooked' }
   /** The org's clock could not be read, and the call is dated by this machine's. */
   | { code: 'clockUnread' }
+  /** The org may still be running it, ten minutes at most: from `retryAt` on, a removal can settle it. */
+  | { code: 'stillRunning'; retryAt: string }
   /** The window looked through does not hold the call and a minute past it. */
   | { code: 'windowShort' }
   /** That many records or more of its object, past what a sweep takes of one. */

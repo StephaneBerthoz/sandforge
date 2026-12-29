@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { LONGEST_CALL_MS, callEndsWords, callLeftMs, endsAt } from './callStillRunning.js';
+import {
+  LONGEST_CALL_MS,
+  callEndsWords,
+  callLeftMs,
+  endsAt,
+  mayStillRunWords,
+} from './callStillRunning.js';
 
 const SENT = Date.parse('2026-12-29T11:07:57.000Z');
 
@@ -28,5 +34,13 @@ describe('how long a call without an answer may still run', () => {
     // Ten minutes to the second it is rounded to are not eleven.
     expect(callEndsWords(until, LONGEST_CALL_MS + 900)).toContain('in about 10 minute(s)');
     expect(callEndsWords(until, 10)).toBe('2026-12-29T11:08:59Z, in about 1 minute(s)');
+  });
+
+  it('is said of a call not settled yet, with the time to ask again', () => {
+    expect(mayStillRunWords('2026-12-29T11:17:57Z', 7 * 60_000)).toBe(
+      'the org may still be running it, which Salesforce lets last ten minutes at most, and what ' +
+        'it writes would come after this read: ask again from 2026-12-29T11:17:57Z, in about 7 ' +
+        'minute(s)',
+    );
   });
 });

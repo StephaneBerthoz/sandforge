@@ -1299,6 +1299,12 @@ export interface CheckpointRefusal {
    * them, and only fewer objects do.
    */
   holdingLimit?: number;
+  /**
+   * Of a rewind refused while Salesforce may still be running a call of the
+   * org's last one (`RUN_WRITING`), when the same rewind may go, by this
+   * machine's clock.
+   */
+  retryAt?: ISODateString;
 }
 
 // ─── A checkpoint taken before a run (Checkpoint first) ──────────────────────

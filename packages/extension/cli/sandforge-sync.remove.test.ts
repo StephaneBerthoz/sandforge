@@ -1359,6 +1359,8 @@ describe('sandforge-sync --remove', () => {
         from: new Date(from).toISOString().replace(/\.\d{3}Z$/, 'Z'),
         to: new Date(to).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       },
+      // An hour on: the org could no longer be running the call.
+      readAt: new Date(to + 3_600_000).toISOString(),
       looked: ['Account', 'Contact', 'Task'],
       found: [],
       unread: [],

@@ -25,6 +25,7 @@ import type {
 } from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
+import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import { removalStatusWithSweep } from '../forge/removalOutcome.js';
 import { createdRead } from '../seed/seedRunSweep.js';
 import {
@@ -408,14 +409,14 @@ export function loadRemovalStatus(
  * lists what the sweep then takes. With them the rows each carried, which the
  * load may have written there itself (`SweepInput.unansweredRows`).
  */
-export function calledOf(load: Pick<RecordedLoad, 'inFlight' | 'unanswered'>): {
-  calledObjects?: string[];
-  unansweredRows?: UnansweredRows[];
-} {
+export function calledOf(
+  load: Pick<RecordedLoad, 'inFlight' | 'unanswered'>,
+): Pick<SweepInput, 'calledObjects' | 'calls'> & { unansweredRows?: UnansweredRows[] } {
   const open = callsOpenOf(load);
   if (open.length === 0) return {};
   return {
     calledObjects: [...new Set(open.map((call) => call.objectApiName))],
     unansweredRows: open.map(({ objectApiName, rows }) => ({ objectApiName, rows })),
+    calls: open.map(({ objectApiName, at }) => ({ objectApiName, at })),
   };
 }

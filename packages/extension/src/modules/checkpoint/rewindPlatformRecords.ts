@@ -14,6 +14,7 @@
 
 import type { CheckpointObject } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
@@ -28,6 +29,7 @@ import {
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { CountedPage, OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
+import type { RewindJournal } from './rewindJournal.js';
 import { saveAnswersOf, type SaveAnswer } from './saveAnswers.js';
 import { Recreated, SnapshotIndex, type RecreatedPair } from './snapshotIndex.js';
 
@@ -86,19 +88,30 @@ export class PlatformRecords {
   }
 
   /**
-   * Insert the records of the batch the platform did not write, once
-   * `recreating` was told the checkpoint's Ids of them, and give the answer
-   * of each record of the batch, in its order: the platform's as made.
+   * Insert the records of the batch the platform did not write, once the
+   * journal names the checkpoint's Ids of them, and give the answer of each
+   * record of the batch, in its order: the platform's as made. An insert that
+   * made none, or never reached the org, is said over: the journal ending on
+   * its name, the rewind would read as stopped while the org was at it
+   * (`remakingUnderway`).
    */
   async create(
     org: PlatformRecordsWriter,
     from: readonly string[],
-    recreating: (ids: string[]) => Promise<void>,
+    journal: Pick<RewindJournal, 'recreating' | 'wrote'>,
   ): Promise<Array<SaveAnswer | undefined>> {
     const sent = this.others(this.records);
-    await recreating(this.others(from));
     if (sent.length === 0) return this.among([]);
-    return this.among(saveAnswersOf(await org.create(this.objectApiName, sent)));
+    await journal.recreating(this.objectApiName, this.others(from));
+    let answers: SaveAnswer[] = [];
+    try {
+      answers = saveAnswersOf(await org.create(this.objectApiName, sent));
+    } catch (err: unknown) {
+      if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
+      throw err;
+    }
+    if (!answers.some((answer) => answer.success)) await journal.wrote();
+    return this.among(answers);
   }
 
   /**

@@ -637,5 +637,7 @@ export interface CheckpointErrorResponse extends BaseMessage {
     alsoRefused?: CheckpointRefusal[];
     /** Of a take past its limit, the least limit it is not refused at (`CheckpointRefusal.holdingLimit`). */
     holdingLimit?: number;
+    /** Of a refusal that waiting ends, when the same act may go (`CheckpointRefusal.retryAt`). */
+    retryAt?: string;
   };
 }

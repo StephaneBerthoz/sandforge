@@ -17,6 +17,7 @@
 
 import type { UsersChange } from '@sandforge/shared';
 
+import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { inChunks, soqlList, type UsersAccessObject, type UsersOrg } from './usersOrg.js';
 import { idKey } from './usersResolve.js';
@@ -34,8 +35,6 @@ type UsersSet = UsersOpenCall['sets'][number];
 
 /** How far the org's clock may stand from this machine's, either way. */
 const CLOCK_APART_MS = 5 * 60_000;
-/** The longest the org works on one call after it went: ten minutes. */
-const CALL_LASTS_MS = 10 * 60_000;
 
 /** The most rows one request carries: a call of more is several, each committed by itself. */
 const ROWS_A_REQUEST = 200;
@@ -139,7 +138,7 @@ async function readGiven(
 /** Whether the org dates a record from the call: within the clocks' difference, and the time a call lasts. */
 function datedFrom(call: UsersOpenCall, at: string): boolean {
   const since = Date.parse(at) - Date.parse(call.at);
-  return since >= -CLOCK_APART_MS && since <= CALL_LASTS_MS + CLOCK_APART_MS;
+  return since >= -CLOCK_APART_MS && since <= LONGEST_CALL_MS + CLOCK_APART_MS;
 }
 
 /** What is read of the open calls, shared by its two halves. */
@@ -381,7 +380,7 @@ export async function readOpenCalls(
     mayLastUntil: (call, landed) => {
       const rows = call.gives.length + call.sets.length;
       if (landed.has(call) && rows <= ROWS_A_REQUEST) return undefined;
-      const until = Date.parse(call.at) + CALL_LASTS_MS;
+      const until = Date.parse(call.at) + LONGEST_CALL_MS;
       return now.getTime() < until ? new Date(until).toISOString() : undefined;
     },
   };

@@ -85,6 +85,7 @@ import {
   isPersonAccountRow,
   RECORD_CREATED_POST,
 } from '../../core/common/platformRecords.js';
+import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import { readOtherColumns, wideStatement } from '../../core/common/wideRead.js';
 import { emptyCounts } from '../audit/auditTrail.js';
@@ -426,6 +427,16 @@ export interface SweepInput {
    * for: what of the hand work found the run may have written itself.
    */
   unansweredRows?: readonly UnansweredRows[];
+  /**
+   * The REST calls among them, each with when it went, by this machine's
+   * clock, and how far the org's stood ahead of it then, when the run says:
+   * read now otherwise. The org may run such a call for ten minutes
+   * (`callStillRunning`): what the run's user created of its object until then
+   * is listed, past the run's window and an earlier removal included, and
+   * when the list was read is said (`ForgeSweepListing.readAt`). A call that
+   * landed two minutes after the run was killed was in no list, and settled.
+   */
+  calls?: ReadonlyArray<{ readonly objectApiName: string; readonly at: string; ahead?: number }>;
   /** Every record the run's id map holds — written, linked to or matched — by key: never swept. */
   remap: RecordKeys;
   /** What the target's automation creates, as {@link sweepAutomationOf} reads it. */
@@ -854,6 +865,7 @@ async function findSweep(
     epochOf(input.writtenBetween?.last),
   );
   listing.window = { from: soqlDate(window.from), to: soqlDate(window.to) };
+  const callEnds = await callEndsOf(org, input.calls, listing);
 
   // A user told goes into the sweep's queries: an id, or nothing.
   const kept =
@@ -875,7 +887,31 @@ async function findSweep(
     return findings;
   }
   findings.user = told.user;
-  return findTied(org, input, input.ties, told.user, findings, window, removalSpans);
+  return findTied(org, input, input.ties, told.user, findings, window, removalSpans, callEnds);
+}
+
+/**
+ * Until when the org may run each of the calls no answer came for, by object,
+ * epoch milliseconds on its clock, the last of an object's calls; its time
+ * now is kept in `listing` (`readAt`), read before any record is.
+ */
+async function callEndsOf(
+  org: Pick<RemovalOrg, 'serverTime'>,
+  calls: SweepInput['calls'],
+  listing: ForgeSweepListing,
+): Promise<Map<string, number>> {
+  const ends = new Map<string, number>();
+  if (!calls?.length) return ends;
+  const before = Date.now();
+  const orgNow = epochOf(await org.serverTime().catch(() => undefined));
+  if (Number.isFinite(orgNow)) listing.readAt = new Date(orgNow).toISOString();
+  const aheadNow = orgNow - (before + Date.now()) / 2;
+  for (const { objectApiName, at, ahead } of calls) {
+    const end = epochOf(at) + (ahead ?? aheadNow) + LONGEST_CALL_MS;
+    const key = objectApiName.toLowerCase();
+    if (Number.isFinite(end)) ends.set(key, Math.max(end, ends.get(key) ?? end));
+  }
+  return ends;
 }
 
 // ─── What ties a record to the run ───────────────────────────────────────────
@@ -1412,6 +1448,7 @@ async function findTied(
   findings: SweepFindings,
   window: Window,
   removalSpans: readonly ForgeRemovalSpan[],
+  callEnds: ReadonlyMap<string, number> = new Map(),
 ): Promise<SweepFindings> {
   const { listing } = findings;
   const stopped = (): boolean => input.signal?.aborted === true;
@@ -1434,6 +1471,11 @@ async function findTied(
   const span: Window = {
     from: window.from,
     to: Math.max(window.to, Math.min(lateEnd, Math.floor(removalBegan / 1000) * 1000)),
+  };
+  /** The span read of an object: carried to the end of a call of the run on it no answer came for. */
+  const spanOf = (objectApiName: string): Window => {
+    const end = callEnds.get(objectApiName.toLowerCase());
+    return end === undefined || end <= span.to ? span : { from: span.from, to: end };
   };
 
   // The records of the run, by key: what it created, then what it only
@@ -1503,7 +1545,7 @@ async function findTied(
     org,
     looked.map(
       (name) =>
-        `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${createdByAny([...creators.values()], span)}`,
+        `SELECT COUNT() FROM ${assertSoqlIdentifier(name)} WHERE ${createdByAny([...creators.values()], spanOf(name))}`,
     ),
     stopped,
   );
@@ -1530,7 +1572,8 @@ async function findTied(
       listing.unread.push({ objectApiName, reason: count.reason });
       continue;
     }
-    const read = await readTiedRows(org, swept, creators, span, excluded, stopped, runsChange);
+    const spanRead = spanOf(objectApiName);
+    const read = await readTiedRows(org, swept, creators, spanRead, excluded, stopped, runsChange);
     if ('reason' in read) {
       listing.unread.push({ objectApiName, reason: read.reason });
       continue;
@@ -1614,11 +1657,14 @@ async function findTied(
         const { cascade } = await describes.relation(parent, objectApiName, reference.field);
         references.push({ key: reference.key, cascade });
       }
+      const ofAutomation = automatedProcess.has(row.creator);
+      const callEnd = callEnds.get(objectApiName.toLowerCase()) ?? Number.NaN;
       candidates.push({
         key: recordKey(row.id),
         created: row.created,
-        automatedProcess: automatedProcess.has(row.creator),
+        automatedProcess: ofAutomation,
         references,
+        ...(!ofAutomation && row.created <= callEnd ? { mayBeOfCall: true as const } : {}),
       });
     }
   }

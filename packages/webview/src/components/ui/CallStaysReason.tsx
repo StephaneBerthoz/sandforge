@@ -12,7 +12,7 @@ interface StayingCall {
 
 /** The words of each reason that names nothing but the object and the org. */
 const PLAIN_REASONS: Record<
-  Exclude<CallStaysWhy['code'], 'left' | 'overBound' | 'clockApart'>,
+  Exclude<CallStaysWhy['code'], 'left' | 'overBound' | 'clockApart' | 'stillRunning'>,
   string
 > = {
   notRead: 'runRemoval.sweep.callStays.notRead',
@@ -82,6 +82,10 @@ function staysLines(t: TFunction, why: CallStaysWhy, call: StayingCall, org: str
           ...said,
           formatted: formatNumber(why.seconds),
         }),
+      ];
+    case 'stillRunning':
+      return [
+        t('runRemoval.sweep.callStays.stillRunning', { ...said, at: shownAt(t, why.retryAt) }),
       ];
     default:
       return [t(PLAIN_REASONS[why.code], said)];

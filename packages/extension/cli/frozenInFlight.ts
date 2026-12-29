@@ -55,6 +55,7 @@ import { commandOf, typedWord } from './invocation.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { sweepOptionWords } from './removal/sweepCli.js';
 import type { RunRefusal } from './runRefused.js';
+import { wordBeforeCallEnds } from './wordBeforeCallEnds.js';
 
 /** A call of the load a step reads no answer came for, and what the step made of it. */
 export type OwnCall = InFlightCall & {
@@ -580,6 +581,8 @@ export interface AcceptedLoadCalls {
  * record the load created is still there to date the window, which
  * `--sweep-list` then looks through; when that could not be read; or as a
  * user without View All Data, who may not see such a record (`unseenIn`).
+ * Refused too (`CALL_UNDERWAY`) while the org may still be running a call
+ * named, with the time to give the word again (`wordBeforeCallEnds.ts`).
  *
  * @param open - The calls the store names open (`stoppedCalls`).
  * @param createdOf - The records the load of a call created, by object, as its mapping names them.
@@ -593,7 +596,7 @@ export async function acceptLoadCalls(input: {
     stopped: StoppedCall,
   ) => ReadonlyArray<{ objectApiName: string; ids: readonly string[] }> | undefined;
   store: Pick<SasReferenceIdMappingStore, 'settleCall'>;
-  removal: Pick<RemovalOrg, 'queryDeleted' | 'query'>;
+  removal: Pick<RemovalOrg, 'queryDeleted' | 'query' | 'serverTime'>;
   target: string;
   /** The removal, as its line names it (`removalLineOf`). */
   removalLine?: string;
@@ -693,6 +696,22 @@ export async function acceptLoadCalls(input: {
       };
     }
   }
+  let tooEarly: RunRefusal | undefined;
+  try {
+    tooEarly = await wordBeforeCallEnds({
+      calls: named.flatMap(({ stopped }) => (stopped ? [stopped.call] : [])),
+      serverTime: () => input.removal.serverTime(),
+      now: input.now,
+    });
+  } catch (err: unknown) {
+    tooEarly = {
+      code: UNREAD_CALL_READABLE,
+      message:
+        `${ACCEPT_UNREAD_CALL}: whether ${target} is still running a call it names could not be ` +
+        `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
+    };
+  }
+  if (tooEarly !== undefined) return { settled: [], lines: [], refused: tooEarly };
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const settled: InFlightCall[] = [];
   const lines: string[] = [];

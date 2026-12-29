@@ -72,6 +72,7 @@ describe('CallStaysReason', () => {
       ...PLAIN.map((code): CallStaysWhy => ({ code })),
       { code: 'overBound', count: 10_000 },
       { code: 'clockApart', seconds: 90 },
+      { code: 'stillRunning', retryAt: '2026-10-17T00:10:05Z' },
       left({ tied: 1 }),
       left({ late: 2 }),
       left({ untied: 1 }),
@@ -93,6 +94,16 @@ describe('CallStaysReason', () => {
     french.forEach((words, i) => expect(words).not.toBe(english[i]));
     expect(french.at(-2)).toContain(
       "l'appel les a écrits, 25 au plus, ou quelqu'un à la main, et rien ne dit lesquels",
+    );
+  });
+
+  it('says of a call the org may still be running when a removal can settle it', () => {
+    const retryAt = new Date(2026, 9, 17, 8, 10, 5).toISOString();
+
+    expect(said({ code: 'stillRunning', retryAt })).toBe(
+      'DEV-SANDBOX may still be running the call, which it lets last ten minutes at most: what ' +
+        'the call has yet to write was not seen. Ask for the removal again from 2026-10-17 ' +
+        '08:10:05 on.',
     );
   });
 

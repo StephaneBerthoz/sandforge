@@ -33,6 +33,12 @@ export function isUndatedLoadCall(row: {
   );
 }
 
+/**
+ * How long after it went a call may still write: looked for at once, its rows
+ * are not there yet (`callStillRunning.ts`).
+ */
+const FOR_TEN_MINUTES = ' and in the ten minutes after, the longest a call runs';
+
 /** A date to the minute, by this machine's clock, as the audit prints one. */
 function minute(at: string): string {
   return at.slice(0, 16).replace('T', ' ');
@@ -79,7 +85,8 @@ export function undatedLoadCallWords(
       `${what}, ` +
       'and no record it named is left in the org: what the org took of that call is named ' +
       `nowhere; look for it among the ${call.objectApiName} records the replay's user created ` +
-      `from then, and once that is done, delete ${file} in the folder ${replay.checkpoint}, ` +
+      `from then${FOR_TEN_MINUTES}, and once that is done, delete ${file} in the folder ` +
+      `${replay.checkpoint}, ` +
       `${kept}, for the call to be named no more`
     );
   }
@@ -90,7 +97,8 @@ export function undatedLoadCallWords(
       : 'before it named a record it created') +
     ': what the org took of it is named nowhere, and nothing of the load dates the ' +
     "call's window, which no sweep can check; look for it among the " +
-    `${call.objectApiName} records the load's user created from then, and once that is done, ` +
+    `${call.objectApiName} records the load's user created from then${FOR_TEN_MINUTES}, and ` +
+    'once that is done, ' +
     `its removal with ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, ` +
     'deleting nothing'
   );

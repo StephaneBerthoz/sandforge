@@ -221,12 +221,15 @@ export interface SweepListCallShown {
   settled: boolean;
   broke?: true;
   unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  /** Set while the org may still be running it: when the list may settle it. */
+  retryAt?: string;
 }
 
 /**
  * The call the list of a sweep settled, as `--sweep-list` settles it: said
  * as the list found it, no sweep having run; of one no sweep can check, the
- * command line that settles it at the person's word.
+ * command line that settles it at the person's word; of one the org may still
+ * be running, that the list does not say all of it, and from when it does.
  */
 export const SweepListCall: React.FC<{
   call: SweepListCallShown;
@@ -247,6 +250,15 @@ export const SweepListCall: React.FC<{
           module={module}
           keys={keys}
         />
+      )}
+      {call.retryAt !== undefined && (
+        <p data-testid={`${module}-sweep-call-running`} className="text-status-warning">
+          {t('runRemoval.sweep.callRunning', {
+            call: callNamedOf(t, call),
+            org,
+            at: formatStoredDate(call.retryAt, 'yyyy-MM-dd HH:mm:ss') ?? t('common.dateUnknown'),
+          })}
+        </p>
       )}
       {call.settled && (
         <p data-testid={`${module}-sweep-call-settled`} className="text-text-secondary">

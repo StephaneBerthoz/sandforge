@@ -2439,6 +2439,7 @@ export class CheckpointHandler implements DomainHandler {
   private fail(msg: InboundRequest, err: unknown, code: string, retryable = true): void {
     if (err instanceof Refused) {
       const holdingLimit = err.refusal?.holdingLimit;
+      const retryAt = err.refusal?.retryAt;
       const extraPayload = {
         // Each refusal beside the first, so a caller told of one is not
         // refused next for another it could have been told of at once.
@@ -2446,6 +2447,7 @@ export class CheckpointHandler implements DomainHandler {
         // The limit a take past its own is not refused at, which the command
         // line names with its flag.
         ...(holdingLimit !== undefined ? { holdingLimit } : {}),
+        ...(retryAt !== undefined ? { retryAt } : {}),
       };
       sendHandlerError(this.deps, msg.type, 'checkpoint:error', msg, err, {
         code: err.code,

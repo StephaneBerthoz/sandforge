@@ -446,6 +446,12 @@ export interface SweepSettledCall {
    * at the person's word.
    */
   unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  /**
+   * Set while the org may still be running the call, ten minutes at most: when
+   * the list may settle it, by the extension's clock. Read before that, the
+   * list does not hold what the call writes after it.
+   */
+  retryAt?: string;
 }
 
 /** `sync:remove:sweep:response`. Extension -> WebView. */

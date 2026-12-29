@@ -3,7 +3,9 @@ import type { ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import {
+  callAfterSweep,
   callWrites,
+  inFlightCallJson,
   orgClock,
   runWrites,
   settleCoveredCall,
@@ -15,6 +17,7 @@ const AT = '2026-09-20T10:02:05.000Z';
 /** A listing that looked at Contact around the call, and found `made` of it tied to the run. */
 const listing = (made: number): ForgeSweepListing => ({
   window: { from: '2026-09-20T10:01:59Z', to: '2026-09-20T10:03:10Z' },
+  readAt: '2026-09-20T12:00:00.000Z',
   looked: ['Account', 'Contact'],
   found:
     made > 0
@@ -156,6 +159,98 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
 
     expect(settled.settled).toBe(true);
     expect(store.settleInFlight).toHaveBeenCalledWith('run-1', call, 'sweep', expect.any(String));
+  });
+});
+
+describe('settleCoveredCall, while the org may still be running the call', () => {
+  const run = { runId: 'run-1', created: [] };
+  const call = { objectApiName: 'Contact', rows: 2, at: AT };
+  /** The listing, read `seconds` after the call went, by the org's clock. */
+  const readAfter = (seconds: number, extra: Partial<ForgeSweepListing> = {}) => ({
+    ...listing(0),
+    readAt: new Date(Date.parse(AT) + seconds * 1_000).toISOString(),
+    ...extra,
+  });
+  const settle = async (over: Partial<Parameters<typeof settleCoveredCall>[0]>) => {
+    const settleInFlight = vi.fn(async () => true);
+    const settled = await settleCoveredCall({
+      store: { settleInFlight },
+      run,
+      call,
+      listing: listing(0),
+      clock: await clockReadNow(),
+      by: 'sweep-list',
+      now: () => new Date(Date.parse(AT) + 60_000),
+      ...over,
+    });
+    expect(settleInFlight).toHaveBeenCalledTimes(settled.settled ? 1 : 0);
+    return settled;
+  };
+
+  it('keeps it named, nothing of it found, and says from when the same line may settle it', async () => {
+    // Listed a minute after a run was killed, the call was settled, and the
+    // org, which held it on a lock, wrote its rows a moment later.
+    expect(await settle({ listing: readAfter(60) })).toEqual({
+      settled: false,
+      line:
+        '  the call of 2 Contact row(s) the run stopped during stays named: the org may still be ' +
+        'running it, which Salesforce lets last ten minutes at most, and what it writes would ' +
+        'come after this read: ask again from 2026-09-20T10:12:05Z, in about 9 minute(s)',
+      why: { code: 'stillRunning', retryAt: '2026-09-20T10:12:05Z' },
+      retryAt: '2026-09-20T10:12:05Z',
+    });
+    expect((await settle({ listing: readAfter(599) })).settled).toBe(false);
+    expect((await settle({ listing: readAfter(600) })).settled).toBe(true);
+  });
+
+  it('counts the ten minutes by the org’s clock, as it stood when the call went', async () => {
+    // The org five minutes ahead: read eleven minutes past the call's date as
+    // the run's file gives it, only six had gone by there.
+    const ahead = { clock: [{ at: AT, ahead: 5 * 60_000 }] };
+    const window = { from: '2026-09-20T10:06:59Z', to: '2026-09-20T10:08:10Z' };
+    const early = await settle({ run: { ...run, ...ahead }, listing: readAfter(660, { window }) });
+    expect(early).toMatchObject({ settled: false, retryAt: expect.any(String) });
+    const over = await settle({ run: { ...run, ...ahead }, listing: readAfter(900, { window }) });
+    expect(over.settled).toBe(true);
+  });
+
+  it('comes before the person’s word: what is not in the org yet, no one can have looked for', async () => {
+    const removed = {
+      ...run,
+      created: [{ objectApiName: 'Account', ids: ['001000000000001AAA'] }],
+    };
+    const clock = await clockReadNow();
+    clock.datesRecordsBy(async () => null);
+    const early = await settle({ run: removed, listing: readAfter(60), clock });
+    expect(early.unchecked).toBeUndefined();
+    expect(early.line).not.toContain('--accept-unread-call');
+    const over = await settle({ run: removed, listing: readAfter(601), clock });
+    expect(over.unchecked).toBe('runGone');
+  });
+
+  it('settles nothing by a listing that does not say when it was read', async () => {
+    const undated = listing(0);
+    delete undated.readAt;
+    const settled = await settle({ listing: undated });
+    expect(settled).toMatchObject({ settled: false });
+    expect(settled.line).toContain("the org's clock could not be read");
+  });
+
+  it('gives that time beside the call it leaves named', async () => {
+    const after = await callAfterSweep({
+      store: { settleInFlight: vi.fn(async () => true) },
+      run: { ...run, brokenCalls: [], inFlight: call },
+      call,
+      listing: readAfter(60),
+      clock: await clockReadNow(),
+      by: 'sweep-list',
+      say: vi.fn(),
+      now: () => new Date(Date.parse(AT) + 60_000),
+    });
+    expect(after).toEqual({ ...call, retryAt: '2026-09-20T10:12:05Z' });
+    expect(inFlightCallJson(after)).toEqual({
+      inFlightCall: { ...call, retryAt: '2026-09-20T10:12:05Z' },
+    });
   });
 });
 

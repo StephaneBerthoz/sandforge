@@ -19,9 +19,6 @@ import {
   type InFlightReconciliation,
 } from './ForgeInFlight.js';
 
-/** The code of a removal the panel refuses while the org may still be running a call of the run. */
-export const CALL_UNDERWAY = 'CALL_UNDERWAY';
-
 /** The rows of `reconciled` that went in calls the org may still be running. */
 export function rowsUnderway(
   reconciled: Pick<InFlightReconciliation, 'callsUnderway'> | undefined,

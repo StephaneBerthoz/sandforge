@@ -6,7 +6,7 @@
  * named alone, the two refusals sent the person from one to the other.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
@@ -71,7 +71,8 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'sandforge-unread-calls-'));
     vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
-    org = new MemoryRemovalOrg();
+    // Its clock read as it is asked: a test moves both clocks.
+    org = new MemoryRemovalOrg({}, { now: () => Date.now() });
     vi.mocked(removalOrg).mockReturnValue(org);
     vi.mocked(makeConn).mockReturnValue({
       version: org.version,
@@ -133,6 +134,7 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
@@ -196,6 +198,32 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
     expect(
       await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
     ).toBe(0);
+    expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
+    expect(await refused()).toBeUndefined();
+  });
+
+  it('is refused while the org may still be writing the call, with the time to give the word again', async () => {
+    // Settled four minutes after the call went, the next run of the
+    // configuration copied its contacts, and the org wrote them after.
+    emptied();
+    const accept = ['--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'];
+    const before = readFileSync(runFile, 'utf8');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse(at) + 4 * 60_000);
+
+    expect(await exitOf(...accept)).toBe(1);
+
+    const { refused: said } = JSON.parse(stdout) as { refused: { code: string; retryAt: string } };
+    expect(said.code).toBe('CALL_UNDERWAY');
+    expect(Math.abs(Date.parse(said.retryAt) - Date.parse(at) - 600_000)).toBeLessThan(5_000);
+    expect(stderr).toContain(`the call of 3 Contact row(s) ${word} is not to settle yet`);
+    expect(org.deletes).toEqual([]);
+    expect(readFileSync(runFile, 'utf8')).toBe(before);
+    expect(await refused()).toContain('that broke once it was out');
+
+    // At the time it gives, the same line settles the call.
+    vi.setSystemTime(Date.parse(said.retryAt));
+    expect(await exitOf(...accept)).toBe(3);
     expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'accepted' });
     expect(await refused()).toBeUndefined();
   });
