@@ -525,6 +525,10 @@ describe('forgeRunResult', () => {
       namesInTexts,
     );
     expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('namesInTexts');
+    // And the keys it wrote as read that hold personal data, which the results name.
+    const heldInKeys = { Contact: { Legacy_Id__c: 2 } };
+    expect(forgeRunResult(summary({ heldInKeys }), GRAPH, run).heldInKeys).toEqual(heldInKeys);
+    expect(forgeRunResult(summary(), GRAPH, run)).not.toHaveProperty('heldInKeys');
   });
 
   it('keeps whose the records went in as, for the results and the history', () => {

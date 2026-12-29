@@ -17,8 +17,9 @@
  * accounts looked for 27 of them there and could never conclude.
  */
 
-import type { ForgeFieldsAnonymized } from '@sandforge/shared';
+import type { ForgeFieldsAnonymized, HeldInKeys } from '@sandforge/shared';
 
+import { KeysHolding } from '../dataops/keysHolding.js';
 import type { FieldInfo } from './ForgeExecutor.js';
 import type { RecordTypeValues } from './stages/RecordTypePicklists.js';
 import type { UpsertOfThePage } from './uniquePersonalFields.js';
@@ -63,6 +64,8 @@ export class AnonymizedAsWritten {
   private readonly fields = new Map<string, Set<string>>();
   private readonly texts = new Map<string, Set<string>>();
   private readonly missing = new Map<string, Set<string>>();
+  /** The keys it leaves as read, and those that hold personal data. */
+  readonly keys = new KeysHolding();
 
   /**
    * Note what one page of an object's rows had anonymized.
@@ -121,10 +124,15 @@ export class AnonymizedAsWritten {
 
   /**
    * What the run's result says of it: `anonymizedAsWritten` always, each
-   * object with the fields the target does not show (`notInTarget`), and
-   * `shortTexts` when it read some.
+   * object with the fields the target does not show (`notInTarget`),
+   * `shortTexts` when it read some, and `heldInKeys` when keys it left as
+   * read hold personal data.
    */
-  report(): { anonymizedAsWritten: ForgeFieldsAnonymized[]; shortTexts?: ForgeFieldsAnonymized[] } {
+  report(): {
+    anonymizedAsWritten: ForgeFieldsAnonymized[];
+    shortTexts?: ForgeFieldsAnonymized[];
+    heldInKeys?: HeldInKeys;
+  } {
     const shortTexts = listed(this.texts);
     const objects = new Set([...this.fields.keys(), ...this.missing.keys()]);
     return {
@@ -138,6 +146,7 @@ export class AnonymizedAsWritten {
         };
       }),
       ...(shortTexts.length > 0 ? { shortTexts } : {}),
+      ...this.keys.report(),
     };
   }
 }

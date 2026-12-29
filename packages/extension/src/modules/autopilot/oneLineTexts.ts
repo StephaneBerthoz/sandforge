@@ -30,6 +30,7 @@ import type {
   AutopilotAnonymizationRule,
   AutopilotOneLineTexts,
   ForgeFieldsAnonymized,
+  HeldInKeys,
   NamesInTexts,
 } from '@sandforge/shared';
 
@@ -42,6 +43,7 @@ import {
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
 import type { PeopleRead } from '../dataops/peoplePointedAt.js';
 import { idLists, inPool } from '../dataops/RecordRemoval.js';
+import { readKeys } from '../dataops/keysHolding.js';
 import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
 import { AnonymizedAsWritten } from '../forge/anonymizedAsWritten.js';
@@ -112,6 +114,8 @@ interface ObjectRead {
   as: AnonymizedAs;
   /** Its texts of one line. */
   texts: ShortText[];
+  /** Those left as read since a write finds records by them: read, and named. */
+  keys: ShortText[];
   /** Those, and the texts the run replaces whole: none is a value to look for in another. */
   asTexts: ReadonlySet<string>;
   /** The fields the framework empties, whatever is made up where one is required. */
@@ -153,26 +157,42 @@ function sourceFieldsOf({ describes }: OneLineTextsScope, objectApiName: string)
   return fieldInfosOf(described.fields);
 }
 
+/** Whether a write finds records by a field: an External ID, or one its org holds unique. */
+const isKey = (field: Pick<FieldInfo, 'unique' | 'externalId'> | undefined): boolean =>
+  field?.unique === true || field?.externalId === true;
+
 /**
- * The texts of one line of an object the run reads, those its target takes and
- * holds as no key. The target is asked of an object the source has some of.
+ * The texts of one line of an object the run writes, those its target takes:
+ * the ones it replaces what is personal in, and the keys, of either org, it
+ * writes as read. The target is asked of an object the source has some of.
  */
-async function textsOf(scope: OneLineTextsScope, objectApiName: string): Promise<ShortText[]> {
-  const texts = shortTextsOf(
+async function textsOf(
+  scope: OneLineTextsScope,
+  objectApiName: string,
+): Promise<{ texts: ShortText[]; keys: ShortText[] }> {
+  const fields = sourceFieldsOf(scope, objectApiName);
+  const inSource = new Map(fields.map((field) => [field.name, field]));
+  const found = shortTextsOf(
     objectApiName,
-    sourceFieldsOf(scope, objectApiName).map((field) => ({ ...field, type: field.type ?? '' })),
+    fields.map(({ type = '', unique: _unique, externalId: _externalId, ...field }) => ({
+      ...field,
+      type,
+    })),
     ruledOf(scope, objectApiName),
   );
-  if (texts.length === 0) return [];
+  const read: { texts: ShortText[]; keys: ShortText[] } = { texts: [], keys: [] };
+  if (found.length === 0) return read;
   const target = await scope.targetFields?.(objectApiName).catch(() => undefined);
   const inTarget = target && new Map(target.map((field) => [field.name.toLowerCase(), field]));
-  return texts
-    .filter(({ name }) => {
-      if (!inTarget) return true;
-      const field = inTarget.get(name.toLowerCase());
-      return field?.createable === true && field.unique !== true && field.externalId !== true;
-    })
-    .map(({ name, length }) => ({ name, ...(length !== undefined ? { length } : {}) }));
+  for (const { name, length } of found) {
+    const field = inTarget?.get(name.toLowerCase());
+    if (inTarget && field?.createable !== true) continue;
+    (isKey(inSource.get(name)) || isKey(field) ? read.keys : read.texts).push({
+      name,
+      ...(length !== undefined ? { length } : {}),
+    });
+  }
+  return read;
 }
 
 /** The objects of the plan the run copies records of. */
@@ -368,13 +388,14 @@ export class OneLineTexts {
       sourceFieldsOf(this.run, objectApiName),
       {},
     );
-    const texts = await textsOf(this.run, objectApiName);
+    const { texts, keys } = await textsOf(this.run, objectApiName);
     const kindOf = new Map(
       as.fields.map((field) => [field.name, everythingKindOf(objectApiName, field)]),
     );
     return {
       as,
       texts,
+      keys,
       asTexts: new Set([
         ...texts.map(({ name }) => name),
         ...[...kindOf].flatMap(([name, kind]) => (kind === 'free_text' ? [name] : [])),
@@ -393,11 +414,12 @@ export class OneLineTexts {
    */
   async take(objectApiName: string, rows: Record<string, unknown>[]): Promise<() => void> {
     if (rows.length === 0) return () => {};
-    const { as, texts, asTexts, empties } = await this.objectOf(objectApiName);
+    const { as, texts, keys, asTexts, empties } = await this.objectOf(objectApiName);
     const sources = rows.map((row) => ({ ...row }));
     const around = this.names.of(as, sources);
     this.read.note(objectApiName, [], texts, {}, rows);
-    if (texts.length === 0) return () => {};
+    if (texts.length + keys.length === 0) return () => {};
+    const keysRead = this.read.keys.of(objectApiName, keys);
     const digest = (input: string): string =>
       createHmac('sha256', this.key).update(input).digest('hex');
     return () => {
@@ -417,26 +439,28 @@ export class OneLineTexts {
         // Each text as the run is about to write it: one the target types as a
         // phone or an email was made unreachable by now, and the source's value
         // would put the real number back.
-        redactShortTexts(texts, written, written, {
-          values,
-          names: around(at),
-          digest,
-          addressOf: this.run.addressOf,
-        });
+        const known = { values, names: around(at), digest, addressOf: this.run.addressOf };
+        redactShortTexts(texts, written, written, known);
+        readKeys(keysRead, written, known);
       });
     };
   }
 
   /**
    * What the run's result says of it, as a clone's does: the texts it read, by
-   * object and field, and the names it read them for — how many, the requests
+   * object and field, the keys left as read that hold personal data, and the names it read them for — how many, the requests
    * that took, and the objects whose names it could not read. No value of any.
    */
-  report(): { shortTexts?: ForgeFieldsAnonymized[]; namesInTexts?: NamesInTexts } {
-    const { shortTexts } = this.read.report();
+  report(): {
+    shortTexts?: ForgeFieldsAnonymized[];
+    heldInKeys?: HeldInKeys;
+    namesInTexts?: NamesInTexts;
+  } {
+    const { shortTexts, heldInKeys } = this.read.report();
     const { namesInTexts } = this.names.report();
     return {
       ...(shortTexts ? { shortTexts } : {}),
+      ...(heldInKeys ? { heldInKeys } : {}),
       ...(namesInTexts ? { namesInTexts: { ...namesInTexts, requests: this.requests } } : {}),
     };
   }
@@ -457,7 +481,7 @@ export async function plannedOneLineTexts(
   const records = new Map<string, number>();
   const copied = copiedOf(scope).filter((objectApiName) => scope.describes.has(objectApiName));
   const texts = await inPool(
-    copied.map((objectApiName) => () => textsOf(scope, objectApiName)),
+    copied.map((objectApiName) => async () => (await textsOf(scope, objectApiName)).texts),
     DESCRIBED_AT_ONCE,
   );
   for (const [at, objectApiName] of copied.entries()) {

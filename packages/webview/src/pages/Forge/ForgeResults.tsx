@@ -86,6 +86,7 @@ import { ForgeDirectRelations } from './ForgeDirectRelations';
 import { directRelationsReportLines } from './forgeDirectRelationsReport';
 import { ForgeRunGateNotice } from './ForgeRunGateNotice';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
+import { HeldInKeysResult } from '../../components/ui/HeldInKeysResult';
 import { NamesInTextsResult } from '../../components/ui/NamesInTextsResult';
 import { useForgeRunGateStore } from './runGate';
 import {
@@ -1673,6 +1674,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             {result?.namesInTexts && (
               <NamesInTextsResult report={result.namesInTexts} simulation={simulation} />
             )}
+
+            {/* The keys it wrote as read that hold personal data. */}
+            {result?.heldInKeys && <HeldInKeysResult held={result.heldInKeys} />}
 
             {/* Whose the records went in as: kept, or given to the user the
                 run wrote as, with why. */}

@@ -21,6 +21,7 @@ import type {
   ForgeUndoMark,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
+  HeldInKeys,
   NamesInTexts,
   RunDeliverability,
 } from './forge.types.js';
@@ -209,7 +210,7 @@ export interface SyncAnonymizationReport {
    * names personal, how many of the records hold in them something the run
    * replaces in every other text: a name, an email, a phone number.
    */
-  heldInKeys?: Record<ApiName, Record<ApiName, number>>;
+  heldInKeys?: HeldInKeys;
   /**
    * Per object, the texts among `keysAsRead` left as read since earlier runs
    * of the configuration matched on them: it may go back to it and find

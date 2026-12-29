@@ -203,7 +203,8 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       requests: 2,
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     };
-    const handed = executor({ shortTexts, namesInTexts });
+    const heldInKeys = { Case: { Ticket_Key__c: 2 } };
+    const handed = executor({ shortTexts, heldInKeys, namesInTexts });
 
     await planned('every_personal_field');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
@@ -213,7 +214,11 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       'Case',
       'Contact',
     ]);
-    expect(posted('autopilot:completed')[0]).toMatchObject({ shortTexts, namesInTexts });
+    expect(posted('autopilot:completed')[0]).toMatchObject({
+      shortTexts,
+      heldInKeys,
+      namesInTexts,
+    });
     // And the fields of whom they point at, of an object the plan leaves out.
     const lead = await handed[0]?.describeSource?.('Lead');
     expect(lead?.map(({ name }) => name)).toEqual(expect.arrayContaining(['LastName']));

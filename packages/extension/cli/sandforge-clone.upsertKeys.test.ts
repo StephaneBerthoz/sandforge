@@ -280,6 +280,36 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
     expect(printed.some((line) => line.startsWith('written as read:'))).toBe(false);
   });
 
+  it('names an External ID that holds the name of the record, which the mode everything writes as read and no rule calls personal', async () => {
+    const fields = [
+      { name: 'Legacy_Id__c', length: 80, externalId: true, unique: true },
+      { name: 'LastName' },
+    ];
+    withOrgs(fields, { LastName: 'Quenneville', Legacy_Id__c: 'CRM-Quenneville-0042' });
+
+    expect(await run('--anonymize-everything', '--json')).toBeUndefined();
+
+    // The upsert finds the record by it, run after run: the value stays.
+    expect(orgs.TGT.upserted[0]?.field).toBe('Legacy_Id__c');
+    expect(orgs.TGT.upserted[0]?.records[0]?.['Legacy_Id__c']).toBe('CRM-Quenneville-0042');
+    const document = JSON.parse(stdout) as {
+      keysAsRead?: Record<string, string[]>;
+      result?: { heldInKeys?: Record<string, Record<string, number>> };
+    };
+    expect(document.keysAsRead).toEqual({ Contact: ['Legacy_Id__c'] });
+    expect(document.result?.heldInKeys).toEqual({ Contact: { Legacy_Id__c: 1 } });
+    expect(stdout).not.toContain('Quenneville');
+
+    printed.length = 0;
+    expect(await run('--anonymize-everything')).toBeUndefined();
+    expect(printed.join('\n')).toContain(
+      'written as read though personal data was found in it: Contact.Legacy_Id__c (1 record(s)): ' +
+        'an External ID, or a field an org holds unique, is a key a write finds records by; one ' +
+        'the source org classifies as personal (Setup, Compliance Categorization) is anonymized, ' +
+        'and --exclude Object.Field leaves one out of the copy',
+    );
+  });
+
   it('upserts a row whose External ID is the number 0 by that 0', async () => {
     withOrgs([{ name: 'Rank__c', type: 'double', externalId: true, unique: true }], {
       Rank__c: 0,

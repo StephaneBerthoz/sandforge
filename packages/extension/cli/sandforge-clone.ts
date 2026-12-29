@@ -216,6 +216,7 @@ import {
   type PIIFieldInfo,
 } from '../src/modules/forge/ForgeAnonymizer.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
+import { heldInKeysLines, withHeldInKeys } from '../src/modules/dataops/keysHolding.js';
 import { namesInTextsLines } from '../src/modules/dataops/namesInTexts.js';
 import { whySkippedRowsIgnored } from '../src/modules/forge/stages/RunDecisions.js';
 import type {
@@ -1993,6 +1994,7 @@ export function summaryLines(
     `remaps:  ${summary.remapCount}`,
     ...keysAsReadSummaryLines(summary.keysAsRead, dryRun),
     ...shortTextsSummaryLines(summary.shortTexts, dryRun),
+    ...heldInKeysLines(summary.heldInKeys, dryRun, '--exclude Object.Field'),
     ...namesInTextsLines(summary.namesInTexts, dryRun, '--verify --values'),
     // Counted as the run sent them; discovery's describes and counts before
     // it are not among them.
@@ -2661,6 +2663,7 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     ...(summary.anonymizedAsWritten ? { anonymizedAsWritten: summary.anonymizedAsWritten } : {}),
     // In the mode everything, per object the short texts it read: what --values reads too.
     ...(summary.shortTexts ? { shortTexts: summary.shortTexts } : {}),
+    ...(summary.heldInKeys ? { heldInKeys: summary.heldInKeys } : {}),
     // And the names of its other records it read every text for, as counts.
     ...(summary.namesInTexts ? { namesInTexts: summary.namesInTexts } : {}),
     // Whose the records went in as (--owners): kept, or given to the user the
@@ -7708,7 +7711,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // said of a clone of the whole org alone, it went unsaid of a record's.
     // The personal keys --upsert wrote as read are out of it, named apart.
     ...anonymizationJson(args, graphWithoutUpsertKeys(graph, counted.keysAsRead), anonymization),
-    ...keysAsReadOf(counted.keysAsRead),
+    ...keysAsReadOf(withHeldInKeys(counted.keysAsRead, counted.heldInKeys)),
     upsert: args.upsert,
     expandOrphans: args.expandOrphans,
     // Whether the run's writes let the target's assignment rules apply.

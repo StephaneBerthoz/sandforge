@@ -45,10 +45,13 @@ const SUBJECT = 'Call back First1 Last1';
 /**
  * A source and a target over the same org of forty contacts and four cases,
  * the first case's subject naming the first contact. The source says how many
- * requests it was sent, and `hides` the fields its user may not see.
+ * requests it was sent, and `hides` the fields its user may not see. The target
+ * holds the subject of a case unique when told.
  */
-function orgs(hides: Record<string, string[]> = {}) {
+function orgs(hides: Record<string, string[]> = {}, uniqueSubject = false) {
   const org = largeOrg({ customObjects: 0 });
+  const held = org.objects.get('Case')?.fields.find((field) => field.name === 'Subject');
+  if (held && uniqueSubject) Object.assign(held, { unique: true });
   const [first] = org.rows.Case;
   if (first) first.Subject = SUBJECT;
   const shown = largeOrg({ customObjects: 0 });
@@ -144,6 +147,21 @@ describe('sandforge-autopilot — the one-line texts of a run that anonymizes ev
       /texts read for the names of the run: 40 people by first and last name, 20 company name\(s\) on the records tied to them, read in \d+ request\(s\) to the source/,
     );
     // Counts and field names alone: neither the subject nor the name in it.
+    expect(said).not.toMatch(/Last1\b/);
+  });
+
+  it('names a key it writes as read that holds the name of a contact, and its records', async () => {
+    const { written } = orgs({}, true);
+
+    await main(argv('--anonymize-everything'));
+
+    expect(written['Case']?.[0]?.['Subject']).toBe(SUBJECT);
+    const said = out.join('');
+    expect(said).toContain(
+      'written as read though personal data was found in it: Case.Subject (1 record(s)): an External ID',
+    );
+    // A clone alone leaves a field out.
+    expect(said).not.toContain('--exclude');
     expect(said).not.toMatch(/Last1\b/);
   });
 

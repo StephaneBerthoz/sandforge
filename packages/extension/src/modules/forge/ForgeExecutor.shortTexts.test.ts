@@ -307,6 +307,47 @@ describe('a clone in the mode everything', () => {
     expect(standard.sent[0]?.Subject).toBe(rows[0]?.Subject);
   });
 
+  it('names the keys it wrote as read that hold personal data, with their records, and none that holds a code alone', async () => {
+    const rows = [
+      SOURCE[0]!,
+      {
+        Id: canonicalRecordId('003S00000000002')!,
+        LastName: 'Ashworth',
+        Reference__c: 'PO-77',
+        Order_Number__c: '0123456790',
+        // The reference made of the record's own name, and a badge that is a code.
+        Legacy_Key__c: 'CRM-Ashworth-0042',
+        Badge__c: 'B-000123',
+      },
+    ];
+    const { sent, summary } = await runOf(GRAPH, 'everything', FIELDS, { rows });
+
+    expect(sent.map((row) => [row.Legacy_Key__c, row.Badge__c])).toEqual([
+      ['jo@corp-sample.test', 'FR7630006000011234567890189'],
+      ['CRM-Ashworth-0042', 'B-000123'],
+    ]);
+    expect(summary.heldInKeys).toEqual({ Contact: { Badge__c: 1, Legacy_Key__c: 2 } });
+    expect(JSON.stringify(summary.heldInKeys)).not.toMatch(/Ashworth|corp-sample|FR76/);
+    // The names of the run: a run that reads them no more says nothing of them.
+    expect((await runOf(GRAPH, 'standard')).summary).not.toHaveProperty('heldInKeys');
+  });
+
+  it('counts a key the target alone holds unique, under its source name, and says none where none holds any', async () => {
+    const inTarget = FIELDS.map((each) =>
+      each.name === 'Reference__c' ? { ...each, name: 'Ref__c', unique: true as const } : each,
+    );
+    const map = { Reference__c: 'Ref__c' };
+    const { sent, summary } = await runOf(GRAPH, 'everything', inTarget, { map });
+
+    expect(sent[0]?.['Ref__c']).toBe('FR76 3000 6000 0112 3456 7890 189 Quenneville');
+    expect(summary.heldInKeys?.['Contact']).toMatchObject({ Reference__c: 1 });
+
+    const rows = [{ ...SOURCE[0], Legacy_Key__c: 'CUST-000123', Badge__c: null }];
+    expect((await runOf(GRAPH, 'everything', FIELDS, { rows })).summary).not.toHaveProperty(
+      'heldInKeys',
+    );
+  });
+
   it('leaves a short text as read in the mode standard', async () => {
     const [row] = await run('standard');
 

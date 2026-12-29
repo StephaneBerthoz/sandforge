@@ -8516,7 +8516,7 @@
       "names_other": "Elle lit ces noms avant sa première écriture, dans {{objects}} et chez les personnes vers qui pointent ses enregistrements : {{formatted}} requêtes à l'org source au plus, en plus de celles des enregistrements.",
       "namesNotCounted_one": "Elle lit ces noms avant sa première écriture, dans {{objects}} et chez les personnes vers qui pointent ses enregistrements : environ {{formatted}} requête à l'org source, en plus de celles des enregistrements. L'org source n'a pas compté combien de personnes une relation leur rattache, les contacts d'un compte ou les membres d'une campagne : au-delà de 2 000, il en faut davantage.",
       "namesNotCounted_other": "Elle lit ces noms avant sa première écriture, dans {{objects}} et chez les personnes vers qui pointent ses enregistrements : environ {{formatted}} requêtes à l'org source, en plus de celles des enregistrements. L'org source n'a pas compté combien de personnes une relation leur rattache, les contacts d'un compte ou les membres d'une campagne : au-delà de 2 000, il en faut davantage.",
-      "stays": "Restent le prénom ou le nom de famille seul d'une personne que l'enregistrement ne concerne pas, sauf un nom de famille précédé d'une civilité comme « Mme », et le nom d'une personne que l'exécution ne copie pas et vers qui aucun de ses enregistrements ne pointe.",
+      "stays": "Restent le prénom ou le nom de famille seul d'une personne que l'enregistrement ne concerne pas, sauf un nom de famille précédé d'une civilité comme « Mme », et le nom d'une personne que l'exécution ne copie pas et vers qui aucun de ses enregistrements ne pointe. Un ID externe, ou un champ que l'une des deux orgs tient unique, garde aussi sa valeur, et l'exécution nomme ceux qui contiennent des données personnelles.",
       "past": "L'exécution garde les noms de {{formatted}} personnes et d'autant de sociétés, et ce plan en copie davantage : un texte peut encore nommer l'une des autres.",
       "unread": "Le prénom ou le nom de {{objects}} vous est caché : un texte peut encore en nommer un, et l'exécution finira partielle. Donnez l'accès en lecture aux deux champs (sécurité au niveau du champ) pour que ces noms soient recherchés.",
       "read_one": "{{formatted}} champ de texte d'une ligne a été lu à la recherche des données personnelles qu'il contient.",
@@ -10346,6 +10346,12 @@
       "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
       "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
       "refusedWithoutField_other": "{{count}} enregistrements sans le champ"
+    },
+    "heldInKeys": {
+      "title": "Clés gardées telles quelles",
+      "line_one": "{{object}}.{{field}} : données personnelles sur {{formatted}} enregistrement",
+      "line_other": "{{object}}.{{field}} : données personnelles sur {{formatted}} enregistrements",
+      "why": "Un ID externe, ou un champ que l'une des deux orgs tient unique, est une clé par laquelle une écriture retrouve des enregistrements : il garde la valeur de la source. Pour en faire remplacer un, classez-le comme personnel dans l'org source (Setup, Compliance Categorization), puis relancez."
     },
     "namesInTexts": {
       "title": "Noms dans les textes",

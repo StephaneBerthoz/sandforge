@@ -2953,6 +2953,15 @@ export interface ForgeFieldsAnonymized {
 }
 
 /**
+ * Per object, by API name, the texts of one line a run in the mode
+ * `everything` left as read since a write finds records by them — an External
+ * ID, a field an org holds unique —, and on how many records each holds
+ * something the run replaces in every other text: a name, an email, a phone
+ * number, an identifier. Counts and names of fields, never a value.
+ */
+export type HeldInKeys = Record<string, Record<string, number>>;
+
+/**
  * The names a run in the mode `everything` read its texts for, besides those
  * of each record: the full names of its people, and the companies a record is
  * tied to. Counts and API names, never a name.
@@ -4369,6 +4378,11 @@ export interface ForgeExecutionResult {
    * before it was kept, whose short texts are not compared.
    */
   shortTexts?: ForgeFieldsAnonymized[];
+  /**
+   * In the mode `everything`, the keys it wrote as read that hold personal
+   * data. Absent when none did, and from runs recorded before it was kept.
+   */
+  heldInKeys?: HeldInKeys;
   /**
    * The names of its other records the mode `everything` read its texts for.
    * Absent when it held none, and from runs recorded before it was kept,

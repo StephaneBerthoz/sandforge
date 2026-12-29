@@ -28,6 +28,7 @@ import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  HeldInKeys,
   NamesInTexts,
 } from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
@@ -378,6 +379,8 @@ export interface AutopilotCompleted extends BaseMessage {
      * says them. Absent when it read none.
      */
     shortTexts?: ForgeFieldsAnonymized[];
+    /** And the keys it wrote as read that hold personal data. Absent when none did. */
+    heldInKeys?: HeldInKeys;
     /**
      * And the names of its other records it read them for: how many, and the
      * objects whose names it could not read, which makes it partial. Absent

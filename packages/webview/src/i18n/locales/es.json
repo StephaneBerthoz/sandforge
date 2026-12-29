@@ -8516,7 +8516,7 @@
       "names_other": "Lee estos nombres antes de su primera escritura, en {{objects}} y en las personas a las que apuntan sus registros: como máximo {{formatted}} solicitudes a la org de origen, además de las de los registros.",
       "namesNotCounted_one": "Lee estos nombres antes de su primera escritura, en {{objects}} y en las personas a las que apuntan sus registros: alrededor de {{formatted}} solicitud a la org de origen, además de las de los registros. La org de origen no contó cuántas personas les vincula una relación, los contactos de una cuenta o los miembros de una campaña: a partir de 2000, hacen falta más.",
       "namesNotCounted_other": "Lee estos nombres antes de su primera escritura, en {{objects}} y en las personas a las que apuntan sus registros: alrededor de {{formatted}} solicitudes a la org de origen, además de las de los registros. La org de origen no contó cuántas personas les vincula una relación, los contactos de una cuenta o los miembros de una campaña: a partir de 2000, hacen falta más.",
-      "stays": "Se quedan el nombre de pila o el apellido solo de alguien a quien el registro no se refiere, salvo un apellido tras un tratamiento como «Sra.», y el nombre de alguien que la ejecución no copia y a quien no apunta ninguno de sus registros.",
+      "stays": "Se quedan el nombre de pila o el apellido solo de alguien a quien el registro no se refiere, salvo un apellido tras un tratamiento como «Sra.», y el nombre de alguien que la ejecución no copia y a quien no apunta ninguno de sus registros. Un ID externo, o un campo que una de las dos orgs mantiene único, conserva también su valor, y la ejecución nombra los que contienen datos personales.",
       "past": "La ejecución guarda los nombres de {{formatted}} personas y de otras tantas empresas, y este plan copia más: un texto aún puede nombrar a una de las demás.",
       "unread": "El nombre o el apellido de {{objects}} está oculto para usted: un texto aún puede nombrar uno, y la ejecución terminará parcial. Dé acceso de lectura a los dos campos (seguridad a nivel de campo) para que se busquen estos nombres.",
       "read_one": "Se leyó {{formatted}} campo de texto de una línea en busca de los datos personales que contiene.",
@@ -10346,6 +10346,12 @@
       "refusedOtherForm_other": "{{count}} registros con otra forma",
       "refusedWithoutField_one": "{{count}} registro sin el campo",
       "refusedWithoutField_other": "{{count}} registros sin el campo"
+    },
+    "heldInKeys": {
+      "title": "Claves conservadas tal cual",
+      "line_one": "{{object}}.{{field}}: datos personales en {{formatted}} registro",
+      "line_other": "{{object}}.{{field}}: datos personales en {{formatted}} registros",
+      "why": "Un ID externo, o un campo que una de las dos orgs mantiene único, es una clave por la que una escritura encuentra registros: conserva el valor del origen. Para que se sustituya, clasifíquelo como personal en la org de origen (Setup, Compliance Categorization) y ejecute de nuevo."
     },
     "namesInTexts": {
       "title": "Nombres en los textos",

@@ -250,6 +250,7 @@ import {
 } from '../src/modules/autopilot/autopilotValidationRules.js';
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
+import { heldInKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import {
   NAME_ALONE_STAYS,
@@ -1875,6 +1876,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   for (const line of contactPointLines(contactPoints)) log(line);
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
+  for (const line of heldInKeysLines(result.heldInKeys, false)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
