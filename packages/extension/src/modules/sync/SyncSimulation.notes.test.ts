@@ -361,11 +361,9 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
 
   it('knows the prices the target holds already, one or several, and those it would not say', () => {
     expect(
-      [
-        pricesLinkedNotes(1),
-        pricesLinkedNotes(3),
-        pricesLinkedNotes(0, 'INSUFFICIENT_ACCESS'),
-      ].map((notes) => keysOf(...notes)),
+      [pricesLinkedNotes(1), pricesLinkedNotes(3), pricesLinkedNotes(0, 'INSUFFICIENT_ACCESS')].map(
+        (notes) => keysOf(...notes),
+      ),
     ).toEqual([['pricesLinked'], ['pricesLinked'], ['pricesUnread']]);
     expect(pricesLinkedNotes(0)).toEqual([]);
   });

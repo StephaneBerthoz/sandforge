@@ -131,7 +131,7 @@ describe('SimulatedPrices', () => {
 
   it('leaves out of them a price refused for a field left empty, or linked by its own value', async () => {
     const { prices, onProgress } = simulation({ linked: 'Code__c' });
-    const { UnitPrice: _, ...unpriced } = PRICES.records[0];
+    const unpriced = { ...PRICES.records[0], UnitPrice: null };
     const rows = { ...NONE, fields: PRICE_FIELDS };
 
     const empty = { records: [unpriced], cleaned: [PRICES.cleaned[0]] };
