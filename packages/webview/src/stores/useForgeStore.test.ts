@@ -418,6 +418,7 @@ describe('useForgeStore', () => {
 
     it('takes the personal fields read for the nodes that named none, with their selection', () => {
       getState().setGraph(starter());
+      getState().setConfig(createMockConfig({ anonymizePII: true }));
 
       getState().fillPersonalFields(
         createMockGraph([
@@ -476,6 +477,36 @@ describe('useForgeStore', () => {
       const contact = getState().graph?.nodes.find((n) => n.objectApiName === 'Contact');
       expect(contact?.included).toBe(false);
       expect(contact?.piiFields).toEqual(['Email']);
+    });
+
+    it('adds them to those the source org classifies, whose read answered first', () => {
+      getState().setGraph(starter());
+      getState().setConfig(createMockConfig({ anonymizePII: true }));
+      getState().applyOrgClassification({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            fields: { Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' } },
+          },
+        ],
+        requests: 1,
+        refused: [],
+      });
+
+      getState().fillPersonalFields(
+        createMockGraph([
+          createMockNode({
+            objectApiName: 'Contact',
+            fieldCount: 0,
+            piiFields: ['LastName', 'Email'],
+            anonymizeFields: ['LastName', 'Email'],
+          }),
+        ]),
+      );
+
+      const contact = getState().graph?.nodes.find((n) => n.objectApiName === 'Contact');
+      expect(contact?.piiFields).toEqual(['Reference__c', 'LastName', 'Email']);
+      expect(contact?.anonymizeFields).toEqual(['Reference__c', 'LastName', 'Email']);
     });
 
     it('leaves a node that already names its personal fields as it is', () => {
@@ -2375,7 +2406,9 @@ describe('the plan of the run under review, taken by the store', () => {
   });
 
   it('takes the personal fields a starter template’s graph comes back with', () => {
-    getState().setGraph(createMockGraph([createMockNode({ objectApiName: 'Contact' })]));
+    getState().setGraph(
+      createMockGraph([createMockNode({ objectApiName: 'Contact', fieldCount: 0 })]),
+    );
     getState().setPhase('review');
 
     post('forge:plan:response', {

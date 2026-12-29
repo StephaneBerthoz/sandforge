@@ -20,8 +20,8 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 import {
-  classificationToRead,
   classifiedObjectsOf,
+  objectsToClassify,
   useForgeClassification,
 } from './useForgeClassification';
 import { useForgeStore } from '../../stores/useForgeStore';
@@ -103,14 +103,14 @@ function fromExtension(type: string, correlationId: string, payload: unknown): v
   });
 }
 
-describe('classificationToRead', () => {
+describe('objectsToClassify', () => {
   it('reads for a run that anonymizes a graph never read, and for no other', () => {
-    expect(classificationToRead(CONFIG, GRAPH)).toBe(true);
-    expect(classificationToRead({ ...CONFIG, anonymizePII: false }, GRAPH)).toBe(false);
+    expect(objectsToClassify(CONFIG, GRAPH)).toEqual(['Contact']);
+    expect(objectsToClassify({ ...CONFIG, anonymizePII: false }, GRAPH)).toEqual([]);
     expect(
-      classificationToRead(CONFIG, { ...GRAPH, classification: { requests: 1, refused: [] } }),
-    ).toBe(false);
-    expect(classificationToRead(CONFIG, null)).toBe(false);
+      objectsToClassify(CONFIG, { ...GRAPH, classification: { requests: 1, refused: [] } }),
+    ).toEqual([]);
+    expect(objectsToClassify(CONFIG, null)).toEqual([]);
   });
 
   it('reads the objects the run writes only', () => {
@@ -138,7 +138,11 @@ describe('useForgeClassification', () => {
     const contact = useForgeStore.getState().graph?.nodes[0];
     expect(contact?.piiFields).toEqual(['Email', 'Reference__c']);
     expect(contact?.anonymizeFields).toEqual(['Email', 'Reference__c']);
-    expect(useForgeStore.getState().graph?.classification).toEqual({ requests: 1, refused: [] });
+    expect(useForgeStore.getState().graph?.classification).toEqual({
+      readFor: ['Contact'],
+      requests: 1,
+      refused: [],
+    });
     // Read once: the graph now says it was.
     expect(requests()).toHaveLength(1);
   });
@@ -164,5 +168,36 @@ describe('useForgeClassification', () => {
     fromExtension('forge:classification:response', 'someone-else', READ);
     expect(result.current.pending).toBe(true);
     expect(useForgeStore.getState().graph?.classification).toBeUndefined();
+  });
+
+  it('reads an object put back in the run since, and keeps what was read of the others', () => {
+    renderHook(() => useForgeClassification());
+    fromExtension('forge:classification:response', requests()[0].id, {
+      ...READ,
+      refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+    });
+
+    act(() => useForgeStore.getState().toggleNodeIncluded('Lead'));
+
+    expect(requests().map((message) => message.payload.objects)).toEqual([['Contact'], ['Lead']]);
+    fromExtension('forge:classification:response', requests()[1].id, {
+      objects: [
+        {
+          objectApiName: 'Lead',
+          fields: { Origin__c: { complianceGroups: ['PII'], classification: 'PII' } },
+        },
+      ],
+      requests: 1,
+      refused: [],
+    });
+
+    const graph = useForgeStore.getState().graph;
+    expect(graph?.nodes[1]?.anonymizeFields).toEqual(['Email', 'Origin__c']);
+    expect(graph?.classification).toMatchObject({
+      readFor: ['Contact', 'Lead'],
+      requests: 2,
+      refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+    });
+    expect(requests()).toHaveLength(2);
   });
 });

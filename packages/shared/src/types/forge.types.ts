@@ -852,6 +852,11 @@ export interface ForgeGraph {
 
 /** What the read of how the source org classifies the fields of a graph sent, and what it was refused. */
 export interface ForgeClassificationRead {
+  /**
+   * The objects it was read for, as Review keeps them: one put back in the run
+   * since is read in its turn. Absent, it was read for every object of the run.
+   */
+  readFor?: string[];
   /** Tooling requests sent: one per object, and one more for Contact behind person accounts. */
   requests: number;
   /** The objects whose read the org refused, with its answer: their fields stand as the detector names them. */

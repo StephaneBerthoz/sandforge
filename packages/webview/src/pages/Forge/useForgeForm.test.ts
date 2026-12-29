@@ -776,6 +776,38 @@ describe('useForgeForm reusing the last graph', () => {
     expect(config.objectSoqlFilters).toBeUndefined();
   });
 
+  it('reads its personal fields again, and anonymizes those the last run copied as they are', () => {
+    // The last run anonymized nothing: its graph selects no field, and the next
+    // one, its switch on, replaced none.
+    const nodes = GRAPH.nodes.map((node) => ({ ...node, anonymizeFields: [] }));
+    useForgeStore.setState({
+      history: [
+        {
+          ...RECORD_RUN,
+          graph: { ...GRAPH, nodes },
+          config: { ...RECORD_RUN.config!, anonymizePII: false },
+        },
+      ],
+    });
+    const { result } = renderHook(() => useForgeForm());
+    act(() => {
+      result.current.setSourceOrgId('org-src');
+      result.current.setTargetOrgId('org-tgt');
+      result.current.setAnonymize(true);
+    });
+    act(() => result.current.handleReuseLastGraph());
+
+    // No object says it knows its fields: the extension reads them as it plans.
+    const { graph: sent } = lastPayload<{ graph: ForgeGraph }>('forge:plan:request');
+    expect(sent.nodes.map((n) => [n.fieldCount, n.piiFields])).toEqual(
+      GRAPH.nodes.map(() => [0, []]),
+    );
+    act(() => replyTo('forge:plan:request', 'forge:plan:response', { plan: {}, graph: GRAPH }));
+
+    const read = useForgeStore.getState().graph?.nodes.map((n) => n.anonymizeFields);
+    expect(read).toEqual(GRAPH.nodes.map((n) => n.piiFields));
+  });
+
   it('reuses it for an AI draft only once the draft passed its check', () => {
     const { result } = renderHook(() => useForgeForm());
     act(() => {

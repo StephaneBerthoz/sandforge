@@ -809,6 +809,47 @@ describe('GraphDiscoveryService', () => {
       expect(deps.queryCount).not.toHaveBeenCalled();
     });
 
+    it('reads those of a node that names what the org classifies and nothing else', async () => {
+      const classified = {
+        ...starterGraph,
+        nodes: starterGraph.nodes.map((node) =>
+          node.objectApiName === 'Contact'
+            ? {
+                ...node,
+                piiFields: ['Reference__c', 'Note__c'],
+                anonymizeFields: ['Reference__c'],
+                orgClassified: {
+                  Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+                  Note__c: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+                },
+              }
+            : node,
+        ),
+      };
+
+      const graph = await service.readPersonalFields(
+        classified,
+        createConfig({ anonymizePII: true }),
+      );
+
+      const contact = graph.nodes.find((n) => n.objectApiName === 'Contact');
+      expect(contact?.piiFields).toEqual(['Reference__c', 'Note__c', 'Email']);
+      // Note__c was taken out of the selection meanwhile, and stays out.
+      expect(contact?.anonymizeFields).toEqual(['Reference__c', 'Email']);
+    });
+
+    it('says again how many fields an object holds that a discovery measured', async () => {
+      const measured = {
+        ...starterGraph,
+        nodes: starterGraph.nodes.map((node) => ({ ...node, createableFieldCount: 3 })),
+      };
+
+      const graph = await service.readPersonalFields(measured, createConfig());
+
+      const { fields } = makeAccountDescribe();
+      expect(graph.nodes[0]).toMatchObject({ fieldCount: fields.length, piiFields: [] });
+    });
+
     it('selects nothing to anonymize when the run does not anonymize', async () => {
       const graph = await service.readPersonalFields(
         starterGraph,

@@ -72,6 +72,7 @@ export function withForgeClassification(
   return {
     ...graph,
     classification: {
+      ...(read.readFor ? { readFor: [...read.readFor] } : {}),
       requests: read.requests,
       refused: read.refused.map((r) => ({ ...r })),
       // What the user the source is read as cannot see: said by Review, never copied.

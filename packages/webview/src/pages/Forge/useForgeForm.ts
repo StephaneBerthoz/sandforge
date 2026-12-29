@@ -424,6 +424,7 @@ export function useForgeForm(): ForgeFormState {
   const setConfig = useForgeStore((s) => s.setConfig);
   const setPhase = useForgeStore((s) => s.setPhase);
   const setGraph = useForgeStore((s) => s.setGraph);
+  const takeGraphAgain = useForgeStore((s) => s.takeGraphAgain);
   const history = useForgeStore((s) => s.history);
   const templates = useForgeStore((s) => s.templates);
   const setAnonymizationRules = useForgeStore((s) => s.setAnonymizationRules);
@@ -1142,17 +1143,17 @@ export function useForgeForm(): ForgeFormState {
    * lost its relations; reused for a clone of one record, it would copy whole
    * tables. And a graph walked from one record is not the whole org.
    */
-  const lastGraph = history[0]?.graph;
+  const lastRun = history[0];
   const canReuseLastGraph =
-    !!lastGraph &&
+    !!lastRun?.graph &&
     !wholeOrg &&
-    !clonedWholeOrg(history[0]) &&
+    !clonedWholeOrg(lastRun) &&
     !!sourceOrgId &&
     !!targetOrgId &&
     rootQueryIssue === undefined &&
     (inputMode !== 'ai' || ai.checked);
   const handleReuseLastGraph = useCallback(() => {
-    if (!canReuseLastGraph || !lastGraph) return;
+    if (!canReuseLastGraph || !lastRun) return;
     startInRunMode(anonymize, (anonymization) => {
       const config: ForgeConfig = withCarried(
         {
@@ -1173,16 +1174,16 @@ export function useForgeForm(): ForgeFormState {
       );
       startRunFrom.current(config);
       takeCarriedFiles();
-      setGraph(lastGraph);
+      takeGraphAgain(lastRun);
       // Re-generate the plan from the cached graph; the wizard's Review tab
       // listens for forge:plan:response and updates the store. Skips the
-      // 30s+ BFS rediscovery entirely.
+      // 30s+ BFS rediscovery entirely; the personal fields come back with it.
       requestForgePlan();
       setPhase('review');
     });
   }, [
     canReuseLastGraph,
-    lastGraph,
+    lastRun,
     runInput,
     depth,
     customDepth,
@@ -1197,7 +1198,7 @@ export function useForgeForm(): ForgeFormState {
     carried,
     takeCarriedFiles,
     startRunFrom,
-    setGraph,
+    takeGraphAgain,
     setPhase,
   ]);
 

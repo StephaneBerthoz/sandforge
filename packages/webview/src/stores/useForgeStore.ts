@@ -41,6 +41,12 @@ import {
 } from '@sandforge/shared';
 import i18n from '../i18n';
 import type { ForgeAIDraft } from '../pages/Forge/useForgeAIPlan';
+import {
+  graphToReadAgain,
+  leftAsReadBy,
+  withClassificationBefore,
+  withPersonalFieldsRead,
+} from '../utils/forgePersonalFields';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import {
@@ -477,6 +483,7 @@ const INITIAL_STATE = {
   anonymizeChoicesOf: null as RunAnonymizationMode | null,
   anonymizeChoicesFrom: null as string | null,
   templateSetAside: null as string | null,
+  leftAsReadAgain: null as Record<string, string[]> | null,
   fileCopy: { ...NO_FILE_COPY },
   muteAutomation: false,
   checkpointFirst: false,
@@ -587,6 +594,11 @@ export interface ForgeState {
    * the setting is `ask`, once the template was applied.
    */
   templateSetAside: string | null;
+  /**
+   * The personal fields left as they are of the graph of a past run taken
+   * again (`takeGraphAgain`), by object; null of any other graph.
+   */
+  leftAsReadAgain: Record<string, string[]> | null;
   /**
    * Keep the personal fields a template anonymized, with the mode it was
    * saved in and its name, or none (null).
@@ -901,6 +913,12 @@ export interface ForgeState {
   setConfig: (config: ForgeConfig) => void;
   /** Set the dependency graph. */
   setGraph: (graph: ForgeGraph) => void;
+  /**
+   * Take the graph of a past run again, discovery skipped: its personal fields
+   * are read again for this run (`graphToReadAgain`), and those the person took
+   * out of that run stay out, of a run in the same mode (`leftAsReadBy`).
+   */
+  takeGraphAgain: (run: ForgeExecutionResult) => void;
   /** Transition to a new wizard phase. */
   setPhase: (phase: ForgePhase) => void;
   /**
@@ -919,17 +937,20 @@ export interface ForgeState {
     counts: { recordCount?: number; fieldCount?: number; createableFieldCount?: number },
   ) => void;
   /**
-   * Take the personal fields the extension read for the nodes that named
-   * none — a starter template's — and their selection, leaving every other
-   * node, and everything else set on these, as it is.
+   * Take the personal fields the extension read for the nodes that say nothing
+   * of their fields — a starter template's, the last run's graph taken again —,
+   * selected when the run anonymizes, leaving every other node, and everything
+   * else set on these, as it is (`withPersonalFieldsRead`).
    */
   fillPersonalFields: (described: ForgeGraph) => void;
   /**
    * Take how the source org classifies the fields of the run's objects: each
    * field it classifies becomes a personal field of its node, selected when
    * the run anonymizes (`withForgeClassification`).
+   *
+   * @param objects - The objects it was read for, kept with it.
    */
-  applyOrgClassification: (read: ForgeClassificationResult) => void;
+  applyOrgClassification: (read: ForgeClassificationResult, objects?: readonly string[]) => void;
   /** Toggle whether a node is included in execution. */
   toggleNodeIncluded: (objectName: string) => void;
   /**
@@ -1192,7 +1213,21 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) => ({
       graph: withExcludedLeftOut(graph, state.config?.excludedObjects),
       templateSetAside: null,
+      leftAsReadAgain: null,
     }));
+  },
+
+  takeGraphAgain(run: ForgeExecutionResult): void {
+    set((state) => {
+      const left = leftAsReadBy(run, state.config);
+      return {
+        graph: withExcludedLeftOut(graphToReadAgain(run.graph), state.config?.excludedObjects),
+        templateSetAside: null,
+        leftAsReadAgain: left,
+        // Review names no preset over fields it did not choose.
+        ...(Object.keys(left).length === 0 ? { anonymizationPresetId: '' } : {}),
+      };
+    });
   },
 
   setPhase(phase: ForgePhase): void {
@@ -1493,43 +1528,39 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
   },
 
   fillPersonalFields(described: ForgeGraph): void {
-    set((state) => {
-      if (!state.graph) return state;
-      const read = new Map(described.nodes.map((n: ForgeGraphNode) => [n.objectApiName, n]));
-      return {
-        graph: {
-          ...state.graph,
-          nodes: state.graph.nodes.map((n: ForgeGraphNode) => {
-            const found = read.get(n.objectApiName);
-            if (!found || n.piiFields.length > 0) return n;
-            const optOuts = found.optOuts ? { optOuts: [...found.optOuts] } : {};
-            if (found.piiFields.length === 0) return found.optOuts ? { ...n, ...optOuts } : n;
-            return {
-              ...n,
-              piiFields: [...found.piiFields],
-              anonymizeFields: [...found.anonymizeFields],
-              ...optOuts,
-            };
-          }),
-        },
-      };
-    });
+    set((state) =>
+      state.graph
+        ? {
+            graph: withPersonalFieldsRead(
+              state.graph,
+              described,
+              state.config?.anonymizePII === true,
+              state.leftAsReadAgain ?? undefined,
+            ),
+          }
+        : state,
+    );
   },
 
-  applyOrgClassification(read: ForgeClassificationResult): void {
+  applyOrgClassification(read: ForgeClassificationResult, objects?: readonly string[]): void {
     set((state) =>
       state.graph
         ? {
             graph: withForgeClassification(
               state.graph,
-              forgeClassificationInMode(read, state.config?.anonymizationMode),
+              withClassificationBefore(
+                state.graph.classification,
+                forgeClassificationInMode(read, state.config?.anonymizationMode),
+                objects,
+              ),
               state.config?.anonymizePII === true,
-              // What the template left as it was, unless the mode sets its choices aside, as
-              // `adoptDiscoveredGraph` does.
-              state.config?.anonymizationMode === 'everything' &&
+              // What the last run left as it was, its graph taken again; or the template,
+              // unless the mode sets its choices aside, as `adoptDiscoveredGraph` does.
+              state.leftAsReadAgain ??
+                (state.config?.anonymizationMode === 'everything' &&
                 state.anonymizeChoicesOf === 'standard'
-                ? undefined
-                : forgeTemplateFieldsAsRead(state.anonymizeFieldChoices),
+                  ? undefined
+                  : forgeTemplateFieldsAsRead(state.anonymizeFieldChoices)),
             ),
           }
         : state,

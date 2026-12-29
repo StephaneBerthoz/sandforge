@@ -6,10 +6,13 @@ import type {
   ForgeGraph,
 } from '@sandforge/shared';
 import { buildMessage } from '../../bridge/messageHelpers';
-import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { startForgeRun } from './startForgeRun';
-import { classificationToRead, classifiedObjectsOf } from './useForgeClassification';
+import {
+  classifiedObjectsOf,
+  objectsToClassify,
+  requestClassification,
+} from './useForgeClassification';
 import i18n from '../../i18n';
 
 /**
@@ -105,16 +108,12 @@ function isGraph(value: unknown): value is ForgeGraph {
  */
 function startDirectRun(): void {
   const { graph, config, awaitDirectClassification } = useForgeStore.getState();
-  if (graph === null || config === null || !classificationToRead(config, graph)) {
+  const objects = objectsToClassify(config, graph);
+  if (config === null || objects.length === 0) {
     startForgeRun({ reviewSkipped: true });
     return;
   }
-  awaitDirectClassification(
-    sendBridgeMessage<{ sourceOrgId: string; objects: string[] }>('forge:classification:request', {
-      sourceOrgId: config.sourceOrgId,
-      objects: classifiedObjectsOf(graph),
-    }),
-  );
+  awaitDirectClassification(requestClassification(config.sourceOrgId, objects));
 }
 
 /**

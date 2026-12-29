@@ -671,6 +671,13 @@ describe('ForgeAnonymizer', () => {
       expect(fieldsOf(undefined, graph)).toEqual(['Phone']);
       // An object no node knows the fields of, as before.
       expect(fieldsOf('standard', { ...graph, nodes: [] })).toEqual(['Phone', 'Backup_Phone__c']);
+      // Nor a node that names what the org classifies and nothing else: its
+      // object was never described, and only Badge__c was there to take out.
+      const classifiedAlone = {
+        ...graph,
+        nodes: [{ ...node, fieldCount: 0, piiFields: ['Badge__c'], anonymizeFields: [] }],
+      };
+      expect(fieldsOf('standard', classifiedAlone)).toEqual(['Phone', 'Backup_Phone__c']);
 
       // A field anonymized whole is no short text read for what it holds.
       expect(

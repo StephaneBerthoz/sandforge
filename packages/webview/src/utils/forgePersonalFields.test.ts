@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  ForgeConfig,
+  ForgeExecutionResult,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '@sandforge/shared';
+import {
+  graphToReadAgain,
+  leftAsReadBy,
+  withClassificationBefore,
+  withPersonalFieldsRead,
+} from './forgePersonalFields';
+
+function node(objectApiName: string, fields: Partial<ForgeGraphNode> = {}): ForgeGraphNode {
+  return {
+    objectApiName,
+    recordCount: 3,
+    fieldCount: 40,
+    status: 'idle',
+    progress: 0,
+    included: true,
+    piiFields: ['Email', 'Phone'],
+    anonymizeFields: ['Email'],
+    level: 0,
+    successCount: 0,
+    failureCount: 0,
+    errors: [],
+    createableFieldCount: 30,
+    estimatedSizeMB: 0,
+    estimatedApiCalls: 1,
+    batchStrategy: 'auto',
+    ...fields,
+  };
+}
+
+function graphOf(...nodes: ForgeGraphNode[]): ForgeGraph {
+  return {
+    nodes,
+    edges: [],
+    totalRecords: 3,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 1,
+  };
+}
+
+const CONFIG: ForgeConfig = {
+  inputMode: 'record',
+  recordId: '003000000000001AAA',
+  depth: 'direct',
+  sourceOrgId: 'org-src',
+  targetOrgId: 'org-tgt',
+  anonymizePII: true,
+  skipEmpty: false,
+  batchSize: 'auto',
+};
+
+describe('graphToReadAgain', () => {
+  it('keeps the objects and what was counted of them, and says nothing of their fields', () => {
+    const again = graphToReadAgain({
+      ...graphOf(
+        node('Contact', {
+          leftOutByUser: true,
+          piiFieldFacts: { Email: { type: 'email' } },
+          orgClassified: { Phone: { complianceGroups: ['PII'], classification: 'PII' } },
+          optOuts: ['HasOptedOutOfEmail'],
+        }),
+      ),
+      classification: { requests: 1, refused: [] },
+    });
+
+    expect(again).toEqual(
+      graphOf(
+        node('Contact', {
+          leftOutByUser: true,
+          fieldCount: 0,
+          piiFields: [],
+          anonymizeFields: [],
+        }),
+      ),
+    );
+    expect(again).not.toHaveProperty('classification');
+    expect(again.nodes[0]).not.toHaveProperty('orgClassified');
+  });
+});
+
+describe('leftAsReadBy', () => {
+  const run = (
+    config: Partial<ForgeConfig> = {},
+  ): Pick<ForgeExecutionResult, 'config' | 'graph' | 'sourceOrgId'> => ({
+    graph: graphOf(node('Contact'), node('Lead', { anonymizeFields: ['Email', 'Phone'] })),
+    sourceOrgId: 'org-src',
+    config: { ...CONFIG, ...config },
+  });
+
+  it('names the fields the person took out of a run of the same org, in the same mode', () => {
+    expect(leftAsReadBy(run(), CONFIG)).toEqual({ Contact: ['Phone'] });
+    expect(leftAsReadBy(run({ anonymizationMode: 'standard' }), CONFIG)).toEqual({
+      Contact: ['Phone'],
+    });
+  });
+
+  it('names none of a run in another mode, that anonymized nothing, of another org, or that kept no config', () => {
+    expect(leftAsReadBy(run(), { ...CONFIG, anonymizationMode: 'everything' })).toEqual({});
+    expect(leftAsReadBy(run({ anonymizePII: false }), CONFIG)).toEqual({});
+    expect(leftAsReadBy({ ...run(), sourceOrgId: 'org-other' }, CONFIG)).toEqual({});
+    expect(leftAsReadBy({ ...run(), config: undefined }, CONFIG)).toEqual({});
+  });
+});
+
+describe('withPersonalFieldsRead', () => {
+  const unread = node('Contact', { fieldCount: 0, piiFields: [], anonymizeFields: [] });
+  const read = graphOf(
+    node('Contact', { fieldCount: 41, piiFieldFacts: { Email: { type: 'email' } } }),
+  );
+
+  it('selects what was read, but for what is left as it is, when the run anonymizes', () => {
+    const [contact] = withPersonalFieldsRead(graphOf(unread), read, true, {
+      Contact: ['Phone'],
+    }).nodes;
+
+    expect(contact).toMatchObject({
+      fieldCount: 41,
+      piiFields: ['Email', 'Phone'],
+      piiFieldFacts: { Email: { type: 'email' } },
+      anonymizeFields: ['Email'],
+    });
+  });
+
+  it('names the opt-outs of an object read again, one with no personal field among them', () => {
+    const optOuts = ['HasOptedOutOfEmail'];
+    const chosen = graphOf(node('Contact', { fieldCount: 0, piiFields: [], optOuts }));
+
+    expect(withPersonalFieldsRead(graphOf(unread), chosen, true).nodes[0]).toMatchObject({
+      piiFields: [],
+      anonymizeFields: [],
+      optOuts,
+    });
+  });
+
+  it('names what was read and selects none of it when the run does not anonymize', () => {
+    const [contact] = withPersonalFieldsRead(graphOf(unread), read, false).nodes;
+
+    expect(contact?.piiFields).toEqual(['Email', 'Phone']);
+    expect(contact?.anonymizeFields).toEqual([]);
+  });
+
+  it('keeps a node that knows its fields, and one nothing was read of', () => {
+    const graph = graphOf(node('Contact', { piiFields: [], anonymizeFields: [] }), node('Lead'));
+
+    expect(withPersonalFieldsRead(graph, read, true)).toEqual(graph);
+  });
+});
+
+describe('withClassificationBefore', () => {
+  const now = {
+    objects: [],
+    requests: 1,
+    refused: [{ objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' }],
+  };
+
+  it('adds a read to those before it, with the objects each was of', () => {
+    const before = {
+      readFor: ['Contact'],
+      requests: 2,
+      refused: [{ objectApiName: 'Contact', message: 'INVALID_TYPE' }],
+    };
+
+    expect(withClassificationBefore(before, now, ['Lead'])).toMatchObject({
+      readFor: ['Contact', 'Lead'],
+      requests: 3,
+      refused: [
+        { objectApiName: 'Contact', message: 'INVALID_TYPE' },
+        { objectApiName: 'Lead', message: 'INSUFFICIENT_ACCESS' },
+      ],
+    });
+  });
+
+  it('says nothing of the objects of a read that does not name them', () => {
+    expect(withClassificationBefore(undefined, now)).not.toHaveProperty('readFor');
+  });
+});

@@ -399,10 +399,15 @@ export function untilCancelled<T>(
  * Whether a node says anything about its object's fields. A described object
  * always reports fields, so a node with none and no personal field named has
  * never been described: a node of the graph a starter template builds, which
- * skips discovery, or one whose describe failed.
+ * skips discovery, or one whose describe failed. Nor has one that names only
+ * what the source org's classification designates: Review reads it beside the
+ * describes, and where it answered first, the rest of the object's personal
+ * fields were written as the source holds them.
  */
 export function knowsItsFields(node: ForgeGraphNode): boolean {
-  return node.fieldCount > 0 || node.piiFields.length > 0;
+  return (
+    node.fieldCount > 0 || node.piiFields.some((field) => node.orgClassified?.[field] === undefined)
+  );
 }
 
 /**
@@ -1040,11 +1045,12 @@ export class GraphDiscoveryService {
     const unread = graph.nodes.filter((node) => !knowsItsFields(node) && node.status !== 'error');
     const found = new Map<
       string,
-      Pick<ForgeGraphNode, 'piiFields' | 'piiFieldFacts' | 'optOuts'>
+      Pick<ForgeGraphNode, 'fieldCount' | 'piiFields' | 'piiFieldFacts' | 'optOuts'>
     >();
     for (let i = 0; i < unread.length && !signal?.aborted; i += CONCURRENT_DESCRIBE_LIMIT) {
       await Promise.all(
-        unread.slice(i, i + CONCURRENT_DESCRIBE_LIMIT).map(async ({ objectApiName }) => {
+        unread.slice(i, i + CONCURRENT_DESCRIBE_LIMIT).map(async (node) => {
+          const { objectApiName } = node;
           try {
             const describe = await this.deps.describeObject(
               config.sourceOrgId,
@@ -1058,9 +1064,11 @@ export class GraphDiscoveryService {
               config.anonymizationMode,
             );
             const optOuts = optOutsOf(describe.fields);
-            if (piiFields.length > 0 || optOuts.optOuts) {
+            // An object a discovery measured says how many fields it has again.
+            const fieldCount = node.createableFieldCount > 0 ? describe.fields.length : 0;
+            if (piiFields.length > 0 || fieldCount > 0 || optOuts.optOuts) {
               const facts = personalFieldFactsOf(piiFields, describe.fields);
-              found.set(objectApiName, { piiFields, ...facts, ...optOuts });
+              found.set(objectApiName, { fieldCount, piiFields, ...facts, ...optOuts });
             }
           } catch (err: unknown) {
             logger.warn(
@@ -1076,10 +1084,13 @@ export class GraphDiscoveryService {
       nodes: graph.nodes.map((node) => {
         const personal = found.get(node.objectApiName);
         if (!personal) return node;
+        // Those the org classifies, read before, stay as the page holds them.
+        const added = personal.piiFields.filter((field) => !node.piiFields.includes(field));
         return {
           ...node,
           ...personal,
-          anonymizeFields: config.anonymizePII ? [...personal.piiFields] : [],
+          piiFields: [...node.piiFields, ...added],
+          anonymizeFields: config.anonymizePII ? [...node.anonymizeFields, ...added] : [],
         };
       }),
     };

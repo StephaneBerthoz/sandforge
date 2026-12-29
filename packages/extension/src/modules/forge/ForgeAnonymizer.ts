@@ -85,7 +85,8 @@ export interface ForgeRunAnonymization {
    * In the mode `everything`, per object of `fields`, the personal fields its
    * node named: what was there to select from. A personal field that is not
    * among them was never shown to anyone, and is anonymized
-   * ({@link fieldsAnonymizedOn}). Absent in the mode `standard`.
+   * ({@link fieldsAnonymizedOn}). In the mode `standard`, only of an object
+   * whose node names those the org classifies and nothing else.
    */
   shown?: Record<string, ReadonlySet<string>>;
   /** The method Review holds for each PII category. */
@@ -241,22 +242,23 @@ export function runAnonymization(
   mode?: RunAnonymizationMode,
 ): ForgeRunAnonymization | undefined {
   if (!anonymizePII) return undefined;
+  const everything = mode === 'everything';
   const fields: Record<string, string[]> = {};
   const shown: Record<string, ReadonlySet<string>> = {};
   const classes: Record<string, Record<string, PiiClassification>> = {};
   for (const node of graph.nodes) {
-    if (knowsItsFields(node)) {
-      fields[node.objectApiName] = [...node.anonymizeFields];
-      shown[node.objectApiName] = new Set(fieldsNamedOn(node));
-    }
     const classified = Object.entries(node.orgClassified ?? {});
+    const known = knowsItsFields(node);
+    if (known || classified.length > 0) {
+      fields[node.objectApiName] = [...node.anonymizeFields];
+      if (everything || !known) shown[node.objectApiName] = new Set(fieldsNamedOn(node));
+    }
     if (classified.length > 0) {
       classes[node.objectApiName] = Object.fromEntries(
         classified.map(([field, org]) => [field, org.classification]),
       );
     }
   }
-  const everything = mode === 'everything';
   const ofAnObject = personalFieldsOf
     ? everything
       ? (described: PIIFieldInfo[], objectApiName?: string) =>
@@ -270,11 +272,12 @@ export function runAnonymization(
     : undefined;
   return {
     fields,
+    ...(Object.keys(shown).length > 0 ? { shown } : {}),
     methods: { ...methods },
     ...(Object.keys(classes).length > 0 ? { classes } : {}),
     ...(ofAnObject ? { personalFieldsOf: ofAnObject } : {}),
     ...(everything
-      ? { everything: true as const, shown, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
+      ? { everything: true as const, shortTextsOf: shortTextsOfRun(graph, ofAnObject) }
       : {}),
   };
 }

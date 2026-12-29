@@ -1,0 +1,125 @@
+/**
+ * The personal fields of the graph Review shows, when no discovery of this run
+ * named them: a starter template's graph, whose objects were never described,
+ * and the graph of the last run, taken again with discovery skipped.
+ */
+import type {
+  ForgeClassificationRead,
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeExecutionResult,
+  ForgeGraph,
+} from '@sandforge/shared';
+
+/** Fields, by the object they are on. */
+type FieldsByObject = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The last run's graph as the next run takes it: its objects and relations,
+ * and none of its personal fields, which the extension reads again as it plans
+ * the run.
+ *
+ * Those the graph named are the last run's: of another anonymization mode, of
+ * a run that anonymized nothing and so selected none, of another source org,
+ * or of before an admin added a field. A run that anonymized everything wrote
+ * the fields the other mode had not named as the source holds them, and one
+ * whose last run anonymized nothing replaced no field at all.
+ *
+ * An object says it has no field until then: read by nobody, its fields are
+ * named by the run itself as it writes.
+ */
+export function graphToReadAgain(graph: ForgeGraph): ForgeGraph {
+  const again: ForgeGraph = {
+    ...graph,
+    nodes: graph.nodes.map((node) => {
+      const unread = { ...node, fieldCount: 0, piiFields: [], anonymizeFields: [] };
+      delete unread.piiFieldFacts;
+      delete unread.orgClassified;
+      delete unread.optOuts;
+      return unread;
+    }),
+  };
+  delete again.classification;
+  return again;
+}
+
+/**
+ * The personal fields the person took out of the last run's anonymization, by
+ * object, for the run that takes its graph again to leave them as they are too;
+ * none when that run says nothing of this one's: it anonymized nothing, in
+ * another mode, or read another org.
+ */
+export function leftAsReadBy(
+  run: Pick<ForgeExecutionResult, 'config' | 'graph' | 'sourceOrgId'>,
+  config: ForgeConfig | null,
+): Record<string, string[]> {
+  const before = run.config;
+  if (!before?.anonymizePII || !config || run.sourceOrgId !== config.sourceOrgId) return {};
+  if ((before.anonymizationMode ?? 'standard') !== (config.anonymizationMode ?? 'standard')) {
+    return {};
+  }
+  return Object.fromEntries(
+    run.graph.nodes.flatMap((node): Array<[string, string[]]> => {
+      const left = node.piiFields.filter((field) => !node.anonymizeFields.includes(field));
+      return left.length > 0 ? [[node.objectApiName, left]] : [];
+    }),
+  );
+}
+
+/**
+ * `graph` with the personal fields the extension read of its objects: those a
+ * node did not name yet join it, selected when the run anonymizes, but for
+ * those left as they are. What the page did of the node meanwhile stays, the
+ * fields the source org classifies among it, whose read may answer first.
+ */
+export function withPersonalFieldsRead(
+  graph: ForgeGraph,
+  read: ForgeGraph,
+  anonymize: boolean,
+  leftAsRead: FieldsByObject = {},
+): ForgeGraph {
+  const nodes = new Map(read.nodes.map((node) => [node.objectApiName, node]));
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => {
+      const found = nodes.get(node.objectApiName);
+      if (!found || node.fieldCount > 0) return node;
+      const added = found.piiFields.filter((field) => !node.piiFields.includes(field));
+      if (added.length === 0 && found.fieldCount === 0 && !found.optOuts) return node;
+      const left = new Set(leftAsRead[node.objectApiName]);
+      return {
+        ...node,
+        fieldCount: found.fieldCount,
+        piiFields: [...node.piiFields, ...added],
+        ...(found.piiFieldFacts ? { piiFieldFacts: found.piiFieldFacts } : {}),
+        ...(found.optOuts ? { optOuts: [...found.optOuts] } : {}),
+        anonymizeFields: anonymize
+          ? [...node.anonymizeFields, ...added.filter((field) => !left.has(field))]
+          : node.anonymizeFields,
+      };
+    }),
+  };
+}
+
+/**
+ * `read` with what the reads of this graph's classification before it said:
+ * an object put back in the run on Review is read after the others, and what
+ * the row says of them stays.
+ *
+ * @param objects - The objects `read` is of.
+ */
+export function withClassificationBefore(
+  before: ForgeClassificationRead | undefined,
+  read: ForgeClassificationResult,
+  objects?: readonly string[],
+): ForgeClassificationResult {
+  const readFor = objects ? [...(before?.readFor ?? []), ...objects] : undefined;
+  return {
+    ...read,
+    ...(readFor ? { readFor } : {}),
+    requests: read.requests + (before?.requests ?? 0),
+    refused: [...(before?.refused ?? []), ...read.refused],
+    hidden: [...(before?.hidden ?? []), ...(read.hidden ?? [])],
+    copied: [...(before?.copied ?? []), ...(read.copied ?? [])],
+  };
+}
