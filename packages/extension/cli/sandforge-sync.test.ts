@@ -1613,6 +1613,25 @@ describe('what a dry run prints', () => {
     // Said once, as a refusal, and not again as where the simulation stopped.
     expect(lines.join('\n')).not.toContain('stopped at');
   });
+
+  it('names a count of the records that failed among what refuses a real run, and says it once', () => {
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [],
+      duration: 5,
+      timestamp: '2026-12-04T00:00:00.000Z',
+      writeCheckUnread: 'INVALID_FIELD: no such column',
+    });
+
+    // It said the count failed, and ended on "A real run would go".
+    expect(lines.filter((line) => line.includes('could not be counted'))).toEqual([
+      '  a run would be refused before it writes (SYNC_COUNT_UNREAD): The records to write ' +
+        'could not be counted (INVALID_FIELD: no such column), so nothing was written.',
+    ]);
+  });
 });
 
 describe('what a run says before its first write', () => {

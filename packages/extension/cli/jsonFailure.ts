@@ -215,6 +215,17 @@ function endingRefusal(said: readonly string[]): RegExpExecArray | undefined {
   return first < said.length ? (REFUSED_LINE.exec(said[first] ?? '') ?? undefined) : undefined;
 }
 
+/**
+ * The code and the words of a line that says a call reached no org, whichever
+ * part of a run it stopped; nothing of any other line.
+ */
+export function notReachedRefusal(line: string): { code: string; message: string } | undefined {
+  // Its code alone is left out: what the script says before it may be what the run had written.
+  const message = line.replace(REFUSED_BY_A_PROXY, '');
+  if (message !== line) return { code: PROXY_REFUSED, message };
+  return NO_WAY_OUT.test(line) ? { code: ORG_TEMPORARILY_UNREACHABLE, message: line } : undefined;
+}
+
 /** The code and the words of a failure, before its record Ids are said as counts. */
 function refusalOf(
   exitCode: number,
@@ -247,12 +258,8 @@ function refusalOf(
     latest.find(({ words }) => words.slice(0, 1).some(saysIt)) ??
     latest.find(({ words }) => words.some(saysIt));
   if (note) return { code: note.code, message: note.words[0] ?? line };
-  if (!STOP_EXITS.has(exitCode)) {
-    // Its code alone is left out: what the script says before it may be what the run had written.
-    const message = line.replace(REFUSED_BY_A_PROXY, '');
-    if (message !== line) return { code: PROXY_REFUSED, message };
-    if (NO_WAY_OUT.test(line)) return { code: ORG_TEMPORARILY_UNREACHABLE, message: line };
-  }
+  const notReached = STOP_EXITS.has(exitCode) ? undefined : notReachedRefusal(line);
+  if (notReached) return notReached;
   if (exitCode === 2) {
     return { code: NO_TERMINAL_WORDS.test(line) ? NO_TERMINAL : USAGE, message: line };
   }

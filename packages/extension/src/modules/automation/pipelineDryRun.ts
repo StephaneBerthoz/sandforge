@@ -29,6 +29,7 @@ import type { ApiBudgetCheck } from '../forge/ForgeRunGate.js';
 import { seedStorageWords, type SeedStorageCheck } from '../seed/seedStorage.js';
 import type { PipelineSyncSimulation } from '../sync/SyncRunGate.js';
 import { runGoingOnRefusal } from '../sync/syncRunLock.js';
+import { SYNC_COUNT_UNREAD, uncountedWords } from '../sync/syncUncounted.js';
 import { grantRefusalWords } from './RewindGrants.js';
 import {
   StepCancelledError,
@@ -318,6 +319,15 @@ function drySync(runners: PipelineStepRunners) {
       ...(result.readCap !== undefined ? { readCap: result.readCap } : {}),
       ...(result.cutAtReadCap ? { cutAtReadCap: result.cutAtReadCap } : {}),
     };
+    // What its run stops on before it reads an object: its records counted.
+    if (result.writeCheckUnread !== undefined) {
+      return wouldFail(
+        step,
+        startTime,
+        { ...output, code: SYNC_COUNT_UNREAD },
+        `${who} would be refused: ${uncountedWords(result.writeCheckUnread)}`,
+      );
+    }
     const counts = simulatedWords(result.objects);
     const read = readingWords(result) + syncModeWords(config, mode, result.anonymization);
     // A read the org refused stops a run at the same object; records the

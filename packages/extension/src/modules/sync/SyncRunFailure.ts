@@ -43,3 +43,22 @@ export class SyncRunRefused extends SyncRunFailure {
     this.name = 'SyncRunRefused';
   }
 }
+
+/**
+ * A sync run stopped before its first write because the records it would
+ * write could not be counted. Nothing was written, and it is no refusal of
+ * its gate, which never measured it: the history keeps it, to run it again,
+ * and one a lost connection stopped is queued as any failed run is.
+ */
+export class SyncRunUncounted extends SyncRunFailure {
+  constructor(
+    message: string,
+    result: SyncExecutionResult,
+    /** Why, in the org's words. */
+    readonly unread: string,
+    cause?: unknown,
+  ) {
+    super(message, result, cause);
+    this.name = 'SyncRunUncounted';
+  }
+}

@@ -485,6 +485,11 @@ Before execution, the Review step shows:
   run ends, and a run started meanwhile is refused. The dry run of
   `sandforge sync` names that refusal with the others, `SYNC_ALREADY_RUNNING`
   under `wouldBeRefusedCodes`, and exits `1`, as the run would.
+  When the source gives no count of the records to write, as when Salesforce
+  gives up on it (`QUERY_TIMEOUT`), a run stops before its first write: the
+  simulation says why, with what gets such a count through (`writeCheckUnread` in
+  `--json`). The dry run names it `SYNC_COUNT_UNREAD` among its refusals and exits
+  `1`, as the run does, and a pipeline's dry run fails the Sync step.
 - The results step shows, per object, the records the run would insert,
   update or delete, those it would skip (the rows the platform writes itself),
   those the target would refuse as asked -- an upsert record with no External

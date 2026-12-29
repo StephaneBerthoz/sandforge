@@ -116,6 +116,7 @@ import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.j
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
 import { elapsedSince } from './elapsedSince.js';
 import { cliEarlierRuns } from './syncEarlierRuns.js';
+import { asCountRefusal, countRefusal } from './syncUncounted.js';
 import {
   runGoingOnLine,
   runGoingOnRefusal,
@@ -825,7 +826,8 @@ run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
-FILE_STORAGE_EXCEEDED, ...) — a dry run that says the run would be refused,
+FILE_STORAGE_EXCEEDED, ...), a count of its records that failed
+(SYNC_COUNT_UNREAD) — a dry run that says the run would be refused,
 or that an error a read met stopped, and a preview that says the removal
 would be, too; a run's file the disk would not take before any call went
 (RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
@@ -1895,13 +1897,16 @@ export function alreadyLinkedWords(count: number): string {
  * The refusals a simulation names of itself, each with the code a real run
  * is refused with, in the order a real run meets them before its gate:
  * another run of its configuration going on, its files that do not fit in the
- * target, then the refusal it stopped on — its files refused, what earlier
- * runs copied unread. A dry run said the one as
+ * target, the refusal it stopped on — its files refused, what earlier runs
+ * copied unread —, then its records not counted. A dry run said the one as
  * an error under `simulation`, ended on 0 with `wouldBeRefused` null, and the
  * real run was refused.
  */
 export function simulationRefusals(
-  simulation: Pick<SyncSimulationResult, 'error' | 'errorCode' | 'files' | 'runningNow'>,
+  simulation: Pick<
+    SyncSimulationResult,
+    'error' | 'errorCode' | 'files' | 'runningNow' | 'writeCheckUnread'
+  >,
 ): RunRefusal[] {
   const shortfall = simulation.files?.shortfall;
   return [
@@ -1911,6 +1916,9 @@ export function simulationRefusals(
       : []),
     ...(simulation.errorCode !== undefined && simulation.error !== undefined
       ? [{ code: simulation.errorCode, message: simulation.error }]
+      : []),
+    ...(simulation.writeCheckUnread !== undefined
+      ? [countRefusal(simulation.writeCheckUnread)]
       : []),
   ];
 }
@@ -2035,9 +2043,6 @@ export function simulationLines(
           emailsRefused,
       );
     }
-  }
-  if (simulation.writeCheckUnread !== undefined) {
-    lines.push(`  the records to write could not be counted: ${simulation.writeCheckUnread}`);
   }
   for (const o of simulation.objects) {
     lines.push(
@@ -3382,7 +3387,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       ...(result.cancelled ? { cancelled: true } : {}),
     };
     await settleCheckpoint();
-  } catch (err: unknown) {
+  } catch (thrown: unknown) {
+    const err = asCountRefusal(thrown);
     // Refused before its first write: nothing was written.
     overwrites?.close();
     // Its checkpoint kept once it wrote, deleted when it wrote nothing: its

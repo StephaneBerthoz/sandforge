@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
 import { DEFAULT_GRAPPE_CONFIG } from '@sandforge/shared';
 import { SYNC_EARLIER_UNREAD, SyncOrchestrator } from './SyncOrchestrator.js';
-import { SyncRunRefused } from './SyncRunFailure.js';
+import { SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
@@ -20,6 +20,7 @@ import { ConflictResolver } from './ConflictResolver.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { nodeSyncIdMap, savedConfigIdMap, type SyncIdMapStore } from './SyncIdMap.js';
 import { simulationKey } from './SyncSimulation.js';
+import { uncountedWords } from './syncUncounted.js';
 import type { SyncCountedWrite, SyncGateAnswer, SyncWriteGate } from './SyncRunGate.js';
 
 vi.mock('../../logger.js', () => ({
@@ -416,6 +417,9 @@ describe('SyncOrchestrator — before the first write', () => {
     await expect(run).rejects.toThrow(
       'The records to write could not be counted (INVALID_FIELD: no such column), so nothing was written.',
     );
+    // Kept apart from a run that failed as it wrote, and no refusal of its gate.
+    await expect(run).rejects.toBeInstanceOf(SyncRunUncounted);
+    await expect(run).rejects.not.toBeInstanceOf(SyncRunRefused);
     expect(target.insert).not.toHaveBeenCalled();
   });
 
@@ -722,23 +726,27 @@ describe('SyncOrchestrator — before the first write', () => {
   it('stops before the contacts when the accounts it leaves out cannot be read, as its simulation stops', async () => {
     const target = targetOrg();
     const source = sourceOrg();
-    const { writeGate } = gate({ go: true, asked: true });
+    const { writeGate, held } = gate({ go: true, asked: true });
+    const gaveUp = new Error('QUERY_TIMEOUT: Your query request was running for too long.');
 
     const run = orchestrator(target, source, {
       writeGate,
       describeTargetFields: accountsClosed,
       querySource: async (_org, objectConfig) => {
-        if (objectConfig.objectApiName === 'Account') {
-          throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
-        }
+        if (objectConfig.objectApiName === 'Account') throw gaveUp;
         return source[objectConfig.objectApiName];
       },
     }).execute(config());
 
+    // As a count the source gave up on: what the accounts hold back was not counted.
+    await expect(run).rejects.toBeInstanceOf(SyncRunUncounted);
     await expect(run).rejects.toMatchObject({
-      message: 'QUERY_TIMEOUT: Your query request was running for too long.',
+      message: uncountedWords(gaveUp.message),
+      unread: gaveUp.message,
+      cause: gaveUp,
       result: expect.objectContaining({ status: 'failure' }) as unknown,
     });
+    expect(held).toEqual([]);
     expect(target.insert).not.toHaveBeenCalled();
   });
 

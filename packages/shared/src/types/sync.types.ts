@@ -1744,7 +1744,7 @@ export interface SyncSimulationResult {
    * with `checkpointFirst`.
    */
   checkpoint?: RunCheckpointEstimate;
-  /** Why the records could not be counted before the first write, when they could not. */
+  /** Why the records could not be counted before the first write, when they could not: a run stops there. */
   writeCheckUnread?: string;
   /**
    * The most records of one object a run reads, of either org

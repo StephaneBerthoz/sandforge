@@ -43,6 +43,7 @@ import { syncRunLockIn } from '../src/modules/sync/syncRunLock.js';
 import {
   BAD_LINE_EXIT,
   playRefusal,
+  playRow,
   recordWrites,
   type ArrangedOrgs,
   type RefusalRow,
@@ -73,6 +74,8 @@ interface SyncOrgs {
   createable?: boolean;
   /** What the target's `/limits` says. */
   limits?: Record<string, unknown>;
+  /** Why the source gave no count of its accounts, which it gives all the same when they are read. */
+  countFails?: string;
   /**
    * Why sf could not show TGT, when it could not: made as sf is asked, as
    * the real one is, which notes its code as it is made.
@@ -112,6 +115,7 @@ function syncOrgs(over: SyncOrgs = {}): ArrangedOrgs {
         return page([{ Id: '00D000000000002AAA', IsSandbox: true, ...kind }]);
       }
       if (/COUNT\(\)/.test(soql)) {
+        if (side === 'source' && over.countFails !== undefined) throw new Error(over.countFails);
         return { records: [], totalSize: side === 'source' ? 2 : 0, done: true };
       }
       if (soql.includes('FROM Account') && side === 'source') {
@@ -451,6 +455,26 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
+  {
+    name: 'records the source gave up on counting, though it gives them when read',
+    code: 'SYNC_COUNT_UNREAD',
+    refusalClass: 'SyncRunUncounted',
+    line: lineOf(),
+    orgs: { countFails: 'QUERY_TIMEOUT: Your query request was running for too long.' },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'records not counted, the call to the source having reached no org',
+    code: 'ORG_TEMPORARILY_UNREACHABLE',
+    refusalClass: 'SyncRunUncounted',
+    line: lineOf(),
+    orgs: { countFails: 'getaddrinfo ENOTFOUND example.invalid' },
+    exit: FAILED_EXIT,
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
 ];
 
 describe('sandforge-sync, refused before its first write, the four ways a pipeline meets it', () => {
@@ -464,5 +488,46 @@ describe('sandforge-sync, refused before its first write, the four ways a pipeli
     );
 
     expect(breaches).toEqual(row.known ?? []);
+  });
+
+  it('ends a dry run whose records could not be counted on what gets the count through, never on "A real run would go"', async () => {
+    const [text, json] = await playRow(
+      {
+        tool: 'sandforge-sync',
+        run: main,
+        arrange: () =>
+          syncOrgs({
+            countFails: 'QUERY_TIMEOUT: Your query request was running for too long.',
+          }),
+      },
+      {
+        name: 'a count the source gave up on',
+        code: 'SYNC_COUNT_UNREAD',
+        line: lineOf(),
+        exit: FAILED_EXIT,
+        dryRun: { as: 'listed', exit: FAILED_EXIT },
+        coded: true,
+      },
+    );
+
+    const words =
+      'The records to write could not be counted (QUERY_TIMEOUT: Your query request was running ' +
+      'for too long.), so nothing was written. Salesforce gave up on the count: filter the ' +
+      'object on an indexed field (CreatedDate, SystemModstamp, Id, Name or an External ID) or ' +
+      'on a narrower range of CreatedDate, then run it again. A user with View All Data reads ' +
+      'the source without its sharing, which is what slows such a count most.';
+    for (const { run } of [text, json]) {
+      const said = `${run.stdout}\n${run.stderr}`;
+      expect(said).toContain(
+        `A real run would be refused, 1 reason:\n  SYNC_COUNT_UNREAD: ${words}`,
+      );
+      expect(said).not.toContain('A real run would go');
+    }
+    expect(JSON.parse(json.run.stdout)).toMatchObject({
+      dryRun: true,
+      wouldBeRefused: [words],
+      wouldBeRefusedCodes: ['SYNC_COUNT_UNREAD'],
+      simulation: { objects: [{ objectApiName: 'Account', insert: 2 }] },
+    });
   });
 });

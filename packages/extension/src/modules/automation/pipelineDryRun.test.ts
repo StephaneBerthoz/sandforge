@@ -18,6 +18,7 @@ import {
 
 import { CheckpointStepRefused } from '../../bridge/handlers/CheckpointHandler.js';
 import type { HealthSignalName } from '../monitor/MonitorOpsFactory.js';
+import { heavyReadAdvice } from '../sync/syncReadCap.js';
 import { registerPipelineSteps } from '../../bridge/handlers/pipelineSteps.js';
 import type { PipelineStepRunners } from '../../bridge/handlers/pipelineSteps.js';
 import { ConditionalRouter } from './ConditionalRouter.js';
@@ -561,6 +562,36 @@ describe('applyDryRun', () => {
       objects: [expect.objectContaining({ objectApiName: 'Account' })],
     });
     expect(run.status).toBe('failed');
+  });
+
+  it('fails a Sync step whose records could not be counted, in the words its run stops on', async () => {
+    const flows = runners({
+      simulateSync: vi.fn(async () =>
+        simulation({
+          writeCheckUnread:
+            'QUERY_TIMEOUT: Your query request was running for too long.' +
+            heavyReadAdvice('QUERY_TIMEOUT'),
+        }),
+      ),
+    });
+
+    const run = await orchestratorOf(flows, true).execute(nightly(), {}, 'manual');
+
+    // It said "Would sync", and the step of the run stopped with nothing written.
+    expect(said(run)['Copy']).toEqual({
+      status: 'failed',
+      text:
+        'Sync step "Copy" would be refused: The records to write could not be counted ' +
+        '(QUERY_TIMEOUT: Your query request was running for too long.), so nothing was written.' +
+        heavyReadAdvice('QUERY_TIMEOUT'),
+    });
+    expect(run.stepResults.find((step) => step.stepName === 'Copy')?.output).toMatchObject({
+      configId: 'cfg-1',
+      code: 'SYNC_COUNT_UNREAD',
+      objects: [expect.objectContaining({ objectApiName: 'Account' })],
+    });
+    expect(run.status).toBe('failed');
+    expect(flows.runSync).not.toHaveBeenCalled();
   });
 
   it('fails a Sync step whose simulation finds records the target would refuse, as the run fails its step', async () => {

@@ -109,11 +109,12 @@ import {
   type RelationRow,
 } from './directRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
-import { SyncRunFailure, SyncRunRefused } from './SyncRunFailure.js';
+import { SyncRunFailure, SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
+import { uncountedWords } from './syncUncounted.js';
 import { encryptedUnreadOf, type MaskedFieldsOf } from './encryptedFields.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
@@ -1687,17 +1688,19 @@ export class SyncOrchestrator {
       deltaLoad,
       this.deps.writeGate !== undefined,
     );
-    if (this.deps.writeGate && 'unread' in counts) {
+    /** The run stopped with nothing written, what it would write not counted. */
+    const uncounted = (unread: string, cause?: unknown): SyncRunUncounted => {
       // A count Salesforce gave up on is refused again as it is: said with
       // what gets it through.
-      const message =
-        `The records to write could not be counted (${counts.unread}), so nothing was written.` +
-        heavyReadAdvice(counts.unread);
-      throw new SyncRunFailure(message, {
-        ...buildResult(config.id, operationId, [], startTime, 'failure'),
-        error: message,
-      });
-    }
+      const message = uncountedWords(unread);
+      return new SyncRunUncounted(
+        message,
+        { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
+        unread,
+        cause,
+      );
+    };
+    if (this.deps.writeGate && 'unread' in counts) throw uncounted(counts.unread);
     /** The objects the target takes none of, left out as the user confirmed, with their rows. */
     const leftOutOfRun = new Map<string, number>();
     // When it wrote, for the next run to settle by date: see `ownWrites`.
@@ -1728,12 +1731,7 @@ export class SyncOrchestrator {
           gateReads,
         );
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new SyncRunFailure(
-          message,
-          { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
-          err,
-        );
+        throw uncounted(err instanceof Error ? err.message : String(err), err);
       }
       const measured = await this.withOwedLookups(
         countedWriteOf(
