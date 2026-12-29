@@ -167,7 +167,10 @@ export class DataOpsTemplateHandler implements DomainHandler {
         'dataops:error',
         msg,
         new Error(problemsText(parsed.fileName, read.problems)),
-        { code: TEMPLATE_FILE_INVALID, extraPayload: { problems: read.problems } },
+        {
+          code: TEMPLATE_FILE_INVALID,
+          extraPayload: { fileName: parsed.fileName, problems: read.problems },
+        },
       );
       return;
     }

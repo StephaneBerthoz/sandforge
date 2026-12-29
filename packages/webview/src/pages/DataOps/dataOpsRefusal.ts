@@ -5,6 +5,7 @@ import { maskingStoppedWords, readMaskingStopped } from '../../utils/maskingStop
 import { muteRefusalWords } from '../../utils/muteRefusal';
 import { refusalSentences, type Translate } from '../../utils/refusalSentences';
 import { restoreErasedWords } from './restoreErased';
+import { templateFileWords } from './templateFile';
 
 /** What stops an act before its first write, said by its code: the question it was asked in lists the rest. */
 const GATE_KEYS: Readonly<Record<string, string>> = {
@@ -104,6 +105,7 @@ export function dataOpsErrorWords(
   const t: Translate = (key, options) => i18n.t(key, options);
   const own =
     restoreErasedWords(code, payload, t) ??
+    templateFileWords(payload, t) ??
     stoppedWords(payload, t) ??
     dataOpsRefusedWords({ code, message: payload.message }, t);
   if (own === undefined) return undefined;

@@ -3802,7 +3802,27 @@
         "tooLarge": "{{name}} ist größer als eine Vorlagendatei: höchstens {{max}} Zeichen.",
         "unreadable": "{{name}} konnte nicht gelesen werden.",
         "imported": "„{{name}}“ importiert.",
-        "importedRenamed": "Als „{{name}}“ importiert: Eine andere Vorlage heißt bereits „{{from}}“."
+        "importedRenamed": "Als „{{name}}“ importiert: Eine andere Vorlage heißt bereits „{{from}}“.",
+        "problem": {
+          "refused": "{{name}} ist keine Maskierungsvorlage, die SandForge importieren kann.",
+          "atRule": "Regel {{rule}}: {{problem}}",
+          "atRuleOf": "Regel {{rule}} ({{field}}): {{problem}}",
+          "tooLong": "Die Datei enthält {{size}} Zeichen; eine Vorlagendatei enthält höchstens {{max}}.",
+          "notJson": "Die Datei lässt sich nicht als JSON lesen ({{why}}).",
+          "shape": "Die Datei muss den Namen der Vorlage und ihre Regeln enthalten: { \"name\": …, \"rules\": [ … ] }.",
+          "keys": "Die Datei enthält {{keys}}; eine Vorlage nimmt nur ihren Namen und ihre Regeln an.",
+          "salt": "Eine Vorlage enthält kein Salt: Der Lauf erzeugt seinen Schlüssel beim Start. Entfernen Sie {{keys}} aus der Datei.",
+          "nameMissing": "Die Datei gibt der Vorlage einen leeren Namen.",
+          "nameLong": "Der Name der Vorlage ist zu lang: höchstens {{max}} Zeichen.",
+          "noRule": "Die Datei enthält keine Regel: Eine Vorlage maskiert mindestens ein Feld.",
+          "tooManyRules": "Die Datei enthält zu viele Regeln: höchstens {{max}}.",
+          "twice": "Regel {{rule}} maskiert dieses Feld bereits, und ein Feld nimmt nur eine Regel an.",
+          "method": "Ihre Methode gehört nicht zu denen, die eine Vorlage annimmt: {{methods}}.",
+          "settingKeys": "Keine Regel nimmt diese Einstellung an: {{keys}}.",
+          "settingNotTaken": "Sie enthält eine Einstellung, die ihre Methode nicht annimmt.",
+          "value": "{{at}} enthält nicht, was eine Vorlage dort annimmt ({{why}}).",
+          "constantValue": "Konstante braucht den Wert, den sie schreibt: 1 bis {{max}} Zeichen."
+        }
       },
       "fromOrg": {
         "open": "Aus dieser Org…",

@@ -3802,7 +3802,27 @@
         "tooLarge": "{{name}} is larger than a template file: {{max}} characters at most.",
         "unreadable": "{{name}} could not be read.",
         "imported": "Imported “{{name}}”.",
-        "importedRenamed": "Imported as “{{name}}”: another template goes by “{{from}}”."
+        "importedRenamed": "Imported as “{{name}}”: another template goes by “{{from}}”.",
+        "problem": {
+          "refused": "{{name}} is not a masking template SandForge can import.",
+          "atRule": "Rule {{rule}}: {{problem}}",
+          "atRuleOf": "Rule {{rule}} ({{field}}): {{problem}}",
+          "tooLong": "The file holds {{size}} characters; a template file holds {{max}} at most.",
+          "notJson": "The file does not read as JSON ({{why}}).",
+          "shape": "The file should hold the template’s name and its rules: { \"name\": …, \"rules\": [ … ] }.",
+          "keys": "The file holds {{keys}}, which a template does not take: only its name and its rules.",
+          "salt": "A template carries no salt: the run draws its key as it starts. Take {{keys}} out of the file.",
+          "nameMissing": "The file gives the template an empty name.",
+          "nameLong": "The template’s name is too long: {{max}} characters at most.",
+          "noRule": "The file holds no rule: a template masks at least one field.",
+          "tooManyRules": "The file holds too many rules: {{max}} at most.",
+          "twice": "rule {{rule}} masks this field already, and a field takes one rule.",
+          "method": "its method is not one a template takes. Those it takes: {{methods}}.",
+          "settingKeys": "no rule takes this setting: {{keys}}.",
+          "settingNotTaken": "it carries a setting its method does not take.",
+          "value": "{{at}} does not hold what a template takes there ({{why}}).",
+          "constantValue": "Constant needs the value it writes, 1 to {{max}} characters."
+        }
       },
       "fromOrg": {
         "open": "From this org…",

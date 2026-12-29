@@ -321,7 +321,8 @@ export interface AnonymizationTemplateDeleteResponse extends BaseMessage {
  * template of the user's (validated by
  * anonymizationTemplateImportPayloadSchema, then the file by the save's own
  * schema). A refusal names each rule the file holds wrong, on `dataops:error`,
- * code `TEMPLATE_FILE_INVALID`.
+ * code `TEMPLATE_FILE_INVALID`, with the file's name and its problems
+ * (`TemplateFileProblem`).
  */
 export interface AnonymizationTemplateImportRequest extends BaseMessage {
   type: 'dataops:anonymization-template:import';

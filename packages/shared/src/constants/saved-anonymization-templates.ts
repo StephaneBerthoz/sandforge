@@ -175,6 +175,8 @@ export const savedTemplateRuleSchema = z
         code: 'custom',
         path: ['config'],
         message: SETTING_PROBLEM_MESSAGES[problem],
+        // For whoever words it otherwise: a page, in its own language.
+        params: { problem },
       });
     }
   });

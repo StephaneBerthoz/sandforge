@@ -3802,7 +3802,27 @@
         "tooLarge": "{{name}} é maior que um arquivo de modelo: {{max}} caracteres no máximo.",
         "unreadable": "Não foi possível ler {{name}}.",
         "imported": "“{{name}}” importado.",
-        "importedRenamed": "Importado como “{{name}}”: outro modelo já se chama “{{from}}”."
+        "importedRenamed": "Importado como “{{name}}”: outro modelo já se chama “{{from}}”.",
+        "problem": {
+          "refused": "{{name}} não é um modelo de mascaramento que o SandForge possa importar.",
+          "atRule": "Regra {{rule}}: {{problem}}",
+          "atRuleOf": "Regra {{rule}} ({{field}}): {{problem}}",
+          "tooLong": "O arquivo contém {{size}} caracteres; um arquivo de modelo contém no máximo {{max}}.",
+          "notJson": "O arquivo não pode ser lido como JSON ({{why}}).",
+          "shape": "O arquivo deve conter o nome do modelo e suas regras: { \"name\": …, \"rules\": [ … ] }.",
+          "keys": "O arquivo contém {{keys}}, que um modelo não aceita: apenas seu nome e suas regras.",
+          "salt": "Um modelo não leva salt: a execução gera sua chave ao começar. Retire {{keys}} do arquivo.",
+          "nameMissing": "O arquivo dá ao modelo um nome vazio.",
+          "nameLong": "O nome do modelo é longo demais: no máximo {{max}} caracteres.",
+          "noRule": "O arquivo não contém nenhuma regra: um modelo mascara pelo menos um campo.",
+          "tooManyRules": "O arquivo contém regras demais: no máximo {{max}}.",
+          "twice": "a regra {{rule}} já mascara este campo, e um campo aceita uma só regra.",
+          "method": "o método dela não é um dos que um modelo aceita: {{methods}}.",
+          "settingKeys": "nenhuma regra aceita este ajuste: {{keys}}.",
+          "settingNotTaken": "ela leva um ajuste que o método dela não aceita.",
+          "value": "{{at}} não contém o que um modelo aceita ali ({{why}}).",
+          "constantValue": "Constante precisa do valor que grava, de 1 a {{max}} caracteres."
+        }
       },
       "fromOrg": {
         "open": "Desta org…",

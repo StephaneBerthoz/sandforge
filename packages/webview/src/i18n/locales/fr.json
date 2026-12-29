@@ -3802,7 +3802,27 @@
         "tooLarge": "{{name}} dépasse la taille d’un fichier de modèle : {{max}} caractères au plus.",
         "unreadable": "{{name}} n’a pas pu être lu.",
         "imported": "« {{name}} » importé.",
-        "importedRenamed": "Importé sous le nom « {{name}} » : un autre modèle s’appelle déjà « {{from}} »."
+        "importedRenamed": "Importé sous le nom « {{name}} » : un autre modèle s’appelle déjà « {{from}} ».",
+        "problem": {
+          "refused": "{{name}} n’est pas un modèle de masquage que SandForge peut importer.",
+          "atRule": "Règle {{rule}} : {{problem}}",
+          "atRuleOf": "Règle {{rule}} ({{field}}) : {{problem}}",
+          "tooLong": "Le fichier contient {{size}} caractères ; un fichier de modèle en contient {{max}} au plus.",
+          "notJson": "Le fichier ne se lit pas comme du JSON ({{why}}).",
+          "shape": "Le fichier doit contenir le nom du modèle et ses règles : { \"name\": …, \"rules\": [ … ] }.",
+          "keys": "Le fichier contient {{keys}}, qu’un modèle ne prend pas : seulement son nom et ses règles.",
+          "salt": "Un modèle ne porte pas de sel : l’exécution tire sa clé au départ. Retirez {{keys}} du fichier.",
+          "nameMissing": "Le fichier donne au modèle un nom vide.",
+          "nameLong": "Le nom du modèle est trop long : {{max}} caractères au plus.",
+          "noRule": "Le fichier ne contient aucune règle : un modèle masque au moins un champ.",
+          "tooManyRules": "Le fichier contient trop de règles : {{max}} au plus.",
+          "twice": "la règle {{rule}} masque déjà ce champ, et un champ ne prend qu’une règle.",
+          "method": "sa méthode n’est pas de celles qu’un modèle prend : {{methods}}.",
+          "settingKeys": "aucune règle ne prend ce réglage : {{keys}}.",
+          "settingNotTaken": "elle porte un réglage que sa méthode ne prend pas.",
+          "value": "{{at}} ne contient pas ce qu’un modèle prend à cet endroit ({{why}}).",
+          "constantValue": "Constante a besoin de la valeur qu’elle écrit, de 1 à {{max}} caractères."
+        }
       },
       "fromOrg": {
         "open": "Depuis cette org…",

@@ -59,10 +59,17 @@ describe('readTemplateFile', () => {
       {
         rule: 2,
         field: 'Contact.Phone',
+        code: 'truncateLengthMissing',
+        params: { max: 255 },
         message: 'A Truncate rule needs how many characters it keeps, 1 to 255',
       },
-      { rule: 3, field: 'Email', message: 'Expected Object.Field' },
-      expect.objectContaining({ rule: 4, field: 'Contact.Title' }),
+      { rule: 3, field: 'Email', code: 'fieldInvalid', message: 'Expected Object.Field' },
+      expect.objectContaining({
+        rule: 4,
+        field: 'Contact.Title',
+        code: 'method',
+        params: { methods: expect.stringContaining('truncate') },
+      }),
     ]);
   });
 
@@ -84,6 +91,8 @@ describe('readTemplateFile', () => {
         {
           rule: 3,
           field: 'contact.email',
+          code: 'twice',
+          params: { rule: 1 },
           message: 'Rule 1 masks this field already: a field takes one rule',
         },
       ],
@@ -103,6 +112,8 @@ describe('readTemplateFile', () => {
       ok: false,
       problems: [
         {
+          code: 'salt',
+          params: { keys: 'salt' },
           message:
             'A template carries no salt: the run draws its key as it starts. Take salt out of the file',
         },
@@ -122,7 +133,11 @@ describe('readTemplateFile', () => {
     expect(read).toEqual({
       ok: false,
       problems: [
-        { message: '"description" is not a key of a template, which takes name and rules' },
+        {
+          code: 'keys',
+          params: { keys: 'description' },
+          message: '"description" is not a key of a template, which takes name and rules',
+        },
       ],
     });
   });
@@ -143,6 +158,8 @@ describe('readTemplateFile', () => {
       {
         rule: 1,
         field: 'Contact.Email',
+        code: 'salt',
+        params: { keys: 'hashSalt' },
         message:
           'A template carries no salt: the run draws its key as it starts. Take hashSalt out of the file',
       },
@@ -159,6 +176,41 @@ describe('readTemplateFile', () => {
     if (!empty.ok)
       expect(empty.problems[0]).toMatchObject({ message: expect.stringMatching(/rule/i) });
     if (!empty.ok) expect(empty.problems[0]?.rule).toBeUndefined();
+  });
+
+  it('gives every problem a code, whatever the file holds wrong', () => {
+    const rule = { fieldPattern: 'Contact.Email', ruleType: 'hash' };
+    const codes = (file: unknown): string[] => {
+      const read = readTemplateFile(
+        typeof file === 'string' ? file : JSON.stringify(file),
+        'rules.json',
+      );
+      return read.ok ? [] : read.problems.map(({ code }) => code);
+    };
+    const ruled = (over: object): string[] => codes({ name: 'One', rules: [{ ...rule, ...over }] });
+
+    expect(codes('{ name: ')).toEqual(['notJson']);
+    expect(codes(' '.repeat(MASKING_TEMPLATE_FILE_MAX_CHARS + 1))).toEqual(['tooLong']);
+    expect([codes('"text"'), codes({ name: 'None' })]).toEqual([['shape'], ['shape']]);
+    expect(codes({ name: ' ', rules: [rule] })).toEqual(['nameMissing']);
+    expect(codes({ name: 'x'.repeat(500), rules: [rule] })).toEqual(['nameLong']);
+    expect(codes({ name: 'Empty', rules: [] })).toEqual(['noRule']);
+    expect(
+      codes(Array.from({ length: 5000 }, (_, n) => ({ ...rule, fieldPattern: `C.F${n}` }))),
+    ).toEqual(['tooManyRules']);
+    expect(ruled({ ruleType: 'constant' })).toEqual(['constantValueMissing']);
+    expect(new Set(ruled({ ruleType: 'mask', config: { maskKeepLast: -1 } }))).toEqual(
+      new Set(['maskKeepLastInvalid']),
+    );
+    expect(ruled({ ruleType: 'truncate', config: { truncateLength: '5' } })).toEqual([
+      'truncateLengthMissing',
+    ]);
+    expect(ruled({ config: { truncateLength: 5 } })).toEqual(['settingNotTaken']);
+    expect(ruled({ config: { length: 5 } })).toEqual(['settingKeys']);
+    expect(
+      ruled({ ruleType: 'truncate', config: { truncateLength: 5, truncateKeep: 'mid' } }),
+    ).toEqual(['value']);
+    expect(codes({ name: 'One', rules: ['Contact.Email'] })).toEqual(['value']);
   });
 
   it('refuses a file longer than any template', () => {

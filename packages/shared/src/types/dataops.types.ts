@@ -898,3 +898,41 @@ export interface SliceSetResult {
    */
   lateNotCounted?: string[];
 }
+
+/** What a file read as a masking template holds wrong. */
+export type TemplateFileProblemCode =
+  /** Of the file: longer than a template's, no JSON, or not a name and rules. */
+  | 'tooLong'
+  | 'notJson'
+  | 'shape'
+  /** Keys a template does not take, the salt of a digest apart: the run draws its own. */
+  | 'keys'
+  | 'salt'
+  | 'nameMissing'
+  | 'nameLong'
+  | 'noRule'
+  | 'tooManyRules'
+  /** Of a rule: its field, its method, or a setting of it. */
+  | 'fieldInvalid'
+  | 'twice'
+  | 'method'
+  | 'settingKeys'
+  | 'settingNotTaken'
+  | 'constantValueMissing'
+  | 'maskKeepLastInvalid'
+  | 'truncateLengthMissing'
+  /** Anything else that is not of the kind it should be. */
+  | 'value';
+
+/**
+ * One thing a file holds wrong: of a rule, by its number from 1 and its field,
+ * or of the file. Its code and what its words hold are for the page, its
+ * message for the log.
+ */
+export interface TemplateFileProblem {
+  rule?: number;
+  field?: string;
+  code: TemplateFileProblemCode;
+  params?: Record<string, string | number>;
+  message: string;
+}

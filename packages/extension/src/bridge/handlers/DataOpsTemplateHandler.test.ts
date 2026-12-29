@@ -277,7 +277,8 @@ describe('DataOpsTemplateHandler', () => {
       expect(reply?.correlationId).toBe('req-import');
       expect(reply?.payload).toMatchObject({
         code: 'TEMPLATE_FILE_INVALID',
-        problems: [{ rule: 2, field: 'Contact.Phone' }],
+        fileName: 'broken.json',
+        problems: [{ rule: 2, field: 'Contact.Phone', code: 'constantValueMissing' }],
       });
       expect(String((reply?.payload as { message: string }).message)).toContain(
         'Rule 2 (Contact.Phone): A Constant rule needs the value it writes',

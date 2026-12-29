@@ -3802,7 +3802,27 @@
         "tooLarge": "{{name}} supera el tamaño de un archivo de plantilla: {{max}} caracteres como máximo.",
         "unreadable": "No se pudo leer {{name}}.",
         "imported": "«{{name}}» importada.",
-        "importedRenamed": "Importada como «{{name}}»: otra plantilla ya se llama «{{from}}»."
+        "importedRenamed": "Importada como «{{name}}»: otra plantilla ya se llama «{{from}}».",
+        "problem": {
+          "refused": "{{name}} no es una plantilla de enmascaramiento que SandForge pueda importar.",
+          "atRule": "Regla {{rule}}: {{problem}}",
+          "atRuleOf": "Regla {{rule}} ({{field}}): {{problem}}",
+          "tooLong": "El archivo contiene {{size}} caracteres; un archivo de plantilla contiene {{max}} como máximo.",
+          "notJson": "El archivo no se puede leer como JSON ({{why}}).",
+          "shape": "El archivo debe contener el nombre de la plantilla y sus reglas: { \"name\": …, \"rules\": [ … ] }.",
+          "keys": "El archivo contiene {{keys}}, que una plantilla no admite: solo su nombre y sus reglas.",
+          "salt": "Una plantilla no lleva sal: la ejecución genera su clave al empezar. Quite {{keys}} del archivo.",
+          "nameMissing": "El archivo da a la plantilla un nombre vacío.",
+          "nameLong": "El nombre de la plantilla es demasiado largo: {{max}} caracteres como máximo.",
+          "noRule": "El archivo no contiene ninguna regla: una plantilla enmascara al menos un campo.",
+          "tooManyRules": "El archivo contiene demasiadas reglas: {{max}} como máximo.",
+          "twice": "la regla {{rule}} ya enmascara este campo, y un campo admite una sola regla.",
+          "method": "su método no es uno de los que admite una plantilla: {{methods}}.",
+          "settingKeys": "ninguna regla admite este ajuste: {{keys}}.",
+          "settingNotTaken": "lleva un ajuste que su método no admite.",
+          "value": "{{at}} no contiene lo que una plantilla admite ahí ({{why}}).",
+          "constantValue": "Constante necesita el valor que escribe, de 1 a {{max}} caracteres."
+        }
       },
       "fromOrg": {
         "open": "Desde esta org…",
