@@ -613,14 +613,40 @@ mask:
   that of no rule the run could read, every phone and email of the record is
   written so, and emptied last: refused, the record would keep its real
   values. What
-  the org takes at once is written as the template says, and a record refused
-  for another field stays refused. The result says, field by field, how many
+  the org takes at once is written as the template says. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing
   (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`).
   The range kept for fiction holds 10,000 numbers: past them it is gone through
   again, and two records may hold the same one. A dry run cannot tell which
   will be: only the org's answer does. Each try is one more update of the
   refused records, counted with the run's requests
+- **A field the org holds unique.** A passport number or a badge marked unique
+  takes a value once in the org, whatever its case: a fixed value, a mask, a
+  truncation or a format kept went on the first record, and the org refused
+  every other whole, which kept its name, its email and its phone too. The
+  first record now takes what the rule writes, and each other a value of its
+  own, made up from the one it replaces: text for a text, a number for a
+  number, an address at `example.invalid` for an email, within the field's
+  length, never the value read, and the same for the same value in every slice
+  of a run and in its resume. A value longer than its field, a digest in a
+  field of twenty characters, is made up so too. In the mode `everything` a
+  personal field that is unique, or an External ID, is emptied, and takes a
+  value of its own where the org requires one. The page, under what a restore
+  can bring back, `anonymize --dry-run` and an environment's plan name such a
+  field before the run writes anything, with the methods the org takes there:
+  Nullify, Fake, and Hash where its 39 characters fit
+- **A record refused for the value of one field.** A value another record of
+  the org holds, one a validation rule refuses and shows on the field, one
+  that is on no list of it: the record is sent again with that field made up
+  another way, emptied, then made up in the layout of the value it replaces,
+  and at last without it, so that the rest of the record is masked. The result
+  names the field, why, how many records hold a made-up value there, nothing,
+  or still what they held, and the method to give the field in a template
+  (`values` in `--json`, per object). A record that keeps a value is counted
+  as not masked, `keepAValue`, and named by its Id: the run ends partial, exit
+  code 3, and offers no resume for it. A refusal about no field the run writes
+  -- a rule on a closed record, a locked one -- leaves the whole record as it
+  was; its Id is in `failedIds`
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's
   active duplicate rules then match the masked records with each other. Before
@@ -672,7 +698,11 @@ mask:
   question unless `--yes`: nothing is written to the org, and its backup
   stays until the retention deletes it. A
   template whose rules changed since cannot be resumed, nor can a run the org
-  refused more than 2,000 records of -- Apply masks those. A run in slices
+  refused more than 2,000 records of -- Apply masks those. Of the records the
+  org refused for what they hold or for what the rules write, a resume says,
+  before it goes and in the result of the run, that the org would refuse them
+  again: change in the org what refuses them, then resume, or mask them with a
+  rule the org takes. A run in slices
   resumes its set instead, with **Resume the run in slices**, whatever the
   org refused, and Apply waits for it (see
   [Stopped, resumed, given up](#stopped-resumed-given-up))
@@ -1250,7 +1280,8 @@ mask:
   `Object.Field`, one rule per field, and uses any of the methods: Fake, Mask,
   Hash, Nullify, Shuffle, Preserve Format, Constant, Truncate or Redact, which
   says beside it what it replaces in a text. Constant
-  asks for the value it writes, Truncate for how many characters it keeps
+  asks for the value it writes, which goes on one record alone in a field the
+  org holds unique ([Masking](#masking)), Truncate for how many characters it keeps
   (1 to 255) and from which end, and the template cannot be saved while one
   is missing; a rule it starts from keeps its own -- the placeholder URL of
   Sandbox Data Scrub, the first three digits HIPAA keeps of a postal code. A
@@ -2192,7 +2223,10 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     name, its label or the org's classification is unticked, and the review
     names it; one that says what the person chose, an opt-out, a refusal or a
     consent, is left as it is, and the review and the result name it too. A field that held nothing is left empty, and a
-    field you may not edit is left as it is and named. Made-up names and
+    field you may not edit is left as it is and named. A record the org
+    refuses for the value of one field is sent again with that field emptied or
+    made up another way, then without it: the rest is erased all the same, and
+    the record is counted as refused, with its Id and the field. Made-up names and
     addresses can look like another record's: the result says what the
     org's active duplicate rules wrote during it for the records it
     overwrote, kept, as a masking says it (see [Masking](#masking))
