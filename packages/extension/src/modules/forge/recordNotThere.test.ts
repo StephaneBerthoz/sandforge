@@ -76,9 +76,9 @@ describe('a discovery from a record the source does not hold', () => {
   });
 
   it('is not said of a query, nor of a clone of the whole org, which start from no record', () => {
-    const { recordId: _recordId, ...rest } = CONFIG;
-    expect(recordNotThere({ ...rest, inputMode: 'soql' }, graphOf({}))).toBeUndefined();
-    expect(recordNotThere({ ...rest, inputMode: 'org' }, graphOf({}))).toBeUndefined();
+    const noRecord = { ...CONFIG, recordId: undefined };
+    expect(recordNotThere({ ...noRecord, inputMode: 'soql' }, graphOf({}))).toBeUndefined();
+    expect(recordNotThere({ ...noRecord, inputMode: 'org' }, graphOf({}))).toBeUndefined();
   });
 
   it('answers nothing of its own of another error', () => {
