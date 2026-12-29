@@ -2648,12 +2648,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     splitOnLimits: true,
   });
   // What it dates anew of the records of other runs, kept for their removals.
-  const dated = {
-    orgId: config.targetOrgId,
-    dates: datesIn(typed?.id ?? args.target, runId),
-    org: removalOrg(targetConn, 'sandforge sync'),
-  };
-  const writer = dated.dates.writing(dated.org, sending);
+  const dates = datesIn(typed?.id ?? args.target, runId);
+  const dated = { orgId: config.targetOrgId, dates, org: removalOrg(targetConn, 'sandforge sync') };
+  const writer = dates.writing(dated.org, sending);
 
   /**
    * Whether the run sent a write to the target: the checkpoint it took first
@@ -2768,7 +2765,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
     sentBefore: () => requestsSent() + (args.dryRun ? IDENTITY_REQUESTS : 0),
-    datesRead: (objects) => dated.dates.readsAtMost(objects),
+    datesRead: (objects) => dates.readsAtMost(objects),
     // Who the source is read as, once: its request is the source's, no part of these.
     readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.
@@ -2966,6 +2963,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         return { refused: err.refusal };
       }
     })());
+  const liftedByMute = async () => (await planDryRunMute()).planned?.lends;
   const readingTheDryRunMute: SyncWriteMeasures['readAutomation'] = async (objects) => {
     const view = (await planDryRunMute()).planned?.automation;
     return view && objects.every((name) => view.objectsRead.includes(name))
@@ -3189,16 +3187,11 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     ),
     writeGate,
     // What a simulation cannot evaluate, listed beside what it predicts: the
-    // target's validation rules, as the panel reads them, each with its field
-    // read back from the label a French org answers, and its formula, so an
-    // insert's caveat leaves out the rules that refuse only a change, and
-    // those its user is exempt from, or that the run's mute lifts, are listed
-    // nowhere; with the fields the formula reads, which tell a rule on an
-    // email or a phone the run writes unreachable.
-    readValidationRules: rulesMetOver(
-      targetConn,
-      args.muteAutomation ? async () => (await planDryRunMute()).planned?.lends : undefined,
-    ),
+    // target's validation rules, as the panel reads them, but those its user is
+    // exempt from or its mute lifts. Each has its formula, which tells a rule
+    // that refuses only a change, and the fields that reads, which tell one on
+    // an email or a phone the run writes unreachable.
+    readValidationRules: rulesMetOver(targetConn, args.muteAutomation ? liftedByMute : undefined),
     // Both orgs' currencies, as the panel reads them: a row in one the target
     // does not hold active goes in its corporate currency, its amounts
     // converted at the source's rates.
@@ -4150,9 +4143,8 @@ async function syncRemovalSweepInput(
   } catch (err: unknown) {
     automation = { error: err instanceof Error ? err.message : String(err) };
   }
-  const removal = datesIn(organizationId, run.runId).reading(
-    removalOrg(conn, 'sandforge sync --sweep'),
-  );
+  const swept = removalOrg(conn, 'sandforge sync --sweep');
+  const removal = datesIn(organizationId, run.runId).reading(swept);
   // What tells the records tied to the run from the rest of what its user
   // created in its window: the other runs of this machine that wrote to
   // the org meanwhile, its mute, when its first removal began, what its
