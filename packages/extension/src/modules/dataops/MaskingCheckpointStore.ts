@@ -864,16 +864,15 @@ export class MaskingCheckpointStore {
   /**
    * The templates one of whose runs stopped before its end on the org and can
    * be carried on, whatever its objects and its filter, the last stopped
-   * first: a run still writing is not among them.
+   * first, and when each did: a run still writing is not among them.
    */
-  stoppedShortOn(orgId: string): string[] {
+  stoppedShortOn(orgId: string): Array<{ templateId: string; savedAt: string }> {
     return this.templatesOf(orgId)
       .flatMap((templateId) => {
         const kept = this.stopped(orgId, templateId);
         return kept ? [{ templateId, savedAt: kept.savedAt }] : [];
       })
-      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-      .map(({ templateId }) => templateId);
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   }
 
   /**

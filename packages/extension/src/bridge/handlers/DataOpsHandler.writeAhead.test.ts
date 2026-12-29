@@ -384,10 +384,10 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     by: ReturnType<typeof processOver>,
     scope: Record<string, unknown>,
     id: string,
-  ): Promise<{ id: string } | undefined> {
+  ): Promise<{ id: string; savedAt: string } | undefined> {
     await by.send('dataops:anonymize:coverage', scope, id);
     return by.last('dataops:anonymize:coverage:response')?.payload.checkpoint as
-      | { id: string }
+      | { id: string; savedAt: string }
       | undefined;
   }
 
@@ -1550,9 +1550,13 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       const next = processOver();
       await next.send('dataops:anonymization-templates', { orgId: 'org-1' });
       const listed = next.last('dataops:anonymization-templates:response')?.payload;
-      expect(listed?.stoppedShort).toEqual({ orgId: 'org-1', templateId: 'tpl-contact-points' });
       const offered = await offeredBy(next, POINTS, 'coverage');
       expect(offered?.id).toBe('run-1');
+      expect(listed?.stoppedShort).toEqual({
+        orgId: 'org-1',
+        templateId: 'tpl-contact-points',
+        at: offered?.savedAt,
+      });
 
       // Carried on to its end, it is offered no more; another org has none.
       org.connection.sobject = inner;
@@ -1576,6 +1580,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(next.last('dataops:anonymization-templates:response')?.payload.stoppedShort).toEqual({
         orgId: 'org-1',
         templateId: MASK.templateId,
+        at: expect.any(String),
       });
     });
 

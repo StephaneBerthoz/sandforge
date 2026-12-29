@@ -611,18 +611,38 @@ export const DataOpsPage: React.FC = () => {
     if (coverageShown) coverageQuery.refetch();
   };
   const refetchCoverage = useLatestRef(readCoverage);
-  const backupsSaid = useMemo(
-    () => (backupsQuery.data ? JSON.stringify(backupsQuery.data) : undefined),
-    [backupsQuery.data],
+  /**
+   * Bridge query: where the last masking of the org stopped, asked with the
+   * backups on the way back to the panel: a run carried on from another window
+   * takes none, and the card went on offering Resume. Not the query above,
+   * whose answer picks the template: it would change under the user.
+   */
+  const stoppedQuery = useBridgeQuery<AnonymizationTemplatesResponse['payload']>(
+    'dataops:anonymization-templates',
+    currentOrg ? { orgId: currentOrg.id } : undefined,
+    { responseType: 'dataops:anonymization-templates:response', skip: true },
+  );
+  const stoppedLast = (stoppedQuery.data ?? templatesQuery.data)?.stoppedShort;
+  const keptSaid = useMemo(
+    () =>
+      backupsQuery.data
+        ? JSON.stringify([
+            backupsQuery.data,
+            stoppedLast?.orgId === currentOrg?.id ? stoppedLast : undefined,
+          ])
+        : undefined,
+    [backupsQuery.data, stoppedLast, currentOrg?.id],
   );
   // However an act ends, what it took or kept part of is listed, what stopped
   // short is there to resume, and what a restore can give back is counted.
   useReadAgain({
     list: () => {
-      if (currentOrg) backupsQuery.refetch();
+      if (!currentOrg) return;
+      backupsQuery.refetch();
+      stoppedQuery.refetch();
     },
     counts: readCoverage,
-    listed: backupsSaid,
+    listed: keptSaid,
     own: [
       backupMutation,
       rollbackMutation,

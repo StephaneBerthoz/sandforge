@@ -15,11 +15,11 @@ type OwnAct = Pick<BridgeMutationState<unknown>, 'requestId' | 'data' | 'error' 
 
 /** What the page has read, and how it asks for it again. */
 export interface DataOpsReads {
-  /** Ask for the backups this machine keeps. The org is asked nothing. */
+  /** Ask for what this machine keeps: the backups, and where a masking stopped. The org is asked nothing. */
   list: () => void;
   /** Ask for what the org counts; does nothing while no tab shows it. */
   counts: () => void;
-  /** What the list said last, to tell one that changed; undefined until it is read. */
+  /** What it said last, to tell what changed; undefined until it is read. */
   listed: string | undefined;
   /** The page's own acts that change either. */
   own: readonly OwnAct[];

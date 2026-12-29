@@ -71,6 +71,8 @@ const set = () => ({
 /** What the coverage answers of the latest backup, and of the run that left records. */
 let backedUp: number;
 let checkpoint: Record<string, unknown> | undefined;
+/** When the masking left stopped on the org did, as the list of templates names it. */
+let stoppedAt: string | undefined;
 /** Backups listed beside the first. */
 let taken: string[];
 
@@ -95,7 +97,12 @@ const NOTHING_RUNS = {
 const ANSWERS: Record<string, (asked: SentMessage) => [string, unknown]> = {
   'dataops:anonymization-templates': () => [
     'dataops:anonymization-templates:response',
-    { templates: [TEMPLATE] },
+    {
+      templates: [TEMPLATE],
+      ...(stoppedAt
+        ? { stoppedShort: { orgId: 'org-1', templateId: 'tpl-1', at: stoppedAt } }
+        : {}),
+    },
   ],
   'backup:list': () => [
     'backup:list:result',
@@ -154,6 +161,7 @@ beforeEach(() => {
   erasedSince = undefined;
   backedUp = 5;
   checkpoint = undefined;
+  stoppedAt = undefined;
   taken = [];
   useOrgStore.setState({
     orgs: [sandboxOrg('org-1', 'uat'), sandboxOrg('org-2', 'dev')],
@@ -643,6 +651,41 @@ describe('DataOpsPage once an act made what it read false', () => {
       expect(countsAsked()).toBe(1);
     },
   );
+
+  it('sees on return that another window carried on the masking left stopped, which takes no backup', async () => {
+    const stoppedOn = (at: string, toRetry: number): void => {
+      stoppedAt = at;
+      checkpoint = {
+        id: 'run-1',
+        savedAt: at,
+        objects: [{ objectApiName: 'Contact', done: true, toReadBack: 0, toRetry }],
+      };
+    };
+    const comeBack = async (): Promise<void> => {
+      host.post('panel:visibility', { visible: false });
+      host.post('panel:visibility', { visible: true });
+      await answerAll();
+    };
+    // Opened on the template of that run, which nobody picked.
+    stoppedOn(FIRST, 5);
+    await openPage();
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent('left 5 as they were');
+    countsAsked();
+    await comeBack();
+    expect(countsAsked()).toBe(0);
+
+    stoppedOn(LATER, 2);
+    await comeBack();
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent('left 2 as they were');
+    expect(countsAsked()).toBe(1);
+
+    [stoppedAt, checkpoint] = [undefined, undefined];
+    await comeBack();
+    expect(screen.queryByTestId('resume-btn')).toBeNull();
+    expect(countsAsked()).toBe(1);
+    // Its end leaves the tab on the template it is about.
+    expect(screen.getByTestId('template-select')).toHaveValue('tpl-1');
+  });
 
   it('closes the question of a run that ended elsewhere meanwhile, says so, and masks nothing', async () => {
     checkpoint = {

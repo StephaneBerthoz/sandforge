@@ -160,10 +160,14 @@ describe('MaskingCheckpointStore', () => {
     checkpoints.save(checkpoint());
     checkpoints.save(checkpoint({ templateId: 'tpl-2', savedAt: '2026-10-09T11:00:00.000Z' }));
     checkpoints.save(checkpoint({ orgId: 'org-2', templateId: 'tpl-3' }));
-    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-2', 'tpl-1']);
+    const [first, second] = [
+      { templateId: 'tpl-2', savedAt: '2026-10-09T11:00:00.000Z' },
+      { templateId: 'tpl-1', savedAt: checkpoint().savedAt },
+    ];
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual([first, second]);
 
     checkpoints.clear('org-1', 'tpl-2');
-    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-1']);
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual([second]);
   });
 
   it('names a template by the last of its maskings that stopped, whatever their objects and filters', () => {
@@ -175,10 +179,13 @@ describe('MaskingCheckpointStore', () => {
       });
     checkpoints.save(under("LastName = 'A'", '2026-10-09T09:00:00.000Z'));
     checkpoints.save(under("LastName = 'A'", '2026-10-09T10:00:00.000Z', 'tpl-2'));
-    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-2', 'tpl-1']);
+    const named = (): string[] =>
+      checkpoints.stoppedShortOn('org-1').map(({ templateId }) => templateId);
+    expect(named()).toEqual(['tpl-2', 'tpl-1']);
 
     checkpoints.save(under("LastName = 'B'", '2026-10-09T11:00:00.000Z'));
-    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-1', 'tpl-2']);
+    expect(named()).toEqual(['tpl-1', 'tpl-2']);
+    expect(checkpoints.stoppedShortOn('org-1')[0].savedAt).toBe('2026-10-09T11:00:00.000Z');
   });
 
   it('forgets a checkpoint once cleared', () => {

@@ -794,16 +794,18 @@ export class MaskingJournals {
 
   /**
    * Of `templateIds`, the one whose masking of the org stopped before its end
-   * last and can be carried on: one a window was closed on is found by its journal.
+   * last and can be carried on, and when: one a window was closed on is found by its journal.
    */
   stoppedShortOn(
     orgId: string,
     templateIds: readonly string[],
-  ): { orgId: string; templateId: string } | undefined {
+  ): { orgId: string; templateId: string; at: string } | undefined {
     const checkpoints = this.deps.checkpoints();
     for (const id of templateIds) this.reading(orgId, id);
-    const templateId = checkpoints.stoppedShortOn(orgId).find((id) => templateIds.includes(id));
-    return templateId === undefined ? undefined : { orgId, templateId };
+    const last = checkpoints
+      .stoppedShortOn(orgId)
+      .find(({ templateId }) => templateIds.includes(templateId));
+    return last && { orgId, templateId: last.templateId, at: last.savedAt };
   }
 
   /**

@@ -496,10 +496,10 @@ mask:
   erasure ends, or backups are deleted; and once a run of another page or of a
   schedule ends -- when the panel is next shown, if it was hidden. What another
   VS Code window did is seen on the way back to the panel: the backups are
-  listed again, which asks the org nothing, and the counts are made again only
-  if that list changed. When the run to resume ended elsewhere while the
-  question of **Resume** was open, the question closes and the tab says why:
-  confirmed, it masked every record again
+  listed again, and where the last masking stopped is read again, which asks
+  the org nothing; the counts are made again only if either changed. When the
+  run to resume ended elsewhere while the question of **Resume** was open, the
+  question closes and the tab says why: confirmed, it masked every record again
 - **Archived tasks and events.** Salesforce archives activities by their age
   and leaves them out of a report, a list and a plain query. A run whose rules
   mask `Task` or `Event` masks them too, with the others: it reads them through

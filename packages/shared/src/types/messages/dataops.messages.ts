@@ -274,10 +274,10 @@ export interface AnonymizationTemplatesResponse extends BaseMessage {
     templates: ListedAnonymizationTemplate[];
     /**
      * Of the org asked about, the template whose masking stopped before its
-     * end last, one of those listed: a page opened since says so and offers
-     * Resume. Absent when none did.
+     * end last, one of those listed, and when: a page opened since says so and
+     * offers Resume. Absent when none did.
      */
-    stoppedShort?: { orgId: string; templateId: string };
+    stoppedShort?: { orgId: string; templateId: string; at: string };
   };
 }
 
