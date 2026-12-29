@@ -40,6 +40,7 @@ import type {
   SeedLinkParents,
 } from '@sandforge/shared';
 
+import { EVENT } from '../../core/common/calendarRows.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
@@ -50,7 +51,7 @@ import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.j
 import {
   ACTIVITY_OF_RELATION,
   RECORD_CREATED_POST,
-  rowsACopySends,
+  rowsNotThePlatforms,
 } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { articleStatusFilters } from '../seed/articleRemoval.js';
@@ -993,10 +994,11 @@ export class RunVerifier {
 
   /**
    * The records of `objectApiName` the run's user created in the run's window,
-   * by the org's dates; undefined when they cannot be counted. Of the
-   * relations of an activity, those the platform writes itself are none of
-   * them: it writes one to each address of an email as it takes the email, as
-   * the run's user, and the run never writes such a one.
+   * by the org's dates; undefined when they cannot be counted. Of an event
+   * and of the relations of an activity, those the platform writes itself are
+   * none of them: it writes one relation to each address of an email as it
+   * takes the email, and one copy of an event in the calendar of each user
+   * invited, as the run's user, and the run never writes such a one.
    */
   private async countInTheWindow(
     objectApiName: string,
@@ -1011,9 +1013,9 @@ export class RunVerifier {
         `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${CREATED_BY} = '${user}' ` +
         `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
         (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '') +
-        (ACTIVITY_OF_RELATION[objectApiName] === undefined
+        (ACTIVITY_OF_RELATION[objectApiName] === undefined && objectApiName !== EVENT
           ? ''
-          : rowsACopySends(objectApiName, [], new Map())
+          : rowsNotThePlatforms(objectApiName)
               .map((sent) => ` AND ${sent}`)
               .join(''));
       let counted = 0;

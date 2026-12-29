@@ -4689,6 +4689,11 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       ]);
       expect(run.counts.filter(({ soql }) => / FROM Task/.test(soql))).toEqual([
         { soql: 'SELECT COUNT() FROM Task WHERE (IsDeleted = false)', all: true },
+        // And the series, whose occurrences are written on their own.
+        {
+          soql: 'SELECT COUNT() FROM Task WHERE (IsDeleted = false) AND IsRecurrence = true',
+          all: true,
+        },
       ]);
       // Any other object read and counted as it always was.
       expect(run.reads.filter(({ all, soql }) => all && !/ FROM Task/.test(soql))).toEqual([]);
@@ -5798,6 +5803,7 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         const orgs = wholeOrg(schema);
         vi.mocked(orgs.deps.countRecords!).mockImplementation(async (_org, soql) => {
           if (/FROM EmailMessage .*ActivityId != null/.test(soql)) return 1_000;
+          if (soql.includes('IsRecurrence = true')) return 0;
           return rows[/ FROM (\w+)/.exec(soql)?.[1] ?? ''] ?? 0;
         });
         const jobs = vi.fn<NonNullable<ForgeExecutorDeps['bulkWriteRecords']>>();

@@ -315,7 +315,9 @@ const WEEK_DAYS = [
  * change of a real dataset went out untyped, and the target refused it for
  * its missing body. A rule the file declares still wins. So does the type of
  * an email's relation say which address of the email it is of: its sender, or
- * one it went to. The target ties no contact to an email without it.
+ * one it went to. The target ties no contact to an email without it. So do
+ * the flags of an event or a task: whether the row is the platform's copy in
+ * an invitee's calendar, or the series whose occurrences are rows beside it.
  *
  * The hours an org's business hours and a field service territory's operating
  * hours keep are the org's settings, no one's data, and the platform refuses
@@ -333,6 +335,9 @@ const WEEK_DAYS = [
 const KEPT_WITHOUT_A_RULE: ReadonlySet<string> = new Set([
   'FeedItem.Type',
   'EmailMessageRelation.RelationType',
+  'Event.IsChild',
+  'Event.IsRecurrence',
+  'Task.IsRecurrence',
   'Pricebook2.IsActive',
   'PricebookEntry.IsActive',
   'Product2.IsActive',

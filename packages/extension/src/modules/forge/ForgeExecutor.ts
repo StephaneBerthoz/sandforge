@@ -316,6 +316,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
+import { calendarRowsNotSent } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import type { WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -1516,6 +1517,9 @@ export interface ForgeRowsLeftOut {
    * (`pricesReplacedAtTheGate`). Neither created nor failed.
    */
   currencyReplaced?: number;
+  /** Copies of an event the platform makes again, and series: see `calendarRowsNotSent`. */
+  eventCopies?: number;
+  series?: number;
 }
 
 /** A lookup a run writes empty, and the rows it writes so: see `ForgeWriteBoundary` objects' `leftEmpty`. */
@@ -9824,12 +9828,15 @@ export class ForgeExecutor {
       object === PRICEBOOK_OBJECT
         ? Math.min(read - writtenBefore, await this.standardBookOfTheTable(state, count))
         : 0;
-    const rows = read - writtenBefore - linkedToTarget;
+    const notSent = await calendarRowsNotSent(object, read - writtenBefore, count);
+    const rows =
+      read - writtenBefore - linkedToTarget - (notSent.eventCopies ?? 0) - (notSent.series ?? 0);
     const leftOut =
-      writtenBefore > 0 || linkedToTarget > 0
+      writtenBefore > 0 || linkedToTarget > 0 || Object.keys(notSent).length > 0
         ? {
             ...(writtenBefore > 0 ? { writtenBefore } : {}),
             ...(linkedToTarget > 0 ? { linkedToTarget } : {}),
+            ...notSent,
           }
         : undefined;
     const takenUp = resumed ? { takenUp: true as const } : {};
@@ -14606,9 +14613,9 @@ export class ForgeExecutor {
       records,
       requiredLookupsOf(objectApiName, fieldInfos),
     );
-    if (kept.length === records.length) return;
-    records.length = 0;
-    records.push(...kept);
+    // One row at a time: an event kept may be another object, its series off it.
+    for (const [i, row] of kept.entries()) records[i] = row;
+    records.length = kept.length;
   }
 
   /**

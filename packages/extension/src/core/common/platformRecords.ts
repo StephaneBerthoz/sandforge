@@ -37,6 +37,13 @@ import {
   soqlNumber,
 } from './soqlValidator.js';
 import {
+  COPIES_FOR_INVITEES,
+  EVENT,
+  SERIES,
+  repeatedAs,
+  withoutItsSeries,
+} from './calendarRows.js';
+import {
   EMAIL_RELATION,
   TIED_TO,
   settleEmailRelations,
@@ -107,12 +114,20 @@ export interface PlatformWrittenRows {
   readonly empty?: true;
   /** One of them, in words. */
   readonly noun: string;
+  /** Several of them, in words, where an `s` after {@link noun} does not say it. */
+  readonly plural?: string;
   /**
    * What the platform writes them from, in words — `the task's WhatId` — when
    * it writes them from a record a copy sends. None for a row it makes of
    * nothing a copy sends.
    */
   readonly from?: string;
+  /**
+   * Set on rows a person made and a copy leaves out all the same: the platform
+   * would make from one what the copy writes already, each of them this, in
+   * words — `an event of its own`.
+   */
+  readonly repeats?: string;
 }
 
 /**
@@ -152,6 +167,9 @@ export interface PlatformWrittenRows {
  * want of a RelationId or a RelationAddress. One that names a contact, a lead
  * or a user is not the platform's: it ties no address to anybody by itself,
  * and takes such a relation of an email already sent (`emailRelations.ts`).
+ *
+ * An event's copies in the calendars of the users it invites are the
+ * platform's, made from its relations (`calendarRows.ts`).
  */
 export const PLATFORM_WRITTEN_ROWS: Readonly<Record<string, readonly PlatformWrittenRows[]>> = {
   FeedItem: [{ field: 'Type', value: 'TrackedChange', noun: 'tracked change' }],
@@ -164,6 +182,7 @@ export const PLATFORM_WRITTEN_ROWS: Readonly<Record<string, readonly PlatformWri
   [EMAIL_RELATION]: [
     { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
   ],
+  [EVENT]: [COPIES_FOR_INVITEES],
 };
 
 /** Whether a row holds nothing in a field: empty, or not read. */
@@ -179,12 +198,42 @@ export function writtenByThePlatform(
   objectApiName: string,
   row: Record<string, unknown>,
 ): PlatformWrittenRows | undefined {
-  return PLATFORM_WRITTEN_ROWS[objectApiName]?.find(
-    (rows) =>
-      rows.field === undefined ||
-      (rows.empty === true && holdsNothing(row[rows.field])) ||
-      (rows.value !== undefined && String(row[rows.field]) === String(rows.value)),
+  return PLATFORM_WRITTEN_ROWS[objectApiName]?.find((rows) => isOneOfRows(rows, row));
+}
+
+/** Whether `row` is one of `rows`. */
+function isOneOfRows(rows: PlatformWrittenRows, row: Record<string, unknown>): boolean {
+  return (
+    rows.field === undefined ||
+    (rows.empty === true && holdsNothing(row[rows.field])) ||
+    (rows.value !== undefined && String(row[rows.field]) === String(rows.value))
   );
+}
+
+/** The rows of an object no copy sends: the platform's own, and the series of events and tasks. */
+function rowsNoCopySends(objectApiName: string): PlatformWrittenRows[] {
+  return [...(PLATFORM_WRITTEN_ROWS[objectApiName] ?? []), ...(SERIES[objectApiName] ?? [])];
+}
+
+/**
+ * Which rows no copy sends `row` is one of, or nothing when a copy may write
+ * it: those the platform writes itself (`writtenByThePlatform`), and the
+ * series of events or tasks whose occurrences the copy writes.
+ */
+export function notSentByACopy(
+  objectApiName: string,
+  row: Record<string, unknown>,
+): PlatformWrittenRows | undefined {
+  return rowsNoCopySends(objectApiName).find((rows) => isOneOfRows(rows, row));
+}
+
+/**
+ * The fields a read has to select for {@link notSentByACopy} to tell the rows
+ * no copy sends: some no insert takes, which a read of the fields a copy
+ * writes leaves out.
+ */
+export function fieldsThatTellRowsNotSent(objectApiName: string): string[] {
+  return rowsNoCopySends(objectApiName).flatMap(({ field }) => field ?? []);
 }
 
 /**
@@ -284,7 +333,7 @@ export class RowsLeftToThePlatform {
 
   /**
    * @param rowsOf - Which rows are left out for what they are, before what
-   *   hangs from them: by default, those the platform writes itself. A load
+   *   hangs from them: by default, those no copy sends. A load
    *   of a frozen dataset also leaves out the feed items whose type the
    *   dataset does not carry, which it cannot tell from those.
    */
@@ -292,7 +341,7 @@ export class RowsLeftToThePlatform {
     private readonly rowsOf: (
       objectApiName: string,
       row: Record<string, unknown>,
-    ) => PlatformWrittenRows | undefined = writtenByThePlatform,
+    ) => PlatformWrittenRows | undefined = notSentByACopy,
   ) {}
 
   /**
@@ -334,7 +383,8 @@ export class RowsLeftToThePlatform {
 
   /**
    * The rows of `records` a copy may write, in their order: each of the others
-   * is noted with why, by its `Id`.
+   * is noted with why, by its `Id`. An event kept loses what would have the
+   * platform make its whole series from it (`withoutItsSeries`).
    *
    * @param requiredLookups - The lookups the rows may not leave empty.
    */
@@ -343,9 +393,9 @@ export class RowsLeftToThePlatform {
     records: readonly T[],
     requiredLookups: readonly string[] = [],
   ): T[] {
-    return records.filter(
-      (row) => !this.leaveOut(objectApiName, String(row['Id']), row, requiredLookups),
-    );
+    return records
+      .filter((row) => !this.leaveOut(objectApiName, String(row['Id']), row, requiredLookups))
+      .map((row) => withoutItsSeries(objectApiName, row));
   }
 
   /**
@@ -388,7 +438,9 @@ export class RowsLeftToThePlatform {
   ): LeftToThePlatform | undefined {
     const rows = this.rowsOf(objectApiName, row);
     if (rows) return { rows };
-    for (const through of requiredLookups) {
+    // A relation is nothing without its activity, whatever a describe says.
+    const activity = ACTIVITY_OF_RELATION[objectApiName];
+    for (const through of activity ? [activity, ...requiredLookups] : requiredLookups) {
       const value = row[through];
       const parent = typeof value === 'string' ? this.reasons.get(value) : undefined;
       if (parent) return { rows: parent.rows, through };
@@ -411,8 +463,14 @@ const IN_FULL =
  * is said so, with what to do: `1 email relation not written: …`.
  */
 export function leftToThePlatformNote(count: number, why: LeftToThePlatform): string {
+  if (why.through && why.rows.repeats) {
+    return `${count} left out: ${why.through} names a ${why.rows.noun}, which is not written, its occurrences are`;
+  }
   if (why.through) {
     return `${count} left out: ${why.through} names a ${why.rows.noun}, which the platform writes itself`;
+  }
+  if (why.rows.repeats) {
+    return `${count} ${several(count, why.rows)} left out: ${repeatedAs(count, why.rows.repeats)}`;
   }
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
   const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
@@ -441,7 +499,12 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
       `and the platform writes ${them}${from}${again}`
     );
   }
-  return `${count} ${why.rows.noun}${count === 1 ? '' : 's'} left out: the platform writes them itself${from}`;
+  return `${count} ${several(count, why.rows)} left out: the platform writes them itself${from}`;
+}
+
+/** `count` rows, in words without the number. */
+function several(count: number, { noun, plural }: PlatformWrittenRows): string {
+  return count === 1 ? noun : (plural ?? `${noun}s`);
 }
 
 /**
@@ -463,6 +526,13 @@ export function leftToThePlatformSummary(count: number, why: LeftToThePlatform):
 
 /** Why a report says rows left to the platform were not written. */
 export function leftToThePlatformReason(why: LeftToThePlatform): string {
+  if (why.rows.repeats) {
+    return why.through
+      ? `Not written: ${why.through} may not be left empty, and the ${why.rows.noun} it names ` +
+          'is not written, its occurrences are.'
+      : `Not written: Salesforce makes every occurrence of a ${why.rows.noun} as it takes it, and ` +
+          `the run writes those it read already, each as ${why.rows.repeats}.`;
+  }
   if (why.through) {
     return (
       `Not written: ${why.through} may not be left empty, and the ${why.rows.noun} it names ` +
@@ -512,6 +582,15 @@ function ruleCondition({ field, value, empty }: PlatformWrittenRows, operator: '
 }
 
 /**
+ * The rows of an object the platform does not write itself, as SOQL
+ * conditions: what a count of the records a run made is held to. A series is
+ * not left out of it, as someone made any the org holds.
+ */
+export function rowsNotThePlatforms(objectApiName: string): string[] {
+  return (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).map((rule) => ruleCondition(rule, '!='));
+}
+
+/**
  * What a copy sends of an object, as SOQL conditions its filter is joined to
  * with AND: none of the rows the platform writes itself, and none that hang,
  * through a lookup they may not leave empty, from one of those the copy reads
@@ -524,24 +603,30 @@ function ruleCondition({ field, value, empty }: PlatformWrittenRows, operator: '
  *
  * One level only: SOQL nests no semi-join in another, so a row that hangs from
  * a row that itself hangs from one the platform writes is left out by the copy
- * and still counted here.
+ * and still counted here. SOQL takes no semi-join on Event or Task either:
+ * what hangs from a series is told by `relationsOfNoSeries`.
  *
  * @param requiredLookups - The lookups the object's rows may not leave empty.
  * @param copied - Every object of the copy, with the filter it is read by.
+ * @param lists - Whether the source's describe holds a field of the object: a
+ *   statement that names one it hides is refused whole.
  */
 export function rowsACopySends(
   objectApiName: string,
   requiredLookups: readonly RequiredLookup[],
   copied: ReadonlyMap<string, string | undefined>,
+  lists: (field: string) => boolean = () => true,
 ): string[] {
   const isOneOf = (rows: readonly PlatformWrittenRows[]): string =>
     rows.map((rule) => ruleCondition(rule, '=')).join(' OR ');
   // A field SOQL compares with != includes the rows where it is null, as the
   // copy keeps them.
-  const own = (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).map((rule) => ruleCondition(rule, '!='));
+  const own = rowsNoCopySends(objectApiName)
+    .filter(({ field }) => field === undefined || lists(field))
+    .map((rule) => ruleCondition(rule, '!='));
   const hanging = requiredLookups.flatMap((lookup) =>
     lookup.referenceTo.flatMap((parent) => {
-      const rows = PLATFORM_WRITTEN_ROWS[parent];
+      const rows = SERIES[parent] ? undefined : PLATFORM_WRITTEN_ROWS[parent];
       if (parent === objectApiName || !copied.has(parent) || !rows || rows.length === 0) return [];
       const filter = copied.get(parent);
       const where = filter

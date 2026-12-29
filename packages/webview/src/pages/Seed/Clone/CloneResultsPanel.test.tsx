@@ -593,6 +593,27 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says of events the copies and the series it left out, in words of their own', () => {
+    const events = {
+      ...mockSuccessResult.objectResults[0],
+      objectApiName: 'Event',
+      leftToThePlatform: 2,
+    };
+    render(
+      <CloneResultsPanel
+        result={{ ...mockSuccessResult, totalLeftToThePlatform: 2, objectResults: [events] }}
+        onDone={vi.fn()}
+      />,
+    );
+    if (screen.queryByTestId('clone-object-left-to-the-platform') === null) {
+      fireEvent.click(screen.getByRole('button', { name: /Event/ }));
+    }
+
+    expect(screen.getByTestId('clone-object-left-to-the-platform').textContent).toBe(
+      'Left out (copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are written one by one): 2',
+    );
+  });
+
   it('says of an object the relations of emails it could not tie to anybody', () => {
     const relations = {
       ...mockSuccessResult.objectResults[0],

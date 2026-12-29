@@ -372,6 +372,8 @@ export interface WriteConfirmation {
     withoutAccount?: Array<{ objectApiName: string; rows: number }>;
     linkedToTarget?: Array<{ objectApiName: string; rows: number }>;
     currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
+    eventCopies?: Array<{ objectApiName: string; rows: number }>;
+    series?: Array<{ objectApiName: string; rows: number }>;
   };
   /**
    * Of a run that takes another up, the personal fields the records already

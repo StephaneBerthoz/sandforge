@@ -661,16 +661,15 @@ export class OrphanExpander {
     const soql = `SELECT ${queryFields.join(', ')} FROM ${objectName} WHERE Id = '${sanitizeSoqlValue(sourceRecordId)}'`;
     const records = await this.deps.queryRecords(sourceOrgId, soql);
     if (records.length === 0) return null;
-    if (leftToThePlatform && leftToThePlatform.keep(objectName, records).length === 0) {
-      return LEFT_TO_THE_PLATFORM;
-    }
+    const kept = leftToThePlatform ? leftToThePlatform.keep(objectName, records) : records;
+    if (kept.length === 0) return LEFT_TO_THE_PLATFORM;
     // A person account's contact goes in with its account, written by the
     // platform: sent on its own, with its lookups left out as a parent's are,
     // it would stand as a contact of no account beside the platform's. See
     // `personAccountWriteEdges`. A target that wrote none with the account —
     // it has no person accounts, or holds the account as a business one —
     // takes it as any contact.
-    const r = records[0];
+    const r = kept[0];
     const isPerson = isPersonAccountRow(r);
     const personAccounts = isPerson ? await input.personAccountsInTarget?.() : undefined;
     if (

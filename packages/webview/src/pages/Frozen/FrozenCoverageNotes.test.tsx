@@ -151,6 +151,27 @@ describe('FrozenCoverageNotes', () => {
     expect(text).toContain('FeedItem (2), FeedComment (1)');
   });
 
+  it('says apart the copies and the series of a calendar, which the platform would not write by itself', () => {
+    render(
+      <FrozenCoverageNotes
+        leftToThePlatform={[
+          { objectApiName: 'FeedItem', count: 2, note: '2 tracked changes left out' },
+          { objectApiName: 'Event', count: 3, note: "3 copies in invitees' calendars left out" },
+          { objectApiName: 'Task', count: 1, note: '1 series left out' },
+        ]}
+        testId="coverage"
+      />,
+    );
+
+    const lines = [...screen.getByTestId('coverage').querySelectorAll('li')].map(
+      (line) => line.textContent,
+    );
+    expect(lines).toEqual([
+      'Left out — the platform writes these records, or what they depend on, itself: FeedItem (2)',
+      'Left out — copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are kept one by one: Event (3), Task (1)',
+    ]);
+  });
+
   it('says apart the relations of emails tied to nobody, and what they miss', () => {
     // Counted with the platform's own alone, an email that shows on none of
     // its contacts read as one nobody had tied.

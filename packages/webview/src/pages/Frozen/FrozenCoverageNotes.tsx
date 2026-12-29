@@ -9,6 +9,7 @@ import type {
   FrozenRootsNotRead,
   FrozenValuesNotKept,
 } from '@sandforge/shared';
+import { isCalendarObject } from '../../utils/calendarRows';
 import { formatNumber } from '../../utils/formatters';
 import { fieldsCounted } from './fieldsCounted';
 
@@ -137,13 +138,18 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
           {t('frozen.coverage.archivedTaken', { objects: archivedTaken })}
         </li>
       )}
-      {leftToThePlatform.length > 0 && (
-        <li className="text-[11px] text-text-secondary">
-          {t('frozen.coverage.leftToThePlatform', {
-            objects: leftToThePlatform.map((l) => `${l.objectApiName} (${l.count})`).join(', '),
-          })}
-        </li>
-      )}
+      {(['leftToThePlatform', 'calendarLeftOut'] as const).map((key) => {
+        const left = leftToThePlatform.filter(
+          (l) => isCalendarObject(l.objectApiName) === (key === 'calendarLeftOut'),
+        );
+        return left.length > 0 ? (
+          <li key={key} className="text-[11px] text-text-secondary">
+            {t(`frozen.coverage.${key}`, {
+              objects: left.map((l) => `${l.objectApiName} (${l.count})`).join(', '),
+            })}
+          </li>
+        ) : null;
+      })}
       {leftToThePlatform.map(({ untied, count }) =>
         untied ? (
           // Said here and not by EmailRelationsUntied, which the first screen would fetch a file for.

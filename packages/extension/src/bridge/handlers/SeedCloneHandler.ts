@@ -138,6 +138,7 @@ import {
   type RequiredLookup,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import { relationsOfNoSeries } from '../../core/common/calendarRows.js';
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { queryAll, ReadCutShortError } from '../../core/common/soqlQueryHelper.js';
 import {
@@ -861,6 +862,7 @@ export class SeedCloneHandler implements DomainHandler {
         // (see the execute below). Counted and sampled with the rest, the
         // feed items of a sandbox whose forty-four held forty tracked changes
         // were all forty-four records to clone.
+        const listed = sourceDescribes.get(objectConfig.objectApiName)?.fields ?? [];
         const sends = rowsACopySends(
           objectConfig.objectApiName,
           requiredLookupsOf(
@@ -869,7 +871,18 @@ export class SeedCloneHandler implements DomainHandler {
             sourceDescribes.get(objectConfig.objectApiName),
           ),
           copied,
+          (field) => listed.some(({ name }) => name === field),
         );
+        const ofNoSeries = relationsOfNoSeries(objectConfig.objectApiName);
+        if (ofNoSeries !== undefined) {
+          const taken = await fetcher
+            .countRecords(conn, objectConfig.objectApiName, objectConfig.whereClause, [ofNoSeries])
+            .then(
+              () => true,
+              () => false,
+            );
+          if (taken) sends.push(ofNoSeries);
+        }
         sendsOf.set(objectConfig.objectApiName, sends);
         // The records the run holds back for their record type: counted among
         // those to clone, they were announced here and failed by the run.

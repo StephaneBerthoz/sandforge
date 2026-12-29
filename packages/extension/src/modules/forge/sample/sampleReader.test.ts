@@ -170,6 +170,27 @@ describe('the roots of a sample', () => {
     ]);
   });
 
+  it('draws no copy of an event in an invitee’s calendar, and no series, as a root', async () => {
+    const org = new SampleSourceOrg();
+    org.columns.set('Event', ['Id', 'IsChild', 'IsRecurrence', 'CreatedDate', 'IsDeleted']);
+    for (const [n, IsChild, IsRecurrence] of [
+      [1, false, false],
+      [2, true, false],
+      [3, false, true],
+    ] as const) {
+      org.add('Event', { Id: fakeId('00U', n), IsChild, IsRecurrence, IsDeleted: false });
+    }
+    const { ids, onRoots } = collector();
+    const reader = readerOf(org);
+    const read: RootRead = { objectApiName: 'Event', carriers: [] };
+
+    const counts = await reader.countRoots([read]);
+    await reader.drawUniform([read], onRoots);
+
+    expect(counts).toEqual([{ objectApiName: 'Event', rows: 1, exact: true }]);
+    expect(ids.get('Event')).toEqual([fakeId('00U', 1)]);
+  });
+
   it('reads every root id, a page at a time, and hands on each page’s roots as it comes', async () => {
     const org = describedOrg();
     org.pageSize = 3;

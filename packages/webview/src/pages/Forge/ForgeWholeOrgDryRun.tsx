@@ -170,7 +170,13 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
   // none of or under a record held back, and what it leaves aside, its parent
   // not in the source: counted out as the run will not write them, and said.
   const rowsOf = (
-    kind: 'recordTypeNotInTarget' | 'withoutParent' | 'noParentInSource' | 'outsideFilter',
+    kind:
+      | 'recordTypeNotInTarget'
+      | 'withoutParent'
+      | 'noParentInSource'
+      | 'outsideFilter'
+      | 'eventCopies'
+      | 'series',
     id: string,
     key: string,
     label: string,
@@ -279,6 +285,20 @@ export const ForgeWholeOrgDryRunResult: React.FC<ForgeWholeOrgDryRunResultProps>
       'outside-filter',
       'forgeRun.wholeOrgDryRun.outsideFilterRows',
       'forgeRun.wholeOrgDryRun.outsideFilter',
+    ),
+    // Read and not written: Salesforce makes the copies of an event again, and
+    // would make the occurrences of a series beside those the run writes.
+    ...rowsOf(
+      'eventCopies',
+      'event-copies',
+      'forgeRun.wholeOrgDryRun.eventCopiesRows',
+      'forgeRun.wholeOrgDryRun.eventCopies',
+    ),
+    ...rowsOf(
+      'series',
+      'series',
+      'forgeRun.wholeOrgDryRun.seriesRows',
+      'forgeRun.wholeOrgDryRun.series',
     ),
     // The source's person accounts a target without any takes as business
     // accounts: the run says it of their contacts, its dry run of both.

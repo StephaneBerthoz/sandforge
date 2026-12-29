@@ -7,6 +7,7 @@ import {
   type SyncObjectConfig,
   type SyncLookupsFromEarlierRunsKept,
 } from '@sandforge/shared';
+import { COPIES_FOR_INVITEES, SERIES } from '../../core/common/calendarRows.js';
 import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { smallerCallsNote, type SmallerCalls } from '../../core/common/governorLimit.js';
 import {
@@ -307,6 +308,9 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         leftToThePlatformNote(2, why('what relation', "the event's WhatId")),
         leftToThePlatformNote(3, why('email relation', "the email's addresses")),
         leftToThePlatformNote(2, why('tracked change', undefined, 'FeedItemId')),
+        leftToThePlatformNote(2, { rows: COPIES_FOR_INVITEES }),
+        leftToThePlatformNote(1, { rows: SERIES['Event'][0] }),
+        leftToThePlatformNote(4, { rows: SERIES['Task'][0] }),
         rolesLinkedNote(3),
         tasksLinkedNote(4),
         emailsTiedLateNote(2),
@@ -318,6 +322,9 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['eventRelations', 2],
       ['emailRelations', 3],
       ['underTrackedChanges', 2],
+      ['eventCopies', 2],
+      ['seriesOfEvents', 1],
+      ['seriesOfTasks', 4],
       ['rolesLinked', 3],
       ['tasksLinked', 4],
       ['emailsTiedLate', 2],

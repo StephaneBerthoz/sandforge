@@ -282,6 +282,31 @@ describe('ForgeWholeOrgDryRunResult', () => {
     );
   });
 
+  it('says the copies of events and the series it reads and does not write', () => {
+    const dry = wholeOrgDryRun();
+    renderDry({
+      leftOut: {
+        ...dry.leftOut,
+        rows: {
+          writtenBefore: 0,
+          heldBack: [],
+          eventCopies: [{ objectApiName: 'Event', rows: 2 }],
+          series: [
+            { objectApiName: 'Event', rows: 1 },
+            { objectApiName: 'Task', rows: 3 },
+          ],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('forge-whole-org-dry-run-event-copies').textContent).toBe(
+      '2 records of Event, copies of events in the calendars of the users they invite: Salesforce makes them again from the invitees',
+    );
+    expect(screen.getByTestId('forge-whole-org-dry-run-series').textContent).toBe(
+      '4 records of Event, Task, of series: the run writes their occurrences on their own, and Salesforce would make them a second time',
+    );
+  });
+
   it('says what a sample drew before the rest, whose counts are then the plan’s', () => {
     renderDry({ sample: wholeOrgSample(), wouldBeRefused: [] });
 

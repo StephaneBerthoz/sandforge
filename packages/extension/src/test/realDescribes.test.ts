@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { archivingOrg } from './archivingOrg.js';
+import { CalendarTarget, readCalendar } from './calendarOrg.js';
 import { caseOrg } from './caseOrg.js';
 import { compositeOrg } from './compositeOrg.js';
 import { answeringDeliverability } from './deliverabilityOrg.js';
@@ -645,6 +646,7 @@ const READ_FEED_ITEM = 'SELECT Id, LastModifiedById FROM FeedItem';
  */
 const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
   'archivingOrg.ts': () => archivingOrg({ Task: [] })('SELECT Id, LastName FROM Task'),
+  'calendarOrg.ts': async () => readCalendar({}, 'SELECT Id, LastName FROM Event'),
   'caseOrg.ts': () => caseOrg().queryRecords('dev', 'SELECT Id, LastName FROM Case LIMIT 1'),
   'compositeOrg.ts': () =>
     compositeOrg({
@@ -732,6 +734,11 @@ interface SentWrite {
  * org that asks the catalogue of a record. Built as the reads above.
  */
 const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
+  'calendarOrg.ts: insert': () => {
+    const org = new CalendarTarget();
+    const dated = { Subject: 'Visit', CreatedDate: SENT };
+    return { send: async () => org.insert('Event', [dated]), kept: () => org.tables['Event'] };
+  },
   'droppingOrg.ts: insert': () => {
     const org = new DroppingOrg();
     const send = async (): Promise<unknown> => {

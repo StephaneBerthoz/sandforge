@@ -410,6 +410,21 @@ const SENTENCES: readonly Wording[] = [
     'syncNotes.underTrackedChanges',
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',
   ),
+  wording(
+    'syncNotes.eventCopies',
+    "{{count}} [copy in an invitee's calendar|copies in invitees' calendars] left out: the " +
+      "platform writes them itself, from the event's invitees",
+  ),
+  wording(
+    'syncNotes.seriesOfEvents',
+    '{{count}} series left out: the platform would make [its|their] occurrences a second time, ' +
+      'and each one read is written as an event of its own',
+  ),
+  wording(
+    'syncNotes.seriesOfTasks',
+    '{{count}} series left out: the platform would make [its|their] occurrences a second time, ' +
+      'and each one read is written as a task of its own',
+  ),
 
   // Records the target refuses by the key the write matches on.
   wording(

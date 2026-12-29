@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  calendarRowsNotSent,
+  calendarRowsSent,
+  repeatedAs,
+  seriesInWords,
+  tiesToASeries,
+  withoutItsSeries,
+} from './calendarRows.js';
+
+const ALL = (): boolean => true;
+
+describe('calendarRowsSent', () => {
+  it('holds a read of events to those that are neither a copy nor a series', () => {
+    expect(calendarRowsSent('Event', ALL)).toEqual(['IsChild = false', 'IsRecurrence = false']);
+    expect(calendarRowsSent('Task', ALL)).toEqual(['IsRecurrence = false']);
+    expect(calendarRowsSent('Account', ALL)).toEqual([]);
+  });
+
+  it('names no field the org does not list, which it would refuse the statement for', () => {
+    expect(calendarRowsSent('Event', (field) => field === 'IsChild')).toEqual(['IsChild = false']);
+  });
+});
+
+describe('calendarRowsNotSent', () => {
+  it('counts the copies and the series of events apart', async () => {
+    const count = vi.fn(async (condition: string) => (condition.includes('IsChild') ? 4 : 2));
+
+    expect(await calendarRowsNotSent('Event', 100, count)).toEqual({ eventCopies: 4, series: 2 });
+    expect(count.mock.calls).toEqual([['IsChild = true'], ['IsRecurrence = true']]);
+  });
+
+  it('counts the relations of a series, which go with it', async () => {
+    const count = vi.fn(async () => 3);
+
+    expect(await calendarRowsNotSent('EventRelation', 100, count)).toEqual({ series: 3 });
+    expect(count).toHaveBeenCalledWith('Event.IsRecurrence = true');
+  });
+
+  it('counts no more than the run reads', async () => {
+    expect(await calendarRowsNotSent('Event', 5, async () => 4)).toEqual({
+      eventCopies: 4,
+      series: 1,
+    });
+    expect(await calendarRowsNotSent('Event', 0, async () => 4)).toEqual({});
+  });
+
+  it('counts none where the org gives no count, and asks nothing of another object', async () => {
+    const count = vi.fn(async () => undefined);
+
+    expect(await calendarRowsNotSent('Task', 5, count)).toEqual({});
+    count.mockClear();
+    expect(await calendarRowsNotSent('Account', 5, count)).toEqual({});
+    expect(count).not.toHaveBeenCalled();
+  });
+});
+
+describe('withoutItsSeries', () => {
+  it('takes the pattern off an event, which would make its whole series, and leaves the row read', () => {
+    const read = { Id: '1', Subject: 'Visit', Recurrence2PatternText: 'RRULE:FREQ=DAILY;COUNT=3' };
+
+    expect(withoutItsSeries('Event', read)).toEqual({ Id: '1', Subject: 'Visit' });
+    expect(read).toHaveProperty('Recurrence2PatternText');
+  });
+
+  it('gives back the same row when it is tied to no series', () => {
+    const row = { Id: '1', Recurrence2PatternText: 'kept' };
+
+    expect(withoutItsSeries('Task', row)).toBe(row);
+    expect(withoutItsSeries('Event', { Id: '1' })).toEqual({ Id: '1' });
+  });
+});
+
+describe('the words of a series', () => {
+  it('says why one is left out, and several', () => {
+    expect(repeatedAs(1, 'an event of its own')).toBe(
+      'the platform would make its occurrences a second time, and each one read is written as an event of its own',
+    );
+    expect(repeatedAs(2, 'a task of its own')).toContain('make their occurrences');
+  });
+
+  it('says what a relation of one is', () => {
+    expect(seriesInWords('Event')).toContain('each one it reads as an event of its own');
+    expect(seriesInWords('EventRelation')).toBe(
+      'which name a series the run does not write, its occurrences being written on their own',
+    );
+  });
+
+  it('tells the fields that tie an event to its series', () => {
+    expect(tiesToASeries('Event', 'Recurrence2PatternText')).toBe(true);
+    expect(tiesToASeries('Event', 'Subject')).toBe(false);
+    expect(tiesToASeries('Task', 'Recurrence2PatternText')).toBe(false);
+  });
+});

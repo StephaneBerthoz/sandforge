@@ -227,10 +227,12 @@ import {
   type KeysShared,
 } from './keyedLookup.js';
 import {
+  clearedFlagsNote,
   heldForAnExcludedParent,
   heldForExcludedParentsOf,
   heldForExclusionNote,
   lookupsAtExcludedObjects,
+  sentAlone,
   untypedFeedItem,
   untypedFeedItemNote,
   type ExcludedParentLookup,
@@ -1922,7 +1924,7 @@ export class FrozenDatasetLoader {
       })),
     };
     const { dataset: loading, stoodFor: pricesStoodFor } = await keepOnePricePerProduct(
-      sendable,
+      sentAlone(sendable),
       this.deps.orgAccess,
       orgId,
     );
@@ -2949,6 +2951,7 @@ export class FrozenDatasetLoader {
         ...untypedFeedItems
           .counts(objectApiName)
           .map(({ why, count }) => untypedFeedItemNote(count, why)),
+        ...clearedFlagsNote(objectApiName, prepared.loading),
         ...heldForExclusions
           .counts(objectApiName)
           .map(({ why, count }) => heldForExclusionNote(count, why)),

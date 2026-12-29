@@ -985,6 +985,17 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(statusRefusals.textContent).toContain('1 record');
   });
 
+  it('says of events the copies and the series it left out, in words of their own', async () => {
+    mockStoreState.selectedNode = () =>
+      settledOrder({ objectApiName: 'Event', leftToThePlatform: 2 });
+    render(<ControlPanel />);
+    await openSelectedObject();
+
+    expect(screen.getByTestId('node-left-to-the-platform').textContent).toBe(
+      'Left out: copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are written one by one2',
+    );
+  });
+
   it('shows the records left out because the platform writes them, or what they depend on, itself', async () => {
     // A tracked change is never sent — the platform refuses one from a copy —
     // and neither written nor refused, it would count nowhere else.

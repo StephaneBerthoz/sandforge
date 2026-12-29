@@ -309,6 +309,7 @@ import {
   type SyncFilePlan,
   type TiedRecords,
 } from './SyncFiles.js';
+import { leavesRowsOut, rowsLeftOutOf } from './rowsLeftOut.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
 import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
 import { RelatedDeletions } from './relatedDeletions.js';
@@ -703,6 +704,8 @@ interface DeltaRun {
  */
 interface RunContext {
   links: SyncRunLinks;
+  /** What the run leaves out of its objects, in a simulation, whose objects are read apart. */
+  leftOut?: RowsLeftToThePlatform;
   /**
    * The source records earlier runs of the configuration linked to a record
    * the target held, which no run created, by the first fifteen characters
@@ -3026,6 +3029,7 @@ export class SyncOrchestrator {
     // The org's time before the first watermark is taken, recorded with each.
     const readAt = await this.timeBeforeTheMarks(deltaLoad);
     const anonymizedWith = deltaLoad?.anonymizedWith;
+    const rowsLeftOut = rowsLeftOutOf(sortedObjects);
     for (const [index, objectConfig] of sortedObjects.entries()) {
       // A pause holds the run here, between two objects; a cancel ends it.
       await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -3098,7 +3102,7 @@ export class SyncOrchestrator {
       // failed. Held inside the read, they reached the result of a write that
       // went through alone, and a cancel during the write dropped the tracked
       // change it had left out, and the note saying why.
-      const leftOut = new RowsLeftToThePlatform();
+      const leftOut = rowsLeftOut;
       // On a delta configuration: how the object is read, and the watermark
       // taken from the source before it is — the org's own time.
       const { plan, mark } = await this.readPlan(config, objectConfig, deltaLoad);
@@ -5198,6 +5202,7 @@ export class SyncOrchestrator {
     const emailTasks = SyncEmailTasks.of(ordered, earlier.links);
     const run: RunContext = {
       links,
+      leftOut: rowsLeftOutOf(ordered),
       earlierLinked: earlier.copies,
       recordTypes: this.recordTypesOnce(),
       currencies,
@@ -5496,7 +5501,7 @@ export class SyncOrchestrator {
   ): Promise<SyncObjectSimulation> {
     const find = this.deps.findInTarget;
     if (!find) throw new Error('A simulation needs to look records up in the target org.');
-    const leftOut = new RowsLeftToThePlatform();
+    const leftOut = run.leftOut ?? rowsLeftOutOf([objectConfig]);
     const { plan } = await this.readPlan(config, objectConfig, deltaLoad);
     const read: ObjectRead = {
       changedSince:
@@ -6290,7 +6295,7 @@ export class SyncOrchestrator {
     const asRead = await this.prepare(
       config,
       objectConfig,
-      new RowsLeftToThePlatform(),
+      rowsLeftOutOf([objectConfig]),
       plan ? read : undefined,
       copied,
       run.gateReads,
@@ -7414,10 +7419,13 @@ export class SyncOrchestrator {
     // records, and said: see `writtenByThePlatform`. Sent, a tracked change is
     // refused — "Cannot directly insert FeedItem with type TrackedChange". An
     // update or a delete creates none, and the target says whether it takes
-    // it. What hangs from one is left to the write: a sync copies ids as it
-    // reads them, and the target may hold the change a comment answers.
+    // it, but for the copies of an event (`leavesRowsOut`). What hangs from a
+    // tracked change is left to the write: a sync copies ids as it reads them,
+    // and the target may hold the change a comment answers.
     const creates = objectConfig.operation === 'insert' || objectConfig.operation === 'upsert';
-    const kept = creates ? leftOut.keep(objectConfig.objectApiName, read) : read;
+    const kept = leavesRowsOut(objectConfig)
+      ? leftOut.keep(objectConfig.objectApiName, read)
+      : read;
     // What an earlier run copied stays as it is: inserted again, it was a
     // second copy of every record each time the configuration ran.
     const sourceRecords =
@@ -7826,7 +7834,7 @@ function withRowsLeftOut(
   result: SyncObjectResult,
   leftOut: RowsLeftToThePlatform,
 ): SyncObjectResult {
-  const counts = leftOut.counts();
+  const counts = leftOut.counts(result.objectApiName);
   if (counts.length === 0) return result;
   return {
     ...result,

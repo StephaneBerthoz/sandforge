@@ -83,6 +83,7 @@ import {
   isPersonAccountRow,
   writtenWithWords,
 } from '../../core/common/platformRecords.js';
+import { seriesInWords } from '../../core/common/calendarRows.js';
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import type {
   AutomationConfirmation,
@@ -380,6 +381,16 @@ export interface WritePlanLeftOut {
    * price in the currency they go in, which it writes. Absent when none.
    */
   currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
+  /**
+   * The copies of events in the calendars of the users they invite, which the
+   * platform makes again from the invitees. Absent when none.
+   */
+  eventCopies?: Array<{ objectApiName: string; rows: number }>;
+  /**
+   * Per object, the series of events or tasks, whose occurrences the run
+   * writes on their own, and the relations of one. Absent when none.
+   */
+  series?: Array<{ objectApiName: string; rows: number }>;
 }
 
 /**
@@ -527,7 +538,9 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
       | 'outsideFilter'
       | 'withoutAccount'
       | 'linkedToTarget'
-      | 'currencyReplaced',
+      | 'currencyReplaced'
+      | 'eventCopies'
+      | 'series',
   ) =>
     objects
       .filter((object) => (object.leftOut?.[kind] ?? 0) > 0)
@@ -539,6 +552,8 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
   const withoutAccount = rowsOf('withoutAccount');
   const linkedToTarget = rowsOf('linkedToTarget');
   const currencyReplaced = rowsOf('currencyReplaced');
+  const eventCopies = rowsOf('eventCopies');
+  const series = rowsOf('series');
   const leftEmpty = objects.flatMap(({ objectApiName, leftEmpty: empty = [] }) =>
     empty.filter(({ rows }) => rows > 0).map(({ field, rows }) => ({ objectApiName, field, rows })),
   );
@@ -558,7 +573,9 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     outsideFilter.length > 0 ||
     withoutAccount.length > 0 ||
     linkedToTarget.length > 0 ||
-    currencyReplaced.length > 0
+    currencyReplaced.length > 0 ||
+    eventCopies.length > 0 ||
+    series.length > 0
       ? {
           leftOut: {
             writtenBefore,
@@ -572,6 +589,8 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
             ...(withoutAccount.length > 0 ? { withoutAccount } : {}),
             ...(linkedToTarget.length > 0 ? { linkedToTarget } : {}),
             ...(currencyReplaced.length > 0 ? { currencyReplaced } : {}),
+            ...(eventCopies.length > 0 ? { eventCopies } : {}),
+            ...(series.length > 0 ? { series } : {}),
           },
         }
       : {}),
@@ -4569,6 +4588,17 @@ export function leftOutLines(leftOut: WritePlanLeftOut | undefined): string[] {
       `  not counted: ${objectApiName}, ${rows} record(s) in a currency the target lacks, ` +
         "replaced by the source's own price in the currency written, for the same product " +
         'and price book',
+    );
+  }
+  for (const { objectApiName, rows } of leftOut.eventCopies ?? []) {
+    lines.push(
+      `  not counted: ${objectApiName}, ${rows} record(s), copies of an event in the calendars ` +
+        'of the users it invites, which the platform makes again from the invitees',
+    );
+  }
+  for (const { objectApiName, rows } of leftOut.series ?? []) {
+    lines.push(
+      `  not counted: ${objectApiName}, ${rows} record(s), ${seriesInWords(objectApiName)}`,
     );
   }
   return lines;

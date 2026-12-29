@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearedFlagsNote,
   heldForAnExcludedParent,
   heldForExcludedParentsOf,
   lookupsAtExcludedObjects,
+  sentAlone,
   untypedFeedItem,
   untypedFeedItemNote,
 } from './rowsLeftOut.js';
@@ -71,5 +73,36 @@ describe('the feed items whose type the dataset does not carry', () => {
       '1 feed item left out: the dataset does not carry its type, and a tracked change cannot be ' +
         'told from a post — extract the dataset again, with rules that keep FeedItem.Type',
     );
+  });
+});
+
+describe('the events and tasks of a dataset', () => {
+  const datasetOf = (objectApiName: string, rows: Array<Record<string, unknown>>) => ({
+    datasetVersion: '1.0.0',
+    objects: [
+      { objectApiName, records: rows.map((fields, i) => ({ referenceId: `r${i}`, fields })) },
+    ],
+    recordTypes: {},
+    personContactSidecar: [],
+  });
+
+  it('are said to hold what the rules left untold, and only then', () => {
+    expect(
+      clearedFlagsNote('Task', datasetOf('Task', [{ IsRecurrence: '' }, { IsRecurrence: false }])),
+    ).toEqual([
+      '1 sent, any of which may be a series beside its occurrences: the rules that extracted ' +
+        'the dataset cleared IsRecurrence — extract it again to leave those out',
+    ]);
+    const told = datasetOf('Event', [{ IsChild: false }, {}]);
+    expect(clearedFlagsNote('Event', told)).toEqual([]);
+    expect(clearedFlagsNote('Task', told)).toEqual([]);
+    expect(clearedFlagsNote('Account', datasetOf('Account', [{ IsChild: '' }]))).toEqual([]);
+  });
+
+  it('go without the pattern their whole series would be made from', () => {
+    const sent = sentAlone(
+      datasetOf('Event', [{ Subject: 'Visit', Recurrence2PatternText: 'RRULE:FREQ=DAILY' }]),
+    );
+    expect(sent.objects[0].records).toEqual([{ referenceId: 'r0', fields: { Subject: 'Visit' } }]);
   });
 });

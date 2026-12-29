@@ -62,6 +62,7 @@ import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { AdminCopy } from '../../components/ui/AdminCopy';
 import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminText';
 import { FrozenLoadEmails } from './FrozenLoadEmails';
+import { isCalendarObject } from '../../utils/calendarRows';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
@@ -820,7 +821,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const lostWithTheirRecord = unresolved.filter((link) => link.cause === 'record-not-loaded');
   /** Of the records left out, but for the relations of emails whose address their email does not hold, which nothing writes. */
   const writtenByThePlatform = (loadReport?.leftToThePlatform ?? []).filter(
-    ({ untied }) => untied !== 'address',
+    ({ untied, objectApiName }) => untied !== 'address' && !isCalendarObject(objectApiName),
+  );
+  const calendarLeftOut = (loadReport?.leftToThePlatform ?? []).filter(({ objectApiName }) =>
+    isCalendarObject(objectApiName),
   );
 
   const reasonColumns = [
@@ -2218,6 +2222,18 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 >
                   {t('frozen.report.leftToThePlatform', {
                     objects: writtenByThePlatform
+                      .map((left) => `${left.objectApiName} (${left.count})`)
+                      .join(', '),
+                  })}
+                </p>
+              )}
+              {calendarLeftOut.length > 0 && (
+                <p
+                  className="text-[11px] text-text-secondary"
+                  data-testid="frozen-report-calendar-left-out"
+                >
+                  {t('frozen.report.calendarLeftOut', {
+                    objects: calendarLeftOut
                       .map((left) => `${left.objectApiName} (${left.count})`)
                       .join(', '),
                   })}

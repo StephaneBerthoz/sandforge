@@ -5,6 +5,7 @@ import { translateError } from '@sandforge/shared';
 import { ErrorExplanation } from '../../../components/ui/ErrorExplanation';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
+import { isCalendarObject } from '../../../utils/calendarRows';
 import { uiLocale } from '../../../utils/formatters';
 import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
@@ -166,7 +167,13 @@ export const NodeDetail: React.FC = () => {
 
       {(selectedNode.leftToThePlatform ?? 0) > 0 && (
         <div className="flex flex-col gap-0.5 text-xs" data-testid="node-left-to-the-platform">
-          <span className="text-text-secondary">{t('autopilot.control.leftToThePlatform')}</span>
+          <span className="text-text-secondary">
+            {t(
+              isCalendarObject(selectedNode.objectApiName)
+                ? 'autopilot.control.calendarLeftOut'
+                : 'autopilot.control.leftToThePlatform',
+            )}
+          </span>
           <span className="font-medium text-text-primary">
             {(selectedNode.leftToThePlatform ?? 0).toLocaleString(uiLocale())}
           </span>

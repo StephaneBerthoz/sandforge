@@ -33,7 +33,10 @@ import {
   personContactsOfAccounts,
   personContactsSoql,
   recordsByNaturalKey,
+  fieldsThatTellRowsNotSent,
+  notSentByACopy,
   rowsACopySends,
+  rowsNotThePlatforms,
   standardPriceIds,
   statusCategories,
   tasksWrittenWithEmails,
@@ -1372,6 +1375,49 @@ describe('RowsLeftToThePlatform', () => {
   });
 });
 
+describe('the rows of a calendar', () => {
+  const COPY = { Id: '00U000000000002AAA', Subject: 'Visit', IsChild: true };
+  const SERIES_ROW = { Id: '00U000000000003AAA', Subject: 'Visit', IsRecurrence: true };
+
+  it('leaves out the copies of an event and the row of a series, each with why', () => {
+    const left = new RowsLeftToThePlatform();
+
+    expect(left.keep('Event', [{ Id: '1', IsChild: false }, COPY, SERIES_ROW])).toEqual([
+      { Id: '1', IsChild: false },
+    ]);
+    expect(left.keep('EventRelation', [{ Id: '2', EventId: SERIES_ROW.Id }], ['EventId'])).toEqual(
+      [],
+    );
+    expect(left.counts().map(({ count, why }) => leftToThePlatformNote(count, why))).toEqual([
+      "1 copy in an invitee's calendar left out: the platform writes them itself, from the event's invitees",
+      '1 series left out: the platform would make its occurrences a second time, and each one read is written as an event of its own',
+      '1 left out: EventId names a series, which is not written, its occurrences are',
+    ]);
+    expect(left.counts().map(({ why }) => leftToThePlatformReason(why))).toEqual([
+      "Not written: the platform writes each copy in an invitee's calendar itself, from the event's invitees.",
+      'Not written: Salesforce makes every occurrence of a series as it takes it, and the run writes those it read already, each as an event of its own.',
+      'Not written: EventId may not be left empty, and the series it names is not written, its occurrences are.',
+    ]);
+  });
+
+  it('writes an event of a series on its own, without the pattern an insert makes the series from', () => {
+    const read = { Id: '1', Subject: 'Visit', Recurrence2PatternText: 'RRULE:FREQ=DAILY;COUNT=3' };
+
+    expect(new RowsLeftToThePlatform().keep('Event', [read])).toEqual([
+      { Id: '1', Subject: 'Visit' },
+    ]);
+  });
+
+  it('tells the platform’s own rows from a series, which a person made', () => {
+    expect(writtenByThePlatform('Event', COPY)?.field).toBe('IsChild');
+    expect(writtenByThePlatform('Event', SERIES_ROW)).toBeUndefined();
+    expect(notSentByACopy('Event', SERIES_ROW)?.field).toBe('IsRecurrence');
+    expect(rowsNotThePlatforms('Event')).toEqual(['IsChild != true']);
+    expect(fieldsThatTellRowsNotSent('Event')).toEqual(['IsChild', 'IsRecurrence']);
+    expect(fieldsThatTellRowsNotSent('Task')).toEqual(['IsRecurrence']);
+  });
+});
+
 describe('rowsACopySends', () => {
   it('keeps the relations of emails that name a contact, a lead or a user', () => {
     expect(
@@ -1418,6 +1464,29 @@ describe('rowsACopySends', () => {
     expect(
       rowsACopySends('Contact', [{ name: 'AccountId', referenceTo: ['Account'] }], copied),
     ).toEqual([]);
+  });
+
+  it('keeps the events that are neither a copy nor a series, by the fields the org lists', () => {
+    const copied = new Map([['Event', undefined]]);
+
+    expect(rowsACopySends('Event', [], copied)).toEqual([
+      'IsChild != true',
+      'IsRecurrence != true',
+    ]);
+    expect(rowsACopySends('Event', [], copied, (field) => field === 'IsChild')).toEqual([
+      'IsChild != true',
+    ]);
+  });
+
+  it('asks no semi-join on Event, which SOQL refuses', () => {
+    const copied = new Map([
+      ['Event', undefined],
+      ['EventRelation', undefined],
+    ]);
+
+    expect(
+      rowsACopySends('EventRelation', [{ name: 'EventId', referenceTo: ['Event'] }], copied),
+    ).toEqual(['IsWhat != true']);
   });
 
   it('refuses a filter of the copy that does more than filter, rather than send it', () => {

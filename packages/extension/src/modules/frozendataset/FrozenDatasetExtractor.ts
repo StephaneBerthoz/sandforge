@@ -52,6 +52,7 @@ import {
   STATUS_LIFECYCLES,
   STATUS_NEEDS_CHILDREN,
   draftStartOf,
+  fieldsThatTellRowsNotSent,
   statusCategories,
 } from '../../core/common/platformRecords.js';
 import { hiddenNamesAmong } from '../dataops/hiddenNames.js';
@@ -1420,13 +1421,18 @@ export class FrozenDatasetExtractor {
     return costs;
   }
 
-  /** Explicit SELECT clause: described fields minus exclusions. No SELECT *. */
+  /**
+   * Explicit SELECT clause: described fields minus exclusions. No SELECT *.
+   * An exclusion keeps no flag from the read that tells the rows no copy
+   * sends: without it, they would come out as records to load.
+   */
   private selectFields(
     objectApiName: string,
     fields: ScopableField[],
     excludedFields: Record<string, readonly string[]> | undefined,
   ): string[] {
     const excluded = new Set(excludedFields?.[objectApiName] ?? []);
+    for (const telling of fieldsThatTellRowsNotSent(objectApiName)) excluded.delete(telling);
     const names = fields.map((f) => f.name).filter((name) => !excluded.has(name));
     if (!names.includes('Id')) {
       names.unshift('Id');

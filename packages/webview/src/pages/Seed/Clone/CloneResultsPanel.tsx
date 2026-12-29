@@ -27,6 +27,7 @@ import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShor
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
+import { isCalendarObject } from '../../../utils/calendarRows';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
@@ -213,7 +214,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             className="text-xs text-(--sf-text-secondary)"
             data-testid="clone-object-left-to-the-platform"
           >
-            {t('seed.clone.results.leftToThePlatform')}: {objResult.leftToThePlatform}
+            {t(
+              isCalendarObject(objResult.objectApiName)
+                ? 'seed.clone.results.calendarLeftOut'
+                : 'seed.clone.results.leftToThePlatform',
+            )}
+            : {objResult.leftToThePlatform}
           </span>
         )}
         <EmailRelationsUntied

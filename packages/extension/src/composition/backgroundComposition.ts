@@ -1883,6 +1883,24 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  for (const { objectApiName, rows } of leftOut?.eventCopies ?? []) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites, which Salesforce makes again from the invitees.',
+        objectApiName,
+        rows,
+      ),
+    );
+  }
+  for (const { objectApiName, rows } of leftOut?.series ?? []) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0}, {1} records of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.',
+        objectApiName,
+        rows,
+      ),
+    );
+  }
   if (question.alreadyCopied !== undefined && question.alreadyCopied > 0) {
     lines.push(
       vscode.l10n.t(

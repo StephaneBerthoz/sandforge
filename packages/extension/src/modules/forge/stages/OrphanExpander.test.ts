@@ -1133,6 +1133,44 @@ describe('OrphanExpander', () => {
     ).toEqual([{ Quantity: 2, UnitPrice: 5 }]);
   });
 
+  it('sends an event of a series it brings along without the pattern, which would make the series', async () => {
+    const VISIT = '00U000000000001AAA';
+    const deps = makeDeps({
+      describeFields: vi.fn<ExpanderDeps['describeFields']>().mockResolvedValue([
+        { name: 'Id', queryable: true, createable: false, isReference: false },
+        { name: 'Subject', queryable: true, createable: true, isReference: false },
+        { name: 'Recurrence2PatternText', queryable: true, createable: true, isReference: false },
+      ]),
+      queryRecords: vi
+        .fn<ExpanderDeps['queryRecords']>()
+        .mockResolvedValue([
+          { Id: VISIT, Subject: 'Visit', Recurrence2PatternText: 'RRULE:FREQ=DAILY;COUNT=3' },
+        ]),
+    });
+    const { input } = makeInput(deps, {
+      node: makeNode('EventRelation'),
+      fieldInfos: [
+        { name: 'Id', queryable: true, createable: false, isReference: false },
+        {
+          name: 'EventId',
+          queryable: true,
+          createable: true,
+          isReference: true,
+          referenceTo: ['Event'],
+          nillable: false,
+        },
+      ],
+      records: [{ Id: '0RE000000000001AAA', EventId: VISIT }],
+      leftToThePlatform: new RowsLeftToThePlatform(),
+    });
+
+    await new OrphanExpander(deps).expandForNode(input);
+
+    expect(
+      vi.mocked(deps.insertRecords).mock.calls.map(([, object, rows]) => [object, rows]),
+    ).toEqual([['Event', [{ Subject: 'Visit' }]]]);
+  });
+
   it('expands more than one wave of orphans (concurrency 4)', async () => {
     const deps = makeDeps();
     const { input } = makeInput(deps, {

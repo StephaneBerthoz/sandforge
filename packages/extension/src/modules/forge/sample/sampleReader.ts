@@ -85,6 +85,7 @@ import type {
   ForgeSampleWindow,
   ForgeSamplingProgress,
 } from '@sandforge/shared';
+import { calendarRowsSent } from '../../../core/common/calendarRows.js';
 import { extractErrorCode, extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/soqlValidator.js';
 import {
@@ -706,13 +707,16 @@ export class SampleSourceReader {
    * through `queryAll`, `IsDeleted = false` — as the run's own reads hold
    * them (`ForgeExecutor.filterOf`). The filter is the user's own WHERE,
    * held at the config's schema; it may hold a semi-join, written as a term
-   * of the statement's own AND ({@link conditionTermOf}).
+   * of the statement's own AND ({@link conditionTermOf}). Of a calendar, the
+   * rows no copy sends are left out too (`calendarRowsSent`): a copy of an
+   * event would be drawn as an event, and the run would write none of it.
    */
   private termsOf(objectApiName: string): string[] {
     const filter = this.options.filterOf?.(objectApiName);
     return [
       ...(filter !== undefined && filter.trim() !== '' ? [conditionTermOf(filter)] : []),
       ...(ARCHIVED_ACTIVITIES.has(objectApiName) ? ['IsDeleted = false'] : []),
+      ...calendarRowsSent(objectApiName, (field) => this.lists(objectApiName, field)),
     ];
   }
 

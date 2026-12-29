@@ -281,6 +281,26 @@ describe('ClonePreviewPanel', () => {
     expect(screen.getByTestId('clone-total-records').textContent).toContain('4 records');
   });
 
+  it('says of events the copies and the series it does not send, in words of their own', () => {
+    const events: ClonePreviewResult = {
+      insertOrder: ['Event'],
+      objects: [
+        {
+          objectApiName: 'Event',
+          recordCount: 1,
+          leftToThePlatform: 2,
+          sampleRecords: [],
+          relationships: [],
+        },
+      ],
+    };
+    render(<ClonePreviewPanel previewResult={events} onExecute={vi.fn()} onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('clone-preview-left-to-the-platform').textContent).toBe(
+      'Not sent (copies of events in invitees’ calendars, which Salesforce makes again, and series, whose occurrences are sent one by one): 2',
+    );
+  });
+
   it('names the lookups a second pass fills in, under the insert order', () => {
     // An account's key contact against a contact's account used to stop the
     // clone on a cycle; the accounts now go in without it, filled in once the

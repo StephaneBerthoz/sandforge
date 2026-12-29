@@ -6,6 +6,7 @@
  */
 
 import { isRequiredLookup, type FrozenLeftToThePlatform } from '@sandforge/shared';
+import { calendarFlags, withoutItsSeries } from '../../core/common/calendarRows.js';
 import type {
   LeftToThePlatform,
   PlatformWrittenRows,
@@ -13,6 +14,7 @@ import type {
 } from '../../core/common/platformRecords.js';
 import { leftEmpty } from './keyedLookup.js';
 import type { FrozenLoadConfig, TargetObjectDescribe } from './loadTypes.js';
+import type { FrozenDataset } from './types.js';
 
 /** A lookup of an object's records the target will not take empty, at an object the configuration excludes. */
 export interface ExcludedParentLookup {
@@ -127,4 +129,49 @@ export function untypedFeedItemNote(count: number, why: LeftToThePlatform): stri
     `${count} feed item${count === 1 ? '' : 's'} left out: the dataset does not carry ` +
     `${count === 1 ? 'its' : 'their'} type, and a tracked change cannot be told from a post — ${again}`
   );
+}
+
+/** What an event or a task may be, by the flag that says so, in words. */
+const TOLD_BY: Readonly<Record<string, string>> = {
+  IsChild: "a copy in an invitee's calendar",
+  IsRecurrence: 'a series beside its occurrences',
+};
+
+/**
+ * What a load says of the events or the tasks of a dataset whose rules cleared
+ * the flags that tell a copy in an invitee's calendar, or a series, from a
+ * record someone made: extractions kept such rows, and cleared the flags,
+ * until 1.96.0. They are loaded, as most are what they look like, and any that
+ * is not goes in as a record of its own.
+ */
+export function clearedFlagsNote(
+  objectApiName: string,
+  dataset: Pick<FrozenDataset, 'objects'>,
+): string[] {
+  const records =
+    dataset.objects.find((data) => data.objectApiName === objectApiName)?.records ?? [];
+  const flags = calendarFlags(objectApiName).filter((flag) =>
+    records.some(({ fields }) => fields[flag] === ''),
+  );
+  if (flags.length === 0) return [];
+  const untold = records.filter(({ fields }) => flags.some((flag) => fields[flag] === '')).length;
+  return [
+    `${untold} sent, any of which may be ${flags.map((flag) => TOLD_BY[flag]).join(' or ')}: ` +
+      `the rules that extracted the dataset cleared ${flags.join(' and ')} — extract it again to ` +
+      'leave those out',
+  ];
+}
+
+/** The dataset as a load sends it: no event carries the pattern its whole series would be made from. */
+export function sentAlone(dataset: FrozenDataset): FrozenDataset {
+  return {
+    ...dataset,
+    objects: dataset.objects.map((data) => ({
+      ...data,
+      records: data.records.map((record) => {
+        const fields = withoutItsSeries(data.objectApiName, record.fields);
+        return fields === record.fields ? record : { ...record, fields };
+      }),
+    })),
+  };
 }

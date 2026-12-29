@@ -26,7 +26,7 @@ import {
 } from '@sandforge/shared';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
-import { NATURAL_KEYS } from '../../../core/common/platformRecords.js';
+import { NATURAL_KEYS, fieldsThatTellRowsNotSent } from '../../../core/common/platformRecords.js';
 import type { RecordScopeCache } from '../RecordScopeCache.js';
 import {
   UNSCOPED_NO_PARENT_REASON,
@@ -590,8 +590,10 @@ export function catalogWriteEdges(
  * id; the name reference data is matched by; the currency a row's amounts are
  * converted from; what tells a person account from a business one; the flag
  * that keeps the active one of two prices of a product; the status an order
- * or a contract is given back past Draft, and an invitee's answer; the fields
- * a record the platform holds once is matched by (`NATURAL_KEYS`).
+ * or a contract is given back past Draft, and an invitee's answer; what tells
+ * the rows no copy sends (`fieldsThatTellRowsNotSent`), without which each
+ * copy of an event would go in as an event; the fields a record the platform
+ * holds once is matched by (`NATURAL_KEYS`).
  */
 const READ_FOR_THE_RUN: ReadonlySet<string> = new Set([
   'Id',
@@ -604,6 +606,7 @@ const READ_FOR_THE_RUN: ReadonlySet<string> = new Set([
   'IsInvitee',
   'Response',
   'RespondedDate',
+  ...fieldsThatTellRowsNotSent('Event'),
   ...Object.values(NATURAL_KEYS).flat(),
 ]);
 

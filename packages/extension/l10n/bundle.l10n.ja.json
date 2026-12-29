@@ -153,6 +153,8 @@
   "Not counted: {0}, {1} records the target holds under the same {2}, which the run links to and does not create.": "カウント対象外: {0} の {1} 件のレコード。ターゲットは同じ {2} 項目の値を持つレコードをすでに保持しているため、実行はそれらにリンクし、作成しません。",
   "Not counted: {0}, {1} records, the standard price book: linked to the standard price book of the target, never written.": "カウント対象外: {0} の {1} 件のレコード。標準価格表はターゲットの標準価格表に関連付けられ、書き込まれません。",
   "Not counted: {0}, {1} records in a currency the target lacks, replaced by the price the source holds in the currency written, for the same product and price book.": "カウント対象外: {0} の {1} 件のレコード。ターゲットにない通貨のため、同じ商品と価格表について、書き込む通貨のソース自身の価格に置き換えられます。",
+  "Not counted: {0}, {1} records, copies of an event in the calendars of the users it invites, which Salesforce makes again from the invitees.": "カウント対象外: {0} の {1} 件のレコード。招待したユーザーのカレンダーにある行動のコピーで、Salesforce が招待者から作り直します。",
+  "Not counted: {0}, {1} records of a series, whose occurrences the run writes on their own: Salesforce would make them a second time.": "カウント対象外: {0} の {1} 件のレコード。定期シリーズで、各回は個別に書き込まれます。シリーズを書き込むと Salesforce が各回をもう一度作成します。",
   "Not counted: {0} records an earlier run of this configuration copied, still in the target, which the sync leaves as they are.": "カウント対象外: この設定の以前の実行がコピーし、まだターゲットにある {0} 件のレコード。同期はこれらをそのまま残します。",
   "Not counted: {0} records an earlier run of this configuration linked to records the target held, which the sync leaves as they are.": "カウント対象外: この設定の以前の実行がターゲットの既存レコードにリンクした {0} 件のレコード。同期はそのまま残します。",
   "Not counted: {0} records an earlier run of this configuration linked to a copy the run of {1} made, which the sync leaves as they are.": "カウント対象外: この設定の以前の実行が、{1} の実行で作成されたコピーにリンクした {0} 件のレコード。同期はそのまま残します。",

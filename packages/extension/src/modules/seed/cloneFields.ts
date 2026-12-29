@@ -10,6 +10,7 @@
  * alone, and went in empty.
  */
 
+import { fieldsThatTellRowsNotSent } from '../../core/common/platformRecords.js';
 import { currencyReadFor } from './cloneCurrencies.js';
 import { personAccountFlagOf } from './clonePersonAccounts.js';
 
@@ -86,14 +87,20 @@ export function fieldsACloneReads(
 
 /**
  * The fields the clone reads of an object to know how to write its rows, and
- * writes in none: the flag that tells a person account's, and the currency of
- * a row that takes its parent's.
+ * writes in none: the flag that tells a person account's, the currency of a
+ * row that takes its parent's, and what tells the rows no copy sends — a copy
+ * of an event is told by `IsChild`, which no insert sets.
  */
 export function fieldsReadForTheClone(
   objectApiName: string,
   source: Parameters<typeof currencyReadFor>[0],
 ): string[] {
-  return [...personAccountFlagOf(objectApiName, source), ...currencyReadFor(source)];
+  const listed = new Set(source.fields.map(({ name }) => name));
+  return [
+    ...personAccountFlagOf(objectApiName, source),
+    ...currencyReadFor(source),
+    ...fieldsThatTellRowsNotSent(objectApiName).filter((field) => listed.has(field)),
+  ];
 }
 
 /**

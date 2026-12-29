@@ -13,6 +13,26 @@ describe('syncNoteWords', () => {
     ).toEqual([{ key: `${NOTES}.emptyUpsertKey`, params: { count: 3, field: 'Ext_Id__c' } }]);
   });
 
+  it('knows the notes of a calendar, one row or several', () => {
+    const copies = (count: number, what: string): string =>
+      `${count} ${what} left out: the platform writes them itself, from the event's invitees`;
+    expect(syncNoteWords(copies(1, "copy in an invitee's calendar"))).toEqual([
+      { key: `${NOTES}.eventCopies`, params: { count: 1 } },
+    ]);
+    expect(syncNoteWords(copies(2, "copies in invitees' calendars"))).toEqual([
+      { key: `${NOTES}.eventCopies`, params: { count: 2 } },
+    ]);
+    const series = (count: number, its: string, own: string): string =>
+      `${count} series left out: the platform would make ${its} occurrences a second time, and ` +
+      `each one read is written as ${own}`;
+    expect(syncNoteWords(series(1, 'its', 'an event of its own'))).toEqual([
+      { key: `${NOTES}.seriesOfEvents`, params: { count: 1 } },
+    ]);
+    expect(syncNoteWords(series(3, 'their', 'a task of its own'))).toEqual([
+      { key: `${NOTES}.seriesOfTasks`, params: { count: 3 } },
+    ]);
+  });
+
   it('knows a note by either form of its count', () => {
     const contacts = (count: number, rest: string): string =>
       `PERSON_ACCOUNT_NOT_WRITTEN: ${count} Contact ${rest} this run could not write. The lines ` +

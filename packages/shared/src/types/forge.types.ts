@@ -1159,6 +1159,10 @@ export interface ForgeWholeOrgDryRun {
       linkedToTarget?: Array<{ objectApiName: string; rows: number }>;
       /** Prices in a currency the target lacks, left out for the source's own price in the currency written. */
       currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
+      /** Copies of events in the calendars of the users they invite: the platform makes them again. */
+      eventCopies?: Array<{ objectApiName: string; rows: number }>;
+      /** Series of events or tasks, written as their occurrences, and what hangs from one. */
+      series?: Array<{ objectApiName: string; rows: number }>;
     };
   };
   /** Per object it writes, the personal fields it would copy as they are. */

@@ -152,6 +152,15 @@ describe('resolveGenerator', () => {
     expect(resolveGenerator(file, 'EmailMessageRelation', 'RelationAddress')).toBe('clear');
   });
 
+  it('keeps what tells a copy of an event, or a series, from the rest, and clears its subject', () => {
+    const file = parsePseudonymRules({ rulesVersion: '1.0.0', rules: {} });
+
+    expect(resolveGenerator(file, 'Event', 'IsChild')).toBe('keep');
+    expect(resolveGenerator(file, 'Event', 'IsRecurrence')).toBe('keep');
+    expect(resolveGenerator(file, 'Task', 'IsRecurrence')).toBe('keep');
+    expect(resolveGenerator(file, 'Event', 'Subject')).toBe('clear');
+  });
+
   it("lets a declared rule on a feed item's type win", () => {
     const file = parsePseudonymRules({
       rulesVersion: '1.0.0',
