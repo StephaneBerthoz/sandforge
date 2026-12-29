@@ -59,6 +59,11 @@ export interface SyncUndeleteInput {
    */
   settleNotInBin?: true;
   /**
+   * Told each record it could not bring back, by the id the plan names it by,
+   * and why: the reasons of the object's result are of all its records.
+   */
+  onRefused?: (id: string, why: string) => void;
+  /**
    * The deletes of the run the org may still be running, read before
    * (`runCallsNow`). What a Bulk API job still runs over is not touched;
    * of a REST call, what is in the recycle bin comes back, and what is not is
@@ -294,9 +299,11 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
           (await input.org.query(`SELECT Id FROM ${object} WHERE Id IN (${list})`)).records,
         );
       } catch (err: unknown) {
+        const why = `The recycle bin could not be read: ${extractErrorMessage(err)}`;
         result.refused += batch.length;
-        reason(`The recycle bin could not be read: ${extractErrorMessage(err)}`);
+        reason(why);
         left.push(...batch);
+        for (const id of batch) input.onRefused?.(id, why);
         continue;
       }
       const back = batch.filter((id) => inBin.has(recordKey(id)));
@@ -340,6 +347,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         result.refused++;
         reason(why);
         left.push(back[place]);
+        input.onRefused?.(back[place], why);
         never.find(({ answer: said }) => said.test(why))?.ids.push(back[place]);
       });
     }

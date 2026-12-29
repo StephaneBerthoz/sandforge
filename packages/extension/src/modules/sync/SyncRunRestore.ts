@@ -175,6 +175,11 @@ export interface SyncRestoreInput {
    */
   counted?: (id: string, as: 'restored' | 'alreadyGone') => void;
   /**
+   * Told each record it counts refused, by the id the plan names it by, and
+   * why: the reasons of the object's result are of all its records.
+   */
+  onRefused?: (id: string, why: string) => void;
+  /**
    * Told each record it leaves counted `keptChanged`, by the id the plan
    * names it by, with who the org says last modified it, where it does, and
    * when: the undo of a rewind names them.
@@ -669,8 +674,10 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         continue;
       }
       tally.result.refused += wanted.size;
-      tally.reason(extractErrorMessage(err));
+      const why = extractErrorMessage(err);
+      tally.reason(why);
       left.push(...wanted.values());
+      for (const id of wanted.values()) input.onRefused?.(id, why);
       continue;
     }
 
@@ -746,7 +753,9 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     const refused = (record: { Id: string }, words: string): void => {
       tally.result.refused++;
       tally.reason(words);
-      left.push(wanted.get(recordKey(record.Id)) ?? record.Id);
+      const id = wanted.get(recordKey(record.Id)) ?? record.Id;
+      left.push(id);
+      input.onRefused?.(id, words);
     };
     const whole = (record: { Id: string }): void => {
       tally.result.restored++;

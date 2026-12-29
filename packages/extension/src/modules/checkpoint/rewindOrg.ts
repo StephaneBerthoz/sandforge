@@ -262,6 +262,7 @@ import { orgDateTime } from '../sync/SyncDelta.js';
 import {
   restoreOverwrites,
   type BackupReader,
+  type SyncRestoreInput,
   type SyncRestoreOutcome,
 } from '../sync/SyncRunRestore.js';
 import {
@@ -387,6 +388,7 @@ import {
 import { CHECKPOINT_VALUE_NOT_TAKEN, RefusedValues } from './refusedValues.js';
 import { readingByStamp } from '../../core/common/readByStamp.js';
 import { readerByStamp } from './readerByStamp.js';
+import { RefusedWhole } from './refusedWhole.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { giveOwedValues, type OwedValues } from './remadeValues.js';
@@ -1327,6 +1329,8 @@ class PassTally {
   };
   /** Of the records of {@link left} given back but for a value the org refused, which, and its words. */
   readonly refusedValues = new RefusedValues(inRewindWords);
+  /** What the org said of each of the others it refused whole. */
+  readonly refusedWhole = new RefusedWhole<Brick>(inRewindWords);
   /**
    * Per object, why its records given back after the deletions waited, and
    * those of them the org still refused or took without some fields.
@@ -1366,13 +1370,17 @@ class PassTally {
   wrote = false;
   cancelled = false;
 
-  leftBy(brick: Brick, objectApiName: string, ids: Iterable<string>): void {
+  /** @param why - What the org refused them with, when it did. */
+  leftBy(brick: Brick, objectApiName: string, ids: Iterable<string>, why?: string): void {
     let held = this.left[brick].get(objectApiName);
     if (!held) {
       held = new RecordKeySet();
       this.left[brick].set(objectApiName, held);
     }
-    for (const id of ids) held.add(id);
+    for (const id of ids) {
+      held.add(id);
+      if (why !== undefined) this.refusedWhole.add(brick, objectApiName, id, why);
+    }
   }
 
   /** Name a record among those of `kept`. */
@@ -3213,6 +3221,9 @@ class Rewind {
       for await (const { objectApiName, ids } of outcome.left()) {
         tally.leftBy('removal', objectApiName, ids);
       }
+      for (const { objectApiName, id, reason } of outcome.refusals?.() ?? []) {
+        tally.refusedWhole.add('removal', objectApiName, id, reason);
+      }
       // What went to the bin with a record the removal deleted is deleted
       // too, never sent: left out, a rewind that sent an account said one
       // record deleted where its contacts had gone with it.
@@ -3698,7 +3709,7 @@ class Rewind {
           refused: count,
           reasons: [reason],
         });
-        for await (const ids of pages()) tally.leftBy('recreate', objectApiName, ids);
+        for await (const ids of pages()) tally.leftBy('recreate', objectApiName, ids, reason);
         continue;
       }
       // Past Draft, a record of an object with a status lifecycle is refused
@@ -3732,8 +3743,9 @@ class Rewind {
         const missing = ids.filter((id) => !found.has(id));
         if (missing.length > 0) {
           result.refused += missing.length;
-          addReason(result.reasons, 'The checkpoint holds no values of it.');
-          tally.leftBy('recreate', objectApiName, missing);
+          const why = 'The checkpoint holds no values of it.';
+          addReason(result.reasons, why);
+          tally.leftBy('recreate', objectApiName, missing, why);
         }
         for (let at = 0; at < rows.length; at += RECORDS_PER_CALL) {
           if (this.stopped()) {
@@ -3821,8 +3833,9 @@ class Rewind {
               return;
             }
             result.refused++;
-            addReason(result.reasons, answer?.error ?? 'The org gave no answer for it.');
-            tally.leftBy('recreate', objectApiName, [String(row.Id)]);
+            const why = answer?.error ?? 'The org gave no answer for it.';
+            addReason(result.reasons, why);
+            tally.leftBy('recreate', objectApiName, [String(row.Id)], why);
           });
           if (pairs.length > 0) {
             // Beside the checkpoint first, then in the journal: read again,
@@ -3905,7 +3918,7 @@ class Rewind {
         said.forEach((why, place) => {
           if (why === undefined) return;
           if (result) addReason(result.reasons, why);
-          tally.leftBy('recreate', objectApiName, [batch[place].id]);
+          tally.leftBy('recreate', objectApiName, [batch[place].id], why);
         });
       }
     }
@@ -3944,7 +3957,7 @@ class Rewind {
         said.forEach((why, place) => {
           if (why === undefined) return;
           if (result) addReason(result.reasons, why);
-          tally.leftBy('recreate', objectApiName, [batch[place].id]);
+          tally.leftBy('recreate', objectApiName, [batch[place].id], why);
         });
       }
     }
@@ -4044,6 +4057,7 @@ class Rewind {
             org: this.org,
             plan: [{ objectApiName, ids }],
             undelete: call,
+            onRefused: (id, why) => tally.refusedWhole.add('undelete', objectApiName, id, why),
             ...(this.signal ? { signal: this.signal } : {}),
           }),
           [{ objectApiName, ids }],
@@ -4491,7 +4505,7 @@ class Rewind {
           chunk: readonly string[],
           written: readonly string[],
           rows?: (row: OrgRow) => boolean,
-          counted?: (id: string, as: 'restored' | 'alreadyGone') => void,
+          told: Pick<SyncRestoreInput, 'counted' | 'onRefused'> = {},
         ): Promise<SyncRestoreOutcome> => {
           const outcome = await restoreOverwrites({
             org: readingByStamp(this.org, checkpoint.objects),
@@ -4505,7 +4519,7 @@ class Rewind {
             stamps: { ...plan.restore.stamps, ...this.stamps },
             keep: journal.keep,
             stampsFor: () => true,
-            ...(counted ? { counted } : {}),
+            ...told,
             ...(this.signal ? { signal: this.signal } : {}),
           });
           stamp(outcome.stamps);
@@ -4538,8 +4552,9 @@ class Rewind {
           restored: [],
           alreadyGone: [],
         };
-        const outcome = await call(once, fields, undefined, (id, as) => {
-          if (this.comesBack.has(id)) cameBack[as].push(id);
+        const outcome = await call(once, fields, undefined, {
+          counted: (id, as) => void (this.comesBack.has(id) && cameBack[as].push(id)),
+          onRefused: (id, why) => tally.refusedWhole.add('restore', objectApiName, id, why),
         });
         for (const object of outcome.objects) tally.restore(object, cameBack);
         tally.leftBy('restore', objectApiName, outcome.left);
@@ -4978,9 +4993,9 @@ class Rewind {
    * What the removal of its object ended in, of the last pass to leave a
    * record it set out to delete, when records that stay — they existed at the
    * checkpoint, were made while it was taken, or were changed since the rewind
-   * began — had it keep every one it left, and the org refused none: the
-   * rewind's own choice, never the org's refusal. Undefined for any other
-   * record.
+   * began — had it keep some of the object, and the org did not refuse this
+   * one: the rewind's own choice, never the org's refusal. Undefined for any
+   * other record.
    */
   private keptForDependents(
     tallies: readonly PassTally[],
@@ -4989,10 +5004,9 @@ class Rewind {
   ): ForgeUndoObjectResult | undefined {
     for (const tally of tallies) {
       if (tally.left.removal.get(objectApiName)?.has(id) !== true) continue;
+      if (tally.refusedWhole.wordsOf('removal', objectApiName, id) !== undefined) return undefined;
       const result = tally.deleted.get(objectApiName);
-      return result && result.refused === 0 && result.keptDependents > 0 && result.heldBy.length > 0
-        ? result
-        : undefined;
+      return result && result.keptDependents > 0 && result.heldBy.length > 0 ? result : undefined;
     }
     return undefined;
   }
@@ -5014,20 +5028,14 @@ class Rewind {
         : undefined;
     for (const tally of tallies) {
       if (tally.left[brick].get(objectApiName)?.has(id) !== true) continue;
-      const reasons =
-        brick === 'restore'
-          ? tally.restored.get(objectApiName)?.reasons
-          : brick === 'undelete'
-            ? tally.undeleted.get(objectApiName)?.reasons
-            : brick === 'recreate'
-              ? tally.recreated.get(objectApiName)?.reasons
-              : tally.deleted.get(objectApiName)?.reasons;
-      const others = (reasons ?? []).filter((reason) => reason !== waited);
+      const { restored: restore, undeleted: undelete, recreated: recreate, deleted } = tally;
+      const said = { restore, undelete, recreate, removal: deleted }[brick].get(objectApiName);
+      const others = (said?.reasons ?? []).filter((reason) => reason !== waited);
+      const values = brick === 'restore' ? tally.refusedValues : undefined;
       const words =
-        brick === 'restore'
-          ? (tally.refusedValues.wordsOf(objectApiName, id) ??
-            leadingReason(tally.refusedValues.ofWholeRecords(objectApiName, others)))
-          : leadingReason(others);
+        values?.wordsOf(objectApiName, id) ??
+        tally.refusedWhole.wordsOf(brick, objectApiName, id) ??
+        leadingReason(values?.ofWholeRecords(objectApiName, others) ?? others);
       if (words === undefined) continue;
       return waited ? `${words} — ${waited}` : words;
     }

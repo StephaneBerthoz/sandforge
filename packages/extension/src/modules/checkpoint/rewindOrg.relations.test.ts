@@ -1429,7 +1429,7 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
 
     const left = result.residual.find((entry) => entry.objectApiName === 'Account');
     expect(left?.message).toMatch(
-      /1 refused again\. DELETE_FAILED: You can't delete this account because one or more of its direct contacts are related to other accounts\. Remove the indirect relationships/,
+      /^Refused again once the rest had gone\. DELETE_FAILED: You can't delete this account because one or more of its direct contacts are related to other accounts\. Remove the indirect relationships/,
     );
   });
 });

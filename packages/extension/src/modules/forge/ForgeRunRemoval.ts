@@ -1531,6 +1531,12 @@ export interface RunRemovalOutcome {
    */
   left(): AsyncIterable<ForgeRunObjectRecords>;
   /**
+   * The records the org refused to delete, each with what it said of it: the
+   * reasons of the object's result are of all its records. Absent when the
+   * removal sent nothing.
+   */
+  refusals?(): Iterable<{ objectApiName: string; id: string; reason: string }>;
+  /**
    * What this removal left on records of the run it did not delete — what it
    * wrote to them, and what the org wrote in answer to its deletes — by record
    * id: the `LastModifiedDate` the org left on each, for a later removal to
@@ -1904,6 +1910,16 @@ class ObjectRemoval {
       refused > 0 ? `${refused} refused again` : '',
     ].filter(Boolean);
     return [`${SECOND_TRY_WORDS}: ${parts.join(', ')}.`];
+  }
+
+  /** Each record the org refused, with what it said of it: see {@link RunRemovalOutcome.refusals}. */
+  refusals(): Array<{ objectApiName: string; id: string; reason: string }> {
+    const { objectApiName } = this.result;
+    return [...this.refused].map(([id, { reason }]) => ({
+      objectApiName,
+      id,
+      reason: this.secondTry.has(id) ? `Refused again once the rest had gone. ${reason}` : reason,
+    }));
   }
 
   /** Note the relations of contacts deleted for their account to go. */
@@ -2886,6 +2902,7 @@ export async function removeRunRecords(
       ...(relations ? { relations: relations.said() } : {}),
       gone,
       left: () => recordsWhere(handed, handed.objects, (_object, _id, taken) => !taken),
+      refusals: () => removals.flatMap((removal) => removal.refusals()),
       stamps,
       ...(span ? { span } : {}),
       ...(otherPartStamps.length > 0 ? { otherPartStamps } : {}),
