@@ -379,15 +379,18 @@ describe('ForgeRunStore', () => {
     const file = memoryRunFile();
     const first = ForgeRunStore.open(file);
     first.beginPart(new Date('2026-10-14T08:00:00.000Z'));
-    first.filled([{ id: '07k000000000001AAA', fields: ['Roles'] }]);
+    first.filled(
+      [{ id: '07k000000000001AAA', fields: ['Roles'] }],
+      new Date('2026-10-14T08:01:00.000Z'),
+    );
     first.rowNotIn('802000000000004AAA', '801000000000002AAA');
     first.close();
 
     const second = ForgeRunStore.open(memoryRunFile(file.text()));
     expect([...second.rowsNotIn()]).toEqual([['802000000000004AAA', '801000000000002AAA']]);
     expect(relationFilledOf(file.text().split('\n')[1])).toEqual({
-      id: '07k000000000001AAA',
-      fields: ['Roles'],
+      relation: { id: '07k000000000001AAA', fields: ['Roles'] },
+      sentAt: '2026-10-14T08:01:00.000Z',
     });
   });
 

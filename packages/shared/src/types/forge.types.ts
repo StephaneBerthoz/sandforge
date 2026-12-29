@@ -2987,6 +2987,12 @@ export interface ForgeSentAgainForALock extends SentAgainForALock {
 export interface ForgeRelationFilled {
   id: string;
   fields: string[];
+  /**
+   * When the relation was last modified before that, as the org dates it, and
+   * by whom: what tells, of one two parts of a run filled, whether someone
+   * wrote to it between the two.
+   */
+  found?: { at: string; by: string };
 }
 
 /**
@@ -3010,9 +3016,11 @@ export interface ForgeDirectRelations {
   /**
    * Those of contacts the target held before the run, whose empty fields it
    * filled: a removal of the run empties them again. `relations` names the
-   * first of them, and the run's journal every one.
+   * first of them, and the run's journal every one. `sentAt` says when the
+   * last of those updates went, on this machine's clock, of a run told by its
+   * journal: killed then, no other date of it says when it stopped writing.
    */
-  filled?: { records: number; relations: ForgeRelationFilled[] };
+  filled?: { records: number; relations: ForgeRelationFilled[]; sentAt?: string };
 }
 
 /**

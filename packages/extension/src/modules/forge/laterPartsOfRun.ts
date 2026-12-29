@@ -13,6 +13,7 @@ import type { ForgeExecutionResult, ForgeRemovalPlan } from '@sandforge/shared';
 
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
 import { spanDatedOf, type RunLaterPart } from './ForgeRunRemoval.js';
+import { relationsFilledIn } from './relationsOfRemoval.js';
 import { laterPartOf, runPartsSaid, type RunPartSaid } from './runParts.js';
 
 /** The runs the panel knows of, on the org a removal takes records from, and where their journals are. */
@@ -77,7 +78,10 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
   });
   const wrote = entry.wroteToEarlierParts ?? [];
   const { foundAtResume: found, stampedAtResume: stamped } = entry;
-  if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return undefined;
+  const relationsFilled = relationsFilledIn(entry);
+  if (wrote.length === 0 && linked.length === 0 && !found && !stamped && !relationsFilled) {
+    return undefined;
+  }
   return {
     span: entry.writtenBetween
       ? spanDatedOf(entry.writtenBetween)
@@ -86,6 +90,7 @@ function heldByItsEntry(entry: ForgeExecutionResult): RunLaterPart | undefined {
     ...(linked.length > 0 ? { linked } : {}),
     ...(found ? { found } : {}),
     ...(stamped ? { stamped } : {}),
+    ...(relationsFilled ? { relationsFilled } : {}),
   };
 }
 

@@ -118,7 +118,11 @@ export function interruptedRunOf(
           directRelations: {
             records: filled.length,
             given: 0,
-            filled: { records: filled.length, relations: filled },
+            filled: {
+              records: filled.length,
+              relations: filled,
+              ...(read.relationsFilledAt !== undefined ? { sentAt: read.relationsFilledAt } : {}),
+            },
           },
           ...('remapInJournal' in ids ? { remapInJournal: true as const } : {}),
         })

@@ -90,8 +90,14 @@ export function unattributedOf(text: string): { object: string; ids: string[] } 
   };
 }
 
-/** The relation of a contact the target held a line says the run filled fields of; nothing for any other line. */
-export function relationFilledOf(text: string): ForgeRelationFilled | undefined {
+/**
+ * The relation of a contact the target held a line says the run filled fields
+ * of, and when the update that did went, on the clock of the machine that ran
+ * it; nothing for any other line.
+ */
+export function relationFilledOf(
+  text: string,
+): { relation: ForgeRelationFilled; sentAt?: string } | undefined {
   if (!text.startsWith(`["${FILLED_TAG}"`)) return undefined;
   let value: unknown;
   try {
@@ -100,12 +106,28 @@ export function relationFilledOf(text: string): ForgeRelationFilled | undefined 
     return undefined;
   }
   if (!Array.isArray(value)) return undefined;
-  const [, id, fields] = value as unknown[];
+  const [, id, fields, sentAt, at, by] = value as unknown[];
   if (typeof id !== 'string' || !RECORD_ID.test(id) || !Array.isArray(fields)) return undefined;
   const named = fields.filter(
     (field): field is string => typeof field === 'string' && OBJECT_NAME.test(field),
   );
-  return named.length > 0 ? { id, fields: named } : undefined;
+  if (named.length === 0) return undefined;
+  const dated = typeof at === 'string' && Number.isFinite(Date.parse(at));
+  return {
+    relation: {
+      id,
+      fields: named,
+      ...(dated && typeof by === 'string' && RECORD_ID.test(by) ? { found: { at, by } } : {}),
+    },
+    ...(typeof sentAt === 'string' && Number.isFinite(Date.parse(sentAt)) ? { sentAt } : {}),
+  };
+}
+
+/** The later of two dates of a journal's lines; one that does not read is none. */
+export function laterDateOf(a: string | undefined, b: string | undefined): string | undefined {
+  const [first, second] = [Date.parse(a ?? ''), Date.parse(b ?? '')];
+  if (!Number.isFinite(first)) return Number.isFinite(second) ? b : undefined;
+  return second > first ? b : a;
 }
 
 /** A record's key: the first fifteen characters of its id. */

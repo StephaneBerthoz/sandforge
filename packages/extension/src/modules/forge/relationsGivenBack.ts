@@ -32,24 +32,39 @@ import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 /** The words of the org kept of a removal's refusals. */
 const REASONS_KEPT = 5;
 
-/** What a run filled of the relations it did not make, for its removal to empty. */
+/**
+ * What a run filled of the relations it did not make, for its removal to
+ * empty: all of it, or, of one cut and taken up, what one of its parts did.
+ */
 export interface RelationsFilled {
   relations: readonly ForgeRelationFilled[];
   /**
-   * When the run was recorded, or stopped, on this machine's clock: it writes
-   * to relations after the last record it creates, which its span ends with.
+   * When the run, or that part, was recorded, or stopped, on this machine's
+   * clock: it writes to relations after the last record it creates, which its
+   * span ends with. Absent, it ends as that span does.
    */
   recordedAt?: Date;
+  /** How far the org's clock stood ahead of this machine's then, where the run kept it. */
+  recordedAheadMs?: number;
+}
+
+/** What a part of the run filled, on the org's clock. */
+export interface FilledByAPart {
+  relations: readonly ForgeRelationFilled[];
+  /** When it last may have written to one; an end not known tells of no relation. */
+  end: number;
+  /** Set on a part this removal does not take: what it filled is only read as the run's doing. */
+  left?: true;
 }
 
 /** What tells a relation the run was the last to write to. */
 export interface LeftByTheRun {
-  /** The run's end on the org's clock; one not known tells of no relation. */
-  end: number;
   /** The user it wrote as, by the first fifteen letters of the id, where it kept it. */
   user?: string;
   /** Whether what changed since the run goes too. */
   includeChanged: boolean;
+  /** When the earlier removals of the run ran on the org's clock, and as whom: they empty relations too. */
+  removals?: ReadonlyArray<{ start: number; end: number; user: string }>;
 }
 
 /** The relations to give back, read; `give` writes, and `said` counts what came of it. */
@@ -64,24 +79,83 @@ function heldStill(row: Readonly<Record<string, unknown>>, fields: readonly stri
   return fields.filter((field) => isFilled(row[field]));
 }
 
+/** A relation the run filled: the fields to empty again, and each time a part of the run filled it. */
+interface RelationOfTheRun {
+  id: string;
+  fields: Set<string>;
+  fills: Array<ForgeRelationFilled & { end: number }>;
+}
+
+/**
+ * The relations to give back, each once whatever parts of the run filled it,
+ * in the order the parts wrote.
+ */
+function relationsOfTheRun(parts: readonly FilledByAPart[]): RelationOfTheRun[] {
+  const byKey = new Map<string, RelationOfTheRun>();
+  for (const { relations, end, left } of parts) {
+    for (const relation of relations) {
+      const key = relation.id.slice(0, 15);
+      const known = byKey.get(key) ?? { id: relation.id, fields: new Set<string>(), fills: [] };
+      if (!left) for (const field of relation.fields) known.fields.add(field);
+      known.fills.push({ ...relation, end });
+      byKey.set(key, known);
+    }
+  }
+  return [...byKey.values()].filter(({ fields }) => fields.size > 0);
+}
+
+/** When a relation was last modified, and by whom, as the org says. */
+interface LastWrite {
+  at: unknown;
+  by: unknown;
+}
+
+/**
+ * Whether the run was the last to write to a relation, and nobody did between
+ * two of its parts: `now` no later than the end of the last part that filled
+ * it, and what each of them found no later than the end of the one before.
+ * Read against the last part's end alone, a role its user corrected by hand
+ * between two parts was emptied as the run's.
+ */
+function leftByTheRun(
+  fills: RelationOfTheRun['fills'],
+  now: LastWrite,
+  { user, removals = [] }: LeftByTheRun,
+): boolean {
+  const writtenBy = ({ at, by }: LastWrite, end: number): boolean => {
+    const when = Date.parse(String(at));
+    const whom = typeof by === 'string' ? by.slice(0, 15) : undefined;
+    return (
+      (when <= end && (user === undefined || whom === undefined || whom === user)) ||
+      // The org dates a write by the second it falls in.
+      removals.some((ran) => whom === ran.user && when > ran.start - 1000 && when <= ran.end)
+    );
+  };
+  // A part whose every field a later one filled again had written none of
+  // them: found empty then, whoever wrote to the relation in between.
+  const wrote = fills.filter(({ fields }, at) => {
+    const later = fills.slice(at + 1).flatMap((fill) => fill.fields);
+    return !fields.every((field) => later.includes(field));
+  });
+  return wrote.every(({ end }, at) => {
+    const next = at + 1 < wrote.length ? wrote[at + 1].found : now;
+    return next !== undefined && writtenBy(next, end);
+  });
+}
+
 /**
  * Read the relations a run filled, two hundred a query, and set apart those
  * to empty from those someone wrote to since. Nothing is written here.
+ *
+ * @param parts - What each part of the run filled, the first first.
  */
 export async function relationsToGiveBack(
   org: Pick<DeletionOrg, 'query' | 'update'>,
-  filled: readonly ForgeRelationFilled[],
+  parts: readonly FilledByAPart[],
   run: LeftByTheRun,
   stopped: () => boolean,
 ): Promise<RelationsToGiveBack> {
-  /** Filled twice, by the run and the part that took it up, a relation is read once. */
-  const fieldsOf = new Map<string, { id: string; fields: Set<string> }>();
-  for (const { id, fields } of filled) {
-    const known = fieldsOf.get(id.slice(0, 15)) ?? { id, fields: new Set<string>() };
-    for (const field of fields) known.fields.add(field);
-    fieldsOf.set(id.slice(0, 15), known);
-  }
-  const relations = [...fieldsOf.values()];
+  const relations = relationsOfTheRun(parts);
   const reasons = new Set<string>();
   const counts = { alreadyEmpty: 0, keptChanged: 0, refused: 0, notReached: 0 };
   let given: number | undefined;
@@ -89,14 +163,6 @@ export async function relationsToGiveBack(
   const refuse = (records: number, reason: string): void => {
     counts.refused += records;
     if (reasons.size < REASONS_KEPT) reasons.add(reason);
-  };
-  const theRunsOwn = (row: Readonly<Record<string, unknown>>): boolean => {
-    if (run.includeChanged) return true;
-    const by = row['LastModifiedById'];
-    if (run.user !== undefined && typeof by === 'string' && by.slice(0, 15) !== run.user) {
-      return false;
-    }
-    return Date.parse(String(row['LastModifiedDate'])) <= run.end;
   };
   for (let from = 0; from < relations.length; from += RECORDS_PER_CALL) {
     const some = relations.slice(from, from + RECORDS_PER_CALL);
@@ -121,11 +187,12 @@ export async function relationsToGiveBack(
       continue;
     }
     const byId = new Map(rows.map((row) => [String(row['Id']).slice(0, 15), row]));
-    for (const { id, fields } of some) {
+    for (const { id, fields, fills } of some) {
       const row = byId.get(id.slice(0, 15));
       const held = row ? heldStill(row, [...fields]) : [];
+      const now = { at: row?.['LastModifiedDate'], by: row?.['LastModifiedById'] };
       if (!row || held.length === 0) counts.alreadyEmpty++;
-      else if (!theRunsOwn(row)) counts.keptChanged++;
+      else if (!run.includeChanged && !leftByTheRun(fills, now, run)) counts.keptChanged++;
       else updates.push({ Id: id, ...Object.fromEntries(held.map((field) => [field, null])) });
     }
   }

@@ -10,6 +10,7 @@ import type {
   ForgeProgressEvent,
 } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { relationFilledOf } from './journalRecords.js';
 import { finishedRunStatus } from './runResult.js';
 import { forgeDirectRelationsWords } from './stages/DirectRelations.js';
 
@@ -138,12 +139,13 @@ function source(): Record<string, Row[]> {
   };
 }
 
-const MADE = '2026-01-05T09:00:00.000+0000';
+/** The user a run writes to the target as. */
+const RUN_USER = id('005', 'T', 1);
 
 /**
  * A source holding `source()`, and a target that keeps what it is sent from
- * one run to the next and makes the direct relation of a contact it takes
- * with its account.
+ * one run to the next, dates what it takes, and makes the direct relation of
+ * a contact it takes with its account.
  */
 function twoOrgs(
   options: {
@@ -160,8 +162,15 @@ function twoOrgs(
   const updated: Record<string, Row[]> = {};
   const rules = { refuse: options.refuse };
   let next = 0;
+  let seconds = 0;
+  /** What the target says of a write it takes: each a second after the one before. */
+  const written = (): Row => ({
+    LastModifiedDate: `2026-01-05T09:${String(Math.floor(++seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}.000+0000`,
+    LastModifiedById: RUN_USER,
+  });
   const directOf = (contact: string, account: unknown): void => {
     if (typeof account !== 'string') return;
+    const made = written();
     target[RELATION].push({
       Id: id('07k', 'T', ++next),
       AccountId: account,
@@ -170,8 +179,8 @@ function twoOrgs(
       IsActive: true,
       Roles: null,
       Assistant_Email__c: null,
-      CreatedDate: MADE,
-      LastModifiedDate: MADE,
+      CreatedDate: made['LastModifiedDate'],
+      ...made,
     });
   };
   const PREFIX: Record<string, string> = { Account: '001', Contact: '003', [RELATION]: '07k' };
@@ -228,7 +237,7 @@ function twoOrgs(
         const held = target[object].find((record) => record['Id'] === row['Id']);
         if (!held) return { id: String(row['Id']), success: false, errors: ['gone'] };
         const had = typeof held['AccountId'] === 'string';
-        Object.assign(held, row);
+        Object.assign(held, row, written());
         if (object === 'Contact' && !had) directOf(String(held['Id']), row['AccountId']);
         return { id: String(row['Id']), success: true, errors: [] };
       }),
@@ -520,6 +529,12 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       const orgs = await heldBefore();
       const file = memoryRunFile();
       const decider = orgs.relationOf('Decider');
+      const filled = {
+        id: decider?.['Id'],
+        fields: ['Roles'],
+        // How it was found: what tells, taken up, whether someone wrote to it since.
+        found: { at: decider?.['LastModifiedDate'], by: decider?.['LastModifiedById'] },
+      };
 
       const dry = await orgs.clone({ ...way, upsertMode: 'auto', dryRun: true });
       const real = await orgs.clone({
@@ -535,7 +550,7 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
         records: 4,
         given: 1,
         kept: { records: 2, fields: ['IsActive', 'Roles'] },
-        filled: { records: 1, relations: [{ id: decider?.['Id'], fields: ['Roles'] }] },
+        filled: { records: 1, relations: [filled] },
       });
       expect(dry.summary.directRelations).toEqual({
         records: 4,
@@ -544,9 +559,8 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
         wouldGive: { records: 1, fields: ['Roles'] },
       });
       if (way.stream) {
-        expect(file.text().split('\n')).toContain(
-          JSON.stringify(['filled', decider?.['Id'], ['Roles']]),
-        );
+        const lines = file.text().split('\n');
+        expect(lines.flatMap((line) => relationFilledOf(line)?.relation ?? [])).toEqual([filled]);
       }
       expect(finishedRunStatus(real.summary)).toBe('success');
       expect(forgeDirectRelationsWords(real.summary.directRelations).join('\n')).toContain(

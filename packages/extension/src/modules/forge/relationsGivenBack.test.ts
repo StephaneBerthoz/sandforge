@@ -61,10 +61,12 @@ const options = (more: Partial<RunRemovalOptions> = {}): RunRemovalOptions => ({
 });
 
 /** What the run filled of the relations `numbers`: their role alone. */
-const filled = (...numbers: number[]): RunRemovalOptions['relationsFilled'] => ({
-  relations: numbers.map((n) => ({ id: id('07k', n), fields: ['Roles'] })),
-  recordedAt: new Date('2026-12-02T10:05:10.000Z'),
-});
+const filled = (...numbers: number[]): RunRemovalOptions['relationsFilled'] => [
+  {
+    relations: numbers.map((n) => ({ id: id('07k', n), fields: ['Roles'] })),
+    recordedAt: new Date('2026-12-02T10:05:10.000Z'),
+  },
+];
 
 const PLAN = [{ objectApiName: 'Account', ids: [MADE] }];
 const roleOf = (org: MemoryRestoreOrg, n: number): unknown =>
@@ -219,6 +221,112 @@ describe('what a run filled of the relations of contacts the target held', () =>
       relations: { planned: 450, givenBack: 200, notReached: 250 },
     });
     expect(org.deletes).toEqual([]);
+  });
+});
+
+describe('what the parts of a run cut and taken up filled of them', () => {
+  /** When the run was taken up, wrote to its last relation, and ended. */
+  const TAKEN_UP = '2026-12-02T12:02:00.000Z';
+  const SECOND_END = new Date('2026-12-02T12:05:00.000Z');
+  type Filled = NonNullable<RunRemovalOptions['relationsFilled']>[number];
+  const part = (recordedAt: Date, ...relations: Filled['relations']): Filled => ({
+    relations,
+    recordedAt,
+  });
+  const FIRST_END = new Date('2026-12-02T10:05:10.000Z');
+  const fill = (n: number, fields: string[], found?: string, by = MEMORY_ORG_USER) => ({
+    id: id('07k', n),
+    fields,
+    ...(found ? { found: { at: found, by } } : {}),
+  });
+  /** The removal of both parts, by the run's journal. */
+  const both = (first: Filled, second: Filled, more: Partial<RunRemovalOptions> = {}) =>
+    options({ relationsFilled: [first, second], runRecordedAt: SECOND_END, ...more });
+  const startOf = (org: MemoryRestoreOrg, n: number): unknown =>
+    org.all(RELATION).find((row) => row.Id === id('07k', n))?.['StartDate'];
+
+  it('is judged by the end of its own part: what the run’s user wrote between the two stays, unless asked for', async () => {
+    const org = target([{ n: 1, at: SINCE }, { n: 2 }, { n: 3, at: TAKEN_UP }]);
+    const first = part(FIRST_END, fill(1, ['Roles'], BEFORE), fill(2, ['Roles'], BEFORE));
+    const second = part(SECOND_END, fill(3, ['Roles'], BEFORE));
+
+    const outcome = await removeRunRecords(org, PLAN, both(first, second));
+
+    expect(outcome.relations).toMatchObject({ planned: 3, givenBack: 2, keptChanged: 1 });
+    expect([1, 2, 3].map((n) => roleOf(org, n))).toEqual(['Decision Maker', null, null]);
+
+    const asked = await removeRunRecords(
+      org,
+      [],
+      both(first, second, { includeChanged: true, runStartedAt: new Date(BEFORE) }),
+    );
+    expect(asked.relations).toMatchObject({ planned: 3, givenBack: 1, alreadyEmpty: 2 });
+    expect(roleOf(org, 1)).toBeNull();
+  });
+
+  it('is emptied of both where the second went on with it, and kept where someone wrote to it in between', async () => {
+    const org = target([1, 2, 3].map((n) => ({ n, at: TAKEN_UP })));
+    const first = part(FIRST_END, ...[1, 2, 3].map((n) => fill(n, ['Roles'], BEFORE)));
+    const second = part(
+      SECOND_END,
+      fill(1, ['StartDate'], AT_THE_END),
+      fill(2, ['StartDate'], SINCE),
+      fill(3, ['StartDate'], AT_THE_END, COLLEAGUE),
+    );
+
+    const outcome = await removeRunRecords(org, PLAN, both(first, second));
+
+    expect(outcome.relations).toMatchObject({ planned: 3, givenBack: 1, keptChanged: 2 });
+    expect([1, 2, 3].map((n) => [roleOf(org, n), startOf(org, n)])).toEqual([
+      [null, null],
+      ['Decision Maker', '2026-01-05'],
+      ['Decision Maker', '2026-01-05'],
+    ]);
+  });
+
+  it('is emptied where the second found empty all the first had set out to fill, whoever wrote to it in between', async () => {
+    const org = target([{ n: 1, at: TAKEN_UP }]);
+
+    const outcome = await removeRunRecords(
+      org,
+      PLAN,
+      both(
+        part(FIRST_END, fill(1, ['Roles'], BEFORE)),
+        part(SECOND_END, fill(1, ['Roles'], SINCE)),
+      ),
+    );
+
+    expect(outcome.relations).toMatchObject({ givenBack: 1, keptChanged: 0 });
+  });
+
+  it('is given back part by part, whichever goes first', async () => {
+    const first = part(FIRST_END, fill(1, ['Roles'], BEFORE));
+    const second = part(SECOND_END, fill(1, ['StartDate'], AT_THE_END));
+    const laterParts = [
+      {
+        span: { runRecordedAt: SECOND_END, runDurationMs: 0, runRecordedAheadMs: 0 },
+        relationsFilled: second,
+      },
+    ];
+    const ofTheFirst = options({ relationsFilled: [first], laterParts });
+    const ofTheSecond = options({ relationsFilled: [second], runRecordedAt: SECOND_END });
+
+    for (const order of [
+      [ofTheFirst, ofTheSecond],
+      [ofTheSecond, ofTheFirst],
+    ]) {
+      const org = target([{ n: 1, at: TAKEN_UP }]);
+      const done = await removeRunRecords(org, [], order[0]);
+      expect(done.relations).toMatchObject({ planned: 1, givenBack: 1 });
+      expect([roleOf(org, 1), startOf(org, 1)].filter((held) => held === null)).toHaveLength(1);
+
+      const then = await removeRunRecords(org, [], {
+        ...order[1],
+        removalSpans: done.span ? [done.span] : [],
+      });
+      expect(then.relations).toMatchObject({ planned: 1, givenBack: 1 });
+      expect([roleOf(org, 1), startOf(org, 1)]).toEqual([null, null]);
+    }
   });
 });
 

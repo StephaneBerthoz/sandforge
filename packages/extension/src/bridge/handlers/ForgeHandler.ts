@@ -434,6 +434,7 @@ import {
 } from '../../modules/forge/relationsGivenBack.js';
 import {
   givesRelationsBack,
+  relationsFilledIn,
   relationsToEmptyOf,
   removalJudgedAs,
   removalStepsOf,
@@ -8085,7 +8086,10 @@ export class ForgeHandler implements DomainHandler {
       // The run's other parts, removed apart from this one: what this
       // removal's deletes restamp of their records is kept on each, and what
       // the removals of each had the org create is read as theirs.
-      if (total > 0) parts = await this.otherPartsOf(forgeId, targetOrgId, conn);
+      const relationsFilled = relationsFilledIn(entry, relations);
+      if (total > 0 || relationsFilled) {
+        parts = await this.otherPartsOf(forgeId, targetOrgId, conn);
+      }
       const removalSpans = spansOf(entry.removalSpans, parts?.spans);
       if (sweepOf) {
         sweeping = await this.sweepOfRemoval({
@@ -8167,9 +8171,7 @@ export class ForgeHandler implements DomainHandler {
                   }
                 : {}),
               ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
-              ...(relations.length > 0
-                ? { relationsFilled: { relations, recordedAt: new Date(entry.timestamp) } }
-                : {}),
+              ...(relationsFilled ? { relationsFilled: [relationsFilled] } : {}),
               sayTakenUnderKept: true,
               readWhoChanged: true,
               ofPart: { part: forgeId, ...(entry.created ? { created: entry.created } : {}) },

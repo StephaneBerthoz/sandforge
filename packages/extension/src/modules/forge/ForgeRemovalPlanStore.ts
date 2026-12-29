@@ -114,8 +114,10 @@ const planSchema = z.object({
         z.object({
           id: idSchema,
           fields: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/)),
+          found: z.object({ at: dateSchema, by: idSchema }).optional().catch(undefined),
         }),
       ),
+      sentAt: dateSchema.optional().catch(undefined),
     })
     .optional(),
   removalStamps: z.record(idSchema, dateSchema).optional(),

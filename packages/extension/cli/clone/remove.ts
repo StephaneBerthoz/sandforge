@@ -2256,7 +2256,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
           // Of a run cut and taken up, its other parts, read before the first
           // write: what its deletes restamp of their records is the run's doing.
           ...(alongside.length > 0 ? { otherParts: alongside } : {}),
-          ...relationsFilledOption(toEmpty, summary.finishedAt),
+          ...relationsFilledOption(toEmpty, summary, ofTheRun ? [] : itsParts?.parts),
           includeChanged: args.includeChanged,
           sayTakenUnderKept: true,
           readWhoChanged: true,
@@ -2892,7 +2892,7 @@ async function previewRemoval(
         // rules made of them — is said as the removal would take it.
         ...(summary.result.runUserId ? { runUserId: summary.result.runUserId } : {}),
         ...(wouldTake ? { automationMade: wouldTake } : {}),
-        ...relationsFilledOption(toEmpty, summary.finishedAt),
+        ...relationsFilledOption(toEmpty, summary, ofTheRun ? [] : inParts?.parts),
         includeChanged: args.includeChanged,
         previewOnly: true,
         previewHeld: true,

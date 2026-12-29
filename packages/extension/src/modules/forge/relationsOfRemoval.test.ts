@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   givesRelationsBack,
+  relationsFilledIn,
   relationsToEmptyOf,
   removalJudgedAs,
   removalStepsOf,
@@ -29,6 +30,24 @@ const filled = (relations: ForgeRelationFilled[], records = 2): RunThatFilled =>
 /** A journal that names both, or whose file is gone. */
 const journalOf = (relations: ForgeRelationFilled[] | undefined) => ({
   relationsFilledOf: vi.fn(async () => relations),
+});
+
+describe('relationsFilledIn', () => {
+  it('dates them by when the run was recorded, or by the last update of one killed since', () => {
+    const timestamp = '2026-12-29T10:00:00.000Z';
+
+    expect(relationsFilledIn({ ...filled(TWO), timestamp })).toEqual({
+      relations: TWO,
+      recordedAt: new Date(timestamp),
+    });
+    expect(relationsFilledIn({ ...filled([]), timestamp }, TWO)?.relations).toEqual(TWO);
+    const killed = {
+      relationsFilled: { records: 2, relations: TWO, sentAt: '2026-12-29T10:04:00.000Z' },
+      timestamp,
+    };
+    expect(relationsFilledIn(killed)?.recordedAt).toEqual(new Date('2026-12-29T10:04:00.000Z'));
+    expect(relationsFilledIn({ timestamp })).toBeUndefined();
+  });
 });
 
 describe('relationsToEmptyOf', () => {

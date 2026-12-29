@@ -1385,14 +1385,23 @@ export class ForgeRunStore {
 
   /**
    * Keep, at once and before the update goes, the fields it fills of the
-   * relations of contacts the target held before the run: a removal of the
-   * run empties them again, of one killed as the update went too.
+   * relations of contacts the target held before the run, how it found each,
+   * and when it goes: a removal of the run empties them again, of one killed
+   * as the update went too.
    */
-  filled(relations: readonly ForgeRelationFilled[]): void {
+  filled(relations: readonly ForgeRelationFilled[], at: Date = new Date()): void {
     if (relations.length === 0) return;
     this.clock?.wrote();
-    for (const { id, fields } of relations) {
-      this.write(JSON.stringify([FILLED_TAG, id, fields]));
+    for (const { id, fields, found } of relations) {
+      this.write(
+        JSON.stringify([
+          FILLED_TAG,
+          id,
+          fields,
+          at.toISOString(),
+          ...(found ? [found.at, found.by] : []),
+        ]),
+      );
     }
     this.flush();
   }

@@ -259,8 +259,10 @@ const runSummarySchema = z.object({
               z.object({
                 id: summaryIdSchema,
                 fields: z.array(z.string().regex(API_NAME_RE, 'not an API name')),
+                found: z.object({ at: summaryDateSchema, by: summaryIdSchema }).optional(),
               }),
             ),
+            sentAt: summaryDateSchema.optional(),
           })
           .optional(),
       })
@@ -479,11 +481,15 @@ export function journalGoneWords(target: string, objects: readonly string[] = []
 }
 
 /** The relations whose empty fields a run filled, as its journal names every one of them. */
-function filledOf(
-  read: Pick<ForgeRunJournalRead, 'relationsFilled'>,
-): Pick<RunSummary['result'], 'directRelations'> {
-  return read.relationsFilled
-    ? { directRelations: { filled: { relations: read.relationsFilled } } }
+function filledOf({
+  relationsFilled: relations,
+  relationsFilledAt: sentAt,
+}: Pick<ForgeRunJournalRead, 'relationsFilled' | 'relationsFilledAt'>): Pick<
+  RunSummary['result'],
+  'directRelations'
+> {
+  return relations
+    ? { directRelations: { filled: { relations, ...(sentAt !== undefined ? { sentAt } : {}) } } }
     : {};
 }
 

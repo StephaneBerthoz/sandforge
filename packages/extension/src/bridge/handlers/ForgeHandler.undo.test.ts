@@ -524,6 +524,61 @@ describe('forge:undo', () => {
       expect(history()[0].undo).toMatchObject({ deleted: 0, relationsLeft: 0 });
     });
 
+    it.each([
+      ['the run', ['forge-1', 'forge-2']],
+      ['its retry', ['forge-2', 'forge-1']],
+    ])(
+      'empties what the run and its retry each filled of one relation, %s removed first, though neither created a record',
+      async (_, order) => {
+        const relation = RELATIONS[0];
+        const filling = (fields: string[], at: string) => ({
+          directRelations: {
+            records: 1,
+            given: 1,
+            filled: {
+              records: 1,
+              relations: [{ id: relation, fields, found: { at, by: USER } }],
+            },
+          },
+        });
+        org.rows.set('AccountContactRelation', [
+          {
+            Id: relation,
+            Roles: 'Decision Maker',
+            StartDate: '2026-01-05',
+            LastModifiedDate: '2026-09-20T12:04:00.000+0000',
+            LastModifiedById: USER,
+          },
+        ]);
+        const run = {
+          ...onlyFilled(),
+          ...filling(['Roles'], '2026-09-01T08:00:00.000+0000'),
+        };
+        const retry = {
+          ...onlyFilled(),
+          ...filling(['StartDate'], DURING_RUN),
+          forgeId: 'forge-2',
+          retryOf: 'forge-1',
+          timestamp: '2026-09-20T12:05:00.000Z',
+        };
+        store.set('forge:history', [retry, run], 'forge');
+
+        for (const forgeId of order) {
+          vi.mocked(deps.broker.postToWebview).mockClear();
+          await handler.handle(buildMsg('forge:undo', { forgeId }));
+          expect(errors()).toEqual([]);
+          expect(answer()).toMatchObject({
+            status: 'success',
+            relations: { planned: 1, givenBack: 1, keptChanged: 0 },
+          });
+        }
+
+        expect(org.rows.get('AccountContactRelation')).toEqual([
+          expect.objectContaining({ Roles: null, StartDate: null }),
+        ]);
+      },
+    );
+
     it('reads for its question what the target runs as they are updated, and mutes it', async () => {
       holding();
       store.set('forge:history', [runEntry({ directRelations })], 'forge');

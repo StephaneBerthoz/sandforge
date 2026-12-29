@@ -21,9 +21,14 @@ import {
   removalStepsAutomationLines,
   removalStepsAutomationRefusal,
 } from '../../src/modules/forge/ForgeRunGate.js';
+import { laterDateOf } from '../../src/modules/forge/journalRecords.js';
 import type { RelationsFilled } from '../../src/modules/forge/relationsGivenBack.js';
 import { removalStepsOf } from '../../src/modules/forge/relationsOfRemoval.js';
+import { relationsFilledBy, type RunPartSaid } from '../../src/modules/forge/runParts.js';
 import type { RunSummary } from '../removal/sweepCli.js';
+
+/** What a run's summary, or its journal, names of the relations it filled. */
+type RelationsNamed = Pick<RunSummary['result'], 'directRelations'>;
 
 /**
  * The relations a removal sets out to empty again: those its summary, or its
@@ -33,7 +38,7 @@ import type { RunSummary } from '../removal/sweepCli.js';
  * are left alone.
  */
 export function relationsToEmpty(
-  result: Pick<RunSummary['result'], 'directRelations' | 'createdByObject'>,
+  result: RelationsNamed & Pick<RunSummary['result'], 'createdByObject'>,
   earlier: Pick<EarlierRemovals, 'relationsLeft'> | undefined,
 ): ForgeRelationFilled[] {
   const createdSome = result.createdByObject.some(({ sourceIds }) => sourceIds.length > 0);
@@ -41,17 +46,28 @@ export function relationsToEmpty(
   return result.directRelations?.filled?.relations ?? [];
 }
 
-/** Those, as `removeRunRecords` is handed them: nothing when there is none. */
+/**
+ * Those, as `removeRunRecords` is handed them: nothing when there is none.
+ * Of the journal of a run cut and taken up, what each of its parts filled is
+ * read against that part's own end: read against the last one's, a role its
+ * user corrected by hand between two parts was emptied as the run's.
+ *
+ * @param parts - The parts of the run, when the removal takes every one.
+ */
 export function relationsFilledOption(
   relations: readonly ForgeRelationFilled[],
-  finishedAt: string | undefined,
-): { relationsFilled?: RelationsFilled } {
+  { finishedAt, result }: Pick<RunSummary, 'finishedAt'> & { result: RelationsNamed },
+  parts: readonly RunPartSaid[] = [],
+): { relationsFilled?: RelationsFilled[] } {
   if (relations.length === 0) return {};
+  if (parts.length > 1) {
+    return { relationsFilled: parts.flatMap((part) => relationsFilledBy(part) ?? []) };
+  }
+  const ended = laterDateOf(finishedAt, result.directRelations?.filled?.sentAt);
   return {
-    relationsFilled: {
-      relations,
-      ...(finishedAt !== undefined ? { recordedAt: new Date(finishedAt) } : {}),
-    },
+    relationsFilled: [
+      { relations, ...(ended !== undefined ? { recordedAt: new Date(ended) } : {}) },
+    ],
   };
 }
 

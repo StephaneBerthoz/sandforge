@@ -53,6 +53,9 @@ export const RELATIONS_PER_UPDATE = 200;
  */
 export const RELATIONS_FILLED_KEPT = 50_000;
 
+/** When a relation was last modified, and by whom. */
+const LAST_WRITE = ['LastModifiedDate', 'LastModifiedById'] as const;
+
 /** Why a relation keeps its own value of a field. */
 const KEEPS_ITS_OWN = 'only what it held empty is given to a relation the run did not just make';
 
@@ -152,14 +155,14 @@ export class DirectRelations {
     };
     const found = await findDirectRelations({
       rows,
-      fields: [...fields, ...fixedFields],
+      fields: [...fields, ...fixedFields, ...LAST_WRITE],
       contactOf: contactAt,
       query,
     });
-    /** The relations of contacts the target held before the run. */
-    const heldBefore = new Set(
-      [...found].flatMap(([at, { id }]) =>
-        id !== undefined && contactAt('', at)?.created !== true ? [id] : [],
+    /** The relations of contacts the target held before the run, as they were read. */
+    const heldBefore = new Map(
+      [...found].flatMap(([at, { id, held = {} }]) =>
+        id !== undefined && contactAt('', at)?.created !== true ? [[id, held] as const] : [],
       ),
     );
     const waiting = new Set<string>();
@@ -177,8 +180,16 @@ export class DirectRelations {
         for (const record of sent) waiting.add(String(record['Id']));
         const filled = sent.flatMap((record): ForgeRelationFilled[] => {
           const id = String(record['Id']);
-          if (!heldBefore.has(id)) return [];
-          return [{ id, fields: Object.keys(record).filter((field) => field !== 'Id') }];
+          const held = heldBefore.get(id);
+          if (!held) return [];
+          const [at, by] = LAST_WRITE.map((field) => held[field]);
+          return [
+            {
+              id,
+              fields: Object.keys(record).filter((field) => field !== 'Id'),
+              ...(typeof at === 'string' && typeof by === 'string' ? { found: { at, by } } : {}),
+            },
+          ];
         });
         if (filled.length === 0) return;
         onFilled?.(filled);

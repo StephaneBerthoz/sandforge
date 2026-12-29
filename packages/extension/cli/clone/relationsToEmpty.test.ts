@@ -42,14 +42,50 @@ describe('the relations a removal empties again', () => {
   });
 
   it('are handed over with when the run was recorded, and not at all when there is none', () => {
-    expect(relationsFilledOption(FILLED, '2026-10-01T10:00:06.000Z')).toEqual({
-      relationsFilled: { relations: FILLED, recordedAt: new Date('2026-10-01T10:00:06.000Z') },
+    const finishedAt = '2026-10-01T10:00:06.000Z';
+
+    expect(relationsFilledOption(FILLED, { finishedAt, result: result() })).toEqual({
+      relationsFilled: [{ relations: FILLED, recordedAt: new Date(finishedAt) }],
     });
-    expect(relationsFilledOption(FILLED, undefined)).toEqual({
-      relationsFilled: { relations: FILLED },
+    expect(relationsFilledOption(FILLED, { result: result() })).toEqual({
+      relationsFilled: [{ relations: FILLED }],
     });
-    expect(relationsFilledOption([], '2026-10-01T10:00:06.000Z')).toEqual({});
+    expect(relationsFilledOption([], { finishedAt, result: result() })).toEqual({});
     expect(relationsPlanLines([])).toEqual([]);
+    // Killed as it filled them, a run stopped no earlier than the last it sent.
+    const sentAt = '2026-10-01T10:09:00.000Z';
+    const killed = { directRelations: { filled: { relations: FILLED, sentAt } } };
+    expect(relationsFilledOption(FILLED, { finishedAt, result: killed })).toEqual({
+      relationsFilled: [{ relations: FILLED, recordedAt: new Date(sentAt) }],
+    });
+  });
+
+  it('are handed over part by part of a run cut and taken up, each with its own end', () => {
+    const TWO = [{ id: '07k000000000002AAA', fields: ['Roles'] }];
+    const part = { linked: [], wrote: [] };
+    const parts = [
+      {
+        ...part,
+        part: 0,
+        endedAt: '2026-10-01T10:00:06.000Z',
+        relationsFilled: FILLED,
+        relationsFilledAt: '2026-10-01T10:02:00.000Z',
+        clock: [{ at: '2026-10-01T10:00:00.000Z', ahead: 1500 }],
+      },
+      { ...part, part: 1, endedAt: '2026-10-01T11:00:00.000Z' },
+      { ...part, part: 2, endedAt: '2026-10-01T12:00:00.000Z', relationsFilled: TWO },
+    ];
+
+    expect(relationsFilledOption([...FILLED, ...TWO], { result: result() }, parts)).toEqual({
+      relationsFilled: [
+        {
+          relations: FILLED,
+          recordedAt: new Date('2026-10-01T10:02:00.000Z'),
+          recordedAheadMs: 1500,
+        },
+        { relations: TWO, recordedAt: new Date('2026-10-01T12:00:00.000Z') },
+      ],
+    });
   });
 });
 

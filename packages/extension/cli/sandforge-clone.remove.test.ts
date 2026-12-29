@@ -1933,10 +1933,9 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', file(filling()), '--target', 'TGT'])).toBeUndefined();
 
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual(PLAN);
-      expect(removalOptions().relationsFilled).toEqual({
-        relations: FILLED,
-        recordedAt: new Date('2026-10-01T10:00:06.000Z'),
-      });
+      expect(removalOptions().relationsFilled).toEqual([
+        { relations: FILLED, recordedAt: new Date('2026-10-01T10:00:06.000Z') },
+      ]);
       expect(printed).toContain(PLANNED);
       expect(printed).toContain(
         '  AccountContactRelation: 2 given back empty, of 2 relation(s) of contacts the target ' +
@@ -1968,7 +1967,7 @@ describe('sandforge-clone --remove', () => {
       });
       expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([]);
-      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
       expect(printed).toContain('nothing left of the run to remove but what it filled');
 
       // Given back, every one: a third removal has nothing left to take.
@@ -1989,7 +1988,7 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', file(onlyFilling()), '--target', 'TGT'])).toBeUndefined();
 
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([]);
-      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
       expect(printed).toContain(PLANNED);
       expect(printed.join('\n')).not.toContain('created no record');
     });
@@ -2029,7 +2028,7 @@ describe('sandforge-clone --remove', () => {
 
       expect(removalOptions()).toMatchObject({
         previewOnly: true,
-        relationsFilled: { relations: FILLED },
+        relationsFilled: [{ relations: FILLED }],
       });
       const said = JSON.parse(stdout.join('')) as {
         preview: Record<string, unknown>;
@@ -2057,7 +2056,7 @@ describe('sandforge-clone --remove', () => {
       const journal = file(disk.text(), 'run.ndjson');
 
       expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
-      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
 
       vi.mocked(removeRunRecords).mockClear();
       const summary = filling({
@@ -2066,7 +2065,30 @@ describe('sandforge-clone --remove', () => {
       const named = file({ ...summary, journal, part: 0 }, 'saved-elsewhere.json');
       rmSync(removalsPath(journal), { force: true });
       expect(await run(['--remove', named, '--target', 'TGT'])).toBeUndefined();
-      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
+    });
+
+    it('hands over what each part of a run cut and taken up filled with the end of that part, for the removal of its journal', async () => {
+      const disk = memoryRunFile(
+        `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+      );
+      const cut = ForgeRunStore.open(disk);
+      cut.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+      cut.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
+      cut.filled([FILLED[0]], new Date('2026-10-01T10:02:00.000Z'));
+      cut.close();
+      const again = ForgeRunStore.open(disk);
+      again.beginPart(new Date('2026-10-01T14:00:00.000Z'));
+      again.filled([FILLED[1]], new Date('2026-10-01T14:03:00.000Z'));
+      again.close();
+      const journal = file(disk.text(), 'run.ndjson');
+
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
+
+      expect(removalOptions().relationsFilled).toEqual([
+        { relations: [FILLED[0]], recordedAt: new Date('2026-10-01T10:02:00.000Z') },
+        { relations: [FILLED[1]], recordedAt: new Date('2026-10-01T14:03:00.000Z') },
+      ]);
     });
   });
 

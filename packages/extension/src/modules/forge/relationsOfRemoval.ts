@@ -16,6 +16,8 @@ import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { DUPLICATE_SET_OBJECT } from './duplicateRecordSets.js';
 import type { ForgeRunJournal } from './ForgeRunJournal.js';
+import { laterDateOf } from './journalRecords.js';
+import type { RelationsFilled } from './relationsGivenBack.js';
 
 /** What a run keeps of the relations it filled: its history entry, or the plan kept of it. */
 export type RunThatFilled = Partial<
@@ -52,6 +54,21 @@ export async function relationsToEmptyOf(
   const part = run.inJournal?.part ?? run.journalPart;
   if (journalId === undefined || part === undefined) return undefined;
   return await journal?.relationsFilledOf(journalId, part).catch(() => undefined);
+}
+
+/**
+ * Those, as `removeRunRecords` is handed them: with when the run was
+ * recorded, or, told by its journal alone, when the last of them went.
+ * Nothing when there is none.
+ */
+export function relationsFilledIn(
+  run: Pick<RunThatFilled, 'relationsFilled' | 'directRelations'> & { timestamp: string },
+  relations: readonly ForgeRelationFilled[] = (run.relationsFilled ?? run.directRelations?.filled)
+    ?.relations ?? [],
+): RelationsFilled | undefined {
+  if (relations.length === 0) return undefined;
+  const { sentAt } = run.relationsFilled ?? run.directRelations?.filled ?? {};
+  return { relations, recordedAt: new Date(laterDateOf(run.timestamp, sentAt) ?? run.timestamp) };
 }
 
 /**

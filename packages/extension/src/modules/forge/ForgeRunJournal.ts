@@ -58,7 +58,13 @@ import {
   type InFlightReconciliation,
   type InFlightTarget,
 } from './ForgeInFlight.js';
-import { HashedKeys, JournalPart, relationFilledOf, unattributedOf } from './journalRecords.js';
+import {
+  HashedKeys,
+  JournalPart,
+  laterDateOf,
+  relationFilledOf,
+  unattributedOf,
+} from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
@@ -444,6 +450,8 @@ export interface ForgeRunJournalRead {
    * Absent when there is none.
    */
   relationsFilled?: ForgeRelationFilled[];
+  /** When the last update that filled one went, on the clock of the machine that ran it. */
+  relationsFilledAt?: string;
   /**
    * Per object, the rows the parts read linked to what the platform wrote
    * itself with a record the run created, as each counted them
@@ -1174,8 +1182,8 @@ export class ForgeRunJournal {
     let current = -1;
     for await (const line of this.deps.readLines(this.filePath(journalId))) {
       if (line.startsWith('{"part"')) current++;
-      const relation = current === part ? relationFilledOf(line) : undefined;
-      if (relation) filled.push(relation);
+      const read = current === part ? relationFilledOf(line) : undefined;
+      if (read) filled.push(read.relation);
     }
     return filled;
   }
@@ -1434,6 +1442,7 @@ export class ForgeRunJournal {
     let byThePlatform = new Map<string, number>();
     /** The relations the parts read filled fields of. */
     let filled: ForgeRelationFilled[] = [];
+    let filledAt: string | undefined;
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
     const newPart = (): void => {
@@ -1446,6 +1455,7 @@ export class ForgeRunJournal {
         withTheirRecord = new Set();
         byThePlatform = new Map();
         filled = [];
+        filledAt = undefined;
       }
     };
     /** Whether the part under way is one whose records are read. */
@@ -1473,9 +1483,11 @@ export class ForgeRunJournal {
           unattributed.set(unmatched.object, ids);
           continue;
         }
-        const relation = relationFilledOf(line);
-        if (relation) {
-          if (reading()) filled.push(relation);
+        const fills = relationFilledOf(line);
+        if (fills) {
+          if (!reading()) continue;
+          filled.push(fills.relation);
+          filledAt = laterDateOf(filledAt, fills.sentAt);
           continue;
         }
         const [tag, sourceId, targetId, object] = value as unknown[];
@@ -1606,6 +1618,7 @@ export class ForgeRunJournal {
       },
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
       ...(filled.length > 0 ? { relationsFilled: filled } : {}),
+      ...(filledAt !== undefined ? { relationsFilledAt: filledAt } : {}),
       ...(byThePlatform.size > 0
         ? {
             writtenByThePlatform: [...byThePlatform].map(([objectApiName, rows]) => ({

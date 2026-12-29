@@ -448,23 +448,33 @@ describe("a run's journal", () => {
     const first = journal.open('filled');
     first.beginPart(STARTED);
     first.setMapping('created', ACCOUNT_A, NEW_ACCOUNT_A, 'Account');
-    first.filled([{ id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] }]);
+    const [one, two] = [
+      { id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] },
+      {
+        id: '07k000000000002AAA',
+        fields: ['Roles'],
+        found: { at: '2026-10-14T07:00:00.000+0000', by: '005000000000001AAA' },
+      },
+    ];
+    first.filled([one], new Date('2026-10-14T08:02:00.000Z'));
     first.close();
     await journal.stop('filled', 'cancelled', 'forge-first');
     await journal.resumingAt(journal.pathOf('filled'));
     const store = journal.openAt(journal.pathOf('filled'));
     store.beginPart(STARTED);
-    store.filled([{ id: '07k000000000002AAA', fields: ['Roles'] }]);
+    store.filled([two], new Date('2026-10-14T09:03:00.000Z'));
     store.close();
     const file = journal.pathOf('filled');
-    const [one, two] = [
-      { id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] },
-      { id: '07k000000000002AAA', fields: ['Roles'] },
-    ];
 
     expect((await journal.readAt(file, 'all'))?.relationsFilled).toEqual([one, two]);
-    expect((await journal.readAt(file, 0))?.relationsFilled).toEqual([one]);
-    expect((await journal.readAt(file))?.relationsFilled).toEqual([two]);
+    expect(await journal.readAt(file, 0)).toMatchObject({
+      relationsFilled: [one],
+      relationsFilledAt: '2026-10-14T08:02:00.000Z',
+    });
+    expect(await journal.readAt(file)).toMatchObject({
+      relationsFilled: [two],
+      relationsFilledAt: '2026-10-14T09:03:00.000Z',
+    });
     expect(await journal.relationsFilledOf('filled', 0)).toEqual([one]);
     expect(await journal.relationsFilledOf('filled', 1)).toEqual([two]);
     expect(await journal.relationsFilledOf('gone', 0)).toBeUndefined();

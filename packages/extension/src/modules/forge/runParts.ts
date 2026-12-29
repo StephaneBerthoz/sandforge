@@ -7,6 +7,7 @@
 import type {
   ForgeFoundAtResume,
   ForgeLastModified,
+  ForgeRelationFilled,
   ForgeRunObjectRecords,
   ForgeStampedAtResume,
   ForgeStatusSent,
@@ -18,6 +19,8 @@ import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
 import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
+import { laterDateOf, relationFilledOf } from './journalRecords.js';
+import type { RelationsFilled } from './relationsGivenBack.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
 /** A Salesforce id, as a journal writes one. */
@@ -70,6 +73,14 @@ export interface RunPartSaid {
   foundSince?: ForgeRunObjectRecords[];
   /** The statuses it was giving back as it was killed, or whose answer was lost (`statusSent`). */
   statusesSent?: ForgeStatusSent[];
+  /** The relations of contacts the target held whose empty fields it filled: see `ForgeRunStore.filled`. */
+  relationsFilled?: ForgeRelationFilled[];
+  /**
+   * When the last update that filled one went, on that clock. It ends what
+   * the part wrote to relations, never what it wrote to its records: see
+   * {@link lastSentAt}.
+   */
+  relationsFilledAt?: string;
   /** Who was the last to modify its records as it ended, where it kept that. */
   lastModified?: ForgeLastModified[];
   /**
@@ -91,6 +102,8 @@ interface PartLines {
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
   statuses: StatusesSentRead;
+  relationsFilled: ForgeRelationFilled[];
+  relationsFilledAt?: string;
   lastModified?: ForgeLastModified[];
   /** By object, the records a line names as found since. */
   foundSince: Map<string, string[]>;
@@ -103,6 +116,7 @@ const partBegun = (startedAt?: string): PartLines => ({
   wrote: new WroteToRead(),
   stamps: new StampsRead(),
   statuses: new StatusesSentRead(),
+  relationsFilled: [],
   foundSince: new Map(),
 });
 
@@ -182,6 +196,12 @@ export async function runPartsSaid(
       (current.found ??= []).push(found);
       continue;
     }
+    const fills = relationFilledOf(line);
+    if (fills) {
+      current.relationsFilled.push(fills.relation);
+      current.relationsFilledAt = laterDateOf(current.relationsFilledAt, fills.sentAt);
+      continue;
+    }
     const lastModified = lastModifiedOf(line);
     if (lastModified) {
       current.lastModified = lastModified;
@@ -227,6 +247,8 @@ export async function runPartsSaid(
     ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
     ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
     ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
+    ...(said.relationsFilled.length > 0 ? { relationsFilled: said.relationsFilled } : {}),
+    ...(said.relationsFilledAt ? { relationsFilledAt: said.relationsFilledAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
     ...(said.statuses.unanswered ? { statusesSent: said.statuses.unanswered } : {}),
     ...(clock.length > 0 ? { clock } : {}),
@@ -292,6 +314,22 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
   };
 }
 
+/**
+ * The relations a part filled, with when it last wrote to one: as it ended,
+ * or, killed since its last call, as the last of those updates went. Nothing
+ * of a part that filled none.
+ */
+export function relationsFilledBy(part: RunPartSaid): RelationsFilled | undefined {
+  if (!part.relationsFilled) return undefined;
+  const ended = laterDateOf(part.endedAt, part.relationsFilledAt);
+  const ahead = aheadAt(part.clock, Date.parse(ended ?? ''));
+  return {
+    relations: part.relationsFilled,
+    ...(ended !== undefined ? { recordedAt: new Date(ended) } : {}),
+    ...(ahead !== undefined ? { recordedAheadMs: ahead } : {}),
+  };
+}
+
 /** `time` of a part, moved so that the gap kept at `as` moves it to where its own would. */
 function byItsClock({ clock }: RunPartSaid, time: number, as: number): number {
   const [own, given] = [aheadAt(clock, time), aheadAt(clock, as)];
@@ -308,7 +346,15 @@ function byItsClock({ clock }: RunPartSaid, time: number, as: number): number {
  */
 export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
   const { wrote, linked, found, stamped, statusesSent } = part;
-  if (wrote.length === 0 && linked.length === 0 && !found && !stamped && !statusesSent) {
+  const relationsFilled = relationsFilledBy(part);
+  if (
+    wrote.length === 0 &&
+    linked.length === 0 &&
+    !found &&
+    !stamped &&
+    !statusesSent &&
+    !relationsFilled
+  ) {
     return undefined;
   }
   const own = machineSpanOf(part);
@@ -318,7 +364,11 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
     ? new Date(byItsClock(part, sent, own?.runRecordedAt?.getTime() ?? sent))
     : undefined;
   const ahead = own ? own.runRecordedAheadMs : aheadAt(part.clock, sent);
-  const span = own ?? (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 });
+  const filledAt = relationsFilled?.recordedAt;
+  const span =
+    own ??
+    (lastSentAt && { runRecordedAt: lastSentAt, runDurationMs: 0 }) ??
+    (filledAt && { runRecordedAt: filledAt, runDurationMs: 0 });
   if (!span) return undefined;
   /** When a write lost its answer, moved as the last one sent is. */
   const movedToo = (stamp: ForgeStampedAtResume): ForgeStampedAtResume => {
@@ -341,6 +391,7 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
     ...(found ? { found } : {}),
     ...(stamped ? { stamped: stamped.map(movedToo) } : {}),
     ...(statusesSent ? { statusesSent } : {}),
+    ...(relationsFilled ? { relationsFilled } : {}),
   };
 }
 

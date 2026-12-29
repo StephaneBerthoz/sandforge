@@ -100,6 +100,7 @@ describe('interruptedRunOf, of a run that filled relations of contacts the targe
       created: [],
       remap: { table: {}, createdByObject: [], linked: [] },
       relationsFilled,
+      relationsFilledAt: '2026-10-14T08:02:00.000Z',
     };
 
     const entry = interruptedRunOf(read, GRAPH);
@@ -107,7 +108,12 @@ describe('interruptedRunOf, of a run that filled relations of contacts the targe
     expect(entry.directRelations).toEqual({
       records: 1,
       given: 0,
-      filled: { records: 1, relations: relationsFilled },
+      filled: {
+        records: 1,
+        relations: relationsFilled,
+        // Killed since, no other date of it says when it stopped writing.
+        sentAt: '2026-10-14T08:02:00.000Z',
+      },
     });
     expect(forgeRunHasLeft(entry)).toBe(true);
     expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('directRelations');

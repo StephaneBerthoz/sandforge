@@ -109,7 +109,11 @@ import {
   type Landing,
   type LateCall,
 } from './lateLanding.js';
-import { relationsToGiveBack, type RelationsFilled } from './relationsGivenBack.js';
+import {
+  relationsToGiveBack,
+  type FilledByAPart,
+  type RelationsFilled,
+} from './relationsGivenBack.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
@@ -681,9 +685,11 @@ export interface RunRemovalOptions {
   /**
    * What the run filled of the relations of contacts the target held before
    * it: emptied again before anything is deleted, those someone wrote to
-   * since left as they are (`relationsGivenBack.ts`). None is deleted.
+   * since left as they are (`relationsGivenBack.ts`). None is deleted. One
+   * entry a part of a run cut and taken up, the first first, each read
+   * against its own end.
    */
-  relationsFilled?: RelationsFilled;
+  relationsFilled?: readonly RelationsFilled[];
   /**
    * The sweep of what the target's automation created during the run
    * (`sweepRunRecords`), made once the removal has read the run's records —
@@ -1169,6 +1175,8 @@ export interface RunLaterPart {
   stamped?: readonly ForgeStampedAtResume[];
   /** The statuses it was giving back when it was killed: see {@link RunRemovalOptions.statusesSent}. */
   statusesSent?: readonly ForgeStatusSent[];
+  /** What it filled of relations it did not make: of one the part before filled too, no change since. */
+  relationsFilled?: RelationsFilled;
 }
 
 /**
@@ -2456,15 +2464,20 @@ export async function removeRunRecords(
           new Set(order.map(({ objectApiName }) => objectApiName)),
         )
       : undefined;
+  const earlierRemovals = (options.removalSpans ?? []).map((span) => ({
+    start: epochOf(span.first),
+    end: epochOf(span.last),
+    user: recordKey(span.userId),
+  }));
   // Read before the first write, as the records are.
   const relations = options.relationsFilled
     ? await relationsToGiveBack(
         session,
-        options.relationsFilled.relations,
+        relationsFilledRead(options, spans[0].end, clock.aheadMs),
         {
-          end: relationsEndOf(options, spans, clock.aheadMs),
           ...(options.runUserId ? { user: recordKey(options.runUserId) } : {}),
           includeChanged: options.includeChanged,
+          removals: earlierRemovals,
         },
         stopped,
       )
@@ -2513,11 +2526,7 @@ export async function removeRunRecords(
         partOf,
         removalStart: clock.start,
         removalUser: undefined,
-        earlierRemovals: (options.removalSpans ?? []).map((span) => ({
-          start: epochOf(span.first),
-          end: epochOf(span.last),
-          user: recordKey(span.userId),
-        })),
+        earlierRemovals,
         includeChanged: options.includeChanged,
         preview: previewed,
         inPlace,
@@ -2600,11 +2609,7 @@ export async function removeRunRecords(
     partOf,
     removalStart: clock.start,
     removalUser,
-    earlierRemovals: (options.removalSpans ?? []).map((span) => ({
-      start: epochOf(span.first),
-      end: epochOf(span.last),
-      user: recordKey(span.userId),
-    })),
+    earlierRemovals,
     includeChanged: options.includeChanged,
     ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
     ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
@@ -4613,25 +4618,32 @@ function runSpan(
 }
 
 /**
- * When the run may last have written to a relation, by the org's clock: the
- * end of its records' span, or, later, when it was recorded or stopped, as
- * it goes on to relations once its last record is created.
+ * What the parts of the run a removal takes filled of relations it did not
+ * make, and what those after them did (`left`), each with when it may last
+ * have written to one, by the org's clock: when it was recorded or stopped,
+ * as it goes on to relations once its last record is created.
+ *
+ * @param runEnd - When the run's records end: of a part that says no date.
  */
-function relationsEndOf(
-  options: Pick<
-    RunRemovalOptions,
-    'relationsFilled' | 'runStoppedAt' | 'runRecordedAt' | 'runRecordedAheadMs'
-  >,
-  spans: ReadonlyArray<Pick<PartSpan, 'end'>>,
+function relationsFilledRead(
+  options: Pick<RunRemovalOptions, 'relationsFilled' | 'laterParts' | 'runRecordedAheadMs'>,
+  runEnd: number,
   orgAheadMs: number,
-): number {
-  const ahead = options.runRecordedAheadMs ?? orgAheadMs;
-  const dates = [
-    options.relationsFilled?.recordedAt,
-    options.runStoppedAt,
-    options.runRecordedAt,
-  ].map((date) => (date?.getTime() ?? Number.NaN) + ahead + CLOCK_LEEWAY_MS);
-  return Math.max(...[...spans.map(({ end }) => end), ...dates].filter(Number.isFinite));
+): FilledByAPart[] {
+  const read = (filled: RelationsFilled, partAheadMs = orgAheadMs): FilledByAPart => ({
+    relations: filled.relations,
+    end: filled.recordedAt
+      ? filled.recordedAt.getTime() + (filled.recordedAheadMs ?? partAheadMs) + CLOCK_LEEWAY_MS
+      : runEnd,
+  });
+  return [
+    ...(options.relationsFilled ?? []).map((filled) => read(filled, options.runRecordedAheadMs)),
+    ...(options.laterParts ?? []).flatMap(({ relationsFilled, span }) =>
+      relationsFilled
+        ? [{ ...read(relationsFilled, span.runRecordedAheadMs), left: true as const }]
+        : [],
+    ),
+  ];
 }
 
 /** {@link runSpan}, as the dates the run was given, or its records and its record, tell it. */
