@@ -10449,7 +10449,7 @@
         "delete": "Eliminar",
         "giveBack": "Devolver valores",
         "bringBack": "Recuperar",
-        "cannotUndo": "No reversible",
+        "cannotUndo": "Retroceso imposible",
         "recreate": "Volver a crear",
         "customSetting": "Configuración personalizada (datos de configuración)",
         "rewind": "Retroceder",
@@ -10544,7 +10544,7 @@
         "filesNotHeld": "Este punto de control no contiene archivos — tomado antes de SandForge 1.70, o de objetos sin ellos: los archivos adjuntados desde entonces se quedan, y el resultado nombra los adjuntos a los registros que elimina."
       },
       "undoCannot": {
-        "title": "Lo que Deshacer no podría recuperar",
+        "title": "Lo que Deshacer este retroceso no podría recuperar",
         "line_one": "{{formatted}} registro de {{object}} que este retroceso elimina: Salesforce solo lo restaura con su registro padre, que se queda.",
         "line_other": "{{formatted}} registros de {{object}} que este retroceso elimina: Salesforce solo los restaura con su registro padre, que se queda.",
         "beforeParent_one": "{{formatted}} registro de {{object}} que este retroceso elimina antes de un registro al que apunta, que el retroceso elimina después: Salesforce ya no puede recuperarlo después de eso.",

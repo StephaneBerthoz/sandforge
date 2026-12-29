@@ -10449,7 +10449,7 @@
         "delete": "Supprimer",
         "giveBack": "Rendre les valeurs",
         "bringBack": "Rétablir",
-        "cannotUndo": "Impossible à défaire",
+        "cannotUndo": "Retour arrière impossible",
         "recreate": "Recréer",
         "customSetting": "Paramètre personnalisé (configuration)",
         "rewind": "Retour arrière",
@@ -10544,7 +10544,7 @@
         "filesNotHeld": "Ce point de contrôle ne contient aucun fichier — pris avant SandForge 1.70, ou d'objets sans eux : les fichiers joints depuis restent, et le résultat nomme ceux joints aux enregistrements qu'il supprime."
       },
       "undoCannot": {
-        "title": "Ce que l'annulation ne pourrait pas rétablir",
+        "title": "Ce que l'annulation de ce retour arrière ne pourrait pas rétablir",
         "line_one": "{{formatted}} enregistrement {{object}} que ce retour arrière supprime : Salesforce ne le restaure qu'avec son enregistrement parent, qui reste.",
         "line_other": "{{formatted}} enregistrements {{object}} que ce retour arrière supprime : Salesforce ne les restaure qu'avec leur enregistrement parent, qui reste.",
         "beforeParent_one": "{{formatted}} enregistrement {{object}} que ce retour arrière supprime avant un enregistrement vers lequel il pointe, que le retour arrière supprime ensuite : Salesforce ne peut plus le rétablir après cela.",

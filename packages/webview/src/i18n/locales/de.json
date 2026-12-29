@@ -10449,7 +10449,7 @@
         "delete": "Löschen",
         "giveBack": "Werte zurückgeben",
         "bringBack": "Zurückholen",
-        "cannotUndo": "Nicht umkehrbar",
+        "cannotUndo": "Nicht zurücksetzbar",
         "recreate": "Neu anlegen",
         "customSetting": "Benutzerdefinierte Einstellung (Konfiguration)",
         "rewind": "Zurücksetzen",
@@ -10544,7 +10544,7 @@
         "filesNotHeld": "Dieser Prüfpunkt enthält keine Dateien — vor SandForge 1.70 erstellt oder von Objekten ohne sie: Seitdem angehängte Dateien bleiben, und das Ergebnis nennt die an gelöschte Datensätze angehängten."
       },
       "undoCannot": {
-        "title": "Was das Rückgängigmachen nicht zurückholen könnte",
+        "title": "Was das Rückgängigmachen dieses Zurücksetzens nicht zurückholen könnte",
         "line_one": "{{formatted}} {{object}}-Datensatz, den dieses Zurücksetzen löscht: Salesforce stellt ihn nur mit seinem übergeordneten Datensatz wieder her, der bleibt.",
         "line_other": "{{formatted}} {{object}}-Datensätze, die dieses Zurücksetzen löscht: Salesforce stellt sie nur mit ihrem übergeordneten Datensatz wieder her, der bleibt.",
         "beforeParent_one": "{{formatted}} {{object}}-Datensatz, den dieses Zurücksetzen vor einem Datensatz löscht, auf den er verweist und den das Zurücksetzen danach löscht: Salesforce kann ihn danach nicht mehr zurückholen.",

@@ -209,10 +209,49 @@ describe('RewindPreview', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Object', 'Delete', 'Restore values', 'Undelete', 'Cannot undo', 'Rewind']);
+    ).toEqual(['Object', 'Delete', 'Restore values', 'Undelete', 'Cannot be rewound', 'Rewind']);
     expect(rowCells('Contact')).toEqual(['Contact', '5', '2', '0', '0']);
     expect(rowCells('Account')).toEqual(['Account', '3', '4', '1', '0']);
     expect(rowCells('Case')).toEqual(['Case', '0', '0', '0', '2']);
+  });
+
+  it('names apart what the rewind cannot take back, in the table, and what its own undo could not, in the sentences: a French page counted 0 under the word of the undo right above the sentence that counts 1', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await act(() => i18n.changeLanguage('fr'));
+    try {
+      renderPreview();
+      answerPreview({
+        diff: previewDiff({
+          objects: [
+            diffObject('AccountContactRelation', {
+              toDelete: { createdSince: 1, broughtBackSince: 0, comesBackWithParent: 0 },
+            }),
+          ],
+          undoCannot: [
+            { objectApiName: 'AccountContactRelation', count: 1, reason: 'deletedBeforeParent' },
+          ],
+        }),
+      });
+      const column = within(screen.getByTestId('checkpoint-preview-table')).getAllByRole(
+        'columnheader',
+      )[4];
+      expect(column.textContent).toBe('Retour arrière impossible');
+      expect(rowCells('AccountContactRelation').slice(0, 5)).toEqual([
+        'AccountContactRelation',
+        '1',
+        '0',
+        '0',
+        '0',
+      ]);
+      const box = screen.getByRole('region', {
+        name: "Ce que l'annulation de ce retour arrière ne pourrait pas rétablir",
+      });
+      expect(within(box).getByRole('listitem').textContent).toMatch(
+        /^1 enregistrement AccountContactRelation que ce retour arrière supprime avant /,
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('says what the numbers hold, only the lines that apply', () => {

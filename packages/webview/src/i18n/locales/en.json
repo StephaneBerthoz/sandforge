@@ -10449,7 +10449,7 @@
         "delete": "Delete",
         "giveBack": "Restore values",
         "bringBack": "Undelete",
-        "cannotUndo": "Cannot undo",
+        "cannotUndo": "Cannot be rewound",
         "recreate": "Make again",
         "customSetting": "Custom setting (configuration)",
         "rewind": "Rewind",
@@ -10544,7 +10544,7 @@
         "filesNotHeld": "This checkpoint holds no files — taken before SandForge 1.70, or of objects without them: files attached since stay, and the result names those attached to the records it deletes."
       },
       "undoCannot": {
-        "title": "What Undo could not bring back",
+        "title": "What undoing this rewind could not bring back",
         "line_one": "{{formatted}} {{object}} record this rewind deletes: Salesforce undeletes it only with its parent record, which stays.",
         "line_other": "{{formatted}} {{object}} records this rewind deletes: Salesforce undeletes them only with their parent record, which stays.",
         "beforeParent_one": "{{formatted}} {{object}} record this rewind deletes before a record it points at, which the rewind deletes next: Salesforce cannot bring it back after that.",

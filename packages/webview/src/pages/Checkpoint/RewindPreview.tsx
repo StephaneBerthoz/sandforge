@@ -1612,7 +1612,7 @@ interface ObjectTableProps {
 
 /**
  * Object by object: what a rewind deletes, gives back, brings back, makes
- * again and cannot undo; a custom setting named as one, configuration. With
+ * again and cannot take back; a custom setting named as one, configuration. With
  * a Rewind column, every object ticked to begin with, each object can be
  * left out of the rewind: its row then says it is not rewound, and its
  * numbers are what the rewind of the others does to it — nothing, or the
