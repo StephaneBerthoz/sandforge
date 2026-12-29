@@ -467,6 +467,12 @@ const isPrivate = (member) =>
   ts.isPrivateIdentifier(member.name ?? member) ||
   (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Private) !== 0;
 
+/** Whether `node` gives back the writer it is given, the dates its calls move kept (`MovedDates.writing`). */
+const watchesWriter = (node) =>
+  ts.isCallExpression(node) &&
+  ts.isPropertyAccessExpression(node.expression) &&
+  node.expression.name.text === 'writing';
+
 /** The operators whose value is one of the two they stand between. */
 const EITHER = new Set([
   ts.SyntaxKind.QuestionQuestionToken,
@@ -520,7 +526,9 @@ export function splittingWriterExports(text, taken = { names: [], places: [] }) 
     }
     if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return givesBack(node, kept);
     if (ts.isClassExpression(node)) return classHolds(node, kept);
-    if (ts.isNewExpression(node)) return (node.arguments ?? []).some((one) => holds(one, kept));
+    if (ts.isNewExpression(node) || watchesWriter(node)) {
+      return (node.arguments ?? []).some((one) => holds(one, kept));
+    }
     // A method of what holds one is not followed: `writer.write(rows)` gives no writer back.
     return (
       ts.isCallExpression(node) &&
@@ -956,6 +964,7 @@ test('reads a writer that splits as handed out however a listed file gives it ba
     cast: `export const f = () => ${writer} as DataWriter;`,
     later: `export function f() {\n  let writer;\n  writer = ${writer};\n  return writer;\n}`,
     wrapped: `export const f = () => new Adapter(${writer});`,
+    watched: `export const f = (dates, org) => dates.writing(org, ${writer});`,
     inner: `export function f() {\n  const make = () => ${writer};\n  return { writer: make() };\n}`,
     apart: `const both = () => ({ writer: ${writer} });\nexport function f() {\n  const { writer } = both();\n  return writer;\n}`,
     method: `export class f {\n  writer() {\n    return ${writer};\n  }\n}`,
