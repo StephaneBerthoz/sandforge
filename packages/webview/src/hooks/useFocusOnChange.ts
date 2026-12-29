@@ -16,6 +16,17 @@ export interface FocusOnChangeOptions {
 const NEVER_SHOWN = Symbol('never-shown');
 
 /**
+ * Focus an element, the page left where it is when the element already starts
+ * in the upper half of the window. The browser brings the whole of what it
+ * focuses into sight: a step of Forge taller than what the header, the ribbon
+ * and the steps above it leave of the window scrolled those out of it.
+ */
+function focusStart(element: HTMLElement): void {
+  const { top } = element.getBoundingClientRect();
+  element.focus({ preventScroll: top >= 0 && top < window.innerHeight / 2 });
+}
+
+/**
  * Hand `target` the keyboard when `key` changes, once the change has committed.
  *
  * A screen that swaps what it shows — a phase, a run's end — unmounts the
@@ -40,6 +51,6 @@ export function useFocusOnChange(
     const focused = document.activeElement;
     const free =
       focused === null || focused === document.body || (scope?.current?.contains(focused) ?? false);
-    if (free) target.current?.focus();
+    if (free && target.current) focusStart(target.current);
   }, [key, target, scope]);
 }
