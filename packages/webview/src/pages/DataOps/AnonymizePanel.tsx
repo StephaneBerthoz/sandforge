@@ -42,6 +42,7 @@ import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromO
 import { TemplateGaps } from './TemplateGaps';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
 import { ResumeLeaves } from './ResumeLeaves';
+import { ResumeRules } from './ResumeRules';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
 
@@ -794,6 +795,14 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const selectedPreview =
     preview && selectedTemplate && preview.templateId === selectedTemplate.id ? preview : null;
   const refusal = selectedPreview ? refusedFor(selectedPreview) : undefined;
+  /** The rules the org gives the automatic template, as Preview or else the coverage read them. */
+  const drawn = selectedPreview?.automatic ?? selectedCoverage?.automatic;
+  /** The rules a resume of it masks with instead: those its run began with. */
+  const keptRules = checkpoint?.automatic;
+  /** The rules the act being confirmed masks with. */
+  const confirmedRules = selectedTemplate?.automatic
+    ? ((confirming === 'resume' ? keptRules : drawn)?.rules ?? [])
+    : (selectedTemplate?.rules ?? []);
   /** Whether every line of field history the run would add to can be deleted: the box is offered then. */
   const historyDeletable = (selectedCoverage?.history ?? []).every(
     (o) => !historyHoldsValues(o) || o.deletable,
@@ -911,9 +920,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 {/* The automatic template has no rule of its own: the
                     confirmation and Preview read them from the org. */}
                 {selectedTemplate.automatic ? (
-                  <AutomaticTemplatePlan
-                    plan={selectedPreview?.automatic ?? selectedCoverage?.automatic}
-                  />
+                  <AutomaticTemplatePlan plan={drawn} />
                 ) : (
                   <>
                     <span className="text-xs text-text-secondary" data-testid="template-rule-count">
@@ -957,6 +964,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         t('common.dateUnknown'),
                     })}
                   </span>
+                )}
+                {/* Of a run in slices left open, the rules above are those already. */}
+                {onResume && drawn?.frozen !== true && (
+                  <ResumeRules plan={keptRules} listed testId="resume-rules" />
                 )}
                 {onResume && <ResumeLeaves checkpoint={checkpoint} testId="resume-leaves" />}
                 {/* Why no Resume stands beside Apply after a run that stopped. */}
@@ -1242,16 +1253,23 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   : 'dataops.anonymizeConfirm.title',
                 { org: orgName, name: selectedTemplate.name },
               )}
-              description={t(
-                confirming === 'resume'
-                  ? 'dataops.anonymizeConfirm.resumeDescription'
-                  : 'dataops.anonymizeConfirm.description',
-                {
-                  fields: selectedTemplate.rules
-                    .map((rule) => `${rule.fieldPattern} (${ruleTypeLabel(t, rule.ruleType)})`)
-                    .join(', '),
-                },
-              )}
+              description={
+                // The automatic template's, before the org gave them: named by no list.
+                selectedTemplate.automatic && confirmedRules.length === 0
+                  ? t('dataops.automatic.unread')
+                  : t(
+                      confirming === 'resume'
+                        ? 'dataops.anonymizeConfirm.resumeDescription'
+                        : 'dataops.anonymizeConfirm.description',
+                      {
+                        fields: confirmedRules
+                          .map(
+                            (rule) => `${rule.fieldPattern} (${ruleTypeLabel(t, rule.ruleType)})`,
+                          )
+                          .join(', '),
+                      },
+                    )
+              }
               confirmText={orgName}
             >
               {/* The confirmation said only 'Anonymize sensitive data', whatever
@@ -1307,6 +1325,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     </p>
                   </div>
                 </div>
+              )}
+              {confirming === 'resume' && (
+                <ResumeRules plan={keptRules} testId="confirm-resume-rules" />
               )}
               {confirming === 'resume' && (
                 <ResumeLeaves checkpoint={checkpoint} testId="confirm-resume-leaves" />

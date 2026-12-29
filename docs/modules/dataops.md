@@ -1040,7 +1040,9 @@ mask:
   ends forgets them, and the next one reads the org again; so does an Apply
   more than an hour after they were read, and a pipeline's step always. A run
   that stops keeps its rules with where it stopped, for its resume alone:
-  every other run masks with the rules of the day. A resume says, before you
+  every other run masks with the rules of the day. The Masking tab lists the
+  kept ones beside **Resume where it stopped**, under those of the day, and each
+  confirmation names the fields its own act overwrites. A resume says, before you
   confirm it, the fields personal in the org since that run began, which it
   leaves as they are and a new run masks; it says them again as it ends
   (`recognizedSince` in `--json`), and so does the verification of that
