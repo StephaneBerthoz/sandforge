@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { cpuTimer } from '../../test/cpuTime.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
 import { alongRequestsOf, type BinReads, ComesAlong, tellingWhatComesAlong } from './comesAlong.js';
 import type { MaskingsTold } from './maskingsTold.js';
@@ -136,10 +137,10 @@ describe('what comes back from the recycle bin with the records an undelete name
     // Its bin read before, what takes the time is what this machine does with it.
     expect(await bin.along([OTHER])).toEqual([]);
 
-    const started = performance.now();
+    const worked = cpuTimer();
     const [found] = await bin.along([ACCOUNT]);
 
-    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(worked()).toBeLessThan(5_000);
     expect(found.ids).toHaveLength(contacts.length);
     expect(found.ids.at(-1)).toBe(contacts.at(-1)?.Id);
   }, 300_000);
