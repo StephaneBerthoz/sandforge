@@ -313,6 +313,12 @@ export {
   type ForgeRunObjectRecords,
 } from './utils/forge-run-records.js';
 export {
+  forgeOtherPartsLeft,
+  forgeRunInLine,
+  type ForgePartLeft,
+} from './utils/forge-other-parts.js';
+export { runsInItsLine, type RunInLine } from './utils/runs-in-its-line.js';
+export {
   REWOUND_MARGIN_MS,
   backAfterRemoval,
   rewoundMarkOf,

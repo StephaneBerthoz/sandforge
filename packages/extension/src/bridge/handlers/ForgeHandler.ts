@@ -57,6 +57,7 @@ import {
   forgeRunCountsCreated,
   forgeRunCountsLeft,
   forgeRunCreatedRecords,
+  forgeRunInLine,
   forgeRunRecordsLeft,
   forgeTemplateSchema,
   idMapCsv,
@@ -67,6 +68,7 @@ import {
   leftOutByTheUser,
   removalStepsWrites,
   removalTookAll,
+  runsInItsLine,
   guardTierOf,
   stillRunningOf,
   wholeOrgConfigIssue,
@@ -454,9 +456,9 @@ import {
 } from '../../modules/forge/relationsOfRemoval.js';
 import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
-import { runsInItsLine, type RunInLine } from '../../modules/forge/runsInItsLine.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
+import { otherPartsHoldWords } from '../../modules/forge/otherPartsHold.js';
 import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
@@ -6447,17 +6449,19 @@ export class ForgeHandler implements DomainHandler {
       const setsKept = total === 0 && setsMayBeLeft(run);
       const setsAgain = setsKept && includeChanged;
       if (total === 0 && relations.length === 0 && !sweepAlone && !setsAgain) {
+        const others = otherPartsHoldWords(await this.otherPartCountsOf(forgeId, run.targetOrgId));
         if (run.undo) {
           refuse(
             `The records this run created were already deleted, on ${run.undo.removedAt}.` +
               (setsKept
                 ? ' What that removal kept as changed since the run, the duplicate record sets ' +
                   "the target's rules made of them, is deleted once the records changed since are included."
-                : ''),
+                : '') +
+              others,
             'ALREADY_REMOVED',
           );
         } else {
-          refuse('This run created no record to delete.', 'NOTHING_TO_REMOVE');
+          refuse(`This run created no record to delete.${others}`, 'NOTHING_TO_REMOVE');
         }
         return;
       }
@@ -8151,6 +8155,11 @@ export class ForgeHandler implements DomainHandler {
         const records = part.records - (outcome.otherPartsTook?.[at]?.length ?? 0);
         return part.undo && records > 0 ? [{ forgeId: part.forgeId, records }] : [];
       });
+      // And what a part no removal was asked for yet holds: its own takes it.
+      const otherPartsNotRemoved = (parts?.parts ?? []).flatMap((part, at) => {
+        const records = part.records - (outcome.otherPartsTook?.[at]?.length ?? 0);
+        return !part.undo && records > 0 ? [{ forgeId: part.forgeId, records }] : [];
+      });
       const removed: ForgeUndoResult = {
         forgeId,
         status: removalStatusWithRelations(
@@ -8167,6 +8176,7 @@ export class ForgeHandler implements DomainHandler {
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(heldByOtherParts.length > 0 ? { heldByOtherParts } : {}),
         ...(otherPartsLeft.length > 0 ? { otherPartsLeft } : {}),
+        ...(otherPartsNotRemoved.length > 0 ? { otherPartsNotRemoved } : {}),
       };
 
       // A sweep alone removed none of the run's records: its own entry says what it did.
@@ -8389,18 +8399,28 @@ export class ForgeHandler implements DomainHandler {
    * removal hands them over ({@link otherPartsOf}).
    */
   private async otherPartObjectsOf(forgeId: string, targetOrgId: string): Promise<string[]> {
+    const counts = await this.otherPartCountsOf(forgeId, targetOrgId);
+    return [...new Set(counts.map(({ objectApiName }) => objectApiName))];
+  }
+
+  /** What the run's other parts left in the target, counted per part and object, as {@link otherPartObjectsOf} reads them. */
+  private async otherPartCountsOf(
+    forgeId: string,
+    targetOrgId: string,
+  ): Promise<ForgeRemovalLeftCount[]> {
     const history = this.loadHistory();
     const listed = new Set(history.map((entry) => entry.forgeId));
     const plans = (await this.keptRemovalPlans()).filter((plan) => !listed.has(plan.forgeId));
-    const objects = new Set<string>();
+    const counts: ForgeRemovalLeftCount[] = [];
     for (const other of await this.runLineOf(forgeId, history, plans)) {
       const entry = history.find((e) => e.forgeId === other);
       const kept = entry ? undefined : plans.find((plan) => plan.forgeId === other);
       if ((entry ?? kept)?.targetOrgId !== targetOrgId) continue;
-      const left = entry ? forgeRunCountsLeft(entry) : kept ? forgeRemovalPlanCountsLeft(kept) : [];
-      for (const { objectApiName } of left) objects.add(objectApiName);
+      counts.push(
+        ...(entry ? forgeRunCountsLeft(entry) : kept ? forgeRemovalPlanCountsLeft(kept) : []),
+      );
     }
-    return [...objects];
+    return counts;
   }
 
   /**
@@ -8414,18 +8434,7 @@ export class ForgeHandler implements DomainHandler {
     history: readonly ForgeExecutionResult[],
     plans: readonly ForgeRemovalPlan[],
   ): Promise<string[]> {
-    const runs: RunInLine[] = [
-      ...history.map((entry) => ({
-        forgeId: entry.forgeId,
-        ...(entry.retryOf !== undefined ? { retryOf: entry.retryOf } : {}),
-        ...(entry.journalId !== undefined ? { journalId: entry.journalId } : {}),
-      })),
-      ...plans.map((plan) => ({
-        forgeId: plan.forgeId,
-        ...(plan.retryOf !== undefined ? { retryOf: plan.retryOf } : {}),
-        ...(plan.inJournal ? { journalId: plan.inJournal.journalId } : {}),
-      })),
-    ];
+    const runs = [...history, ...plans].map(forgeRunInLine);
     const journal = this.runJournal;
     const journalParts = new Map<string, string[]>();
     for (;;) {

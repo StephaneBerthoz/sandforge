@@ -15,6 +15,7 @@ import {
   ForgeRunRemovalResult,
   ForgeRunRemovalRunning,
 } from './ForgeRunRemovalView';
+import { ForgeOtherPartsOfRun } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 
@@ -113,7 +114,10 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
     () => forgeRunCreatedSome(run) || relationsToEmptyOf(run, true) > 0,
     [run],
   );
-  if (!created || !run.idRemapCreated) return null;
+  if (!created || !run.idRemapCreated) {
+    // One that took up or retried another has a run before it, whose records may all be there.
+    return org && run.retryOf !== undefined ? <ForgeOtherPartsOfRun run={run} org={org} /> : null;
+  }
 
   const confirmRemoval = (): void => {
     if (!entry) return;

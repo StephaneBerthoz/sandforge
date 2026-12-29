@@ -3101,7 +3101,9 @@ export const TOOLS: readonly ServedTool[] = [
       '(module "forge") or Sync (module "sync") created, as that script\'s --remove --json does; ' +
       'a Sync run also gives the records it wrote over their values back. run is the summary ' +
       "file the run's --json was saved to, its run file or journal, or, for Seed and Sync, its " +
-      'run id. Records changed since the run, or by someone else while it was still writing, ' +
+      'run id. The summary of one part of a clone stopped and taken up deletes that part alone: ' +
+      'otherPartsLeft counts what the others hold, and the journal deletes them all. ' +
+      'Records changed since the run, or by someone else while it was still writing, ' +
       'are kept, unless includeChanged. A production org is refused. preview: true says per ' +
       'object what it would delete, what is gone already, what changed since and who changed ' +
       'it, what a Sync removal gives back, and brings back at most, and what a removal would be ' +

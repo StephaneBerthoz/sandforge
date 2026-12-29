@@ -9030,6 +9030,8 @@
     "resultHeldByOtherParts": "Dieser Lauf hat zwei Teile, der zweite hat den ersten fortgesetzt oder wiederholt: Datensätze von {{objects}}, die der andere Teil geschrieben hat, halten das Behaltene. Entfernen Sie zuerst jenen Teil, dann diesen erneut; Geändertes muss nicht einbezogen werden.",
     "resultOtherPartsLeft_one": "Dieser Lauf hat zwei Teile, der zweite hat den ersten fortgesetzt oder wiederholt: Ein früheres Entfernen des anderen Teils hat {{formatted}} Datensatz in {{org}} gelassen, den Datensätze dieses Teils gehalten haben könnten. Entfernen Sie jenen Teil erneut, um ihn zu nehmen.",
     "resultOtherPartsLeft_other": "Dieser Lauf hat zwei Teile, der zweite hat den ersten fortgesetzt oder wiederholt: Ein früheres Entfernen des anderen Teils hat {{formatted}} Datensätze in {{org}} gelassen, die Datensätze dieses Teils gehalten haben könnten. Entfernen Sie jenen Teil erneut, um sie zu nehmen.",
+    "resultOtherPartsNotRemoved_one": "Dieser Lauf hat mehrere Teile, einer hat den anderen fortgesetzt oder wiederholt: Die anderen haben noch {{formatted}} Datensatz in {{org}}. Entfernen Sie ihn über den Teil, der ihn geschrieben hat, in dessen eigener Zeile im Verlauf.",
+    "resultOtherPartsNotRemoved_other": "Dieser Lauf hat mehrere Teile, einer hat den anderen fortgesetzt oder wiederholt: Die anderen haben noch {{formatted}} Datensätze in {{org}}. Entfernen Sie sie über den Teil, der sie geschrieben hat, in dessen eigener Zeile im Verlauf.",
     "resultRefused_one": "{{formatted}} abgelehnt",
     "resultRefused_other": "{{formatted}} abgelehnt",
     "resultLeftBy": "Macht dort weiter, wo die Entfernung vom {{date}} aufgehört hat.",

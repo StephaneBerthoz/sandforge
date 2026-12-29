@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Eraser, Play, RotateCcw, Trash2 } from 'lucide-react';
 import {
   backAfterRemoval,
+  forgeOtherPartsLeft,
   forgeRemovalPlanCountsLeft,
   forgeRunCountsLeft,
   forgeRunHasLeft,
@@ -42,6 +43,7 @@ import {
   forgeRunCountsCreatedOf,
   setsLeftOf,
 } from './ForgeRunRemovalView';
+import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { relationsToEmptyOf } from './ForgeRelationsRemoval';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
@@ -439,11 +441,23 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
       );
     }
     const swept = entry.sweep ? <ForgeRunSweepMark mark={entry.sweep} /> : null;
-    if (!mark && !swept && !action && !mine) return null;
+    // A part of a run taken up or retried with nothing left of its own: read
+    // alone, it says the run is gone while the part before it holds it all.
+    // The answer of its removal, shown under it, says so itself.
+    const others =
+      org && !answer && recordsLeft.length === 0
+        ? forgeOtherPartsLeft(entry, [...entries, ...olderRuns])
+        : [];
+    if (!mark && !swept && !action && !mine && others.length === 0) return null;
     return (
       <div className="flex flex-col gap-1">
         {mark}
         {swept}
+        <ForgeOtherPartsNote
+          parts={others}
+          org={org ?? ''}
+          testId={`forge-history-other-parts-${entry.forgeId}`}
+        />
         {action}
         {mine && removal.loading && (
           <ForgeRunRemovalRunning requestId={removal.requestId} testId="forge-history-removing" />

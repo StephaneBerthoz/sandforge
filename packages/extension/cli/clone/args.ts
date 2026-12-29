@@ -1004,6 +1004,11 @@ Delete what a run created:
   --remove <file>        the summary a run printed with --json, saved to a file,
                          or the journal of a run: every part of it, the run it
                          took up and each time it was taken up
+                         The summary of one part of a run stopped and taken up
+                         deletes what that part created, alone. While another
+                         part holds records, the removal says how many, and the
+                         --remove line of the journal, which deletes them all,
+                         and exits 3
                          Deletes from --target the records that run created,
                          as the wizard deletes them from History: children
                          first, never a record the target already held, and a
@@ -1292,7 +1297,8 @@ Exit codes:
   3  the run was partial and --fail-on-partial was given, or was a clone of
      the whole org; the removal left
      records of the run in the org: kept, or refused, or found neither in the
-     org nor in its recycle bin, as the user it ran as sees them; or a Bulk
+     org nor in its recycle bin, as the user it ran as sees them, or of another
+     part of a run stopped and taken up, whose journal deletes them; or a Bulk
      API job of the run had not ended, or a call of it may still be running,
      which the removal names, its preview included: run the line again once
      the job has ended, or from the time it says, and it deletes what they

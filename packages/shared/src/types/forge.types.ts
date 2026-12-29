@@ -1987,6 +1987,13 @@ export interface ForgeUndoResult {
    */
   otherPartsLeft?: Array<{ forgeId: string; records: number }>;
   /**
+   * Of a run cut and taken up, or retried, the other parts no removal was
+   * asked for yet, with how many records each holds: this removal took its
+   * own part alone, and said the run's records were removed while the other
+   * part still held every one of its own. Absent when no other part holds any.
+   */
+  otherPartsNotRemoved?: Array<{ forgeId: string; records: number }>;
+  /**
    * What became of the relations of contacts the target held before the run
    * whose empty fields it had filled (`ForgeDirectRelations.filled`): the
    * removal empties them again, and deletes none. Absent when it filled none,

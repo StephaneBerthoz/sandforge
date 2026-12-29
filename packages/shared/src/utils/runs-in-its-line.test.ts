@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { runsInItsLine } from './runsInItsLine.js';
+import { runsInItsLine } from './runs-in-its-line.js';
 
 describe('runsInItsLine', () => {
   it('follows both ways the runs that tried another again, however they are listed', () => {

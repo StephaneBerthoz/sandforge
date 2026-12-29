@@ -42,6 +42,7 @@ import {
   relationsMarkPart,
   relationsToEmptyOf,
 } from './ForgeRelationsRemoval';
+import { ForgeOtherPartsNote } from './ForgeOtherPartsNote';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import { ForgeRemovalBeside } from './ForgeRemovalBeside';
 import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
@@ -737,6 +738,7 @@ export interface ForgeRunRemovalResultProps {
     | 'mutedAutomation'
     | 'heldByOtherParts'
     | 'otherPartsLeft'
+    | 'otherPartsNotRemoved'
     | 'wholeOrgNotSwept'
     | 'relations'
   >;
@@ -983,6 +985,14 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
         <p data-testid="forge-removal-other-parts-left" className="text-text-secondary">
           {counted(t, 'runRemoval.resultOtherPartsLeft', otherPartsLeft, { org })}
         </p>
+      )}
+      {/* Said unless the line above already names that part and its removal. */}
+      {heldByOtherParts.length === 0 && (
+        <ForgeOtherPartsNote
+          parts={result.otherPartsNotRemoved ?? []}
+          org={org}
+          testId="forge-removal-other-parts-not-removed"
+        />
       )}
       {unchecked.length > 0 && (
         <p data-testid="forge-removal-unchecked" className="text-text-secondary">

@@ -535,6 +535,28 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.queryByTestId('forge-results-removal')).toBeNull();
   });
 
+  it('says of a run that created nothing what the run it took up still holds, read from the history', () => {
+    const cut: ForgeExecutionResult = { ...RUN, forgeId: 'forge-cut', targetOrgId: DEV.id };
+    const resumed: ForgeExecutionResult = {
+      ...RUN,
+      targetOrgId: DEV.id,
+      idRemapCreated: [],
+      createdCount: 0,
+      retryOf: 'forge-cut',
+      resumed: true,
+    };
+    render(<ForgeResultsRemoval run={resumed} targetOrgId={DEV.id} />);
+
+    expect(screen.queryByTestId('forge-results-other-parts')).toBeNull();
+    answer('forge:history:list', 'forge:history:list:response', { history: [resumed, cut] });
+
+    expect(screen.getByTestId('forge-results-other-parts').textContent).toBe(
+      'This run went in parts, one taking up or retrying another: the others still hold 3 records ' +
+        'in DEV-SANDBOX. Delete them from the part that wrote them, on its own line in the history.',
+    );
+    expect(screen.queryByTestId('forge-results-remove')).toBeNull();
+  });
+
   describe('the relations it filled of contacts the org held', () => {
     const directRelations = {
       records: 2,

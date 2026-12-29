@@ -761,6 +761,29 @@ describe('ForgeRunRemovalResult', () => {
     expect(screen.queryByTestId('forge-removal-other-parts-left')).toBeNull();
   });
 
+  it('says what the other part still holds, unless what it holds back is said already', () => {
+    const otherPartsNotRemoved = [{ forgeId: 'forge-cut', records: 1 }];
+    const { rerender } = render(
+      <ForgeRunRemovalResult org="DEV-SANDBOX" result={result({ otherPartsNotRemoved })} />,
+    );
+    expect(screen.getByTestId('forge-removal-other-parts-not-removed').textContent).toBe(
+      'This run went in parts, one taking up or retrying another: the others still hold 1 record ' +
+        'in DEV-SANDBOX. Delete it from the part that wrote it, on its own line in the history.',
+    );
+
+    rerender(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          otherPartsNotRemoved,
+          heldByOtherParts: [{ forgeId: 'forge-cut', objects: ['Quote'] }],
+        })}
+      />,
+    );
+    expect(screen.queryByTestId('forge-removal-other-parts-not-removed')).toBeNull();
+    expect(screen.getByTestId('forge-removal-held-by-other-parts')).toBeDefined();
+  });
+
   it('says a removal of what an earlier one left picked up where that one left off', () => {
     const { rerender } = render(
       <ForgeRunRemovalResult org="DEV-SANDBOX" result={result({ status: 'success' })} />,

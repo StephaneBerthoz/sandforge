@@ -1212,6 +1212,44 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
     expect(screen.queryByTestId('forge-history-remove-unrecorded-forge-removable')).toBeNull();
   });
 
+  it('says under a run that created nothing what the run it took up still holds, and where that goes', () => {
+    const resumed: ForgeExecutionResult = {
+      ...REMOVABLE_RUN,
+      forgeId: 'forge-resumed',
+      idRemapCreated: [],
+      createdCount: 0,
+      retryOf: 'forge-removable',
+      resumed: true,
+    };
+    const { rerender } = render(
+      <ForgeHistoryPanel entries={[resumed, REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />,
+    );
+
+    expect(screen.getByTestId('forge-history-other-parts-forge-resumed').textContent).toBe(
+      'This run went in parts, one taking up or retrying another: the others still hold 3 records ' +
+        'in DEV-SANDBOX. Delete them from the part that wrote them, on its own line in the history.',
+    );
+    // The run that holds them offers its own removal.
+    expect(screen.queryByTestId('forge-history-other-parts-forge-removable')).toBeNull();
+    expect(screen.getByTestId('forge-history-remove-forge-removable')).toBeDefined();
+
+    // Once that run is removed, nothing of either is left to say.
+    const removed: ForgeExecutionResult = {
+      ...REMOVABLE_RUN,
+      undo: {
+        removedAt: '2026-10-01T09:00:00.000Z',
+        deleted: 3,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+    };
+    rerender(
+      <ForgeHistoryPanel entries={[resumed, removed]} error={null} onReuseConfig={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('forge-history-other-parts-forge-resumed')).toBeNull();
+  });
+
   describe('a run that took a checkpoint first', () => {
     beforeEach(() => {
       useOrgStore.setState({ orgs: [developerOrg({ id: DEV.id, alias: DEV.alias })] });

@@ -1,0 +1,122 @@
+/**
+ * What a run cut and taken up still holds in the org beside the part a
+ * removal deletes: the records its other parts created and no removal of the
+ * run has deleted yet, and the line that deletes what the whole run created.
+ *
+ * Each part prints its own summary, and `--remove <summary>` deletes that part
+ * alone. Live, a clone stopped once its 181 records were written was taken up,
+ * its resume had nothing left to create, and the removal of the resume's
+ * summary said the run had created no record: a success, exit 0, the 181 in
+ * the org.
+ */
+import type { ForgeUndoStatus } from '@sandforge/shared';
+import { stillLeft, type RunPart } from '../cloneRunParts.js';
+import { commandOf, typedWord } from '../invocation.js';
+import { relayedBy } from '../relayWords.js';
+
+/** What the other parts of a run still hold: see {@link otherPartsLeftOf}. */
+export interface OtherPartsLeft {
+  /** The run's journal: `--remove` deletes every part of the run by it. */
+  journal: string;
+  /** The records left, over those parts. */
+  records: number;
+  parts: Array<{
+    /** The part's place in the journal, its summary's `part`. */
+    part: number;
+    objects: Array<{ objectApiName: string; records: number }>;
+  }>;
+}
+
+/**
+ * What the parts of `run` other than the one being removed still hold: what
+ * its journal says they created, less what a removal of the run found gone or
+ * deleted. Undefined when that is nothing, for a run of one part, and for a
+ * removal of the journal itself, which deletes every part.
+ *
+ * @param run - The run in its parts, `part` the one being removed.
+ * @param journal - Where its journal is.
+ */
+export function otherPartsLeftOf(
+  run:
+    | {
+        parts: readonly RunPart[];
+        part?: number;
+        earlier?: { removalLeft?: readonly string[] };
+      }
+    | undefined,
+  journal: string | undefined,
+): OtherPartsLeft | undefined {
+  if (run?.part === undefined || journal === undefined) return undefined;
+  const parts = run.parts.flatMap(({ part, created }) => {
+    if (part === run.part) return [];
+    const objects = stillLeft(created, run.earlier?.removalLeft)
+      .filter(({ ids }) => ids.length > 0)
+      .map(({ objectApiName, ids }) => ({ objectApiName, records: ids.length }));
+    return objects.length > 0 ? [{ part, objects }] : [];
+  });
+  if (parts.length === 0) return undefined;
+  const records = parts
+    .flatMap(({ objects }) => objects)
+    .reduce((sum, object) => sum + object.records, 0);
+  return { journal, records, parts };
+}
+
+/** How a removal ends beside what the run's other parts still hold: no success while they hold records. */
+export function statusBeside(
+  status: ForgeUndoStatus,
+  left: OtherPartsLeft | undefined,
+): ForgeUndoStatus {
+  return status === 'success' && left !== undefined ? 'partial' : status;
+}
+
+/**
+ * What a removal says of a part with nothing to delete while other parts of the
+ * run hold records: said of the run, `words` would hide them.
+ */
+export function ofThisPartAlone(words: string, left: OtherPartsLeft | undefined): string {
+  if (left === undefined) return words;
+  return words
+    .replace('The run created no record', 'This part of the run created no record')
+    .replace('of the run to delete', 'of this part of the run to delete');
+}
+
+/**
+ * What {@link otherPartsLeftOf} found, said after a removal's result or in its
+ * preview, with the line that deletes what the whole run created: the one
+ * typed, its file the journal. Relayed by the MCP server or an environment, whose reader
+ * types no line of this script, it names the journal and what to give it to.
+ *
+ * @param words - The words the removal was typed with, the script's own left out.
+ */
+export function otherPartsLeftLines(
+  left: OtherPartsLeft | undefined,
+  words: readonly string[],
+): string[] {
+  if (left === undefined) return [];
+  const each = left.parts.map(
+    ({ part, objects }) =>
+      `part ${part}: ${objects.map((o) => `${o.objectApiName} ${o.records}`).join(', ')}`,
+  );
+  const holds =
+    left.parts.length === 1 ? 'its other part still holds' : 'its other parts still hold';
+  return [
+    `the run was stopped and taken up, and ${holds} ${left.records} record(s) that no removal ` +
+      `has deleted (${each.join('; ')}): ${wholeRunWords(left.journal, words)}`,
+  ];
+}
+
+/** What deletes the whole run's records, by the journal at `journal`. */
+function wholeRunWords(journal: string, words: readonly string[]): string {
+  if (relayedBy() !== undefined) {
+    return `the removal of the run's journal, ${journal}, deletes what the whole run created`;
+  }
+  const at = words.indexOf('--remove');
+  const line = words.flatMap((word, place) => {
+    if (at !== -1 && place === at + 1) return [journal];
+    return word === '--preview' ? [] : [word];
+  });
+  return (
+    'this line deletes what the whole run created: ' +
+    [commandOf('clone'), ...line.map((word) => typedWord(word))].join(' ')
+  );
+}

@@ -9030,6 +9030,8 @@
     "resultHeldByOtherParts": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: registros de {{objects}} que a outra parte gravou retêm o que foi mantido. Remova primeiro essa parte e depois esta de novo; não é preciso incluir o que mudou.",
     "resultOtherPartsLeft_one": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: uma remoção anterior da outra parte deixou {{formatted}} registro em {{org}}, que registros desta talvez retivessem. Remova essa parte de novo para tirá-lo.",
     "resultOtherPartsLeft_other": "Esta execução teve duas partes, a segunda retomou ou repetiu a primeira: uma remoção anterior da outra parte deixou {{formatted}} registros em {{org}}, que registros desta talvez retivessem. Remova essa parte de novo para tirá-los.",
+    "resultOtherPartsNotRemoved_one": "Esta execução foi feita em partes, uma retomou ou repetiu outra: as demais ainda têm {{formatted}} registro em {{org}}. Remova-o pela parte que o gravou, na linha dela no histórico.",
+    "resultOtherPartsNotRemoved_other": "Esta execução foi feita em partes, uma retomou ou repetiu outra: as demais ainda têm {{formatted}} registros em {{org}}. Remova-os pela parte que os gravou, na linha dela no histórico.",
     "resultRefused_one": "{{formatted}} recusado",
     "resultRefused_other": "{{formatted}} recusados",
     "resultLeftBy": "Retoma de onde a remoção de {{date}} parou.",

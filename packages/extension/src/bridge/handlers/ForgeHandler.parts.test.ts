@@ -537,6 +537,43 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     expect(left()).toEqual({});
   });
 
+  it('the resume first: its result says how many records the cut part still holds, until that one is removed', async () => {
+    theRun();
+
+    const resumed = await remove('run-resumed', at('10:05:00'));
+    const cut = await remove('run-cut', at('10:08:00'));
+
+    expect(resumed?.status).toBe('success');
+    expect(resumed?.otherPartsNotRemoved).toEqual([{ forgeId: 'run-cut', records: 3 }]);
+    expect(resumed).not.toHaveProperty('otherPartsLeft');
+    expect(cut).not.toHaveProperty('otherPartsNotRemoved');
+  });
+
+  it('refuses the removal of a resume that created nothing with what the part it took up still holds', async () => {
+    theRun();
+    org.trash('OpportunityLineItem', LINE.target);
+    org.trash('Quote', QUOTE.target);
+    // The changes the org tracked as they went, on the opportunity.
+    for (const { Id } of org.all('FeedItem')) org.trash('FeedItem', String(Id));
+    store.set(
+      'forge:history',
+      history().map((entry) =>
+        entry.forgeId === 'run-resumed' ? { ...entry, idRemapCreated: [] } : entry,
+      ),
+      'forge',
+    );
+
+    expect(await refused('run-resumed', at('10:05:00'))).toEqual([
+      'This run created no record to delete. It went in parts, one taking up or retrying another, ' +
+        'and the others still hold 3 record(s) in the org: delete them from the part that wrote them, on ' +
+        'its own line in the history.',
+    ]);
+    await remove('run-cut', at('10:08:00'));
+    expect(await refused('run-resumed', at('10:10:00'))).toEqual([
+      'This run created no record to delete.',
+    ]);
+  });
+
   it("the cut part first, held by the resume's records, then the resume, then the cut part again: nothing is left", async () => {
     theRun();
 

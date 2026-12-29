@@ -9030,6 +9030,8 @@
     "resultHeldByOtherParts": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: registros de {{objects}} que escribió la otra parte retienen lo que se conservó. Elimine primero esa parte y luego esta de nuevo; no hace falta incluir lo que cambió.",
     "resultOtherPartsLeft_one": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: una eliminación anterior de la otra parte dejó {{formatted}} registro en {{org}}, que quizá retenían registros de esta. Elimine de nuevo esa parte para quitarlo.",
     "resultOtherPartsLeft_other": "Esta ejecución se hizo en dos partes, la segunda retomó o reintentó la primera: una eliminación anterior de la otra parte dejó {{formatted}} registros en {{org}}, que quizá retenían registros de esta. Elimine de nuevo esa parte para quitarlos.",
+    "resultOtherPartsNotRemoved_one": "Esta ejecución se hizo en partes, una retomó o reintentó otra: las demás aún tienen {{formatted}} registro en {{org}}. Elimínelo desde la parte que lo escribió, en su propia línea del historial.",
+    "resultOtherPartsNotRemoved_other": "Esta ejecución se hizo en partes, una retomó o reintentó otra: las demás aún tienen {{formatted}} registros en {{org}}. Elimínelos desde la parte que los escribió, en su propia línea del historial.",
     "resultRefused_one": "{{formatted}} rechazado",
     "resultRefused_other": "{{formatted}} rechazados",
     "resultLeftBy": "Retoma donde se detuvo la eliminación del {{date}}.",

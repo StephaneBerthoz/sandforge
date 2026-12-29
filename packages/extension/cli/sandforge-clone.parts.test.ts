@@ -27,6 +27,7 @@ import {
 } from '../src/test/memoryRemovalOrg.js';
 import { realColumns } from '../src/test/realDescribes.js';
 import type { CloneRemovalPreview } from './clone/remove';
+import { typedWord } from './invocation';
 import { main } from './sandforge-clone';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
@@ -486,6 +487,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
   });
 
   afterEach(() => {
+    process.exitCode = undefined;
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -498,12 +500,110 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     const resumed = await remove(s2, at('10:05:00'));
     const cut = await remove(s1, at('10:08:00'));
 
-    expect(resumed.exit).toBeUndefined();
-    expect(resumed.result.status).toBe('success');
+    // Its own records went; the cut part's are in the org, and it says so.
+    expect(kept(resumed.result.objects)).toEqual([]);
+    expect(resumed.exit).toBe(3);
+    expect(resumed.result.status).toBe('partial');
+    expect(resumed.result).toMatchObject({
+      otherPartsLeft: { journal, records: 3, parts: [{ part: 0 }] },
+    });
+    expect(cut.result).not.toHaveProperty('otherPartsLeft');
     expect(kept(cut.result.objects)).toEqual([]);
     expect(cut.result.status).toBe('success');
     expect(cut.exit).toBeUndefined();
     expect(left()).toEqual({});
+  });
+
+  describe('the resume of a run that had written everything as it was stopped, which created nothing', () => {
+    /** The run above, what its resume created taken out of its journal and of the org: it only linked and filled in. */
+    function resumedForNothing(): { s1: string; s2: string } {
+      const files = theRun();
+      const of = readFileSync(journal, 'utf8').trimEnd().split('\n');
+      const resume = of.findIndex((line) => line.includes('"part":{"n":1'));
+      const created = (line: string): boolean => /^\["[xca]"/.test(line);
+      const kept = of.filter((line, at) => at < resume || !created(line));
+      writeFileSync(journal, `${kept.join('\n')}\n`, 'utf8');
+      for (const [object, { target }] of [
+        ['OpportunityLineItem', LINE],
+        ['Quote', QUOTE],
+      ] as const) {
+        org.trash(object, target);
+      }
+      // The changes the org tracked as they went, on the opportunity.
+      for (const { Id } of org.all('FeedItem')) org.trash('FeedItem', String(Id));
+      return files;
+    }
+    const line = () => `--remove ${typedWord(journal)} --target TGT --json`;
+
+    it('says what the cut part holds and the line that deletes what the run created, exit 3, where it said the run created no record and ended in success', async () => {
+      const { s2 } = resumedForNothing();
+
+      const resumed = await remove(s2, at('10:05:00'));
+
+      expect(resumed.exit).toBe(3);
+      expect(resumed.result).toMatchObject({
+        status: 'partial',
+        planned: 0,
+        otherPartsLeft: {
+          journal,
+          records: 3,
+          parts: [
+            {
+              part: 0,
+              objects: [
+                { objectApiName: 'Opportunity', records: 1 },
+                { objectApiName: 'Contact', records: 1 },
+                { objectApiName: 'Account', records: 1 },
+              ],
+            },
+          ],
+        },
+      });
+      expect(stderr).toContain(
+        'This part of the run created no record: there is nothing of it to delete.',
+      );
+      expect(stderr.join('\n')).toContain(
+        'its other part still holds 3 record(s) that no removal has deleted ' +
+          '(part 0: Opportunity 1, Contact 1, Account 1): this line deletes what the whole run created: ',
+      );
+      expect(stderr.some((said) => said.endsWith(line()))).toBe(true);
+      expect(left()).toMatchObject({ Account: 1, Contact: 1, Opportunity: 1 });
+    });
+
+    it('is deleted whole by the line it gives, and has nothing more to say then', async () => {
+      const { s2 } = resumedForNothing();
+      await remove(s2, at('10:05:00'));
+
+      const whole = await remove(journal, at('10:06:00'));
+      const again = await remove(s2, at('10:07:00'));
+
+      expect(whole.exit).toBeUndefined();
+      expect(whole.result.status).toBe('success');
+      expect(left()).toEqual({});
+      expect(again.exit).toBeUndefined();
+      expect(again.result).toEqual({ status: 'success', planned: 0, objects: [] });
+    });
+
+    it('says it in its preview too, which names what the removal would leave', async () => {
+      const { s2 } = resumedForNothing();
+      setClock(at('10:05:00'));
+      stdout = [];
+
+      const exit = await run(['--remove', s2, '--target', 'TGT', '--preview', '--json']);
+
+      // The code the removal ends on: a preview that said 0 let a script go on.
+      expect(exit).toBeUndefined();
+      expect(process.exitCode).toBe(3);
+      const { preview, notes } = JSON.parse(stdout.join('')) as {
+        preview: CloneRemovalPreview;
+        notes: string[];
+      };
+      expect(preview.otherPartsLeft).toMatchObject({ journal, records: 3 });
+      expect(notes).toContain(
+        'This part of the run created no record: there is nothing of it to delete.',
+      );
+      expect(notes.some((said) => said.endsWith(line()))).toBe(true);
+    });
   });
 
   it("the cut part first, held by the resume's records, then the resume, which takes what it left: nothing is left", async () => {
@@ -1164,7 +1264,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     const resumed = await remove(s2, at('10:05:00'));
     const whole = await remove(journal, at('10:08:00'));
 
-    expect(resumed.result.status).toBe('success');
+    expect(resumed.result).toMatchObject({ status: 'partial', otherPartsLeft: { records: 3 } });
     expect(whole.exit).toBe(3);
     expect(heldBy(whole.result.objects)).toEqual([
       ['Opportunity', ['OpportunityContactRole'], 1],
@@ -1589,6 +1689,7 @@ describe('sandforge-clone --remove of the journal of a run cut as it wrote cases
   });
 
   afterEach(() => {
+    process.exitCode = undefined;
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

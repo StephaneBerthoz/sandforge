@@ -9030,6 +9030,8 @@
     "resultHeldByOtherParts": "This run went in two parts, the second taking up or retrying the first: records of {{objects}} the other part wrote hold what was kept. Delete that part's records first, then this one again; there is no need to include what changed.",
     "resultOtherPartsLeft_one": "This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part left {{formatted}} record in {{org}}, which records of this one may have held. Run its removal again to delete it.",
     "resultOtherPartsLeft_other": "This run went in two parts, the second taking up or retrying the first: an earlier removal of the other part left {{formatted}} records in {{org}}, which records of this one may have held. Run its removal again to delete them.",
+    "resultOtherPartsNotRemoved_one": "This run went in parts, one taking up or retrying another: the others still hold {{formatted}} record in {{org}}. Delete it from the part that wrote it, on its own line in the history.",
+    "resultOtherPartsNotRemoved_other": "This run went in parts, one taking up or retrying another: the others still hold {{formatted}} records in {{org}}. Delete them from the part that wrote them, on its own line in the history.",
     "resultRefused_one": "{{formatted}} refused",
     "resultRefused_other": "{{formatted}} refused",
     "resultLeftBy": "Picked up where the removal of {{date}} left off.",
