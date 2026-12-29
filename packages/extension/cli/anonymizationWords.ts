@@ -51,8 +51,9 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
       'is tied to',
     left:
       'in a text, a last name alone, the first name alone of someone the record is not about, the ' +
-      'name of someone the run does not copy, a postal address, a date and most links; in a one-line text, a phone number written as ' +
-      'digits in a row; and any field SandForge does not recognize',
+      'name of someone whose record the run does not read, a postal address, a date and most links; ' +
+      'in a one-line text, a phone number written as digits in a row; and any field SandForge does ' +
+      'not recognize',
   },
 };
 
@@ -330,8 +331,8 @@ export function personalDataWords(
       'names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
       `recognizes${left ? `, but for ${countWords(copied)} left out of the selection` : ''}; ` +
       `copied as they are: ${choices}in a text, a last name alone, the first name alone of someone the ` +
-      'record is not about and the name of someone the ' +
-      `clone does not copy, and ${NOT_RECOGNIZED}`
+      'record is not about and the name of someone whose record the clone does not read, and ' +
+      NOT_RECOGNIZED
     );
   }
   return (

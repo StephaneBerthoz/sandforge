@@ -147,6 +147,7 @@ import {
   isFileBodiedObject,
   leftOutAsEmptyTable,
   mergeGaps,
+  readsNamesOfWholeTables,
   removalRisksOf,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
@@ -201,8 +202,8 @@ import {
 } from '../src/modules/forge/stages/ScopeResolver.js';
 import { isNotFound } from '../src/modules/forge/ForgeMetadataDiff.js';
 import {
-  SHORT_TEXTS_LINE,
   runAnonymization,
+  shortTextsLine,
   type PIIFieldInfo,
 } from '../src/modules/forge/ForgeAnonymizer.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
@@ -6103,16 +6104,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const keys = await personalUpsertKeysOf(graph, fieldsOf, args.fieldMappings);
     for (const line of upsertKeysAsReadLines(keys, args.target)) say(line);
   }
-  if (args.anonymize && args.anonymizationMode === 'everything') say(SHORT_TEXTS_LINE);
+  const runShape = {
+    fromRecords: !wholeOrg && args.tables === undefined,
+    wholeOrg,
+    files: args.files !== undefined,
+    objects: graph.nodes.flatMap((n) => (n.included ? [n.objectApiName] : [])),
+  };
+  if (args.anonymize && args.anonymizationMode === 'everything')
+    say(shortTextsLine(readsNamesOfWholeTables(runShape, runConfig)));
   // A clone read page by page writes the accounts before the contacts of their relations.
-  const plan = new ForgePlanGenerator().generate(
-    graph,
-    ordersOfTheRun(graph, {
-      fromRecords: !wholeOrg && args.tables === undefined,
-      wholeOrg,
-      files: args.files !== undefined,
-    }),
-  );
+  const plan = new ForgePlanGenerator().generate(graph, ordersOfTheRun(graph, runShape));
   say(
     wholeOrg
       ? wholeOrgGraphLine(graph, plan, args.source)

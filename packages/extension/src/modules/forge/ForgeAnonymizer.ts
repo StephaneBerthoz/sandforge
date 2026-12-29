@@ -133,17 +133,28 @@ export interface ForgeRunAnonymization {
  * What a clone in the mode `everything` says of its short texts, beside the
  * fields it anonymizes: what it reads them for, the names of its other
  * records among it, and what stays.
+ *
+ * @param ofWholeTables - Whether it looks for the names of whole tables, those
+ *   of records it does not copy among them (`readsNamesOfWholeTables`).
  */
-export const SHORT_TEXTS_LINE =
-  'anonymize, mode everything: each text field of one line no rule names is read for an ' +
-  'address, an IBAN, a card or a social security number whose check holds, a phone number after ' +
-  "its country code, in a country's groups or after a word such as Tel, and the record's name, " +
-  'email or phone, each replaced where it stands, a first ' +
-  'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
-  'is no common word; any other code or number stays as read. Every text is read as well for the full name of the people the clone copies, ' +
-  'the first name alone of those its record points at, and the company it is tied to; the name ' +
-  'of someone it does not copy stays: ' +
-  '--verify --values looks for the names of the run in the copies';
+export function shortTextsLine(ofWholeTables: boolean): string {
+  const [people, stays] = ofWholeTables
+    ? [
+        'the people it reads in the source, those of records it does not copy included',
+        'a name it does not read stays',
+      ]
+    : ['the people the clone copies', 'the name of someone it does not copy stays'];
+  return (
+    'anonymize, mode everything: each text field of one line no rule names is read for an ' +
+    'address, an IBAN, a card or a social security number whose check holds, a phone number after ' +
+    "its country code, in a country's groups or after a word such as Tel, and the record's name, " +
+    'email or phone, each replaced where it stands, a first ' +
+    'or a middle name beside another of its names, alone in the field, or with a capital where it ' +
+    'is no common word; any other code or number stays as read. Every text is read as well for ' +
+    `the full name of ${people}, the first name alone of those its record points at, and the ` +
+    `company it is tied to; ${stays}: --verify --values looks for the names of the run in the copies`
+  );
+}
 
 /** A source field as the pass over short texts reads it: an executor's describe gives each. */
 export interface ShortTextField {

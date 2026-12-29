@@ -14,7 +14,7 @@ const mockDropTemplateChoice = vi.fn();
 /** The preset the store holds; a template may have brought it back. */
 const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
-const mockAnonymize = vi.hoisted(() => ({ on: true, everything: false }));
+const mockAnonymize = vi.hoisted(() => ({ on: true, everything: false, wholeOrg: false }));
 /** The fields the run leaves out of its rows, by object, as its config says. */
 const mockLeftOut = vi.hoisted(() => ({
   fields: undefined as Record<string, string[]> | undefined,
@@ -91,7 +91,11 @@ vi.mock('../../stores/useForgeStore', () => {
         dropTemplateChoice: mockDropTemplateChoice,
         anonymizeChoicesFrom: null,
         templateSetAside: null,
+        fileCopy: { enabled: false, maxFileSizeMB: 10, acceptedAsIs: false },
         config: {
+          ...(mockAnonymize.wholeOrg
+            ? { inputMode: 'org', depth: 'all' }
+            : { inputMode: 'record', recordId: '001000000000001AAA' }),
           anonymizePII: mockAnonymize.on,
           ...(mockAnonymize.everything ? { anonymizationMode: 'everything' } : {}),
           ...(mockLeftOut.fields ? { fieldExclusions: mockLeftOut.fields } : {}),
@@ -276,6 +280,26 @@ describe('ReviewAnonymizationTab', () => {
       );
     } finally {
       mockAnonymize.everything = false;
+    }
+  });
+
+  it('says of a clone of whole tables that the names of records it does not copy are replaced too', () => {
+    // It said the name of someone the clone does not copy stays, and the run
+    // read those names in the source and replaced them.
+    mockAnonymize.everything = true;
+    mockAnonymize.wholeOrg = true;
+    try {
+      render(<ReviewAnonymizationTab />);
+      const said = screen.getByTestId('anonymization-everything').textContent;
+      expect(said).toContain(
+        'the full names of the people the clone reads in the source, those of records it does ' +
+          'not copy included, and the company',
+      );
+      expect(said).toContain('a name the clone does not read, a postal address');
+      expect(said).not.toContain('someone the clone does not copy');
+    } finally {
+      mockAnonymize.everything = false;
+      mockAnonymize.wholeOrg = false;
     }
   });
 

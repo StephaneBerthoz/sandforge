@@ -6596,7 +6596,8 @@
         "notRead_one": "Texts of {{formatted}} object not read, the largest being read first: {{objects}}.",
         "notRead_other": "Texts of {{formatted}} objects not read, the largest being read first: {{objects}}."
       },
-      "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, websites, the rest of most addresses, a birthdate under a name such as DOB__c and texts are anonymized. In a text, emails, phone numbers and names are replaced: the record’s own, the full names of the clone’s other people and the company the record is tied to. A last name alone, the first name alone of someone the record is not about, the name of someone the clone does not copy, a postal address and any field SandForge does not recognize stay: read the texts before you share the copy. Untick a field in its object’s details to copy it as it is."
+      "everything": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, websites, the rest of most addresses, a birthdate under a name such as DOB__c and texts are anonymized. In a text, emails, phone numbers and names are replaced: the record’s own, the full names of the clone’s other people and the company the record is tied to. A last name alone, the first name alone of someone the record is not about, the name of someone the clone does not copy, a postal address and any field SandForge does not recognize stay: read the texts before you share the copy. Untick a field in its object’s details to copy it as it is.",
+      "everythingTables": "Anonymize everything: besides the fields named personal, account and company names, an assistant’s name, websites, the rest of most addresses, a birthdate under a name such as DOB__c and texts are anonymized. In a text, emails, phone numbers and names are replaced: the record’s own, the full names of the people the clone reads in the source, those of records it does not copy included, and the company the record is tied to. A last name alone, the first name alone of someone the record is not about, a name the clone does not read, a postal address and any field SandForge does not recognize stay: read the texts before you share the copy. Untick a field in its object’s details to copy it as it is."
     },
     "truncatedRead": "Read only in part: {{objects}}. The source holds more rows than were cloned — split the run with filters that each stay under the bound to clone the rest.",
     "cappedRead": "Stopped at {{limit}} per object: {{objects}}. The source holds more rows than were cloned — raise Records per object to clone them.",
@@ -7045,7 +7046,7 @@
     "graphViewSlow_other": "A clone of the whole org or a graph past 150 objects can hold the panel still for a while once drawn, and a run redraws it at each step: the table lists its {{formatted}} objects at once.",
     "personalLeft": {
       "standard": "account names, most of each address, every text and any field SandForge does not recognize",
-      "everything": "in a text, a last name alone, the first name alone of someone the record is not about, the name of someone the clone does not copy and a postal address, and any field SandForge does not recognize"
+      "everything": "in a text, a last name alone, the first name alone of someone the record is not about, the name of someone whose record the clone does not read and a postal address, and any field SandForge does not recognize"
     },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",

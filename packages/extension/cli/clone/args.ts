@@ -700,9 +700,9 @@ Options:
                          texts, redacted where they stand, the full names of
                          the run's other people among them. In a text, a last
                          name alone, the first name alone of someone the record
-                         is not about, the name of someone the run does not
-                         copy and a postal address stay; a field SandForge does
-                         not recognize is copied.
+                         is not about, the name of someone whose record the
+                         run does not read and a postal address stay; a field
+                         SandForge does not recognize is copied.
                          ${ANONYMIZATION_ENV}=everything does the same unless
                          --no-anonymize is given; a value other than everything
                          and standard is refused, exit 2

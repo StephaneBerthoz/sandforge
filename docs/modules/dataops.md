@@ -1017,7 +1017,9 @@ mask:
   as written, and so do the first name alone of anyone else, "Call Marie" on
   another contact's task, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
-  link of a one-line text and the name of someone the run does not copy: the verification of a
+  link of a one-line text and the name of someone whose record the run does not
+  read -- a clone of whole tables reads those of records it does not copy too --: the
+  verification of a
   clone's values looks for the names of the run in the copies as the run does ([Verify the values of a run that
   anonymized](../forge-reference.md#verify-the-values-of-a-run-that-anonymized)),
   and a clone's command line says so before the run. A clone's results count

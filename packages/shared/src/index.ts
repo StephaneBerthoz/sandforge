@@ -358,6 +358,7 @@ export {
   forgeTemplateObjectsSetAside,
 } from './utils/forge-template-fields.js';
 export { leftOutCosts, type ForgeLeftOutCost } from './utils/forge-left-out-costs.js';
+export { readsNamesOfWholeTables, type ForgeNamesRun } from './utils/forge-names-read.js';
 export {
   forgeGapId,
   forgeGapParts,

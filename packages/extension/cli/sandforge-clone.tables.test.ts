@@ -14,6 +14,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import { askSf } from '../src/core/connection/sfRun.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
+import { shortTextsLine } from '../src/modules/forge/ForgeAnonymizer.js';
 import {
   cliRunSetup,
   cloneInputLine,
@@ -713,6 +714,23 @@ describe('sandforge-clone of whole tables', () => {
       });
       expect(summary).not.toHaveProperty('wouldBeRefused');
       expect(orgs.TGT.creates).toEqual([]);
+    });
+
+    it('says whose names it looks for in the texts by how it reads the tables: whole, or under their conditions', async () => {
+      // Said of every clone, "the name of someone it does not copy stays" was
+      // false of tables read whole, whose names it replaces, copied or not.
+      withFakeOrgs();
+      expect(await run(argv('--dry-run', '--json', '--anonymize-everything'))).toBeUndefined();
+      expect(stderr.join('')).toContain(shortTextsLine(false));
+
+      stderr.length = 0;
+      withFakeOrgs();
+      const whole = argv('--dry-run', '--json', '--anonymize-everything').filter(
+        (word, at, all) => word !== '--where' && all[at - 1] !== '--where',
+      );
+      expect(await run(whole)).toBeUndefined();
+      expect(stderr.join('')).toContain(shortTextsLine(true));
+      expect(stderr.join('')).not.toContain('someone it does not copy stays');
     });
 
     it('says with a dry run what a real run would be refused for: more records than --max-total', async () => {

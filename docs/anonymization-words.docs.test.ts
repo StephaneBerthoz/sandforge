@@ -570,7 +570,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   });
 
   it.each([
-    ['the name of someone the run does not copy', 'Call Odile Marchal'],
+    ['the name of someone whose record the run does not read', 'Call Odile Marchal'],
     ['a postal address', 'Meet at 9 rue du Port, 75001 Paris'],
     ['a date', 'Born on 9/2/1984'],
     ['a link but the record’s own', 'See https://other.example/p?x=1'],
@@ -603,7 +603,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   it('says so in the words of a clone in the mode everything', () => {
     expect(modeWords('everything').left).toBe(
       'in a text, a last name alone, the first name alone of someone the record is not about, ' +
-        'the name of someone the run does not copy, a ' +
+        'the name of someone whose record the run does not read, a ' +
         'postal address, a date and most links; in a one-line text, a phone number written as ' +
         'digits in a row; and any field SandForge does not recognize',
     );

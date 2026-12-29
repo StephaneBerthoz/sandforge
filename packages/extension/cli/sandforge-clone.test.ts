@@ -36,7 +36,7 @@ import {
   decisionLines,
 } from './sandforge-clone';
 import type { ExecutionSummary, ForgeProgressEvent } from '../src/modules/forge/ForgeExecutor.js';
-import { SHORT_TEXTS_LINE } from '../src/modules/forge/ForgeAnonymizer.js';
+import { shortTextsLine } from '../src/modules/forge/ForgeAnonymizer.js';
 import { waitingForTheTarget } from '../src/modules/forge/unreachedCalls.js';
 import type { ForgeGap, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
@@ -3165,8 +3165,8 @@ describe('sandforge-clone describes', () => {
         expect(everything.fields[object]).toEqual(expect.arrayContaining(names));
       // The short texts no rule names, read in the mode everything alone, and
       // what that reading does not recognize.
-      expect(ran.everything.said).toContain(SHORT_TEXTS_LINE);
-      expect(ran.standard.said).not.toContain(SHORT_TEXTS_LINE);
+      expect(ran.everything.said).toContain(shortTextsLine(false));
+      expect(ran.standard.said).not.toContain('mode everything');
       // And the names every text is read for: counts, in the lines and the JSON.
       const names = (mode: string) =>
         (ran[mode].json.result as { namesInTexts?: { people: number; companies: number } })

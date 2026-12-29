@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   ForgeAnonymizer,
-  SHORT_TEXTS_LINE,
   fieldsAnonymizedOn,
   runAnonymization,
+  shortTextsLine,
 } from './ForgeAnonymizer.js';
 import type { PIIFieldInfo } from './ForgeAnonymizer.js';
 import type {
@@ -1856,6 +1856,7 @@ describe('ForgeAnonymizer', () => {
     });
 
     it('says what it reads short texts for, what it does not recognize there, and what finds it', () => {
+      const SHORT_TEXTS_LINE = shortTextsLine(false);
       expect(SHORT_TEXTS_LINE).toMatch(/^anonymize, mode everything: /);
       expect(SHORT_TEXTS_LINE).toContain(
         'an IBAN, a card or a social security number whose check holds, a phone number after its ' +
@@ -1875,6 +1876,18 @@ describe('ForgeAnonymizer', () => {
           'common word;',
       );
       expect(SHORT_TEXTS_LINE).toContain('--verify --values');
+    });
+
+    it('says of a clone of whole tables that the names of records it does not copy are looked for too', () => {
+      const line = shortTextsLine(true);
+      expect(line).toContain(
+        'the full name of the people it reads in the source, those of records it does not copy ' +
+          'included, the first name alone of those its record points at, and the company it is ' +
+          'tied to; a name it does not read stays: --verify --values',
+      );
+      expect(line).not.toContain('someone it does not copy stays');
+      // The rest is the same of both.
+      expect(line.split('Every text')[0]).toBe(shortTextsLine(false).split('Every text')[0]);
     });
   });
 });

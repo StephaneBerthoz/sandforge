@@ -54,6 +54,7 @@ import {
   wholeOrgWriteDeps,
 } from './sandforge-clone';
 import { cloneApiRequestsJson } from './clone/apiRequests';
+import { shortTextsLine } from '../src/modules/forge/ForgeAnonymizer.js';
 import { UNATTRIBUTED_TAG } from '../src/modules/forge/ForgeRunStore.js';
 import { LostBulkJobs } from '../src/modules/forge/lostBulkJobs.js';
 import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';
@@ -1050,9 +1051,12 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       expect(all.wholeOrg.question).toContain(
         '; names, emails, phone numbers, addresses and texts anonymized in the fields SandForge ' +
           'recognizes; copied as they are: in a text, a last name alone, the first name ' +
-          'alone of someone the record is not about and the name of someone the clone does not copy, and any field SandForge does not recognize',
+          'alone of someone the record is not about and the name of someone whose record the clone does not read, and any field SandForge does not recognize',
       );
       expect(all.wholeOrg.question).not.toContain('every personal field');
+      // It reads the names of records it does not copy, and replaces them too.
+      expect(stderr.join('')).toContain(shortTextsLine(true));
+      expect(stderr.join('')).not.toContain('someone it does not copy stays');
 
       stdout = [];
       withFakeOrgs({ source: { sandbox: false } });

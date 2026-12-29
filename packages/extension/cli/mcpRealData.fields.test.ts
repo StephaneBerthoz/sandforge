@@ -615,7 +615,7 @@ describe('what a clone an agent starts from a production org sends the target, f
     // The case names its contact, whose name another record of the clone holds.
     expect(texts.map((text) => /Quentin|Lemaire/.test(text))).toEqual([false, false, false]);
     expect(modeWords('everything').left).toMatch(
-      /^in a text, [^;]*the name of someone the run does not copy, a postal address, a date /,
+      /^in a text, [^;]*the name of someone whose record the run does not read, a postal address, a date /,
     );
   });
 

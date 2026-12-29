@@ -12,6 +12,7 @@ import { personalFieldsPicked, type PersonalFieldsReadSaid } from '../../utils/f
 import { ReviewFieldsAsRead } from './ReviewFieldsAsRead';
 import { ReviewPersonalFieldsRead } from './ReviewPersonalFieldsRead';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
+import { namesOfWholeTables } from './namesOfWholeTables';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
 
@@ -114,6 +115,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
   const applyPreset = useForgeStore((s) => s.applyAnonymizationPreset);
   const anonymizePII = useForgeStore((s) => s.config?.anonymizePII ?? false);
   const everything = useForgeStore((s) => s.config?.anonymizationMode === 'everything');
+  const ofWholeTables = useForgeStore(namesOfWholeTables);
   const setAnonymizePII = useForgeStore((s) => s.setAnonymizePII);
   const fieldExclusions = useForgeStore((s) => s.config?.fieldExclusions);
   const picked = useMemo(
@@ -154,7 +156,7 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
       )}
       {anonymizePII && everything && (
         <p className="text-xs text-text-primary" data-testid="anonymization-everything">
-          {t('forgeRun.review.everything')}
+          {t(ofWholeTables ? 'forgeRun.review.everythingTables' : 'forgeRun.review.everything')}
         </p>
       )}
       {anonymizePII && <ReviewOrgClassification graph={graph} state={classification} />}
