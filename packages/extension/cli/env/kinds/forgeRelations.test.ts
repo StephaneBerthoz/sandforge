@@ -50,6 +50,14 @@ const preview = (relations?: Record<string, unknown>) =>
   );
 
 describe('the relations of contacts the org held, as an environment reads them', () => {
+  it('counts as kept those its user does not see', () => {
+    const answer = removal({ ...RELATIONS, keptChanged: 0, notVisible: 1, binUnread: true });
+    expect(withRelationsGivenBack([CONTACT], answer)[1]).toMatchObject({
+      kept: 1,
+      reason: expect.stringContaining('1 not visible to this user (not found, and the recycle'),
+    });
+  });
+
   it('says why a removal that kept one ended partial, beside the records it deleted', () => {
     expect(withRelationsGivenBack([CONTACT], removal(RELATIONS))).toEqual([
       CONTACT,

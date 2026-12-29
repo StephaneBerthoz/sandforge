@@ -201,7 +201,7 @@ export function forgeRunRelationsLeft(
 
 /** The relations a removal left with what the run filled: what the next one sets out to empty. */
 export function relationsLeftOf(said: ForgeRelationsGivenBack): number {
-  return said.keptChanged + said.refused + (said.notReached ?? 0);
+  return said.keptChanged + said.refused + (said.notVisible ?? 0) + (said.notReached ?? 0);
 }
 
 /**

@@ -83,6 +83,18 @@ describe('ForgeRelationsEmptied', () => {
     expect(result).toContain('Roles is required');
   });
 
+  it('says apart those this user does not see, and whether the recycle bin could be read', () => {
+    const unseen = said({ planned: 2, givenBack: 1, notVisible: 1 });
+    const { rerender } = render(<ForgeRelationsEmptied said={unseen} org="DEV" />);
+    const result = () => screen.getByTestId('forge-removal-result-relations').textContent;
+    expect(result()).toContain(
+      '1 emptied again · 1 not visible to this user (neither found nor in the recycle bin)',
+    );
+
+    rerender(<ForgeRelationsEmptied said={{ ...unseen, binUnread: true }} org="DEV" />);
+    expect(result()).toContain('(not found, and the recycle bin could not be read)');
+  });
+
   it('says nothing of a removal that had none to empty', () => {
     const { container } = render(<ForgeRelationsEmptied said={undefined} org="DEV" />);
     expect(container.textContent).toBe('');

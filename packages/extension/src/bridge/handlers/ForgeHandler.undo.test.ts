@@ -506,6 +506,30 @@ describe('forge:undo', () => {
       expect(history()[0].undo).toMatchObject({ deleted: 3, relationsLeft: 0 });
     });
 
+    it('is offered again for one this user does not see, which it does not take for gone', async () => {
+      holding();
+      org.rows.set(
+        'AccountContactRelation',
+        (org.rows.get('AccountContactRelation') ?? []).slice(0, 1),
+      );
+      store.set('forge:history', [runEntry({ directRelations })], 'forge');
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        relations: { givenBack: 1, alreadyEmpty: 0, notVisible: 1 },
+      });
+      expect(history()[0].undo).toMatchObject({ deleted: 3, relationsLeft: 1 });
+
+      // Seen by the user of the next removal, it is emptied.
+      holding();
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+      expect(answer()).toMatchObject({ status: 'success' });
+      expect(history()[0].undo).toMatchObject({ relationsLeft: 0 });
+    });
+
     it('takes back a run that created nothing and filled some, Production Guard asked for the update', async () => {
       holding();
       store.set('forge:history', [onlyFilled()], 'forge');

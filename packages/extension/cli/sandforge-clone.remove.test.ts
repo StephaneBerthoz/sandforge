@@ -2005,6 +2005,25 @@ describe('sandforge-clone --remove', () => {
       expect(printed).toContain('nothing left of the run to remove');
     });
 
+    it('ends partial, exit 3, where this user does not see some, and names what settles them', async () => {
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        ...TOOK_ALL,
+        relations: givenBack({ givenBack: 1, notVisible: 1 }),
+      });
+
+      expect(await run(['--remove', file(filling()), '--target', 'TGT'])).toBe(3);
+
+      expect(printed).toContain(
+        '  AccountContactRelation: 1 given back empty, 1 not visible to this user (neither found ' +
+          'nor in the recycle bin), of 2 relation(s) of contacts the target held whose empty ' +
+          'fields the run had filled',
+      );
+      expect(printed.join('\n')).toContain(
+        '1 relation(s) the run had filled fields of found neither in TGT nor in its recycle bin ' +
+          'count as left: once you are sure they are gone, ',
+      );
+    });
+
     it('takes back a run that created nothing and filled some, which is no run that did nothing', async () => {
       vi.mocked(removeRunRecords).mockResolvedValue({
         ...TOOK_ALL,

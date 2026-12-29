@@ -26,6 +26,7 @@ import {
   writeResultSchema,
   type DeletionOrg,
 } from '../../core/removal/deleteRecords.js';
+import { recycleBinOf } from '../../core/removal/recycleBin.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 
@@ -63,6 +64,8 @@ export interface LeftByTheRun {
   user?: string;
   /** Whether what changed since the run goes too. */
   includeChanged: boolean;
+  /** Whether those found neither in the org nor in its recycle bin are gone, at the word of who asks. */
+  acceptNotVisible?: boolean;
   /** When the earlier removals of the run ran on the org's clock, and as whom: they empty relations too. */
   removals?: ReadonlyArray<{ start: number; end: number; user: string }>;
 }
@@ -150,14 +153,15 @@ function leftByTheRun(
  * @param parts - What each part of the run filled, the first first.
  */
 export async function relationsToGiveBack(
-  org: Pick<DeletionOrg, 'query' | 'update'>,
+  org: Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'>,
   parts: readonly FilledByAPart[],
   run: LeftByTheRun,
   stopped: () => boolean,
 ): Promise<RelationsToGiveBack> {
   const relations = relationsOfTheRun(parts);
   const reasons = new Set<string>();
-  const counts = { alreadyEmpty: 0, keptChanged: 0, refused: 0, notReached: 0 };
+  const counts = { alreadyEmpty: 0, keptChanged: 0, refused: 0, notVisible: 0, notReached: 0 };
+  let binUnread = false;
   let given: number | undefined;
   const updates: Array<Record<string, unknown>> = [];
   const refuse = (records: number, reason: string): void => {
@@ -187,11 +191,25 @@ export async function relationsToGiveBack(
       continue;
     }
     const byId = new Map(rows.map((row) => [String(row['Id']).slice(0, 15), row]));
+    // One the read does not find may be deleted, or kept from this user by
+    // the org's sharing: only the recycle bin tells, as for the run's records.
+    const missing = some.map(({ id }) => id).filter((id) => !byId.has(id.slice(0, 15)));
+    const bin =
+      missing.length > 0
+        ? await recycleBinOf(org, ACCOUNT_CONTACT_RELATION, missing)
+        : { deleted: new Set<string>() };
+    binUnread ||= 'error' in bin;
     for (const { id, fields, fills } of some) {
       const row = byId.get(id.slice(0, 15));
-      const held = row ? heldStill(row, [...fields]) : [];
-      const now = { at: row?.['LastModifiedDate'], by: row?.['LastModifiedById'] };
-      if (!row || held.length === 0) counts.alreadyEmpty++;
+      if (!row) {
+        const gone =
+          !('error' in bin) && (run.acceptNotVisible === true || bin.deleted.has(id.slice(0, 15)));
+        counts[gone ? 'alreadyEmpty' : 'notVisible']++;
+        continue;
+      }
+      const held = heldStill(row, [...fields]);
+      const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
+      if (held.length === 0) counts.alreadyEmpty++;
       else if (!run.includeChanged && !leftByTheRun(fills, now, run)) counts.keptChanged++;
       else updates.push({ Id: id, ...Object.fromEntries(held.map((field) => [field, null])) });
     }
@@ -203,6 +221,8 @@ export async function relationsToGiveBack(
       alreadyEmpty: counts.alreadyEmpty,
       keptChanged: counts.keptChanged,
       refused: counts.refused,
+      ...(counts.notVisible > 0 ? { notVisible: counts.notVisible } : {}),
+      ...(binUnread ? { binUnread: true as const } : {}),
       ...(counts.notReached > 0 ? { notReached: counts.notReached } : {}),
       reasons: [...reasons],
     }),
@@ -276,6 +296,15 @@ export function relationsGivenBackWords(
     ...(said.alreadyEmpty > 0 ? [`${said.alreadyEmpty} empty already or gone`] : []),
     ...(said.keptChanged > 0 ? [`${said.keptChanged} kept, changed since the run`] : []),
     ...(said.refused > 0 ? [`${said.refused} refused`] : []),
+    ...((said.notVisible ?? 0) > 0
+      ? [
+          `${said.notVisible ?? 0} not visible to this user (${
+            said.binUnread
+              ? 'not found, and the recycle bin could not be read'
+              : 'neither found nor in the recycle bin'
+          })`,
+        ]
+      : []),
     ...((said.notReached ?? 0) > 0 ? [`${said.notReached ?? 0} not reached`] : []),
   ];
   return [

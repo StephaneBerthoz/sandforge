@@ -1978,6 +1978,13 @@ export interface ForgeRelationsGivenBack {
   keptChanged: number;
   /** Those the org refused, or did not let it read. */
   refused: number;
+  /**
+   * Those it found neither in the org nor in its recycle bin: out of its
+   * user's sight, never taken for gone. Absent when none.
+   */
+  notVisible?: number;
+  /** Set when the recycle bin could not be read for them: they may be in it. */
+  binUnread?: true;
   /** Those a stop kept it from reaching. Absent when it reached every one. */
   notReached?: number;
   /** The org's words on those refused, each once. */

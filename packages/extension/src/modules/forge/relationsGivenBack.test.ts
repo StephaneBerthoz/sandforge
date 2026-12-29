@@ -141,7 +141,8 @@ describe('what a run filled of the relations of contacts the target held', () =>
   });
 
   it('is nothing to do where the relation holds none of it any more, or is gone: played twice, a removal writes once', async () => {
-    const org = target([{ n: 1 }]);
+    const org = target([{ n: 1 }, { n: 9 }]);
+    await org.destroy(RELATION, [id('07k', 9)]);
     const asked = options({ relationsFilled: filled(1, 9) });
     await removeRunRecords(org, PLAN, asked);
 
@@ -149,6 +150,41 @@ describe('what a run filled of the relations of contacts the target held', () =>
 
     expect(org.updates).toHaveLength(1);
     expect(second.relations).toMatchObject({ planned: 2, givenBack: 0, alreadyEmpty: 2 });
+  });
+
+  it('is left, and said so, where the relation is found neither in the org nor in its recycle bin, until it is said gone', async () => {
+    const org = target([{ n: 1 }]);
+    const asked = options({ relationsFilled: filled(1, 9) });
+
+    const outcome = await removeRunRecords(org, [], asked);
+
+    expect(outcome.relations).toMatchObject({
+      planned: 2,
+      givenBack: 1,
+      alreadyEmpty: 0,
+      notVisible: 1,
+    });
+    expect(outcome.relations?.binUnread).toBeUndefined();
+    expect(relationsLeftOf(outcome.relations!)).toBe(1);
+
+    const settled = await removeRunRecords(org, [], { ...asked, acceptNotVisible: true });
+    expect(settled.relations).toMatchObject({ planned: 2, alreadyEmpty: 2 });
+    expect(settled.relations?.notVisible).toBeUndefined();
+  });
+
+  it('is left where its recycle bin could not be read either, whatever is said gone', async () => {
+    const org = target([]);
+    org.queryDeleted = async () => {
+      throw new Error('REQUEST_LIMIT_EXCEEDED: no more');
+    };
+
+    const outcome = await removeRunRecords(
+      org,
+      [],
+      options({ relationsFilled: filled(9), acceptNotVisible: true }),
+    );
+
+    expect(outcome.relations).toMatchObject({ alreadyEmpty: 0, notVisible: 1, binUnread: true });
   });
 
   it('is said refused with the org’s words where it would not take the update, the others emptied', async () => {
@@ -353,6 +389,19 @@ describe('what a removal says of them', () => {
       'success',
     );
     expect(removalStatusWithRelations('success', undefined)).toBe('success');
+  });
+
+  it('names those this user does not see apart from those gone, and counts them left', () => {
+    const unseen = { ...said, keptChanged: 0, refused: 0, planned: 5, notVisible: 2, reasons: [] };
+    expect(relationsLeftOf(unseen)).toBe(2);
+    expect(removalStatusWithRelations('success', unseen)).toBe('partial');
+    expect(relationsGivenBackWords(unseen)[0]).toContain(
+      '1 empty already or gone, 2 not visible to this user (neither found nor in the recycle ' +
+        'bin), of 5 relation(s)',
+    );
+    expect(relationsGivenBackWords({ ...unseen, binUnread: true })[0]).toContain(
+      '2 not visible to this user (not found, and the recycle bin could not be read)',
+    );
   });
 
   it('names what it did, what it left and the words of the org', () => {

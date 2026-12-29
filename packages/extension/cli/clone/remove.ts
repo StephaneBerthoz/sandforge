@@ -559,28 +559,39 @@ function removalCounts(object: ForgeUndoObjectResult): string {
  * removed for ever, exit 3 each time. Those whose bin could not be read may
  * be in it, and no option settles them: a removal that reads it does.
  */
-function notVisibleLines(objects: readonly ForgeUndoObjectResult[], target: string): string[] {
-  const countOf = (binUnread: boolean): number =>
-    objects.reduce(
-      (sum, object) =>
-        sum + ((object.binUnread ?? false) === binUnread ? (object.notVisible ?? 0) : 0),
-      0,
-    );
-  const [nowhere, unread] = [countOf(false), countOf(true)];
+function notVisibleLines(
+  objects: readonly ForgeUndoObjectResult[],
+  target: string,
+  relations?: ForgeRelationsGivenBack,
+): string[] {
+  type Unseen = Pick<ForgeUndoObjectResult, 'notVisible' | 'binUnread'>;
+  const linesOf = (unseen: readonly Unseen[], what: string): string[] => {
+    const countOf = (binUnread: boolean): number =>
+      unseen.reduce(
+        (sum, object) =>
+          sum + ((object.binUnread ?? false) === binUnread ? (object.notVisible ?? 0) : 0),
+        0,
+      );
+    const [nowhere, unread] = [countOf(false), countOf(true)];
+    return [
+      ...(nowhere > 0
+        ? [
+            `${nowhere} ${what} found neither in ${target} nor in its recycle bin ` +
+              'count as left: once you are sure they are gone, ' +
+              `${ownOptionWords(ACCEPT_NOT_VISIBLE, 'removal')} settles them`,
+          ]
+        : []),
+      ...(unread > 0
+        ? [
+            `${unread} ${what} not found in ${target} count as left: its recycle bin, ` +
+              'where they may be, could not be read. Run the removal again once it answers',
+          ]
+        : []),
+    ];
+  };
   return [
-    ...(nowhere > 0
-      ? [
-          `${nowhere} record(s) of the run found neither in ${target} nor in its recycle bin ` +
-            'count as left: once you are sure they are gone, ' +
-            `${ownOptionWords(ACCEPT_NOT_VISIBLE, 'removal')} settles them`,
-        ]
-      : []),
-    ...(unread > 0
-      ? [
-          `${unread} record(s) of the run not found in ${target} count as left: its recycle bin, ` +
-            'where they may be, could not be read. Run the removal again once it answers',
-        ]
-      : []),
+    ...linesOf(objects, 'record(s) of the run'),
+    ...linesOf(relations ? [relations] : [], 'relation(s) the run had filled fields of'),
   ];
 }
 
@@ -1685,7 +1696,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
         ) + '\n',
       );
       for (const line of heldLines(objects)) console.error(saidLine(line));
-      for (const line of notVisibleLines(objects, args.target)) console.error(saidLine(line));
+      for (const line of notVisibleLines(objects, args.target, relations))
+        console.error(saidLine(line));
       for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
       for (const line of jobsStillWritingWords(underway, AGAIN)) console.error(saidLine(line));
       return;
@@ -1698,7 +1710,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     for (const line of relationsGivenBackWords(relations)) console.log(saidLine(line));
     if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(saidLine(line));
     for (const line of heldLines(objects)) console.log(saidLine(line));
-    for (const line of notVisibleLines(objects, args.target)) console.log(saidLine(line));
+    for (const line of notVisibleLines(objects, args.target, relations))
+      console.log(saidLine(line));
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
     for (const line of jobsStillWritingWords(underway, AGAIN)) console.log(saidLine(line));
     if (removalsFile) {

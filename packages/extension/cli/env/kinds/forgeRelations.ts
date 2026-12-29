@@ -22,6 +22,8 @@ export const forgeRelationsSchema = z.object({
   alreadyEmpty: countSchema,
   keptChanged: countSchema,
   refused: countSchema,
+  notVisible: countSchema.optional(),
+  binUnread: z.literal(true).optional(),
   notReached: countSchema.optional(),
   reasons: z.array(z.string()),
 }) satisfies z.ZodType<ForgeRelationsGivenBack>;

@@ -72,6 +72,10 @@ export const ForgeRelationsEmptied: React.FC<ForgeRelationsEmptiedProps> = ({ sa
     { key: 'runRemoval.relations.alreadyEmpty', count: said.alreadyEmpty },
     { key: 'runRemoval.resultChanged', count: said.keptChanged },
     { key: 'runRemoval.resultRefused', count: said.refused },
+    {
+      key: said.binUnread ? 'runRemoval.resultNotVisibleBinUnread' : 'runRemoval.resultNotVisible',
+      count: said.notVisible ?? 0,
+    },
     { key: 'runRemoval.resultNotReached', count: said.notReached ?? 0 },
   ]
     .filter(({ count }) => count > 0)
