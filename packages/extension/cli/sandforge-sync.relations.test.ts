@@ -8,7 +8,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SyncResult, SyncSimulationResult } from '@sandforge/shared';
+import type { SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -294,7 +294,7 @@ describe('sandforge-sync, a relation a person made with a contact of an account 
     );
     expect(target.all(RELATION)).toHaveLength(1);
 
-    const ran = JSON.parse((await sync('--json')).stdout) as { result: SyncResult };
+    const ran = JSON.parse((await sync('--json')).stdout) as { result: SyncExecutionResult };
     expect(ran.result.objectResults[0].delta).toMatchObject({
       deleted: 2,
       relationsNotComingBack: 1,

@@ -456,7 +456,7 @@ describe('the deletions a delta run carries', () => {
       notComingBack: 0,
       relationsNotComingBack: VOLUME,
     });
-  }, 60_000);
+  });
 
   it('say why the relations cannot be made again when what they hold could not be kept, or read', async () => {
     const org = target();

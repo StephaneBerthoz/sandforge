@@ -396,7 +396,7 @@ describe('foreseeNeverBack', () => {
 
     // The first account takes them, the second their contacts: none comes back.
     expect([...counts]).toEqual([['AccountContactRelation', VOLUME]]);
-  }, 60_000);
+  });
 
   it('says why the relations of contacts to other accounts could not be read', async () => {
     const unread: string[] = [];
