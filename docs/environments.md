@@ -2400,7 +2400,7 @@ $ echo $?
 
 ## What destroy takes back, and what it leaves
 
-Each resource is taken back by its script's own removal, the last applied first, into the recycle bin. What it cannot take back it names, exits `3`, and keeps in the state for the next destroy:
+Each resource is taken back by its script's own removal, the last applied first, into the recycle bin, from which Salesforce restores none of the records deleted before the one they hung from: to have them again, apply again. What it cannot take back it names, exits `3`, and keeps in the state for the next destroy:
 
 - **Records changed since the apply**, or by someone else while a resource was still writing, kept unless `--include-changed`, which takes them, and what was created under them since: on a CI scratch org, what you want; on a shared sandbox, a colleague's work, which the question says. A record a `reset` gave back is none of these: it goes with the rest. Of a clone, what the target's own automation was the last to change goes without it, [told apart from a colleague's](forge-reference.md#remove-what-a-run-created), and the step says how many.
 - **Records that stay because records of the org depend on them.**
