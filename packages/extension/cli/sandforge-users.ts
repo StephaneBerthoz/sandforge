@@ -906,9 +906,7 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
     );
   }
   lines.push(...stoppedLines(answer));
-  lines.push(
-    `undone by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`,
-  );
+  lines.push(`undone by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`);
   lines.push(`API requests: ${answer.apiRequests}`);
   return lines;
 }
