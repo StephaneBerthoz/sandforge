@@ -19,6 +19,14 @@ const diffTypeBadgeVariant: Record<ConflictFieldDiff['type'], 'warning' | 'succe
   removed: 'error',
 };
 
+/** What each kind of difference is called. */
+const diffTypeKeys: Record<ConflictFieldDiff['type'], string> = {
+  changed: 'sync.conflictResolution.differences.changed',
+  // Compared from the source: a field added is one the target alone holds.
+  added: 'sync.conflictResolution.differences.targetOnly',
+  removed: 'sync.conflictResolution.differences.sourceOnly',
+};
+
 /**
  * Side-by-side diff viewer for a single conflict.
  * Compares source vs target field values with per-field highlighting.
@@ -121,7 +129,9 @@ export const ConflictDiffViewer: React.FC<ConflictDiffViewerProps> = ({ conflict
                   {t('sync.conflictResolution.baseValue')}
                 </th>
               )}
-              <th className="text-left px-2 py-1 font-semibold text-(--sf-text-secondary)">Type</th>
+              <th className="text-left px-2 py-1 font-semibold text-(--sf-text-secondary)">
+                {t('sync.conflictResolution.difference')}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -152,7 +162,9 @@ export const ConflictDiffViewer: React.FC<ConflictDiffViewerProps> = ({ conflict
                   )}
                   <td className="px-2 py-1">
                     {d ? (
-                      <Badge variant={diffTypeBadgeVariant[d.type]}>{d.type}</Badge>
+                      <Badge variant={diffTypeBadgeVariant[d.type]}>
+                        {t(diffTypeKeys[d.type])}
+                      </Badge>
                     ) : (
                       <span className={isConflict ? 'text-text-primary' : 'text-text-secondary'}>
                         -

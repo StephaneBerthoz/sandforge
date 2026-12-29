@@ -10,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import {
   lookupsThePlatformFills,
   ACCOUNT,
@@ -32,7 +33,6 @@ import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
 import type { ChangeEvent } from './changeEvent.js';
 import {
-  DELETED_WITH_ITS_ACCOUNT,
   HELD_BY_ITS_ACCOUNT,
   changedBesideSoql,
   mayBePersonContacts,
@@ -41,6 +41,7 @@ import {
   type PersonContactMet,
 } from './personContactChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
+import { SESSION_TEXTS } from './sessionTexts.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -170,6 +171,8 @@ export interface ApplierDeps {
    * the contact of a person account is told by it.
    */
   accountKey?: AccountKey;
+  /** The language it says why a change is not written in; English when absent. */
+  say?: Say;
 }
 
 /** What became of one change event. */
@@ -223,10 +226,6 @@ const READ_CHUNK = 200;
 
 /** Describe types whose values are written into SOQL unquoted. */
 const NUMERIC_TYPES = new Set(['int', 'double', 'currency', 'percent', 'long']);
-
-const OVERFLOW_ERROR =
-  'The org sent an overflow notice instead of this change: one transaction changed more ' +
-  'records than change events carry. A Sync run brings the target up to date.';
 
 /** One source record's share of the events of a flush. */
 interface Change {
@@ -310,6 +309,7 @@ export class RealtimeApplier {
   private readonly mapping = new FieldMappingService();
   private readonly transforms = new TransformPipeline();
   private readonly objectConfig: SyncObjectConfig;
+  private readonly say: Say;
   /** The source's fields the changes go without, read masked: see `ApplierDeps.maskedSourceFields`. */
   private masked: ReadonlySet<string> = new Set();
 
@@ -321,6 +321,7 @@ export class RealtimeApplier {
     readonly plan: ApplyPlan,
     private readonly deps: ApplierDeps,
   ) {
+    this.say = deps.say ?? inEnglish;
     this.objectConfig = {
       objectApiName: plan.objectApiName,
       operation: plan.keyField === 'Id' ? 'update' : 'upsert',
@@ -372,11 +373,11 @@ export class RealtimeApplier {
     const segments: Array<{ kind: 'upsert' | 'delete'; changes: Map<string, Change> }> = [];
     events.forEach((event, index) => {
       if (event.changeType === 'GAP_OVERFLOW') {
-        perEvent[index].push({ outcome: 'failed', error: OVERFLOW_ERROR });
+        perEvent[index].push({ outcome: 'failed', error: this.say(SESSION_TEXTS.overflow) });
         return;
       }
       if (event.recordIds.length === 0) {
-        perEvent[index].push({ outcome: 'failed', error: 'The change named no record.' });
+        perEvent[index].push({ outcome: 'failed', error: this.say(SESSION_TEXTS.noRecordNamed) });
         return;
       }
       const kind = isDeletion(event.changeType) ? 'delete' : 'upsert';
@@ -456,7 +457,7 @@ export class RealtimeApplier {
       return {
         success: false,
         resolvedValues: {},
-        error: 'A deletion is decided whole: delete the record in the target, or keep it there.',
+        error: this.say(SESSION_TEXTS.deletionDecidedWhole),
       };
     }
     if (change.kind === 'delete') {
@@ -471,7 +472,11 @@ export class RealtimeApplier {
         const outcome = await this.writeOne('delete', { Id: change.targetId });
         return outcome.success
           ? { success: true, resolvedValues: { Id: change.targetId } }
-          : { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Delete refused.' };
+          : {
+              success: false,
+              resolvedValues: {},
+              error: outcome.errors[0] ?? this.say(SESSION_TEXTS.deleteRefused),
+            };
       }
       const record = await this.coerced({ ...values, [this.plan.keyField]: keyValue });
       // A relation held was found by its contact and account, or by its key:
@@ -481,12 +486,20 @@ export class RealtimeApplier {
           ? await this.writeOne('update', { ...record, Id: change.targetId })
           : await this.writeOne(this.objectConfig.operation, record);
       if (!outcome.success) {
-        return { success: false, resolvedValues: {}, error: outcome.errors[0] ?? 'Write refused.' };
+        return {
+          success: false,
+          resolvedValues: {},
+          error: outcome.errors[0] ?? this.say(SESSION_TEXTS.writeRefused),
+        };
       }
       await this.rememberWrites([outcome.id ?? change.targetId]);
       const written = this.writtenOf(record, outcome, false);
       if (written.outcome === 'failed') {
-        return { success: false, resolvedValues: {}, error: written.error ?? 'Write refused.' };
+        return {
+          success: false,
+          resolvedValues: {},
+          error: written.error ?? this.say(SESSION_TEXTS.writeRefused),
+        };
       }
       const out = new Set((written.leftOut ?? []).map(({ field }) => field));
       return {
@@ -567,13 +580,11 @@ export class RealtimeApplier {
     const kept = Object.keys(record).filter((f) => f !== this.plan.keyField && !out.has(f));
     if (kept.length > 0 || (outcome.created ?? absent)) return { outcome: 'applied', leftOut };
     const named = leftOut
-      .map(
-        ({ field, reason }) => `${field} (${reason ?? 'the record it names is not in the target'})`,
-      )
+      .map(({ field, reason }) => `${field} (${reason ?? this.say(SESSION_TEXTS.notInTarget)})`)
       .join(', ');
     return {
       outcome: 'failed',
-      error: `The target refused every field of this change: ${named}.`,
+      error: this.say(SESSION_TEXTS.everyFieldRefused, { fields: named }),
       leftOut,
     };
   }
@@ -592,7 +603,7 @@ export class RealtimeApplier {
       [record],
       this.contactPoints,
     );
-    return outcomes[0] ?? { success: false, errors: ['The target answered nothing.'] };
+    return outcomes[0] ?? { success: false, errors: [this.say(SESSION_TEXTS.noAnswer)] };
   }
 
   /** Creations, updates, restores. */
@@ -607,7 +618,7 @@ export class RealtimeApplier {
       (await this.deps.target.describe(object)).fields.map((f) => [f.name, f] as const),
     );
     if (this.plan.keyField !== 'Id' && !fields.has(this.plan.keyField)) {
-      throw new Error(`${object} has no field ${this.plan.keyField} in the target org.`);
+      throw new Error(this.say(SESSION_TEXTS.noKeyField, { object, field: this.plan.keyField }));
     }
 
     // A GAP event carries no value: the record is read back whole.
@@ -653,7 +664,12 @@ export class RealtimeApplier {
       if (rows.length > 1) {
         report(change, {
           outcome: 'failed',
-          error: `${rows.length} records of ${object} in the target have ${this.plan.keyField} = ${String(key)}.`,
+          error: this.say(SESSION_TEXTS.severalFound, {
+            count: rows.length,
+            object,
+            field: this.plan.keyField,
+            key: String(key),
+          }),
         });
         continue;
       }
@@ -664,10 +680,7 @@ export class RealtimeApplier {
         if (this.plan.keyField === 'Id') {
           report(change, {
             outcome: 'failed',
-            error:
-              this.matchedOnFieldsOnly('write') ??
-              'No record in the target has this Id: it was made after the two orgs were copied. ' +
-                'Match on an external id to copy records made since.',
+            error: this.matchedOnFieldsOnly('write') ?? this.say(SESSION_TEXTS.madeSinceCopied),
           });
         } else if (!change.full) {
           // An update of a record the target does not have yet: written as
@@ -754,7 +767,7 @@ export class RealtimeApplier {
       } else {
         report(w.change, {
           outcome: 'failed',
-          error: outcome?.errors[0] ?? 'The target answered nothing for this record.',
+          error: outcome?.errors[0] ?? this.say(SESSION_TEXTS.noAnswerForRecord),
         });
       }
     };
@@ -846,6 +859,7 @@ export class RealtimeApplier {
         'CreatedDate',
         'LastModifiedDate',
       ],
+      say: this.say,
     });
   }
 
@@ -875,13 +889,18 @@ export class RealtimeApplier {
       if (rows.length > 1) {
         report(change, {
           outcome: 'failed',
-          error: `${rows.length} records of ${object} in the target have ${this.plan.keyField} = ${String(key)}.`,
+          error: this.say(SESSION_TEXTS.severalFound, {
+            count: rows.length,
+            object,
+            field: this.plan.keyField,
+            key: String(key),
+          }),
         });
         continue;
       }
       const row = rows[0];
       if (row && isPersonAccountRow(row)) {
-        report(change, { outcome: 'failed', error: DELETED_WITH_ITS_ACCOUNT });
+        report(change, { outcome: 'failed', error: this.say(SESSION_TEXTS.deletedWithItsAccount) });
         continue;
       }
       if (!row) {
@@ -929,7 +948,7 @@ export class RealtimeApplier {
           ? { outcome: 'applied' }
           : {
               outcome: 'failed',
-              error: outcome?.errors[0] ?? 'The target answered nothing for this record.',
+              error: outcome?.errors[0] ?? this.say(SESSION_TEXTS.noAnswerForRecord),
             },
       );
     });
@@ -943,15 +962,9 @@ export class RealtimeApplier {
   private matchedOnFieldsOnly(change: 'write' | 'delete'): string | undefined {
     const { objectApiName, matchedOnFields } = this.plan;
     if (!matchedOnFields) return undefined;
-    return (
-      `No record in the target has this Id. The saved Sync configuration matches ` +
-      `${objectApiName} on ${matchedOnFields.join(', ')}, which a Real-Time session does not: ` +
-      `it finds a record by its Id or by an external id. ` +
-      (change === 'write'
-        ? `Run the configuration from the Sync page to write this record, or match ` +
-          `${objectApiName} by an external id.`
-        : `If a run copied this record, delete its copy in the target yourself, or match ` +
-          `${objectApiName} by an external id.`)
+    return this.say(
+      change === 'write' ? SESSION_TEXTS.matchedOnFields : SESSION_TEXTS.deletedMatchedOnFields,
+      { object: objectApiName, fields: matchedOnFields.join(', ') },
     );
   }
 
@@ -1009,9 +1022,8 @@ export class RealtimeApplier {
         report(change, {
           outcome: 'failed',
           error: deleted
-            ? 'The deleted record can no longer be read in the source (it left the recycle ' +
-              'bin), so the record to delete in the target cannot be found.'
-            : 'The source record could not be read back, so its record in the target cannot be found.',
+            ? this.say(SESSION_TEXTS.deletedUnreadable)
+            : this.say(SESSION_TEXTS.sourceUnreadable),
         });
         continue;
       }
@@ -1020,7 +1032,7 @@ export class RealtimeApplier {
       if (isBlank(key)) {
         report(change, {
           outcome: 'failed',
-          error: `The source record has no ${keySource}, so its record in the target cannot be found.`,
+          error: this.say(SESSION_TEXTS.sourceKeyBlank, { field: keySource }),
         });
         continue;
       }
@@ -1107,7 +1119,7 @@ export class RealtimeApplier {
       if (!row) {
         report(change, {
           outcome: 'failed',
-          error: 'The source record could not be read back: it was deleted since.',
+          error: this.say(SESSION_TEXTS.sourceDeletedSince),
         });
         continue;
       }
@@ -1140,7 +1152,7 @@ export class RealtimeApplier {
       if (!row) {
         report(change, {
           outcome: 'failed',
-          error: 'The source record could not be read back: it was deleted since.',
+          error: this.say(SESSION_TEXTS.sourceDeletedSince),
         });
         left.delete(change.recordId);
         continue;

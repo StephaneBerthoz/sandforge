@@ -7,10 +7,12 @@ import type {
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import { CdcSubscription, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
 import { LaterWrites, type WrittenChange } from './laterWrites.js';
+import { SESSION_TEXTS } from './sessionTexts.js';
 import type { EventResult, HeldChange, RealtimeApplier, Resolution } from './RealtimeApplier.js';
 import type { ReplayStore } from './ReplayStore.js';
 
@@ -80,6 +82,8 @@ export interface RealtimeSessionDeps {
   sink: RealtimeSink;
   log: (message: string) => void;
   now?: () => number;
+  /** The language it says its notes and refusals in; English when absent. */
+  say?: Say;
 }
 
 /**
@@ -102,6 +106,7 @@ const RATE_WINDOW_MS = 60_000;
  * not yet processed when a session stops is replayed, not lost.
  */
 export class RealtimeSession {
+  private readonly say: Say;
   private state: SessionState = 'disconnected';
   private subscription: CdcSubscription | undefined;
   private watched: string[] = [];
@@ -141,7 +146,9 @@ export class RealtimeSession {
   constructor(
     private readonly config: RealtimeSessionConfig,
     private readonly deps: RealtimeSessionDeps,
-  ) {}
+  ) {
+    this.say = deps.say ?? inEnglish;
+  }
 
   private now(): number {
     return (this.deps.now ?? Date.now)();
@@ -179,7 +186,7 @@ export class RealtimeSession {
     this.notes = outcome.notes;
     if (outcome.subscribed.length === 0) {
       this.state = 'error';
-      this.error = 'The source org refused a subscription to every watched object.';
+      this.error = this.say(SESSION_TEXTS.allRefused);
       this.closeSubscription();
     } else {
       this.state = 'syncing';
@@ -335,9 +342,7 @@ export class RealtimeSession {
       return {
         success: false,
         resolvedValues: {},
-        error:
-          'This change is no longer held: the session that held it has stopped, or it was ' +
-          'already decided.',
+        error: this.say(SESSION_TEXTS.noLongerHeld),
       };
     }
     // A held change is written as it was held: over a field a later change of
@@ -352,10 +357,7 @@ export class RealtimeSession {
       return {
         success: false,
         resolvedValues: {},
-        error:
-          'A later change of this record was written to the target after this one was held: ' +
-          'written now, it would put older values over it. Keep the target, which holds the ' +
-          'later change.',
+        error: this.say(SESSION_TEXTS.laterWritten),
       };
     }
     const result = await entry.applier.resolve(still.change, resolution, fieldResolutions);
@@ -391,6 +393,7 @@ export class RealtimeSession {
       onEvent: (event) => this.receive(event),
       onUnreadable: (channel, reason) => this.deps.log(`[WARN] realtime ${channel}: ${reason}`),
       now: () => this.now(),
+      say: this.say,
     });
     return this.subscription.open(objects);
   }
@@ -399,7 +402,7 @@ export class RealtimeSession {
   private async reconnect(reason: string): Promise<void> {
     if (this.stopped || this.state !== 'syncing') return;
     this.state = 'connecting';
-    this.error = `The connection to the source org was closed (${reason}); reconnecting.`;
+    this.error = this.say(SESSION_TEXTS.reconnecting, { reason });
     this.deps.sink.status(this.snapshot());
     this.closeSubscription();
     // What was received and not processed is replayed by the new subscription.
@@ -435,7 +438,7 @@ export class RealtimeSession {
     }
     if (this.stopped) return;
     this.state = 'error';
-    this.error = `The connection to the source org was closed (${reason}) and could not be reopened.`;
+    this.error = this.say(SESSION_TEXTS.notReopened, { reason });
     this.deps.sink.status(this.snapshot());
   }
 

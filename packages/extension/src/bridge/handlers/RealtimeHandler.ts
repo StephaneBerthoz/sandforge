@@ -35,6 +35,7 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { describeCached } from '../../core/connection/describeCache.js';
 import { extractErrorCode, extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { queryAllPages } from '../../modules/forge/queryAllPages.js';
 import { BulkDataWriter, type WriterCalls } from '../../modules/sync/BulkDataWriter.js';
@@ -67,6 +68,7 @@ import {
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
 import { sessionSplitting } from '../../modules/realtime/sessionSplitting.js';
+import { SESSION_TEXTS } from '../../modules/realtime/sessionTexts.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { BackupRecordFiles } from '../../modules/sync/syncOverwrites.js';
 import type { HeldChange } from '../../modules/realtime/RealtimeApplier.js';
@@ -119,11 +121,13 @@ export interface RealtimeOrgAccess {
    *   what it writes.
    * @param onLimits - Told, after a write, what the limits of the target's
    *   automation have cost the session, once one refused a call.
+   * @param say - The language `onLimits` is told them in; English when absent.
    */
   writer(
     orgId: string,
     calls?: WriterCalls,
     onLimits?: (notes: readonly string[]) => void,
+    say?: Say,
   ): TargetWrite;
   /** A Tooling API query on an org, every record of it. */
   tooling(orgId: string, soql: string): Promise<Record<string, unknown>[]>;
@@ -185,7 +189,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
         },
       };
     },
-    writer(orgId, calls, onLimits) {
+    writer(orgId, calls, onLimits, say = inEnglish) {
       // One for the session, its writer being made again for each write: the
       // size a limit called for is learned once (`sessionSplitting`).
       const splittingNow = sessionSplitting({
@@ -234,8 +238,10 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           return await dataSync.write(config, records);
         } finally {
           const notes = writer
-            .limitReports()
-            .flatMap((report) => report.notes.map((note) => `${report.objectApiName}: ${note}`));
+            .limitReports(say)
+            .flatMap(({ objectApiName: object, notes: said }) =>
+              said.map((note) => say(SESSION_TEXTS.objectNote, { object, note })),
+            );
           if (notes.length > 0) onLimits?.(notes);
         }
       };
@@ -345,6 +351,8 @@ export class RealtimeHandler implements DomainHandler {
   private liveTracker: LiveOperationTracker | undefined;
   private readonly syncConfigs: SyncConfigStore;
   private readonly access: RealtimeOrgAccess;
+  /** The language the session's own texts are said in (`HandlerDeps.say`). */
+  private readonly say: Say;
   /** Where every Sync run keeps what it wrote: a session that writes keeps it there too. */
   private runCreations: SyncRunCreations | undefined;
   /** The DataOps backup store, where a session keeps first the values it writes over. */
@@ -365,6 +373,7 @@ export class RealtimeHandler implements DomainHandler {
   ) {
     this.syncConfigs = new SyncConfigStore(deps.configStore);
     this.access = access ?? liveOrgAccess(deps);
+    this.say = deps.say ?? inEnglish;
   }
 
   /**
@@ -583,9 +592,10 @@ export class RealtimeHandler implements DomainHandler {
       sendNotification(
         this.deps,
         'warning',
-        'Real-time sync',
-        `${dropped} change(s) held for a decision were not applied: the session that held them ` +
-          'has stopped.',
+        this.say(SESSION_TEXTS.title),
+        this.say(dropped === 1 ? SESSION_TEXTS.heldDroppedOne : SESSION_TEXTS.heldDropped, {
+          count: dropped,
+        }),
       );
     }
     return current.session.sessionId;
@@ -636,28 +646,26 @@ export class RealtimeHandler implements DomainHandler {
     };
 
     if (this.current?.session.running) {
-      refuse(
-        `A real-time session is already running (${this.current.session.sessionId}). Stop it ` +
-          'before starting another.',
-      );
+      refuse(this.say(SESSION_TEXTS.alreadyRunning, { id: this.current.session.sessionId }));
       return;
     }
     // Two starts asked while the guard was consulted each opened a session:
     // the host kept the second, and Stop left the first one writing.
     if (this.starting) {
-      refuse(
-        'A real-time session is already being started: answer what it asks, or wait until it ' +
-          'runs, then stop it before starting another.',
-      );
+      refuse(this.say(SESSION_TEXTS.alreadyStarting));
       return;
     }
 
     this.starting = true;
     try {
       const plans = parsed.apply.map((apply) =>
-        applyPlanFor(apply, (configId) => this.syncConfigs.load(configId), parsed, {
-          keepContactPoints: parsed.keepContactPoints === true,
-        }),
+        applyPlanFor(
+          apply,
+          (configId) => this.syncConfigs.load(configId),
+          parsed,
+          { keepContactPoints: parsed.keepContactPoints === true },
+          this.say,
+        ),
       );
 
       const decision =
@@ -665,9 +673,7 @@ export class RealtimeHandler implements DomainHandler {
           ? await this.passesProductionGuard(msg, parsed.targetOrgId, plans)
           : undefined;
       if (plans.length > 0 && !decision) {
-        refuse(
-          'The target org is protected by the Production Guard, which did not allow the writes.',
-        );
+        refuse(this.say(SESSION_TEXTS.guardRefused));
         return;
       }
 
@@ -705,8 +711,11 @@ export class RealtimeHandler implements DomainHandler {
               log: (message) => this.deps.log(message),
             })
           : undefined;
-      const inner = this.access.writer(parsed.targetOrgId, run?.calls, (notes) =>
-        session.sayLimits(notes),
+      const inner = this.access.writer(
+        parsed.targetOrgId,
+        run?.calls,
+        (notes) => session.sayLimits(notes),
+        this.say,
       );
       const kept = run ? run.write(inner) : inner;
       // Noted as it first writes, and as it goes on, until its entry ends it:
@@ -757,6 +766,7 @@ export class RealtimeHandler implements DomainHandler {
             contactPoints,
             maskedSourceFields,
             ...(accounts ? { accountKey: accounts } : {}),
+            say: this.say,
           }),
         ]),
       );
@@ -793,9 +803,8 @@ export class RealtimeHandler implements DomainHandler {
           sendNotification(
             this.deps,
             'warning',
-            'Real-time sync',
-            `What the session wrote could not all be kept (${unkept}): removing it may leave ` +
-              'some of it in the target.',
+            this.say(SESSION_TEXTS.title),
+            this.say(SESSION_TEXTS.notAllKept, { reason: unkept }),
           );
         }
       };
@@ -810,6 +819,7 @@ export class RealtimeHandler implements DomainHandler {
         },
         {
           openTransport: () => this.access.openTransport(parsed.sourceOrgId),
+          say: this.say,
           // Each object written resumes where the last session writing it to
           // the same org stopped; an object only watched reads on its own
           // points, so watching it uses up none of the target's changes.
@@ -868,7 +878,10 @@ export class RealtimeHandler implements DomainHandler {
       }
       const snapshot = session.snapshot();
       if (outcome.subscribed.length > 0) {
-        const description = `Real-time sync of ${outcome.subscribed.length} object(s)`;
+        const count = outcome.subscribed.length;
+        const description = this.say(count === 1 ? SESSION_TEXTS.namedOne : SESSION_TEXTS.named, {
+          count,
+        });
         this.registry?.register(session.sessionId, 'sync', description, ended, abort);
         live = listLive(this.liveTracker, session.sessionId, 'realtime', description);
         const onCancel = (): void => {
@@ -1011,9 +1024,9 @@ export class RealtimeHandler implements DomainHandler {
       const result: Resolution = (await taken) ?? {
         success: false,
         resolvedValues: {},
-        error: 'No real-time session is running: the change it held was dropped when it stopped.',
+        error: this.say(SESSION_TEXTS.noSession),
       };
-      if (!result.success) failed.push(result.error ?? 'refused');
+      if (!result.success) failed.push(result.error ?? this.say(SESSION_TEXTS.refused));
       else if (result.overtaken) inPart.push({ conflictId, overtaken: result.overtaken });
       this.post(
         buildResponse(this.deps, msg, 'realtime:conflict-resolved', {
@@ -1030,9 +1043,11 @@ export class RealtimeHandler implements DomainHandler {
       sendNotification(
         this.deps,
         'warning',
-        'Real-time sync',
-        `${failed.length} decision${failed.length === 1 ? ' was' : 's were'} not applied: ` +
-          `${failed[0]}${failed.length > 1 ? ' (the first reason)' : ''}`,
+        this.say(SESSION_TEXTS.title),
+        this.say(failed.length === 1 ? SESSION_TEXTS.oneNotApplied : SESSION_TEXTS.someNotApplied, {
+          count: failed.length,
+          reason: failed[0] ?? '',
+        }),
       );
     }
     this.sayDecidedInPart(inPart);
@@ -1061,7 +1076,7 @@ export class RealtimeHandler implements DomainHandler {
       : {
           success: false,
           resolvedValues: {},
-          error: 'No real-time session is running: the change it held was dropped when it stopped.',
+          error: this.say(SESSION_TEXTS.noSession),
         };
     if (!result.success) {
       // The Conflicts tab marks a decision taken as soon as it is sent; this is
@@ -1069,8 +1084,11 @@ export class RealtimeHandler implements DomainHandler {
       sendNotification(
         this.deps,
         'warning',
-        'Real-time sync',
-        `The decision on ${parsed.conflictId} was not applied: ${result.error ?? 'refused'}`,
+        this.say(SESSION_TEXTS.title),
+        this.say(SESSION_TEXTS.decisionNotApplied, {
+          change: parsed.conflictId,
+          reason: result.error ?? this.say(SESSION_TEXTS.refused),
+        }),
       );
     } else if (result.overtaken) {
       this.sayDecidedInPart([{ conflictId: parsed.conflictId, overtaken: result.overtaken }]);
@@ -1094,14 +1112,21 @@ export class RealtimeHandler implements DomainHandler {
     if (inPart.length === 0) return;
     const named = inPart
       .slice(0, DECISIONS_NAMED_MAX)
-      .map(({ conflictId, overtaken }) => `${conflictId} without ${overtaken.join(', ')}`);
-    const others = inPart.length - named.length;
+      .map(({ conflictId, overtaken }) =>
+        this.say(SESSION_TEXTS.changeWithout, {
+          change: conflictId,
+          fields: overtaken.join(', '),
+        }),
+      )
+      .join('; ');
+    const others = inPart.length - Math.min(inPart.length, DECISIONS_NAMED_MAX);
+    const changes =
+      others > 0 ? this.say(SESSION_TEXTS.andMore, { changes: named, count: others }) : named;
     sendNotification(
       this.deps,
       'warning',
-      'Real-time sync',
-      `Applied in part: ${named.join('; ')}${others > 0 ? `; and ${others} more` : ''}. ` +
-        'A later change of the same record, already written to the target, carries these fields.',
+      this.say(SESSION_TEXTS.title),
+      this.say(SESSION_TEXTS.appliedInPart, { changes }),
     );
   }
 }

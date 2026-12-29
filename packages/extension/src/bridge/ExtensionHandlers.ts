@@ -27,6 +27,7 @@ import type {
   InfraServices,
 } from './handlers/HandlerTypes.js';
 import { syntheticRequest } from './handlers/HandlerTypes.js';
+import type { Say } from '../core/common/say.js';
 import type { UUID } from '@sandforge/shared';
 import {
   AUDIT_TRAIL_LIMIT,
@@ -194,6 +195,8 @@ export interface ExtensionHandlersDeps {
    * payload.
    */
   localesDir?: string;
+  /** VS Code's `l10n.t`: see {@link HandlerDeps.say}. Without it, English. */
+  say?: Say;
 }
 
 /**
@@ -318,6 +321,7 @@ export class ExtensionHandlers {
       nextId: () => this.nextId(),
       sandboxRefreshes: this.refreshDetector,
       recoveryProgress: this.recoveryProgressSource,
+      ...(deps.say ? { say: deps.say } : {}),
     };
 
     this.orgHandler = new OrgHandler(this.handlerDeps);

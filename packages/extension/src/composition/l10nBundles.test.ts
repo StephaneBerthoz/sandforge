@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { LIMIT_TEXTS } from '../core/common/governorLimit';
+import { RULE_TEXTS, SESSION_TEXTS } from '../modules/realtime/sessionTexts';
 
 /**
  * Manifest-level l10n guard, mirroring what `scripts/check-i18n-parity.ts`
@@ -9,11 +11,12 @@ import { join } from 'node:path';
  * checks them.
  *
  * Three properties, all drift-detecting rather than taste-based:
- *   1. every `vscode.l10n.t('…')` source literal has an entry in the English
- *      bundle (a missing entry ships an untranslated string in all 5 locales);
+ *   1. every `vscode.l10n.t('…')` source literal, and every text a Real-Time
+ *      session says through its `Say`, has an entry in the English bundle (a
+ *      missing entry ships an untranslated string in all 5 locales);
  *   2. the 5 locale bundles have exactly the English key set — no missing, no
  *      orphans left behind by a reworded source string;
- *   3. a translation keeps the `{0}`/`{1}` placeholders of its source, so an
+ *   3. a translation keeps the `{0}` and `{name}` placeholders of its source, so an
  *      interpolated org alias cannot silently vanish from a French dialog.
  *
  * What a failed operation's notification says to do is not here: it is the
@@ -28,8 +31,8 @@ const LOCALES = ['fr', 'de', 'es', 'ja', 'pt-br'] as const;
 /** Matches `vscode.l10n.t('…')` — group 1 is the raw (still escaped) literal. */
 const L10N_CALL_RE = /vscode\.l10n\.t\(\s*'((?:[^'\\]|\\.)*)'/g;
 
-/** Matches every `{0}`-style placeholder. */
-const PLACEHOLDER_RE = /\{\d+\}/g;
+/** Matches every `{0}` and `{name}` placeholder. */
+const PLACEHOLDER_RE = /\{\w+\}/g;
 
 function loadBundle(file: string): Record<string, string> {
   return JSON.parse(readFileSync(join(L10N_DIR, file), 'utf8')) as Record<string, string>;
@@ -61,9 +64,13 @@ function walk(dir: string): string[] {
   return out;
 }
 
-/** Every string passed to `vscode.l10n.t` in the production sources. */
+/** Every string passed to `vscode.l10n.t` in the production sources, a session's texts among them. */
 function readSourceStrings(): Set<string> {
-  const strings = new Set<string>();
+  const strings = new Set<string>([
+    ...Object.values(SESSION_TEXTS),
+    ...Object.values(LIMIT_TEXTS),
+    ...Object.values(RULE_TEXTS),
+  ]);
   for (const file of walk(SRC_DIR)) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(L10N_CALL_RE)) strings.add(unescapeLiteral(m[1]));
@@ -77,7 +84,8 @@ describe('extension host l10n bundles', () => {
   it('extracts a non-trivial number of l10n call sites (regex sanity guard)', () => {
     // 8 dialogs + 2 action labels + the 4 background-notification variants at
     // introduction. An empty extraction must fail loudly, not pass vacuously.
-    expect(readSourceStrings().size).toBeGreaterThanOrEqual(10);
+    const written = Object.keys(SESSION_TEXTS).length + Object.keys(LIMIT_TEXTS).length;
+    expect(readSourceStrings().size).toBeGreaterThanOrEqual(written + 10);
   });
 
   it('has an English entry for every vscode.l10n.t call site', () => {

@@ -184,8 +184,8 @@ const SAME_IN_EVERY_LANGUAGE = new Map([
 const ORG_COUNT_AS_ENGLISH =
   'the status bar counts orgs: Spanish and Portuguese write "SandForge:" and "org", ' +
   '"orgs", as English does (the panels say "{{count}} orgs" in both)';
-const SAME_IN_A_HOST_BUNDLE = new Map(
-  [
+const SAME_IN_A_HOST_BUNDLE = new Map([
+  ...[
     'SandForge: {0} org',
     'SandForge: {0} orgs',
     'SandForge: {0} ({1} org)',
@@ -194,7 +194,18 @@ const SAME_IN_A_HOST_BUNDLE = new Map(
     key,
     { bundles: ['bundle.l10n.es.json', 'bundle.l10n.pt-br.json'], why: ORG_COUNT_AS_ENGLISH },
   ]),
-);
+  [
+    'Suffix',
+    { bundles: ['bundle.l10n.de.json'], why: 'German calls a suffix so, as the page does' },
+  ],
+  [
+    '{object}: {note}',
+    {
+      bundles: ['bundle.l10n.de.json', 'bundle.l10n.es.json', 'bundle.l10n.pt-br.json'],
+      why: 'an object before the note on it: no word, and these three write the colon as English does',
+    },
+  ],
+]);
 
 const flatten = (node, prefix = '', acc = {}) => {
   for (const [key, value] of Object.entries(node)) {

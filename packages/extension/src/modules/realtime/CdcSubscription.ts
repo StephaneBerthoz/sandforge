@@ -1,4 +1,5 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import { changeEventChannel, parseChangeEvent, type ChangeEvent } from './changeEvent.js';
 import {
   REPLAY_ALL_RETAINED,
@@ -7,6 +8,7 @@ import {
   type CometdTransport,
 } from './cometdTransport.js';
 import type { ReplayStore } from './ReplayStore.js';
+import { SESSION_TEXTS } from './sessionTexts.js';
 
 /** What opening the subscriptions of a session came to. */
 export interface SubscribeOutcome {
@@ -31,6 +33,8 @@ export interface CdcSubscriptionDeps {
   onUnreadable: (channel: string, reason: string) => void;
   /** The clock a quiet channel's first listening is noted by. */
   now?: () => number;
+  /** The language its notes are said in; English when absent. */
+  say?: Say;
 }
 
 /** How long the org keeps change events. */
@@ -73,6 +77,7 @@ export class CdcSubscription {
   async open(objects: readonly string[]): Promise<SubscribeOutcome> {
     const outcome: SubscribeOutcome = { subscribed: [], refused: [], notes: [] };
     const now = (this.deps.now ?? Date.now)();
+    const say = this.deps.say ?? inEnglish;
     for (const objectApiName of objects) {
       const channel = changeEventChannel(objectApiName);
       const stored = this.deps.replayStore.get(channel);
@@ -109,11 +114,7 @@ export class CdcSubscription {
         outcome.subscribed.push(objectApiName);
         if (from === REPLAY_NEW_EVENTS) this.deps.replayStore.markSince?.(channel, now);
         if (since !== undefined && now - since > RETENTION_MS) {
-          outcome.notes.push(
-            `${objectApiName}: no change had come since it was first listened to, more than ` +
-              'three days ago, so every change the org still holds is replayed. Changes older ' +
-              'than that were not received; a Sync run brings the target up to date.',
-          );
+          outcome.notes.push(say(SESSION_TEXTS.replayedSinceListened, { object: objectApiName }));
         }
       } catch (err: unknown) {
         if (stored !== undefined && err instanceof SubscriptionRefused && err.replayIdRefused) {
@@ -124,10 +125,7 @@ export class CdcSubscription {
             await this.deps.transport.subscribe(channel, REPLAY_ALL_RETAINED, onMessage);
             outcome.subscribed.push(objectApiName);
             outcome.notes.push(
-              `${objectApiName}: the org no longer holds the point the last session stopped at ` +
-                `(replay id ${stored}), so every change it still holds — up to three days — is ` +
-                `replayed instead. Changes older than that were not received; a Sync run brings ` +
-                `the target up to date.`,
+              say(SESSION_TEXTS.replayedAllHeld, { object: objectApiName, replayId: stored }),
             );
           } catch (retryErr: unknown) {
             outcome.refused.push({ objectApiName, reason: refusalText(retryErr) });

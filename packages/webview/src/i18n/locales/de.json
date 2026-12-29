@@ -2000,6 +2000,13 @@
       "fieldName": "Feldname",
       "selectConflict": "Wählen Sie einen Konflikt, um Details anzuzeigen",
       "unresolved": "Ungelöst",
+      "conflictType": "Konflikttyp",
+      "difference": "Unterschied",
+      "differences": {
+        "changed": "Abweichend",
+        "targetOnly": "Nur im Ziel",
+        "sourceOnly": "Nur in der Quelle"
+      },
       "conflictTypes": {
         "editEdit": "Änderung / Änderung",
         "deleteEdit": "Löschung / Änderung",
@@ -2010,7 +2017,7 @@
       "autoResolved_other": "Automatisch aufgelöst ({{count}} Felder)",
       "timestamp": "Zeitstempel",
       "nothingWritten": "Es wurde nichts geschrieben: Das Ziel behält den Datensatz, wie es ihn enthält.",
-      "deletedInSource": "Die Quelle hat diesen Datensatz gelöscht, nachdem er in {{org}} bearbeitet wurde. Löschen Sie ihn dort ebenfalls, oder behalten Sie ihn.",
+      "deletedInSource": "Die Quelle hat diesen Datensatz gelöscht, danach wurde er in {{org}} bearbeitet. Löschen Sie ihn dort ebenfalls, oder behalten Sie ihn.",
       "deleteInTarget": "Im Ziel löschen",
       "keepInTarget": "Im Ziel behalten",
       "deleteOneDescription": "Der Datensatz wird in {{org}} gelöscht, mit den dort seitdem gemachten Änderungen.",

@@ -19,6 +19,13 @@ const conflictTypeI18nMap: Record<ConflictType, string> = {
   'create/edit': 'sync.conflictResolution.conflictTypes.createEdit',
 };
 
+/** Where the value picked for a field came from, as the choices above it are called. */
+const originKeys: Record<FieldResolution['source'], string> = {
+  source: 'sync.conflictResolution.sourceValue',
+  target: 'sync.conflictResolution.targetValue',
+  manual: 'sync.conflictResolution.manualEdit',
+};
+
 /** Props for the ConflictResolutionPanel component. */
 export interface ConflictResolutionPanelProps {
   /** The conflict to resolve. */
@@ -70,7 +77,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
   /** Whether the dialog deleting this deletion's target record is open. */
   const [showDeleteOne, setShowDeleteOne] = useState(false);
   /**
-   * The source deleted the record after the target's was edited: decided
+   * The source deleted the record, and the target's was edited since: decided
    * whole, by deleting the target's record or keeping it. Its fields to pick
    * were none, and Apply resolution said resolved and deleted nothing.
    */
@@ -173,7 +180,7 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
               <div key={field} className="flex items-center gap-2 text-[10px]">
                 <span className="font-medium">{field}:</span>
                 <span className="font-mono">{String(res.value)}</span>
-                <Badge variant="default">{res.source}</Badge>
+                <Badge variant="default">{t(originKeys[res.source])}</Badge>
               </div>
             ))}
           </div>

@@ -49,9 +49,16 @@ const mockEventEmitter = {
 
 const registeredCommands = new Map<string, (...args: unknown[]) => unknown>();
 
-/** `vscode.l10n.t` as the host provides it: substitutes `{0}`, returns the source string. */
-const substituteL10n = (message: string, ...args: unknown[]): string =>
-  message.replace(/\{(\d+)\}/g, (_match: string, i: string) => String(args[Number(i)]));
+/** `vscode.l10n.t` as the host provides it: substitutes `{0}`, or `{name}` from one record of them, returns the source string. */
+const substituteL10n = (message: string, ...args: unknown[]): string => {
+  const [first] = args;
+  if (typeof first === 'object' && first !== null) {
+    return message.replace(/\{(\w+)\}/g, (match: string, name: string) =>
+      String((first as Record<string, unknown>)[name] ?? match),
+    );
+  }
+  return message.replace(/\{(\d+)\}/g, (_match: string, i: string) => String(args[Number(i)]));
+};
 const mockL10nT = vi.fn(substituteL10n);
 
 /** The options every MessageBroker was built with, in construction order. */
@@ -197,7 +204,10 @@ import { noteOrgsUnder, noteRunsAs, runsNotedIn } from './modules/forge/storageW
 import type { SidebarViewProvider } from './providers/SidebarViewProvider';
 import { ExtensionHandlers } from './bridge/ExtensionHandlers';
 import type { StatusBarOrg } from './extension';
-import type { MessageBrokerOptions } from './bridge/MessageBroker';
+import type { BaseMessage } from '@sandforge/shared';
+import { MessageBroker, type MessageBrokerOptions } from './bridge/MessageBroker';
+import type { RealtimeHandler } from './bridge/handlers/RealtimeHandler';
+import { inboundRequest } from './test/mockFactories';
 import { namedProxyFor, readEditorProxyBy } from './core/connection/proxyFor.js';
 
 function createMockMemento(): import('vscode').Memento {
@@ -1310,6 +1320,48 @@ describe('localizedFixSuggestion', () => {
     );
 
     expect(line).toBeUndefined();
+  });
+});
+
+describe('what a Real-Time session says', () => {
+  afterEach(async () => {
+    mockL10nT.mockImplementation(substituteL10n);
+    await deactivate();
+  });
+
+  it('is said in the language of the editor', async () => {
+    speaking('fr');
+    const registered = vi.spyOn(ExtensionHandlers.prototype, 'registerAll');
+    const posted = vi.spyOn(MessageBroker.prototype, 'postToWebview');
+    try {
+      activate(createContext());
+      const { realtimeHandler } = registered.mock.contexts[0] as unknown as {
+        realtimeHandler: RealtimeHandler;
+      };
+
+      await realtimeHandler.handle(
+        inboundRequest({
+          id: 'decide-1',
+          type: 'realtime:resolve-conflict',
+          timestamp: Date.now(),
+          payload: { conflictId: 'Lead:00Q:1', resolution: 'source_wins' },
+        } as BaseMessage),
+      );
+
+      expect(posted.mock.calls.map(([message]) => message)).toContainEqual(
+        expect.objectContaining({
+          type: 'notification',
+          payload: expect.objectContaining({
+            title: 'Sync temps réel',
+            message:
+              "La décision sur Lead:00Q:1 n'a pas été appliquée : Aucune session temps réel n'est en cours : la modification qu'elle retenait a été abandonnée à son arrêt.",
+          }),
+        }),
+      );
+    } finally {
+      registered.mockRestore();
+      posted.mockRestore();
+    }
   });
 });
 

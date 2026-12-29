@@ -2000,6 +2000,13 @@
       "fieldName": "Nome do campo",
       "selectConflict": "Selecione um conflito para ver os detalhes",
       "unresolved": "Não resolvido",
+      "conflictType": "Tipo de conflito",
+      "difference": "Diferença",
+      "differences": {
+        "changed": "Diferente",
+        "targetOnly": "Só no destino",
+        "sourceOnly": "Só na origem"
+      },
       "conflictTypes": {
         "editEdit": "Edição / Edição",
         "deleteEdit": "Exclusão / Edição",
@@ -2010,7 +2017,7 @@
       "autoResolved_other": "Resolvido automaticamente ({{count}} campos)",
       "timestamp": "Data e hora",
       "nothingWritten": "Nada foi gravado: o destino mantém o registro como está.",
-      "deletedInSource": "A origem excluiu este registro depois que ele foi editado na {{org}}. Exclua-o lá também, ou mantenha-o.",
+      "deletedInSource": "A origem excluiu este registro, e depois ele foi editado na {{org}}. Exclua-o lá também, ou mantenha-o.",
       "deleteInTarget": "Excluí-lo no destino",
       "keepInTarget": "Mantê-lo no destino",
       "deleteOneDescription": "O registro é excluído na {{org}}, com as edições feitas lá desde então.",

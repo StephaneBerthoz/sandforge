@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import '../../i18n';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { ConflictResolutionPanel } from './ConflictResolutionPanel';
 import { useConflictStore } from '../../stores/useConflictStore';
 import { useCDCLiveStore } from '../../stores/useCDCLiveStore';
@@ -285,7 +286,7 @@ describe('ConflictResolutionPanel', () => {
 
       expect(screen.queryByTestId('apply-resolution-btn')).toBeNull();
       expect(screen.getByTestId('held-deletion').textContent).toBe(
-        'The source deleted this record after it was edited in DEV-SB. Delete it there too, or keep it.',
+        'The source deleted this record, and it was edited in DEV-SB afterwards. Delete it there too, or keep it.',
       );
       fireEvent.click(screen.getByTestId('keep-target-record-btn'));
       expect(resolutionsSent()).toEqual(['target_wins']);
@@ -353,6 +354,39 @@ describe('ConflictResolutionPanel', () => {
     expect(screen.getByTestId('resolved-summary')).toBeDefined();
     // Should not show field resolution controls
     expect(screen.queryByTestId('field-resolutions')).toBeNull();
+  });
+
+  it('names where each value came from in the interface language, as its choices are called', async () => {
+    const resolved = makeMockConflict({
+      resolved: true,
+      resolution: 'manual',
+      fieldResolutions: {
+        Name: { value: 'Custom Name', source: 'manual' },
+        Industry: { value: 'Tech', source: 'source' },
+        Rating: { value: 'Hot', source: 'target' },
+      },
+    });
+    const { rerender } = render(<ConflictResolutionPanel conflict={resolved} />);
+    const summary = () => screen.getByTestId('resolved-summary').textContent ?? '';
+    expect(summary()).toContain('Name:Custom NameManual edit');
+    expect(summary()).toContain('Industry:TechSource value');
+    expect(summary()).toContain('Rating:HotTarget value');
+
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    try {
+      rerender(<ConflictResolutionPanel conflict={{ ...resolved }} />);
+      const words = fr.sync.conflictResolution;
+      expect(summary()).toContain(`Name:Custom Name${words.manualEdit}`);
+      expect(summary()).toContain(`Industry:Tech${words.sourceValue}`);
+      expect(summary()).toContain(`Rating:Hot${words.targetValue}`);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('should allow manual edit for a field', () => {

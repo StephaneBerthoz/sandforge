@@ -18,8 +18,10 @@ import {
   PERSON_CONTACT_FIELD,
   isPersonAccountRow,
 } from '../../core/common/platformRecords.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { OrgReader } from './RealtimeApplier.js';
+import { SESSION_TEXTS } from './sessionTexts.js';
 
 type Row = Record<string, unknown>;
 
@@ -52,25 +54,6 @@ export interface AccountKey {
 
 /** The contact the target holds with a person account's copy, or why it holds none. */
 export type PersonContactMet = { readonly row: Row } | { readonly error: string };
-
-const LEFT_TO_ITS_ACCOUNT =
-  'This is the contact of a person account, which the platform writes with its account and never ' +
-  'by itself';
-
-/** Why the target holds no such contact, and what brings it. */
-function noAccount(watched: boolean): string {
-  return watched
-    ? `${LEFT_TO_ITS_ACCOUNT}: the target does not hold that account. The change of the account ` +
-        'says why; once it is written, a Sync run brings this one.'
-    : `${LEFT_TO_ITS_ACCOUNT}: the target does not hold that account. Tick Auto-Sync for Account ` +
-        'too, matched by an external id: the contact comes with it.';
-}
-
-/** Why the deletion of such a contact is not sent: the platform deletes it with its account. */
-export const DELETED_WITH_ITS_ACCOUNT =
-  'This is the contact of a person account, which the platform deletes with its account and never ' +
-  'by itself, and the target still holds that account. Have the session apply the deletions of ' +
-  'Account too, or delete the account in the target.';
 
 const chunksOf = <T>(all: readonly T[]): T[][] =>
   Array.from({ length: Math.ceil(all.length / READ_CHUNK) }, (_, at) =>
@@ -115,6 +98,8 @@ async function rowsBy(
  * @param input.accountKey - How the session finds the copy of an account;
  *   absent when it writes none, and the account is then looked for by its id.
  * @param input.fields - What to read of each contact of the target.
+ * @param input.say - The language it says why the target holds none in;
+ *   English when absent.
  */
 export async function personContactsMet(input: {
   changes: ReadonlyArray<{ readonly recordId: string; readonly values: Readonly<Row> }>;
@@ -122,8 +107,12 @@ export async function personContactsMet(input: {
   target: OrgReader;
   accountKey?: AccountKey;
   fields: readonly string[];
+  say?: Say;
 }): Promise<Map<string, PersonContactMet>> {
-  const { changes, source, target, accountKey } = input;
+  const { changes, source, target, accountKey, say = inEnglish } = input;
+  /** Why the target holds no such contact, and what brings it. */
+  const noAccount = () =>
+    say(accountKey ? SESSION_TEXTS.accountNotHeld : SESSION_TEXTS.accountNotWatched);
   const met = new Map<string, PersonContactMet>();
   /** The account of each contact that is of a person account. */
   const accountOf = new Map<string, unknown>();
@@ -172,13 +161,17 @@ export async function personContactsMet(input: {
     const held = key === undefined ? [] : (copies.get(keyOf(key)) ?? []);
     if (held.length > 1) {
       met.set(recordId, {
-        error: `${LEFT_TO_ITS_ACCOUNT}: ${held.length} records of Account in the target have ${keyField} = ${String(key)}.`,
+        error: say(SESSION_TEXTS.accountHeldTwice, {
+          count: held.length,
+          field: keyField,
+          key: String(key),
+        }),
       });
     } else if (held.length === 1 && isBlank(held[0][PERSON_CONTACT_FIELD])) {
       // Taken there as a business account: its contact is a contact as any.
       continue;
     } else if (held.length === 1) contactOf.set(recordId, held[0][PERSON_CONTACT_FIELD]);
-    else met.set(recordId, { error: noAccount(accountKey !== undefined) });
+    else met.set(recordId, { error: noAccount() });
   }
   const contacts = new Map(
     (await rowsBy(target, CONTACT, 'Id', [...contactOf.values()], input.fields)).map((row) => [
@@ -188,7 +181,7 @@ export async function personContactsMet(input: {
   );
   for (const [recordId, contact] of contactOf) {
     const row = contacts.get(String(contact));
-    met.set(recordId, row ? { row } : { error: noAccount(accountKey !== undefined) });
+    met.set(recordId, row ? { row } : { error: noAccount() });
   }
   return met;
 }

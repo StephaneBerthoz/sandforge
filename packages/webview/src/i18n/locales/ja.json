@@ -1856,6 +1856,13 @@
       "fieldName": "項目名",
       "selectConflict": "競合を選択して詳細を表示",
       "unresolved": "未解決",
+      "conflictType": "競合の種類",
+      "difference": "差異",
+      "differences": {
+        "changed": "異なる",
+        "targetOnly": "ターゲットのみ",
+        "sourceOnly": "ソースのみ"
+      },
       "conflictTypes": {
         "editEdit": "編集 / 編集",
         "deleteEdit": "削除 / 編集",
@@ -1865,7 +1872,7 @@
       "autoResolved_other": "自動解決（{{count}}個の項目）",
       "timestamp": "タイムスタンプ",
       "nothingWritten": "何も書き込まれていません。ターゲットのレコードは現在のまま保持されます。",
-      "deletedInSource": "ソースは、{{org}} で編集された後にこのレコードを削除しました。そちらでも削除するか、残してください。",
+      "deletedInSource": "ソースがこのレコードを削除した後、{{org}} で編集されました。そちらでも削除するか、残してください。",
       "deleteInTarget": "ターゲットで削除",
       "keepInTarget": "ターゲットに残す",
       "deleteOneDescription": "レコードは {{org}} で、その後の編集ごと削除されます。",

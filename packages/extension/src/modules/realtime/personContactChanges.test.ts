@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PersonAccountOrg, type OrgRow } from '../../test/personAccountOrg.js';
+import { sayIn } from '../../test/sayIn.js';
 import type { OrgReader } from './RealtimeApplier.js';
 import {
   HELD_BY_ITS_ACCOUNT,
@@ -92,6 +93,31 @@ describe('personContactsMet', () => {
     expect(met.get(CONTACT)).toEqual({
       error: expect.stringContaining('2 records of Account in the target have Number__c = A-2'),
     });
+  });
+
+  it('says why it finds none in the language it is given', async () => {
+    const say = sayIn('fr');
+    const accountKey = { keyField: 'Number__c', keySource: 'Number__c' };
+    const twice = new PersonAccountOrg();
+    for (const LastName of ['Lovelace', 'Byron']) {
+      twice.hold('Account', { LastName, Number__c: 'A-2' });
+    }
+
+    const said = [
+      await found(new PersonAccountOrg(), { say }),
+      await found(new PersonAccountOrg(), { say, accountKey }),
+      await found(twice, { say, accountKey }),
+    ].map((met) => met.get(CONTACT));
+
+    expect(said).toEqual([
+      {
+        error: expect.stringMatching(/^C'est le contact d'un compte personnel.* Cochez Auto-Sync/),
+      },
+      { error: expect.stringMatching(/^C'est le contact d'un compte personnel.* dit pourquoi/) },
+      {
+        error: expect.stringContaining('2 enregistrements Account de la cible ont Number__c = A-2'),
+      },
+    ]);
   });
 
   it('leaves as any contact one of a business account, on either side, or that the source does not tell', async () => {

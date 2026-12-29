@@ -328,6 +328,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // Settings' Diagnostics opens the log its errors are written to.
     showLog: () => outputChannel.show(true),
     localesDir,
+    say: (text, args = {}) => vscode.l10n.t(text, args),
   });
   // The runs on a sandbox refreshed since it was registered, under the id the
   // command lines read of it.

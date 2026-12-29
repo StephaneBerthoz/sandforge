@@ -75,7 +75,7 @@ export const ConflictListPanel: React.FC = () => {
       },
       {
         key: 'conflictType',
-        header: t('sync.conflictResolution.filterByType'),
+        header: t('sync.conflictResolution.conflictType'),
         render: (row: UIConflict) => (
           <Badge variant="default">{t(conflictTypeI18nMap[row.conflictType])}</Badge>
         ),

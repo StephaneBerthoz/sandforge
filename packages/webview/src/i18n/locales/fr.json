@@ -2000,17 +2000,24 @@
       "fieldName": "Nom du champ",
       "selectConflict": "Sélectionnez un conflit pour voir les détails",
       "unresolved": "Non résolu",
+      "conflictType": "Type de conflit",
+      "difference": "Écart",
+      "differences": {
+        "changed": "Différent",
+        "targetOnly": "Cible seulement",
+        "sourceOnly": "Source seulement"
+      },
       "conflictTypes": {
-        "editEdit": "Edit / Edit",
-        "deleteEdit": "Suppression / Edit",
-        "editDelete": "Edit / Suppression",
-        "createEdit": "Création / Edit"
+        "editEdit": "Modification / Modification",
+        "deleteEdit": "Suppression / Modification",
+        "editDelete": "Modification / Suppression",
+        "createEdit": "Création / Modification"
       },
       "autoResolved_one": "Résolu automatiquement ({{count}} champ)",
       "autoResolved_other": "Résolu automatiquement ({{count}} champs)",
       "timestamp": "Horodatage",
       "nothingWritten": "Rien n'a été écrit : la cible garde l'enregistrement tel qu'elle le contient.",
-      "deletedInSource": "La source a supprimé cet enregistrement après sa modification dans {{org}}. Supprimez-le là aussi, ou gardez-le.",
+      "deletedInSource": "La source a supprimé cet enregistrement, et il a été modifié ensuite dans {{org}}. Supprimez-le là aussi, ou gardez-le.",
       "deleteInTarget": "Le supprimer dans la cible",
       "keepInTarget": "Le garder dans la cible",
       "deleteOneDescription": "L'enregistrement est supprimé dans {{org}}, avec les modifications faites depuis.",

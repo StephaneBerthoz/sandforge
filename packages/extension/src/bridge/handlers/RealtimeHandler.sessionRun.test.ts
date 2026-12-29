@@ -27,6 +27,7 @@ import {
 import { overwriteBackupIdOf } from '../../modules/sync/syncOverwrites.js';
 import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
+import { sayIn } from '../../test/sayIn.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes';
 import { liveOrgAccess, RealtimeHandler, type RealtimeOrgAccess } from './RealtimeHandler';
 
@@ -174,6 +175,8 @@ function setup(
     heavy?: readonly string[];
     /** The API requests the target has left today; not told when absent. */
     requestsLeft?: number;
+    /** The language the editor is set to; English when absent. */
+    language?: string;
   } = {},
 ) {
   const broker = createMockBroker();
@@ -187,6 +190,7 @@ function setup(
     orgRegistry: {},
     nextId: () => `ext-${++n}`,
     infraServices: { productionGuard: new ProductionGuard() },
+    ...(options.language ? { say: sayIn(options.language) } : {}),
   } as unknown as HandlerDeps;
   const transport = fakeTransport();
   const source = memoryReader([{ Id: SOURCE_LEAD, Ext__c: 'K1' }]);
@@ -608,6 +612,23 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(notes.join('\n')).toContain(
       'Lead: Lead_Trigger hit Too many SOQL queries on a call of 100: sent 50 at a time, 4 calls more.',
     );
+  });
+
+  it('says what the smaller calls cost in the editor’s language', async () => {
+    const { handler, transport, ofType } = setup({
+      targetRows: [],
+      automationTakes: 50,
+      requestsLeft: 10_000,
+      language: 'fr',
+    });
+    await handler.handle(start());
+
+    burst(transport, 1, 100);
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(ofType('realtime:status:response').at(-1)?.payload.notes).toEqual([
+      'Lead : Lead_Trigger a atteint Too many SOQL queries sur un appel de 100 : envoyés par 50 à la fois, 3 appels de plus.',
+    ]);
   });
 
   /** The outcome of each change of the batches posted, in their order. */

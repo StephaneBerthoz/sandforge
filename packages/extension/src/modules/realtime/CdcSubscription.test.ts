@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { CdcSubscription } from './CdcSubscription';
 import { SubscriptionRefused, type CometdTransport } from './cometdTransport';
 import type { ChangeEvent } from './changeEvent';
+import { sayIn } from '../../test/sayIn';
 
 /** A transport the test drives: what the org accepts, and what it sends. */
 function mockTransport(
@@ -217,6 +218,33 @@ describe('CdcSubscription', () => {
     expect(outcome.notes).toHaveLength(1);
     expect(outcome.notes[0]).toContain('replay id 12');
     expect(outcome.notes[0]).toContain('up to three days');
+  });
+
+  it('says its notes in the language it is given', async () => {
+    const { transport } = mockTransport((channel, from) =>
+      channel === '/data/LeadChangeEvent' && from === 12
+        ? '400::The replayId {12} you provided was invalid. Please provide a valid ID, -2 to replay all events, or -1 to replay only new events.'
+        : undefined,
+    );
+    const now = Date.parse('2026-09-23T10:00:00.000Z');
+    const subscription = new CdcSubscription({
+      transport,
+      replayStore: {
+        ...replayStore({ '/data/LeadChangeEvent': 12 }),
+        since: () => now - 5 * 24 * 60 * 60 * 1000,
+      },
+      onEvent: vi.fn(),
+      onUnreadable: vi.fn(),
+      now: () => now,
+      say: sayIn('fr'),
+    });
+
+    const { notes } = await subscription.open(['Lead', 'Account']);
+
+    expect(notes).toEqual([
+      expect.stringMatching(/^Lead : l'org ne conserve plus le point .* \(replay id 12\)/),
+      expect.stringMatching(/^Account : aucune modification n'était arrivée depuis/),
+    ]);
   });
 
   it('does not retry a refused channel as if its replay id were the problem', async () => {

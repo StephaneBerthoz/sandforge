@@ -2000,6 +2000,13 @@
       "fieldName": "Field Name",
       "selectConflict": "Select a conflict to view details",
       "unresolved": "Unresolved",
+      "conflictType": "Conflict type",
+      "difference": "Difference",
+      "differences": {
+        "changed": "Different",
+        "targetOnly": "Target only",
+        "sourceOnly": "Source only"
+      },
       "conflictTypes": {
         "editEdit": "Edit / Edit",
         "deleteEdit": "Delete / Edit",
@@ -2010,7 +2017,7 @@
       "autoResolved_other": "Auto-resolved ({{count}} fields)",
       "timestamp": "Timestamp",
       "nothingWritten": "Nothing was written: the target keeps the record as it holds it.",
-      "deletedInSource": "The source deleted this record after it was edited in {{org}}. Delete it there too, or keep it.",
+      "deletedInSource": "The source deleted this record, and it was edited in {{org}} afterwards. Delete it there too, or keep it.",
       "deleteInTarget": "Delete it in the target",
       "keepInTarget": "Keep it in the target",
       "deleteOneDescription": "The record is deleted in {{org}}, with the edits made there since.",

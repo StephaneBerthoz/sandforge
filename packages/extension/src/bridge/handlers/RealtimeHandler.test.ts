@@ -15,6 +15,7 @@ import {
 import type { DescribedField, OrgReader } from '../../modules/realtime/RealtimeApplier.js';
 import type { OperationOutcome } from '../../modules/sync/DataSync.js';
 import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPointNeutralizer.js';
+import { sayIn } from '../../test/sayIn.js';
 
 /** Config store held in memory, with the category reads SyncConfigStore makes. */
 function memoryConfigStore() {
@@ -126,6 +127,8 @@ function setup(
     encryptedTitle?: boolean;
     /** Why the source would not say whether its user views encrypted data. */
     permissionUnread?: string;
+    /** The language the editor is set to; English when absent. */
+    language?: string;
   } = {},
 ) {
   const broker = createMockBroker();
@@ -138,6 +141,7 @@ function setup(
     orgManager: { getOrg: vi.fn(() => ({ orgType: options.orgType ?? 'Sandbox' })) },
     nextId: () => `ext-${++n}`,
     infraServices: options.noGuard ? undefined : { productionGuard: new ProductionGuard() },
+    ...(options.language ? { say: sayIn(options.language) } : {}),
   } as unknown as HandlerDeps;
   const transport = fakeTransport(options.refused);
   const source = memoryReader([{ Id: '00QSOURCE0000001AA', Ext__c: 'K1' }], {
@@ -1224,6 +1228,81 @@ describe('RealtimeHandler', () => {
     await handler.handle(request('realtime:stop', { sessionId: second }));
     expect(tracker.get(second)?.status).toBe('completed');
     tracker.dispose();
+  });
+
+  describe('in an editor set to French', () => {
+    /** A lead the target changed after the source did: its change is held for a decision. */
+    const editedSince = {
+      Id: '00QTARGET0000001AA',
+      Ext__c: 'K1',
+      Title: 'Edited',
+      LastModifiedDate: '2026-09-23T11:00:00.000+0000',
+    };
+
+    it('names the session in Live Operations in French', async () => {
+      const { handler, ofType } = setup({ language: 'fr' });
+      const registry = new BackgroundOperationRegistry();
+      const tracker = new LiveOperationTracker();
+      handler.setRegistry(registry);
+      handler.setLiveOperationTracker(tracker);
+
+      await handler.handle(start());
+      const one = String(ofType('realtime:started')[0].payload.sessionId);
+      expect(tracker.get(one)?.description).toBe("Sync temps réel d'un objet");
+      expect(registry.getActiveOperations().map((op) => op.description)).toEqual([
+        "Sync temps réel d'un objet",
+      ]);
+      await handler.handle(request('realtime:stop', { sessionId: one }));
+
+      await handler.handle(start({ watchedObjects: ['Lead', 'Account'] }));
+      const two = String(ofType('realtime:started')[1].payload.sessionId);
+      expect(tracker.get(two)?.description).toBe('Sync temps réel de 2 objets');
+      tracker.dispose();
+    });
+
+    it('says in French that a change still held was not applied, as the session stops', async () => {
+      const { handler, transport, ofType } = setup({ language: 'fr', targetRows: [editedSince] });
+      await handler.handle(start({ conflictStrategy: 'manual' }));
+      const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+      transport.send('/data/LeadChangeEvent', leadUpdate(9, 'Buyer'));
+      await vi.advanceTimersByTimeAsync(150);
+
+      await handler.handle(request('realtime:stop', { sessionId }));
+
+      expect(ofType('notification').map((m) => m.payload)).toEqual([
+        expect.objectContaining({
+          title: 'Sync temps réel',
+          message:
+            "1 modification en attente d'une décision n'a pas été appliquée : la session qui la retenait s'est arrêtée.",
+        }),
+      ]);
+    });
+
+    it('says in French why a decision was not applied, and why a session does not start', async () => {
+      const { handler, ofType } = setup({ language: 'fr' });
+      const decision = { resolution: 'source_wins' };
+      await handler.handle(
+        request('realtime:resolve-conflict', { conflictId: 'Lead:00Q:1', ...decision }),
+      );
+      await handler.handle(
+        request('realtime:resolve-conflicts', { conflictIds: ['Lead:00Q:1'], ...decision }),
+      );
+
+      const dropped =
+        "Aucune session temps réel n'est en cours : la modification qu'elle retenait a été abandonnée à son arrêt.";
+      expect(ofType('notification').map((m) => m.payload.message)).toEqual([
+        `La décision sur Lead:00Q:1 n'a pas été appliquée : ${dropped}`,
+        `1 décision n'a pas été appliquée : ${dropped}`,
+      ]);
+
+      await handler.handle(start());
+      const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+      await handler.handle(start());
+      expect(ofType('realtime:started')[1].payload).toMatchObject({
+        success: false,
+        error: `Une session temps réel est déjà en cours (${sessionId}). Arrêtez-la avant d'en démarrer une autre.`,
+      });
+    });
   });
 
   it('hands its writes no cancel: the batch a stopped session is writing is finished', async () => {

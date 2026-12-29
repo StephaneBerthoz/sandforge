@@ -12,6 +12,7 @@ import type { ChangeEvent } from './changeEvent';
 import { DataSync, type OperationOutcome } from '../sync/DataSync';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields';
 import { parseSoql, selectFrom } from '../../test/memorySoql';
+import { sayIn } from '../../test/sayIn';
 
 /** The fields of a Lead as a describe reports them, trimmed to what the tests use. */
 const LEAD_FIELDS: DescribedField[] = [
@@ -557,6 +558,30 @@ describe('RealtimeApplier — what the target refused of a change', () => {
           { field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value' },
         ],
       },
+    ]);
+  });
+
+  it('says why a change was not written in the language it is given', async () => {
+    const { write } = refusingTarget();
+    const applying = new RealtimeApplier(plan(), {
+      source: described([sourceLead]),
+      target: described([targetTwin]),
+      write,
+      conflictStrategy: 'source_wins',
+      ownWrites: new OwnWriteLedger(),
+      say: sayIn('fr'),
+    });
+
+    const { results } = await applying.apply([
+      event({ changeType: 'GAP_OVERFLOW', recordIds: [] }),
+      event({ recordIds: [] }),
+      event({ changedFieldNames: ['Status'], values: { Status: 'New one' } }),
+    ]);
+
+    expect(results.map((result) => result.error)).toEqual([
+      expect.stringMatching(/^L'org a envoyé un avis de dépassement/),
+      'La modification ne nommait aucun enregistrement.',
+      expect.stringMatching(/^La cible a refusé tous les champs de cette modification : Status/),
     ]);
   });
 

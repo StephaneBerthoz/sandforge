@@ -53,6 +53,7 @@
 
 import type { GovernorLimitCause, SeedLimitCost } from '@sandforge/shared';
 import { CallsSentAgain } from './callsSentAgain.js';
+import { inEnglish, type Say } from './say.js';
 
 /** The size of a call no limit cut: the REST API's 200 records. */
 export const FULL_CALL_SIZE = 200;
@@ -531,13 +532,37 @@ export const GOVERNOR_LIMIT_KEPT_WHOLE =
   "Not sent in smaller calls: records of the same object sent on their own were refused for a Salesforce limit too, so a smaller call would not take it — fix the target's automation, or have it honour the bypass Forge's automation mute sets.";
 
 /**
+ * The notes on what a limit cost, as a Real-Time session says them in the
+ * editor's language: the bundles of `l10n/` are keyed by these texts.
+ */
+export const LIMIT_TEXTS = {
+  alone: GOVERNOR_LIMIT_ALONE,
+  keptWhole: GOVERNOR_LIMIT_KEPT_WHOLE,
+  someAutomation: "The target's automation",
+  someLimit: 'a Salesforce limit',
+  callMore: '1 call more',
+  callsMore: '{count} calls more',
+  hit: '{who} hit {limit} on a call of {rows}.',
+  hitCosting: '{who} hit {limit} on a call of {rows}: {calls}.',
+  sentSmaller: '{who} hit {limit} on a call of {rows}: sent {size} at a time, {calls}.',
+  refusedAlone:
+    '{who} hit {limit} on a call of {rows}, and {alone} records sent on their own were refused ' +
+    'too: not sent in smaller calls, {calls}.',
+  notSplit: '{rows} not sent in smaller calls: {why}.',
+  sessionSpent: 'the session had spent the {allowed} smaller calls it allows itself in a day',
+  sessionNone: 'what the org has left today allowed the session none',
+} as const;
+
+/**
  * Why rows were not sent smaller: the allowance spent, or none to spend. A
  * session's is a day's, and it is allowed as much again a day after.
  */
-export function notSplitWhy(allowed: number, spender: SplitSpender): string {
+export function notSplitWhy(allowed: number, spender: SplitSpender, say: Say = inEnglish): string {
+  if (spender === 'session') {
+    return say(allowed > 0 ? LIMIT_TEXTS.sessionSpent : LIMIT_TEXTS.sessionNone, { allowed });
+  }
   return allowed > 0
-    ? `the ${spender} had spent the ${allowed} smaller calls it allows itself` +
-        (spender === 'session' ? ' in a day' : '')
+    ? `the ${spender} had spent the ${allowed} smaller calls it allows itself`
     : `what the org has left today allowed the ${spender} none`;
 }
 
@@ -557,13 +582,13 @@ export function limitNoteText(
   return governorLimitNotSplit(allowed, spender);
 }
 
-function callsMore(calls: number): string {
-  return `${calls} ${calls === 1 ? 'call' : 'calls'} more`;
+function callsMore(count: number, say: Say): string {
+  return say(count === 1 ? LIMIT_TEXTS.callMore : LIMIT_TEXTS.callsMore, { count });
 }
 
 /** The automation a report names: its trigger and event, or the target's automation. */
-function whoOf(report: SmallerCalls): string {
-  if (report.automation === undefined) return "The target's automation";
+function whoOf(report: SmallerCalls, say: Say): string {
+  if (report.automation === undefined) return say(LIMIT_TEXTS.someAutomation);
   return report.event === undefined ? report.automation : `${report.automation} (${report.event})`;
 }
 
@@ -572,26 +597,35 @@ function whoOf(report: SmallerCalls): string {
  * many SOQL queries on a call of 116: sent 58 at a time, 3 calls more." — or,
  * when the records sent on their own were refused too, that it was not split.
  * The target's automation when no trigger was named.
+ *
+ * @param say - The language it is said in; English when absent.
  */
-export function smallerCallsNote(report: SmallerCalls): string {
-  const hit = `${whoOf(report)} hit ${report.limit ?? 'a Salesforce limit'} on a call of ${report.from}`;
+export function smallerCallsNote(report: SmallerCalls, say: Say = inEnglish): string {
+  const hit = {
+    who: whoOf(report, say),
+    limit: report.limit ?? say(LIMIT_TEXTS.someLimit),
+    rows: report.from,
+    calls: callsMore(report.extraCalls, say),
+  };
   if (report.wholeAlone) {
     // The probes, not every record sent on its own: a session may have sent
     // one of them alone several times before.
-    return (
-      `${hit}, and ${ALONE_PROBES} records sent on their own were refused too: ` +
-      `not sent in smaller calls, ${callsMore(report.extraCalls)}.`
-    );
+    return say(LIMIT_TEXTS.refusedAlone, { ...hit, alone: ALONE_PROBES });
   }
   if (report.to < FULL_CALL_SIZE && report.rows > 0) {
-    return `${hit}: sent ${report.to} at a time, ${callsMore(report.extraCalls)}.`;
+    return say(LIMIT_TEXTS.sentSmaller, { ...hit, size: report.to });
   }
-  return report.extraCalls > 0 ? `${hit}: ${callsMore(report.extraCalls)}.` : `${hit}.`;
+  return say(report.extraCalls > 0 ? LIMIT_TEXTS.hitCosting : LIMIT_TEXTS.hit, hit);
 }
 
 /** The note of an object some of whose rows were not sent smaller for want of calls. */
-export function notSplitNote(rows: number, allowed: number, spender: SplitSpender = 'run'): string {
-  return `${rows} not sent in smaller calls: ${notSplitWhy(allowed, spender)}.`;
+export function notSplitNote(
+  rows: number,
+  allowed: number,
+  spender: SplitSpender = 'run',
+  say: Say = inEnglish,
+): string {
+  return say(LIMIT_TEXTS.notSplit, { rows, why: notSplitWhy(allowed, spender, say) });
 }
 
 /**

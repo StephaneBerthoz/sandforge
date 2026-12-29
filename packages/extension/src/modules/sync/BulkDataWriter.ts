@@ -56,6 +56,7 @@ import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import {
   notSentAloneNote,
   refusedWithoutARecord,
@@ -630,8 +631,10 @@ export class BulkDataWriter {
    * spent; and, for a row refused though sent on its own, what to fix. As a
    * removal says them (`deleteLimitNotes`); nothing when no limit refused a
    * call of them, or when no row of it was settled after.
+   *
+   * @param say - The language they are said in; English when absent.
    */
-  limitNotes(objectName: string, operations: readonly CallOp[]): string[] {
+  limitNotes(objectName: string, operations: readonly CallOp[], say: Say = inEnglish): string[] {
     const notes: string[] = [];
     for (const op of operations) {
       const key: CallKey = { objectApiName: objectName, op };
@@ -639,14 +642,14 @@ export class BulkDataWriter {
       if (!report || report.rows + report.alone + report.notSplit + report.keptWhole === 0) {
         continue;
       }
-      notes.push(smallerCallsNote(report));
+      notes.push(smallerCallsNote(report, say));
       if (report.notSplit > 0) {
         const { allowance, spender = 'run' } = this.splitting;
-        notes.push(notSplitNote(report.notSplit, allowedFor(allowance, key), spender));
+        notes.push(notSplitNote(report.notSplit, allowedFor(allowance, key), spender, say));
       }
       // Not of rows a session left whole before a later write of it was split.
-      if (report.keptWhole > 0 && report.wholeAlone) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
-      else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
+      if (report.keptWhole > 0 && report.wholeAlone) notes.push(say(GOVERNOR_LIMIT_KEPT_WHOLE));
+      else if (report.alone > 0) notes.push(say(GOVERNOR_LIMIT_ALONE));
     }
     return [...new Set(notes)];
   }
@@ -665,9 +668,11 @@ export class BulkDataWriter {
    * run that writes many objects through one writer says of them all. Those
    * with nothing to say are left out.
    */
-  limitReports(): Array<{ objectApiName: string; op: CallOp; notes: string[] }> {
+  limitReports(
+    say: Say = inEnglish,
+  ): Array<{ objectApiName: string; op: CallOp; notes: string[] }> {
     return this.splitting.sizes.reports().flatMap(({ objectApiName, op }) => {
-      const notes = this.limitNotes(objectApiName, [op]);
+      const notes = this.limitNotes(objectApiName, [op], say);
       return notes.length > 0 ? [{ objectApiName, op, notes }] : [];
     });
   }

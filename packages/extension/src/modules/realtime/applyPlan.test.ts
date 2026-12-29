@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { sayIn } from '../../test/sayIn';
 import { applyPlanFor } from './applyPlan';
 
 const orgs = { sourceOrgId: 'org-source', targetOrgId: 'org-target' };
@@ -228,6 +229,56 @@ describe('applyPlanFor', () => {
         },
         load,
         orgs,
+      ),
+    ).toThrow(message);
+  });
+
+  it.each([
+    ['is gone', () => undefined, "Lead : la configuration Sync enregistrée choisie n'existe plus."],
+    [
+      'copies only the records a filter keeps',
+      () => saved({ objects: [leadEntry({ where: "Status = 'Open'" })] }),
+      'Lead : la configuration Sync enregistrée « Leads nightly » ne copie que les enregistrements Lead que son filtre garde',
+    ],
+    [
+      'has rules on it that name no field',
+      () =>
+        saved({
+          objects: [
+            leadEntry({
+              transformRules: [
+                { type: 'uppercase', config: {} },
+                { type: 'trim', config: {} },
+              ],
+            }),
+          ],
+        }),
+      'ne peut pas être appliquée. Les règles Majuscules, Supprimer les espaces sur Lead ne nomment aucun champ',
+    ],
+    [
+      'has a Regex replace on it whose pattern is no regular expression',
+      () =>
+        saved({
+          objects: [
+            leadEntry({
+              transformRules: [{ type: 'regex_replace', field: 'Title', config: { regex: '[a-' } }],
+            }),
+          ],
+        }),
+      'La règle Remplacement par regex sur Lead.Title, « [a- » (Unterminated character class) a un motif qui',
+    ],
+  ])('says in the language it is given that a configuration %s', (_case, load, message) => {
+    expect(() =>
+      applyPlanFor(
+        {
+          objectApiName: 'Lead',
+          match: { kind: 'syncConfig', configId: 'cfg-1' },
+          applyDeletes: false,
+        },
+        load,
+        orgs,
+        {},
+        sayIn('fr'),
       ),
     ).toThrow(message);
   });

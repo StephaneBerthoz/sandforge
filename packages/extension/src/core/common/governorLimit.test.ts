@@ -1,6 +1,7 @@
 import { limitCauseOf } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
 
+import { sayIn } from '../../test/sayIn.js';
 import {
   ALONE,
   ALONE_PROBES,
@@ -444,6 +445,30 @@ describe('notes', () => {
     const kept = whole.report(LEDGER);
     expect(kept && smallerCallsNote(kept)).toBe(
       'Ledger_Trigger hit Apex CPU time limit exceeded on a call of 200, and 2 records sent on their own were refused too: not sent in smaller calls, 2 calls more.',
+    );
+  });
+
+  it('are said in the editor’s language to who asks for it, the org’s own words kept', () => {
+    const say = sayIn('fr');
+    const sizes = new CallSizes();
+    sizes.refusedAt(LEDGER, 116, limitCauseOf([LIMIT_REFUSAL_TEXT]));
+    sizes.countExtraCalls(LEDGER, 1);
+    sizes.countSmallCallRows(LEDGER, 116);
+    const split = sizes.report(LEDGER);
+    expect(split && smallerCallsNote(split, say)).toBe(
+      'Ledger_Trigger a atteint Too many SOQL queries sur un appel de 116 : envoyés par 58 à la fois, 1 appel de plus.',
+    );
+    const unnamed = new CallSizes();
+    unnamed.firstRefusal(LEDGER, 200);
+    const plain = unnamed.report(LEDGER);
+    expect(plain && smallerCallsNote(plain, say)).toBe(
+      "L'automatisation de la cible a atteint une limite de Salesforce sur un appel de 200.",
+    );
+    expect(notSplitNote(58, 500, 'session', say)).toBe(
+      "58 non renvoyés en appels plus petits : la session avait utilisé les 500 appels plus petits qu'elle s'accorde par jour.",
+    );
+    expect(notSplitNote(58, 0, 'session', say)).toBe(
+      "58 non renvoyés en appels plus petits : ce qui reste à l'org aujourd'hui n'en permettait aucun à la session.",
     );
   });
 });

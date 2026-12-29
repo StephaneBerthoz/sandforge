@@ -1,12 +1,8 @@
 import type { RealTimeApplyObject, SyncConfig } from '@sandforge/shared';
-import {
-  fieldlessTransformRefusal,
-  fieldlessTransformRules,
-  syncMatchKeyOf,
-  unreadablePatternRefusal,
-  unreadablePatternRules,
-} from '@sandforge/shared';
+import { fieldlessTransformRules, syncMatchKeyOf, unreadablePatternRules } from '@sandforge/shared';
+import { inEnglish, type Say } from '../../core/common/say.js';
 import type { ApplyPlan } from './RealtimeApplier.js';
+import { RULE_TEXTS, SESSION_TEXTS } from './sessionTexts.js';
 
 /** Mapping types that copy the source value as it is — the only ones a key can come through. */
 const VERBATIM_TYPES = new Set(['direct', 'rename']);
@@ -24,6 +20,7 @@ const VERBATIM_TYPES = new Set(['direct', 'rename']);
  * @param loadConfig - Reads a saved Sync configuration by id.
  * @param orgs - The pair the session runs between.
  * @param session - What the session was asked beside its objects.
+ * @param say - The language a refusal is said in; English when absent.
  * @throws {Error} When the saved configuration picked is gone, runs between
  *   other orgs, does not carry the object, or carries a transform rule on it
  *   that names no field or a Regex replace whose pattern is no regular
@@ -36,6 +33,7 @@ export function applyPlanFor(
   loadConfig: (configId: string) => SyncConfig | undefined,
   orgs: { sourceOrgId: string; targetOrgId: string },
   session: { keepContactPoints?: boolean } = {},
+  say: Say = inEnglish,
 ): ApplyPlan {
   const base = {
     objectApiName: apply.objectApiName,
@@ -53,41 +51,26 @@ export function applyPlanFor(
     case 'syncConfig': {
       const config = loadConfig(apply.match.configId);
       if (!config) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration picked no longer exists.`,
-        );
+        throw new Error(say(SESSION_TEXTS.configGone, { object: apply.objectApiName }));
       }
+      const named = { object: apply.objectApiName, name: config.name };
       if (config.sourceOrgId !== orgs.sourceOrgId || config.targetOrgId !== orgs.targetOrgId) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" runs between ` +
-            'two other orgs.',
-        );
+        throw new Error(say(SESSION_TEXTS.configOtherOrgs, named));
       }
       const entry = config.objects.find((o) => o.objectApiName === apply.objectApiName);
       if (!entry) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" does not carry it.`,
-        );
+        throw new Error(say(SESSION_TEXTS.configWithoutObject, named));
       }
       // A session writes each change as the source holds it, whatever the
       // configuration's choice: its personal data went in clear over the
       // pseudonyms its runs had written.
       if (config.anonymize === true) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" anonymizes what ` +
-            'it copies, and a Real-Time session anonymizes nothing: its changes would go in as ' +
-            'the source holds them. Run the configuration from the Sync page, which anonymizes them.',
-        );
+        throw new Error(say(SESSION_TEXTS.configAnonymizes, named));
       }
       // A session writes every change of the object it watches: the records
       // the configuration's filter leaves out would be written too.
       if (entry.where?.trim()) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" copies only the ` +
-            `${apply.objectApiName} records its filter keeps, and a Real-Time session writes every ` +
-            'change of the object. Run the configuration from the Sync page, or match ' +
-            `${apply.objectApiName} by an external id to write all its changes.`,
-        );
+        throw new Error(say(SESSION_TEXTS.configFilters, named));
       }
       // Nor can it tell which of them are related to the other objects'.
       if (entry.relatedOnly) {
@@ -103,16 +86,36 @@ export function applyPlanFor(
       const fieldless = fieldlessTransformRules([entry]);
       if (fieldless.length > 0) {
         throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" cannot be ` +
-            `applied. ${fieldlessTransformRefusal(fieldless)}`,
+          say(
+            fieldless.length === 1
+              ? SESSION_TEXTS.configRuleNoField
+              : SESSION_TEXTS.configRulesNoField,
+            { ...named, rules: fieldless.map(({ type }) => say(RULE_TEXTS[type])).join(', ') },
+          ),
         );
       }
       // Applied, such a rule would fail every change written with a bare SyntaxError.
       const unreadable = unreadablePatternRules([entry]);
       if (unreadable.length > 0) {
         throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" cannot be ` +
-            `applied. ${unreadablePatternRefusal(unreadable)}`,
+          say(
+            unreadable.length === 1
+              ? SESSION_TEXTS.configBadPattern
+              : SESSION_TEXTS.configBadPatterns,
+            {
+              ...named,
+              rules: unreadable
+                .map(({ objectApiName, field, pattern, reason }) =>
+                  say(SESSION_TEXTS.rulePattern, {
+                    rule: say(RULE_TEXTS.regex_replace),
+                    field: field ? `${objectApiName}.${field}` : objectApiName,
+                    pattern,
+                    reason,
+                  }),
+                )
+                .join('; '),
+            },
+          ),
         );
       }
       const keyField = entry.externalIdField?.trim() || 'Id';

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import '../../i18n';
+import { act, render, screen } from '@testing-library/react';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { ConflictDiffViewer } from './ConflictDiffViewer';
 import type { UIConflict } from '@sandforge/shared';
 
@@ -55,6 +56,34 @@ describe('ConflictDiffViewer', () => {
 
     const phoneRow = screen.getByTestId('diff-row-Phone');
     expect(phoneRow.getAttribute('data-conflict')).toBe('false');
+  });
+
+  it('names its last column and what sets each field apart in the interface language', async () => {
+    const conflict = makeDiffConflict({
+      sourceValues: { Name: 'Source Corp', Rating: 'Hot' },
+      targetValues: { Name: 'Target Corp', Site: 'HQ' },
+      conflictFields: ['Name'],
+    });
+    const lastCells = () => [
+      screen.getAllByRole('columnheader').at(-1)?.textContent,
+      ...['Name', 'Rating', 'Site'].map(
+        (field) => screen.getByTestId(`diff-row-${field}`).lastElementChild?.textContent,
+      ),
+    ];
+    render(<ConflictDiffViewer conflict={conflict} />);
+    expect(lastCells()).toEqual(['Difference', 'Different', 'Source only', 'Target only']);
+
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    try {
+      expect(lastCells()).toEqual(['Écart', 'Différent', 'Source seulement', 'Cible seulement']);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('should show base value column when baseValues present', () => {

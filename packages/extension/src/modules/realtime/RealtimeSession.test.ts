@@ -16,6 +16,8 @@ import {
   type TargetWrite,
 } from './RealtimeApplier';
 import { ReplayStore } from './ReplayStore';
+import type { Say } from '../../core/common/say';
+import { sayIn } from '../../test/sayIn';
 
 /** A CometD connection the test drives: which channels the org accepts, what it sends, and when it gives up. */
 function fakeTransport(refused: Record<string, string> = {}) {
@@ -120,6 +122,7 @@ describe('RealtimeSession', () => {
       appliers?: Map<string, ChangeApplier>;
       watched?: string[];
       maxBatchSize?: number;
+      say?: Say;
     } = {},
   ) {
     const transport = options.transport ?? fakeTransport();
@@ -134,7 +137,7 @@ describe('RealtimeSession', () => {
         flushIntervalMs: 150,
         maxBatchSize: options.maxBatchSize ?? 100,
       },
-      { openTransport, replayStore: store, sink: out.sink, log: vi.fn() },
+      { openTransport, replayStore: store, sink: out.sink, log: vi.fn(), say: options.say },
     );
     return { subject, transport, out, store, openTransport };
   }
@@ -1015,5 +1018,23 @@ describe('RealtimeSession', () => {
     const last = out.statuses[out.statuses.length - 1];
     expect(last.status).toBe('error');
     expect(last.error).toContain('could not be reopened');
+  });
+
+  it('says why it reconnects, why it gave up and what it no longer holds in the language it is given', async () => {
+    const { subject, transport, out, openTransport } = session({ say: sayIn('fr') });
+    await subject.start();
+    openTransport.mockRejectedValue(new Error('No credentials for org'));
+
+    transport.goDown('401::Authentication invalid');
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(out.statuses[0]?.error).toBe(
+      "La connexion à l'org source a été fermée (401::Authentication invalid) ; reconnexion en cours.",
+    );
+    expect(out.statuses.at(-1)?.error).toBe(
+      "La connexion à l'org source a été fermée (401::Authentication invalid) et n'a pas pu être rouverte.",
+    );
+    const decided = await subject.resolveConflict('Lead:00Q:1', 'source_wins');
+    expect(decided.error).toMatch(/^Cette modification n'est plus en attente/);
   });
 });

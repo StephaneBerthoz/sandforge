@@ -83,9 +83,10 @@ describe('ConflictListPanel', () => {
       render(<ConflictListPanel />);
       const headers = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
       expect(headers).toEqual(
-        expect.arrayContaining(["ID d'enregistrement", 'Statut', 'Horodatage']),
+        expect.arrayContaining(["ID d'enregistrement", 'Type de conflit', 'Statut', 'Horodatage']),
       );
-      expect(headers.join(' | ')).not.toMatch(/Record ID|Status|Timestamp/);
+      expect(headers.join(' | ')).not.toMatch(/Record ID|Status|Timestamp|Filtrer/);
+      expect(screen.getByTestId('data-table').textContent).toContain('Modification / Modification');
     } finally {
       await act(async () => {
         await i18n.changeLanguage('en');

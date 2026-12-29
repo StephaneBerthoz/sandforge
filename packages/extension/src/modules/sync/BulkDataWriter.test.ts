@@ -18,6 +18,7 @@ import {
   type DuplicateRuleOrg,
 } from '../../test/duplicateRuleOrg.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
+import { sayIn } from '../../test/sayIn.js';
 
 /**
  * The streaming path builds its own `ChunkedBulkExecutor`, so the only way to
@@ -2499,6 +2500,20 @@ describe("a Sync run's write into a target whose trigger passes a Salesforce lim
       { objectApiName: 'Account', op: 'delete', notes: writer.limitNotes('Account', ['delete']) },
     ]);
     expect(writer.limitReports()[0]?.notes[0]).toMatch(/^Ledger_Trigger hit .* on a call of 150/);
+    // As a session of an editor in French is told them.
+    expect(writer.limitReports(sayIn('fr'))[0]?.notes[0]).toMatch(
+      /^Ledger_Trigger a atteint .* sur un appel de 150 : envoyés par /,
+    );
+  });
+
+  it('says what to fix for a record refused on its own in the language asked for', async () => {
+    const { writer } = limitWriter(limitOrg({ above: 0 }));
+
+    await writer.insert('Account', accounts(200), 200);
+
+    const notes = writer.limitNotes('Account', ['insert'], sayIn('fr'));
+    expect(notes[0]).toContain('2 enregistrements envoyés seuls ont été refusés aussi');
+    expect(notes.slice(1).join(' ')).toMatch(/^Non renvoyés en appels plus petits/);
   });
 
   it('leaves the object whole when the rows sent on their own are refused for the limit too', async () => {

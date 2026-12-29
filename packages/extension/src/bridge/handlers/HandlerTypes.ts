@@ -17,6 +17,7 @@ import {
   orgDisplayName,
 } from '@sandforge/shared';
 import { extractErrorMessage, extractErrorCode } from '../../core/common/extractErrorMessage.js';
+import type { Say } from '../../core/common/say.js';
 import { isAuthError, isRefusalAlone } from '../../core/common/isAuthError.js';
 import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { refusedSession, sessionEndedWords } from '../../core/connection/refusedSession.js';
@@ -144,6 +145,8 @@ export function undeletableAsker(
 export interface HandlerDeps {
   /** Log function for debug/info output. */
   log: (msg: string) => void;
+  /** The language the host's own texts are said in; English where nobody gave one. */
+  say?: Say;
   /** Central message broker for webview communication. */
   broker: MessageBroker;
   /** Webview state synchronization service. */
