@@ -139,15 +139,10 @@ export class SliceWords {
   /** Why the snapshot of a slice was not taken, and the run stopped there. */
   notTaken(objectApiName: string, taken: { failed: unknown; code: string }): string {
     if (taken.code === SLICE_REFUSAL.readTooHeavy) {
-      const way = this.at.onCommandLine
-        ? 'narrow --where to an indexed field, such as a range of CreatedDate, or give a lower ' +
-          '--max-records'
-        : 'mask it from the command line with --where on an indexed field, such as a range of ' +
-          'CreatedDate, or lower sandforge.backup.maxRecordsPerObject';
       return (
         `The org would not read a slice of ${objectApiName} in time, even halved ` +
         `${SLICE_HALVINGS} times (${extractErrorMessage(taken.failed)}): the run stopped ` +
-        `there, and nothing of that slice was masked. To go on, ${way}.`
+        'there, and nothing of that slice was masked.'
       );
     }
     return (
@@ -155,6 +150,21 @@ export class SliceWords {
       `(${extractErrorMessage(taken.failed)}): the run stopped there, and nothing of that ` +
       'slice was masked.'
     );
+  }
+
+  /**
+   * What a run needs changed for the org to read a slice it would not in
+   * time: refused while its set is open, a new run comes after giving it up.
+   */
+  private lighter(set: BackupSet, ways: SliceWays): string {
+    const change = this.at.onCommandLine
+      ? 'a lower --max-records, or a --where narrowed to an indexed field, such as a range of ' +
+        'CreatedDate'
+      : 'sandforge.backup.maxRecordsPerObject lowered, or from the command line with --where on ' +
+        'an indexed field, such as a range of CreatedDate';
+    return set.state === 'open'
+      ? `If it stops there again, give the set up (${ways.abandon}), then mask again with ${change}.`
+      : `To go on, mask again with ${change}.`;
   }
 
   /** Why a new run of a template is refused while its set of slices is open. */
@@ -226,6 +236,7 @@ export class SliceWords {
                   : 'counts them again, and masks those it finds.'),
           ]
         : []),
+      ...(stopped?.code === SLICE_REFUSAL.readTooHeavy ? [this.lighter(set, ways)] : []),
     ].join(' ');
   }
 }

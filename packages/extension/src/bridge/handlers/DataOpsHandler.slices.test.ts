@@ -1412,7 +1412,11 @@ describe('DataOpsHandler — masking in slices', () => {
     };
     expect(result.status).toBe('failure');
     expect(result.message).toContain('even halved 3 times');
-    expect(result.message).toContain('narrow --where to an indexed field');
+    // No set is left to give up: the line goes again, lighter.
+    expect(result.message).toContain(
+      'To go on, mask again with a lower --max-records, or a --where narrowed to an indexed field',
+    );
+    expect(result.message).not.toContain('--abandon');
     expect(updated()).toEqual([]);
     // No slice was taken: nothing is left open, and a run with a lower size may go.
     expect(new BackupSetStore(config).openFor('org-1', MASK.templateId)).toBeUndefined();

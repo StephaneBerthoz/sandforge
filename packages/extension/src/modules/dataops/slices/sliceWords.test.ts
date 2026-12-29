@@ -95,8 +95,6 @@ describe('SliceWords', () => {
     expect(commandLine.notTaken('Contact', heavy)).toContain(
       `even halved ${SLICE_HALVINGS} times (QUERY_TIMEOUT)`,
     );
-    expect(commandLine.notTaken('Contact', heavy)).toContain('narrow --where');
-    expect(panel.notTaken('Contact', heavy)).toContain('mask it from the command line');
     expect(
       panel.notTaken('Contact', { failed: new Error('ENOSPC'), code: 'SNAPSHOT_NOT_TAKEN' }),
     ).toBe(
@@ -132,6 +130,22 @@ describe('SliceWords', () => {
     );
     expect(ended(panel)).toMatch(/with sandforge\.backup\.maxRecordsPerObject raised\.$/);
     expect(ended(commandLine)).not.toContain('masks the rest');
+  });
+
+  it('has a set the org would not read a slice of given up before a lighter run, refused while it is open', () => {
+    const heavy = { failed: new Error('QUERY_TIMEOUT'), code: 'SLICE_READ_TOO_HEAVY' };
+    const ended = (words: SliceWords, state: BackupSet['state'], voice?: 'page'): string =>
+      words.ended(openSet({ state }), words.stoppedAt('Contact', heavy), voice, true);
+
+    expect(ended(commandLine, 'open')).toMatch(
+      /The same line with --resume masks the rest, each slice backed up first\. If it stops there again, give the set up \(--abandon\), then mask again with a lower --max-records, or a --where narrowed to an indexed field, such as a range of CreatedDate\.$/,
+    );
+    expect(ended(panel, 'open', 'page')).toContain(
+      'give the set up (Abandon), then mask again with sandforge.backup.maxRecordsPerObject lowered',
+    );
+    // Stopped at its first slice, the set is gone: there is none to give up.
+    expect(ended(commandLine, 'abandoned')).toMatch(/ To go on, mask again with a lower --max-rec/);
+    expect(ended(commandLine, 'abandoned')).not.toContain('--abandon');
   });
 
   it('refuses a run while a set of its template is open, and a resume whose key is gone, each with its way out', () => {

@@ -672,7 +672,7 @@ const SliceRunResult: React.FC<{
       )}
       {!run.abandoned && result.stoppedFor && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-stopped">
-          {sliceStopWords(result.stoppedFor, t)}
+          {sliceStopWords(result.stoppedFor, t, result.state === 'open')}
         </p>
       )}
       {result.lateRecords > 0 && (

@@ -1537,8 +1537,11 @@ sends no Bulk API batch.
   `OPERATION_TOO_LARGE`) is read again halved, three times at most and never
   under 100 records, and the size it was read with is kept with the slice and
   shown beside its records. Past that, the run stops there,
-  `SLICE_READ_TOO_HEAVY`, nothing of that slice masked, and names a filter on
-  an indexed field from the command line, or a lower setting. A slice whose
+  `SLICE_READ_TOO_HEAVY`, nothing of that slice masked, and says how to go on:
+  resumed, it takes that slice again, and if it stops there again, the run is
+  given up first -- a new one of the template is refused while it is open --
+  then the object masked again with a lower setting, or from the command line
+  with a filter on an indexed field. A slice whose
   backup fails for any other reason stops the run the same way. Either way,
   the slice's backup is not kept, and the next run takes the slice again
 - **Deleted since its backup.** A record the org answers as deleted
@@ -1827,7 +1830,9 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   (`SNAPSHOT_NOT_TAKEN`), or an object that grew past the 2,000 slices a set
   holds (`SLICES_EXCEEDED`). Full, that set would stop `--resume` at the same
   place: give it up with `--abandon`, then mask again with a higher
-  `--max-records`
+  `--max-records`. So does a slice the org would not read twice over: give the
+  run up too, then mask again with a lower `--max-records` or a narrower
+  `--where`
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
