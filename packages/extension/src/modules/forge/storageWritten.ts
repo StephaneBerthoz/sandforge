@@ -38,7 +38,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
-import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
+import { BYTES_PER_MB, type ForgeUnendedRun, type UncountedWrites } from '@sandforge/shared';
 import { FILE_HELD, putInPlace, withFileHeld } from '../../core/storage/fileLock.js';
 import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
 import { isOrganizationId } from '../audit/auditOrgKeys.js';
@@ -72,6 +72,21 @@ const LINES_BEFORE_PRUNE = 200;
 const FILE_MODE = 0o600;
 
 const MINUTE_MS = 60_000;
+
+/**
+ * How long the org may go on with the last call of a run whose process is
+ * gone, as long as its longest call runs: a REST call was seen to write forty
+ * seconds after its run was killed.
+ */
+const LAST_CALL_MS = 10 * MINUTE_MS;
+
+/**
+ * How long before a run is seen gone it is counted up to, when nothing says it
+ * still ran then: past the minute a sweep gives this machine's clock and the
+ * org's (`OTHER_RUN_LEEWAY_MS`), so the run that saw it gone as it began
+ * shares no window with it.
+ */
+const SEEN_GONE_LEAD_MS = 2 * MINUTE_MS;
 
 /** Where the notes are kept, and when now is: tests give both. */
 export interface StorageWrittenOptions {
@@ -179,7 +194,9 @@ const runKeySchema = z.string().min(1).max(200);
 /**
  * One line of the file: what `/limits` said was left, what a run wrote, per
  * object, as it ended, or what a run its gate let through was to write, in
- * MB, as it began, with the process that writes it.
+ * MB, as it began, with the process that writes it; or, of a run that never
+ * said it ended, up to when it may have written, once its process was seen
+ * gone ({@link goneIn}).
  */
 const noteSchema = z.union([
   z.object({ at: z.string(), saidMB: z.number() }),
@@ -201,6 +218,7 @@ const noteSchema = z.union([
     sas: z.string().min(1).max(100).optional(),
     keptAs: runKeySchema.optional(),
   }),
+  z.object({ at: z.string(), run: runKeySchema, goneBy: z.string() }),
 ]);
 interface Said {
   at: number;
@@ -237,7 +255,14 @@ interface Begun {
   /** The id its journal or its file has, when it is not `run`. */
   keptAs?: string;
 }
-type Note = Said | Wrote | Begun;
+interface Gone {
+  /** When its process was first seen gone. */
+  at: number;
+  run: string;
+  /** Up to when it may have written. */
+  goneBy: number;
+}
+type Note = Said | Wrote | Begun | Gone;
 
 /** The notes of a file in the order they were added, a line that does not hold passed over. */
 function notesAdded(file: string): Note[] {
@@ -260,6 +285,11 @@ function notesAdded(file: string): Note[] {
     const time = Date.parse(read.data.at);
     if (Number.isNaN(time)) continue;
     const { data } = read;
+    if ('goneBy' in data) {
+      const goneBy = Date.parse(data.goneBy);
+      if (!Number.isNaN(goneBy)) notes.push({ at: time, run: data.run, goneBy });
+      continue;
+    }
     notes.push(
       'saidMB' in data
         ? { at: time, saidMB: data.saidMB }
@@ -293,9 +323,63 @@ function notesOf(file: string): Note[] {
 }
 
 /**
- * Add a note to an org's file, rewriting it with what is still kept once it
- * grows. Never throws: a note that cannot be kept leaves a later gate where
- * it was before notes were kept.
+ * The runs of `notes` told with what they do ({@link noteStorageBegun}) that
+ * never said they ended and whose process is seen gone now, with none noted so
+ * since they last began, each as it is to be noted: what a killed run wrote
+ * went on no later than now. Not told when it stopped, it is counted up to
+ * a little before now, and no less than the longest call past the last note
+ * made while it was still there, as each note looks. A run of another machine,
+ * which cannot be looked at, is none of them; nor is one whose number this
+ * machine gave another process once it started again: told by the time since,
+ * which a virtual machine held by its host does not count whole, a run still
+ * writing would read as gone.
+ */
+function goneIn(
+  notes: readonly Note[],
+  now: number,
+  alive: (pid: number, host: string) => boolean,
+): Gone[] {
+  const settled = endedIn(notes);
+  const seen = new Set<string>();
+  const gone: Gone[] = [];
+  for (let index = notes.length - 1; index >= 0; index--) {
+    const note = notes[index];
+    if (note === undefined || 'saidMB' in note || note.run === undefined) continue;
+    if (settled.has(note.run) || seen.has(note.run)) continue;
+    seen.add(note.run);
+    // Its last word: noted gone, and not begun again since, it is told already.
+    if (!('begunMB' in note) || note.action === undefined || alive(note.pid, note.host)) continue;
+    const lastSeen = Math.max(note.at, notes.at(-1)?.at ?? note.at);
+    gone.push({
+      at: now,
+      run: note.run,
+      goneBy: Math.max(lastSeen + LAST_CALL_MS, now - SEEN_GONE_LEAD_MS),
+    });
+  }
+  return gone;
+}
+
+/** A note of a run seen gone, as its line holds it. */
+function goneLine({ at, run, goneBy }: Gone): string {
+  const line = { at: new Date(at).toISOString(), run, goneBy: new Date(goneBy).toISOString() };
+  return `${JSON.stringify(line)}\n`;
+}
+
+/**
+ * Note in an org's file, held as it is, the runs seen gone now, before
+ * whatever is noted next: when they were first seen so is all that says up to
+ * when they wrote.
+ */
+function noteTheGone(file: string, now: number, options: StorageWrittenOptions): void {
+  const gone = goneIn(notesOf(file), now, options.alive ?? processRuns);
+  if (gone.length === 0) return;
+  appendFileSync(file, gone.map(goneLine).join(''), { encoding: 'utf8', mode: FILE_MODE });
+}
+
+/**
+ * Add a note to an org's file, with the runs seen gone as it is made, and
+ * rewrite it with what is still kept once it grows. Never throws: a note that
+ * cannot be kept leaves a later gate where it was before notes were kept.
  */
 function append(orgId: string, note: object, options: StorageWrittenOptions): void {
   const file = fileOf(orgId, options);
@@ -307,6 +391,7 @@ function append(orgId: string, note: object, options: StorageWrittenOptions): vo
     makeOwnerOnlyDirSync(options.dir ?? storageWrittenDirOf());
     // Held as it is rewritten: a note another run added meanwhile went with the old file.
     const change = (): void => {
+      noteTheGone(file, now, options);
       line();
       keepWhatCounts(file, now);
     };
@@ -347,7 +432,11 @@ function keepWhatCounts(file: string, now: number): void {
   const keep = new Set([...ofRunsTold, ...writing, ...day.slice(-LINES_BEFORE_PRUNE / 2)]);
   const kept = notes
     .filter((note) => keep.has(note))
-    .map((note) => JSON.stringify({ ...note, at: new Date(note.at).toISOString() }));
+    .map((note) =>
+      'goneBy' in note
+        ? goneLine(note).trimEnd()
+        : JSON.stringify({ ...note, at: new Date(note.at).toISOString() }),
+    );
   const next = `${file}.${process.pid}.tmp`;
   writeFileSync(next, kept.length > 0 ? `${kept.join('\n')}\n` : '', {
     encoding: 'utf8',
@@ -454,13 +543,18 @@ export interface RunNoted {
   to: number;
   /** Its end is noted. */
   ended?: true;
+  /** Of one whose end is not, what a refusal names it by. */
+  unended?: ForgeUnendedRun;
   side?: RunSide;
 }
 
 /**
  * The runs noted as begun in an org with what they do ({@link noteStorageBegun}),
  * from any window or terminal of this machine, in the last ninety days at
- * least. One whose end is not noted is still writing, or was killed since and
+ * least. One whose end is not noted and whose process is gone was killed: it is
+ * taken for having written up to when it was first seen gone ({@link goneIn}),
+ * noted here when no note did before. One whose process still runs, or cannot be
+ * looked at, on another machine, is still writing or was killed since and
  * nothing says when: it is taken for having written up to now, for a day at
  * most, as long as a gate takes a run for still writing. A Real-Time session
  * may write for days, and notes itself again as it goes on: a day from the
@@ -471,6 +565,15 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
   if (!file) return [];
   const now = (options.now ?? new Date()).getTime();
   const notes = notesOf(file);
+  const gone = goneIn(notes, now, options.alive ?? processRuns);
+  if (gone.length > 0) {
+    notes.push(...gone);
+    try {
+      withFileHeld(file, () => noteTheGone(file, now, options), { staleMs: 2_000, waitMs: 3_000 });
+    } catch {
+      // Not kept: told all the same, and noted by whatever looks next.
+    }
+  }
   const endOf = new Map(
     notes.flatMap((note) =>
       'wrote' in note && note.run !== undefined ? [[note.run, note.at] as const] : [],
@@ -480,11 +583,20 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
   const lastBegun = new Map(
     notes.flatMap((note) => ('begunMB' in note ? [[note.run, note.at] as const] : [])),
   );
+  const goneBy = new Map<string, number>();
+  for (const note of notes) {
+    // Begun again since, it was not gone for good.
+    if ('begunMB' in note) goneBy.delete(note.run);
+    else if ('goneBy' in note) goneBy.set(note.run, note.goneBy);
+  }
   const seen = new Set<string>();
   return notes.flatMap((note) => {
     if (!('begunMB' in note) || note.action === undefined || seen.has(note.run)) return [];
     // Noted again as it goes on, it began at the first.
     seen.add(note.run);
+    const ended = endOf.get(note.run);
+    const stopped = goneBy.get(note.run);
+    const countedTo = Math.min(stopped ?? Infinity, (lastBegun.get(note.run) ?? note.at) + KEPT_MS);
     return [
       {
         id: note.keptAs ?? note.run,
@@ -492,11 +604,17 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
         ...(note.side !== undefined ? { side: note.side } : {}),
         ...(note.sas !== undefined ? { sas: note.sas } : {}),
         from: note.at,
-        to: Math.max(
-          note.at,
-          endOf.get(note.run) ?? Math.min(now, (lastBegun.get(note.run) ?? note.at) + KEPT_MS),
-        ),
-        ...(endOf.has(note.run) ? { ended: true as const } : {}),
+        to: Math.max(note.at, ended ?? Math.min(now, countedTo)),
+        ...(ended !== undefined
+          ? { ended: true as const }
+          : {
+              unended: {
+                action: note.action,
+                begunAt: new Date(note.at).toISOString(),
+                countedTo: new Date(countedTo).toISOString(),
+                ...(stopped !== undefined ? { stopped: true as const } : {}),
+              },
+            }),
       },
     ];
   });

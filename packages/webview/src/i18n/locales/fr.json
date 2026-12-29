@@ -8463,7 +8463,26 @@
         "otherRuns_one": "une autre exécution de cette machine a écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être de l'autre, et est laissé.",
         "otherRuns_other": "{{formatted}} autres exécutions de cette machine ont écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être d'elles, et est laissé.",
         "otherMachines": "les exécutions d'une autre machine ou d'une CI dans la même fenêtre ne sont pas vues.",
-        "lateOfAnotherRun": "une exécution de cette machine dont rien ici ne nomme les enregistrements (un chargement de jeu de données figé, le rejeu d'un point de contrôle, une copie Autopilot, une restauration, un retour arrière ou toute exécution d'un terminal) a écrit dans la cible pendant la fenêtre de celle-ci ou dans le quart d'heure suivant : ce qui est arrivé tard vient peut-être d'elle, et est laissé. Supprimez-y à la main ce que l'automatisation de la cible a créé."
+        "lateOfAnotherRun": "une exécution de cette machine dont rien ici ne nomme les enregistrements (un chargement de jeu de données figé, le rejeu d'un point de contrôle, une copie Autopilot, une restauration, un retour arrière ou toute exécution d'un terminal) a écrit dans la cible pendant la fenêtre de celle-ci ou dans le quart d'heure suivant : ce qui est arrivé tard vient peut-être d'elle, et est laissé. Supprimez-y à la main ce que l'automatisation de la cible a créé.",
+        "unended": "Une exécution commencée le {{begun}} ({{run}}) n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au {{until}} au plus.",
+        "unendedStopped": "Une exécution commencée le {{begun}} ({{run}}) a été arrêtée avant de dire sa fin : elle compte jusqu'au {{until}}, car elle a pu écrire jusque-là.",
+        "unendedByHand": "Supprimez à la main, parmi ce qui est laissé, ce qui vient de cette exécution.",
+        "unendedRun": {
+          "anonymize_execute": "masquage",
+          "autopilot_execute": "copie Autopilot",
+          "backup_restore": "restauration",
+          "checkpoint_replay": "rejeu d'un point de contrôle",
+          "checkpoint_rewind": "retour arrière",
+          "checkpoint_undo": "annulation d'un retour arrière",
+          "forge_execute": "clonage",
+          "frozen_load": "chargement d'un jeu de données figé",
+          "realtime_sync": "session temps réel",
+          "seed_clone": "clonage d'un enregistrement dans Seed",
+          "seed_csv_import": "import CSV",
+          "seed_execute": "Seed",
+          "subject_erase": "effacement d'une personne",
+          "sync_execute": "exécution Sync"
+        }
       },
       "flowsNotRead_one": "{{formatted}} Flow des objets de l'exécution n'a pas été lu : ce qu'il crée n'est pas examiné.",
       "flowsNotRead_other": "{{formatted}} Flows des objets de l'exécution n'ont pas été lus : ce qu'ils créent n'est pas examiné.",

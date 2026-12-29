@@ -73,6 +73,7 @@ import type {
   ForgeSweepWindow,
   ForgeTargetAutomation,
   ForgeUndoStatus,
+  ForgeUnendedRun,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import { HAND_WORK_OBJECTS, notAllRead } from '@sandforge/shared';
@@ -366,6 +367,8 @@ export interface SweepTies {
     readonly idsUntold?: true;
     readonly createsNone?: true;
     readonly outsideWindow?: true;
+    /** Of one that never said it ended, what the refusals name it by. */
+    readonly unended?: ForgeUnendedRun;
   }>;
   /**
    * The ids of the assignments the run's mute created: never swept. No caller
@@ -1355,22 +1358,33 @@ function classify(
   if (listing.handWork.length > 0) refusals.push({ code: 'handWork', objects: listing.handWork });
   const others = (ties.otherRuns ?? []).filter(
     (run) => run.outsideWindow !== true && (run.ids.length > 0 || run.idsUntold === true),
-  ).length;
-  if (others > 0) refusals.push({ code: 'otherRuns', runs: others });
+  );
+  if (others.length > 0) {
+    refusals.push({ code: 'otherRuns', runs: others.length, ...unendedOf(others) });
+  }
   if (refusals.length > 0) refusals.push({ code: 'otherMachines' });
   listing.untied = {
     objects: untied,
     ...(refusals.length > 0 ? sweepRefusalOf(...refusals) : {}),
   };
   listing.late = late;
-  if (
-    late.length > 0 &&
-    (ties.otherRuns ?? []).some((run) => run.idsUntold === true && run.createsNone !== true)
-  ) {
-    const { refusal, refusalReasons } = sweepRefusalOf({ code: 'lateOfAnotherRun' });
+  const lateWriters = (ties.otherRuns ?? []).filter(
+    (run) => run.idsUntold === true && run.createsNone !== true,
+  );
+  if (late.length > 0 && lateWriters.length > 0) {
+    const { refusal, refusalReasons } = sweepRefusalOf({
+      code: 'lateOfAnotherRun',
+      ...unendedOf(lateWriters),
+    });
     listing.lateRefusal = refusal;
     listing.lateRefusalReasons = refusalReasons;
   }
+}
+
+/** Of the runs a sweep is refused for, those that never said they ended, for the refusal to name. */
+function unendedOf(runs: NonNullable<SweepTies['otherRuns']>): { unended?: ForgeUnendedRun[] } {
+  const unended = runs.flatMap((run) => (run.unended ? [run.unended] : []));
+  return unended.length > 0 ? { unended } : {};
 }
 
 /**

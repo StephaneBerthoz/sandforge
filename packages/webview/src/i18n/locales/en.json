@@ -8463,7 +8463,26 @@
         "otherRuns_one": "Another run of this machine wrote to the target in this run's window: what is tied to nothing of this run may be its, and is left.",
         "otherRuns_other": "{{formatted}} other runs of this machine wrote to the target in this run's window: what is tied to nothing of this run may be theirs, and is left.",
         "otherMachines": "The runs of another machine, or of a CI, in the same window are not seen.",
-        "lateOfAnotherRun": "A run of this machine whose records nothing here names (a Frozen load, a replay of a checkpoint, an Autopilot copy, a restore, a rewind, or any run of a terminal) wrote to the target in this run's window or in the quarter of an hour after it: what came late may be its, and is left. Among it, delete by hand what the target's automation made."
+        "lateOfAnotherRun": "A run of this machine whose records nothing here names (a Frozen load, a replay of a checkpoint, an Autopilot copy, a restore, a rewind, or any run of a terminal) wrote to the target in this run's window or in the quarter of an hour after it: what came late may be its, and is left. Among it, delete by hand what the target's automation made.",
+        "unended": "A run begun {{begun}} ({{run}}) has not said it ended: it may write still, and counts up to {{until}} at most.",
+        "unendedStopped": "A run begun {{begun}} ({{run}}) was stopped before it said it had ended: it counts up to {{until}}, as it may have written until then.",
+        "unendedByHand": "Delete by hand, of what is left, what is this run's.",
+        "unendedRun": {
+          "anonymize_execute": "masking",
+          "autopilot_execute": "Autopilot copy",
+          "backup_restore": "restore",
+          "checkpoint_replay": "replay of a checkpoint",
+          "checkpoint_rewind": "rewind",
+          "checkpoint_undo": "undo of a rewind",
+          "forge_execute": "clone",
+          "frozen_load": "Frozen load",
+          "realtime_sync": "Real-Time session",
+          "seed_clone": "clone of a record in Seed",
+          "seed_csv_import": "CSV import",
+          "seed_execute": "seed",
+          "subject_erase": "erasure of a person",
+          "sync_execute": "Sync run"
+        }
       },
       "flowsNotRead_one": "{{formatted}} Flow on the run's objects was not read: what it creates is not looked at.",
       "flowsNotRead_other": "{{formatted}} Flows on the run's objects were not read: what they create is not looked at.",

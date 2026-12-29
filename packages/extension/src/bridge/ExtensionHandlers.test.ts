@@ -506,13 +506,20 @@ describe('ExtensionHandlers', () => {
 
             const runs = await parts()[name].otherModuleRuns(org, WRITTEN);
 
-            expect(runs.filter((one) => one.idsUntold)).toEqual(
-              Array.from({ length: count }, () => ({
-                ids: [],
-                idsUntold: true,
-                from: during,
-                to: expect.any(Number) as number,
-              })),
+            const untold = runs.filter((one) => one.idsUntold);
+            expect(untold).toEqual(
+              Array.from({ length: count }, () =>
+                expect.objectContaining({
+                  ids: [],
+                  idsUntold: true,
+                  from: during,
+                  to: expect.any(Number) as number,
+                }),
+              ),
+            );
+            // Those with no end are named, for a refusal to say which: the two begun here.
+            expect(untold.flatMap((one) => (one.unended ? [one.unended.action] : []))).toEqual(
+              ['backup_restore', 'frozen_load'].slice(0, count - 2),
             );
           } finally {
             noteRunsAs('terminal');

@@ -2079,12 +2079,27 @@ export type ForgeSweepRefusalReason =
   | { code: 'declined' }
   /** Records tied to nothing of the run, on objects people make by hand. */
   | { code: 'handWork'; objects: ForgeRemovalLeftCount[] }
-  /** That many other runs of this machine wrote in the window. */
-  | { code: 'otherRuns'; runs: number }
+  /** That many other runs of this machine wrote in the window, and those of them that never said they ended. */
+  | { code: 'otherRuns'; runs: number; unended?: ForgeUnendedRun[] }
   /** Said after either of those two: the runs of another machine are not seen. */
   | { code: 'otherMachines' }
-  /** What came late may be of a run whose records nothing names. */
-  | { code: 'lateOfAnotherRun' };
+  /** What came late may be of a run whose records nothing names, and those of them that never said they ended. */
+  | { code: 'lateOfAnotherRun'; unended?: ForgeUnendedRun[] };
+
+/**
+ * A run of this machine that never said it ended, as the refusal of a sweep
+ * beside it names it: still writing, or killed.
+ */
+export interface ForgeUnendedRun {
+  /** What it does, by its action in the audit trail: `backup_restore`. */
+  action: string;
+  /** When it began, on the clock of the machine that ran it. */
+  begunAt: string;
+  /** Up to when it is counted as writing beside another run, at most. */
+  countedTo: string;
+  /** Its process was seen gone: it was killed. Absent for one that may still write. */
+  stopped?: true;
+}
 
 /**
  * What a sweep could not tell of the target's automation: the objects it may

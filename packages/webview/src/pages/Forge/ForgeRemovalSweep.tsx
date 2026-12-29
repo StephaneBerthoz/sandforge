@@ -13,6 +13,7 @@ import type {
   ForgeSweepResult,
   ForgeSweepUnread,
   ForgeSweepUnreadCode,
+  ForgeUnendedRun,
 } from '@sandforge/shared';
 import { redatedInAll } from '@sandforge/shared';
 import { cn } from '../../theme';
@@ -391,6 +392,40 @@ const REFUSAL_REASONS: Record<ForgeSweepRefusalReason['code'], string> = {
   lateOfAnotherRun: 'runRemoval.sweep.refusalReason.lateOfAnotherRun',
 };
 
+/** What each run beside this one does, by its action in the audit trail. */
+const UNENDED_RUNS: Readonly<Record<string, string>> = {
+  anonymize_execute: 'runRemoval.sweep.refusalReason.unendedRun.anonymize_execute',
+  autopilot_execute: 'runRemoval.sweep.refusalReason.unendedRun.autopilot_execute',
+  backup_restore: 'runRemoval.sweep.refusalReason.unendedRun.backup_restore',
+  checkpoint_replay: 'runRemoval.sweep.refusalReason.unendedRun.checkpoint_replay',
+  checkpoint_rewind: 'runRemoval.sweep.refusalReason.unendedRun.checkpoint_rewind',
+  checkpoint_undo: 'runRemoval.sweep.refusalReason.unendedRun.checkpoint_undo',
+  forge_execute: 'runRemoval.sweep.refusalReason.unendedRun.forge_execute',
+  frozen_load: 'runRemoval.sweep.refusalReason.unendedRun.frozen_load',
+  realtime_sync: 'runRemoval.sweep.refusalReason.unendedRun.realtime_sync',
+  seed_clone: 'runRemoval.sweep.refusalReason.unendedRun.seed_clone',
+  seed_csv_import: 'runRemoval.sweep.refusalReason.unendedRun.seed_csv_import',
+  seed_execute: 'runRemoval.sweep.refusalReason.unendedRun.seed_execute',
+  subject_erase: 'runRemoval.sweep.refusalReason.unendedRun.subject_erase',
+  sync_execute: 'runRemoval.sweep.refusalReason.unendedRun.sync_execute',
+};
+
+/** The runs beside this one that never said they ended: which, since when, and up to when each counts. */
+function unendedWords(t: TFunction, unended: readonly ForgeUnendedRun[] = []): string[] {
+  return unended.map(({ action, begunAt, countedTo, stopped }) =>
+    t(
+      stopped
+        ? 'runRemoval.sweep.refusalReason.unendedStopped'
+        : 'runRemoval.sweep.refusalReason.unended',
+      {
+        run: UNENDED_RUNS[action] ? t(UNENDED_RUNS[action]) : action,
+        begun: formatStoredDate(begunAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
+        until: formatStoredDate(countedTo, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
+      },
+    ),
+  );
+}
+
 /** One reason of a refusal, in the page's language. */
 function refusalReason(t: TFunction, reason: ForgeSweepRefusalReason): string {
   const key = REFUSAL_REASONS[reason.code];
@@ -398,7 +433,13 @@ function refusalReason(t: TFunction, reason: ForgeSweepRefusalReason): string {
     case 'severalUsers':
       return t(key, { formatted: formatNumber(reason.users) });
     case 'otherRuns':
-      return counted(t, key, reason.runs);
+      return [
+        counted(t, key, reason.runs),
+        ...unendedWords(t, reason.unended),
+        ...(reason.unended ? [t('runRemoval.sweep.refusalReason.unendedByHand')] : []),
+      ].join(' ');
+    case 'lateOfAnotherRun':
+      return [t(key), ...unendedWords(t, reason.unended)].join(' ');
     case 'handWork':
       return t(key, { objects: perObject(reason.objects) });
     case 'userGone':

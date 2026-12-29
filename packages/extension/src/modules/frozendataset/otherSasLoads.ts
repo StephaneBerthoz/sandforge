@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import type { AuditAction, AuditLogEntry } from '@sandforge/shared';
+import type { AuditAction, AuditLogEntry, ForgeUnendedRun } from '@sandforge/shared';
 import type { LocalRun } from '../../bridge/handlers/removalSweep.js';
 import { isOfTheOtherSide, runsNotedIn } from '../forge/storageWritten.js';
 import {
@@ -68,6 +68,8 @@ export interface MarkedLoad {
    * when it ended.
    */
   lastWriteAt?: string;
+  /** Of one that never said it ended, what a refusal names it by; `endedAt` is then up to when it counts. */
+  unended?: ForgeUnendedRun;
 }
 
 /**
@@ -138,6 +140,7 @@ export function otherSasRunsOf(
       idsUntold: true,
       from: Number.isFinite(from) ? Math.min(from, to) : to,
       to,
+      ...(load.unended ? { unended: load.unended } : {}),
     });
   }
   return runs;
@@ -243,8 +246,9 @@ export function auditedLoadsOf(
 /**
  * The loads into an org that neither the audit trail nor the index this side
  * reads names, as each was noted with the mark of its sas where the extension
- * and the command lines both read it (`noteRunBegun`): those still writing or
- * killed since, up to now, and those of the other side.
+ * and the command lines both read it (`noteRunBegun`): those still writing, up
+ * to now, those killed, up to when they were seen gone, and those of the
+ * other side.
  */
 export function notedLoadsInto(orgId: string): MarkedLoad[] {
   return runsNotedIn(orgId).flatMap((run) =>
@@ -256,6 +260,7 @@ export function notedLoadsInto(orgId: string): MarkedLoad[] {
             sas: run.sas,
             startedAt: new Date(run.from).toISOString(),
             endedAt: new Date(run.to).toISOString(),
+            ...(run.unended ? { unended: run.unended } : {}),
           },
         ]
       : [],

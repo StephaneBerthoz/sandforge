@@ -8463,7 +8463,26 @@
         "otherRuns_one": "outra execução desta máquina gravou no destino na janela desta: o que não tem vínculo com esta execução pode ser da outra, e é deixado.",
         "otherRuns_other": "{{formatted}} outras execuções desta máquina gravaram no destino na janela desta: o que não tem vínculo com esta execução pode ser delas, e é deixado.",
         "otherMachines": "as execuções de outra máquina ou de uma CI na mesma janela não são vistas.",
-        "lateOfAnotherRun": "uma execução desta máquina cujos registros nada aqui nomeia (uma carga de dataset congelado, a reprodução de um ponto de verificação, uma cópia do Autopilot, uma restauração, um retrocesso ou qualquer execução de um terminal) gravou no destino na janela desta ou nos quinze minutos seguintes: o que chegou tarde pode ser dela, e é deixado. Disso, exclua à mão o que a automação do destino criou."
+        "lateOfAnotherRun": "uma execução desta máquina cujos registros nada aqui nomeia (uma carga de dataset congelado, a reprodução de um ponto de verificação, uma cópia do Autopilot, uma restauração, um retrocesso ou qualquer execução de um terminal) gravou no destino na janela desta ou nos quinze minutos seguintes: o que chegou tarde pode ser dela, e é deixado. Disso, exclua à mão o que a automação do destino criou.",
+        "unended": "Uma execução iniciada em {{begun}} ({{run}}) não anunciou o fim: talvez ainda grave, e conta até {{until}} no máximo.",
+        "unendedStopped": "Uma execução iniciada em {{begun}} ({{run}}) parou antes de anunciar o fim: ela conta até {{until}}, porque pode ter gravado até então.",
+        "unendedByHand": "Do que é deixado, exclua à mão o que é desta execução.",
+        "unendedRun": {
+          "anonymize_execute": "mascaramento",
+          "autopilot_execute": "cópia do Autopilot",
+          "backup_restore": "restauração",
+          "checkpoint_replay": "reprodução de um ponto de verificação",
+          "checkpoint_rewind": "retrocesso",
+          "checkpoint_undo": "desfazer um retrocesso",
+          "forge_execute": "clonagem",
+          "frozen_load": "carga de um dataset congelado",
+          "realtime_sync": "sessão em tempo real",
+          "seed_clone": "clonagem de um registro no Seed",
+          "seed_csv_import": "importação CSV",
+          "seed_execute": "Seed",
+          "subject_erase": "apagamento de uma pessoa",
+          "sync_execute": "execução do Sync"
+        }
       },
       "flowsNotRead_one": "{{formatted}} Flow dos objetos da execução não foi lido: o que ele cria não é examinado.",
       "flowsNotRead_other": "{{formatted}} Flows dos objetos da execução não foram lidos: o que eles criam não é examinado.",

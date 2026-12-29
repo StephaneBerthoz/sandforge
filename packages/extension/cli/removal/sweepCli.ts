@@ -1741,7 +1741,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
       { dir: storageWrittenDirIn(dir) },
     ),
   ];
-  for (const { from, to, createsNone } of unnamed) {
+  for (const { from, to, createsNone, unended } of unnamed) {
     if (inReach(from, to)) {
       others.push({
         ids: [],
@@ -1749,6 +1749,7 @@ export async function otherRunsOf(input: OtherRunsInput): Promise<OtherRunKept[]
         ...(createsNone ? { createsNone } : {}),
         // One an earlier version dated by its end alone may have written in the window before it.
         ...(from < to && outside(from, to) ? { outsideWindow: true } : {}),
+        ...(unended ? { unended } : {}),
       });
     }
   }

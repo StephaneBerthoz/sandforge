@@ -464,7 +464,17 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     const from = Date.parse('2026-09-23T10:00:00.150Z');
     const noted = { id: sessionId, action: 'realtime_sync', side: 'terminal', from };
     vi.setSystemTime(new Date('2026-09-23T11:00:00.000Z'));
-    expect(runsNotedIn(org)).toEqual([{ ...noted, to: Date.parse('2026-09-23T11:00:00.000Z') }]);
+    expect(runsNotedIn(org)).toEqual([
+      {
+        ...noted,
+        to: Date.parse('2026-09-23T11:00:00.000Z'),
+        unended: {
+          action: 'realtime_sync',
+          begunAt: '2026-09-23T10:00:00.150Z',
+          countedTo: '2026-09-24T10:00:00.150Z',
+        },
+      },
+    ]);
 
     await handler.handle(request('realtime:stop', { sessionId }));
     vi.setSystemTime(new Date('2026-09-23T12:00:00.000Z'));

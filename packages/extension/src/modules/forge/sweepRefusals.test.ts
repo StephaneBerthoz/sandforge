@@ -38,4 +38,37 @@ describe('sweepRefusalOf', () => {
       'Operation blocked by Production Guard: a production org',
     );
   });
+
+  it('names a run beside it that never said it ended, up to when it counts, and what to do', () => {
+    const killed = {
+      action: 'backup_restore',
+      begunAt: '2026-12-29T13:21:04.000Z',
+      countedTo: '2026-12-29T13:56:03.000Z',
+      stopped: true as const,
+    };
+    const writing = {
+      action: 'anonymize_execute',
+      begunAt: '2026-12-29T13:21:04.000Z',
+      countedTo: '2026-12-30T13:21:04.000Z',
+    };
+    expect(
+      sweepRefusalOf({ code: 'otherRuns', runs: 2, unended: [killed, writing] }).refusal,
+    ).toMatch(
+      new RegExp(
+        'and is left\\. A restore begun at 2026-12-29 13:21 UTC was stopped before it said it had ' +
+          'ended: it counts up to 2026-12-29 13:56 UTC, when it may still have written\\. ' +
+          'A masking begun at 2026-12-29 13:21 UTC has not said it ended: it may write still, and ' +
+          'counts up to 2026-12-30 13:21 UTC at most\\. ' +
+          'Delete by hand, of what is left, what is this run’s\\.$',
+      ),
+    );
+    expect(sweepRefusalOf({ code: 'lateOfAnotherRun', unended: [killed] }).refusal).toMatch(
+      /made of it\. A restore begun at 2026-12-29 13:21 UTC was stopped .* still have written\.$/,
+    );
+    // Of a version that writes an action this one has no words for.
+    expect(
+      sweepRefusalOf({ code: 'otherRuns', runs: 1, unended: [{ ...killed, action: 'org_fill' }] })
+        .refusal,
+    ).toContain('A run (org_fill) begun at');
+  });
 });

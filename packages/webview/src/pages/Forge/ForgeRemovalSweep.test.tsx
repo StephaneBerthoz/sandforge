@@ -565,6 +565,44 @@ describe('ForgeSweepListingView', () => {
       expect(left).toContain(ticked);
     });
 
+    it('names the runs beside it that never said they ended, when each began and up to when it counts', async () => {
+      const at = (time: string): string => new Date(`2026-12-29T${time}`).toISOString();
+      const unended = [
+        {
+          action: 'backup_restore',
+          begunAt: at('13:21:04'),
+          countedTo: at('13:56:03'),
+          stopped: true as const,
+        },
+        { action: 'checkpoint_rewind', begunAt: at('13:50:00'), countedTo: at('14:10:00') },
+      ];
+      const untied = {
+        refusal: english,
+        refusalReasons: [
+          { code: 'otherRuns', runs: 2, unended },
+        ] satisfies ForgeSweepRefusalReason[],
+      };
+      const listing = {
+        ...TOLD,
+        untied: { ...TOLD.untied!, ...untied },
+        lateRefusal: english,
+        lateRefusalReasons: [
+          { code: 'lateOfAnotherRun', unended },
+        ] satisfies ForgeSweepRefusalReason[],
+      };
+      const view = <ForgeSweepListingView listing={listing} ticks={{}} onTicksChange={vi.fn()} />;
+      const named =
+        'Une exécution commencée le 2026-12-29 13:21 (restauration) a été arrêtée avant ' +
+        "de dire sa fin : elle compte jusqu'au 2026-12-29 13:56, car elle a pu écrire jusque-là. " +
+        'Une exécution commencée le 2026-12-29 13:50 (retour arrière) ' +
+        "n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au 2026-12-29 14:10 au plus.";
+
+      const said = await inFrench(view, 'forge-sweep-untied-refused');
+      expect(said).toContain(`et est laissé. ${named} Supprimez à la main, parmi`);
+      const late = await inFrench(view, 'forge-sweep-late-refused');
+      expect(late?.endsWith(named), String(late)).toBe(true);
+    });
+
     it('says why what came late is', async () => {
       const said = await inFrench(
         <ForgeSweepListingView

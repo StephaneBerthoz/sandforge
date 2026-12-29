@@ -216,6 +216,21 @@ describe('the index of the command line’s loads', () => {
   });
 });
 
+describe('a load of another sas that never said it ended', () => {
+  it('is told as one, for the refusal to name it', () => {
+    const unended = {
+      action: 'frozen_load',
+      begunAt: START,
+      countedTo: END,
+      stopped: true as const,
+    };
+    const load = { sas: 'sha256:b', startedAt: START, endedAt: END, unended };
+    expect(otherSasRunsOf([load], { sasMark: 'sha256:a', own: [] })).toEqual([
+      { ids: [], idsUntold: true, from: Date.parse(START), to: Date.parse(END), unended },
+    ]);
+  });
+});
+
 describe('notedLoadsInto', () => {
   const begin = (operationId: string, sas: string | undefined, ended?: string) => {
     const run = { action: 'frozen_load', orgId: ORG, operationId } as const;
@@ -235,7 +250,13 @@ describe('notedLoadsInto', () => {
     }
 
     expect(notedLoadsInto(ORG)).toEqual([
-      { sas: 'sha256:b', startedAt: START, endedAt: expect.any(String) as string },
+      {
+        sas: 'sha256:b',
+        startedAt: START,
+        endedAt: expect.any(String) as string,
+        // What a refusal beside it names it by.
+        unended: expect.objectContaining({ action: 'frozen_load', begunAt: START }) as object,
+      },
       { sas: 'sha256:c', startedAt: START, endedAt: END },
     ]);
   });

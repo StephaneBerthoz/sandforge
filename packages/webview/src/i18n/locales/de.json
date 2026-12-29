@@ -8463,7 +8463,26 @@
         "otherRuns_one": "Ein anderer Durchlauf dieses Rechners hat im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von jenem stammen und bleibt.",
         "otherRuns_other": "{{formatted}} andere Durchläufe dieses Rechners haben im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von ihnen stammen und bleibt.",
         "otherMachines": "Durchläufe eines anderen Rechners oder einer CI im selben Zeitfenster sind nicht zu sehen.",
-        "lateOfAnotherRun": "Ein Durchlauf dieses Rechners, dessen Datensätze hier nichts nennt (das Laden eines eingefrorenen Datasets, die Wiedergabe eines Prüfpunkts, eine Autopilot-Kopie, eine Wiederherstellung, ein Zurücksetzen oder jeder Durchlauf aus einem Terminal), hat im Zeitfenster dieses Durchlaufs oder in der Viertelstunde danach in das Ziel geschrieben: Was spät kam, kann von ihm stammen und bleibt. Löschen Sie davon von Hand, was die Automatisierung des Ziels erstellt hat."
+        "lateOfAnotherRun": "Ein Durchlauf dieses Rechners, dessen Datensätze hier nichts nennt (das Laden eines eingefrorenen Datasets, die Wiedergabe eines Prüfpunkts, eine Autopilot-Kopie, eine Wiederherstellung, ein Zurücksetzen oder jeder Durchlauf aus einem Terminal), hat im Zeitfenster dieses Durchlaufs oder in der Viertelstunde danach in das Ziel geschrieben: Was spät kam, kann von ihm stammen und bleibt. Löschen Sie davon von Hand, was die Automatisierung des Ziels erstellt hat.",
+        "unended": "Ein am {{begun}} begonnener Durchlauf ({{run}}) hat sein Ende nicht gemeldet: Er schreibt vielleicht noch und zählt höchstens bis {{until}}.",
+        "unendedStopped": "Ein am {{begun}} begonnener Durchlauf ({{run}}) wurde angehalten, bevor er sein Ende gemeldet hat: Er zählt bis {{until}}, weil er bis dahin geschrieben haben kann.",
+        "unendedByHand": "Löschen Sie von dem, was bleibt, von Hand, was von diesem Durchlauf stammt.",
+        "unendedRun": {
+          "anonymize_execute": "Maskierung",
+          "autopilot_execute": "Autopilot-Kopie",
+          "backup_restore": "Wiederherstellung",
+          "checkpoint_replay": "Wiedergabe eines Prüfpunkts",
+          "checkpoint_rewind": "Zurücksetzen auf einen Prüfpunkt",
+          "checkpoint_undo": "Rücknahme eines Zurücksetzens",
+          "forge_execute": "Klon",
+          "frozen_load": "Laden eines eingefrorenen Datasets",
+          "realtime_sync": "Echtzeit-Sitzung",
+          "seed_clone": "Klon eines Datensatzes in Seed",
+          "seed_csv_import": "CSV-Import",
+          "seed_execute": "Seed",
+          "subject_erase": "Löschung einer Person",
+          "sync_execute": "Sync-Durchlauf"
+        }
       },
       "flowsNotRead_one": "{{formatted}} Flow auf den Objekten des Durchlaufs wurde nicht gelesen: Was er erstellt, wird nicht angesehen.",
       "flowsNotRead_other": "{{formatted}} Flows auf den Objekten des Durchlaufs wurden nicht gelesen: Was sie erstellen, wird nicht angesehen.",

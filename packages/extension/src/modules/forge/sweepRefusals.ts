@@ -6,7 +6,11 @@
  * is shown as it came.
  */
 
-import type { ForgeRemovalLeftCount, ForgeSweepRefusalReason } from '@sandforge/shared';
+import type {
+  ForgeRemovalLeftCount,
+  ForgeSweepRefusalReason,
+  ForgeUnendedRun,
+} from '@sandforge/shared';
 
 /** A refusal as a listing or a result carries it: said in English, and its reasons. */
 export interface SweepRefusal {
@@ -21,6 +25,48 @@ function countsWords(counts: readonly ForgeRemovalLeftCount[]): string {
 
 /** A reason worded here: a gone journal is said by the run's history, with what takes the run back. */
 export type SweepRefusalReason = Exclude<ForgeSweepRefusalReason, { code: 'idsGone' }>;
+
+/** What a run does, by its action in the audit trail, as a sentence begins with it. */
+const RUN_WORDS: Readonly<Record<string, string>> = {
+  anonymize_execute: 'A masking',
+  autopilot_execute: 'An Autopilot copy',
+  backup_restore: 'A restore',
+  checkpoint_replay: 'A replay of a checkpoint',
+  checkpoint_rewind: 'A rewind',
+  checkpoint_undo: 'An undo of a rewind',
+  forge_execute: 'A clone',
+  frozen_load: 'A Frozen load',
+  realtime_sync: 'A Real-Time session',
+  seed_clone: 'A clone of a record in Seed',
+  seed_csv_import: 'A CSV import',
+  seed_execute: 'A seed',
+  subject_erase: 'The erasure of a person',
+  sync_execute: 'A Sync run',
+};
+
+/** A date as a sentence says it, to the minute: `2026-12-29 13:21 UTC`. */
+function minuteOf(at: string): string {
+  return `${at.slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+/**
+ * The runs beside this one that never said they ended, each named with when
+ * it began and up to when it counts: said to have written in the run's window
+ * and no more, a restore killed half an hour before it began refused each
+ * sweep of the day, and nothing told which run it was, nor until when.
+ */
+function unendedWords(unended: readonly ForgeUnendedRun[] = []): string {
+  return unended
+    .map(({ action, begunAt, countedTo, stopped }) => {
+      const run = `${RUN_WORDS[action] ?? `A run (${action})`} begun at ${minuteOf(begunAt)}`;
+      return stopped
+        ? ` ${run} was stopped before it said it had ended: it counts up to ${minuteOf(countedTo)}, ` +
+            'when it may still have written.'
+        : ` ${run} has not said it ended: it may write still, and counts up to ` +
+            `${minuteOf(countedTo)} at most.`;
+    })
+    .join('');
+}
 
 /** One reason in English. */
 function wordsOf(reason: SweepRefusalReason): string {
@@ -62,7 +108,9 @@ function wordsOf(reason: SweepRefusalReason): string {
       return (
         `${reason.runs === 1 ? 'Another run' : `${reason.runs} other runs`} of this machine wrote ` +
         'to the target in this run’s window: what is tied to nothing of this run may be theirs, ' +
-        'and is left.'
+        'and is left.' +
+        unendedWords(reason.unended) +
+        (reason.unended ? ' Delete by hand, of what is left, what is this run’s.' : '')
       );
     case 'otherMachines':
       return 'The runs of another machine, or of a CI, in the same window are not seen.';
@@ -72,7 +120,8 @@ function wordsOf(reason: SweepRefusalReason): string {
         'checkpoint, an Autopilot copy, a restore or a rewind; for a removal from a terminal, any ' +
         'run of the extension; for one from the extension, any run of a terminal) wrote to the ' +
         'target in this run’s window or in the quarter of an hour after it: what came late may be ' +
-        'its, and is left. Delete by hand what the target’s automation made of it.'
+        'its, and is left. Delete by hand what the target’s automation made of it.' +
+        unendedWords(reason.unended)
       );
   }
 }

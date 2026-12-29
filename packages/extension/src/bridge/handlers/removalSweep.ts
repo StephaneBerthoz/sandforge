@@ -22,6 +22,7 @@ import type {
   ForgeSweepListing,
   ForgeSweepRefusalReason,
   ForgeSweepResult,
+  ForgeUnendedRun,
   ForgeWrittenBetween,
   GuardDecision,
 } from '@sandforge/shared';
@@ -323,6 +324,8 @@ export interface LocalRun {
   createsNone?: true;
   /** Set for a run that wrote only outside the window itself (`SweepTies.otherRuns`). */
   outsideWindow?: true;
+  /** Of a run that never said it ended, what a refusal names it by. */
+  unended?: ForgeUnendedRun;
 }
 
 /**
@@ -356,7 +359,9 @@ export const OTHER_RUN_LEEWAY_MS = 60_000;
 export function otherRunsInSweep(
   written: ForgeWrittenBetween | undefined,
   runs: readonly LocalRun[],
-): Array<Pick<LocalRun, 'idsUntold' | 'createsNone' | 'outsideWindow'> & { ids: string[] }> {
+): Array<
+  Pick<LocalRun, 'idsUntold' | 'createsNone' | 'outsideWindow' | 'unended'> & { ids: string[] }
+> {
   return runs
     .filter((run) => (run.ids.length > 0 || run.idsUntold === true) && inSweepWindow(written, run))
     .map((run) => ({
@@ -364,6 +369,7 @@ export function otherRunsInSweep(
       ...(run.idsUntold ? { idsUntold: true as const } : {}),
       ...(run.createsNone ? { createsNone: true as const } : {}),
       ...(run.outsideWindow ? { outsideWindow: true as const } : {}),
+      ...(run.unended ? { unended: run.unended } : {}),
     }));
 }
 
@@ -442,7 +448,8 @@ export interface NotedBeside {
  * The runs of this machine on an org that neither the files nor the audit
  * trail of this side name, as each was noted where the extension and the
  * command lines both read it (`runsNotedIn`): of the writes the trail alone
- * keeps of, those still writing or killed since, up to now; and every run of
+ * keeps of, those still writing, up to now, or killed since, up to when they
+ * were seen gone; and every run of
  * the other side, a clone, a Sync or a seed among them, whose files and trail
  * it alone reads. What they wrote is not named, and they count all the same.
  *
@@ -460,12 +467,13 @@ export function notedRunsOn(
       if (isOfTheOtherSide(run)) return true;
       return run.ended !== true && isIn(WRITES_WITH_NO_RUN_FILE, run.action);
     })
-    .map(({ action, from, to }) => ({
+    .map(({ action, from, to, unended }) => ({
       ids: [],
       idsUntold: true,
       ...(isIn(CREATES_NO_RECORD, action) ? { createsNone: true as const } : {}),
       from,
       to,
+      ...(unended ? { unended } : {}),
     }));
 }
 

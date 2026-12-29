@@ -1,7 +1,15 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuditAction, AuditOutcome, ForgeSweepResult } from '@sandforge/shared';
 
 import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import {
+  noteStorageBegun,
+  noteStorageSaid,
+  noteStorageWritten,
+} from '../../modules/forge/storageWritten.js';
 import { LATE_WITHIN_MS } from '../../modules/forge/sweepTies.js';
 import type { SweepInput } from '../../modules/forge/ForgeRunSweep.js';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
@@ -13,6 +21,7 @@ import {
   keptRunOf,
   keptRunsOn,
   keptRunTies,
+  notedRunsOn,
   OTHER_RUN_LEEWAY_MS,
   otherRunsInSweep,
   removalBeganOf,
@@ -587,6 +596,65 @@ describe('the runs of this machine on an org', () => {
     ]);
     // One that puts records back creates some.
     expect(auditedRunsOf([entry('checkpoint_rewind')])[0]?.createsNone).toBeUndefined();
+  });
+
+  describe('one killed on this machine', () => {
+    const ORG = '00D000000000001AAA';
+    /** A restore killed as it wrote, at 13:21, then a load of nine seconds alone in the org. */
+    const LOADED = { first: '2026-12-29T13:55:57.000Z', last: '2026-12-29T13:56:06.000Z' };
+    const day = (time: string): Date => new Date(`2026-12-29T${time}.000Z`);
+    /** What the sweep of the load's removal is told of, `looked` noting what a run does before it writes. */
+    const beside = (looked: (options: { dir: string; alive: () => boolean }) => void) => {
+      const dir = mkdtempSync(join(tmpdir(), 'sandforge-killed-beside-'));
+      const options = { dir, alive: () => false };
+      try {
+        const restore = { action: 'backup_restore', now: day('13:21:04') };
+        noteStorageBegun(ORG, 'run-r', 0, { ...options, ...restore });
+        looked(options);
+        const noted = notedRunsOn(ORG, { itself: 'run-l' }, { ...options, now: day('13:58:03') });
+        return otherRunsInSweep(LOADED, noted);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    it('is no run of the window of one that began once it was gone', () => {
+      expect(
+        beside((options) => {
+          const load = { action: 'frozen_load', now: day('13:55:55') };
+          noteStorageBegun(ORG, 'run-l', 0, { ...options, ...load });
+          noteStorageWritten(ORG, {}, { ...options, now: day('13:56:07'), run: 'run-l' });
+        }),
+      ).toEqual([]);
+    });
+
+    it('is one of a window it may have written in, named with up to when it counts', () => {
+      const unended = {
+        action: 'backup_restore',
+        begunAt: day('13:21:04').toISOString(),
+        stopped: true,
+      };
+      // First seen gone as the removal looks.
+      expect(beside(() => undefined)).toEqual([
+        {
+          ids: [],
+          idsUntold: true,
+          unended: { ...unended, countedTo: day('13:56:03').toISOString() },
+        },
+      ]);
+      // Still there as the load began, and gone since.
+      expect(
+        beside(({ dir }) => {
+          noteStorageSaid(ORG, 100, { dir, now: day('13:55:50'), alive: () => true });
+        }),
+      ).toEqual([
+        {
+          ids: [],
+          idsUntold: true,
+          unended: { ...unended, countedTo: day('14:05:50').toISOString() },
+        },
+      ]);
+    });
   });
 
   it('names the kept runs of the org alone, the run swept after left out', () => {

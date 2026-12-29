@@ -459,9 +459,15 @@ describe('what runs from this machine wrote to an org that its /limits has not c
         side: 'extension',
         from: time(1),
       };
+      // What a refusal names each by: no more than a day, their process running.
+      const unended = (action: string, begun: number) => ({
+        action,
+        begunAt: at(begun).toISOString(),
+        countedTo: at(begun + 24 * 60).toISOString(),
+      });
       expect(runsNotedIn(ORG.slice(0, 15), { dir, now: at(5) })).toEqual([
-        { ...restored, to: time(5) },
-        { ...loaded, to: time(5) },
+        { ...restored, to: time(5), unended: unended('backup_restore', 0) },
+        { ...loaded, to: time(5), unended: unended('frozen_load', 1) },
       ]);
       expect(runsNotedIn(OTHER, { dir, now: at(5) })).toEqual([]);
 
@@ -473,7 +479,7 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       ]);
     });
 
-    it('takes one killed before its end for having written no more than a day', () => {
+    it('takes one with no end whose process still answers for having written no more than a day', () => {
       const day = 24 * 60;
       noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), action: 'backup_restore' });
 
@@ -484,8 +490,99 @@ describe('what runs from this machine wrote to an org that its /limits has not c
           side: 'terminal',
           from: at(0).getTime(),
           to: at(day).getTime(),
+          unended: {
+            action: 'backup_restore',
+            begunAt: at(0).toISOString(),
+            countedTo: at(day).toISOString(),
+          },
         },
       ]);
+    });
+
+    describe('one killed before its end', () => {
+      const RESTORE = { action: 'backup_restore' };
+      const gone = (): boolean => false;
+      /** Up to when the restore counts, in minutes, and whether it is said stopped. */
+      const countedAt = (minutes: number, options = {}): [number, boolean] => {
+        const [run] = runsNotedIn(ORG, { dir, now: at(minutes), alive: gone, ...options });
+        return [((run?.to ?? NaN) - at(0).getTime()) / 60_000, run?.unended?.stopped === true];
+      };
+
+      it('counts up to when a run first saw it gone, whatever looks next', () => {
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(21), ...RESTORE });
+        // Half an hour on, the gate of a load reads the org, and the load begins.
+        noteStorageSaid(ORG, 100, { dir, now: at(55), alive: gone });
+        noteStorageBegun(ORG, 'run-l', 1, { dir, now: at(56), alive: gone, action: 'frozen_load' });
+
+        // Two minutes short of it: past what a sweep gives the clocks.
+        expect(countedAt(58)).toEqual([53, true]);
+        expect(countedAt(600)).toEqual([53, true]);
+        // Its process id given to another process since.
+        expect(countedAt(600, { alive: () => true })).toEqual([53, true]);
+      });
+
+      it('keeps when it was first read gone, where no run looked before', () => {
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(21), ...RESTORE });
+
+        expect(countedAt(58)).toEqual([56, true]);
+        expect(countedAt(600)).toEqual([56, true]);
+        expect(runsNotedIn(ORG, { dir, now: at(600), alive: gone })[0]?.unended).toEqual({
+          action: 'backup_restore',
+          begunAt: at(21).toISOString(),
+          countedTo: at(56).toISOString(),
+          stopped: true,
+        });
+      });
+
+      it('counts past the last note made while it ran, for as long as the org may go on with its last call', () => {
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), ...RESTORE });
+        noteStorageSaid(ORG, 100, { dir, now: at(20) });
+
+        expect(countedAt(21)).toEqual([21, true]);
+        expect(countedAt(60)).toEqual([30, true]);
+      });
+
+      it('counts again once it is taken up, and to its end once it says it', () => {
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(0), ...RESTORE });
+        expect(countedAt(60)).toEqual([58, true]);
+
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(90), ...RESTORE });
+        expect(countedAt(95, { alive: () => true })).toEqual([95, false]);
+
+        noteStorageWritten(ORG, {}, { dir, now: at(100), run: 'run-r' });
+        expect(countedAt(200)).toEqual([100, false]);
+      });
+
+      it('counts for a day still when it ran on another machine, which cannot be looked at', () => {
+        const line = {
+          at: at(0).toISOString(),
+          begunMB: 0,
+          run: 'run-r',
+          pid: 4_000_000,
+          host: `not-${hostname()}`,
+          ...RESTORE,
+        };
+        writeFileSync(join(dir, `${ORG.slice(0, 15)}.ndjson`), `${JSON.stringify(line)}\n`);
+        noteStorageSaid(ORG, 100, { dir, now: at(55) });
+
+        expect(countedAt(58, { alive: undefined })).toEqual([58, false]);
+        expect(countedAt(3 * 24 * 60, { alive: undefined })).toEqual([24 * 60, false]);
+      });
+
+      it('is kept so as the file is rewritten, and takes nothing off a gate', () => {
+        noteStorageBegun(ORG, 'run-r', 0, { dir, now: at(21), ...RESTORE });
+        for (let said = 0; said < 250; said++) {
+          noteStorageSaid(ORG, 100, { dir, now: at(55 + said), alive: gone });
+        }
+        const file = readFileSync(join(dir, `${ORG.slice(0, 15)}.ndjson`), 'utf8');
+        expect(file.trim().split('\n').length).toBeLessThan(205);
+        expect(file.match(/"goneBy"/g)).toHaveLength(1);
+
+        expect(countedAt(600)).toEqual([53, true]);
+        expect(
+          uncountedWritesOf(ORG, 100, bytesOf, { dir, now: at(306), alive: gone }),
+        ).toBeUndefined();
+      });
     });
 
     it('keeps it for ninety days, past what the gates keep, and rewrites the file no oftener for it', () => {

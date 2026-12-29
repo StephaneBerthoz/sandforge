@@ -3307,6 +3307,21 @@ describe('what a sweep takes', () => {
 
     await sweepRunRecords(org, tiedInput(unnamed), { ...NO_SPANS, sweepUntied: true });
     expect(deletedIds(org)).not.toContain(loose);
+    // One that never said it ended is named by each refusal it is the reason of.
+    const unended = {
+      action: 'backup_restore',
+      begunAt: '2026-10-15T08:00:00.000Z',
+      countedTo: '2026-10-16T08:00:00.000Z',
+    };
+    const named = await listSweep(
+      tiedOrg(),
+      tiedInput({ otherRuns: [...unnamed.otherRuns, { ...unnamed.otherRuns[0], unended }] }),
+    );
+    expect(named.untied?.refusalReasons).toEqual([
+      { code: 'otherRuns', runs: 2, unended: [unended] },
+      { code: 'otherMachines' },
+    ]);
+    expect(named.lateRefusalReasons).toEqual([{ code: 'lateOfAnotherRun', unended: [unended] }]);
     // Told no name, a run with no record is none of them.
     const none = await listSweep(tiedOrg(), tiedInput({ otherRuns: [{ ids: [] }] }));
     expect(none.untied?.refusal).toBeUndefined();

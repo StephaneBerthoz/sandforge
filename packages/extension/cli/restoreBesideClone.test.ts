@@ -12,6 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Connection } from 'jsforce';
@@ -69,7 +70,7 @@ import {
   auditTrailFileOf,
   diskAuditTrail,
 } from '../src/modules/audit/diskAuditTrail.js';
-import { uncountedWritesOf } from '../src/modules/forge/storageWritten.js';
+import { noteStorageSaid, uncountedWritesOf } from '../src/modules/forge/storageWritten.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 import { main as backupMain } from './sandforge-backup.js';
@@ -403,12 +404,13 @@ describe('a restore or a masking run by the org’s alias beside a clone', () =>
     },
   ] as const;
 
-  /** Begin a run three seconds into the clone, its first write never answered. */
+  /** Begin a run, three seconds into the clone unless told, its first write never answered. */
   async function leftWriting(
     main: (argv: string[]) => Promise<void>,
     line: readonly string[],
+    time = '10:00:03',
   ): Promise<void> {
-    vi.setSystemTime(at('10:00:03'));
+    vi.setSystemTime(at(time));
     await new Promise<void>((resolve) => {
       onWrite = () => {
         resolve();
@@ -416,6 +418,15 @@ describe('a restore or a masking run by the org’s alias beside a clone', () =>
       };
       void main(['node', 'sandforge.ts', ...line]).catch(() => undefined);
     });
+  }
+
+  /** Have the runs left writing read as killed: their notes name a process that has ended. */
+  function killed(): void {
+    const { pid } = spawnSync(process.execPath, ['--version']);
+    const notes = join(dir, 'journal', 'storage-written', `${ORG_ID.slice(0, 15)}.ndjson`);
+    const text = readFileSync(notes, 'utf8');
+    expect(text).toContain(`"pid":${process.pid},`);
+    writeFileSync(notes, text.replaceAll(`"pid":${process.pid},`, `"pid":${pid},`));
   }
 
   const remove = (...flags: string[]): Promise<number | undefined> =>
@@ -464,6 +475,32 @@ describe('a restore or a masking run by the org’s alias beside a clone', () =>
       vi.setSystemTime(at('19:00:00'));
 
       await removalLeavesWhatMayBeTheirs(action);
+    });
+
+    it('is no run of the clone’s window, killed before it began and seen gone as it did', async () => {
+      await leftWriting(main, await line(), '09:20:00');
+      killed();
+      // What the clone's storage check notes before it writes.
+      noteStorageSaid(ORG_ID, 100, { now: at('09:59:55') });
+      vi.setSystemTime(at('10:20:00'));
+
+      expect(await remove('--sweep-late', '--sweep-untied'), stdout).toBeUndefined();
+
+      expect(org.ids('Task')).toEqual([]);
+    });
+
+    it('is named, with up to when it counts, by the removal that first sees it was killed', async () => {
+      await leftWriting(main, await line(), '09:20:00');
+      killed();
+      vi.setSystemTime(at('10:20:00'));
+
+      await removalLeavesWhatMayBeTheirs(action);
+
+      expect(stdout).toContain(
+        `A ${action === 'anonymize_execute' ? 'masking' : 'restore'} begun at 2026-10-01 09:20 UTC ` +
+          'was stopped before it said it had ended: it counts up to 2026-10-01 10:18 UTC',
+      );
+      expect(stdout).toContain('Delete by hand, of what is left, what is this run’s.');
     });
 
     it('is kept under the org’s own id, its alias beside it', async () => {
