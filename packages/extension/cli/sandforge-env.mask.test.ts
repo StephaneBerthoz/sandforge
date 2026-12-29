@@ -607,6 +607,28 @@ describe('a mask resource', () => {
     );
   });
 
+  it('leaves partial a masking the org refused to say whom the texts are about, and says what takes their names out', async () => {
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (script !== 'sandforge-dataops' || args.includes('--dry-run')) return ran;
+      const answer = JSON.parse(ran.stdout) as {
+        posted: Array<{ type: string; payload: Record<string, unknown> }>;
+      };
+      const masked = answer.posted.find((m) => m.type === 'dataops:anonymize:response')!;
+      Object.assign(masked.payload, { status: 'partial', namesNotRead: ['Case'] });
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const ran = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+
+    expect(ran.code, ran.said).toBe(3);
+    const [step] = envRunResultSchema.parse(ran.answer).steps;
+    expect(step).toMatchObject({ status: 'partial', exitCode: 3 });
+    expect(step?.reason).toMatch(
+      /^the org refused to give, in Case, whom the texts it masked are about, whose names may stay in those texts: restore its snapshot \S+, let the user it connects as read Case, and apply again$/,
+    );
+  });
+
   it('leaves partial a masking whose verification said nothing, never taken for one verified', async () => {
     writeFile(file({ verify: true }));
 

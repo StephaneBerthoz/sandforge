@@ -992,6 +992,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     lateNotCounted?: string[];
     /**
+     * The objects the org refused to give the run whom its texts are about in,
+     * the contact of a case among them: their names may stay in those texts,
+     * and the run ends partial for it, even with every record masked.
+     */
+    namesNotRead?: string[];
+    /**
      * Of a resume that read back by Id the rows of the call the run it carries
      * on stopped during, those that already held what the call had sent:
      * counted done, and not written again. Absent when it read none back.

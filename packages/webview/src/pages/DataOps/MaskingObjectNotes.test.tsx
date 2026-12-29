@@ -52,11 +52,21 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('names the objects the org refused to say whom the masked texts are about in, with what finds and takes out the names', () => {
+    const answer = { status: 'partial', namesNotRead: ['Case', 'Contact', 3], objects: [] };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    expect(screen.getByTestId('anonymize-object-notes').textContent).toBe(
+      'The org refused to give, in Case, Contact, whom the masked texts are about: their names may stay in those texts. Verify the masking finds them, when the values were kept in a backup first. To take them out, restore that backup, let the connected user read Case, Contact, and apply again.',
+    );
+  });
+
   it('says nothing of a masking the org took whole, nor of an answer that is not one', () => {
     for (const answer of [
       null,
       {},
-      { objects: 'none' },
+      { objects: 'none', namesNotRead: 'Case' },
       { objects: [null, { contactPoints: 3 }] },
     ]) {
       const { container } = render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);

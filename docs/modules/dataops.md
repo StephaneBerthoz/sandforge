@@ -767,8 +767,12 @@ mask:
   about someone else. For that a run masks the objects with a text to redact
   before the people, reads the lookups of the rows that hold a text, two
   hundred a request, then each person once, and leaves the name of anyone its
-  own filter leaves as they are. An org that refuses that read keeps those
-  names in the texts: the log says so, and **Verify** counts them. A name of
+  own filter leaves as they are. A read the connection dropped is asked
+  again, then stops the run where **Resume** takes it up. One the org refuses
+  leaves those names in the texts: the run ends partial, exit code 3, and
+  names the objects (`namesNotRead`), and **Verify** counts what stayed. Then
+  restore the backup of its values, let the connected user read those objects,
+  and mask again. A name of
   the record is found as a whole word, whatever its case and, since 1.96.0,
   under each way of writing it: a hyphen or a space between the words of a
   compound name, its accents or none, `JEAN PIERRE` and `jean pierre` for

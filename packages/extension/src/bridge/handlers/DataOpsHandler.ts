@@ -802,6 +802,8 @@ function describedOnce(conn: Pick<Connection, 'describe'>): {
     describe: (objectApiName) => {
       const answer = asked.get(objectApiName) ?? conn.describe(objectApiName);
       asked.set(objectApiName, answer);
+      // One that failed is asked again by the next that needs it.
+      Promise.resolve(answer).catch(() => asked.delete(objectApiName));
       return answer;
     },
   };
@@ -7779,7 +7781,8 @@ export class DataOpsHandler implements DomainHandler {
 
       const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told;
       const lateNotCounted = notLookedFor.map(({ objectApiName }) => objectApiName);
-      const status = maskingStatus(tallies, cancelled, unkept);
+      const namesNotRead = people.notRead;
+      const status = maskingStatus(tallies, cancelled, unkept || namesNotRead.length > 0);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       // The org's day stopped nothing of a run whose last request reached the line.
       const limitHit = recordsNotMasked > 0 || unkept ? usageAtStop() : undefined;
@@ -7812,6 +7815,7 @@ export class DataOpsHandler implements DomainHandler {
           ...notInSnapshotOf(tallies),
           ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
           ...(told ? {} : { lateNotCounted: lateNotCounted.join(', ') }),
+          ...(namesNotRead.length > 0 ? { namesNotRead: namesNotRead.join(', ') } : {}),
         },
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
@@ -7895,6 +7899,7 @@ export class DataOpsHandler implements DomainHandler {
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
         contactPointsSentence(tallies) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
+        people.notReadSentence(copies?.snapshotId ?? sliceSet?.setId) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '');
       replies.ended({
@@ -7909,6 +7914,7 @@ export class DataOpsHandler implements DomainHandler {
         ...notInSnapshotOf(tallies),
         ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         ...(told ? {} : { lateNotCounted }),
+        ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
         ...resumes.alreadyMaskedOf(tallies),
         objects: maskingResultObjects(tallies),
         message,

@@ -1676,6 +1676,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       ...(result.recordsNotInSnapshot ? { recordsNotInSnapshot: result.recordsNotInSnapshot } : {}),
       ...(result.leftNotKept ? { leftNotKept: true } : {}),
       ...(result.lateNotCounted ? { lateNotCounted: result.lateNotCounted } : {}),
+      ...(result.namesNotRead ? { namesNotRead: result.namesNotRead } : {}),
       // Counts and names: the Ids stay with the run, not in a pipeline's history.
       objects: result.objects.map(
         ({
@@ -1751,7 +1752,13 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
       (result.leftNotKept
         ? ' Yet that it left none could not be kept with its snapshot, whose verification says ' +
           'incomplete: this machine took no more writes.'
-        : '') + (result.lateNotCounted ? ` Yet ${maskingUntold(result.lateNotCounted)}.` : '');
+        : '') +
+      (result.lateNotCounted ? ` Yet ${maskingUntold(result.lateNotCounted)}.` : '') +
+      (result.namesNotRead
+        ? ` Yet the org refused to give, in ${result.namesNotRead.join(', ')}, whom the texts it ` +
+          'masked are about: their names may stay in those texts, which a verification of the ' +
+          'masking finds.'
+        : '');
     const stillHeld = historyStillHeld(result.history);
     if (stillHeld !== undefined || verified?.fails === true || unsaid !== '') {
       return failed(

@@ -18,14 +18,18 @@
  * its template, keeps their name in the texts too.
  *
  * The names are held in memory for the time of the run, no more than
- * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read the
- * org refuses stops nothing: it is told once, and the verification of the
- * masking finds what the texts kept.
+ * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read that
+ * failed for a reason that may pass, a connection dropped, is asked again, and
+ * then fails the run as the read of a page does, whose resume masks the rows.
+ * One the org refuses stops nothing: the run ends partial, naming the object
+ * ({@link PeopleOfTheRows.notRead}), and the verification of the masking finds
+ * what the texts kept.
  */
 
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { askedAgain, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
@@ -141,6 +145,31 @@ export class PeopleOfTheRows {
 
   constructor(private readonly reads: PeopleReads) {}
 
+  /** The objects the org refused to give the lookups or the people of, whose names may stay in texts. */
+  get notRead(): string[] {
+    return [...this.refusedObjects];
+  }
+
+  /**
+   * What the run says of those objects, and what takes the names out; nothing
+   * when the org refused none.
+   *
+   * @param keptIn - The backup that holds the values it wrote over, their names among them.
+   */
+  notReadSentence(keptIn: string | undefined): string {
+    const named = this.notRead.join(', ');
+    if (named === '') return '';
+    return (
+      ` The org refused to give, in ${named}, whom the texts of this masking are about: their ` +
+      'names may stay in those texts. ' +
+      (keptIn === undefined
+        ? 'No snapshot kept those names to look for: read those texts, or mask their fields with ' +
+          'a method that replaces them whole, Nullify or Constant.'
+        : `Verify the masking to find them. To take them out, restore ${keptIn}, let the user ` +
+          `this run connects as read ${named}, and mask again.`)
+    );
+  }
+
   /**
    * What the texts of rows about to be masked are read for, row by row:
    * undefined for a row none of whose texts is redacted, or where the run
@@ -210,7 +239,11 @@ export class PeopleOfTheRows {
         });
       }
       return people;
-    })();
+    })().catch((err: unknown) => {
+      // Failed for a reason that may pass: read again by the next rows.
+      this.people = undefined;
+      throw err;
+    });
     return this.people;
   }
 
@@ -307,22 +340,36 @@ export class PeopleOfTheRows {
     for (let at = 0; at < ids.length; at += IDS_PER_READ) {
       if (halted?.() === true) throw new StoppedShort();
       const soql = statement(ids.slice(at, at + IDS_PER_READ));
-      const read = await this.asked(objectApiName, () => rowsById(conn, objectApiName, soql));
-      asked?.(`${this.reads.about} query ${objectApiName}`);
+      const read = await this.asked(objectApiName, () =>
+        rowsById(conn, objectApiName, soql).finally(() =>
+          asked?.(`${this.reads.about} query ${objectApiName}`),
+        ),
+      );
       if (!read) break;
       rows.push(...read);
     }
     return rows;
   }
 
-  /** What a read answers; undefined for one the org refuses, of an object not asked for again. */
+  /**
+   * What a read answers, asked again on a failure that may pass; undefined for
+   * one the org refuses, of an object not asked for again.
+   *
+   * @throws StoppedShort when the run was stopped as it was asked again; the
+   *   failure itself, when it may be gone by the next run.
+   */
   private async asked<T>(objectApiName: string, read: () => Promise<T>): Promise<T | undefined> {
     if (this.refusedObjects.has(objectApiName)) return undefined;
+    const { about, log, halted } = this.reads;
+    const stopped = (): boolean => halted?.() === true;
     try {
-      return await read();
+      return await askedAgain(read, stopped);
     } catch (err: unknown) {
+      if (mayPassByTheNextRun(err)) {
+        if (stopped()) throw new StoppedShort();
+        throw err;
+      }
       this.refusedObjects.add(objectApiName);
-      const { about, log } = this.reads;
       log(
         `[WARN] ${about}: ${objectApiName} was not read for whom the texts are about, whose ` +
           `name may stay in them: ${extractErrorMessage(err)}`,

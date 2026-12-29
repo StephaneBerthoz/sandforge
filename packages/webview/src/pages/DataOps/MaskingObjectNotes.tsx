@@ -16,6 +16,8 @@ export interface MaskingObjectNotesSaid {
   contactPoints: readonly ContactPointWritten[];
   /** Per object, the records of its backup that had left the org, or the filter, when it read them. */
   leftSince: ReadonlyArray<{ object: string; records: number }>;
+  /** The objects the org refused to give whom the masked texts are about in. */
+  namesNotRead: readonly string[];
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
@@ -44,13 +46,17 @@ export function readMaskingObjectNotes(
     leftSince: objects
       .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
       .filter((of) => of.records > 0),
+    namesNotRead: (Array.isArray(answer?.namesNotRead) ? answer.namesNotRead : []).filter(
+      (name: unknown) => typeof name === 'string',
+    ),
   };
 }
 
 /**
  * The phones and emails the org refused as the template masks them: how many
  * records hold a number or an address of no one there instead, and how many
- * nothing. Then the records of the backup the run no longer found.
+ * nothing. Then the records of the backup the run no longer found, and the
+ * objects whose people it was refused, whose names may stay in the texts.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
@@ -71,7 +77,11 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
   const leftSince = said.leftSince.map(({ object, records: left }) =>
     t('dataops.snapshot.leftSince', { count: left, formatted: formatNumber(left), object }),
   );
-  const lines = [...contactPoints, ...leftSince];
+  const namesNotRead =
+    said.namesNotRead.length > 0
+      ? [t('dataops.snapshot.namesNotRead', { objects: said.namesNotRead.join(', ') })]
+      : [];
+  const lines = [...contactPoints, ...leftSince, ...namesNotRead];
   if (lines.length === 0) return null;
   return (
     <div role="status" data-testid="anonymize-object-notes">

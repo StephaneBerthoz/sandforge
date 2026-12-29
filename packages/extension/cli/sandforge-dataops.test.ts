@@ -1748,6 +1748,51 @@ describe('sandforge-dataops', () => {
       expect((await run(...line, ...how)) ?? 0).toBe(0);
     });
 
+    it('exits 3, every contact masked, when the org refuses to say whom their texts are about, and names the object', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      for (const [i, row] of rows.entries()) {
+        Object.assign(row, { Description: 'Met Scoped1', ReportsToId: rows[(i + 1) % 3]!.Id });
+      }
+      orgOf(rows, (soql) =>
+        / ReportsToId FROM /.test(soql) ? new Error('INSUFFICIENT_ACCESS: no access') : undefined,
+      );
+      const { describe: described } = (await getJsforceConnection(
+        'ORG',
+        {} as never,
+        {} as never,
+      )) as unknown as { describe: () => Promise<{ fields: Array<Record<string, unknown>> }> };
+      const { fields } = await described();
+      const like = fields.find((field) => field.name === 'Department');
+      // The other fields that template masks, empty here, its text and the lookup at whom it names.
+      const others =
+        'Description MobilePhone HomePhone OtherPhone Fax Birthdate MailingLatitude ' +
+        'MailingLongitude OtherStreet OtherCity OtherPostalCode OtherLatitude OtherLongitude ' +
+        'AssistantName AssistantPhone';
+      fields.push(...others.split(' ').map((name) => ({ ...like, name, label: name })), {
+        ...like,
+        name: 'ReportsToId',
+        type: 'reference',
+        referenceTo: ['Contact'],
+      });
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+
+      expect(await run(...line, '--template', 'tpl-gdpr-complete', '--yes', '--json')).toBe(3);
+
+      const answered = (
+        JSON.parse(stdout) as { posted: Array<{ type: string; payload: unknown }> }
+      ).posted.find((m) => m.type === 'dataops:anonymize:response')?.payload;
+      expect(answered).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 0,
+        namesNotRead: ['Contact'],
+      });
+      expect(stderr).toContain(
+        'The org refused to give, in Contact, whom the texts of this masking are about',
+      );
+      expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual([]);
+    });
+
     it('exits 3 when a lead came into an org that held none as the run counted them, names it, and says the line that masks it alone', async () => {
       orgIs('Developer Edition');
       const { update, rows } = personAccountOrg();

@@ -375,11 +375,13 @@ meanwhile is left and said the same way, and when the org refuses that read the
 run exits 1 (COUNT_FAILED), every record it had counted masked. A snapshot whose
 file was lost or cut short since stops the run before it writes that object
 (SNAPSHOT_DAMAGED, exit 1), and a --resume that has it left to mask before it
-writes at all: the same line without --resume masks every record again. A
-production org is refused before anything is read (PRODUCTION_TARGET); a dry run
-reads it, and says a run would be refused there. A --restore into a production
-org is refused too (PRODUCTION_TARGET), before any snapshot is read or written
-back.
+writes at all: the same line without --resume masks every record again. When the
+org refuses to say whom a text it redacts is about, the contact of a case, that
+person's name may stay in the text: the run names the object under --json
+(namesNotRead) and exits 3. A production org is refused before anything is read
+(PRODUCTION_TARGET); a dry run reads it, and says a run would be refused there.
+A --restore into a production org is refused too (PRODUCTION_TARGET), before any
+snapshot is read or written back.
 
 With --slices, each slice is backed up just before it is masked, and masked from
 that backup, so a record created since is never masked without one: a run says
@@ -2611,13 +2613,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const left = Number(answer.payload?.recordsNotMasked ?? 0);
   // A set left open holds slices not reached, or rows created in a range a
   // slice masked: personal data the run did not mask, whatever it counted. A
-  // run whose store could not keep what it left, or that could not look for
-  // the records created while it went, says so, and is no success.
+  // run whose store could not keep what it left, that could not look for the
+  // records created while it went, or that the org refused to say whom its
+  // texts are about, says so, and is no success.
   if (
     left > 0 ||
     set?.state === 'open' ||
     set?.lateNotCounted !== undefined ||
     answer.payload?.lateNotCounted !== undefined ||
+    answer.payload?.namesNotRead !== undefined ||
     answer.payload?.leftNotKept === true
   ) {
     // Of a set, the handler's own words say how the run goes on. A resume

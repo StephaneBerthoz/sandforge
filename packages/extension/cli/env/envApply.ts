@@ -1674,6 +1674,14 @@ function maskEnd(
         'again, with a snapshot of its own',
     );
   }
+  if (masking?.namesNotRead) {
+    const objects = masking.namesNotRead.join(', ');
+    shorts.push(
+      `the org refused to give, in ${objects}, whom the texts it masked are about, whose names ` +
+        `may stay in those texts: restore its snapshot ${masking.snapshotId ?? ''}, let the user ` +
+        `it connects as read ${objects}, and apply again`,
+    );
+  }
   if (masking?.lateNotCounted) {
     shorts.push(
       `whether ${masking.lateNotCounted.join(', ')} records created during the run were left ` +

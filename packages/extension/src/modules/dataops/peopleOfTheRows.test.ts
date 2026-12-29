@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { AnonymizationEngine } from './AnonymizationEngine.js';
@@ -32,7 +32,11 @@ const PERSON = (objectApiName: string): DataOpsAnonymizationRule[] => [
 const TEXT = [rule('Case', 'Subject', 'redact')];
 
 /** An org of contacts, a lead and cases, and the statements it was sent. */
-function orgOf(cases: Row[], refuse?: RegExp) {
+function orgOf(
+  cases: Row[],
+  refuse?: RegExp,
+  refusal = (): Error => new Error('INSUFFICIENT_ACCESS: no'),
+) {
   const soql: string[] = [];
   const rows: Record<string, Row[]> = {
     Contact: [
@@ -44,7 +48,7 @@ function orgOf(cases: Row[], refuse?: RegExp) {
   };
   const query = vi.fn(async (statement: string) => {
     soql.push(statement);
-    if (refuse?.test(statement)) throw new Error('INSUFFICIENT_ACCESS: no');
+    if (refuse?.test(statement)) throw refusal();
     const objectApiName = /FROM (\w+)/.exec(statement)?.[1] ?? '';
     const ids = [...statement.matchAll(/'(\w{18})'/g)].map((match) => match[1]);
     const records = (rows[objectApiName] ?? []).filter((row) => ids.includes(String(row.Id)));
@@ -221,19 +225,100 @@ describe('PeopleOfTheRows', () => {
     ]);
   });
 
-  it('masks the texts all the same where the org refuses who they are about, said once, and stops asking', async () => {
+  it('masks the texts all the same where the org refuses who they are about, names the object, and stops asking', async () => {
     const cases = [caseOf(1, 'Rémi a appelé au 01 23 45 67 89', { ContactId: REMI })];
     const org = orgOf(cases, /FROM Contact/);
-    const { subjects, log } = peopleOf(org, CASES);
+    const { subjects, people, log } = peopleOf(org, CASES);
 
+    expect(people.notRead).toEqual([]);
     const [written] = await subjects(readOf(cases));
     await subjects(readOf([{ ...cases[0]!, Id: '500000000000009AAA' }]));
 
     expect(written).toMatch(/^Rémi a appelé au \+3363998\d{4}$/);
+    expect(people.notRead).toEqual(['Contact']);
     expect(org.soql.filter((soql) => soql.includes('FROM Contact'))).toHaveLength(1);
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]![0]).toMatch(/^\[WARN\] run-1: Contact was not read/);
     expect(log.mock.calls[0]![0]).not.toContain('Rémi');
+  });
+
+  describe('where the connection drops', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const dropped = (): Error => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    /** What a promise comes to, the waits between two tries passed over. */
+    const waited = async <T>(outcome: Promise<T>): Promise<T> => {
+      void outcome.catch(() => undefined);
+      await vi.runAllTimersAsync();
+      return outcome;
+    };
+
+    it.each([
+      ['the lookups', /FROM Case/],
+      ['the people', /FROM Contact/],
+    ])('asks again for %s, and sets no object aside', async (_what, statement) => {
+      vi.useFakeTimers();
+      const cases = [
+        caseOf(1, 'Rémi a appelé', { ContactId: REMI }),
+        caseOf(2, 'Dean called', { ContactId: DEAN }),
+      ];
+      let drops = 2;
+      const org = orgOf(cases, statement, dropped);
+      const answer = org.conn.query.getMockImplementation()!;
+      org.conn.query.mockImplementation(async (soql) => {
+        if (statement.test(soql) && drops-- <= 0) return orgOf(cases).conn.query(soql);
+        return answer(soql);
+      });
+      const { subjects, nameOf, people, log } = peopleOf(org, CASES);
+
+      expect(await waited(subjects(readOf([cases[0]!])))).toEqual([
+        `${String(nameOf(REMI, 'Rémi', 'Roy').FirstName)} a appelé`,
+      ]);
+      expect(await waited(subjects(readOf([cases[1]!])))).toEqual([
+        `${String(nameOf(DEAN, 'Dean', 'Martinez').FirstName)} called`,
+      ]);
+      expect(people.notRead).toEqual([]);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it('fails as the read of a page does when it stays down, and knows them once it is back', async () => {
+      vi.useFakeTimers();
+      const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
+      let down = true;
+      const org = orgOf(cases, undefined);
+      const answer = org.conn.query.getMockImplementation()!;
+      org.conn.query.mockImplementation(async (soql) => {
+        if (down && soql.includes('FROM Contact')) throw dropped();
+        return answer(soql);
+      });
+      const { subjects, nameOf, people, asked } = peopleOf(org, CASES);
+
+      await expect(waited(subjects(readOf(cases)))).rejects.toThrow('socket hang up');
+      // One of the cases, four of the contacts: each is a request of the org's day.
+      expect(asked).toHaveBeenCalledTimes(5);
+      expect(people.notRead).toEqual([]);
+
+      down = false;
+      expect(await waited(subjects(readOf(cases)))).toEqual([
+        `${String(nameOf(REMI, 'Rémi', 'Roy').FirstName)} a appelé`,
+      ]);
+    });
+  });
+
+  it('says how to find and take out the names it could not read, by whether the run kept the values', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
+    const { subjects, people } = peopleOf(orgOf(cases, /FROM Contact/), CASES);
+    expect(people.notReadSentence('run-1-snapshot')).toBe('');
+    await subjects(readOf(cases));
+    expect(people.notReadSentence('run-1-snapshot')).toBe(
+      ' The org refused to give, in Contact, whom the texts of this masking are about: their ' +
+        'names may stay in those texts. Verify the masking to find them. To take them out, ' +
+        'restore run-1-snapshot, let the user this run connects as read Contact, and mask again.',
+    );
+    expect(people.notReadSentence(undefined)).toMatch(
+      /No snapshot kept those names to look for: read those texts, or mask their fields with a method that replaces them whole, Nullify or Constant\.$/,
+    );
   });
 
   it('gives nothing once the run is to stop, before a read or after the last, and still answers rows without a text', async () => {

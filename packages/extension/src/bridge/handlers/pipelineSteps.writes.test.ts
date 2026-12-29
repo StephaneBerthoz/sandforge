@@ -673,6 +673,24 @@ describe('the Anonymize step', () => {
     expect(result.output).toMatchObject({ lateNotCounted: ['Contact', 'Lead'] });
   });
 
+  it('fails, every record masked, when the org refused to say whom the masked texts are about', async () => {
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({ status: 'partial', namesNotRead: ['Case'] }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      'Yet the org refused to give, in Case, whom the texts it masked are about: their names ' +
+        'may stay in those texts, which a verification of the masking finds.',
+    );
+    expect(result.output).toMatchObject({ namesNotRead: ['Case'] });
+  });
+
   it('fails, every record masked, when that none was left could not be kept with its snapshot', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({

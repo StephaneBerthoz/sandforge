@@ -3363,6 +3363,7 @@
       "createdDuring_one": "{{formatted}} record was created while the run was under way, too late for it to be masked ({{objects}}): it keeps its values. Resume, when offered, masks it alone; Apply masks every record again.",
       "createdDuring_other": "{{formatted}} records were created while the run was under way, too late for it to mask them ({{objects}}): they keep their values. Resume, when offered, masks them alone; Apply masks every record again.",
       "createdUntold": "The run could not check whether records were created in {{objects}} while it was under way. Any that were keep their values. Apply again while nothing else writes to the org.",
+      "namesNotRead": "The org refused to give, in {{objects}}, whom the masked texts are about: their names may stay in those texts. Verify the masking finds them, when the values were kept in a backup first. To take them out, restore that backup, let the connected user read {{objects}}, and apply again.",
       "byRunUser_one": "{{formatted}} of them was created by the user this run writes as ({{objects}}), most likely by a flow or a trigger that its updates start: another run would leave new ones.",
       "byRunUser_other": "{{formatted}} of them were created by the user this run writes as ({{objects}}), most likely by a flow or a trigger that its updates start: another run would leave new ones.",
       "byRunUserMute": "To avoid it, tick “{{box}}” when Apply asks you to confirm, if that box is there, or turn that automation off while the masking runs.",

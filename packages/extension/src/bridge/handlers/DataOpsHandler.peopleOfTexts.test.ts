@@ -13,6 +13,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
@@ -59,6 +60,9 @@ const casesOf = (contacts: readonly SlicedRow[], pages = 0): SlicedRow[] =>
       CreatedDate: '2020-01-01T00:00:00.000Z',
     }),
   );
+
+/** The connection dropped, as jsforce throws it. */
+const dropped = (): Error => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
 
 type Posted = BaseMessage & { payload: Record<string, unknown> };
 type Usage = { apiUsage: { used: number; limit: number } };
@@ -239,6 +243,70 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
       ({ ContactId }) => `${names.get(String(ContactId))} called back about the invoice`,
     );
   };
+
+  describe('it could not read', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('asks again for those a dropped connection did not give, and leaves no name of theirs', async () => {
+      const org = orgOf(3);
+      let drops = 1;
+      org.before = (soql) => {
+        if (/FROM Contact WHERE Id IN/.test(soql) && drops-- > 0) throw dropped();
+      };
+
+      expect(await mask()).toMatchObject({ status: 'success', recordsProcessed: 6 });
+      expect(org.subjects).toEqual(subjectsOf(org));
+      expect(org.subjects[0]).not.toContain('Ottoline');
+    });
+
+    it('fails on a connection that stays down, the page it was at not counted, and its resume masks it', async () => {
+      // The waits between two tries, passed over.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.setTimerTickMode('nextTimerAsync');
+      const org = orgOf(3, 1);
+      const before = org.subjects;
+      org.before = (soql) => {
+        if (soql.includes(`FROM Contact WHERE Id IN ('${contactId(2)}'`)) throw dropped();
+      };
+
+      expect(await mask()).toBeUndefined();
+
+      expect(last('dataops:error')).toMatchObject({ message: expect.stringMatching(/hang up/) });
+      expect(org.subjects.slice(PAGE)).toEqual(before.slice(PAGE));
+
+      org.before = () => undefined;
+      const resumed = await mask({ resumeFrom: await checkpoint() }, 'run-2');
+
+      expect(resumed).toMatchObject({ status: 'success', recordsProcessed: 5 });
+      expect(org.subjects.slice(PAGE)).toEqual(subjectsOf(org).slice(PAGE));
+    });
+
+    it('ends partial where the org refuses them, naming the object, though every record was masked', async () => {
+      const org = orgOf(3);
+      const before = org.subjects;
+      org.before = (soql) => {
+        if (/ContactId FROM Case/.test(soql)) throw new Error('INSUFFICIENT_ACCESS: no access');
+      };
+
+      const answer = await mask({ snapshot: true });
+
+      expect(answer).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 0,
+        namesNotRead: ['Case'],
+      });
+      expect(answer?.message).toContain('in Case, whom the texts of this masking are about');
+      expect(answer?.message).toContain('restore run-1-snapshot');
+      expect(answer).not.toHaveProperty('stoppedAtApiLimit');
+      expect(org.subjects).toEqual(before);
+      expect(new AuditTrailStore(config).list().entries[0]).toMatchObject({
+        outcome: 'partial',
+        details: { namesNotRead: 'Case' },
+      });
+    });
+  });
 
   describe('stopped while it reads them', () => {
     // Of the second page: the first one is masked.

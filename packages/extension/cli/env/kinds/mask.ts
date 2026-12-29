@@ -785,6 +785,8 @@ const resultSchema = z
     leftNotKept: z.literal(true).optional(),
     // Of a run of whole objects, those whose records created while it went could not be looked for.
     lateNotCounted: z.array(z.string().max(255)).optional(),
+    // Those the org refused to say whom the texts are about in: their names may stay there.
+    namesNotRead: z.array(z.string().max(255)).optional(),
     message: z.string().optional(),
     errors: z.array(z.object({ objectApiName: z.string(), message: z.string() })).optional(),
   })
@@ -813,6 +815,8 @@ export interface MaskRunCount {
   lateNotCounted?: string[];
   /** The same of a run of whole objects, which leaves no set open: a new run looks for them. */
   createdUntold?: string[];
+  /** The objects the org refused to say whom the texts are about in, whose names may stay there. */
+  namesNotRead?: string[];
   /** What refused or stopped it, in the handler's words. */
   refusal?: string;
   /**
@@ -920,6 +924,7 @@ export function maskRunCount(answer: MaskRunAnswer): MaskRunCount {
     ...(data.leftNotKept ? { leftNotKept: true as const } : {}),
     ...(data.slices?.lateNotCounted?.length ? { lateNotCounted: data.slices.lateNotCounted } : {}),
     ...(data.lateNotCounted?.length ? { createdUntold: data.lateNotCounted } : {}),
+    ...(data.namesNotRead?.length ? { namesNotRead: data.namesNotRead } : {}),
     ...(error !== undefined ? { refusal: error } : {}),
     ...(missing.length > 0 ? { short: missing.join('; ') } : {}),
     ...(verification !== undefined ? { verification } : {}),

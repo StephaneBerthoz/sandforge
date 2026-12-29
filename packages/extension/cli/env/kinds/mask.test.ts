@@ -897,7 +897,7 @@ describe('what the script answers', () => {
     ]);
   });
 
-  it('reads that what a masking left could not be kept with its snapshot', () => {
+  it('reads that what a masking left could not be kept with its snapshot, and the objects whose people it could not read', () => {
     const answer = (payload: object): MaskRunAnswer => ({
       tool: 'sandforge-dataops',
       command: 'run',
@@ -909,6 +909,11 @@ describe('what the script answers', () => {
       leftNotKept: true,
     });
     expect(maskRunCount(answer({ status: 'success' }))).not.toHaveProperty('leftNotKept');
+    // Nor those in which the org refused to say whom the texts are about.
+    expect(maskRunCount(answer({ status: 'partial', namesNotRead: ['Case'] }))).toMatchObject({
+      namesNotRead: ['Case'],
+    });
+    expect(maskRunCount(answer({ status: 'success' }))).not.toHaveProperty('namesNotRead');
   });
 
   it('refuses to read what is not an answer of the script, naming it', () => {
