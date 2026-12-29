@@ -227,12 +227,17 @@ function sentTypes(): string[] {
 
 /** The payload of the last message of `type` the hook posted. */
 function lastPayload<T>(type: string): T {
+  return lastSent<T>(type).payload;
+}
+
+/** The last message of `type` the hook posted, whose id its answer names. */
+function lastSent<T>(type: string): BaseMessage & { payload: T } {
   const envelopes = mockPostMessage.mock.calls
     .map((call) => call[0] as { payload: BaseMessage & { payload: T } })
     .filter((envelope) => envelope.payload.type === type);
   const last = envelopes[envelopes.length - 1];
   if (!last) throw new Error(`no '${type}' message was sent`);
-  return last.payload.payload;
+  return last.payload;
 }
 
 describe('depthKeyOf', () => {
@@ -1048,6 +1053,47 @@ describe('useForgeForm reusing the last graph', () => {
         'Name',
       ]);
       expect(useForgeStore.getState().leftUnsaid).toEqual({});
+    });
+
+    it('are those of the org the graph was taken again for, whichever plan is answered last', () => {
+      useForgeStore.setState({ history: [{ ...RECORD_RUN, sourceOrgId: 'org-other' }] });
+      const { result } = renderHook(() => useForgeForm());
+      act(() => {
+        result.current.setTargetOrgId('org-tgt');
+        result.current.setAnonymize(true);
+      });
+      const planOf = (org: string): { id: string; graph: ForgeGraph } => {
+        act(() => result.current.setSourceOrgId(org));
+        act(() => result.current.handleReuseLastGraph());
+        const { id, payload } = lastSent<{ graph: ForgeGraph }>('forge:plan:request');
+        return { id, graph: payload.graph };
+      };
+      const answer = (asked: { id: string; graph: ForgeGraph }, field: string): void => {
+        const nodes = asked.graph.nodes.map((node) => ({
+          ...node,
+          piiFields: [field],
+          anonymizeFields: [field],
+        }));
+        act(() =>
+          simulateResponse(
+            'forge:plan:response',
+            { plan: {}, graph: { ...asked.graph, nodes } },
+            asked.id,
+          ),
+        );
+      };
+
+      const first = planOf('org-a');
+      act(() => useForgeStore.getState().setPhase('input'));
+      const second = planOf('org-b');
+      answer(first, 'Badge__c');
+      expect(useForgeStore.getState().plan).toBeNull();
+      answer(second, 'Private_Phone__c');
+      answer(first, 'Badge__c');
+
+      expect(useForgeStore.getState().graph?.nodes.map((node) => node.anonymizeFields)).toEqual(
+        GRAPH.nodes.map(() => ['Private_Phone__c']),
+      );
     });
 
     it('are read again from another source org than the run’s', () => {

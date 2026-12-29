@@ -5,10 +5,17 @@ import { tmpdir } from 'node:os';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
 
 import { askSf } from '../src/core/connection/sfRun.js';
+import { loadOrg, makeConn } from './sfSession.js';
+import { rootsSource, sourceConn, targetConn, ROWS } from './testing/cloneRootsWorld.js';
 import {
   choicesLines,
+  cliRunSetup,
   executeOptions,
   main,
   parseArgs,
@@ -392,6 +399,8 @@ describe('--template and everything asked for', () => {
           'Account is set aside, everything being asked for: the run anonymizes there what ' +
           `SandForge recognizes as personal. Without ${asked}, that list applies.`,
       );
+      // A run begun held to that list is not taken up: it names it in its setup.
+      expect(cliRunSetup(args, '00D000000000001AAA')).toMatchObject({ anonymizeFields: null });
       // The methods its author chose are kept.
       expect(args.anonymizationRules).toEqual({ phone: 'redact' });
     },
@@ -456,6 +465,51 @@ describe('--template and everything asked for', () => {
 
     const [account] = withTemplateFields(NAMED, args.anonymizeFields, args.anonymizationMode).nodes;
     expect(account?.anonymizeFields).toEqual(['Phone', 'Name']);
+  });
+
+  it('names, once it knows them, the fields it anonymizes that the template does not list', async () => {
+    const conns = { SRC: sourceConn(rootsSource()), TGT: targetConn().conn };
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    }));
+    vi.mocked(makeConn).mockImplementation((org) => conns[org.alias as keyof typeof conns]);
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    const dryRun = async (fieldNames: string[]): Promise<string> => {
+      const saved = {
+        ...TEMPLATE,
+        config: {
+          inputMode: 'record',
+          recordId: ROWS.energyOne,
+          depth: 'direct',
+          anonymizePII: true,
+          anonymizationMode: 'everything',
+          skipEmpty: true,
+          batchSize: 'auto',
+        },
+        anonymization: { rules: {}, fields: [{ objectApiName: 'Account', fieldNames }] },
+      };
+      const printed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      printed.mockClear();
+      const line = argv('--template', fileOf('tpl.json', saved), '--skip-preflight');
+      expect(await run([...line, '--dry-run', '--json'])).toBeUndefined();
+      return printed.mock.calls.map(([said]) => String(said)).join('\n');
+    };
+    try {
+      expect(await dryRun(['Phone'])).toContain(
+        'among them, those the template "Accounts with their cases" does not list:\n  Account: Name\n',
+      );
+      expect(await dryRun(['Name'])).not.toContain('does not list');
+      // One that lists none is said to name none, once.
+      const none = await dryRun([]);
+      expect(none).toContain('the template "Accounts with their cases" names none on Account: ');
+      expect(none).not.toContain('does not list');
+    } finally {
+      vi.mocked(loadOrg).mockReset();
+      vi.mocked(makeConn).mockReset();
+    }
   });
 
   it('keeps the list of a template when everything is not asked for', () => {

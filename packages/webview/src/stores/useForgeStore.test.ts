@@ -509,6 +509,27 @@ describe('useForgeStore', () => {
       expect(contact?.anonymizeFields).toEqual(['Reference__c', 'LastName', 'Email']);
     });
 
+    it('selects them when Anonymize PII was turned on while they were read', () => {
+      getState().setConfig(createMockConfig({ anonymizePII: false }));
+      getState().setGraph(starter());
+      getState().setAnonymizePII(true);
+
+      // Read for the run as it was asked for: named, and none selected.
+      getState().fillPersonalFields(
+        createMockGraph([
+          createMockNode({
+            objectApiName: 'Contact',
+            fieldCount: 0,
+            piiFields: ['Email'],
+            anonymizeFields: [],
+          }),
+        ]),
+      );
+
+      const contact = getState().graph?.nodes.find((n) => n.objectApiName === 'Contact');
+      expect(contact?.anonymizeFields).toEqual(['Email']);
+    });
+
     it('leaves a node that already names its personal fields as it is', () => {
       getState().setGraph(
         createMockGraph([
