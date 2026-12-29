@@ -85,6 +85,18 @@ export function recognizedSinceLines(checkpoint: CoveredLastRun['checkpoint']): 
   return lines;
 }
 
+/**
+ * When the run a resume carries on stopped, after "stopped". Killed, it left
+ * no time but one it was seen at, the one it began at at worst: its place,
+ * made again, is dated by it, and said as the time it stopped it was wrong.
+ */
+export function resumedStoppedWhen({
+  savedAt,
+  rebuilt,
+}: Pick<NonNullable<CoveredLastRun['checkpoint']>, 'savedAt' | 'rebuilt'>): string {
+  return `${rebuilt ? 'after' : 'at'} ${savedAt}`;
+}
+
 /** What is asked before the last run of a template is given up: undefined when none stopped. */
 export function giveUpQuestion(
   kept: MaskingStopped,

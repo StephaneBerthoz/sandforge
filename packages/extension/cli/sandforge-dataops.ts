@@ -154,6 +154,7 @@ import { commandOf, typedWord } from './invocation.js';
 import {
   giveUpQuestion,
   recognizedSinceLines,
+  resumedStoppedWhen,
   resumeRefusal,
   type CoveredLastRun,
 } from './stoppedMasking.js';
@@ -1603,10 +1604,10 @@ export function dryRunLines(
       `  a run takes a snapshot of these ${total} record(s) first, and writes nothing without it`,
     );
   }
-  const checkpoint = coverage.checkpoint as { id: string; savedAt: string } | undefined;
+  const checkpoint = coverage.checkpoint as ResumeOffered | undefined;
   if (checkpoint) {
     lines.push(
-      `  a run of this template, object and filter stopped short on ${checkpoint.savedAt}: ` +
+      `  a run of this template, object and filter stopped ${resumedStoppedWhen(checkpoint)}: ` +
         '--resume masks only what it left',
     );
   }
@@ -1691,9 +1692,9 @@ const MADE_AGAIN =
  * Exported so it can be tested.
  */
 export function resumeDryRunLines(offered: ResumeOffered): string[] {
-  // Made again, its place may be dated by when the run began.
-  const stops = offered.rebuilt ? 'which stopped after' : 'which stopped at';
-  const lines = [`a resume carries on run ${offered.id}, ${stops} ${offered.savedAt}:`];
+  const lines = [
+    `a resume carries on run ${offered.id}, which stopped ${resumedStoppedWhen(offered)}:`,
+  ];
   if (offered.rebuilt) lines.push(`  ${MADE_AGAIN}`);
   for (const o of offered.objects ?? []) {
     const does: string[] = [];
@@ -2779,16 +2780,16 @@ export function maskingQuestion(
 ): string {
   const counted = (coverage.payload?.objects as CoveredObject[] | undefined) ?? [];
   const openSet = coverage.payload?.sliceSet as SliceSetOpen | undefined;
-  const checkpoint = coverage.payload?.checkpoint as { savedAt: string } | undefined;
+  const checkpoint = coverage.payload?.checkpoint as ResumeOffered | undefined;
   if (args.mode === 'resume') {
     return resumesSet && openSet !== undefined
       ? `Resume the masking of ${maskedWords} in ${args.org} in slices, set ${openSet.setId}: ` +
           `${slicesReachedWords(openSet)}, last moved ${openSet.savedAt}? ` +
           'Each slice left is backed up just before it is masked, with the key the set was ' +
           'masked with.'
-      : `Resume the masking of ${maskedWords} in ${args.org} that stopped on ` +
-          `${checkpoint?.savedAt ?? '?'}? What it left is written over; the snapshot the first ` +
-          'run took holds their values.';
+      : `Resume the masking of ${maskedWords} in ${args.org} that stopped` +
+          `${checkpoint ? ` ${resumedStoppedWhen(checkpoint)}` : ''}? What it left is written ` +
+          'over; the snapshot the first run took holds their values.';
   }
   const toMask = counted.reduce((sum, o) => sum + (o.count ?? 0), 0);
   const uncounted = counted.some((o) => o.count === null);

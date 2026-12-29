@@ -74,6 +74,7 @@ import {
   previewRefusals,
   main,
   maskingInterruptedLine,
+  maskingQuestion,
   verificationNotMadeLine,
   missingFieldLine,
   notInSnapshotLines,
@@ -2746,7 +2747,37 @@ describe('sandforge-dataops', () => {
           'from this user — a run is refused and masks nothing (give the user read and edit ' +
           'access to it, or take it out of the template)',
       );
-      expect(lines.at(-1)).toContain('--resume masks only what it left');
+      expect(lines.at(-1)).toBe(
+        '  a run of this template, object and filter stopped at 2026-10-01T10:00:00.000Z: ' +
+          '--resume masks only what it left',
+      );
+    });
+
+    it('says a run stopped at a time only when it is known, in a dry run and in the question of a resume', () => {
+      // Killed, it left no time but the one it began at.
+      const killed = { id: 'run-1', savedAt: '2026-12-12T10:00:00.000Z', rebuilt: true };
+      const coverageOf = (checkpoint: object) => ({ objects: [], checkpoint });
+      const template = { id: 't', name: 'T', rules: [] };
+      expect(dryRunLines(template, coverageOf(killed), { objects: [] }).at(-1)).toBe(
+        '  a run of this template, object and filter stopped after 2026-12-12T10:00:00.000Z: ' +
+          '--resume masks only what it left',
+      );
+
+      const asked = (checkpoint: object): string =>
+        maskingQuestion(
+          { mode: 'resume', org: 'ORG', slices: false },
+          'T',
+          'Contact',
+          { type: 'dataops:anonymize:coverage:response', payload: coverageOf(checkpoint) },
+          false,
+        );
+      expect(asked(killed)).toBe(
+        'Resume the masking of Contact in ORG that stopped after 2026-12-12T10:00:00.000Z? What ' +
+          'it left is written over; the snapshot the first run took holds their values.',
+      );
+      expect(asked({ ...killed, rebuilt: undefined })).toContain(
+        'that stopped at 2026-12-12T10:00:00.000Z?',
+      );
     });
 
     it('says in a resume’s dry run what it reads back, tries again and masks, object by object', () => {

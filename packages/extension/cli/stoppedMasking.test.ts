@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { giveUpQuestion, recognizedSinceLines, resumeRefusal } from './stoppedMasking.js';
+import {
+  giveUpQuestion,
+  recognizedSinceLines,
+  resumedStoppedWhen,
+  resumeRefusal,
+} from './stoppedMasking.js';
 
 const OF = { org: 'ORG', storeDir: '/store' };
 const SAVED = '2026-12-01T10:00:00.000Z';
@@ -59,6 +64,14 @@ describe('what a resume of the automatic template leaves', () => {
     ]);
     expect(recognizedSinceLines(run)).toEqual([]);
     expect(recognizedSinceLines(undefined)).toEqual([]);
+  });
+});
+
+describe('when a run a resume carries on stopped', () => {
+  it('is a time it is known by, or one it stopped after when its place was made again', () => {
+    const savedAt = '2026-12-12T10:00:00.000Z';
+    expect(resumedStoppedWhen({ savedAt })).toBe(`at ${savedAt}`);
+    expect(resumedStoppedWhen({ savedAt, rebuilt: true })).toBe(`after ${savedAt}`);
   });
 });
 
