@@ -1094,14 +1094,31 @@ export interface SyncUndeleteObjectResult {
 }
 
 /**
+ * Why a restore sent no record a field its backup holds:
+ *
+ * - `notWritable`: the user it writes as may not write it. Salesforce sets it
+ *   itself, as it does a case's `ClosedDate`, or that user has no edit access
+ *   to it: the describe says the same of the two.
+ * - `notInOrg`: the org has no such field any more, or hides it from that user.
+ * - `notCompared`: the user may not write it, and the org could not be read to
+ *   tell whether it holds the backup's value.
+ */
+export type ValueLeftOut = 'notWritable' | 'notInOrg' | 'notCompared';
+
+/**
  * A value from before an org no longer takes, and the records given back what
  * they held but for it: they keep what they hold now in that field.
  */
 export interface ValueRefused {
   objectApiName: string;
   field: string;
-  /** Why, in the org's words, `CODE: message`; the value they quote reads `<value>`. */
+  /**
+   * Why, in the org's words, `CODE: message`; the value they quote reads
+   * `<value>`. In plain words when `leftOut` says why.
+   */
   reason: string;
+  /** Set when the org was not asked to take it, and why. */
+  leftOut?: ValueLeftOut;
   /** How many records. */
   count: number;
   /** Their Ids, the first 200. */

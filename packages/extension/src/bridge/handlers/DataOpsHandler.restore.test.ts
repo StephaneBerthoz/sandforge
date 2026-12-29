@@ -26,8 +26,9 @@ import {
   unconfirmedRowOf,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
-import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
+import { writeRefusal } from '../../test/realDescribes.js';
 import { CallsOut, callsOutIn } from '../../modules/sync/callsOut.js';
+import { CLOSED_TO_ALL, describedAccess, type AccessDescribe } from '../../test/closedFields.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -42,25 +43,11 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 
 type Row = Record<string, unknown> & { Id: string };
 
-interface Field {
-  name: string;
-  type: string;
-  createable: boolean;
-  updateable: boolean;
-  permissionable: boolean;
-}
+type Field = AccessDescribe;
 
 /** Fields of a standard object, as a real org describes them. */
-function fieldsOf(objectApiName: string, names: readonly string[]): Field[] {
-  const described = realDescribe(objectApiName);
-  return names.map((name) => {
-    const [type, ...flags] = described?.fields[name] ?? [];
-    if (type === undefined) throw new Error(`${objectApiName}.${name} is not in the describes.`);
-    const createable = flags.includes('create');
-    const updateable = flags.includes('update');
-    return { name, type, createable, updateable, permissionable: createable || updateable };
-  });
-}
+const fieldsOf = (objectApiName: string, names: readonly string[]): Field[] =>
+  describedAccess(objectApiName, names);
 
 /** An object of the org: its fields, and the rows it holds, live or in the recycle bin. */
 class RestoreObject {
@@ -173,6 +160,9 @@ class RestoreOrg {
       return { records: [], done: true, totalSize: kept.length };
     kept = kept.slice(0, Number(/\bLIMIT (\d+)/.exec(soql)?.[1] ?? kept.length));
     const fields = (/^SELECT (.+?) FROM /.exec(soql)?.[1] ?? '').split(',').map((f) => f.trim());
+    const unknown = fields.find((name) => this.lacks(of, name));
+    if (unknown)
+      throw new Error(`INVALID_FIELD: No such column '${unknown}' on entity '${of.name}'`);
     return {
       records: kept.map((row) => ({
         attributes: { type: of.name },
@@ -183,12 +173,30 @@ class RestoreOrg {
     };
   }
 
+  /** Whether the org has no such custom field, or hides it from the user. */
+  private lacks(of: RestoreObject, name: string): boolean {
+    return name.endsWith('__c') && !of.fields.some((field) => field.name === name);
+  }
+
   /** A field's value as the user reads it: an encrypted one masked but for its end. */
   private readAs(of: RestoreObject, field: string, value: unknown): unknown {
     const encrypted = of.fields.some((f) => f.name === field && f.type === 'encryptedstring');
     return encrypted && this.readsMasked && typeof value === 'string'
       ? `XXXXX${value.slice(-4)}`
       : (value ?? null);
+  }
+
+  /** The org's refusal of a row that sets a custom field its user may not write, or it does not have. */
+  private closedRefusal(of: RestoreObject, sent: Row) {
+    const custom = Object.keys(sent).filter((name) => name.endsWith('__c'));
+    const unknown = custom.find((name) => this.lacks(of, name));
+    if (unknown) {
+      return { errorCode: 'INVALID_FIELD', message: `No such column '${unknown}' on ${of.name}` };
+    }
+    const closed = custom.filter((name) => !of.fields.find((f) => f.name === name)?.updateable);
+    if (closed.length === 0) return undefined;
+    const message = `Unable to create/update fields: ${closed.join(', ')}. Please check the security settings of this field and verify that it is read/write for your profile or permission set.`;
+    return { errorCode: 'INVALID_FIELD_FOR_INSERT_UPDATE', message };
   }
 
   private async write(of: RestoreObject, batch: Row[], condition?: WriteCondition) {
@@ -207,7 +215,7 @@ class RestoreOrg {
         const refusal = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: this.refuses };
         return { success: false, errors: [refusal] };
       }
-      const refused = writeRefusal(of.name, 'update', sent);
+      const refused = writeRefusal(of.name, 'update', sent) ?? this.closedRefusal(of, sent);
       if (refused) {
         return {
           success: false,
@@ -397,6 +405,252 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         }
       },
     );
+  });
+
+  describe("the fields the user may not write, Salesforce's own or closed to them", () => {
+    const ID = '0AA000000000001AAA';
+    /** A value a field of the type may hold. */
+    const VALUES: Record<string, unknown> = {
+      boolean: false,
+      int: 3,
+      double: 3,
+      currency: 300,
+      percent: 10,
+      date: '2026-01-31',
+      datetime: '2026-01-31T10:00:00.000+0000',
+    };
+    /** A record holding a value in each field of a standard object, and that object. */
+    function everyFieldOf(object: string, more: Field[] = []): { of: RestoreObject; row: Row } {
+      const fields = [...describedAccess(object), ...more];
+      const row: Row = Object.assign(
+        Object.fromEntries(fields.map(({ name, type }) => [name, VALUES[type] ?? `${name} v`])),
+        { Id: ID },
+      );
+      return { of: new RestoreObject(object, fields, [row]), row };
+    }
+    const custom = (name: string, writable: boolean): Field => ({
+      name,
+      type: 'string',
+      createable: writable,
+      updateable: writable,
+      permissionable: true,
+    });
+    const answer = () => last('dataops:rollback:response');
+    const restore = (id = 'rb-1', operationId = 'bk-1') =>
+      send('dataops:rollback', { operationId }, id);
+
+    it.each([
+      ['Case', 'Subject'],
+      ['Opportunity', 'Name'],
+      ['Campaign', 'Name'],
+      ['Order', 'Description'],
+      ['Contract', 'Description'],
+      ['Asset', 'Name'],
+      ['Quote', 'Name'],
+      ['Entitlement', 'Name'],
+    ])(
+      'do not keep a %s of a backup of every field from going back, and are not named when they hold its values',
+      async (object, field) => {
+        const { of, row } = everyFieldOf(object);
+        const org = new RestoreOrg([of]);
+        await send('backup:execute', { objects: [object] }, 'bk-1');
+        const before = { ...row };
+        row[field] = 'changed since';
+
+        await restore();
+
+        expect(last('dataops:error')).toBeUndefined();
+        expect(answer()).toMatchObject({ status: 'success', totalRestored: 1, totalFailed: 0 });
+        expect(answer()).not.toHaveProperty('valuesRefused');
+        expect(row).toEqual(before);
+        const sent = Object.keys(org.sent[0].rows[0]);
+        for (const name of CLOSED_TO_ALL[object]) {
+          expect(sent).not.toContain(name);
+          expect(logged()).toMatch(new RegExp(`may not write.*\\b${name}\\b`));
+        }
+      },
+    );
+
+    it('are named with the records that hold another value once the rest is back, and the restore is partial', async () => {
+      const { of, row } = everyFieldOf('Case');
+      const org = new RestoreOrg([of]);
+      const other: Row = { ...row, Id: '0AA000000000002AAA' };
+      of.rows.push(other);
+      await send('backup:execute', { objects: ['Case'] }, 'bk-1');
+      const closedAgain = '2026-02-28T10:00:00.000+0000';
+      Object.assign(row, { Subject: 'changed since', ClosedDate: closedAgain });
+
+      await restore();
+
+      expect(row).toMatchObject({ Subject: 'Subject v', ClosedDate: closedAgain });
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        totalUnchanged: 1,
+        totalFailed: 0,
+        valuesRefused: {
+          total: 1,
+          fields: [
+            {
+              objectApiName: 'Case',
+              field: 'ClosedDate',
+              leftOut: 'notWritable',
+              count: 1,
+              ids: [ID],
+              reason: expect.stringContaining('Salesforce sets it itself, or that user has no'),
+            },
+          ],
+        },
+      });
+      expect(answer()?.message).toContain(
+        `Rollback partial: 1 records restored; 1 keep what the org holds in a field this restore ` +
+          `does not write, their other fields put back — Case.ClosedDate: ${ID} (the user`,
+      );
+      expect(answer()?.message).not.toContain('2026-02-28');
+      expect(last('notification')).toMatchObject({ level: 'warning' });
+      expect(org.sent.flatMap((call) => call.rows.map((sent) => sent.Id))).toEqual([ID]);
+    });
+
+    it('are compared once every object is back: Salesforce counts again as the records below come back', async () => {
+      const { of: campaigns, row: campaign } = everyFieldOf('Campaign');
+      const member: Row = { Id: '00v000000000001AAA', CampaignId: ID, Status: 'Sent' };
+      const org = new RestoreOrg([
+        campaigns,
+        new RestoreObject(
+          'CampaignMember',
+          fieldsOf('CampaignMember', ['Id', 'CampaignId', 'Status']),
+          [member],
+        ),
+      ]);
+      await send('backup:execute', { objects: ['Campaign', 'CampaignMember'] }, 'bk-1');
+      Object.assign(campaign, { Name: 'changed since', NumberOfResponses: 0 });
+      member.Status = 'Changed';
+      org.afterWrite = () => {
+        if (member.Status === 'Sent') campaign.NumberOfResponses = 3;
+      };
+
+      await restore();
+
+      expect(org.sent.map((call) => call.object)).toEqual(['Campaign', 'CampaignMember']);
+      expect(answer()).toMatchObject({ status: 'success', totalRestored: 2 });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+    });
+
+    it('are never dropped in silence when they are a business field closed to the user since the backup', async () => {
+      const discount = custom('Discount__c', true);
+      const { of, row } = everyFieldOf('Account', [discount]);
+      new RestoreOrg([of]);
+      await send('backup:execute', { objects: ['Account'] }, 'bk-1');
+      Object.assign(row, { Name: 'changed since', Discount__c: 'changed since' });
+      Object.assign(discount, { createable: false, updateable: false });
+
+      await restore();
+
+      expect(row).toMatchObject({ Name: 'Name v', Discount__c: 'changed since' });
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        valuesRefused: {
+          total: 1,
+          fields: [
+            {
+              field: 'Discount__c',
+              leftOut: 'notWritable',
+              reason: 'the user SandForge connects as has no edit access to it',
+            },
+          ],
+        },
+      });
+
+      // Given the access the message names, the same line puts the value back, and says no more.
+      Object.assign(discount, { createable: true, updateable: true });
+      await restore('rb-2');
+      expect(row.Discount__c).toBe('Discount__c v');
+      expect(answer()).toMatchObject({ status: 'success', totalRestored: 1 });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+    });
+
+    it('are named too when the org no longer has the field, or hides it: the rest goes back', async () => {
+      const { of, row } = everyFieldOf('Account', [
+        custom('Old__c', true),
+        custom('Empty__c', true),
+      ]);
+      const org = new RestoreOrg([of]);
+      row.Empty__c = null;
+      await send('backup:execute', { objects: ['Account'] }, 'bk-1');
+      row.Name = 'changed since';
+      of.fields.splice(-2);
+
+      await restore();
+
+      expect(row.Name).toBe('Name v');
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        totalFailed: 0,
+        valuesRefused: {
+          total: 1,
+          fields: [{ field: 'Old__c', leftOut: 'notInOrg', count: 1, ids: [ID] }],
+        },
+      });
+      expect(Object.keys(org.sent[0].rows[0])).not.toContain('Old__c');
+      expect(answer()?.message).toContain('the org no longer has this field, or hides it');
+    });
+
+    it('are said not compared when the org can no longer be read', async () => {
+      const { of, row } = everyFieldOf('Case');
+      const org = new RestoreOrg([of]);
+      await send('backup:execute', { objects: ['Case'] }, 'bk-1');
+      row.Subject = 'changed since';
+      org.afterWrite = () => {
+        org.unreadObject = 'Case';
+      };
+
+      await restore();
+
+      expect(row.Subject).toBe('Subject v');
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        valuesRefused: { total: 1, fields: [{ field: 'ClosedDate', leftOut: 'notCompared' }] },
+      });
+      expect(answer()?.message).toContain("not compared with the backup's value: QUERY_TIMEOUT");
+    });
+
+    it('come back with a record from the recycle bin, and are not named', async () => {
+      const { of, row } = everyFieldOf('Case');
+      const org = new RestoreOrg([of]);
+      await send('backup:execute', { objects: ['Case'] }, 'bk-1');
+      org.delete('Case', ID);
+
+      await restore();
+
+      expect(answer()).toMatchObject({ status: 'success', totalBroughtBack: 1 });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+      expect(of.rows).toEqual([row]);
+    });
+
+    it('are left without a request when the restore is stopped, and the same one compares them', async () => {
+      const { of, row } = everyFieldOf('Case');
+      const org = new RestoreOrg([of]);
+      const another = new RestoreObject('Account', fieldsOf('Account', ['Id', 'Name']), [
+        { Id: '001000000000001AAA', Name: 'Backed up' },
+      ]);
+      org.objects.push(another);
+      await send('backup:execute', { objects: ['Case', 'Account'] }, 'bk-1');
+      Object.assign(row, { Subject: 'changed since', ClosedDate: null });
+      org.afterWrite = () => deps.infraServices?.backgroundRegistry?.abort('rb-1');
+
+      await restore();
+      expect(answer()).toMatchObject({ cancelled: true, totalRestored: 1 });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+
+      org.afterWrite = () => undefined;
+      await restore('rb-2');
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        valuesRefused: { total: 1, fields: [{ field: 'ClosedDate' }] },
+      });
+    });
   });
 
   describe('an encrypted field its user reads masked', () => {

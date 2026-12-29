@@ -193,4 +193,44 @@ describe('ValuesNotPutBack', () => {
       'socket hang up',
     );
   });
+
+  it('names the values it was not asked to take apart from those it refused, a record short of both once', async () => {
+    const org = orgThat((row) => (row.Email === SAMPLE ? [EMAIL] : undefined));
+    const rows = [{ Id: id(1), Email: SAMPLE, Phone: '1' }];
+    const both = new ValuesNotPutBack(vi.fn());
+    both.leave('Contact', rows[0], [], 'notWritable', 'nothing to say');
+    expect(both.answer()).toBeUndefined();
+    expect(both.sentence()).toBe('');
+    await both.write('Contact', rows, {
+      send: org.send,
+      differs: differing({ [id(1)]: ['Email', 'Phone'] }),
+      compare: never,
+    });
+    both.leave('Contact', rows[0], ['Rating__c'], 'notWritable', 'no edit access');
+
+    expect(both.total()).toBe(1);
+    expect(both.fields()).toEqual(['Contact.Email', 'Contact.Rating__c']);
+    expect(both.answer()).toEqual({
+      total: 1,
+      fields: [
+        { objectApiName: 'Contact', field: 'Email', reason: REASON, count: 1, ids: [id(1)] },
+        {
+          objectApiName: 'Contact',
+          field: 'Rating__c',
+          reason: 'no edit access',
+          leftOut: 'notWritable',
+          count: 1,
+          ids: [id(1)],
+        },
+      ],
+    });
+    expect(both.sentence()).toBe(
+      `; 1 left short of a value the org no longer takes, their other fields put back — ` +
+        `Contact.Email: ${id(1)} (${REASON}). They keep what that field held: give it a value ` +
+        'the org takes by hand, the backup keeps the one from before' +
+        '; 1 keep what the org holds in a field this restore does not write, their other fields ' +
+        `put back — Contact.Rating__c: ${id(1)} (no edit access). The backup keeps the values: ` +
+        'once that user may edit a field people fill in, the same restore puts it back',
+    );
+  });
 });

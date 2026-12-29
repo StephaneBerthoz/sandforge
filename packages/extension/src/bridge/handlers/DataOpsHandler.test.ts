@@ -2119,7 +2119,7 @@ describe('DataOpsHandler', () => {
       });
     });
 
-    it('still refuses the rollback when a business field is not writable', async () => {
+    it('still refuses the rollback when no field of the backup is one its user may write', async () => {
       const readOnlyName = {
         ...accountDescribe,
         fields: accountDescribe.fields.map((f) =>
@@ -2148,13 +2148,7 @@ describe('DataOpsHandler', () => {
           name === 'Contact'
             ? { ...accountDescribe, name: 'Contact', createable: false }
             : name === 'Lead'
-              ? {
-                  ...accountDescribe,
-                  name: 'Lead',
-                  fields: accountDescribe.fields.map((f) =>
-                    f.name === 'Name' ? { ...f, createable: false, updateable: false } : f,
-                  ),
-                }
+              ? { ...accountDescribe, name: 'Lead', updateable: false }
               : accountDescribe,
         ),
         sobject: vi.fn(() => ({ upsert })),
@@ -2191,8 +2185,8 @@ describe('DataOpsHandler', () => {
       expect(errors).toHaveLength(1);
       expect(errors[0].payload.message).toBe(
         'CRUD_FLS_DENIED: nothing was written, as the connected user may not write all it ' +
-          "would: User lacks 'upsert' permission on 'Contact'; fields [Name] of 'Lead' are " +
-          'not updateable.',
+          "would: User lacks 'upsert' permission on 'Contact'; User lacks 'upsert' permission " +
+          "on 'Lead'.",
       );
     });
   });

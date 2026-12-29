@@ -25,6 +25,7 @@ import {
 } from '../sync/writtenOverChanges.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { RECORDS_PER_CALL, idLists, isRecordId, readRecordsById } from './RecordRemoval.js';
+import { writesAField } from './restoreFields.js';
 import { byIdReads } from './archivedActivities.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -108,7 +109,11 @@ export async function rowsToRestore(
   rows: ReadonlyArray<Record<string, unknown>>,
 ): Promise<RowsToRestore> {
   const read = await heldNow(conn, objectApiName, rows);
-  if (read === undefined) return { write: [...rows], unchanged: 0 };
+  if (read === undefined) {
+    // Rows that name no record, for the org to refuse; or no field, for which nothing is written.
+    const write = rows.filter(writesAField);
+    return { write, unchanged: rows.length - write.length };
+  }
   if ('unread' in read) return { write: [...rows], unchanged: 0, unread: read.unread };
   const now = read.now;
 

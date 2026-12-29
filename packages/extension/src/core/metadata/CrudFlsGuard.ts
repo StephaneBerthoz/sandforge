@@ -61,6 +61,57 @@ export interface CrudFlsCheckResult {
   deniedFields: string[];
 }
 
+/** What a describe says of who writes a field; a flag it leaves out is not held against the field. */
+export interface FieldAccess {
+  type?: string | undefined;
+  createable?: boolean | undefined;
+  updateable?: boolean | undefined;
+  permissionable?: boolean | undefined;
+  calculated?: boolean | undefined;
+  autoNumber?: boolean | undefined;
+}
+
+/**
+ * Whether a describe says a field is read-only for everyone, rather than for
+ * this user.
+ *
+ * `createable`/`updateable` collapse both cases into one false, which is why
+ * the first fix for the restore failure reached for a list of field names. The describe
+ * does carry the distinction, in four independent shapes:
+ *
+ * - not `permissionable` — FLS cannot be set on it at all, which is what
+ *   audit fields (CreatedDate, SystemModstamp, IsDeleted) look like;
+ * - `calculated` — a formula or roll-up, computed on read;
+ * - `autoNumber` — assigned by Salesforce;
+ * - `address` / `location` — compound fields, written through their parts.
+ *
+ * It does not carry it for every field. A case's `ClosedDate`, an
+ * opportunity's `ExpectedRevenue`, a campaign's counts are Salesforce's to
+ * write and described as a field closed to the user is: permissionable,
+ * neither createable nor updateable. Nor do the org's permissions tell them
+ * apart: Edit is given on the last two, and changes nothing. So what is not
+ * read-only here may be either ({@link closedToUser}), and an act that can do
+ * without the field goes on and names it, rather than refuse.
+ */
+export function nobodyWrites(field: FieldAccess): boolean {
+  return (
+    field.permissionable === false ||
+    field.calculated === true ||
+    field.autoNumber === true ||
+    field.type === 'address' ||
+    field.type === 'location'
+  );
+}
+
+/**
+ * Whether the user may write a field in no way, and the describe does not say
+ * that nobody does: one closed to them, or one Salesforce writes itself and
+ * describes the same. See {@link nobodyWrites}.
+ */
+export function closedToUser(field: FieldAccess): boolean {
+  return field.createable === false && field.updateable === false && !nobodyWrites(field);
+}
+
 /** Function that fetches an ObjectDescribe for a given object API name. */
 export type DescribeFetchFn = (objectApiName: string) => Promise<ObjectDescribe | undefined>;
 
@@ -208,9 +259,10 @@ export class CrudFlsGuard {
    * @returns Writable field names, and the ones to strip: `skipped`, which
    *   the org writes itself, and, for an update, `createOnly`, which a user
    *   sets on a new record and no one changes afterwards. `denied` are the
-   *   ones this user may not write. Unknown fields stay in `writable`:
-   *   Salesforce rejects them itself, and that is not a permission decision to
-   *   make locally.
+   *   ones this user may not write, some of which nobody does
+   *   ({@link closedToUser}). Unknown fields stay in `writable`: Salesforce
+   *   rejects them itself, and that is not a permission decision to make
+   *   locally.
    */
   async partitionWritableFields(
     objectApiName: string,
@@ -235,7 +287,7 @@ export class CrudFlsGuard {
       const field = fieldMap.get(fieldName.toLowerCase());
       if (!field || this.isFieldAllowed(field, operation)) {
         writable.push(fieldName);
-      } else if (this.isStructurallyReadOnly(field)) {
+      } else if (nobodyWrites(field)) {
         skipped.push(fieldName);
       } else if (operation === 'update' && field.createable) {
         createOnly.push(fieldName);
@@ -244,32 +296,6 @@ export class CrudFlsGuard {
       }
     }
     return { writable, skipped, createOnly, denied };
-  }
-
-  /**
-   * Is this field read-only for everyone, rather than for this user?
-   *
-   * `createable`/`updateable` collapse both cases into one false, which is why
-   * the first fix for the restore failure reached for a list of field names. The describe
-   * does carry the distinction, in four independent shapes:
-   *
-   * - not `permissionable` — FLS cannot be set on it at all, which is what
-   *   audit fields (CreatedDate, SystemModstamp, IsDeleted) look like;
-   * - `calculated` — a formula or roll-up, computed on read;
-   * - `autoNumber` — assigned by Salesforce;
-   * - `address` / `location` — compound fields, written through their parts.
-   *
-   * Anything else that is unwritable is a business field this org may not
-   * write, and callers are expected to refuse rather than drop it.
-   */
-  private isStructurallyReadOnly(field: FieldDescribe): boolean {
-    return (
-      field.permissionable === false ||
-      field.calculated ||
-      field.autoNumber ||
-      field.type === 'address' ||
-      field.type === 'location'
-    );
   }
 
   /** Check object-level CRUD permission from the describe metadata. */

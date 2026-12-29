@@ -175,8 +175,14 @@ import {
   recognizedSinceSentence,
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
-import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
+import {
+  fieldsToRestore,
+  restoreDenied,
+  rowToRestore,
+  writesAField,
+} from '../../modules/dataops/restoreFields.js';
 import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
+import { LeftAsHeld } from '../../modules/dataops/leftAsHeld.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
@@ -3903,32 +3909,13 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
 
-      // Whether the user may upsert every object the backup holds, and the
-      // business fields it kept of each, before anything is asked or written:
-      // checked as the restore reached each object, a refusal stopped it with
-      // the objects before it already restored, and named only that object.
-      const denials: CrudFlsDenial[] = [];
-      const checked = new Set<string>();
-      for (const part of parts) {
-        if (checked.has(part.objectApiName.toLowerCase())) continue;
-        const first = await this.firstBackupRecord(part.snapshotId, part.objectApiName, backupMeta);
-        if (first === undefined) continue;
-        checked.add(part.objectApiName.toLowerCase());
-        const safeObj = sanitizeSoqlObjectName(part.objectApiName);
-        const crudCheck = await crudFlsGuard.checkCrudPermission(safeObj, 'upsert');
-        if (!crudCheck.allowed) {
-          denials.push({ objectApiName: safeObj, operation: 'upsert', deniedFields: [] });
-          continue;
-        }
-        // A business field this org may not write is a hard stop: dropping it
-        // would restore the record with that column silently missing. The
-        // fields no one writes are left out below, and said.
-        const { fields } = await describes.describe(safeObj);
-        const { denied } = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
-        if (denied.length > 0) {
-          denials.push({ objectApiName: safeObj, operation: 'upsert', deniedFields: denied });
-        }
-      }
+      // What the user may write of it, before anything is asked or written.
+      const denials = await restoreDenied({
+        parts,
+        firstOf: (id, object) => this.firstBackupRecord(id, object, backupMeta),
+        guard: crudFlsGuard,
+        describe: describes.describe,
+      });
       if (denials.length > 0) {
         const reason = crudFlsDenials(denials);
         this.deps.log(`[WARN] CRUD/FLS check failed for rollback ${rollbackOpId}: ${reason}`);
@@ -4188,6 +4175,8 @@ export class DataOpsHandler implements DomainHandler {
       /** Values the org no longer takes: their records go back without them. */
       const notTaken = new ValuesNotPutBack(this.deps.log);
       const refusals = new RowRefusals();
+      /** The fields it sends for no record, compared once the rest is back. */
+      const leftAsHeld = new LeftAsHeld<RestorePart>(notTaken, this.deps.log);
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
       // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
@@ -4322,12 +4311,12 @@ export class DataOpsHandler implements DomainHandler {
           continue;
         }
 
-        // A backup keeps every field it read, some of which nobody may write:
-        // each row goes back without them, and the log names them. The object
-        // and its business fields were checked before the restore began.
+        // A backup keeps every field it read, some of which nobody, or not this
+        // user, may write: each row goes back without them, and the log names them.
         const { fields } = await describes.describe(safeObj);
-        const { leftOut, said } = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
-        for (const line of said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
+        const going = await fieldsToRestore(crudFlsGuard, safeObj, first, fields);
+        leftAsHeld.of(obj, going);
+        for (const line of going.said) this.deps.log(`[INFO] Rollback on ${safeObj}: ${line}`);
 
         await broughtBack.before(obj);
 
@@ -4352,11 +4341,11 @@ export class DataOpsHandler implements DomainHandler {
             break;
           }
           read += batch.length;
-          const cleaned = batch.map((r) => rowToRestore(safeObj, r, leftOut));
-          forCheckpoints.rows(safeObj, batch, leftOut);
+          const cleaned = batch.map((r) => rowToRestore(safeObj, r, going.leftOut));
+          forCheckpoints.rows(safeObj, batch, going.unsaid);
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
-          let toWrite = cleaned;
+          let toWrite = cleaned.filter(writesAField);
           let differs: RowsToRestore['differs'];
           if (payload.rewriteAll !== true) {
             const diff = await rowsToRestore(orgRows, safeObj, cleaned);
@@ -4455,6 +4444,19 @@ export class DataOpsHandler implements DomainHandler {
         live.progress(percentage, i + 1, parts.length, step);
       }
 
+      if (!cancelled) {
+        await leftAsHeld.compare({
+          rows: async (part) => (await readPart(part)).batches,
+          org: orgRows,
+          readMasked,
+          stopped: () => stop.signal.aborted,
+          ...(restoreSet
+            ? {
+                set: { of: restoreSet, results: sliceResults, save: (s) => this.sliceSets.save(s) },
+              }
+            : {}),
+        });
+      }
       // Of a set put back a few slices at a time, those it did not write.
       const inParts =
         restoreSet && !cancelled && totalFailed === 0 && notHeld.allHeld()
@@ -4462,7 +4464,7 @@ export class DataOpsHandler implements DomainHandler {
               batches: (id, object) => this.backupBatches(id, object),
               leftOut: async (object, first) => {
                 const { fields } = await describes.describe(object);
-                return (await fieldsToRestore(crudFlsGuard, object, first, fields)).leftOut;
+                return (await fieldsToRestore(crudFlsGuard, object, first, fields)).uncompared;
               },
               org: orgRows,
               readMasked,

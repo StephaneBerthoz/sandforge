@@ -948,6 +948,11 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * counted in `totalRestored`, but for the `nothingElse` of them that had
      * no other to put back, counted nowhere else. Per field and reason, with
      * the records' Ids. The restore is partial. Absent when it took them all.
+     *
+     * Those the restore did not send are among them, `leftOut` saying why: a
+     * field its user may not write, or the org no longer has, that holds
+     * another value than the backup's once all the rest is back. Their records
+     * are counted in `totalRestored`, or in `totalUnchanged`.
      */
     valuesRefused?: { total: number; nothingElse?: number; fields: ValueRefused[] };
     /** Every row it refused, by object and by reason. Absent when it refused none. */

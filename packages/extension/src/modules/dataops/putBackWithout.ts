@@ -13,7 +13,7 @@
  * address was refused in a row that changed another field alone.
  */
 
-import type { DataOpsRollbackResponse, ValueRefused } from '@sandforge/shared';
+import type { DataOpsRollbackResponse, ValueLeftOut, ValueRefused } from '@sandforge/shared';
 import { valueRefusedOn } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -100,6 +100,10 @@ async function missingOf(
 /** The values a restore could not put back, over all it writes: see the head of the file. */
 export class ValuesNotPutBack {
   private readonly values = new ValuesRefused();
+  /** Those the org was not asked to take: see {@link leave}. */
+  private readonly left = new ValuesRefused();
+  /** The records short of a value, for either. */
+  private readonly records = new Set<string>();
   /** Records nothing else of which was to be put back. */
   private nothingElse = 0;
 
@@ -175,6 +179,7 @@ export class ValuesNotPutBack {
       for (const { fields, why } of left) {
         const kept = fields.filter((field) => lacks.has(field));
         this.values.add(objectApiName, String(row.Id), kept, why);
+        this.records.add(keyOf(row));
         for (const field of kept) shortOf.add(field);
       }
     }
@@ -195,14 +200,35 @@ export class ValuesNotPutBack {
     );
   }
 
-  /** How many records are short of a value. */
-  total(): number {
-    return this.values.total();
+  /**
+   * A record that keeps what it holds in fields the restore sends for none
+   * (`leftAsHeld.ts`), and why.
+   */
+  leave(
+    objectApiName: string,
+    row: Row,
+    fields: readonly string[],
+    leftOut: ValueLeftOut,
+    reason: string,
+  ): void {
+    if (fields.length === 0) return;
+    this.left.add(objectApiName, String(row.Id), fields, reason, leftOut);
+    this.records.add(keyOf(row));
   }
 
-  /** The fields a value of which was refused, `Object.Field`. */
+  /** How many records are short of a value. */
+  total(): number {
+    return this.records.size;
+  }
+
+  /** The fields a value of which did not go back, `Object.Field`. */
   fields(): string[] {
-    return [...new Set(this.values.list().map((v) => `${v.objectApiName}.${v.field}`))].sort();
+    return [...new Set(this.list().map((v) => `${v.objectApiName}.${v.field}`))].sort();
+  }
+
+  /** Per field and reason, those the org refused first. */
+  private list(): ValueRefused[] {
+    return [...this.values.list(), ...this.left.list()];
   }
 
   /** What the answer carries; undefined when the org took them all. */
@@ -211,19 +237,27 @@ export class ValuesNotPutBack {
     return {
       total: this.total(),
       ...(this.nothingElse > 0 ? { nothingElse: this.nothingElse } : {}),
-      fields: this.values.list(),
+      fields: this.list(),
     };
   }
 
   /** What the restore's message adds, `; …`: the fields, the records, why, and what to do. */
   sentence(): string {
-    const values = this.values.list();
-    if (values.length === 0) return '';
-    const said = values.map((value: ValueRefused) => `${valueRefusedOn(value)} (${value.reason})`);
+    const said = (values: readonly ValueRefused[]): string =>
+      values.map((value) => `${valueRefusedOn(value)} (${value.reason})`).join('; ');
+    const refused = this.values.list();
+    const left = this.left.list();
     return (
-      `; ${this.total()} left short of a value the org no longer takes, their other fields put ` +
-      `back — ${said.join('; ')}. They keep what that field held: give it a value the org takes ` +
-      'by hand, the backup keeps the one from before'
+      (refused.length > 0
+        ? `; ${this.values.total()} left short of a value the org no longer takes, their other ` +
+          `fields put back — ${said(refused)}. They keep what that field held: give it a value ` +
+          'the org takes by hand, the backup keeps the one from before'
+        : '') +
+      (left.length > 0
+        ? `; ${this.left.total()} keep what the org holds in a field this restore does not write, ` +
+          `their other fields put back — ${said(left)}. The backup keeps the values: once that ` +
+          'user may edit a field people fill in, the same restore puts it back'
+        : '')
     );
   }
 }

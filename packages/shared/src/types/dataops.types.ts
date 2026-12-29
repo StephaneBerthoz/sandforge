@@ -823,6 +823,14 @@ export interface BackupObjectNotes {
    */
   fileContents?: string[];
   /**
+   * The fields the backup keeps and a restore sends nothing back of: the user
+   * it read as may not write them, whether Salesforce sets them itself, as it
+   * does a case's `ClosedDate`, or that user has no edit access to them. A
+   * restore leaves them as the org holds them, and names the records that
+   * then hold another value. Absent when none.
+   */
+  notWritable?: string[];
+  /**
    * Of tasks or events, how many of its rows the org has archived, which a
    * plain query leaves out. Absent when none.
    */

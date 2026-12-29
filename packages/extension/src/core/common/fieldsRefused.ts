@@ -15,7 +15,7 @@
  * whatever the code, and the record keeps what it holds now in that field.
  */
 
-import type { ValueRefused } from '@sandforge/shared';
+import type { ValueLeftOut, ValueRefused } from '@sandforge/shared';
 
 import {
   codeAndMessage,
@@ -115,14 +115,30 @@ export class ValuesRefused {
   private readonly of = new Map<string, ValueRefused>();
   private readonly records = new Set<string>();
 
-  /** A record that keeps what it held in `fields`, the org not taking their values for `reason`. */
-  add(objectApiName: string, id: string, fields: readonly string[], reason: string): void {
+  /**
+   * A record that keeps what it held in `fields`, the org not taking their
+   * values for `reason`, or not asked to (`leftOut`).
+   */
+  add(
+    objectApiName: string,
+    id: string,
+    fields: readonly string[],
+    reason: string,
+    leftOut?: ValueLeftOut,
+  ): void {
     if (fields.length > 0) this.records.add(id.slice(0, 15));
     for (const field of fields) {
       const key = JSON.stringify([objectApiName, field, reason]);
       const known = this.of.get(key);
       if (!known) {
-        this.of.set(key, { objectApiName, field, reason, count: 1, ids: [id] });
+        this.of.set(key, {
+          objectApiName,
+          field,
+          reason,
+          ...(leftOut ? { leftOut } : {}),
+          count: 1,
+          ids: [id],
+        });
         continue;
       }
       known.count++;
