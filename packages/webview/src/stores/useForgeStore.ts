@@ -2,10 +2,12 @@ import { create } from 'zustand';
 import type {
   ForgeClassificationResult,
   ForgeConfig,
+  ForgeDepth,
   ForgeGraph,
   ForgeGraphNode,
   ForgeNodeStatus,
   ForgeExecutionResult,
+  ForgeInputMode,
   ForgeTemplate,
   ForgePlan,
   ForgePlanResponse,
@@ -33,6 +35,7 @@ import {
   withForgeClassification,
 } from '@sandforge/shared';
 import i18n from '../i18n';
+import type { ForgeAIDraft } from '../pages/Forge/useForgeAIPlan';
 import { updateGraphNodeStatus } from '../utils/graphStoreUtils';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import {
@@ -432,9 +435,37 @@ export interface ForgeHandedOverTable {
   targetOrgId: string;
 }
 
+/**
+ * The choices of the input form as they stood when it started a run, for it to
+ * come back to: what the run's config does not say, or says otherwise — the
+ * tab, the text typed under the others, a record limit of Smart, the AI draft.
+ */
+export interface ForgeFormLeft {
+  inputMode: Exclude<ForgeInputMode, 'org'>;
+  recordId: string;
+  soqlQuery: string;
+  before181Query: string | null;
+  selectedTemplate: string;
+  depth: ForgeDepth;
+  customDepth: number;
+  maxNodes: number | undefined;
+  recordLimit: string;
+  /** Whether Anonymize PII stands as someone chose it, or as a file left it off. */
+  anonymizeChosen: boolean;
+  anonymizeOffByFile: boolean;
+  /** Off under a clone of the whole org, whose config does not say it. */
+  expandOrphanParents: boolean;
+  /** The file copy a template was saved with. */
+  carriedFiles: { maxFileSizeMB: number } | null;
+  ai: ForgeAIDraft;
+  /** The records per object the run was sent with: Review may set another. */
+  sentCap: number | undefined;
+}
+
 const INITIAL_STATE = {
   phase: 'input' as ForgePhase,
   config: null as ForgeConfig | null,
+  formLeft: null as ForgeFormLeft | null,
   graph: null as ForgeGraph | null,
   statusesBeyondGraph: {} as Record<string, ForgeNodeStatus>,
   result: null as ForgeExecutionResult | null,
@@ -485,6 +516,14 @@ export interface ForgeState {
   phase: ForgePhase;
   /** Active forge configuration. */
   config: ForgeConfig | null;
+  /**
+   * The input form as it started the run the store holds, or null for a run
+   * another screen set up: `setConfig` drops it, and the form keeps its own
+   * right after (`keepForm`).
+   */
+  formLeft: ForgeFormLeft | null;
+  /** Keep the input form as it starts a run. */
+  keepForm: (left: ForgeFormLeft) => void;
   /** Dependency graph built from metadata scan. */
   graph: ForgeGraph | null;
   /**
@@ -1035,6 +1074,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     // unless it is asked to, after this.
     set({
       config,
+      formLeft: null,
       plan: null,
       planError: null,
       planAsked: null,
@@ -1052,6 +1092,10 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       directDiscoveryId: null,
       directDiscoveryError: null,
     });
+  },
+
+  keepForm(formLeft: ForgeFormLeft): void {
+    set({ formLeft });
   },
 
   awaitDiscovery(discoveryId: string): void {
@@ -1798,7 +1842,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
    */
   cloneWholeOrgAgain(orgs: ForgeWholeOrgAgain): void {
     get().forgeAgain();
-    set({ wholeOrgAgain: { ...orgs } });
+    set({ formLeft: null, wholeOrgAgain: { ...orgs } });
   },
 
   takeWholeOrgAgain(): ForgeWholeOrgAgain | null {
@@ -1814,7 +1858,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
    */
   handOverTable(table: ForgeHandedOverTable): void {
     get().forgeAgain();
-    set({ config: null, wholeOrgAgain: null, handedOverTable: { ...table } });
+    set({ config: null, formLeft: null, wholeOrgAgain: null, handedOverTable: { ...table } });
   },
 
   takeHandedOverTable(): ForgeHandedOverTable | null {

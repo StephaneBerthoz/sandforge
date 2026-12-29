@@ -284,6 +284,22 @@ describe('ForgePage — Back, then Discover again', () => {
     expect(useForgeStore.getState().graph).toEqual(SECOND_GRAPH);
   });
 
+  it('comes back between the same orgs, with the options as they were left', async () => {
+    renderPage();
+    fireEvent.click(screen.getByLabelText(/skip ?empty/i));
+    host('forge:discover:response', { graph: FIRST_GRAPH }, discover());
+    expect(await objectsShown()).toBe('1');
+
+    fireEvent.click(screen.getByTestId('forge-back-btn'));
+    await screen.findByTestId('forge-input');
+
+    // Discovered again without a choice made twice.
+    fireEvent.click(screen.getByTestId('forge-discover-btn'));
+    const [first, second] = posted('forge:discover').map(({ payload }) => payload);
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ config: { targetOrgId: 'org-target', skipEmpty: true } });
+  });
+
   it('comes back from the discovery of the whole org under the ALL chip, between the same orgs', async () => {
     // The chip lived in the input screen's own state, and went with it: Back
     // showed the record tab under Direct, the target no longer picked.

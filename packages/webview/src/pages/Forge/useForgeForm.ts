@@ -20,6 +20,7 @@ import type {
   ForgeConfig,
   ForgeDepth,
   ForgeExecutionResult,
+  ForgeFormLeft,
   ForgeInputMode,
   ForgeTemplate,
   ForgeHandedOverTable,
@@ -52,6 +53,9 @@ import type { RootsPreviewState } from './useRootsPreview';
  * relationship at all but takes the whole source org.
  */
 export const DEPTH_OPTIONS: ForgeDepth[] = ['direct', 'full', 'custom', 'all'];
+
+/** How many levels a custom depth walks until the user says otherwise. */
+const DEFAULT_CUSTOM_DEPTH = 3;
 
 /** Map depth value to its i18n key. */
 export const DEPTH_KEYS: Record<ForgeDepth, string> = {
@@ -328,18 +332,73 @@ export interface ForgeFormState {
   clearCarried: () => void;
 }
 
+/** What the form opens on: its own choices, and those the run's config says. */
+interface ForgeFormOpening extends Omit<ForgeFormLeft, 'sentCap'> {
+  sourceOrgId: string;
+  targetOrgId: string;
+  anonymize: boolean;
+  skipEmpty: boolean;
+  keepContactPoints: boolean;
+  sample: ForgeSampleOptions | undefined;
+}
+
 /**
- * The clone of the whole org the store's run is, for the form to come back
- * to: its orgs, and the run whose options it puts back. None for any other
- * run, nor when the store holds none.
+ * The form of the run the store holds, for the input screen to come back to:
+ * from its discovery or its Review, or Forge again from its results. As it was
+ * left when it started that run, with what Review changed since; of a run it
+ * did not start, one taken up from the history, as that run's config says.
+ * None when the store holds no run, or the record Home handed over, whose
+ * other choices are a new run's.
+ *
+ * The form's fields were its own state, gone with the input screen: Back from
+ * the graph gave the record back, and lost the target org, Skip empty objects
+ * and the record limit.
  */
-function wholeOrgOfTheRun(): (ForgeWholeOrgAgain & { run: ForgeConfig }) | null {
-  const run = useForgeStore.getState().config;
-  if (!run || !clonesWholeOrg(run)) return null;
+function formOfTheRun(orgs: readonly SalesforceOrg[]): ForgeFormOpening | null {
+  const { config, formLeft } = useForgeStore.getState();
+  if (!config || (!formLeft && !config.targetOrgId)) return null;
+  const all = clonesWholeOrg(config);
+  const held = (id: string): string => (orgs.some((o) => o.id === id) ? id : '');
+  const cap = config.maxRecordsPerObject;
+  const { sentCap, ...left } = formLeft ?? leftByConfig(config);
   return {
-    sourceOrgId: run.sourceOrgId || undefined,
-    targetOrgId: run.targetOrgId || undefined,
-    run,
+    ...left,
+    sourceOrgId: held(config.sourceOrgId),
+    targetOrgId: held(config.targetOrgId),
+    anonymize: config.anonymizePII,
+    skipEmpty: config.skipEmpty,
+    expandOrphanParents: all
+      ? left.expandOrphanParents
+      : (config.expandOrphanParents ?? left.expandOrphanParents),
+    keepContactPoints: config.keepContactPoints ?? false,
+    recordLimit: all || cap === sentCap ? left.recordLimit : recordLimitOptionFor(cap),
+    sample: all && config.sample ? panelSampleOf(config.sample) : undefined,
+  };
+}
+
+/** The choices of a run the form did not start, as its config says them. */
+function leftByConfig(config: ForgeConfig): ForgeFormLeft {
+  const all = clonesWholeOrg(config);
+  const mode =
+    config.inputMode === 'ai' || config.inputMode === 'org' ? 'record' : config.inputMode;
+  const soqlQuery = mode === 'soql' ? (config.soqlQuery ?? '') : '';
+  return {
+    inputMode: mode,
+    recordId: mode === 'record' ? (config.recordId ?? '') : '',
+    soqlQuery,
+    before181Query:
+      config.queryScope === undefined && soqlQuery.length > 0 ? soqlQuery.trim() : null,
+    selectedTemplate: mode === 'template' ? (config.templateId ?? '') : '',
+    depth: all ? 'all' : config.depth,
+    customDepth: config.customDepth ?? DEFAULT_CUSTOM_DEPTH,
+    maxNodes: all ? undefined : config.maxNodes,
+    recordLimit: all ? 'smart' : recordLimitOptionFor(config.maxRecordsPerObject),
+    anonymizeChosen: true,
+    anonymizeOffByFile: false,
+    expandOrphanParents: config.expandOrphanParents ?? false,
+    carriedFiles: null,
+    ai: { prompt: '', draft: '', verdict: null },
+    sentCap: config.maxRecordsPerObject,
   };
 }
 
@@ -376,17 +435,20 @@ export function useForgeForm(): ForgeFormState {
   const sendMessage = useSendMessage();
 
   /* ---- Local form state ---- */
-  const [inputMode, setInputMode] = useState<ForgeTabMode>('record');
-  const [recordId, setRecordId] = useState('');
-  const [soqlQuery, setSoqlQuery] = useState('');
+  const [opened] = useState(() => formOfTheRun(orgs));
+  const [inputMode, setInputMode] = useState<ForgeTabMode>(opened?.inputMode ?? 'record');
+  const [recordId, setRecordId] = useState(opened?.recordId ?? '');
+  const [soqlQuery, setSoqlQuery] = useState(opened?.soqlQuery ?? '');
   /**
    * The query of a past run put back in the form that predates 1.81.0, when
    * a query read each related table whole: said while the query is that one.
    */
-  const [before181Query, setBefore181Query] = useState<string | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState('');
-  const [depth, setDepthState] = useState<ForgeDepth>('direct');
-  const [customDepth, setCustomDepth] = useState(3);
+  const [before181Query, setBefore181Query] = useState<string | null>(
+    opened?.before181Query ?? null,
+  );
+  const [selectedTemplate, setSelectedTemplate] = useState(opened?.selectedTemplate ?? '');
+  const [depth, setDepthState] = useState<ForgeDepth>(opened?.depth ?? 'direct');
+  const [customDepth, setCustomDepth] = useState(opened?.customDepth ?? DEFAULT_CUSTOM_DEPTH);
   /**
    * How many objects discovery may reach, when the default is not enough.
    *
@@ -394,9 +456,9 @@ export function useForgeForm(): ForgeFormState {
    * every run did before: the preview announced a truncated graph and there
    * was nothing here to answer it with.
    */
-  const [maxNodes, setMaxNodes] = useState<number | undefined>(undefined);
-  const [sourceOrgId, setSourceOrgIdState] = useState('');
-  const [targetOrgId, setTargetOrgId] = useState('');
+  const [maxNodes, setMaxNodes] = useState<number | undefined>(opened?.maxNodes);
+  const [sourceOrgId, setSourceOrgIdState] = useState(opened?.sourceOrgId ?? '');
+  const [targetOrgId, setTargetOrgId] = useState(opened?.targetOrgId ?? '');
   /*
    * On by default in the mode `everything` (`sandforge.anonymization.mode`),
    * off otherwise; the user's own choice, a template's or a past run's stands
@@ -404,14 +466,14 @@ export function useForgeForm(): ForgeFormState {
    * the form is drawn.
    */
   const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
-  const [anonymize, setAnonymizeState] = useState(everythingByDefault);
-  const anonymizeChosen = useRef(false);
+  const [anonymize, setAnonymizeState] = useState(opened?.anonymize ?? everythingByDefault);
+  const anonymizeChosen = useRef(opened?.anonymizeChosen ?? false);
   /**
    * A template or a past run put back in the form left the box off: what it
    * holds for a source of no real data, in place of the mode's default, until
    * a choice is made. See `offToTheSource`.
    */
-  const anonymizeOffByFile = useRef(false);
+  const anonymizeOffByFile = useRef(opened?.anonymizeOffByFile ?? false);
   const setAnonymize = useCallback((on: boolean): void => {
     anonymizeChosen.current = true;
     anonymizeOffByFile.current = false;
@@ -422,27 +484,29 @@ export function useForgeForm(): ForgeFormState {
       setAnonymizeState(true);
     }
   }, [everythingByDefault]);
-  const [skipEmpty, setSkipEmpty] = useState(false);
-  const [expandOrphanParents, setExpandOrphanParents] = useState(false);
+  const [skipEmpty, setSkipEmpty] = useState(opened?.skipEmpty ?? false);
+  const [expandOrphanParents, setExpandOrphanParents] = useState(
+    opened?.expandOrphanParents ?? false,
+  );
   /**
    * Off, the default: every email address and phone number the run writes is
    * neutralized, so what the target's automation sends to them reaches no
    * one. On, they go as the source holds them.
    */
-  const [keepContactPoints, setKeepContactPoints] = useState(false);
+  const [keepContactPoints, setKeepContactPoints] = useState(opened?.keepContactPoints ?? false);
   /**
    * Per-object record cap, expressed as a string in the dropdown:
    * 'smart' (set by the run's input, see `recordLimitValue`) | 'all' |
    * '10'..'1000'. Translated into a number (or undefined) before being sent
    * to the executor as `maxRecordsPerObject`.
    */
-  const [recordLimit, setRecordLimit] = useState<string>('smart');
+  const [recordLimit, setRecordLimit] = useState<string>(opened?.recordLimit ?? 'smart');
   /**
    * The options of a sample of the whole org, or undefined for every record:
    * sent with a clone of the whole org alone. A past run's come back with it,
    * to be drawn again with the same seed and draw.
    */
-  const [sample, setSample] = useState<ForgeSampleOptions | undefined>(undefined);
+  const [sample, setSample] = useState<ForgeSampleOptions | undefined>(opened?.sample);
   const setSampled = useCallback((on: boolean): void => {
     setSample((kept) => (on ? (kept ?? {}) : undefined));
   }, []);
@@ -462,7 +526,9 @@ export function useForgeForm(): ForgeFormState {
    * started the run's config, which starts with no file copied. Never the
    * acceptance: each run asks for it again.
    */
-  const [carriedFiles, setCarriedFiles] = useState<{ maxFileSizeMB: number } | null>(null);
+  const [carriedFiles, setCarriedFiles] = useState<{ maxFileSizeMB: number } | null>(
+    opened?.carriedFiles ?? null,
+  );
 
   /*
    * A clone of an org that holds real people's data anonymizes their
@@ -546,19 +612,10 @@ export function useForgeForm(): ForgeFormState {
    * the store once, and kept for the form's life: the source the panel has
    * selected is taken just before, on every pass of the effects, and the
    * second pass React makes in development gave the run's source back to it.
-   *
-   * Or come back to the clone of the whole org the store's run is — back from
-   * its discovery or its Review, or Forge again from its results: the ALL
-   * chip and its orgs, and its options as they were left, Anonymize PII
-   * unticked included, which stays as it was left once ALL came. The chip was
-   * the form's own state, gone with the input screen: Back from the discovery
-   * of the whole org showed the record tab under Direct, as the record id of
-   * a run from a record comes back from the store (see
-   * `adoptHandedOverRecord`).
    */
-  const wholeOrgAgain = useRef<(ForgeWholeOrgAgain & { run?: ForgeConfig }) | null>(null);
+  const wholeOrgAgain = useRef<ForgeWholeOrgAgain | null>(null);
   const adoptWholeOrgAgain = useLatestRef(() => {
-    wholeOrgAgain.current ??= useForgeStore.getState().takeWholeOrgAgain() ?? wholeOrgOfTheRun();
+    wholeOrgAgain.current ??= useForgeStore.getState().takeWholeOrgAgain();
     const again = wholeOrgAgain.current;
     if (!again) return;
     const held = (id: string | undefined): id is string =>
@@ -569,10 +626,6 @@ export function useForgeForm(): ForgeFormState {
       : sourceOrgId || (selectedOrgId ?? '');
     if (held(again.sourceOrgId)) setSourceOrgIdState(again.sourceOrgId);
     if (held(again.targetOrgId)) setTargetOrgId(again.targetOrgId);
-    if (again.run) {
-      applyRunOptions(again.run);
-      return;
-    }
     setDepthState('all');
     anonymizeFor('all', source);
   });
@@ -620,7 +673,7 @@ export function useForgeForm(): ForgeFormState {
   } = useRecordPreview(recordId, sourceOrgId);
 
   /* ---- AI tab (composed hook): a checked draft is checked against the source org ---- */
-  const ai = useForgeAIPlan(sourceOrgId);
+  const ai = useForgeAIPlan(sourceOrgId, opened?.ai);
 
   /**
    * Past runs, from the extension's own store rather than this session's.
@@ -914,6 +967,28 @@ export function useForgeForm(): ForgeFormState {
     if (carriedFiles) setFileCopy({ enabled: true, maxFileSizeMB: carriedFiles.maxFileSizeMB });
   }, [carriedFiles, setFileCopy]);
 
+  /** Hand the run its config, and keep the form as it stands to come back to. */
+  const startRunFrom = useLatestRef((config: ForgeConfig): void => {
+    setConfig(config);
+    useForgeStore.getState().keepForm({
+      inputMode,
+      recordId,
+      soqlQuery,
+      before181Query,
+      selectedTemplate,
+      depth,
+      customDepth,
+      maxNodes,
+      recordLimit,
+      anonymizeChosen: anonymizeChosen.current,
+      anonymizeOffByFile: anonymizeOffByFile.current,
+      expandOrphanParents,
+      carriedFiles,
+      ai: { prompt: ai.prompt, draft: ai.draft, verdict: ai.verdict },
+      sentCap: config.maxRecordsPerObject,
+    });
+  });
+
   /**
    * Build the config and start its discovery. With `direct`, the discovery is
    * a Clone directly's: its answer starts the run, with no stop on the
@@ -948,7 +1023,7 @@ export function useForgeForm(): ForgeFormState {
           carried,
         );
 
-        setConfig(config);
+        startRunFrom.current(config);
         // Copying the files is a choice of the Review screen, which a Clone
         // directly skips: its run copies none, as it always did, and never waits
         // on an acceptance no screen is there to give. A clone of the whole org
@@ -978,7 +1053,7 @@ export function useForgeForm(): ForgeFormState {
       sample,
       carried,
       takeCarriedFiles,
-      setConfig,
+      startRunFrom,
       setPhase,
       sendMessage,
     ],
@@ -1030,7 +1105,7 @@ export function useForgeForm(): ForgeFormState {
         },
         carried,
       );
-      setConfig(config);
+      startRunFrom.current(config);
       takeCarriedFiles();
       setGraph(buildSyntheticForgeGraph(objects));
       requestForgePlan();
@@ -1050,7 +1125,7 @@ export function useForgeForm(): ForgeFormState {
     recordLimitValue,
     carried,
     takeCarriedFiles,
-    setConfig,
+    startRunFrom,
     setGraph,
     setPhase,
   ]);
@@ -1096,7 +1171,7 @@ export function useForgeForm(): ForgeFormState {
         },
         carried,
       );
-      setConfig(config);
+      startRunFrom.current(config);
       takeCarriedFiles();
       setGraph(lastGraph);
       // Re-generate the plan from the cached graph; the wizard's Review tab
@@ -1121,7 +1196,7 @@ export function useForgeForm(): ForgeFormState {
     targetOrgId,
     carried,
     takeCarriedFiles,
-    setConfig,
+    startRunFrom,
     setGraph,
     setPhase,
   ]);

@@ -26,6 +26,13 @@ export interface ForgeAIVerdict {
   explanation?: string;
 }
 
+/** What the AI tab holds as it is left: the description, the draft, and what its check said. */
+export interface ForgeAIDraft {
+  prompt: string;
+  draft: string;
+  verdict: ForgeAIVerdict | null;
+}
+
 /** State and actions of the AI tab. */
 export interface ForgeAIPlanState {
   /** The description typed for the model. */
@@ -64,11 +71,15 @@ export interface ForgeAIPlanState {
  * button does that, and only for a query whose check passed.
  *
  * @param sourceOrgId - The org the query is to be read from, and checked against.
+ * @param left - What the tab held when it was left, to come back to.
  */
-export function useForgeAIPlan(sourceOrgId: string): ForgeAIPlanState {
-  const [prompt, setPrompt] = useState('');
-  const [draft, setDraft] = useState('');
-  const [verdict, setVerdict] = useState<ForgeAIVerdict | null>(null);
+export function useForgeAIPlan(
+  sourceOrgId: string,
+  left: ForgeAIDraft = { prompt: '', draft: '', verdict: null },
+): ForgeAIPlanState {
+  const [prompt, setPrompt] = useState(left.prompt);
+  const [draft, setDraft] = useState(left.draft);
+  const [verdict, setVerdict] = useState(left.verdict);
   // A draft is a catalogue read, up to five describes, a model call, one more
   // describe and the org's query plan, one after the other: on a cold cache
   // that outlasts the default 30 s, and the tab would call a draft still on

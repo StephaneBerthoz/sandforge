@@ -362,3 +362,169 @@ describe('useForgeForm, Anonymize PII for a source that holds real people’s da
     expect(result.current.anonymize).toBe(true);
   });
 });
+
+/**
+ * The input screen goes as its run starts, and its choices with it: Back from
+ * the graph gave the record back, and lost the target org, Skip empty objects
+ * and the record limit.
+ */
+describe('useForgeForm, come back to from the run it started', () => {
+  const SOURCE = {
+    id: 'org-source',
+    alias: 'source',
+    username: 'admin@source.example.invalid',
+    orgType: 'Sandbox',
+  } as SalesforceOrg;
+  const TARGET = { ...SOURCE, id: 'org-target', alias: 'target' } as SalesforceOrg;
+  const PANEL_ORG = { ...SOURCE, id: 'org-panel', alias: 'panel' } as SalesforceOrg;
+
+  type Form = ReturnType<typeof useForgeForm>;
+
+  beforeEach(() => {
+    useForgeStore.getState().reset();
+    useOrgStore.setState({ orgs: [SOURCE, TARGET, PANEL_ORG], selectedOrgId: PANEL_ORG.id });
+  });
+
+  /** The choices the form shows. */
+  function choicesOf(form: Form): Partial<Form> {
+    return {
+      inputMode: form.inputMode,
+      recordId: form.recordId,
+      soqlQuery: form.soqlQuery,
+      selectedTemplate: form.selectedTemplate,
+      depth: form.depth,
+      customDepth: form.customDepth,
+      maxNodes: form.maxNodes,
+      sourceOrgId: form.sourceOrgId,
+      targetOrgId: form.targetOrgId,
+      anonymize: form.anonymize,
+      skipEmpty: form.skipEmpty,
+      expandOrphanParents: form.expandOrphanParents,
+      keepContactPoints: form.keepContactPoints,
+      recordLimit: form.recordLimit,
+      sampled: form.sampled,
+    };
+  }
+
+  /** The form with every choice changed, a run started from it, then the form come back to. */
+  function leftAndBack(
+    change: (form: { current: Form }) => void,
+    meanwhile: () => void = () => undefined,
+  ): { left: Partial<Form>; back: { current: Form } } {
+    const first = renderHook(() => useForgeForm(), { wrapper: StrictMode });
+    const { result } = first;
+    act(() => result.current.setSourceOrgId(SOURCE.id));
+    act(() => result.current.setTargetOrgId(TARGET.id));
+    act(() => result.current.setSkipEmpty(true));
+    act(() => result.current.setExpandOrphanParents(true));
+    act(() => result.current.setKeepContactPoints(true));
+    act(() => result.current.setAnonymize(true));
+    act(() => result.current.setMaxNodes(120));
+    act(() => result.current.setCustomDepth(5));
+    act(() => result.current.setRecordLimit('500'));
+    change(result);
+    const left = choicesOf(result.current);
+    act(() => result.current.handleDiscover());
+    expect(useForgeStore.getState().phase).toBe('discovery');
+    first.unmount();
+    act(meanwhile);
+    return { left, back: renderHook(() => useForgeForm(), { wrapper: StrictMode }).result };
+  }
+
+  it.each<[string, (form: { current: Form }) => void]>([
+    [
+      'a record',
+      (form) => {
+        act(() => form.current.setSoqlQuery('SELECT Id FROM Case'));
+        act(() => form.current.handleRecordIdChange('001000000000001AAA'));
+      },
+    ],
+    [
+      'a query, under a custom depth and Smart',
+      (form) => {
+        act(() => form.current.handleRecordIdChange('001000000000001AAA'));
+        act(() => form.current.setInputMode('soql'));
+        act(() => form.current.setSoqlQuery('SELECT Id FROM Account LIMIT 3'));
+        act(() => form.current.setDepth('custom'));
+        act(() => form.current.setRecordLimit('smart'));
+      },
+    ],
+    [
+      'a starter template',
+      (form) => {
+        act(() => form.current.setInputMode('template'));
+        act(() => form.current.setSelectedTemplate('builtin:account-360'));
+        act(() => form.current.handleRecordIdChange('001000000000001AAA'));
+      },
+    ],
+    [
+      'a sample of the whole org',
+      (form) => {
+        act(() => form.current.handleRecordIdChange('001000000000001AAA'));
+        act(() => form.current.setDepth('all'));
+        act(() => form.current.setSampled(true));
+      },
+    ],
+  ])('opens on every choice as it was left, of %s', (_what, change) => {
+    const { left, back } = leftAndBack(change);
+
+    expect(choicesOf(back.current)).toEqual(left);
+    expect(back.current.canDiscover).toBe(true);
+  });
+
+  it('takes what Review changed of the run since', () => {
+    const { left, back } = leftAndBack(
+      (form) => act(() => form.current.handleRecordIdChange('001000000000001AAA')),
+      () =>
+        useForgeStore.getState().updateConfig((config) => ({ ...config, maxRecordsPerObject: 50 })),
+    );
+
+    expect(choicesOf(back.current)).toEqual({ ...left, recordLimit: '50' });
+  });
+
+  it('opens on the run another screen took up from the history, between its orgs', () => {
+    useForgeStore.getState().setConfig({
+      ...CONFIG,
+      sourceOrgId: SOURCE.id,
+      targetOrgId: TARGET.id,
+      skipEmpty: true,
+      maxRecordsPerObject: 100,
+    });
+
+    const { result } = renderHook(() => useForgeForm());
+
+    expect(choicesOf(result.current)).toMatchObject({
+      recordId: CONFIG.recordId,
+      sourceOrgId: SOURCE.id,
+      targetOrgId: TARGET.id,
+      skipEmpty: true,
+      recordLimit: '100',
+    });
+  });
+
+  it('opens on a new run’s choices for a record Home hands over after it', () => {
+    const { back } = leftAndBack(
+      (form) => act(() => form.current.handleRecordIdChange('001000000000009AAA')),
+      () => useForgeStore.getState().setConfig({ ...CONFIG, sourceOrgId: PANEL_ORG.id }),
+    );
+
+    expect(choicesOf(back.current)).toMatchObject({
+      recordId: CONFIG.recordId,
+      sourceOrgId: PANEL_ORG.id,
+      targetOrgId: '',
+      skipEmpty: false,
+      recordLimit: 'smart',
+      anonymize: false,
+    });
+  });
+
+  it('leaves out an org no longer connected', () => {
+    const { back } = leftAndBack(
+      (form) => act(() => form.current.handleRecordIdChange('001000000000001AAA')),
+      () => useOrgStore.setState({ orgs: [SOURCE, PANEL_ORG] }),
+    );
+
+    expect(back.current.sourceOrgId).toBe(SOURCE.id);
+    expect(back.current.targetOrgId).toBe('');
+  });
+});
