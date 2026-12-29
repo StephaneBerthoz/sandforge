@@ -34,6 +34,7 @@ import {
   surveyed,
   writeRefusal,
 } from './realDescribes.js';
+import { RuledContactsOrg } from './ruledContactsOrg.js';
 import { SampleSourceOrg } from './sampleSourceOrg.js';
 import { SlicedOrg } from './slicedOrg.js';
 import { TeamSellingOrg } from './teamSellingOrg.js';
@@ -687,6 +688,7 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     org.source.columns.set('FeedItem', ['Id', 'LastModifiedById']);
     return org.deps().queryRecords('src', READ_FEED_ITEM);
   },
+  'ruledContactsOrg.ts': () => new RuledContactsOrg().connection.query(READ_FEED_ITEM),
   'sampleSourceOrg.ts': () => {
     const org = new SampleSourceOrg();
     org.add('FeedItem', { Id: FEED_ITEM, LastModifiedById: USER });
@@ -852,6 +854,27 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
     const org = new QueryRootsOrg();
     return {
       send: async () => org.deps().updateRecords?.('tgt', 'Account', [{ Id: ACCOUNT, ...DATED }]),
+    };
+  },
+  'ruledContactsOrg.ts: create': () => {
+    const org = new RuledContactsOrg();
+    return {
+      send: () => org.connection.sobject('Account').create([DATED]),
+      kept: () => org.contacts,
+    };
+  },
+  'ruledContactsOrg.ts: upsert': () => {
+    const org = new RuledContactsOrg();
+    return {
+      send: () => org.connection.sobject('Account').upsert([DATED], 'Ref__c'),
+      kept: () => org.contacts,
+    };
+  },
+  'ruledContactsOrg.ts: update': () => {
+    const org = new RuledContactsOrg([{ Id: ACCOUNT }]);
+    return {
+      send: () => org.connection.sobject('Account').update([{ Id: ACCOUNT, ...DATED }]),
+      kept: () => org.contacts,
     };
   },
   'slicedOrg.ts: update': () => {
