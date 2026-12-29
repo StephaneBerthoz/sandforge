@@ -5,7 +5,9 @@ All notable changes to SandForge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.95.1] - 2026-12-29
+
+A rewind leaves what changed while it waited for your answer, a backup stays until you remove it, and Anonymize everything replaces the custom address of a person account.
 
 ### Changed
 
@@ -14,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Checkpoints**: `sandforge checkpoint rewind`, a pipeline's Rewind step and the MCP tool leave what their own user changed, created or masked between the preview and the first write, and list it as changed since the preview: exit 3, or 1 when that left nothing to rewind. They undid it, or deleted it, without a word. In the panel, a record the preview did not list is left the same way; one it listed is still given back whole. `sandforge env reset` and `sandforge env destroy --rewind` still read the org again after your answer, held to the number of records you saw.
+- **Anonymization**: Anonymize everything replaces the custom address a person account shows from its contact, which kept the real one.
 - **Automation**: `sandforge pipeline`, its plan and its dry run too, no longer deletes the backups other commands took more than a day before (since 1.81.0).
 - **DataOps**: two VS Code profiles of one machine no longer delete each other's backups a day after they are taken (since 1.50.0).
 - **DataOps**: `sandforge backup --list` says when the records of a backup are no longer on this machine.
