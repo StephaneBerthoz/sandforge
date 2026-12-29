@@ -2009,6 +2009,7 @@
       "autoResolved_one": "Resolvido automaticamente ({{count}} campo)",
       "autoResolved_other": "Resolvido automaticamente ({{count}} campos)",
       "timestamp": "Data e hora",
+      "nothingWritten": "Nada foi gravado: o destino mantém o registro como está.",
       "deletedInSource": "A origem excluiu este registro depois que ele foi editado na {{org}}. Exclua-o lá também, ou mantenha-o.",
       "deleteInTarget": "Excluí-lo no destino",
       "keepInTarget": "Mantê-lo no destino",

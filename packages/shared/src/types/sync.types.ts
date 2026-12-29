@@ -2001,6 +2001,8 @@ export interface UIConflict {
   resolution?: ConflictStrategy;
   /** Per-field resolution choices when strategy is 'manual' */
   fieldResolutions?: Record<string, FieldResolution>;
+  /** Whether the decision was settled without a write: the target keeps what it holds. */
+  nothingWritten?: true;
 }
 
 // ─── CDC (Change Data Capture) Real-Time Sync Types ──────────────────────────

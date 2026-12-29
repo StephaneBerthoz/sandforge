@@ -500,6 +500,36 @@ describe('useCDCLiveStore', () => {
     });
   });
 
+  it('notes a decision the host settled without a write, and none it wrote', () => {
+    const decided = (id: string) => ({
+      id,
+      objectApiName: 'Lead',
+      recordId: '00Q1',
+      conflictType: 'edit/edit' as const,
+      sourceValues: { Title: 'a' },
+      targetValues: { Title: 'b' },
+      conflictFields: ['Title'],
+      timestamp: '2026-09-23T11:00:00.000Z',
+      resolved: true,
+    });
+    useConflictStore.setState({ conflicts: [decided('Lead:00Q1:1'), decided('Lead:00Q1:2')] });
+
+    const answer = (conflictId: string, resolvedValues: Record<string, unknown>): void =>
+      fromHost('realtime:conflict-resolved', {
+        conflictId,
+        resolution: 'manual',
+        success: true,
+        resolvedValues,
+      });
+    answer('Lead:00Q1:1', {});
+    answer('Lead:00Q1:2', { Title: 'a', Id: '00Q1' });
+
+    expect(useConflictStore.getState().conflicts.map((c) => c.nothingWritten)).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
   describe('a decision on many held changes', () => {
     const held = (n: number) =>
       Array.from({ length: n }, (_, i) => ({

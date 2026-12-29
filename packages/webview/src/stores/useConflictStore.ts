@@ -43,6 +43,8 @@ export interface ConflictStoreActions {
   clearResolved: () => void;
   /** Mark a conflict undecided again: the host could not apply the decision. */
   reopenConflict: (id: string) => void;
+  /** Note that the decision on a conflict was settled without a write, as the host said. */
+  settledUnwritten: (id: string) => void;
 }
 
 /**
@@ -192,6 +194,14 @@ export const useConflictStore = create<ConflictStoreState & ConflictStoreActions
         c.id === id
           ? { ...c, resolved: false, resolution: undefined, fieldResolutions: undefined }
           : c,
+      ),
+    });
+  },
+
+  settledUnwritten(id: string): void {
+    set({
+      conflicts: get().conflicts.map((c) =>
+        c.id === id && c.resolved ? { ...c, nothingWritten: true } : c,
       ),
     });
   },

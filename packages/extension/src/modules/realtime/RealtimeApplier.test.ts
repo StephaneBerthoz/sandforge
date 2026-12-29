@@ -1047,6 +1047,27 @@ describe('RealtimeApplier — deciding a held change', () => {
     expect(calls[0].records).toEqual([{ NumberOfEmployees: 12, Ext__c: 'K1' }]);
   });
 
+  // Sent, the value the target already held fired its automation, moved its
+  // modification date and counted among the records written over.
+  it('leaves out the fields picked from the target, and sends nothing when no other is picked', async () => {
+    const { subject, change, write, calls } = await heldChange();
+
+    expect(
+      await subject.resolve(change, 'manual', {
+        Title: { value: 'Old', source: 'target' },
+        NumberOfEmployees: { value: 3, source: 'target' },
+      }),
+    ).toEqual({ success: true, resolvedValues: {} });
+    expect(write).not.toHaveBeenCalled();
+
+    const mixed = await subject.resolve(change, 'manual', {
+      Title: { value: 'Buyer', source: 'source' },
+      NumberOfEmployees: { value: 3, source: 'target' },
+    });
+    expect(mixed).toEqual({ success: true, resolvedValues: { Title: 'Buyer', Ext__c: 'K1' } });
+    expect(calls.map((call) => call.records)).toEqual([[{ Title: 'Buyer', Ext__c: 'K1' }]]);
+  });
+
   it('writes nothing when the target wins', async () => {
     const { subject, change, write } = await heldChange();
 

@@ -327,6 +327,17 @@ describe('ConflictResolutionPanel', () => {
     );
   });
 
+  it('says a decided conflict was settled without a write, once the host said it wrote nothing', () => {
+    const decided = makeMockConflict({ resolved: true, resolution: 'manual' });
+    const { rerender } = render(<ConflictResolutionPanel conflict={decided} />);
+    expect(screen.queryByTestId('resolved-unwritten')).toBeNull();
+
+    rerender(<ConflictResolutionPanel conflict={{ ...decided, nothingWritten: true }} />);
+    expect(screen.getByTestId('resolved-unwritten').textContent).toBe(
+      'Nothing was written: the target keeps the record as it holds it.',
+    );
+  });
+
   it('should show read-only summary for resolved conflicts', () => {
     const resolved = makeMockConflict({
       resolved: true,

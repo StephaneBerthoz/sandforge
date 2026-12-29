@@ -546,6 +546,11 @@ function handleExtensionMessage(event: MessageEvent): void {
       // can be decided again; the host says why in a notification.
       if (msg.payload?.success === false) {
         useConflictStore.getState().reopenConflict(msg.payload.conflictId);
+      } else if (
+        msg.payload?.resolvedValues &&
+        Object.keys(msg.payload.resolvedValues).length === 0
+      ) {
+        useConflictStore.getState().settledUnwritten(msg.payload.conflictId);
       }
       break;
     }

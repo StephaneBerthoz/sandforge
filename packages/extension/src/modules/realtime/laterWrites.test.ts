@@ -55,6 +55,24 @@ describe('LaterWrites', () => {
     });
   });
 
+  it('counts a field picked from the target as not asked for: it is left as the target holds it', () => {
+    const writes = new LaterWrites();
+    writes.note(RECORD, { replayId: 5, fields: ['Title'] });
+    const fromTarget = { value: 'Old', source: 'target' } as const;
+
+    expect(
+      writes.stillToWrite(RECORD, held, 'manual', {
+        Title: fromTarget,
+        Company: { value: 'Acme', source: 'source' },
+      }),
+    ).toEqual({ refused: false, change: held, overtaken: [] });
+    // Refused, a decision to keep the target was told to keep the target.
+    writes.note(RECORD, { replayId: 6 });
+    expect(
+      writes.stillToWrite(RECORD, held, 'manual', { Title: fromTarget, Company: fromTarget }),
+    ).toEqual({ refused: false, change: held, overtaken: [] });
+  });
+
   it('refuses once every field asked for was written, and once the record was deleted', () => {
     const writes = new LaterWrites();
     writes.note(RECORD, { replayId: 5, fields: ['Title', 'Company', 'Phone'] });

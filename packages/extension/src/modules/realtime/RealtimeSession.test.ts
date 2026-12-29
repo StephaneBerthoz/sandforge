@@ -738,7 +738,7 @@ describe('RealtimeSession', () => {
       const { subject, resolve } = await overtakenBy(['Title']);
 
       const title = await subject.resolveConflict(change.conflictId, 'manual', {
-        Title: { value: 'Old', source: 'target' },
+        Title: { value: 'Buyer', source: 'source' },
       });
       expect(title.success).toBe(false);
       expect(title.error).toMatch(/^A later change of this record was written to the target/);
@@ -906,6 +906,19 @@ describe('RealtimeSession', () => {
         overtaken: ['Title', 'Company'],
       });
       expect(lead).toMatchObject({ Title: 'B', Company: 'Beta', Rating: 'Hot' });
+    });
+
+    it('settles the older one picked from the target field by field, over a later write too, and writes nothing', async () => {
+      const { subject, lead } = await bothHeld({ Title: 'A' }, { Title: 'B' });
+      await subject.resolveConflict(later, 'source_wins');
+
+      expect(
+        await subject.resolveConflict(older, 'manual', {
+          Title: { value: 'Old', source: 'target' },
+        }),
+      ).toEqual({ success: true, resolvedValues: {} });
+      expect(lead['Title']).toBe('B');
+      expect(subject.heldChanges()).toEqual([]);
     });
 
     it('writes the older one whole once the later was decided for the target, which wrote nothing', async () => {

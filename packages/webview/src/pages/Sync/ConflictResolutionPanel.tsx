@@ -158,6 +158,11 @@ export const ConflictResolutionPanel: React.FC<ConflictResolutionPanelProps> = (
           <span className="font-mono text-[10px]">{conflict.recordId}</span>
           <Badge variant="success">{t('sync.conflictResolution.resolved')}</Badge>
         </div>
+        {conflict.nothingWritten && (
+          <p className="text-xs" data-testid="resolved-unwritten">
+            {t('sync.conflictResolution.nothingWritten')}
+          </p>
+        )}
         <ConflictDiffViewer conflict={conflict} />
         {conflict.fieldResolutions && (
           <div data-testid="resolved-summary">

@@ -34,6 +34,15 @@ export type StillToWrite =
       overtaken: string[];
     };
 
+/**
+ * Whether the pick made on a field writes it: one for the target's value
+ * leaves the field as the target holds it, which may have changed since the
+ * page showed it.
+ */
+export function pickWrites(pick: FieldResolution | undefined): boolean {
+  return pick !== undefined && pick.source !== 'target';
+}
+
 /** The latest change that wrote each field of the records held changes are about. */
 export class LaterWrites {
   private readonly records = new Map<string, { deleted: number; fields: Map<string, number> }>();
@@ -57,7 +66,8 @@ export class LaterWrites {
    * What a decision on a held change can still write: the change less the
    * fields a later one wrote. Refused when none is left of those it asks for,
    * when the record was deleted since, and for a deletion once anything of the
-   * record was written.
+   * record was written. A decision that asks for no field writes nothing, and
+   * is never refused.
    *
    * @param record - The record, as {@link note} was given it.
    * @param change - The change as it was held.
@@ -73,17 +83,18 @@ export class LaterWrites {
     const known = this.records.get(record);
     const later = (replayId: number | undefined): boolean => (replayId ?? 0) > change.replayId;
     if (known === undefined) return { refused: false, change, overtaken: [] };
-    if (later(known.deleted)) return { refused: true };
     if (change.kind === 'delete') {
-      return [...known.fields.values()].some(later)
+      return later(known.deleted) || [...known.fields.values()].some(later)
         ? { refused: true }
         : { refused: false, change, overtaken: [] };
     }
     const asked = Object.keys(change.targetValues).filter((field) =>
       resolution === 'manual'
-        ? picks !== undefined && field in picks
+        ? pickWrites(picks?.[field])
         : resolution !== 'merge' || change.record[field] !== null,
     );
+    if (asked.length === 0) return { refused: false, change, overtaken: [] };
+    if (later(known.deleted)) return { refused: true };
     const overtaken = asked.filter((field) => later(known.fields.get(field)));
     if (overtaken.length === 0) return { refused: false, change, overtaken };
     if (overtaken.length === asked.length) return { refused: true };

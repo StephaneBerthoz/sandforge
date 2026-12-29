@@ -1864,6 +1864,7 @@
       },
       "autoResolved_other": "自動解決（{{count}}個の項目）",
       "timestamp": "タイムスタンプ",
+      "nothingWritten": "何も書き込まれていません。ターゲットのレコードは現在のまま保持されます。",
       "deletedInSource": "ソースは、{{org}} で編集された後にこのレコードを削除しました。そちらでも削除するか、残してください。",
       "deleteInTarget": "ターゲットで削除",
       "keepInTarget": "ターゲットに残す",

@@ -303,6 +303,7 @@ export interface RealTimeConflictResolvedResponse extends BaseMessage {
     conflictId: string;
     resolution: string;
     success: boolean;
+    /** The values written to the target; empty for a decision that wrote nothing. */
     resolvedValues?: Record<string, unknown>;
     /**
      * The fields a decision that was applied went without, as a later change

@@ -2009,6 +2009,7 @@
       "autoResolved_one": "Auto-resolved ({{count}} field)",
       "autoResolved_other": "Auto-resolved ({{count}} fields)",
       "timestamp": "Timestamp",
+      "nothingWritten": "Nothing was written: the target keeps the record as it holds it.",
       "deletedInSource": "The source deleted this record after it was edited in {{org}}. Delete it there too, or keep it.",
       "deleteInTarget": "Delete it in the target",
       "keepInTarget": "Keep it in the target",

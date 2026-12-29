@@ -31,7 +31,6 @@ import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutra
 import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
 import type { ChangeEvent } from './changeEvent.js';
-import type { WrittenChange } from './laterWrites.js';
 import {
   DELETED_WITH_ITS_ACCOUNT,
   HELD_BY_ITS_ACCOUNT,
@@ -41,6 +40,7 @@ import {
   type AccountKey,
   type PersonContactMet,
 } from './personContactChanges.js';
+import { pickWrites, type WrittenChange } from './laterWrites.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -440,7 +440,8 @@ export class RealtimeApplier {
    * @param change - The change as it was held.
    * @param resolution - `source_wins` writes it, `merge` writes what it did not
    *   clear, `target_wins` and `newest_wins` keep the target, `manual` writes
-   *   the values picked field by field — none picked writes nothing.
+   *   the values picked field by field, those picked from the target left as
+   *   they are — no other picked writes nothing.
    * @param fieldResolutions - The picks of a `manual` resolution.
    */
   async resolve(
@@ -516,7 +517,7 @@ export class RealtimeApplier {
       case 'manual': {
         const picked = Object.fromEntries(
           Object.entries(fieldResolutions ?? {})
-            .filter(([field]) => field in fields)
+            .filter(([field, choice]) => field in fields && pickWrites(choice))
             .map(([field, choice]) => [field, choice.value]),
         );
         return Object.keys(picked).length > 0 ? picked : null;

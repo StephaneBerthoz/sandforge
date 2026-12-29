@@ -2009,6 +2009,7 @@
       "autoResolved_one": "Automatisch aufgelöst ({{count}} Feld)",
       "autoResolved_other": "Automatisch aufgelöst ({{count}} Felder)",
       "timestamp": "Zeitstempel",
+      "nothingWritten": "Es wurde nichts geschrieben: Das Ziel behält den Datensatz, wie es ihn enthält.",
       "deletedInSource": "Die Quelle hat diesen Datensatz gelöscht, nachdem er in {{org}} bearbeitet wurde. Löschen Sie ihn dort ebenfalls, oder behalten Sie ihn.",
       "deleteInTarget": "Im Ziel löschen",
       "keepInTarget": "Im Ziel behalten",

@@ -2009,6 +2009,7 @@
       "autoResolved_one": "Résolu automatiquement ({{count}} champ)",
       "autoResolved_other": "Résolu automatiquement ({{count}} champs)",
       "timestamp": "Horodatage",
+      "nothingWritten": "Rien n'a été écrit : la cible garde l'enregistrement tel qu'elle le contient.",
       "deletedInSource": "La source a supprimé cet enregistrement après sa modification dans {{org}}. Supprimez-le là aussi, ou gardez-le.",
       "deleteInTarget": "Le supprimer dans la cible",
       "keepInTarget": "Le garder dans la cible",

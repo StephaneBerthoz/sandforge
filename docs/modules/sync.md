@@ -458,7 +458,10 @@ Before execution, the Review step shows:
   record has been written, a held one is written without the fields that
   change carries, as it would put older values over them, and a notification
   names them; with no other field left, or the record deleted since, it can
-  only be kept as the target holds it. A held change is decided while its
+  only be kept as the target holds it. A field settled on the target's value is
+  not sent: a change settled on it for every field writes nothing, fires no
+  automation of the target, and is said settled without a write. A held change
+  is decided while its
   session runs, from any panel: one closed and opened again lists those still
   held, the latest 500, once its Real-Time tab is opened. One whose decision is
   being written is not listed again; when the target refuses it, it comes back
