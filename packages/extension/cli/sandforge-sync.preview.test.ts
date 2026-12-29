@@ -376,6 +376,40 @@ describe('sandforge-sync --remove --preview', () => {
     ]);
   });
 
+  it('counts as coming back what that call has put in the recycle bin already, as the removal brings it back', async () => {
+    const runId = await killedAsItDeleted();
+    const binReads = vi.spyOn(target, 'queryDeleted');
+    /** What the preview says of the contacts, and of the call that deletes them. */
+    const previewed = async () => {
+      stdout = '';
+      await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+      const { preview, notes } = JSON.parse(stdout) as {
+        preview: { bringBack: Waiting[] };
+        notes: string[];
+      };
+      return {
+        bringBack: preview.bringBack,
+        said: notes.filter((note) => note.includes('the run was deleting as it stopped')),
+      };
+    };
+
+    target.trash('Contact', CONTACTS[0]);
+    const one = await previewed();
+    expect(one.bringBack).toEqual([
+      { objectApiName: 'Contact', upTo: 2, underway: 1, retryAt: expect.any(String) },
+    ]);
+    expect(one.said).toEqual([expect.stringMatching(/^1 Contact record\(s\)/)]);
+    expect(process.exitCode).toBe(3);
+    expect(binReads).toHaveBeenCalledTimes(1);
+
+    target.trash('Contact', CONTACTS[1]);
+    process.exitCode = undefined;
+    const both = await previewed();
+    expect(both.bringBack).toEqual([{ objectApiName: 'Contact', upTo: 2 }]);
+    expect(both.said).toEqual([]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
   it('ends on 1 rather than 3 when the removal would be refused as well', async () => {
     const runId = await killedAsItDeleted();
     edition = 'Enterprise Edition';

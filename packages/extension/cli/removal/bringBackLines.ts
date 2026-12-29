@@ -18,9 +18,8 @@ export interface BringBackCounts {
    */
   madeAgain?: number;
   /**
-   * Those the org may still be deleting for the run: the removal leaves them
-   * for the next one, but for what a REST call has put in the recycle bin by
-   * then. Absent when none.
+   * Those the org may still be deleting for the run, not in the recycle bin
+   * yet: the removal leaves them for the next one. Absent when none.
    */
   underway?: number;
   /** When to ask again for `underway`, when that can be told. */

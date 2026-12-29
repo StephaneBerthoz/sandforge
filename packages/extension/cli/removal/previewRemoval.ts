@@ -79,6 +79,7 @@ import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
+import { lessWhatIsInBin } from './deletesInBin.js';
 import { callsUnderwayNotes, overwritesUnderwayWords } from './undeletedLines.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
@@ -568,11 +569,12 @@ export async function previewRemoval(
   const production = command.productionRefusal(args.target, org);
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
   // Those the run was deleting or writing over as it stopped, and that the org
-  // may still be: a removal leaves them for the next one.
-  const now = await runCallsNow(run, removalOrg(conn, `${command.name} --remove --preview`), {
-    leaveOpen: true,
-  });
-  calls = callsLeft(run, now);
+  // may still be: a removal leaves them for the next one, but for what a REST
+  // delete has put in the recycle bin by now, which it brings back.
+  const reading = removalOrg(conn, `${command.name} --remove --preview`);
+  const now = await runCallsNow(run, reading, { leaveOpen: true });
+  const { deleting, overwriting } = callsLeft(run, now);
+  calls = { deleting: await lessWhatIsInBin(reading, deleting), overwriting };
   notes.push(...callsUnderwayNotes(calls));
   const beingWritten = callOfRecord(calls.overwriting);
   // With --sweep, what it would take, found and listed as the removal's own
