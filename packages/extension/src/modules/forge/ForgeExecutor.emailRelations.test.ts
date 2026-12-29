@@ -501,8 +501,14 @@ describe('the relations of an email a clone writes', () => {
       ];
       return tables;
     };
-    const anonymizing = (mode: 'standard' | 'everything', email?: 'hash' | 'redact') => {
+    type Method = 'fake' | 'hash' | 'redact' | 'mask' | 'preserve_format';
+    const anonymizing = (
+      mode: 'standard' | 'everything',
+      email?: Method,
+      ...edges: ForgeGraphEdge[]
+    ) => {
       const drawn = graph();
+      drawn.edges.push(...edges);
       const personal: Record<string, string[]> = {
         Contact: ['LastName', 'Email'],
         EmailMessage: ['FromAddress', 'ToAddress'],
@@ -548,8 +554,8 @@ describe('the relations of an email a clone writes', () => {
     );
 
     // Redacted, its recipients all have one address, and each is still tied.
-    it.each(['hash', 'redact'] as const)(
-      'writes the email whatever the method of its addresses (%s)',
+    it.each(['hash', 'redact', 'mask', 'preserve_format'] as const)(
+      'gives each recipient the address of their record whatever the method (%s)',
       async (method) => {
         const { summary, target } = await run({
           tables: written(),
@@ -557,8 +563,55 @@ describe('the relations of an email a clone writes', () => {
         });
 
         expect(summary.failedCount).toBe(0);
-        expect(target.tables['EmailMessage']).toHaveLength(1);
+        const [email] = target.tables['EmailMessage'];
+        const [kim, lee] = target.tables['Contact'];
+        expect(String(email['ToAddress']).split('; ')).toEqual([
+          kim['Email'],
+          lee['Email'],
+          expect.stringMatching(/^[^@\s]+@[^@\s]+\.invalid$/),
+        ]);
         expect(target.tied()).toHaveLength(2);
+        expect(target.tables['EmailMessageRelation']).toHaveLength(4);
+      },
+    );
+
+    it.each(['fake', 'hash', 'redact', 'mask', 'preserve_format'] as const)(
+      'gives them the address a list met before their record was given (%s)',
+      async (method) => {
+        // Kim answers the first email, and a lookup of the emails at the contacts
+        // has them written first, the contacts after.
+        const tables = written();
+        const answer = '02sSRC000000002AAA';
+        tables['EmailMessage'].push({
+          Id: answer,
+          Subject: 'Re: Re: broken',
+          FromAddress: 'kim@example.com',
+          ToAddress: 'help@example.com; lee@example.com',
+          ParentId: CASE,
+        });
+        tables['EmailMessageRelation'].push(
+          { ...relation(4, 'FromAddress', KIM, 'kim@example.com'), EmailMessageId: answer },
+          { ...relation(5, 'ToAddress', LEE, 'lee@example.com'), EmailMessageId: answer },
+        );
+
+        const { summary, target } = await run({
+          tables,
+          ...anonymizing('standard', method, edge('EmailMessage', 'Contact')),
+        });
+
+        expect(target.order).toEqual(['Case', 'EmailMessage', 'Contact', 'EmailMessageRelation']);
+        expect(summary.failedCount).toBe(0);
+        const [first, second] = target.tables['EmailMessage'];
+        const [kim, lee] = target.tables['Contact'];
+        const recipients = String(first['ToAddress']).split('; ');
+        expect(recipients.slice(0, 2)).toEqual([kim['Email'], lee['Email']]);
+        expect(second['FromAddress']).toBe(kim['Email']);
+        expect(second['ToAddress']).toBe(
+          `${String(first['FromAddress'])}; ${String(lee['Email'])}`,
+        );
+        expect(target.tied()).toHaveLength(4);
+        // Those the addresses of the two emails make, and none beside them.
+        expect(target.tables['EmailMessageRelation']).toHaveLength(4 + 3);
       },
     );
   });

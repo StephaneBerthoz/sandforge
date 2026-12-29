@@ -731,6 +731,9 @@ export class ForgeAnonymizer {
     const { known, addresses } = values;
     const names = request.names?.(row);
     // An address of someone else in a text is the one their record was given.
+    // One met ahead of any record takes the digest, which tells less than a
+    // method that keeps a domain or the letters, and is the record's under
+    // `fake` alone: under another the record takes what its method writes.
     const book = this.smartAnonymizer.getPersonaRegistry().addresses;
     const isFake = (request.methods.email ?? this.getDefaultMethod('email')) === 'fake';
     const addressOf = (address: string, drawn: string): string =>
@@ -819,15 +822,31 @@ export class ForgeAnonymizer {
     }
     const isList = addressesOf(value).length > 0 || holdsRecipients(field.name);
     if (!isList || field.unique === true) return this.undeliverable(now, field);
-    const list = eachAddress(
-      value,
-      (address) =>
-        by.method === 'fake'
-          ? addresses.of(address)
-          : (addresses.known(address) ?? this.addressBy(by, field, address)),
-      { maxLength },
-    );
+    const list = eachAddress(value, (address) => this.addressOfAList(address, by, field), {
+      maxLength,
+    });
     return list === '' && now !== '' ? this.undeliverable(now, field) : list;
+  }
+
+  /**
+   * What a list takes in place of one address, whatever the method: the one
+   * the run gave it already, or one it keeps for the record the address is of.
+   * An email written ahead of the contact it names had its recipient under one
+   * address and the contact under another, and Salesforce, tying a relation by
+   * the contact's own, added the contact to the recipients.
+   */
+  private addressOfAList(
+    address: string,
+    by: { method: AnonymizationMethod; sourceId: string },
+    field: PIIFieldInfo & { objectApiName: string },
+  ): string {
+    const { addresses } = this.smartAnonymizer.getPersonaRegistry();
+    if (by.method === 'fake') return addresses.of(address);
+    const known = addresses.known(address);
+    if (known !== undefined) return known;
+    const made = this.addressBy(by, field, address);
+    // Taken out by the method: no address to give it elsewhere.
+    return made === '' ? made : addresses.of(address, made);
   }
 
   /** One address of a text as a method other than a made-up one writes it. */

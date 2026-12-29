@@ -461,7 +461,8 @@ describe('ForgeAnonymizer', () => {
         fields: [{ name: 'Backup_Email__c', type: 'string', length: 255 }],
         methods: { email: 'generalize' },
       });
-      const [faked] = anonymizer.anonymize({
+      // Another run: one gives an address one made-up address, whatever its method.
+      const [faked] = new ForgeAnonymizer().anonymize({
         objectApiName: 'Contact',
         records: [{ Backup_Email__c: 'ops@source.com' }],
         sourceIds: ['003000000000001'],
