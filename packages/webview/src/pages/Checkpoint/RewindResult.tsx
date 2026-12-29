@@ -82,6 +82,10 @@ const RESIDUAL_KEYS: Readonly<Record<RewindResidualReason, { title: string; line
     title: 'checkpoint.result.residual.notBack.title',
     line: 'checkpoint.result.residual.notBack.line',
   },
+  relationGone: {
+    title: 'checkpoint.result.residual.relationGone.title',
+    line: 'checkpoint.result.residual.relationGone.line',
+  },
 };
 
 /** What a rewind brought back from the recycle bin is said in. */
@@ -415,6 +419,7 @@ export const RewindResult: React.FC<RewindResultProps> = ({
   const groups = residualGroups(result);
   const settled = result.status === 'success';
   const rewinding = kind === 'rewind';
+  const outsideWent = Object.entries(result.outsideWent ?? {});
   // What an undo deleted of what the rewind made again, never sent back.
   const deletedAgain = rewinding ? 0 : remadeDeleted(result);
   // A rewind that wrote nothing brought nothing back for a moment.
@@ -572,6 +577,15 @@ export const RewindResult: React.FC<RewindResultProps> = ({
             ? { filesLeftKey: 'runRemoval.rewind.resultFilesLeftHeld' }
             : {})}
         />
+      )}
+      {outsideWent.length > 0 && (
+        <p data-testid="checkpoint-result-outside-went">
+          {t('checkpoint.result.outsideWent', {
+            objects: outsideWent
+              .map(([objectApiName, count]) => `${objectApiName} ${formatNumber(count)}`)
+              .join(', '),
+          })}
+        </p>
       )}
       {result.files && <FilesResult files={result.files} kind={kind} orgName={orgName} />}
 

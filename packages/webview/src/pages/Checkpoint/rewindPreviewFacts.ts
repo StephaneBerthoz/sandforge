@@ -654,6 +654,7 @@ const RESIDUAL_RANK: Readonly<Record<RewindResidualReason, number>> = {
   kept: 5,
   goneForGood: 6,
   notBack: 7,
+  relationGone: 8,
 };
 
 /** Every reason, in the order the result tells them: one missing from the rank fails to compile. */

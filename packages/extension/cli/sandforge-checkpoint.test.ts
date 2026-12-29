@@ -2641,6 +2641,30 @@ describe('rewindLines, undoLines and resultJson', () => {
     );
   });
 
+  it('says the relations an undo did not bring back, gone for good, never the org back as it was', () => {
+    const lines = undoLines(
+      'DEV-SB',
+      checkpoint,
+      resultOf({
+        status: 'partial',
+        residual: [
+          {
+            objectApiName: 'AccountContactRelation',
+            reason: 'relationGone',
+            count: 3,
+            ids: ['07k000000000001AAA'],
+          },
+        ],
+      }),
+    );
+    expect(lines[0]).toBe(
+      "DEV-SB is back as it was before its rewind to 'Before UAT', except 3 record(s), each said with why:",
+    );
+    expect(lines).toContain(
+      '  AccountContactRelation 3 — not brought back, gone for good: Salesforce brings back no relation between a contact and another account once both were deleted',
+    );
+  });
+
   it('says an undo stopped before it wrote anything as nothing written, the rewind still to undo, and one stopped after it wrote as between', () => {
     // Stopped once under way but before its first write, at the question
     // about what it may not delete say, it said "Stopped part way: … is

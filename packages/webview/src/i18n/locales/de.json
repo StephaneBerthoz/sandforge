@@ -10063,6 +10063,11 @@
           "title": "Ohne ihre Elemente zurückgeholt",
           "line_one": "{{object}}: {{formatted}} Datensatz ohne seine Elemente zurückgeholt, endgültig verloren: Salesforce holt eine gelöschte Duplikatgruppe ohne ihre Elemente zurück",
           "line_other": "{{object}}: {{formatted}} Datensätze ohne ihre Elemente zurückgeholt, endgültig verloren: Salesforce holt eine gelöschte Duplikatgruppe ohne ihre Elemente zurück"
+        },
+        "relationGone": {
+          "title": "Endgültig verlorene Beziehungen",
+          "line_one": "{{object}}: {{formatted}} Datensatz nicht zurückgeholt, endgültig verloren: Salesforce holt die Beziehung zwischen einem Kontakt und einem anderen Account nicht zurück, wenn beide gelöscht wurden",
+          "line_other": "{{object}}: {{formatted}} Datensätze nicht zurückgeholt, endgültig verloren: Salesforce holt die Beziehung zwischen einem Kontakt und einem anderen Account nicht zurück, wenn beide gelöscht wurden"
         }
       },
       "undeleted": {
@@ -10114,6 +10119,7 @@
         "madeUp": "Angelegt mit einem erfundenen Wert in {{fields}}: Salesforce verlangt dort einen Wert, und DataOps hat in der Org seither maskiert, was dieser Prüfpunkt enthält. Um stattdessen zu schreiben, was der Prüfpunkt enthält, aktivieren Sie „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens.",
         "madeUpNotCompared": "Angelegt mit einem erfundenen Wert in {{fields}}: Salesforce verlangt dort einen Wert, und DataOps hat in der Org seither maskiert, was dieser Prüfpunkt enthält. Um stattdessen zu schreiben, was der Prüfpunkt enthält, heben Sie die Auswahl von {{untick}} unter „Mehr“, „Felder nicht mehr vergleichen…“ auf und aktivieren Sie dann „Die Werte von vor der Maskierung zurückschreiben und die Org demaskieren“ in der Vorschau des nächsten Zurücksetzens."
       },
+      "outsideWent": "Mit ihnen gelöscht, außerhalb des Prüfpunkts: {{objects}}",
       "carriers": {
         "title": "Kurz aus dem Papierkorb von {{org}} zurückgeholt, um die Datensätze des Prüfpunkts zurückzuholen, die sie mitgenommen hatten",
         "line_one": "{{object}}: {{formatted}} Datensatz, den der Prüfpunkt nicht enthält",

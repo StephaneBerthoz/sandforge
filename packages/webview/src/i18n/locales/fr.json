@@ -10063,6 +10063,11 @@
           "title": "Ramenés sans leurs éléments",
           "line_one": "{{object}} : {{formatted}} enregistrement ramené sans ses éléments, perdus pour de bon : Salesforce ramène un ensemble d'enregistrements en double supprimé sans ses éléments",
           "line_other": "{{object}} : {{formatted}} enregistrements ramenés sans leurs éléments, perdus pour de bon : Salesforce ramène un ensemble d'enregistrements en double supprimé sans ses éléments"
+        },
+        "relationGone": {
+          "title": "Relations perdues pour de bon",
+          "line_one": "{{object}} : {{formatted}} enregistrement non ramené, perdu pour de bon : Salesforce ne ramène pas la relation entre un contact et un autre compte quand les deux ont été supprimés",
+          "line_other": "{{object}} : {{formatted}} enregistrements non ramenés, perdus pour de bon : Salesforce ne ramène pas la relation entre un contact et un autre compte quand les deux ont été supprimés"
         }
       },
       "undeleted": {
@@ -10114,6 +10119,7 @@
         "madeUp": "Recréés avec une valeur inventée dans {{fields}} : Salesforce y exige une valeur, et DataOps a masqué depuis, dans l'org, ce que ce point de contrôle contient. Pour écrire plutôt ce que le point de contrôle contient, cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière.",
         "madeUpNotCompared": "Recréés avec une valeur inventée dans {{fields}} : Salesforce y exige une valeur, et DataOps a masqué depuis, dans l'org, ce que ce point de contrôle contient. Pour écrire plutôt ce que le point de contrôle contient, décochez {{untick}} sous « Plus », « Ne plus comparer des champs… », puis cochez « Rendre les valeurs d'avant le masquage, et démasquer l'org » dans l'aperçu du prochain retour arrière."
       },
+      "outsideWent": "Supprimés avec eux, hors du point de contrôle : {{objects}}",
       "carriers": {
         "title": "Rétablis un instant depuis la corbeille de {{org}}, pour rétablir les enregistrements du point de contrôle qu'ils avaient emportés",
         "line_one": "{{object}} : {{formatted}} enregistrement que le point de contrôle ne contient pas",

@@ -2862,6 +2862,8 @@ export interface KeptForOutside {
   withFlag: number;
   /** Whether it is limited to some objects: what hangs from them is outside the objects named. */
   limited: boolean;
+  /** Of what it deletes with `--accept-outside`, what Undo couldn't bring back. */
+  undoCannot?: RewindUndoCannot[];
 }
 
 /** The reasons a rewind keeps a record it would delete for what hangs from it. */
@@ -2879,11 +2881,17 @@ const KEPT_FOR_OUTSIDE: ReadonlySet<RewindSelectionLeftReason> = new Set([
  * and that the contact the account, live.
  */
 export function keptForOutsideLine(kept: KeptForOutside): string {
+  const lost = kept.undoCannot ?? [];
   return (
     `  ${count(kept.records)} kept of what it would delete: records made since outside ` +
     `${kept.limited ? 'the objects named' : 'the checkpoint'} hang from them, or from what they ` +
     'hold, which their deletion would take along — with --accept-outside, ' +
-    `${count(kept.withFlag)} to delete, those records with them`
+    `${count(kept.withFlag)} to delete, those records with them` +
+    (lost.length > 0
+      ? `, and undo couldn't bring back ` +
+        `${someOf(lost.map((u) => `${u.objectApiName} ${count(u.count)}`))}: that rewind is ` +
+        'refused without --accept-no-undo'
+      : '')
   );
 }
 
@@ -2915,6 +2923,7 @@ async function keptForOutsideOf(
     records,
     withFlag: previewTotals(accepted.diff).toDelete,
     limited: objects !== undefined,
+    ...(accepted.plan.undoCannot.length > 0 ? { undoCannot: accepted.plan.undoCannot } : {}),
   };
 }
 
@@ -3391,6 +3400,11 @@ function residualWords(
         (residual.message !== undefined ? ` (${residual.message})` : '') +
         ': Salesforce brings a deleted duplicate record set back without its items'
       );
+    case 'relationGone':
+      return (
+        'not brought back, gone for good: Salesforce brings back no relation between a contact ' +
+        'and another account once both were deleted'
+      );
   }
 }
 
@@ -3476,6 +3490,14 @@ export function rewindLines(
         'or brought back from the recycle bin they were in when it was taken —' +
         (along > 0 ? `, ${count(along)} of them with the record they hang from` : '') +
         ' (in the recycle bin for up to 15 days)',
+    );
+  }
+  const outside = Object.entries(result.outsideWent ?? {});
+  if (outside.length > 0) {
+    lines.push(
+      `  went with them, outside the checkpoint: ${someOf(
+        outside.map(([objectApiName, records]) => `${objectApiName} ${count(records)}`),
+      )}`,
     );
   }
   if (tallies.givenBack.done > 0) {

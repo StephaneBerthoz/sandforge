@@ -758,15 +758,6 @@ export interface RunRemovalOptions {
    */
   alongAccepted?: true;
   /**
-   * By key, the records of the plan deleted once the others of their object
-   * have gone, and the round each goes in, the first ones first, each round in
-   * calls of its own: of a rewind's accounts, those Salesforce refuses while
-   * a relation of one of their contacts to another account is there, which
-   * goes with that account. Sent in one call with it, the first of three
-   * accounts was refused, and sent again in a second try, live.
-   */
-  sentLast?: ReadonlyMap<string, number>;
-  /**
    * Records outside the plan that go with a parent of the plan and are set to
    * Draft with its own, before any delete: an order past Draft keeps the
    * account it hangs from from being deleted, which then refuses it whatever
@@ -2678,16 +2669,12 @@ export async function removeRunRecords(
       });
     };
     let at = 0;
-    /** Those of its records deleted once the others have gone, by their round, with the place of each. */
-    const last = new Map<number, Array<[id: string, place: number]>>();
-    let waiting = 0;
     for await (const page of records.pages(objectApiName)) {
       if (stopped()) return outcome(true);
-      const gatheredBefore = candidates.length + waiting;
+      const gatheredBefore = candidates.length;
       for (const id of page) {
         const key = recordKey(id);
         const place = at++;
-        const round = options.sentLast?.get(key);
         if (snapshot.missing.has(key)) {
           // Gone only when the recycle bin holds it: a record the session
           // cannot see comes back from a query no more than a deleted one, and
@@ -2704,29 +2691,18 @@ export async function removeRunRecords(
           if (during.has(key)) {
             removal.result.keptChangedDuring = (removal.result.keptChangedDuring ?? 0) + 1;
           }
-        } else if (round !== undefined) {
-          const ofRound = last.get(round) ?? [];
-          ofRound.push([id, place]);
-          last.set(round, ofRound);
-          waiting++;
         } else {
           candidates.push(id);
           placeOf.set(key, place);
         }
       }
       removal.sayNotVisible(snapshot.binError);
-      settled += page.length - (candidates.length + waiting - gatheredBefore);
+      settled += page.length - (candidates.length - gatheredBefore);
       if (gathers && candidates.length < BULK_DELETE_JOB_RECORDS) continue;
       if (await sendGathered()) return outcome(true);
     }
     if (gathers && candidates.length > 0) {
       if (stopped()) return outcome(true);
-      if (await sendGathered()) return outcome(true);
-    }
-    for (const [, ofRound] of [...last].sort(([a], [b]) => a - b)) {
-      if (stopped()) return outcome(true);
-      candidates = ofRound.map(([id]) => id);
-      placeOf = new Map(ofRound.map(([id, place]) => [recordKey(id), place]));
       if (await sendGathered()) return outcome(true);
     }
   }

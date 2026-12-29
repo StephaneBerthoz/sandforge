@@ -322,29 +322,4 @@ describe('removing accounts whose contacts are related to other accounts', () =>
     expect(outcome.objects[0]).toMatchObject({ deleted: 1 });
     expect(query.mock.calls.filter(([soql]) => soql.includes(RELATION))).toEqual([]);
   });
-
-  it('deletes the others of an object first, then each round of those asked last in a call of its own', async () => {
-    const org = new MemoryRemovalOrg({});
-    const [third, fourth] = [id('001', 3), id('001', 4)];
-    const accounts = [MADE, OLDER, third, fourth];
-    for (const of of accounts) org.add('Account', { Id: of }, DURING);
-    const progress: number[] = [];
-
-    const outcome = await removeRunRecords(
-      org,
-      [{ objectApiName: 'Account', ids: accounts }],
-      options({
-        sentLast: new Map([
-          [MADE.slice(0, 15), 2],
-          [third.slice(0, 15), 1],
-        ]),
-        onProgress: (settled) => progress.push(settled),
-      }),
-    );
-
-    expect(org.deletes.map(({ ids }) => ids)).toEqual([[OLDER, fourth], [third], [MADE]]);
-    expect(outcome.objects[0]).toMatchObject({ planned: 4, deleted: 4 });
-    expect(outcome.gone).toEqual(accounts);
-    expect(progress.at(-1)).toBe(4);
-  });
 });

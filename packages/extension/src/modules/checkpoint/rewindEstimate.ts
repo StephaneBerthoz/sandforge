@@ -1068,12 +1068,6 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
  * contacts held nothing but their account relations was estimated 173
  * requests and sent 84, twenty relationships priced five reads each.
  *
- * Records of an object that go once its others have (`afterOthers`, one count
- * a round, `RunRemovalOptions.sentLast`) are read for what depends on them and
- * deleted a round at a time. Priced with the rest, the rewind of
- * three accounts, one of which the org refused until the others had gone, was
- * estimated 76 requests and sent 129, live.
- *
  * @param pageRecords - The records of an object the removal is handed a page
  *   at a time, and checks its dependents for a page at a time: a rewind's
  *   spooled plan comes in pages of 2,000 (`RUN_RECORDS_PAGE`), each of more
@@ -1086,7 +1080,6 @@ export function removalCost(
     dependents: number;
     pointing?: number;
     objectApiName?: string;
-    afterOthers?: readonly number[];
   }>,
   pageRecords = Number.POSITIVE_INFINITY,
 ): Cost {
@@ -1094,25 +1087,21 @@ export function removalCost(
   if (removed.length === 0) return NOTHING;
   return sum(
     calls(REMOVAL_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
-    ...removed.map(({ records, dependents, pointing, objectApiName, afterOthers }) => {
+    ...removed.map(({ records, dependents, pointing, objectApiName }) => {
       const batchCount = batches(records);
-      const later = (afterOthers ?? []).filter((round) => round > 0);
-      const first = Math.max(0, records - (afterOthers ?? []).reduce((all, n) => all + n, 0));
       /** Per page: one of more than one batch asks each relationship first, and reads those that answer. */
       let dependentReads = 0;
       const readsOf = (page: number): number =>
         page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents;
-      for (let left = first; left > 0; left -= pageRecords) {
+      for (let left = records; left > 0; left -= pageRecords) {
         dependentReads += readsOf(batches(Math.min(left, pageRecords)));
       }
-      for (const round of later) dependentReads += readsOf(batches(round));
       return sum(
         calls(1, SECONDS_PER_SMALL_CALL),
         calls(batchCount, SECONDS_PER_READ),
         calls(dependentReads, SECONDS_PER_DEPENDENTS_READ),
         toDraftCost(objectApiName, batchCount, dependentReads),
-        deletesCost(first, objectApiName),
-        ...later.map((round) => deletesCost(round, objectApiName)),
+        deletesCost(records, objectApiName),
       );
     }),
   );
@@ -1212,7 +1201,6 @@ export interface DiffEstimateInput {
         RewindDiff,
         | 'undoCannot'
         | 'withParentDeleted'
-        | 'accountsAfterOthers'
         | 'parentsOutsideRequests'
         | 'relationsRequests'
         | 'fieldsRequests'
@@ -2030,9 +2018,6 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
           records: sentFirst(object),
           dependents: relationships(object.objectApiName).dependents,
           pointing: relationships(object.objectApiName).pointing,
-          ...(object.objectApiName === ACCOUNT
-            ? { afterOthers: input.diff.accountsAfterOthers ?? [] }
-            : {}),
         })),
         ...deletedOutsideOf(input.diff).map(({ objectApiName, count }) => ({
           objectApiName,

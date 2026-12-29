@@ -275,9 +275,10 @@ import {
   type PreCheck,
 } from './orgStreams.js';
 import { maskingEndOf, type MaskedAside } from './dataChangeMarks.js';
+import type { OutsideParent } from './outsideWent.js';
 import { relationsOutside, type OutsideRelation } from './relationsOutside.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
-import { IndirectRelations, accountsByRound, type ContactRelation } from './rewindRelations.js';
+import { relationSentFirst, type ContactGoing, type ContactRelation } from './rewindRelations.js';
 import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snapshotIndex.js';
 
 /**
@@ -1079,19 +1080,31 @@ async function toBringBackOf(
  * before that account came back and after. Of `gone`, those stuck are said
  * too: what went with them is stuck with them. A parent outside the
  * checkpoint is told by its own read (`parentsOutsideOf`).
+ *
+ * So is the relation of a contact to an account other than its own, both
+ * deleted, in one second too: no order brings it back (`rewindRelations.ts`).
  */
 function stuckOf(
   back: Map<string, ToBringBack>,
   gone: ReadonlyMap<string, ToBringBack>,
 ): Set<string> {
-  const stampOf = (key: string): number | undefined => back.get(key)?.stamp ?? gone.get(key)?.stamp;
+  const deletedOf = (key: string): ToBringBack | undefined => back.get(key) ?? gone.get(key);
+  const bothEndsDeleted = (record: ToBringBack): boolean => {
+    if (record.objectApiName !== ACCOUNT_CONTACT_RELATION) return false;
+    const of = (objectApiName: string): string | undefined =>
+      record.parents.find((key) => deletedOf(key)?.objectApiName === objectApiName);
+    const contact = of(CONTACT);
+    const account = of(ACCOUNT);
+    if (contact === undefined || account === undefined) return false;
+    return deletedOf(contact)?.parents.includes(account) !== true;
+  };
   const stuck = new Set<string>();
   for (const records of [back, gone]) {
     for (const [key, record] of records) {
       const after = [...record.parents, ...record.restricts].some(
-        (parent) => (stampOf(parent) ?? 0) > record.stamp,
+        (parent) => (deletedOf(parent)?.stamp ?? 0) > record.stamp,
       );
-      if (after) stuck.add(key);
+      if (after || bothEndsDeleted(record)) stuck.add(key);
     }
   }
   stuckWith(stuck, back, gone);
@@ -2090,8 +2103,8 @@ async function* deletedFirst(previewDir: string, told: Told): AsyncGenerator<str
  * through a relationship the org deletes along, in an object a person works
  * in — the relationships the deletion's own check of dependents reads. The
  * records to delete they hang from are written to the preview's folder
- * (`outsideParents`): a rewind of picked objects keeps those unless what hangs
- * from them is accepted to go too.
+ * (`outsideParents`), each with how many hang from it: a rewind of picked
+ * objects keeps those unless what hangs from them is accepted to go too.
  *
  * What Salesforce wrote of its own about those records is counted apart
  * (`platformRows`, {@link platformRowsUnder}), and keeps none of them: it asks
@@ -2147,7 +2160,7 @@ async function outsideOf(
   /** The objects whose rows the org would not tell those of Salesforce apart by. */
   const untold = new Set<string>();
   /** The records to delete that something counted hangs from, by key, as the child names each. */
-  const parentIds = new Map<string, string>();
+  const parentIds = new Map<string, Required<OutsideParent>>();
   // An object with no CreatedDate — a ContentDocumentLink — is read by its
   // stamp instead: a link is made and seldom changed, and one changed since
   // that it takes along is counted with those made since, never left out.
@@ -2195,11 +2208,14 @@ async function outsideOf(
             into.set(child, held);
             const record = keyOf(row.Id);
             const parent = keyOf(row[field]);
+            const first = record !== undefined && !held.records.has(record);
             if (record !== undefined) held.records.add(record);
-            if (parent !== undefined) {
-              held.parents.add(parent);
-              if (!own) parentIds.set(parent, String(row[field]));
-            }
+            if (parent === undefined) continue;
+            held.parents.add(parent);
+            if (own) continue;
+            const under = parentIds.get(parent) ?? { Id: String(row[field]), held: {} };
+            parentIds.set(parent, under);
+            if (first) under.held[child] = (under.held[child] ?? 0) + 1;
           }
         },
         input.signal,
@@ -2234,7 +2250,7 @@ async function outsideOf(
   }
   if (parentIds.size > 0) {
     const spool = new ClassSpool(classFileOf(previewDir, objectApiName, 'outsideParents'));
-    for (const id of parentIds.values()) await spool.add({ Id: id });
+    for (const parent of parentIds.values()) await spool.add({ ...parent });
     await spool.flush();
   }
   const platformRows = countsOf(platform);
@@ -2312,10 +2328,10 @@ const OUT_OF_SIGHT_FIRST: ReadonlySet<string> = new Set(['Event', 'Task']);
  *   with its parent, whichever order the undelete goes in (probed live), so it
  *   is sent, as any record deleted before one it points at. What goes to the
  *   bin with the same record goes in the same delete, and strands nothing;
- * - the relation of a contact that goes with its account to another account,
- *   when that one stays, or no order of the accounts frees them: Salesforce
- *   refuses the contact's account while the relation is there
- *   (`rewindRelations.ts`). So is one of `outside`, which the checkpoint
+ * - the relation, to another account, of a contact that goes with its own,
+ *   which Salesforce refuses while the relation is there, or of any contact
+ *   it deletes when it deletes that account too, which no undelete brings
+ *   back (`rewindRelations.ts`). So is one of `outside`, which the checkpoint
  *   does not hold: `relationsOutside.ts` read it.
  *
  * A line of the folder names its record, and why when it is not the first of
@@ -2325,16 +2341,13 @@ async function withParentOf(
   previewDir: string,
   told: readonly Told[],
   outside: readonly OutsideRelation[],
-): Promise<
-  Pick<RewindDiff, 'undoCannot'> &
-    Required<Pick<RewindDiff, 'withParentDeleted' | 'accountsAfterOthers'>>
-> {
+): Promise<Pick<RewindDiff, 'undoCannot'> & Required<Pick<RewindDiff, 'withParentDeleted'>>> {
   const wanted = new Set(
     told.flatMap(({ pending }) =>
       pending.flatMap(({ parents, restricts }) => [...parents, ...restricts]),
     ),
   );
-  for (const { account } of outside) wanted.add(account);
+  for (const { account, contact } of outside) wanted.add(account).add(contact);
   const deleted = new Set<string>();
   if (wanted.size > 0) {
     for (const each of told) {
@@ -2381,17 +2394,17 @@ async function withParentOf(
   const outsideOwn = new Map(
     outside.flatMap(({ contact, own }) => (own === undefined ? [] : [[contact, own] as const])),
   );
-  // The relations of the contacts that go with their account, to others.
-  const indirect = new IndirectRelations(
-    (key) => {
-      const own = outsideOwn.get(key);
-      if (own !== undefined) return own;
-      const contact = records.get(key);
-      const along = contact !== undefined && goesWith(contact) !== undefined;
-      return along && !strandedOf(key, contact) ? accounts.get(key) : undefined;
-    },
-    (account) => deleted.has(account),
-  );
+  /** What becomes of a contact, by key: undefined for one that stays. */
+  const contactOf = (key: string): ContactGoing | undefined => {
+    const own = outsideOwn.get(key);
+    if (own !== undefined) return { own, along: true };
+    if (!deleted.has(key)) return undefined;
+    const contact = records.get(key);
+    const along = contact !== undefined && goesWith(contact) !== undefined;
+    return { own: accounts.get(key), along: along && !strandedOf(key, contact) };
+  };
+  const sentFirst = (relation: ContactRelation): boolean =>
+    relationSentFirst(relation, contactOf(relation.contact), (account) => deleted.has(account));
   /**
    * Whether a record that goes with its parent would stay in the bin for good:
    * it points, through a lookup that restricts the delete, at a record that
@@ -2405,7 +2418,7 @@ async function withParentOf(
     const root = rootOf(key);
     const lost =
       record.restricts.some((pointed) => deleted.has(pointed) && rootOf(pointed) !== root) ||
-      (record.relation !== undefined && indirect.sentFirst(record.relation)) ||
+      (record.relation !== undefined && sentFirst(record.relation)) ||
       record.parents.some((parent) => {
         const above = records.get(parent);
         return above !== undefined && goesWith(above) !== undefined && strandedOf(parent, above);
@@ -2413,16 +2426,10 @@ async function withParentOf(
     stranded.set(key, lost);
     return lost;
   };
-  for (const { relation, goesAlong } of records.values()) {
-    if (relation && goesAlong) indirect.note(relation);
-  }
   // Those the checkpoint holds are among the records above.
-  const unheld = [...readOutside].flatMap(([key, relation]) =>
-    records.has(key) ? [] : [relation],
-  );
-  for (const relation of unheld) indirect.note(relation);
-  indirect.order();
-  const outsideFirst = unheld.filter((relation) => indirect.sentFirst(relation)).length;
+  const outsideFirst = [...readOutside].filter(
+    ([key, relation]) => !records.has(key) && sentFirst(relation),
+  ).length;
   const undoCannot: RewindDiff['undoCannot'] =
     outsideFirst > 0
       ? [
@@ -2456,11 +2463,7 @@ async function withParentOf(
       undoCannot.push({ objectApiName, count: beforeParent.length, reason: 'deletedBeforeParent' });
     }
   }
-  return {
-    undoCannot,
-    withParentDeleted,
-    accountsAfterOthers: accountsByRound(indirect.waiting()),
-  };
+  return { undoCannot, withParentDeleted };
 }
 
 /**
@@ -3046,11 +3049,7 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     const outcome = outcomes.get(objectApiName);
     return outcome && 'told' in outcome ? [outcome.told] : [];
   });
-  const { undoCannot, withParentDeleted, accountsAfterOthers } = await withParentOf(
-    previewDir,
-    told,
-    relations,
-  );
+  const { undoCannot, withParentDeleted } = await withParentOf(previewDir, told, relations);
   // Of an object read whole: one whose files' reads failed since is not.
   const toldNames = new Set(told.map(({ diff }) => diff.objectApiName));
   const stillUnseen = unseen.filter(({ objectApiName }) => toldNames.has(objectApiName));
@@ -3072,7 +3071,6 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     objects: told.map(({ diff }) => diff).filter(differs),
     undoCannot,
     ...(withParentDeleted.length > 0 ? { withParentDeleted } : {}),
-    ...(accountsAfterOthers.length > 0 ? { accountsAfterOthers } : {}),
     ...(outsideOfCheckpoint.requests > 0
       ? { parentsOutsideRequests: outsideOfCheckpoint.requests }
       : {}),

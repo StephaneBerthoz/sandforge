@@ -243,6 +243,7 @@ class RelationsOrg extends CliTestOrg {
       { ...parent('AccountId', 'Account'), updateable: false },
       { ...parent('ContactId', 'Contact'), updateable: false },
       writable('Roles'),
+      { ...writable('IsDirect'), type: 'boolean', createable: false, updateable: false },
     ]);
   }
 
@@ -3061,6 +3062,70 @@ describe('sandforge-checkpoint, a rewind of some objects', () => {
     );
     expect(accepted.stdout).toContain('  4 to delete · 0 to give back · 0 to bring back');
     expect(accepted.stdout).not.toContain('kept of what it would delete');
+  });
+
+  it('says without --accept-outside what undo could not bring back once the flag is given, and counts once done what went with the account outside the checkpoint', async () => {
+    // Run for real on a checkpoint of accounts alone: the preview said the
+    // flag deletes the contact with its account, and not that an undo would
+    // bring them back without the contact's relation to an older account; the
+    // rewind said two records deleted, the contact its preview had announced
+    // in neither.
+    const quiet: ForgeTargetAutomation = {
+      objectsRead: ['Account', 'Contact', 'AccountContactRelation'],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 0,
+      requests: 0,
+    };
+    const org = new RelationsOrg();
+    org.comesBackOnlyWithParent.add('AccountContactRelation');
+    const h = harness({ org, automation: quiet });
+    await taken(h, '--name', 'Before the run', '--object', 'Account');
+    clock = T0 + 60_000;
+    h.org.add('Account', { Id: id('001', 3), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    h.org.add('Contact', {
+      Id: id('003', 1),
+      LastName: 'Made since',
+      AccountId: id('001', 3),
+      LastModifiedById: COLLEAGUE,
+    });
+    for (const [n, to] of [
+      [1, id('001', 3)],
+      [2, id('001', 1)],
+    ] as const) {
+      h.org.add('AccountContactRelation', {
+        Id: id('07k', n),
+        AccountId: to,
+        ContactId: id('003', 1),
+        IsDirect: n === 1,
+        LastModifiedById: COLLEAGUE,
+      });
+    }
+    clock = T0 + 120_000;
+
+    const { stdout, stderr } = await h.run('preview', '--org', 'DEV-SB');
+
+    expect(stdout, stderr).toContain(
+      "with --accept-outside, 1 to delete, those records with them, and undo couldn't bring back " +
+        'AccountContactRelation 1: that rewind is refused without --accept-no-undo',
+    );
+
+    const done = await h.run(
+      'rewind',
+      '--org',
+      'DEV-SB',
+      '--checkpoint',
+      'Before the run',
+      '--yes',
+      '--accept-outside',
+      '--accept-no-undo',
+    );
+
+    expect(done.code, done.stderr + done.stdout).toBe(0);
+    expect(done.stdout + done.stderr).toContain(
+      '  went with them, outside the checkpoint: Contact 1',
+    );
   });
 });
 

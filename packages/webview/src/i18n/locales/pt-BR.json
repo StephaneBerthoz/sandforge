@@ -10063,6 +10063,11 @@
           "title": "Trazidos de volta sem seus itens",
           "line_one": "{{object}}: {{formatted}} registro trazido de volta sem seus itens, perdidos para sempre: o Salesforce traz de volta um conjunto de registros duplicados excluído sem seus itens",
           "line_other": "{{object}}: {{formatted}} registros trazidos de volta sem seus itens, perdidos para sempre: o Salesforce traz de volta um conjunto de registros duplicados excluído sem seus itens"
+        },
+        "relationGone": {
+          "title": "Relações perdidas para sempre",
+          "line_one": "{{object}}: {{formatted}} registro não trazido de volta, perdido para sempre: o Salesforce não traz de volta a relação entre um contato e outra conta quando ambos foram excluídos",
+          "line_other": "{{object}}: {{formatted}} registros não trazidos de volta, perdidos para sempre: o Salesforce não traz de volta a relação entre um contato e outra conta quando ambos foram excluídos"
         }
       },
       "undeleted": {
@@ -10114,6 +10119,7 @@
         "madeUp": "Recriados com um valor inventado em {{fields}}, que o Salesforce exige e que o DataOps mascarou desde este ponto de verificação. Para gravar no lugar dele o que o ponto de verificação contém, marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso.",
         "madeUpNotCompared": "Recriados com um valor inventado em {{fields}}, que o Salesforce exige e que o DataOps mascarou desde este ponto de verificação. Para gravar no lugar dele o que o ponto de verificação contém, desmarque {{untick}} em “Mais”, “Parar de comparar campos…”, e marque “Devolver os valores de antes do mascaramento, removendo o mascaramento da org” na prévia do próximo retrocesso."
       },
+      "outsideWent": "Excluídos com eles, fora do ponto de verificação: {{objects}}",
       "carriers": {
         "title": "Recuperados por um momento da lixeira de {{org}}, para recuperar os registros do ponto de verificação que tinham levado junto",
         "line_one": "{{object}}: {{formatted}} registro que o ponto de verificação não contém",

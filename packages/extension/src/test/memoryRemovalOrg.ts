@@ -61,6 +61,10 @@
  *   three accounts sent at once, the first was refused for its contact's
  *   relation to the second, which the same call then deleted, relation with
  *   it. A contact deleted takes all its relations along.
+ * - The relation of a contact to another account comes back from the recycle
+ *   bin when one of the two was deleted; both deleted, no order brings it
+ *   back: none of five, the account undeleted first, the contact first, or
+ *   both in one call, on a scratch org, 29/12.
  * - An update that points a lookup at a record in the recycle bin is refused,
  *   `ENTITY_IS_DELETED` "entity is deleted", the record left as it was: a
  *   contact's account, a contact's `ReportsToId` and an account's parent,
@@ -226,6 +230,14 @@ export interface MemoryOrgFacts {
    * back with it. Off: an item comes back with its set, or with its record.
    */
   itemOfDeletedSetLost: boolean;
+  /**
+   * The relation of a contact to an account other than its own stays in the
+   * bin for good once both its contact and that account were deleted, in
+   * whatever order they go and come back: it comes back when one of the two
+   * was deleted alone. The contact's relation to its own account comes back
+   * with the contact.
+   */
+  relationOfBothDeletedLost: boolean;
 }
 
 /** The facts as the live probes saw them. */
@@ -241,6 +253,7 @@ export const MEMORY_ORG_FACTS: Readonly<MemoryOrgFacts> = Object.freeze({
   childDeletedAloneThenParentLimbo: true,
   emptiedStillListed: true,
   itemOfDeletedSetLost: true,
+  relationOfBothDeletedLost: true,
 });
 
 /**
@@ -1360,6 +1373,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     for (const { objectApiName: object, row } of taken) {
       if (object === DUPLICATE_SET) this.loseItemsOf(keyOf(row.Id));
     }
+    this.loseRelationsOfBothDeleted();
   }
 
   /** Why the org refuses to bring a record back from the bin, or nothing. */
@@ -1447,6 +1461,22 @@ export class MemoryRemovalOrg implements RemovalOrg {
     for (const entry of this.binned.values()) {
       if (entry.objectApiName !== DUPLICATE_ITEM) continue;
       if (names(entry.row.DuplicateRecordSetId, set)) entry.stuck = true;
+    }
+  }
+
+  /**
+   * The relations in the bin whose contact and account are both there too,
+   * the account not the contact's own, never to come back: see
+   * {@link MemoryOrgFacts.relationOfBothDeletedLost}.
+   */
+  private loseRelationsOfBothDeleted(): void {
+    if (!this.facts.relationOfBothDeletedLost) return;
+    for (const entry of this.binned.values()) {
+      if (entry.objectApiName !== 'AccountContactRelation' || entry.stuck) continue;
+      const contact = this.binned.get(keyOf(String(entry.row.ContactId)));
+      const account = keyOf(String(entry.row.AccountId));
+      if (contact === undefined || !this.binned.has(account)) continue;
+      if (!names(contact.row.AccountId, account)) entry.stuck = true;
     }
   }
 

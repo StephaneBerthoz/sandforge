@@ -10063,6 +10063,11 @@
           "title": "Brought back without their items",
           "line_one": "{{object}}: {{formatted}} record brought back without its items, gone for good: Salesforce brings a deleted duplicate record set back without its items",
           "line_other": "{{object}}: {{formatted}} records brought back without their items, gone for good: Salesforce brings a deleted duplicate record set back without its items"
+        },
+        "relationGone": {
+          "title": "Relations gone for good",
+          "line_one": "{{object}}: {{formatted}} record not brought back, gone for good: Salesforce brings back no relation between a contact and another account once both were deleted",
+          "line_other": "{{object}}: {{formatted}} records not brought back, gone for good: Salesforce brings back no relation between a contact and another account once both were deleted"
         }
       },
       "undeleted": {
@@ -10114,6 +10119,7 @@
         "madeUp": "Made with a made-up value in {{fields}}, which Salesforce requires and DataOps masked since this checkpoint. To write what the checkpoint holds instead, tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind.",
         "madeUpNotCompared": "Made with a made-up value in {{fields}}, which Salesforce requires and DataOps masked since this checkpoint. To write what the checkpoint holds instead, untick {{untick}} under More, Stop comparing fields…, then tick “Give back the values from before the masking, unmasking the org” in the preview of the next rewind."
       },
+      "outsideWent": "Deleted with them, outside the checkpoint: {{objects}}",
       "carriers": {
         "title": "Brought back for a moment from the recycle bin of {{org}}, to bring back the records of the checkpoint they had taken along",
         "line_one": "{{object}}: {{formatted}} record the checkpoint does not hold",

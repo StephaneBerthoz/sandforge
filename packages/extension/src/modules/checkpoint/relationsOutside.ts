@@ -1,8 +1,8 @@
 /**
  * The relations between contacts and other accounts (`AccountContactRelation`)
- * that hold an account a rewind deletes, where its checkpoint does not hold
- * those contacts, or those relations: `rewindRelations.ts` puts the accounts
- * in order by them, and tells which are deleted first, as it does by those a
+ * that hold an account a rewind deletes, or that a rewind deletes both ends
+ * of, where its checkpoint does not hold those contacts, or those relations:
+ * `rewindRelations.ts` tells which are deleted first, as it does of those a
  * checkpoint holds.
  *
  * Read only from a checkpoint's own changes, they were not known: a rewind of
@@ -70,7 +70,9 @@ const msOf = (date: unknown): number => (typeof date === 'string' ? Date.parse(d
 
 /**
  * The relations to other accounts of the contacts under the accounts a rewind
- * deletes, when its checkpoint does not hold the contacts, or the relations.
+ * deletes, when its checkpoint does not hold the contacts, or the relations;
+ * and, of the contacts it holds, those that name such an account from under
+ * another, whose contact the rewind may delete on its own.
  * Those of an account whose deletion a contact of it stops are left out: it
  * stays, and they with it.
  *
@@ -88,6 +90,7 @@ export async function relationsOutside(input: RelationsOutsideInput): Promise<Ou
   const ownOf = new Map<string, string>();
   const staying = new Set<string>();
   const relations: OutsideRelation[] = [];
+  const told = new Set<string>();
   let unseen: ReadonlySet<string> | undefined;
   const read = async (
     objectApiName: string,
@@ -147,12 +150,28 @@ export async function relationsOutside(input: RelationsOutsideInput): Promise<Ou
         const own = contact === undefined ? undefined : ownOf.get(contact);
         if (contact === undefined || account === undefined || own === undefined) return;
         if (account === own) return;
+        told.add(String(row.Id));
         relations.push({
           id: String(row.Id),
           contact,
           account,
           ...(contactsHeld ? {} : { own }),
         });
+      },
+    );
+    if (!contactsHeld) continue;
+    await read(
+      ACCOUNT_CONTACT_RELATION,
+      accounts,
+      (list) =>
+        `SELECT Id, ContactId, AccountId FROM ${ACCOUNT_CONTACT_RELATION} ` +
+        `WHERE AccountId IN (${list}) AND IsDirect = false`,
+      (row) => {
+        const contact = keyOf(row.ContactId);
+        const account = keyOf(row.AccountId);
+        if (contact === undefined || account === undefined || told.has(String(row.Id))) return;
+        told.add(String(row.Id));
+        relations.push({ id: String(row.Id), contact, account });
       },
     );
   }

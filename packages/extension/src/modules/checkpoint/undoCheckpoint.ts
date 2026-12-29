@@ -404,10 +404,10 @@ function residualOf(
   owners: ReadonlySet<string>,
 ): RewindResidual[] {
   return residual.map((object) => {
-    if (object.reason === 'notBack') {
+    if (object.reason !== undefined) {
       return {
         objectApiName: object.objectApiName,
-        reason: 'notBack',
+        reason: object.reason,
         count: object.count,
         ids: [...object.ids],
         ...(object.message !== undefined ? { message: object.message } : {}),

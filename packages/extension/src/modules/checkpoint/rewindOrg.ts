@@ -342,6 +342,7 @@ import {
 } from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
 import { outsideAlongOf } from './outsideAlong.js';
+import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
 import { classFileOf, recreatable, rewindDiff, type RewindClass } from './rewindDiff.js';
@@ -393,7 +394,6 @@ import {
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { withUserNames } from './residualNames.js';
-import { accountsByRound } from './rewindRelations.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
 import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
@@ -2041,6 +2041,8 @@ class Rewind {
   private readonly underWrites = new ChangesUnderWrites();
   /** When its removals ran, and as whom. */
   private readonly spans: ForgeRemovalSpan[] = [];
+  /** What went with the records it deleted and is not of the checkpoint, per object. */
+  private readonly outsideWent = new Map<string, number>();
   /** The user the rewind writes as. */
   private userId = '';
   /** The users whose writes are the rewind's own, by their keys. */
@@ -2391,7 +2393,6 @@ class Rewind {
         withParentDeleted: first.plan.objects.flatMap(({ objectApiName, withParentDeleted }) =>
           withParentDeleted > 0 ? [{ objectApiName, count: withParentDeleted }] : [],
         ),
-        accountsAfterOthers: accountsByRound(first.plan.sentLast),
         undoCannot: first.plan.undoCannot,
       },
       ...(this.picked !== undefined ? { readDiff: fresh.diff } : {}),
@@ -2968,6 +2969,7 @@ class Rewind {
       status: parts.status,
       deleted: parts.tally.deleted,
       ...(parts.tally.wentAlong.length > 0 ? { wentAlong: parts.tally.wentAlong } : {}),
+      ...(this.outsideWent.size > 0 ? { outsideWent: Object.fromEntries(this.outsideWent) } : {}),
       // An object whose every record given back was one brought back gave
       // nothing back that was changed since: its records are counted back.
       restored: parts.tally.restored.filter((object) => object.planned > 0),
@@ -3228,7 +3230,6 @@ class Rewind {
         // The plan read what hangs from what it deletes, and what outside the
         // checkpoint goes along was accepted: see `alongAccepted`.
         alongAccepted: true,
-        sentLast: plan.sentLast,
         ...(Object.keys(removalStamps).length > 0 ? { removalStamps } : {}),
         ...(spans.length > 0 ? { removalSpans: spans } : {}),
         ...(this.carried.size + plan.carriers.size + plan.goesAlong.size > 0
@@ -3256,7 +3257,9 @@ class Rewind {
       // too, never sent: left out, a rewind that sent an account said one
       // record deleted where its contacts had gone with it.
       const leftSets = [...tally.left.removal.values()];
-      tally.goneAlong(await wentAlongOf(plan.along, (id) => leftSets.some((left) => left.has(id))));
+      const stays = (id: string): boolean => leftSets.some((left) => left.has(id));
+      tally.goneAlong(await wentAlongOf(plan.along, stays));
+      await addOutsideWent(this.outsideWent, rowsOf(plan.outsideAlong), stays);
       tally.delete(outcome.objects);
       if (outcome.cancelled) tally.cancelled = true;
       if (outcome.objects.some((object) => object.deleted > 0) || outcome.span) tally.wrote = true;

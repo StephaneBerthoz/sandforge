@@ -10063,6 +10063,11 @@
           "title": "Recuperados sin sus elementos",
           "line_one": "{{object}}: {{formatted}} registro recuperado sin sus elementos, perdidos para siempre: Salesforce recupera un conjunto de registros duplicados eliminado sin sus elementos",
           "line_other": "{{object}}: {{formatted}} registros recuperados sin sus elementos, perdidos para siempre: Salesforce recupera un conjunto de registros duplicados eliminado sin sus elementos"
+        },
+        "relationGone": {
+          "title": "Relaciones perdidas para siempre",
+          "line_one": "{{object}}: {{formatted}} registro no recuperado, perdido para siempre: Salesforce no recupera la relación entre un contacto y otra cuenta cuando ambos se eliminaron",
+          "line_other": "{{object}}: {{formatted}} registros no recuperados, perdidos para siempre: Salesforce no recupera la relación entre un contacto y otra cuenta cuando ambos se eliminaron"
         }
       },
       "undeleted": {
@@ -10114,6 +10119,7 @@
         "madeUp": "Creados con un valor inventado en {{fields}}, que Salesforce exige y que DataOps enmascaró desde este punto de control. Para escribir en su lugar lo que contiene el punto de control, marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso.",
         "madeUpNotCompared": "Creados con un valor inventado en {{fields}}, que Salesforce exige y que DataOps enmascaró desde este punto de control. Para escribir en su lugar lo que contiene el punto de control, desmarque {{untick}} en «Más», «Dejar de comparar campos…», y marque «Devolver los valores de antes del enmascaramiento, quitando el enmascaramiento de la org» en la vista previa del próximo retroceso."
       },
+      "outsideWent": "Eliminados con ellos, fuera del punto de control: {{objects}}",
       "carriers": {
         "title": "Recuperados un momento de la papelera de {{org}}, para recuperar los registros del punto de control que se habían llevado",
         "line_one": "{{object}}: {{formatted}} registro que el punto de control no contiene",

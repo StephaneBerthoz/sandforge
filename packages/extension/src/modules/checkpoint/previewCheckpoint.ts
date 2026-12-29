@@ -607,7 +607,6 @@ export async function previewCheckpoint(
           withParentDeleted: plan.acts.flatMap(({ objectApiName, withParent }) =>
             (withParent ?? 0) > 0 ? [{ objectApiName, count: withParent ?? 0 }] : [],
           ),
-          accountsAfterOthers: plan.accountsAfterOthers ?? [],
           undoCannot: plan.undoCannot,
         }
       : selected;

@@ -1697,13 +1697,6 @@ export interface RewindDiff {
    */
   withParentDeleted?: Array<{ objectApiName: string; count: number }>;
   /**
-   * Of the accounts it deletes, how many it deletes once others have gone,
-   * round after round: those whose contacts, deleted along with them, are
-   * related to other accounts it deletes, which Salesforce refuses while they
-   * are. Absent when none waits, and from a diff read before they were told.
-   */
-  accountsAfterOthers?: number[];
-  /**
    * The requests it sent to tell, of the records it holds deleted since,
    * those deleted with a parent of an object outside the checkpoint: that
    * parent's object described, what the records point at read from the
@@ -1872,7 +1865,10 @@ export type RewindStatus = 'success' | 'partial' | 'failure' | 'unstable' | 'can
  * the rewind kept it as it had to — records outside a checkpoint of picked
  * objects hang from it and their deletion was not accepted, a record the
  * rewind left hangs from it, or Undo couldn't bring it back and that was not
- * accepted — which its `message` says.
+ * accepted — which its `message` says. Two an undo alone names: duplicate
+ * record sets back without their items (`notBack`), and relations between a
+ * contact and another account that Salesforce kept in the bin, both deleted
+ * (`relationGone`).
  */
 export type RewindResidualReason =
   | 'automation'
@@ -1882,7 +1878,8 @@ export type RewindResidualReason =
   | 'notInBin'
   | 'goneForGood'
   | 'kept'
-  | 'notBack';
+  | 'notBack'
+  | 'relationGone';
 
 /** Records of one object that still differ, for one reason. */
 export interface RewindResidual {
@@ -2020,6 +2017,14 @@ export interface RewindResult {
    * when there is none.
    */
   wentAlong?: Array<{ objectApiName: string; count: number }>;
+  /**
+   * A rewind's alone: how many records outside the checkpoint, per object,
+   * went to the recycle bin with a record it deleted, as its preview had
+   * counted them just before (`RewindDiffObject.outside`): never sent, and
+   * not among {@link deleted}. An undo brings them back with that record.
+   * Absent when there is none.
+   */
+  outsideWent?: Record<string, number>;
   /**
    * An undo's alone: of what it brought back from the recycle bin, per
    * object, the records that came back with a record it brought back, as
@@ -2178,8 +2183,6 @@ export interface RewindSelectionPlan {
    * parent is not picked among them. The rewind needs them accepted.
    */
   undoCannot: RewindUndoCannot[];
-  /** Of the accounts it deletes, those that wait for others: see {@link RewindDiff.accountsAfterOthers}. */
-  accountsAfterOthers?: number[];
 }
 
 // ─── The rewinds of an org, as the histories mark the runs they took back ────

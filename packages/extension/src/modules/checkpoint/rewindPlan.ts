@@ -55,13 +55,12 @@
  *   `withRefusedParents`). Each such record is said beside that record
  *   (`beforeParent`), for the journal;
  * - the relation, to another account, of a contact that goes along with its
- *   own: the org refuses that account while the relation is there. It goes
- *   with the other account when this pass deletes it too, in a delete before
- *   (`sentLast`), and is sent on its own first when that account stays or no
- *   order frees them, as a record sent before one it points at is
- *   (`rewindRelations.ts`). So of a relation the checkpoint does not hold,
- *   which the fresh diff read (`relationsOutside.ts`): the one record of an
- *   object outside the checkpoint this module sends;
+ *   own, which the org refuses while the relation is there, or of any contact
+ *   this pass deletes when it deletes that account too, which no undelete
+ *   brings back: sent on its own first, as a record sent before one it points
+ *   at is (`rewindRelations.ts`). So of a relation the checkpoint does not
+ *   hold, which the fresh diff read (`relationsOutside.ts`): the one record of
+ *   an object outside the checkpoint this module sends;
  * - a contact's relation to its own account, the direct one, whose contact
  *   made since this pass leaves: Salesforce deletes it only with the contact
  *   (`contactKept`); and one changed after Tr whose contact this pass
@@ -197,9 +196,10 @@ import {
   type CheckpointFolder,
 } from './OrgCheckpointStore.js';
 import { deletedSpoolOf, liveSpoolOf, spooledRows } from './orgStreams.js';
+import { outsideGoing } from './outsideWent.js';
 import { outsideRelationsIn } from './relationsOutside.js';
 import { classFileOf } from './rewindDiff.js';
-import { IndirectRelations, accountsByRound, type ContactRelation } from './rewindRelations.js';
+import { relationSentFirst, type ContactRelation } from './rewindRelations.js';
 import { SNAPSHOT_CHUNK_IDS, SnapshotIndex, type Recreated } from './snapshotIndex.js';
 import {
   IdSpoolWriter,
@@ -531,13 +531,6 @@ export interface RewindPlan {
    */
   goesAlong: RecordKeySet;
   /**
-   * Of {@link deletes}, by key, the accounts deleted once others have gone,
-   * and the round each goes in (`RunRemovalOptions.sentLast`): Salesforce
-   * refuses each while the relation of one of its contacts to another
-   * account, which goes with that account, is there.
-   */
-  sentLast: ReadonlyMap<string, number>;
-  /**
    * {@link goesAlong}, per object, children first: a file of one line a
    * record, its id and the record the plan hands the removal that it goes to
    * the recycle bin with (`parent`), as deep as it hangs. What the removal
@@ -545,6 +538,11 @@ export interface RewindPlan {
    * them, and the rewind counts it deleted.
    */
   along: Array<{ objectApiName: string; count: number; file: string }>;
+  /**
+   * What goes with those it deletes and holds no place in the checkpoint: a
+   * file of one line a record it hangs from (`outsideGoing`).
+   */
+  outsideAlong: string;
   /**
    * Of {@link goesAlong}, the records of an object a removal sets back to
    * Draft: an order past Draft would keep the parent it goes with.
@@ -681,6 +679,11 @@ function beforeParentFileOf(dir: string, objectApiName: string): string {
 /** Where a plan names the records of one object that go with a record it deletes. */
 function alongFileOf(dir: string, objectApiName: string): string {
   return join(dir, `${sanitizeSoqlObjectName(objectApiName)}.along.ndjson`);
+}
+
+/** Where a plan names what goes with the records it deletes and is not of the checkpoint. */
+function outsideAlongFileOf(dir: string): string {
+  return join(dir, 'outside.along.ndjson');
 }
 
 /** The lines of one class of one object, written to the plan's folder as the preview writes them. */
@@ -1526,7 +1529,6 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
   };
   /** What Salesforce would keep in the bin for good, though it goes with its parent. */
   const stranded = new RecordKeySet();
-  let sentLast: ReadonlyMap<string, number> = new Map();
   const parentsFirst = [...objects].reverse();
   const beforeParent: RewindPlan['beforeParent'] = [];
   const along: RewindPlan['along'] = [];
@@ -1544,6 +1546,23 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       own !== undefined && goes(own) ? [[contact, own] as const] : [],
     ),
   );
+  /**
+   * Whether a relation is sent on its own before the accounts, told by what
+   * becomes of its contact: of the contacts that go, `accounts` names each's own.
+   */
+  const relationFirst = (
+    relation: ContactRelation,
+    accounts: ReadonlyMap<string, string>,
+  ): boolean => {
+    const { contact } = relation;
+    const outside = outsideOwn.get(contact);
+    if (outside !== undefined)
+      return relationSentFirst(relation, { own: outside, along: true }, goes);
+    const going = goes(contact)
+      ? { own: accounts.get(contact), along: goesAlong.has(contact) }
+      : undefined;
+    return relationSentFirst(relation, going, goes);
+  };
   /**
    * Of the contacts made or brought back since that this pass leaves, by
    * key, the account each names: read once the contacts are planned, as the
@@ -1582,32 +1601,10 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
       name === ACCOUNT_CONTACT_RELATION
         ? await contactAccountsOf(freshDir, (id) => goes(id))
         : undefined;
-    // The relations of the contacts that go with their account, to others:
-    // of those that would go with a parent, one that holds its contact's own
-    // account is deleted first, or goes with the account it names, before it.
-    const indirect = new IndirectRelations(
-      (contact) => (goesAlong.has(contact) ? contactsGoing?.get(contact) : outsideOwn.get(contact)),
-      goes,
-    );
-    if (contactsGoing) {
-      for await (const row of rowsOf(file)) {
-        const id = typeof row.Id === 'string' ? row.Id : '';
-        const relation = relationIn(row);
-        const byDates = dateMs(row.CreatedDate) >= t1 && unchangedSince(row);
-        if (relation && byDates && (deleted(id) || alongUnpicked.has(id))) indirect.note(relation);
-      }
-      indirect.order();
-      sentLast = indirect.waiting();
-    }
     const sentFirst = (row: OrgRow): boolean => {
-      const relation = contactsGoing && relationIn(row);
-      return relation !== undefined && indirect.sentFirst(relation);
-    };
-    /** The record what goes along goes to the bin with: of such a relation, the account it names. */
-    const carrierOf = (row: OrgRow, carriers: readonly string[]): string => {
-      const relation = contactsGoing && relationIn(row);
-      const other = relation && indirect.heldBy(relation) !== undefined && goes(relation.account);
-      return root(other ? relation.account : carriers[0]);
+      if (contactsGoing === undefined) return false;
+      const relation = relationIn(row);
+      return relation !== undefined && relationFirst(relation, contactsGoing);
     };
     for await (const row of rowsOf(file)) {
       const id = typeof row.Id === 'string' ? row.Id : '';
@@ -1621,7 +1618,7 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
           const carriers = cascadeOf(object, row).filter(goes);
           const first = sentFirst(row);
           if (carriers.length === 0 && !first) continue;
-          const carrier = first ? '' : carrierOf(row, carriers);
+          const carrier = first ? '' : root(carriers[0]);
           const lost =
             first ||
             carriers.some((parent) => stranded.has(parent)) ||
@@ -1686,8 +1683,8 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         // account, a line whose price entry did). Sent, it is named, Undo
         // tries it and says so. What goes with the same record goes with it.
         // And a contact's relation to another account, which the org refuses
-        // the contact's own for, unless it goes with that other one before.
-        const carrier = carrierOf(row, carriers);
+        // the contact's own for, or which no undelete brings back.
+        const carrier = root(carriers[0]);
         const lost =
           carriers.some((parent) => stranded.has(parent)) ||
           restrictOf(object, row).some((pointed) => goes(pointed) && root(pointed) !== carrier) ||
@@ -1745,29 +1742,33 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     await going.flush();
     if (goingAlong > 0) along.push({ objectApiName: name, count: goingAlong, file: going.file });
   }
+  const outsideAlong = new ClassLines(outsideAlongFileOf(dir));
+  for (const { objectApiName } of objects) {
+    const parents = rowsOf(classFileOf(freshDir, objectApiName, 'outsideParents'));
+    for await (const going of outsideGoing(parents, goes, root))
+      await outsideAlong.add({ ...going });
+  }
+  await outsideAlong.flush();
 
   // ─── The relations the checkpoint does not hold that hold an account ───
   /** Of {@link outsideRelations}, those deleted on their own, before every account. */
   const outsideFirst: string[] = [];
   if (!order.has(ACCOUNT_CONTACT_RELATION) && outsideRelations.length > 0) {
-    const contactsGoing = await contactAccountsOf(freshDir, (id) => goesAlong.has(id));
-    const indirect = new IndirectRelations(
-      (contact) => contactsGoing.get(contact) ?? outsideOwn.get(contact),
-      goes,
-    );
-    for (const relation of outsideRelations) indirect.note(relation);
-    indirect.order();
-    sentLast = indirect.waiting();
+    const contactsGoing = await contactAccountsOf(freshDir, goes);
     const pointing = new ClassLines(beforeParentFileOf(dir, ACCOUNT_CONTACT_RELATION));
     for (const relation of outsideRelations) {
-      if (!indirect.sentFirst(relation)) continue;
+      if (!relationFirst(relation, contactsGoing)) continue;
       const { id } = relation;
       if (!input.acceptNoUndo) {
         left.add(ACCOUNT_CONTACT_RELATION, 'beforeParentNotAccepted', id);
         continue;
       }
       outsideFirst.push(id);
-      await pointing.add({ Id: id, parents: [indirect.heldBy(relation) ?? relation.account] });
+      const own = contactsGoing.get(relation.contact) ?? outsideOwn.get(relation.contact);
+      const parents = [own, relation.account].filter(
+        (parent): parent is string => parent !== undefined && goes(parent),
+      );
+      await pointing.add({ Id: id, parents: parents.length > 0 ? parents : [relation.account] });
     }
     await pointing.flush();
     if (outsideFirst.length > 0) {
@@ -1992,9 +1993,9 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
     bringBack: await back.finish(),
     carriers,
     goesAlong,
-    sentLast,
     // Children first, as the removal deletes them.
     along: along.reverse(),
+    outsideAlong: outsideAlong.file,
     alongToDraft,
     recreate: await made.finish(),
     giveBack: { beforeDeletes: await first.finish(), afterDeletes: await last.finish(), heldBy },
@@ -2155,7 +2156,6 @@ export async function selectionPlanOf(plan: RewindPlan): Promise<RewindSelection
     left: [...left.values()],
     needs: plan.limited?.needs ?? [],
     undoCannot,
-    ...(plan.sentLast.size > 0 ? { accountsAfterOthers: accountsByRound(plan.sentLast) } : {}),
   };
 }
 

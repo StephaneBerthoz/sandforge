@@ -396,6 +396,42 @@ describe('RewindResult', () => {
     );
   });
 
+  it('says the relations an undo did not bring back, gone for good (live: the contact and the account both deleted)', () => {
+    renderResult(
+      withoutUndo(
+        rewindResult({
+          status: 'partial',
+          residual: [
+            { objectApiName: 'AccountContactRelation', reason: 'relationGone', count: 2, ids: [] },
+          ],
+        }),
+      ),
+      'undo',
+    );
+    const groups = screen.getByTestId('checkpoint-result-residual');
+    expect(
+      within(groups)
+        .getAllByRole('heading')
+        .map((heading) => heading.textContent),
+    ).toEqual(['Relations gone for good']);
+    expect(
+      screen.getByTestId('checkpoint-result-residual-relationGone-AccountContactRelation')
+        .textContent,
+    ).toBe(
+      'AccountContactRelation: 2 records not brought back, gone for good: Salesforce brings back no relation between a contact and another account once both were deleted',
+    );
+  });
+
+  it('says what went with the records it deleted and is not of the checkpoint, per object, and nothing when there is none', () => {
+    renderResult(rewindResult({ outsideWent: { Contact: 1, Task: 12 } }));
+    expect(screen.getByTestId('checkpoint-result-outside-went').textContent).toBe(
+      'Deleted with them, outside the checkpoint: Contact 1, Task 12',
+    );
+    cleanup();
+    renderResult();
+    expect(screen.queryByTestId('checkpoint-result-outside-went')).toBeNull();
+  });
+
   it('says an undo deleted again what the rewind made again, with what went with it, never that it was brought back (live: two accounts and a contact, two contacts gone with their account)', () => {
     renderResult(
       withoutUndo(

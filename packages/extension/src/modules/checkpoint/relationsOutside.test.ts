@@ -150,6 +150,27 @@ describe('relationsOutside', () => {
     expect(read).toEqual([{ id: relation(1), contact: key(contact(1)), account: key(account(9)) }]);
   });
 
+  it('reads too, of a checkpoint that holds the contacts, the relations of contacts under other accounts to those deleted, each once', async () => {
+    const { reader, statements } = readerOf({
+      Contact: [made(1, 1)],
+      [RELATION]: [tie(1, 1, 9), tie(2, 5, 1), tie(3, 1, 1)],
+    });
+
+    const read = await relationsOutside(
+      input({
+        reader,
+        objects: [{ objectApiName: 'Account' }, { objectApiName: 'Contact' }],
+      }),
+    );
+
+    expect(read).toEqual([
+      { id: relation(1), contact: key(contact(1)), account: key(account(9)) },
+      { id: relation(2), contact: key(contact(5)), account: key(account(1)) },
+      { id: relation(3), contact: key(contact(1)), account: key(account(1)) },
+    ]);
+    expect(statements.at(-1)).toContain(`AccountId IN ('${account(1)}') AND IsDirect = false`);
+  });
+
   it('fails when the org gives no relation, but of an object the user is not proven to see whole', async () => {
     const { reader } = readerOf({
       Contact: [made(1, 1)],

@@ -81,6 +81,7 @@ import type {
   SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -121,6 +122,7 @@ import {
   type FileLinksWritten,
 } from './fileLinksWrite.js';
 import type { CheckpointFolder, OrgLock } from './OrgCheckpointStore.js';
+import { relationsNotBack } from './relationsBack.js';
 import {
   reopenRewindJournal,
   spoolUndoPlans,
@@ -189,12 +191,13 @@ export interface UndoResidual {
   /** Who last changed them, by User Id, and how many each. */
   by: Record<string, number>;
   /**
-   * Set for records the undo brought back short (`notBack`), which no one
-   * changed: duplicate record sets back without their items, which
-   * Salesforce does not bring back. Absent, records given back that still
-   * differ.
+   * Set for records no one changed: duplicate record sets the undo brought
+   * back short, without their items, which Salesforce does not bring back
+   * (`notBack`), and relations of a contact it brought back that Salesforce
+   * keeps in the bin, the account they name deleted too (`relationGone`).
+   * Absent, records given back that still differ.
    */
-  reason?: 'notBack';
+  reason?: 'notBack' | 'relationGone';
   /** How many of what they held is gone, for {@link reason}, when the bin still lists them. */
   message?: string;
 }
@@ -637,6 +640,45 @@ async function setsBackShort(
     by: {},
     reason: 'notBack',
     ...(lost > 0 ? { message: `${lost} of their items` } : {}),
+  };
+}
+
+/**
+ * Of the relations counted back with the contact or the account they went
+ * with, those Salesforce kept in the bin, read again (`relationsNotBack`): not
+ * among what came back, and named. A read that fails is said in `notes`.
+ */
+async function relationsGoneOf(
+  org: RemovalOrg,
+  plans: Pick<SpooledUndoPlans, 'comesWithParent'>,
+  sent: RecordKeySet,
+  undeleted: SyncUndeleteOutcome | undefined,
+  notes: string[],
+): Promise<UndoResidual | undefined> {
+  if (undeleted === undefined || sent.size === 0) return undefined;
+  const left = new RecordKeySet();
+  for (const id of undeleted.left) left.add(id);
+  let lost: string[];
+  try {
+    lost = await relationsNotBack(
+      org,
+      plans.comesWithParent,
+      (parent) => sent.has(parent) && !left.has(parent),
+    );
+  } catch (err: unknown) {
+    notes.push(
+      `Whether the ${ACCOUNT_CONTACT_RELATION} records that went with what the undo brought back ` +
+        `came back with it could not be read (${extractErrorMessage(err)}).`,
+    );
+    return undefined;
+  }
+  if (lost.length === 0) return undefined;
+  return {
+    objectApiName: ACCOUNT_CONTACT_RELATION,
+    count: lost.length,
+    ids: lost.slice(0, RESIDUAL_IDS_KEPT),
+    by: {},
+    reason: 'relationGone',
   };
 }
 
@@ -1292,7 +1334,14 @@ async function undoFrom(
     });
   }
   const removed = [...wentAlong, ...outcome.objects];
-  const cameBackAlong = await cameBackWith(plans.comesWithParent, carrierSent, undeleted);
+  const said = notes.length;
+  const relationsGone = await relationsGoneOf(org, plans, carrierSent, undeleted, notes);
+  const cameBackAlong = await cameBackWith(
+    plans.comesWithParent,
+    carrierSent,
+    undeleted,
+    relationsGone,
+  );
   let status = withUndelete(
     withRestore(removalStatus(removed, outcome.cancelled), removed, restored),
     removed,
@@ -1300,7 +1349,6 @@ async function undoFrom(
     undeleted,
   );
   let residual: UndoResidual[] = [];
-  const said = notes.length;
   if (restored && status !== 'cancelled') {
     const notGiven = new RecordKeySet();
     for (const id of restored.left) notGiven.add(id);
@@ -1313,6 +1361,7 @@ async function undoFrom(
     const short = await setsBackShort(org, plans.bringBack, undeleteLeft, notes);
     if (short) residual.push(short);
   }
+  if (relationsGone) residual.push(relationsGone);
   // What these reads could not read, they say in a note.
   const readAgain = status !== 'cancelled' && residual.length === 0 && notes.length === said;
   if (residual.length > 0 && status === 'success') status = 'partial';
@@ -1425,12 +1474,14 @@ async function parentsOf(along: SpooledUndoPlans['comesWithParent']): Promise<Re
  * Of what went with a record of the bring-back (`along`), per object, the
  * records whose record it sent and did not leave: back with it. What went
  * with one it left — refused, gone for good, not reached — stays in the bin
- * with that record.
+ * with that record, and `gone` names the relations that stayed there all the
+ * same.
  */
 async function cameBackWith(
   along: SpooledUndoPlans['comesWithParent'],
   sent: RecordKeySet,
   undeleted: SyncUndeleteOutcome | undefined,
+  gone: UndoResidual | undefined,
 ): Promise<Array<{ objectApiName: string; count: number }>> {
   if (undeleted === undefined || sent.size === 0) return [];
   const left = new RecordKeySet();
@@ -1441,6 +1492,7 @@ async function cameBackWith(
     for await (const page of along.pages(objectApiName)) {
       for (const { parent } of page) if (sent.has(parent) && !left.has(parent)) count++;
     }
+    if (objectApiName === gone?.objectApiName) count -= gone.count;
     if (count > 0) came.push({ objectApiName, count });
   }
   return came;

@@ -1802,7 +1802,7 @@ describe('rewindDiff: what it says beside the classes', () => {
     for await (const row of spooledRows(classFileOf(dir, 'Account', 'outsideParents'))) {
       parents.push(row);
     }
-    expect(parents).toEqual([{ Id: SUBJECT }]);
+    expect(parents).toEqual([{ Id: SUBJECT, held: { Opportunity: 2 } }]);
     expect(existsSync(classFileOf(dir, 'Contact', 'outsideParents'))).toBe(false);
   });
 
