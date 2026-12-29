@@ -17,6 +17,7 @@ import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 import { sasMarkOf } from '../../modules/frozendataset/otherSasLoads.js';
 import {
   buildFrozenManifest,
@@ -342,6 +343,22 @@ describe('a reload asked to sweep what the automation made for the loads it repl
     ).toMatchObject({
       result: { status: 'completed' },
     });
+  });
+
+  it('counts the reads of the dates it moves with the load’s, not two hundred each', async () => {
+    const written = vi.spyOn(MovedDates.prototype, 'writing');
+    const swept = vi.spyOn(MovedDates.prototype, 'watching');
+    await reload({ sweep: true });
+    const writers = [...written.mock.contexts];
+    const others = [...swept.mock.contexts];
+    written.mockRestore();
+    swept.mockRestore();
+
+    expect(report()?.sweeps).toHaveLength(1);
+    expect(writers).toHaveLength(2);
+    expect(new Set(writers).size).toBe(1);
+    // The sweep of the load it replaces; what looked at that load before wrote nothing.
+    expect(others.filter((one) => one === writers[0])).toHaveLength(1);
   });
 
   it('records the sweep in the audit trail beside the load, dated by the load it swept', async () => {

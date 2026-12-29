@@ -280,7 +280,7 @@ import {
   type RunRecords,
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
-import { datesIn } from '../../modules/forge/movedDates.js';
+import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
 import { unansweredOf } from '../../modules/forge/handWorkOfCalls.js';
 import {
@@ -8038,9 +8038,12 @@ export class ForgeHandler implements DomainHandler {
         parts = await this.otherPartsOf(forgeId, targetOrgId, conn);
       }
       const removalSpans = spansOf(entry.removalSpans, parts?.spans);
+      // One for the removal and its sweep: what their reads may cost is counted once.
+      const dates = datesIn(targetOrgId, entry.journalId);
       if (sweepOf) {
         sweeping = await this.sweepOfRemoval({
           conn,
+          dates,
           entry: sweepOf,
           includeChanged,
           sweepLate: asked.sweepLate === true,
@@ -8094,7 +8097,7 @@ export class ForgeHandler implements DomainHandler {
         held = await prepared.acquire(operationId);
         mutedAutomation = held.outcome;
       };
-      const org = datesIn(targetOrgId, entry.journalId).watching(removalOrg(conn, 'forge:undo'));
+      const org = dates.watching(removalOrg(conn, 'forge:undo'));
       // Nothing of the run to remove: the sweep alone, and no record of the run goes.
       const sweepAlone = async (): Promise<RunRemovalOutcome> => {
         await takeLease();
@@ -8708,6 +8711,7 @@ export class ForgeHandler implements DomainHandler {
    */
   private sweepOfRemoval(context: {
     conn: Parameters<typeof removalOrg>[0];
+    dates: MovedDates;
     entry: ForgeExecutionResult;
     includeChanged: boolean;
     sweepLate: boolean;
@@ -8728,7 +8732,7 @@ export class ForgeHandler implements DomainHandler {
         const input = await this.sweepInputOf(entry, conn, context.signal);
         return 'gone' in input ? { refused: input.gone, reason: { code: 'idsGone' } } : input;
       },
-      org: datesIn(targetOrgId, entry.journalId).watching(org),
+      org: context.dates.watching(org),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: context.removalSpans,

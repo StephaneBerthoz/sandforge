@@ -17,6 +17,7 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { removeRunRecords } from '../../modules/forge/ForgeRunRemoval.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { SasReferenceIdMappingStore } from '../../modules/frozendataset/SasReferenceIdMappingStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -440,6 +441,17 @@ describe('a sweep asked with the removal of a Frozen load', () => {
     expect(sweep).toMatchObject({ module: 'frozen', action: 'cleanup_delete' });
     expect(sweep?.details).toMatchObject({ deleted: 1, loadedAt: LAST_WRITE });
     expect(sweep?.details).not.toHaveProperty('forgeId');
+  });
+
+  it('counts the reads of the dates it moves with its sweep’s, not two hundred each', async () => {
+    const watching = vi.spyOn(MovedDates.prototype, 'watching');
+    await remove({ sweep: true });
+    const counts = [...watching.mock.contexts];
+    watching.mockRestore();
+
+    expect(answer()?.status).toBe('success');
+    expect(counts).toHaveLength(2);
+    expect(new Set(counts).size).toBe(1);
   });
 
   it('hands both parts of the sweep the removal’s sizes and smaller calls, which they spend with it', async () => {

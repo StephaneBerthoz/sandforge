@@ -21,6 +21,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { writePathOrderDefects } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
@@ -427,6 +428,17 @@ describe('a sweep asked with a removal', () => {
     // The objects were counted five to a composite, one request each.
     expect(org.composites.length).toBeGreaterThan(0);
     expect(org.composites.every((subrequests) => subrequests <= 5)).toBe(true);
+  });
+
+  it('counts the reads of the dates it moves with its sweep’s, not two hundred each', async () => {
+    const watching = vi.spyOn(MovedDates.prototype, 'watching');
+    await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', sweep: true }));
+    const counts = [...watching.mock.contexts];
+    watching.mockRestore();
+
+    expect(answer()?.status).toBe('success');
+    expect(counts).toHaveLength(2);
+    expect(new Set(counts).size).toBe(1);
   });
 
   it('keeps one order: its reads, then its question, then its writes, the run’s records between its two parts', async () => {

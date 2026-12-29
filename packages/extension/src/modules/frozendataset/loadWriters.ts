@@ -21,7 +21,7 @@ import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
 import { removalOrg } from '../forge/ForgeRunRemoval.js';
-import { datesIn } from '../forge/movedDates.js';
+import { datesIn, type MovedDates } from '../forge/movedDates.js';
 import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 
 /** What the writers of a load are built over. */
@@ -44,6 +44,8 @@ export interface LoadWriters {
   writer: BulkDataWriter;
   /** The writer that gives back the statuses a reload's purge set aside: no cancel stops it. */
   restoring: BulkDataWriter;
+  /** The dates both move, which a reload's sweeps read and count with them. */
+  dates: MovedDates;
   /**
    * Grants both no more smaller calls together than the load's gate allows,
    * from the daily API requests it read the target has left past what it
@@ -99,6 +101,7 @@ export function loadWriters(deps: LoadWritersDeps): LoadWriters {
   return {
     writer,
     restoring: writerStoppedBy(undefined),
+    dates,
     // One allowance for both: limiting the one limits the other.
     limitBy: (check) => writer.limitSmallerCallsBy(check),
     smallerCallsPart: () => {
