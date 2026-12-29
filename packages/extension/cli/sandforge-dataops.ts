@@ -2289,7 +2289,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const coverage = await send('dataops:anonymize:coverage', {
     ...scope,
     ...(args.slices ? { slices: true } : {}),
-    ...(args.resume ? { resume: true } : {}),
+    // Of a resume, dry run or not, the rules the run that stopped kept: those it masks with.
+    ...(args.resume || args.mode === 'resume' ? { resume: true } : {}),
   });
   if (failed(coverage)) {
     fail(reason(coverage));

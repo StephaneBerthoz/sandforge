@@ -193,6 +193,26 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(kept()).toEqual([]);
   });
 
+  it('says on the resume that writes the rules it masks with, those of the run that stopped, as its dry run does', async () => {
+    await stopped();
+    classified.push('Title');
+    /** The rules the run or its dry run says it masks with. */
+    const rules = (): string | undefined =>
+      stdout.split('\n').find((line) => line.includes('anonymize everything:'));
+
+    expect(await run('--resume', '--dry-run')).toBeUndefined();
+    const dry = rules();
+    expect(dry).toContain(
+      '4 rule(s) drawn from the org, those of the run that stopped, kept with where it stopped',
+    );
+    expect(await run('--resume', '--yes')).toBeUndefined();
+    expect(rules()).toBe(dry);
+
+    // The line without --resume draws them from the org.
+    expect(await run('--dry-run')).toBeUndefined();
+    expect(rules()).toContain('5 rule(s) drawn from the org on Contact');
+  });
+
   it('refuses a resume, and its dry run, for a field the org hides since, naming the line that works', async () => {
     await stopped();
     fields.splice(fields.indexOf('Phone'), 1);
