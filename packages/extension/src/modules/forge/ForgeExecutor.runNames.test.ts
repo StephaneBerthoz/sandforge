@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode, MaskingVerification } from '@sandforge/shared';
 import { canonicalRecordId } from '../../core/common/existingRecordMatch.js';
@@ -405,6 +408,24 @@ const WAYS: Array<[string, ExecuteOptions]> = [
 ];
 /** What a run says whose names it read in whole tables, ahead of its first write. */
 const WHOLE = { wholeTables: true } as const;
+
+/** What a run wrote before its comments, as the one that takes it up or retries it is told. */
+const allButTheComments = ({ summary }: Ran): Record<string, string> =>
+  Object.fromEntries(Object.entries(summary.remapTable).filter(([of]) => !of.startsWith('00a')));
+
+/** How a clone of the whole org goes on, stopped once it had read all but the comments. */
+const takenUpAtTheComments = (source: Org): ExecuteOptions['stream'] => ({
+  pageSize: 1,
+  everything: true,
+  resumeAfter: Object.fromEntries(
+    Object.entries(source)
+      .filter(([object]) => object !== 'CaseComment')
+      .map(([object, { rows }]) => [
+        object,
+        { lastId: String(rows.at(-1)?.['Id']), read: rows.length },
+      ]),
+  ),
+});
 
 describe('a clone in the mode everything, the names of its other records', () => {
   afterEach(() => {
@@ -870,10 +891,6 @@ describe('a clone in the mode everything, the names of its other records', () =>
     );
   });
 
-  /** What a run wrote before its comments, as the one that takes it up or retries it is told. */
-  const allButTheComments = ({ summary }: Ran): Record<string, string> =>
-    Object.fromEntries(Object.entries(summary.remapTable).filter(([of]) => !of.startsWith('00a')));
-
   it.each(WAYS)(
     'writes in a comment a run left to write no name of the case it had written, retried and read %s',
     async (_way, how) => {
@@ -898,18 +915,7 @@ describe('a clone in the mode everything, the names of its other records', () =>
         'everything',
         {
           writtenBefore: allButTheComments(await clone('everything')),
-          stream: {
-            pageSize: 1,
-            everything: true,
-            resumeAfter: Object.fromEntries(
-              Object.entries(SOURCE)
-                .filter(([object]) => object !== 'CaseComment')
-                .map(([object, { rows }]) => [
-                  object,
-                  { lastId: String(rows.at(-1)?.['Id']), read: rows.length },
-                ]),
-            ),
-          },
+          stream: takenUpAtTheComments(SOURCE),
           ...options,
         },
         org,
@@ -1416,6 +1422,75 @@ describe('a clone in the mode everything, the people its records point at', () =
       expect(copies.size).toBeGreaterThan(0);
     },
   );
+
+  it.each<[string, ExecuteOptions, ExecuteOptions?]>([
+    [
+      'of the whole org, taken up',
+      { stream: { pageSize: 1, everything: true } },
+      { stream: takenUpAtTheComments(pointing()) },
+    ],
+    ['retried, read page by page', { stream: { pageSize: 1 } }],
+    ['retried, written once everything is read', { beforeWrite: async () => undefined }],
+  ])(
+    'writes on the comment a clone left to write what it wrote on the case, %s',
+    async (_way, how, then = how) => {
+      const source = pointing();
+      const COMMENT = id('00a', 1);
+      source.CaseComment.rows = [
+        { Id: COMMENT, ParentId: CASE, CommentBody: 'Astrid Lindqvist rappelle. Astrid insiste.' },
+      ];
+      const first = await clone('everything', how, { source, leftOut: LEFT_OUT });
+      const second = await clone(
+        'everything',
+        { ...then, writtenBefore: allButTheComments(first) },
+        { source, leftOut: LEFT_OUT },
+      );
+      const body = String(second.copies.get(COMMENT)!['CommentBody']);
+
+      expect([...second.copies.keys()]).toEqual([COMMENT]);
+      expect(first.copies.get(CASE)!['Subject']).not.toMatch(/Astrid|Lindqvist/);
+      expect(body).toMatch(/^(?!Astrid)(\S+) (?!Lindqvist)\S+ rappelle\. \1 insiste\.$/);
+      expect(finishedRunStatus(second.summary)).toBe('success');
+    },
+  );
+
+  it('reads by their ids whom the records of a sample point at, and no whole table', async () => {
+    const keepAt = mkdtempSync(join(tmpdir(), 'forge-names-'));
+    try {
+      const bytes = 100_000 * 1024;
+      const { copies, summary, timeline } = await clone(
+        'everything',
+        {
+          owners: 'me',
+          stream: {
+            everything: true,
+            writeWindow: 200,
+            secondPassPageSize: 200,
+            sample: {
+              options: {},
+              budget: async () => ({
+                budget: { bytes, limitedBy: 'storage' },
+                bytesLimit: 'storage',
+                roomBytes: bytes,
+              }),
+              keepAt: join(keepAt, 'run.sample'),
+              fingerprint: 'setup1',
+            },
+          },
+        },
+        { source: pointing(), leftOut: LEFT_OUT },
+      );
+      const held = JSON.stringify([...copies.values()]);
+
+      expect(copies.has(CASE)).toBe(true);
+      expect(held).not.toMatch(/Astrid|Lindqvist|Marchetti|Nadia|Ferrand/);
+      expect(timeline).toContain(`SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEO}')`);
+      expect(timeline.filter((soql) => /FROM (Contact|Lead|User) ORDER BY/.test(soql))).toEqual([]);
+      expect(finishedRunStatus(summary)).toBe('success');
+    } finally {
+      rmSync(keepAt, { recursive: true, force: true });
+    }
+  });
 
   it('leaves out the owners it keeps by name, and reads the others for one it does not', async () => {
     const source = pointing();

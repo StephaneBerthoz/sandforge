@@ -414,12 +414,14 @@ async function knownOf(
 /**
  * The columns of an object's records that say of whom a text may speak, read
  * by their ids: the names they hold, unless they were read ahead, and their
- * lookups at the objects that hold a company. Undefined where that is nothing.
+ * lookups at the objects that hold a company, and at the people nobody read
+ * (`sought`). Undefined where that is nothing.
  */
 function parentColumnsOf(
   object: Known,
   objects: ReadonlyMap<string, Known>,
   ahead: boolean,
+  sought: ReadonlySet<string>,
 ): string[] | undefined {
   const { names, fields } = object;
   const { person, company, whole } = ahead && holdsPeople(object) ? NO_NAME : names;
@@ -428,12 +430,16 @@ function parentColumnsOf(
     ...[...columnsOf(person), company, ...whole, ...addressesBeside(whole)].flatMap((name) =>
       name && shown.has(name) ? [name] : [],
     ),
-    ...lookupsAt(fields, (name) => objects.get(name)?.names.company !== undefined).map(
-      ({ field }) => field,
-    ),
+    ...lookupsAt(
+      fields,
+      (name) => objects.get(name)?.names.company !== undefined || sought.has(name),
+    ).map(({ field }) => field),
   ];
   return columns.length > 0 ? ['Id', ...new Set(columns)] : undefined;
 }
+
+/** Nobody to look for. */
+const NOBODY: ReadonlySet<string> = new Set();
 
 /** The people the records of a run's objects may point at, by the objects they are records of. */
 function reachedFrom(
@@ -447,7 +453,7 @@ function reachedFrom(
   );
 }
 
-/** An object a sample draws records of, whose people are read before the first write. */
+/** An object of a sample, whose people are read before the first write. */
 interface SampledObject {
   objectApiName: string;
   fields: readonly FieldInfo[];
@@ -456,19 +462,24 @@ interface SampledObject {
 }
 
 /**
- * The objects a sample draws records of that point at people it copies none
- * of, with the columns that name them; undefined for a run that is no sample.
- * Of an object it copies, those its records point at are drawn with them.
+ * The objects of a sample whose records may point at people it does not copy,
+ * with the columns that name them; undefined for a run that is no sample.
+ * Those it copies whole are among them: a case is written after the account
+ * whose note names the lead it points at. The people a record drawn points at
+ * are drawn with it, of an object the sample copies; of a record copied
+ * whole, those of an object copied whole are.
  */
 function sampledAtPeople(
   objects: ReadonlyMap<string, Pick<Known, 'fields'>>,
   people: PeopleOfTheRecords,
 ): SampledObject[] | undefined {
-  const drawn = [...objects].filter(([objectApiName]) => people.few?.(objectApiName) === true);
-  if (drawn.length === 0) return undefined;
-  return drawn.flatMap(([objectApiName, { fields }]) => {
+  const drawn = (objectApiName: string): boolean => people.few?.(objectApiName) === true;
+  if (![...objects.keys()].some(drawn)) return undefined;
+  return [...objects].flatMap(([objectApiName, { fields }]) => {
     const reached = [...peopleReachedFrom(objectApiName, fields, people)];
-    if (reached.every((name) => objects.has(name))) return [];
+    const copied = (name: string): boolean =>
+      objects.has(name) && (drawn(objectApiName) || !drawn(name));
+    if (reached.every(copied)) return [];
     const lookups = lookupsAt(fields, (name) => reached.includes(name));
     return [{ objectApiName, fields, select: ['Id', ...lookups.map(({ field }) => field)] }];
   });
@@ -644,13 +655,20 @@ export class NamesOfTheRun {
     run: NamesRead,
   ): Promise<ParentObject | undefined> {
     const object = this.objects.get(objectApiName);
-    const select = object && parentColumnsOf(object, this.objects, this.ahead)?.join(', ');
+    // A sample read whom its records point at by the ids of all of them, those written before too.
+    const sampled = run.people?.few?.(objectApiName) === true;
+    const sought = (!sampled && this.people?.stillAsked) || NOBODY;
+    const select = object && parentColumnsOf(object, this.objects, this.ahead, sought)?.join(', ');
     if (!select) return undefined;
     const from = `${select} FROM ${assertSoqlIdentifier(objectApiName)}`;
     return {
       prefix: await run.prefixOf(objectApiName),
       atOnce: RECORDS_PER_CALL,
-      read: (ids) => run.query(`SELECT ${from} WHERE Id IN (${idLists(ids)[0]})`),
+      read: async (ids) => {
+        const rows = await run.query(`SELECT ${from} WHERE Id IN (${idLists(ids)[0]})`);
+        await this.people?.readFor(objectApiName, object.fields, rows);
+        return rows;
+      },
       take: (rows) => this.take(object.as, rows),
     };
   }
@@ -924,6 +942,8 @@ class KeptAhead {
  * point at and the run does not copy, as {@link NamesOfTheRun.readAhead} reads
  * them: added to `from` where they are read in their whole table, told in
  * `kept` where they are too many to be, read by the ids of the records then.
+ * And the objects of which the records may still point at someone it did not
+ * read.
  */
 async function peopleAhead(
   rows: ReadonlyMap<string, number>,
@@ -931,9 +951,9 @@ async function peopleAhead(
   objects: ReadonlyMap<string, Known>,
   kept: KeptAhead,
   from: NamesAhead['from'],
-): Promise<number> {
+): Promise<{ requests: number; sought: ReadonlySet<string> }> {
   const { people } = run;
-  if (!people) return 0;
+  if (!people) return { requests: 0, sought: NOBODY };
   const known = new Set(
     [...objects].flatMap(([objectApiName, { names }]) =>
       !names.person || (people.whole(objectApiName) && !kept.past.people) ? [objectApiName] : [],
@@ -948,11 +968,12 @@ async function peopleAhead(
     );
   const sampled = sampledAtPeople(objects, people);
   if (sampled) {
-    return sampled.reduce((sum, { objectApiName, fields, select }) => {
+    const requests = sampled.reduce((sum, { objectApiName, fields, select }) => {
       const read = rowsOf(objectApiName);
       const pages = Math.ceil(read / Math.max(1, run.perRequest(objectApiName, select)));
       return sum + pages + requestsForThePeopleOf(objectApiName, fields, read, people, known);
     }, 0);
+    return { requests, sought: NOBODY };
   }
   const tables = new PeoplePointedAt<FieldInfo>({
     ...people,
@@ -983,8 +1004,10 @@ async function peopleAhead(
       kept.room.people -= table.people;
     }
     known.add(objectApiName);
+    tables.holdWhole(objectApiName);
   }
-  return tooMany ? requests + byTheirRecords() : requests;
+  if (tooMany) requests += byTheirRecords();
+  return { requests, sought: tables.stillAsked };
 }
 
 /** What reading the names ahead comes to, and the objects of the run. */
@@ -992,7 +1015,7 @@ async function aheadOf(
   rows: ReadonlyMap<string, number>,
   run: NamesRead,
   personAccounts: ReadonlyMap<string, number> = new Map(),
-): Promise<NamesAhead & { objects: Map<string, Known> }> {
+): Promise<NamesAhead & { objects: Map<string, Known>; sought: ReadonlySet<string> }> {
   const objects = new Map<string, Known>();
   const from: NamesAhead['from'] = [];
   const kept = new KeptAhead();
@@ -1023,12 +1046,13 @@ async function aheadOf(
     const per = Math.max(1, run.perRequest(objectApiName, select));
     requests += Math.max(1, Math.ceil(Math.min(count, records + 1) / per));
   }
-  requests += await peopleAhead(rows, run, objects, kept, from);
+  const { requests: ofPeople, sought } = await peopleAhead(rows, run, objects, kept, from);
   const { past } = kept;
   return {
     objects,
+    sought,
     from,
-    requests,
+    requests: requests + ofPeople,
     ...(past.people || past.companies ? { past: { most: RUN_NAMES_MOST, ...past } } : {}),
   };
 }
@@ -1065,20 +1089,24 @@ export async function namesAheadRequests(
   rows: ReadonlyMap<string, number>,
   run: NamesRead,
 ): Promise<number> {
-  const { objects, requests: ahead } = await aheadOf(rows, run);
+  const { objects, sought, requests: ahead } = await aheadOf(rows, run);
   let requests = ahead;
-  const { writtenBefore } = run;
+  const { writtenBefore, people } = run;
   if (!writtenBefore) return requests;
+  const known = new Set(PEOPLE_OBJECTS.filter((name) => !sought.has(name)));
   for (const [objectApiName, { fields }] of objects) {
     const parents = new Set(
       lookupsAt(fields, (name) => {
         const parent = objects.get(name);
-        return parent !== undefined && parentColumnsOf(parent, objects, true) !== undefined;
+        return parent !== undefined && parentColumnsOf(parent, objects, true, sought) !== undefined;
       }).flatMap((lookup) => lookup.objects),
     );
     for (const parent of parents) {
       const most = Math.min(rows.get(objectApiName) ?? 0, writtenBefore.most(parent));
       requests += Math.ceil(most / RECORDS_PER_CALL);
+      if (!people) continue;
+      const { fields: ofParent } = objects.get(parent)!;
+      requests += requestsForThePeopleOf(parent, ofParent, most, people, known);
     }
   }
   return requests;

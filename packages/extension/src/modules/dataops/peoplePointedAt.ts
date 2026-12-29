@@ -336,6 +336,21 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     return new Set([...this.whole, ...this.tables]);
   }
 
+  /**
+   * The objects some of whose people may not be known yet: not those of an
+   * object read whole, refused, or none of whose records is one.
+   */
+  get stillAsked(): ReadonlySet<string> {
+    return new Set(
+      PEOPLE_OBJECTS.filter(
+        (name) =>
+          (name !== USER || this.org.users) &&
+          !this.isOver(name) &&
+          !(this.objects.has(name) && this.objects.get(name) === undefined),
+      ),
+    );
+  }
+
   /** Note an object the org refused already, and the run has told. */
   gaveUp(objectApiName: string, err: unknown): void {
     this.refusals.set(objectApiName, err);

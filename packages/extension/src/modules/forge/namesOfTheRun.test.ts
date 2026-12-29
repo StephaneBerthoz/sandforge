@@ -720,6 +720,85 @@ describe('the people the records of a sample point at', () => {
   });
 });
 
+describe('the people a record an earlier run wrote points at', () => {
+  const CASE = '500000000000001AAA';
+  const COMMENT = { Id: '00a000000000001AAA', ParentId: CASE, CommentBody: 'Marie Dupont' };
+  const FIELDS: Record<string, FieldInfo[]> = {
+    Case: [field('Id'), field('Subject'), field('ContactId', { referenceTo: ['Contact'] })],
+    CaseComment: [field('Id'), field('CommentBody'), field('ParentId', { referenceTo: ['Case'] })],
+    Contact: [field('Id'), field('FirstName'), field('LastName')],
+  };
+
+  /** A clone of the cases and their comments taken up, its cases written; the source holds `contacts`. */
+  function takenUp(asked: string[], contacts: number): NamesRead {
+    return {
+      copied: (object) => object !== 'Contact',
+      describe: async (object) => FIELDS[object],
+      as: (object) => of(object, []),
+      pages: async function* pages() {
+        yield [];
+      },
+      query: async (soql) => {
+        asked.push(soql);
+        if (soql.includes('FROM Contact')) return [MARIE];
+        return soql.includes('FROM Case ') ? [{ Id: CASE, ContactId: MARIE.Id }] : [];
+      },
+      prefixOf: async (object) => (object === 'Case' ? '500' : undefined),
+      perRequest: () => 2_000,
+      writtenBefore: { has: (id) => id === CASE, most: () => 1 },
+      people: {
+        users: false,
+        whole: () => false,
+        count: async () => contacts,
+        as: (object, selected) => of(object, [...selected]),
+      },
+      stopped: () => false,
+    };
+  }
+  const NODES = ['Case', 'CaseComment'].map((objectApiName) => ({ objectApiName }));
+
+  it('are read with it, where their whole table was too long to be', async () => {
+    const asked: string[] = [];
+    const names = new NamesOfTheRun(anonymize, 1);
+    const run = takenUp(asked, 2);
+    await names.readAhead(NODES, run);
+    expect(asked).toEqual([]);
+    await names.parentsOf('CaseComment', [COMMENT], FIELDS.CaseComment);
+
+    expect(asked).toEqual([
+      `SELECT Id, ContactId FROM Case WHERE Id IN ('${CASE}')`,
+      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${CASE}')`,
+      `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${MARIE.Id}')`,
+    ]);
+    expect(found(names, COMMENT.CommentBody)).toEqual([
+      `FirstName-${MARIE.Id} LastName-${MARIE.Id}`,
+    ]);
+  });
+
+  it('ask for nothing more where the whole table was read', async () => {
+    const asked: string[] = [];
+    const names = new NamesOfTheRun(anonymize);
+    await names.readAhead(NODES, takenUp(asked, 1));
+    const ahead = asked.length;
+    await names.parentsOf('CaseComment', [COMMENT], FIELDS.CaseComment);
+
+    expect(ahead).toBe(1);
+    expect(asked).toHaveLength(ahead);
+    expect(found(names, COMMENT.CommentBody)).toHaveLength(1);
+  });
+
+  it('are counted among the requests announced', async () => {
+    const rows = new Map([
+      ['Case', 0],
+      ['CaseComment', 1],
+    ]);
+
+    // The table, or the case, its roles and who both name.
+    expect(await namesAheadRequests(rows, takenUp([], 1))).toBe(1);
+    expect(await namesAheadRequests(rows, takenUp([], 200_001))).toBe(3);
+  });
+});
+
 describe('namesOf', () => {
   it('holds the names of a run in the mode everything alone', () => {
     expect(namesOf({ everything: true }, anonymize).names).toBeInstanceOf(NamesOfTheRun);
