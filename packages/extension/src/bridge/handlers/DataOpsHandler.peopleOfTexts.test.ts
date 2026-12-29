@@ -72,6 +72,11 @@ type Usage = { apiUsage: { used: number; limit: number } };
 class CasesAndContacts {
   readonly cases: SlicedOrg;
   readonly contacts: SlicedOrg;
+  /** The contact roles of the cases: none. */
+  readonly roles = new SlicedOrg([], {
+    objectApiName: 'CaseContactRole',
+    fields: ['Id', 'CasesId', 'ContactId'],
+  });
   readonly soql: string[] = [];
   /** Called with each statement before the org answers it. */
   before: (soql: string) => void = () => undefined;
@@ -79,7 +84,10 @@ class CasesAndContacts {
   usage: Usage | undefined;
 
   constructor(contacts: readonly SlicedRow[], cases: readonly SlicedRow[]) {
-    this.cases = new SlicedOrg(cases, { objectApiName: 'Case' });
+    this.cases = new SlicedOrg(cases, {
+      objectApiName: 'Case',
+      types: { Description: 'textarea' },
+    });
     this.contacts = new SlicedOrg(contacts, { objectApiName: 'Contact' });
   }
 
@@ -94,7 +102,7 @@ class CasesAndContacts {
 
   get connection(): Record<string, unknown> {
     type Calls = Record<string, (...args: unknown[]) => unknown>;
-    const connection = asOneOrg([this.cases, this.contacts]);
+    const connection = asOneOrg([this.cases, this.contacts, this.roles]);
     const { query, describe } = connection as Calls;
     connection.query = async (soql: string, options?: unknown) => {
       this.soql.push(soql);
@@ -500,6 +508,75 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         }
         expect(org.subjects).toEqual(subjectsOf(org));
       }
+    });
+  });
+
+  describe('in a run that masks every personal field', () => {
+    const EVERYTHING = { templateId: 'tpl-auto-personal', objects: ['Case'] };
+
+    /** Cases whose description names in full the contact they point at. */
+    function orgOfCases(count: number): CasesAndContacts {
+      const contacts = contactsOf(count);
+      const cases = contacts.map(({ Id, FirstName, LastName, CreatedDate }, i) => ({
+        Id: caseId(i + 1),
+        Description: `Parcel of ${String(FirstName)} ${String(LastName)} for the invoice`,
+        ContactId: Id,
+        CreatedDate,
+      }));
+      const org = new CasesAndContacts(contacts, cases);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      return org;
+    }
+    const descriptionsOf = (org: CasesAndContacts): string[] =>
+      org.cases.rows.map((row) => String(row.Description));
+
+    it.each([
+      ['a run of whole objects', {}],
+      ['a run in slices', { snapshot: true, slices: true }],
+    ])(
+      'by %s of the cases alone: no text keeps the name of their contact, whose record it leaves',
+      async (_what, how) => {
+        settings = { 'backup.maxRecordsPerObject': 100 };
+        const org = orgOfCases(150);
+        const contacts = org.contacts.rows.map((row) => ({ ...row }));
+
+        const answer = await mask({ ...EVERYTHING, ...how });
+
+        expect(answer).toMatchObject({ status: 'success', recordsProcessed: 150 });
+        const written = descriptionsOf(org);
+        expect(written.filter((text) => /Ottoline|Quenneville/.test(text))).toEqual([]);
+        expect(written[0]).toMatch(/^Parcel of \p{Lu}[\p{L} '-]+ for the invoice$/u);
+        expect(org.contacts.rows).toEqual(contacts);
+      },
+    );
+
+    it('says the object of those the org refuses, and ends partial', async () => {
+      const org = orgOfCases(3);
+      org.before = (soql) => {
+        if (/ FROM Contact WHERE Id IN/.test(soql)) throw new Error('INSUFFICIENT_ACCESS: no');
+      };
+
+      expect(await mask(EVERYTHING)).toMatchObject({
+        status: 'partial',
+        recordsNotMasked: 0,
+        namesNotRead: ['Contact'],
+      });
+    });
+
+    it('counts their reads in the requests its dry run says', async () => {
+      settings = { 'backup.maxRecordsPerObject': 200 };
+      const org = orgOfCases(450);
+      await send('dataops:anonymize:coverage', { orgId: 'org-1', ...EVERYTHING, slices: true });
+      const { plan } = last('dataops:anonymize:coverage:response') as {
+        plan: { requests: number };
+      };
+      const planned = org.requests;
+
+      expect(await mask({ ...EVERYTHING, snapshot: true, slices: true })).toMatchObject({
+        status: 'success',
+      });
+      expect(org.soql.filter((soql) => / FROM Contact /.test(soql))).toHaveLength(3);
+      expect(org.requests - planned).toBeLessThanOrEqual(plan.requests);
     });
   });
 

@@ -63,7 +63,12 @@ function orgOf(
 
 const DESCRIBED: Record<string, { fields: Array<{ name: string; referenceTo?: string[] }> }> = {
   Contact: {
-    fields: [{ name: 'Description' }, { name: 'ReportsToId', referenceTo: ['Contact'] }],
+    fields: [
+      { name: 'FirstName' },
+      { name: 'LastName' },
+      { name: 'Description' },
+      { name: 'ReportsToId', referenceTo: ['Contact'] },
+    ],
   },
   Lead: { fields: [] },
   Case: {
@@ -90,6 +95,7 @@ function peopleOf(
     rules: DataOpsAnonymizationRule[];
   }>,
   halted = (): boolean => false,
+  everyone = false,
 ) {
   const engine = new AnonymizationEngine(undefined, 'the key of a run');
   const log = vi.fn();
@@ -99,6 +105,7 @@ function peopleOf(
     describe: async (name) => ({ ...DESCRIBED[name]!, keyPrefix: PREFIX[name] }),
     conn: org.conn as never,
     engine,
+    everyone,
     about: 'run-1',
     log,
     asked,
@@ -300,6 +307,35 @@ describe('PeopleOfTheRows', () => {
       expect(org.soql[1]).toMatch(/^SELECT Id, LastName, FirstName FROM Contact /);
     } finally {
       DESCRIBED.Contact!.fields.pop();
+    }
+  });
+
+  it('keeps the name of nobody a record points at in a run that masks every personal field, masked or not', async () => {
+    const cases = [
+      caseOf(1, 'Rémi Roy appelle, et Rémi insiste', { ContactId: REMI }),
+      caseOf(2, 'Vu avec Rémi Roy et Dean Martinez', { ContactId: DEAN }),
+    ];
+    // The contacts are none of its objects, or all but one of them past its filter.
+    for (const objects of [
+      [{ objectApiName: 'Case', rules: TEXT }],
+      [
+        { objectApiName: 'Case', rules: TEXT },
+        { objectApiName: 'Contact', where: `Id = '${DEAN}'`, rules: PERSON('Contact') },
+      ],
+    ]) {
+      const org = orgOf(cases);
+      const run = peopleOf(org, objects, undefined, true);
+      const written = await run.subjects(readOf(cases));
+      const remi = run.nameOf(REMI, 'Rémi', 'Roy');
+      const dean = run.nameOf(DEAN, 'Dean', 'Martinez');
+
+      expect(written).toEqual([
+        `${remi.FirstName} ${remi.LastName} appelle, et ${remi.FirstName} insiste`,
+        `Vu avec ${remi.FirstName} ${remi.LastName} et ${dean.FirstName} ${dean.LastName}`,
+      ]);
+      expect(run.people.notRead).toEqual([]);
+      // No more than it said two hundred rows take.
+      expect(org.soql.length).toBeLessThanOrEqual(await run.people.readsPerBatch('Case'));
     }
   });
 

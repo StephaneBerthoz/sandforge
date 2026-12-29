@@ -6568,6 +6568,7 @@ export class DataOpsHandler implements DomainHandler {
         const { people, inOrder } = await this.peopleOf(work, described, {
           conn,
           engine,
+          everyone: automatic !== undefined,
           about: `dataops:anonymize ${operationId}`,
         });
         const ahead: SliceAhead[] = [];
@@ -7243,7 +7244,14 @@ export class DataOpsHandler implements DomainHandler {
       const { people, inOrder } = await this.peopleOf(
         work,
         described,
-        { conn, engine, about, asked: noteApiUsage, halted: spent },
+        {
+          conn,
+          engine,
+          everyone: automatic !== undefined,
+          about,
+          asked: noteApiUsage,
+          halted: spent,
+        },
         runKey,
       );
       for (const { objectName, where: objectWhere, tally, progress } of inOrder) {
@@ -8156,7 +8164,12 @@ export class DataOpsHandler implements DomainHandler {
         const { people } = await this.peopleOf(
           this.historyWork(parsed, template, planned),
           described,
-          { conn, engine: { anonymizeAhead: (row) => row }, about: 'dataops:anonymize:coverage' },
+          {
+            conn,
+            engine: { anonymizeAhead: (row) => row },
+            everyone: automatic !== undefined,
+            about: 'dataops:anonymize:coverage',
+          },
         );
         // A command asks what the org runs before its question: read here, it
         // is the same read, and the plan knows its cost and its duplicate rules.
@@ -8517,7 +8530,12 @@ export class DataOpsHandler implements DomainHandler {
       const { people, inOrder } = await this.peopleOf(
         this.historyWork(parsed, template, planned),
         described,
-        { conn, engine, about: 'dataops:anonymize:preview' },
+        {
+          conn,
+          engine,
+          everyone: automatic !== undefined,
+          about: 'dataops:anonymize:preview',
+        },
       );
       for (const { objectName, objectRules, personRules } of inOrder) {
         const objectApiName = sanitizeSoqlObjectName(objectName);

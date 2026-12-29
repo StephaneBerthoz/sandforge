@@ -16,7 +16,9 @@
  * What it takes is a name as the org holds it now: the objects with a text go
  * before the people ({@link textsFirst}), whose names a run resumed would else
  * find made up already. Someone the run leaves as they are, by its filter or
- * its template, keeps their name in the texts too.
+ * its template, keeps their name in the texts too; but in a masking that
+ * replaces every personal field, whose texts name nobody whatever their own
+ * record keeps (`PeopleNotMasked`).
  *
  * The names are held in memory for the time of the run, no more than
  * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read that
@@ -38,6 +40,8 @@ import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
+import { PeopleNotMasked, readsOfPeopleNotMasked } from './peopleNotMasked.js';
+import { lookupsAtPeople } from './peoplePointedAt.js';
 import type { NamesAround } from './textRedaction.js';
 
 type Row = Record<string, unknown>;
@@ -65,11 +69,20 @@ export interface PeopleReads {
     masked: () => Promise<MaskedObject>;
   }>;
   describe: (objectApiName: string) => Promise<{
-    fields: ReadonlyArray<{ name: string; referenceTo?: readonly string[] | null | undefined }>;
+    fields: ReadonlyArray<{
+      name: string;
+      referenceTo?: readonly string[] | null | undefined;
+      length?: number | null | undefined;
+    }>;
     keyPrefix?: string | null | undefined;
   }>;
   conn: PagedReads;
   engine: Pick<AnonymizationEngine, 'anonymizeAhead'>;
+  /**
+   * Whether the run replaces every personal field: the texts then keep the
+   * name of nobody their records point at, whether the run masks them or not.
+   */
+  everyone?: boolean;
   /** What the log names the run by. */
   about: string;
   log: (line: string) => void;
@@ -150,11 +163,41 @@ export class PeopleOfTheRows {
   /** The objects the org refused a read of. */
   private readonly refusedObjects = new Set<string>();
 
-  constructor(private readonly reads: PeopleReads) {}
+  /** Those people of which the run does not mask were not all given, the ones it refused among them. */
+  private readonly notGiven = new Set<string>();
+
+  /** Reads the people the run does not mask; undefined where their names stay in the texts too. */
+  private notMasked: PeopleNotMasked | undefined;
+
+  constructor(private readonly reads: PeopleReads) {
+    this.notMasked = this.others();
+  }
+
+  /** How the people the run does not mask are read, into the names it holds now. */
+  private others(): PeopleNotMasked | undefined {
+    const { everyone, describe, conn, engine, about, log, asked, halted } = this.reads;
+    if (!everyone) return undefined;
+    return new PeopleNotMasked({
+      names: this.names,
+      describe,
+      conn,
+      engine,
+      asked: (name) => asked?.(`${about} query ${name}`),
+      halted: () => halted?.() === true,
+      refused: (name, err) => {
+        if (this.notGiven.has(name)) return;
+        this.notGiven.add(name);
+        log(
+          `[WARN] ${about}: ${name} was not read whole for whom the texts are about, whose name ` +
+            `may stay in them: ${extractErrorMessage(err)}`,
+        );
+      },
+    });
+  }
 
   /** The objects the org refused to give the lookups or the people of, whose names may stay in texts. */
   get notRead(): string[] {
-    return [...this.refusedObjects];
+    return [...new Set([...this.refusedObjects, ...this.notGiven])];
   }
 
   /**
@@ -197,10 +240,11 @@ export class PeopleOfTheRows {
       ),
     );
     const people = texts.length > 0 ? await this.peopleObjects() : [];
-    if (people.length === 0) return () => undefined;
-    if (this.known.size > PEOPLE_MOST) {
+    if (texts.length === 0 || (people.length === 0 && !this.notMasked)) return () => undefined;
+    if (this.known.size > PEOPLE_MOST || this.names.room === 0) {
       this.names = new RunNames();
       this.known.clear();
+      this.notMasked = this.others();
     }
     // Of an object that is people itself, those of the rows, as they are read.
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
@@ -212,6 +256,7 @@ export class PeopleOfTheRows {
         people,
         [...lookups.values()].flatMap((row) => Object.values(row)),
       );
+      await this.readNotMasked(objectApiName, texts, lookups);
     } catch (err: unknown) {
       if (err instanceof StoppedShort) return undefined;
       throw err;
@@ -220,6 +265,22 @@ export class PeopleOfTheRows {
     const { names } = this;
     return (row) =>
       names.empty ? undefined : names.around({ ...lookups.get(idKey(String(row['Id']))), ...row });
+  }
+
+  /** Read who the rows point at and the run does not mask, where their names go too. */
+  private async readNotMasked(
+    objectApiName: string,
+    rows: readonly Row[],
+    lookups: ReadonlyMap<string, Row>,
+  ): Promise<void> {
+    if (!this.notMasked || this.reads.halted?.() === true) return;
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    if (!described) return;
+    await this.notMasked.readFor(
+      objectApiName,
+      described.fields,
+      rows.map(({ Id }) => ({ ...lookups.get(idKey(String(Id))), Id })),
+    );
   }
 
   /**
@@ -238,12 +299,18 @@ export class PeopleOfTheRows {
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
     const ofTheirOwn = own?.keepsFirstName ? 1 : 0;
     const at = await this.lookupsAt(objectApiName, people);
-    if (at.length === 0) return ofTheirOwn;
+    const described =
+      this.notMasked && (await this.asked(objectApiName, () => this.reads.describe(objectApiName)));
+    const whole = new Set(people.filter(({ where }) => !where?.trim()).map((o) => o.objectApiName));
+    const notMasked = described
+      ? readsOfPeopleNotMasked(objectApiName, described.fields, whole)
+      : 0;
+    if (at.length === 0) return ofTheirOwn + notMasked;
     // Every id goes to an object whose ids start as the org did not say.
     const reads = people.map(({ objectApiName: name, prefix }) =>
       prefix ? at.filter(({ to }) => to.some((each) => sameName(each, name))).length : at.length,
     );
-    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn);
+    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn + notMasked);
   }
 
   /** The objects of the run whose records are people. */
@@ -286,13 +353,19 @@ export class PeopleOfTheRows {
     objectApiName: string,
     people: readonly People[],
   ): Promise<Array<{ field: string; to: readonly string[] }>> {
-    if (people.length === 0) return [];
+    if (people.length === 0 && !this.notMasked) return [];
     const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
-    return (described?.fields ?? []).flatMap(({ name, referenceTo }) =>
-      referenceTo?.some((to) => people.some((each) => sameName(each.objectApiName, to)))
+    const fields = described?.fields ?? [];
+    const atAnyone = new Set(this.notMasked ? lookupsAtPeople(fields, true) : []);
+    return fields.flatMap((field) => {
+      const { name, referenceTo } = field;
+      const isAt = referenceTo?.some((to) =>
+        people.some((each) => sameName(each.objectApiName, to)),
+      );
+      return referenceTo && (isAt || atAnyone.has(field))
         ? [{ field: assertSoqlIdentifier(name), to: referenceTo }]
-        : [],
-    );
+        : [];
+    });
   }
 
   /** The lookups of rows at people, by the first fifteen characters of each row's id. */
@@ -372,6 +445,7 @@ export class PeopleOfTheRows {
       const id = row['Id'];
       if (!mayBeAnId(id) || this.known.has(idKey(id))) continue;
       this.known.add(idKey(id));
+      this.notMasked?.hold(people.objectApiName, [row]);
       let masked: Row | undefined;
       const written = (field: string): string | null => {
         masked ??= this.reads.engine.anonymizeAhead(row, people.rulesOf(row), people.lengths);

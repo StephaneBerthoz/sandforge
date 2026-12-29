@@ -252,6 +252,11 @@ export function peopleReachedFrom(
   return reached;
 }
 
+/** The relations that tie people to the records of an object, each with the objects they are records of. */
+export function relationsOf(objectApiName: string): ReadonlyArray<Pick<Relation, 'people'>> {
+  return RELATIONS.filter(({ of }) => of === objectApiName);
+}
+
 /**
  * The requests that read whom `rows` records of an object point at, at most:
  * its relations', of as many records as a request takes, then the people of
