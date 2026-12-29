@@ -70,7 +70,7 @@ import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
 import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
-import { nodeRunJournal, withUnattributed, type ForgeRunJournal } from '../forge/ForgeRunJournal.js';
+import { nodeRunJournal, type ForgeRunJournal } from '../forge/ForgeRunJournal.js';
 import { forgeRunWriting } from '../forge/ForgeRunLock.js';
 import { nodeRunFile } from '../forge/ForgeRunStore.js';
 import {

@@ -8,10 +8,11 @@ import { ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryKnowledgeO
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary } from './ForgeExecutor.js';
-import { ForgeRunJournal, nodeRunJournal, type JournalDatesTarget } from './ForgeRunJournal.js';
+import { ForgeRunJournal, nodeRunJournal } from './ForgeRunJournal.js';
 import { removeRunRecords } from './ForgeRunRemoval.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { partialSummaryOf } from './interruptedRun.js';
+import type { JournalDatesTarget } from './journalDates.js';
 import { finishedRunStatus } from './runResult.js';
 
 vi.mock('../../logger.js', () => ({
