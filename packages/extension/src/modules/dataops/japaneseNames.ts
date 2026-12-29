@@ -5,7 +5,8 @@
  *
  * - After a last name, an honorific or a role says someone, "佐藤様", "佐藤
  *   さん", "王先生", "佐藤部長": of anyone the run copies, its given name
- *   between the two gone with it, "佐藤太郎様".
+ *   between the two gone with it, "佐藤太郎様". After a last name of one
+ *   letter, only the given name of someone who bears it: "王伟先生".
  * - Without one, the last name of whoever the text's record is about is
  *   theirs wherever it stands, but in a place, "山口県". One of a single
  *   letter, "林", is a wood as well, and wants its honorific.
@@ -60,7 +61,7 @@ export interface JapaneseNamesLooked<T> {
 function calledBefore<T>(
   text: string,
   at: number,
-  { about, held }: JapaneseNamesLooked<T>,
+  { about, held, isGiven }: JapaneseNamesLooked<T>,
 ): JapaneseName<T> | undefined {
   const run = NAME_BEFORE.exec(text.slice(Math.max(0, at - REACH), at))?.[0];
   if (run === undefined) return undefined;
@@ -75,12 +76,12 @@ function calledBefore<T>(
       const start = end - length;
       // The end of a longer name is another one.
       if (start > 0 && KANJI.test(letters[start - 1]) && KANJI.test(letters[start])) continue;
-      // One letter and a given name: "林太郎" is a name by itself.
-      if (given > 0 && length === 1) continue;
       const last = letters.slice(start, end);
       const found = /[ \u3000]/u.test(last) ? undefined : of(last);
       if (found === undefined) continue;
       const space = /^[ \u3000]/u.test(letters.slice(end)) ? 1 : 0;
+      // One letter, then letters no one of that name bears: "林太郎" is a name by itself.
+      if (given > 0 && length === 1 && !isGiven(letters.slice(end + space), found)) continue;
       return {
         start: from + start,
         end: from + end,

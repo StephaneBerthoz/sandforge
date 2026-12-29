@@ -26,6 +26,9 @@ describe('lastNamesInJapanese', () => {
   it('takes the given name between the two', () => {
     expect(found('佐藤太郎様', [], ['佐藤'])).toEqual(['佐藤+太郎']);
     expect(found('佐藤 太郎様', [], ['佐藤'])).toEqual(['佐藤+太郎']);
+    // A last name of one letter wants the given name of someone who bears it: "林太郎" is a name.
+    expect(found('王伟先生', [], ['王'], ['伟'])).toEqual(['王+伟']);
+    expect(found('林太郎様', [], ['林'])).toEqual([]);
   });
 
   it('finds without one only whom the text is about', () => {
