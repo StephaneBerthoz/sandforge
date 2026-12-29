@@ -389,6 +389,7 @@ export const AutopilotPage: React.FC = () => {
               shortTexts={outcome?.shortTexts}
               namesInTexts={outcome?.namesInTexts}
               heldInKeys={outcome?.heldInKeys}
+              encryptedFieldsLeftOut={outcome?.encryptedFieldsLeftOut}
               runStatus={outcome?.status}
               lookupsNotFilled={outcome?.lookupsNotFilled}
               statusesNotApplied={outcome?.statusesNotApplied}

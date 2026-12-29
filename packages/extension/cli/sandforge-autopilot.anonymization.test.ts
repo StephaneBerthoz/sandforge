@@ -50,12 +50,28 @@ function orgs() {
   ] as const) {
     contact.fields.push({ ...like, name, label, type: 'boolean', nillable: false });
   }
+  // Read by a user without View Encrypted Data, it answers its mask.
+  contact.fields.push({ ...like, name: 'Badge__c', label: 'Badge', type: 'encryptedstring' });
   for (const row of org.rows.Contact) {
+    row.Badge__c = '***-1234';
     row.Disability__c = true;
     row.HasOptedOutOfEmail = true;
     row.Religion_Opt_Out__c = true;
   }
-  const source = countingConnection(org);
+  const { conn } = countingConnection(org);
+  const source = {
+    conn: {
+      ...conn,
+      query: async (soql: string) =>
+        soql.includes('FROM UserPermissionAccess')
+          ? {
+              records: [{ PermissionsViewEncryptedData: false }],
+              totalSize: 1,
+              done: true as const,
+            }
+          : conn.query(soql),
+    },
+  };
   const target = countingConnection(org);
   const written: Record<string, Array<Record<string, unknown>>> = {};
   const limits = async () => ({
@@ -192,6 +208,24 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
     expect([...out, ...err].join('')).toContain(
       'emails and phone numbers: written as read (--keep-contact-points)\n',
     );
+  });
+
+  it('leaves out the encrypted fields its user reads masked, and names them', async () => {
+    const { written } = orgs();
+
+    await main(argv('--compliance', 'none'));
+
+    expect(written['Contact']).toHaveLength(40);
+    expect(written['Contact']?.filter((row) => 'Badge__c' in row)).toEqual([]);
+    expect([...out, ...err].join('')).toMatch(
+      /left out, encrypted, never copied as masks: [^\n]*View Encrypted Data[^\n]*\n {2}Contact {2}Badge__c\n/,
+    );
+
+    out = [];
+    await main(argv('--compliance', 'none', '--json'));
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      result: { encryptedFieldsLeftOut: [{ objectApiName: 'Contact', fields: ['Badge__c'] }] },
+    });
   });
 
   describe('and in --json', () => {

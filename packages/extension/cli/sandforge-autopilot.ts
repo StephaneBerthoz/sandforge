@@ -251,6 +251,7 @@ import {
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
 import { heldInKeysLines } from '../src/modules/dataops/keysHolding.js';
+import { encryptedLeftOutLines } from './clone/fieldsLeftEmpty.js';
 import { shortTextsSummaryLines } from '../src/modules/forge/anonymizedAsWritten.js';
 import {
   NAME_ALONE_STAYS,
@@ -1752,7 +1753,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     result = await orchestrator
       .executePlan(plan, graph, rules, recordCounts, undefined, stop.signal, scan.parentIds, {
         ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
-        // What tells the texts of one line of a run that anonymizes everything.
+        // What tells the encrypted fields read masked, and the texts of one line
+        // of a run that anonymizes everything.
         sourceDescribes: scan.objectDescribes,
         // Given back by the executor once its last write is through,
         // before it reads back the record types the target gave; given
@@ -1869,6 +1871,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
   for (const line of heldInKeysLines(result.heldInKeys, false)) log(line);
+  for (const line of encryptedLeftOutLines(result.encryptedFieldsLeftOut)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);

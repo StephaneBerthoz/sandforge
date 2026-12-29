@@ -363,7 +363,9 @@ export class OneLineTexts {
     const { as, texts, keys, asTexts, empties } = await this.objectOf(objectApiName);
     const sources = rows.map((row) => ({ ...row }));
     const around = this.names.of(as, sources);
-    this.read.note(objectApiName, [], texts, {}, rows);
+    // One the rows go without, an encrypted field read masked, is not read.
+    const there = texts.filter(({ name }) => rows.some((row) => name in row));
+    this.read.note(objectApiName, [], there, {}, rows);
     if (texts.length + keys.length === 0) return () => {};
     const keysRead = this.read.keys.of(objectApiName, keys);
     const digest = (input: string): string =>

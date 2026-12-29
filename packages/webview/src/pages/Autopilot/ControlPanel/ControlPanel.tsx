@@ -9,6 +9,7 @@ import type {
   AutopilotStopLeftover,
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  ForgeFieldsLeftOut,
   HeldInKeys,
   FrozenSmallerCalls,
   MutedAutomation,
@@ -33,6 +34,7 @@ import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { DuplicateRules } from '../DuplicateRules';
+import { FieldsReadMasked } from '../FieldsReadMasked';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
 import { orgDisplayName } from '@sandforge/shared';
@@ -81,6 +83,8 @@ export interface ControlPanelProps {
   namesInTexts?: NamesInTexts;
   /** The keys it wrote as read that hold personal data. */
   heldInKeys?: HeldInKeys;
+  /** The encrypted fields the source showed masked, left out of every record. */
+  encryptedFieldsLeftOut?: readonly ForgeFieldsLeftOut[];
   /** Once the run ended, per object, the records it wrote that keep a lookup empty, and why. */
   lookupsNotFilled?: readonly AutopilotLookupsNotFilled[];
   /** Once the run ended, per object, the records it wrote that stay drafts, and why. */
@@ -112,6 +116,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   shortTexts,
   namesInTexts,
   heldInKeys,
+  encryptedFieldsLeftOut,
   lookupsNotFilled = [],
   statusesNotApplied = [],
   statusesGivenShort = [],
@@ -402,6 +407,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         {...(namesInTexts ? { names: namesInTexts } : {})}
         {...(heldInKeys ? { heldInKeys } : {})}
       />
+      <FieldsReadMasked {...(encryptedFieldsLeftOut ? { leftOut: encryptedFieldsLeftOut } : {})} />
 
       {/* The plan the run copied was fitted to the target's storage: what it
           kept of the source, and what was held back since. */}

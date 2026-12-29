@@ -638,3 +638,45 @@ describe('AutopilotExecutor — the texts of one line under any other framework'
     },
   );
 });
+
+describe('AutopilotExecutor — an encrypted field its user reads masked', () => {
+  const MASK = '***-**-1234';
+  const locker = field('Locker__c', { type: 'encryptedstring', length: 40 });
+  const rows = {
+    ...ROWS,
+    Contact: ROWS['Contact'].map((row, at) => ({ ...row, Locker__c: at === 0 ? MASK : null })),
+  };
+  /** Runs with the field on the contact, for a user who views encrypted data or not. */
+  const lockers = (views: boolean, framework?: ComplianceFrameworkType): Promise<Ran> => {
+    FIELDS['Contact'].push(locker);
+    return run({
+      rows,
+      ...(framework ? { framework } : {}),
+      answer: (soql, answered) =>
+        soql.includes('UserPermissionAccess')
+          ? [{ PermissionsViewEncryptedData: views }]
+          : answered,
+    }).finally(() => FIELDS['Contact'].splice(FIELDS['Contact'].indexOf(locker), 1));
+  };
+
+  it.each(['every_personal_field', 'none'] as const)(
+    'goes without it rather than with its mask, and says so, under %s',
+    async (framework) => {
+      const ran = await lockers(false, framework);
+
+      expect(sentRow(ran, 'Contact', 0)).not.toHaveProperty('Locker__c');
+      expect(ran.result.encryptedFieldsLeftOut).toEqual([
+        { objectApiName: 'Contact', fields: ['Locker__c'] },
+      ]);
+      const read = ran.result.shortTexts?.find((each) => each.objectApiName === 'Contact');
+      expect(read?.fields ?? []).not.toContain('Locker__c');
+    },
+  );
+
+  it('writes it for a user who views encrypted data', async () => {
+    const ran = await lockers(true, 'none');
+
+    expect(sentRow(ran, 'Contact', 0)['Locker__c']).toBe(MASK);
+    expect(ran.result).not.toHaveProperty('encryptedFieldsLeftOut');
+  });
+});

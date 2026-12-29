@@ -1911,10 +1911,9 @@ export class AutopilotHandler implements DomainHandler {
         {
           ...(operation.connections ? { connections: operation.connections } : {}),
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
-          // What tells the texts of one line, which no other framework reads.
-          ...(plan.complianceFramework === 'every_personal_field'
-            ? { sourceDescribes: scanResult.objectDescribes }
-            : {}),
+          // What tells the encrypted fields read masked and, under the framework
+          // that reads them, the texts of one line.
+          sourceDescribes: scanResult.objectDescribes,
           ...(held
             ? {
                 lease: { assigned: held.outcome.assigned.length, giveBack: () => held.release() },
@@ -2155,6 +2154,9 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.cutSinceFit !== undefined ? { cutSinceFit: result.cutSinceFit } : {}),
         ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
         ...(result.heldInKeys ? { heldInKeys: result.heldInKeys } : {}),
+        ...(result.encryptedFieldsLeftOut
+          ? { encryptedFieldsLeftOut: result.encryptedFieldsLeftOut }
+          : {}),
         ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
         ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
         ...(duplicateRules ? { duplicateRules } : {}),

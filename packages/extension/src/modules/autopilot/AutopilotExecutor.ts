@@ -20,6 +20,7 @@ import type {
   AutopilotPlanScope,
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  ForgeFieldsLeftOut,
   HeldInKeys,
   FrozenSmallerCalls,
   NamesInTexts,
@@ -71,6 +72,7 @@ import {
 } from './autopilotDirectRelations.js';
 import { DuplicatesOfOthers } from './duplicatesOfOthers.js';
 import { directRelationsSum, type DirectRelationsSaid } from '../../core/common/directRelations.js';
+import { FieldsReadMasked } from './fieldsReadMasked.js';
 import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import {
@@ -520,9 +522,10 @@ export interface AutopilotRunOptions {
   fit?: AutopilotRunFit;
   /**
    * The source's describes of the plan's objects, as its scan read them: what
-   * tells a run under the framework `every_personal_field` the texts of one
-   * line it reads for the personal data they hold (`OneLineTexts`). Such a run
-   * is refused without them; no other one reads them.
+   * tells the encrypted fields its user may read masked (`FieldsReadMasked`)
+   * and, under the framework `every_personal_field`, the texts of one line it
+   * reads for the personal data they hold (`OneLineTexts`). A run of that
+   * framework is refused without them.
    */
   sourceDescribes?: SourceDescribes;
   /**
@@ -599,6 +602,11 @@ export interface ExecutionResult {
   shortTexts?: ForgeFieldsAnonymized[];
   /** And the keys it wrote as read that hold personal data. Absent when none did. */
   heldInKeys?: HeldInKeys;
+  /**
+   * The encrypted fields its user reads masked, left out of every record
+   * rather than copied as masks. Absent when it left none.
+   */
+  encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
   /**
    * Under the same framework, the names of the run's other records it read
    * them for: how many, and the objects whose names it could not read, which
@@ -1196,6 +1204,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly duplicatesOfOthers = new DuplicatesOfOthers();
   /** What reads the run's texts of one line; absent unless it anonymizes every personal field. */
   private oneLineTexts: OneLineTexts | undefined;
+  /** What leaves out the encrypted fields read masked; absent when nothing tells them. */
+  private readMasked: FieldsReadMasked | undefined;
   /** One describe of the target per object, kept for the run. */
   private readonly creatableByObject = new Map<string, ReadonlySet<string> | null>();
   /** Both orgs' currencies, read the first time a record carries one; nothing when either holds one. */
@@ -1920,6 +1930,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     this.contactPoints =
       options.keepContactPoints === true ? undefined : new ContactPointNeutralizer();
     this.oneLineTexts = undefined;
+    const { querySource } = this.deps;
+    this.readMasked =
+      options.sourceDescribes && querySource
+        ? new FieldsReadMasked({ describes: options.sourceDescribes, rules, query: querySource })
+        : undefined;
     this.lease = options.lease;
     this.calls = new AutopilotCalls(options.splitAllowance);
     this.updateCalls = 0;
@@ -2829,15 +2844,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
-   * Anonymize a page of records in place: by the rules, then their emails and
-   * phone numbers, and last, where the run reads them, their texts of one
-   * line, which are given what the record ends with.
+   * Anonymize a page of records in place, the encrypted fields read masked
+   * left out: by the rules, then their emails and phone numbers, and last,
+   * where the run reads them, their texts of one line, which are given what
+   * the record ends with.
    */
   private async anonymizePage(
     objectApiName: ApiName,
     rows: Record<string, unknown>[],
     rules: AnonymizationRule[],
   ): Promise<void> {
+    await this.readMasked?.takeOutOf(objectApiName, rows, () =>
+      this.creatableFieldsOf(objectApiName),
+    );
     const wroteOver = this.duplicatesOfOthers.before(rows);
     const redactTexts = await this.oneLineTexts?.take(objectApiName, rows);
     const { describeFields, anonymizer } = this.deps;
@@ -2873,11 +2892,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
   /**
    * What the run neutralized, kept on its result, nothing for a run that kept
-   * them; and the texts of one line it read, with the names it read them for.
+   * them; the texts of one line it read, with the names it read them for; and
+   * the encrypted fields it left out.
    */
   private reportAnonymized(result: ExecutionResult): void {
     if (this.contactPoints) result.contactPoints = this.contactPoints.report();
-    Object.assign(result, this.oneLineTexts?.report());
+    Object.assign(result, this.oneLineTexts?.report(), this.readMasked?.report());
   }
 
   /**

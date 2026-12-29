@@ -457,6 +457,19 @@ describe('ControlPanel', () => {
       );
     });
 
+    it('names the encrypted fields the run left out rather than copy their masks', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(
+        <ControlPanel
+          runStatus="success"
+          encryptedFieldsLeftOut={[{ objectApiName: 'Contact', fields: ['Badge__c'] }]}
+        />,
+      );
+      expect(screen.getByTestId('control-encrypted-left-out').textContent).toContain(
+        'Contact.Badge__c',
+      );
+    });
+
     it('says a run that wrote nothing', () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="failure" />);

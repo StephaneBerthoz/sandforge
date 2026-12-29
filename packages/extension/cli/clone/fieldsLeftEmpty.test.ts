@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  encryptedLeftOutLines,
   fieldsLeftEmptyNotes,
   leftOutEncrypted,
   lookupLeftEmptySchema,
@@ -115,5 +116,25 @@ describe('the fields a clone’s records went without, in lines', () => {
 
   it('says nothing of a clone that left none', () => {
     expect(fieldsLeftEmptyNotes({}, false)).toEqual([]);
+  });
+});
+
+describe('the encrypted fields left out, in lines', () => {
+  it('say why once, then the fields of each object', () => {
+    expect(
+      encryptedLeftOutLines([
+        { objectApiName: 'Contact', fields: ['SSN__c', 'Tax__c'] },
+        { objectApiName: 'Lead', fields: ['SSN__c'] },
+      ]),
+    ).toEqual([
+      `left out, ${leftOutEncrypted(undefined)} (2 object(s)):`,
+      '  Contact  SSN__c, Tax__c',
+      '  Lead  SSN__c',
+    ]);
+  });
+
+  it('say nothing of a run that left none out', () => {
+    expect(encryptedLeftOutLines(undefined)).toEqual([]);
+    expect(encryptedLeftOutLines([])).toEqual([]);
   });
 });
