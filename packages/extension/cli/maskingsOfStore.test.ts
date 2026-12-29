@@ -1,11 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
-import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import {
+  MaskingCheckpointStore,
+  type MaskingProgress,
+} from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
+import { MaskingJournals, maskingJournalFile } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RUN_FORGOTTEN } from '../src/modules/dataops/restoredRuns.js';
 import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -89,6 +95,83 @@ describe('the maskings sandforge dataops left stopped, told by another command',
     expect(lines.join('\n')).toContain('sandforge dataops anonymize, run again as it was with');
     expect(lines.join('\n')).not.toContain('Masking tab');
     expect(said).toEqual([]);
+  });
+
+  /** A run killed past two pages of contacts, a line of its journal cut, its snapshot kept. */
+  function killedWithCutJournal(): MaskingJournals {
+    const journals = new MaskingJournals({
+      backups: () => new BackupRecordStore(nodeBackupFiles(storeDir)).directory,
+      checkpoints: () => new MaskingCheckpointStore(config),
+      log: () => undefined,
+      snapshots: (orgId, templateId) => snapshotsOfRuns(config, orgId, templateId),
+      self: { pid: 999_999_999, startedAt: AT },
+      checks: { isAlive: () => false },
+    });
+    const run = { runId: 'run-1', orgId: 'DEV', templateId: 'tpl-1', snapshot: true };
+    config.set(
+      'backup:run-1-snapshot',
+      {
+        operationId: 'run-1-snapshot',
+        orgId: 'DEV',
+        organizationId: ORG_ID,
+        timestamp: AT,
+        masking: { runId: 'run-1', templateId: 'tpl-1', leftUnsaid: true },
+      },
+      'backups',
+    );
+    const progress: MaskingProgress = { objectApiName: 'Contact', done: false, refused: [] };
+    const journal = journals.begin(
+      { ...run, fingerprint: FINGERPRINT },
+      () => ({ objects: [progress] }),
+      { namesGiven: () => 'AAAA' },
+    );
+    journals.firstWrite(run, journal).before();
+    for (const n of [1, 2]) {
+      const page = [{ Id: contact(n), Email: `masked-${n}@example.invalid` }];
+      journal?.sent(progress, page);
+      progress.afterId = contact(n);
+      journal?.answered(progress, page, []);
+    }
+    const folder = join(
+      new BackupRecordStore(nodeBackupFiles(storeDir)).directory,
+      '..',
+      'masking-journal',
+    );
+    const file = maskingJournalFile(folder, 'DEV', 'tpl-1');
+    const lines = readFileSync(file, 'utf8').split('\n');
+    writeFileSync(file, [...lines.slice(0, 3), 'cut', ...lines.slice(4)].join('\n'));
+    return journals;
+  }
+
+  it('are told where one stopped whose journal does not read whole, so that its resume leaves in clear no record put back', async () => {
+    const journals = killedWithCutJournal();
+
+    const maskings = told();
+    await maskings?.before('Contact', [{ id: contact(1), fields: ['Email'] }]);
+
+    // Made again from its journal, its place was past the record put back.
+    expect(maskings?.touched).toBe(true);
+    expect(maskings?.lines(undefined, true)).toContain(RUN_FORGOTTEN);
+    expect(journals.reading('DEV', 'tpl-1').checkpoints.stopped('DEV', 'tpl-1')).toBeUndefined();
+  });
+
+  it('keep the place of a masking in slices left open, whatever a run of whole objects left beside it', async () => {
+    killedWithCutJournal();
+    set('DEV', 'set-1');
+    const checkpoints = new MaskingCheckpointStore(config);
+    checkpoints.save({
+      id: 'run-2',
+      setId: 'set-1',
+      orgId: 'DEV',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: AT,
+      objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+    });
+
+    await told()?.before('Contact', [{ id: contact(1), fields: ['Email'] }]);
+
+    expect(checkpoints.stopped('DEV', 'tpl-1')).toMatchObject({ setId: 'set-1' });
   });
 
   it('are none, and nothing is made on the disk, where sandforge dataops never kept any', () => {

@@ -19,6 +19,8 @@ import { AnonymizationTemplateStore } from '../src/modules/dataops/Anonymization
 import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { maskingsElsewhere } from '../src/modules/dataops/maskingElsewhere.js';
+import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
 import { everyMaskingTold, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
 import { MaskingJournals } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RunsPutBack } from '../src/modules/dataops/restoredRuns.js';
@@ -82,6 +84,11 @@ export function maskingsOfStore(
       backups: () => files.directory,
       checkpoints: () => checkpoints,
       log: say,
+      // Where a run stopped is made again here as its resume makes it, or a
+      // resume would take it from the notes left, past what is put back now.
+      snapshots: (orgId, templateId) => snapshotsOfRuns(config, orgId, templateId),
+      setOpen: (orgId, templateId) => all.openFor(orgId, templateId) !== undefined,
+      writtenByOthers: () => maskingsElsewhere(org.organizationId),
     });
     // An alias may name another org than it did, a sandbox refreshed: the set
     // that says which org it masked is of that org alone.
