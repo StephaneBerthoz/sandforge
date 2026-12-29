@@ -522,6 +522,35 @@ describe('ReviewAutomationTab', () => {
     ]);
   });
 
+  it('names the package that hides the definition of a flow another one calls', () => {
+    render(
+      <ReviewAutomationTab
+        automation={automation({
+          objects: [
+            {
+              objectApiName: 'Case',
+              flows: [
+                flow({
+                  label: 'On case',
+                  callsUnread: [
+                    { name: 'Remind', hiddenByPackage: 'shelter_kit' },
+                    { name: 'Archive' },
+                  ],
+                }),
+              ],
+              triggers: [],
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(screen.getByRole('listitem').textContent).toContain(
+      'Calls flows whose definitions could not be read: Remind (hidden by the package ' +
+        'shelter_kit), Archive',
+    );
+  });
+
   it('names the objects whose start conditions the bound left unread, and how many on each', () => {
     render(
       <ReviewAutomationTab

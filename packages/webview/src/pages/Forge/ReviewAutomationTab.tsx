@@ -716,7 +716,16 @@ const FiredEntry: React.FC<{ entry: ForgeAutomationFired; write: ForgeRunWrite }
         <span className="block text-text-secondary">
           {t('forgeRun.review.automation.callsUnread', {
             count: flow.callsUnread.length,
-            names: flow.callsUnread.map(({ name }) => name).join(', '),
+            names: flow.callsUnread
+              .map(({ name, hiddenByPackage }) =>
+                hiddenByPackage === undefined
+                  ? name
+                  : t('forgeRun.review.automation.callHiddenByPackage', {
+                      name,
+                      package: hiddenByPackage,
+                    }),
+              )
+              .join(', '),
           })}
         </span>
       )}

@@ -6752,7 +6752,8 @@
         "unreadAssignmentRules": "Les règles d'attribution de l'org cible n'ont pas pu être lues : {{reason}}",
         "unreadDuplicateRules": "Les règles de doublons de l'org cible n'ont pas pu être lues : {{reason}}",
         "unreadUserPermissions": "Les autorisations personnalisées de l'utilisateur sous lequel l'exécution écrit n'ont pas pu être lues : {{reason}}",
-        "rules": "Règles d'attribution et de doublons"
+        "rules": "Règles d'attribution et de doublons",
+        "callHiddenByPackage": "{{name}} (masqué par le package {{package}})"
       },
       "gapsTab": "Écarts",
       "undecidedGaps_one": "{{count}} écart refusera des lignes",

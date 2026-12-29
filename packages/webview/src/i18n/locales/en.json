@@ -6752,7 +6752,8 @@
         "unreadAssignmentRules": "The assignment rules of the target org could not be read: {{reason}}",
         "unreadDuplicateRules": "The duplicate rules of the target org could not be read: {{reason}}",
         "unreadUserPermissions": "The custom permissions of the user the run writes as could not be read: {{reason}}",
-        "rules": "Assignment and duplicate rules"
+        "rules": "Assignment and duplicate rules",
+        "callHiddenByPackage": "{{name}} (hidden by the package {{package}})"
       },
       "gapsTab": "Gaps",
       "undecidedGaps_one": "{{count}} gap will refuse rows",

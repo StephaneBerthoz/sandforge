@@ -6752,7 +6752,8 @@
         "unreadAssignmentRules": "Não foi possível ler as regras de atribuição da org de destino: {{reason}}",
         "unreadDuplicateRules": "Não foi possível ler as regras de duplicidade da org de destino: {{reason}}",
         "unreadUserPermissions": "Não foi possível ler as permissões personalizadas do usuário com o qual a execução grava: {{reason}}",
-        "rules": "Regras de atribuição e de duplicidade"
+        "rules": "Regras de atribuição e de duplicidade",
+        "callHiddenByPackage": "{{name}} (oculto pelo pacote {{package}})"
       },
       "gapsTab": "Divergências",
       "undecidedGaps_one": "{{count}} divergência recusará linhas",

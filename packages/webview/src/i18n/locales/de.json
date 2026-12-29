@@ -6752,7 +6752,8 @@
         "unreadAssignmentRules": "Die Zuweisungsregeln der Ziel-Org konnten nicht gelesen werden: {{reason}}",
         "unreadDuplicateRules": "Die Duplikatsregeln der Ziel-Org konnten nicht gelesen werden: {{reason}}",
         "unreadUserPermissions": "Die benutzerdefinierten Berechtigungen des Benutzers, als der der Durchlauf schreibt, konnten nicht gelesen werden: {{reason}}",
-        "rules": "Zuweisungs- und Duplikatsregeln"
+        "rules": "Zuweisungs- und Duplikatsregeln",
+        "callHiddenByPackage": "{{name}} (vom Paket {{package}} verborgen)"
       },
       "gapsTab": "Abweichungen",
       "undecidedGaps_one": "{{count}} Abweichung wird Zeilen ablehnen",

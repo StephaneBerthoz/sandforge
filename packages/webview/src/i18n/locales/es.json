@@ -6752,7 +6752,8 @@
         "unreadAssignmentRules": "No se pudieron leer las reglas de asignación de la org de destino: {{reason}}",
         "unreadDuplicateRules": "No se pudieron leer las reglas de duplicados de la org de destino: {{reason}}",
         "unreadUserPermissions": "No se pudieron leer los permisos personalizados del usuario con el que la ejecución escribe: {{reason}}",
-        "rules": "Reglas de asignación y de duplicados"
+        "rules": "Reglas de asignación y de duplicados",
+        "callHiddenByPackage": "{{name}} (oculto por el paquete {{package}})"
       },
       "gapsTab": "Discrepancias",
       "undecidedGaps_one": "{{count}} discrepancia rechazará filas",

@@ -6175,7 +6175,8 @@
         "unreadAssignmentRules": "ターゲット組織の割り当てルールを読み取れませんでした: {{reason}}",
         "unreadDuplicateRules": "ターゲット組織の重複ルールを読み取れませんでした: {{reason}}",
         "unreadUserPermissions": "この実行が書き込みに使うユーザーのカスタム権限を読み取れませんでした: {{reason}}",
-        "rules": "割り当てルールと重複ルール"
+        "rules": "割り当てルールと重複ルール",
+        "callHiddenByPackage": "{{name}} (パッケージ {{package}} が非公開)"
       },
       "gapsTab": "差異",
       "undecidedGaps_other": "{{count}} 件の差異が行を拒否します",
