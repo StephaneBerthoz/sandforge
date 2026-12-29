@@ -170,6 +170,13 @@ export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   FrozenLoadFailedError: 'a load that failed once it wrote',
   CoverageSelectionError:
     'a fault in what the source answered a Frozen selection’s axis query, which writes nothing',
+  BackupCancelledError: 'a snapshot a cancel stopped, of which nothing is kept',
+  BackupWriteError:
+    'a page of a snapshot the disk did not take: the masking it was for is refused under ' +
+    'SNAPSHOT_NOT_TAKEN, which sandforge-dataops.test.ts plays, or stops between two slices',
+  BackupNotWholeError:
+    'a snapshot that would hold part of an object: the masking it was for is refused under ' +
+    'SNAPSHOT_NOT_TAKEN, which sandforge-dataops.test.ts plays, or stops between two slices',
   UnreadableFormula:
     'a validation rule’s formula that cannot be taken apart: each of its readers goes on without it',
 };
