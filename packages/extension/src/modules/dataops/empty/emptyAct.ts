@@ -544,7 +544,9 @@ export function changedSince(confirmed: EmptyPreview, fresh: EmptyPreview): stri
     const before = passes.get(pass.objectApiName);
     const now = known(pass.records);
     if (!before) {
-      if (now === undefined || now > 0) changes.push(`${pass.objectApiName} is now emptied too`);
+      if (now === undefined || now > 0) {
+        changes.push(`the emptying would now empty ${pass.objectApiName} too`);
+      }
       continue;
     }
     if (now === undefined && known(before.records) !== undefined) {
@@ -559,14 +561,18 @@ export function changedSince(confirmed: EmptyPreview, fresh: EmptyPreview): stri
     const now = known(object.records);
     const then = before ? known(before.records) : 0;
     if (now === undefined) {
-      if (then !== undefined)
-        changes.push(`what is deleted along of ${object.objectApiName} could not be counted again`);
+      if (then !== undefined) {
+        changes.push(
+          `the ${object.objectApiName} record(s) the emptying would delete too could not be ` +
+            'counted again',
+        );
+      }
       continue;
     }
     if (then !== undefined && now > then) {
       changes.push(
-        `${now.toLocaleString('en-US')} ${object.objectApiName} record(s) are now deleted along, where the ` +
-          `simulation counted ${then.toLocaleString('en-US')}`,
+        `the emptying would now delete ${now.toLocaleString('en-US')} ${object.objectApiName} ` +
+          `record(s) too, where the simulation counted ${then.toLocaleString('en-US')}`,
       );
     }
   }
@@ -581,7 +587,7 @@ export function changedSince(confirmed: EmptyPreview, fresh: EmptyPreview): stri
     const before = pairs(confirmed);
     const added = [...pairs(fresh)].filter((pair) => !before.has(pair));
     if (added.length > 0 || lostOf(fresh) > lostOf(confirmed)) {
-      changes.push('more records would go beyond what Undo brings back');
+      changes.push('more records would stay deleted after Undo than the simulation said');
     }
   }
   return changes;

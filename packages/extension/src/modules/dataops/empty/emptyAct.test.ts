@@ -488,7 +488,7 @@ describe('a run, and its undo', () => {
       const refused = await runEmptyAct(context, { confirmed: kept, accord: {} });
       expect(!refused.ran && refused.refusal.code).toBe('NO_UNDO');
       const said = refused.ran ? '' : refused.refusal.message;
-      expect(said).toContain('3 record(s) would stay gone after Undo');
+      expect(said).toContain('3 record(s) would stay deleted after Undo');
       expect(said).toContain(words);
       expect(said).toContain('or leave those objects, and Account, out.');
       expect(org.sent).toEqual([]);
@@ -1550,7 +1550,9 @@ describe('the guards before the first delete', () => {
     const answer = await runEmptyAct(context, { confirmed: kept, accord: {} });
 
     expect(!answer.ran && answer.refusal.code).toBe('ORG_CHANGED');
-    expect(!answer.ran && answer.refusal.message).toContain('Task record(s) are now deleted along');
+    expect(!answer.ran && answer.refusal.message).toContain(
+      'the emptying would now delete 1 Task record(s) too, where the simulation counted 0',
+    );
     // Said as the page says it: the full plan of an emptying is its
     // simulation, and the refusal sends the person back to Simulate.
     expect(!answer.ran && answer.refusal.message).toContain('changed since the simulation');
@@ -1597,10 +1599,30 @@ describe('changedSince, the rule a run reads its preview again by', () => {
     expect(changedSince(preview(10, 5), preview(12, 5))).toEqual([]);
   });
 
-  it('names more records going along, and more beyond Undo', () => {
-    expect(changedSince(preview(10, 5), preview(10, 6))).toHaveLength(1);
+  it('says what the emptying would now do beyond what was confirmed, and nothing as done', () => {
+    const uncounted = {
+      ...preview(10, 5),
+      along: [{ objectApiName: 'Contact', records: { unread: 'timed out' }, via: [] }],
+    } as unknown as EmptyPreview;
+    const another = {
+      ...preview(10, 5),
+      passes: [
+        ...preview(10, 5).passes,
+        { objectApiName: 'Case', records: { records: 2 }, sent: { records: 2 } },
+      ],
+    } as unknown as EmptyPreview;
+
+    expect(changedSince(preview(10, 5), preview(10, 6))).toEqual([
+      'the emptying would now delete 6 Contact record(s) too, where the simulation counted 5',
+    ]);
+    expect(changedSince(preview(10, 5), uncounted)).toEqual([
+      'the Contact record(s) the emptying would delete too could not be counted again',
+    ]);
+    expect(changedSince(preview(10, 5), another)).toEqual([
+      'the emptying would now empty Case too',
+    ]);
     expect(changedSince(preview(10, 5), preview(10, 5, 2))).toEqual([
-      'more records would go beyond what Undo brings back',
+      'more records would stay deleted after Undo than the simulation said',
     ]);
   });
 });
