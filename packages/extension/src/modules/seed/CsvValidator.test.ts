@@ -292,6 +292,37 @@ describe('CsvValidator', () => {
     });
   });
 
+  it("asks a field required of contacts, shown on an account as __pc, of the person accounts of a file, and not of its companies'", () => {
+    const fields = [
+      makeField({ name: 'Name', type: 'string' }),
+      makeField({ name: 'LastName', type: 'string' }),
+      makeField({ name: 'Birth_Date__pc', type: 'date', nillable: false }),
+      makeField({ name: 'Region__c', type: 'string', nillable: false }),
+    ];
+    const name = makeMapping('Company', 'Name', 'string');
+    const family = makeMapping('Family', 'LastName', 'string');
+    const born = makeMapping('Born', 'Birth_Date__pc', 'date');
+    const region = makeMapping('Region', 'Region__c', 'string');
+    const company = { Company: 'Acme', Family: '', Born: '', Region: 'North' };
+    const person = { Company: '', Family: 'Doe', Born: '', Region: 'North' };
+
+    // No column for it: a file of companies is whole without one.
+    expect(validator.validate([company], [name, region], fields).valid).toBe(true);
+    expect(validator.validate([person], [family, region], fields)).toMatchObject({
+      valid: false,
+      requiredUnmapped: [{ field: 'Birth_Date__pc', label: 'Birth_Date__pc' }],
+    });
+    // A column for it, empty on both rows: the person account's alone is refused.
+    const both = validator.validate([company, person], [name, family, born, region], fields);
+    expect(both.errors.map(({ row, field }) => [row, field])).toEqual([[2, 'Birth_Date__pc']]);
+    // A cell that empties the field is sent, and a company takes no such field.
+    const emptied = { ...company, Born: 'null' };
+    expect(validator.validate([emptied], [name, born, region], fields).valid).toBe(false);
+    // Any other required field is asked of both.
+    const nowhere = validator.validate([{ ...company, Region: '' }], [name, region], fields);
+    expect(nowhere.errors.map(({ field }) => field)).toEqual(['Region__c']);
+  });
+
   it('detects duplicate external IDs', () => {
     const fields = [makeField({ name: 'ExtId__c', type: 'string', externalId: true })];
     const mappings = [makeMapping('ExtId', 'ExtId__c', 'string')];

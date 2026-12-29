@@ -1,5 +1,5 @@
 import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
-import { requiredFieldsUnmapped } from '@sandforge/shared';
+import { askedOfPersonAccounts, requiredFieldsUnmapped } from '@sandforge/shared';
 import { hasValuesOfItsOwn } from '../forge/stages/RecordTypePicklists.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
@@ -79,7 +79,8 @@ export class CsvValidator {
    * Validation rules applied per record per mapped column:
    * 1. **Type mismatch** -- number, date or checkbox field whose cell the import could not
    *    write as one.
-   * 2. **Missing required** -- empty value of a non-nillable field the org gives no value itself.
+   * 2. **Missing required** -- empty value of a non-nillable field the org gives no value itself,
+   *    one of a person account's on the rows that hold a last name.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
    * 4. **Invalid picklist** -- value not in the active values of a restricted picklist
    *    (case-sensitive), each value of a multi-select picklist on its own. One outside the list
@@ -127,6 +128,9 @@ export class CsvValidator {
       return [{ mapping, field, listed: listedValues(field), firstRows }];
     });
 
+    /** The columns that give a row its last name, which a person account's alone holds. */
+    const lastNames = columns.filter(({ field }) => field.name === 'LastName');
+
     // Per-row, per-column validation
     for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
       const record = records[rowIndex];
@@ -137,9 +141,14 @@ export class CsvValidator {
         // The import empties the field of a cell that says `null`.
         const empty = value === '' || value === 'null';
 
-        // Missing required
+        // Missing required. A company's account goes in without a field of
+        // a person account's, its empty cell being left out of what is sent.
         if (empty) {
-          if (needsValue(field)) {
+          const leftToPersons =
+            value === '' &&
+            askedOfPersonAccounts(field.name) &&
+            !lastNames.some(({ mapping: { csvHeader } }) => (record[csvHeader] ?? '') !== '');
+          if (needsValue(field) && !leftToPersons) {
             report({
               ...at,
               errorType: 'missing_required',

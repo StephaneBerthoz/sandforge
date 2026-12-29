@@ -21,4 +21,15 @@ describe('requiredFieldsUnmapped', () => {
       { field: 'Name', label: 'Name label' },
     ]);
   });
+
+  it('asks for a field required of contacts, shown on an account as __pc, of a file of person accounts alone', () => {
+    const fields = [field('Birth_Date__pc'), field('Birth_Date__c')];
+
+    expect(requiredFieldsUnmapped(fields, new Set(['Name']))).toEqual([
+      { field: 'Birth_Date__c', label: 'Birth_Date__c label' },
+    ]);
+    expect(
+      requiredFieldsUnmapped(fields, new Set(['LastName'])).map(({ field: name }) => name),
+    ).toEqual(['Birth_Date__pc', 'Birth_Date__c']);
+  });
 });
