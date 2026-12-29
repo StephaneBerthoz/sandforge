@@ -611,14 +611,19 @@ const SAYS_HOW_TO_RENEW = /\breconnect\b|\bsf org login\b/i;
  * A clone whose target went says that itself.
  */
 function connectionFailureOf(err: unknown): ConnectionFailure | undefined {
+  const said = extractErrorMessage(err);
   if (err instanceof OrgConnectionError) {
     const { orgId, code } = err;
-    const message = extractErrorMessage(err);
-    return { orgId, code, message, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
+    return { orgId, code, message: said, sessionEnded: code === 'ORG_AUTH_EXPIRED' };
+  }
+  // Made of one: it knows its org, where the last refusal noted may be of the
+  // other, renewed since.
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (cause instanceof OrgConnectionError && cause.code === 'ORG_AUTH_EXPIRED') {
+    return { orgId: cause.orgId, message: said, sessionEnded: true };
   }
   const refused = isAuthError(err) ? refusedSession() : undefined;
   if (refused === undefined) return undefined;
-  const said = extractErrorMessage(err);
   const ended = sessionEndedWords(refused);
   if (isRefusalAlone(err)) {
     const known = new OrgConnectionError(

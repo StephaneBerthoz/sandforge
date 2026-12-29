@@ -1,4 +1,4 @@
-import type { SalesforceOrg, ConnectionConfig, UUID } from '@sandforge/shared';
+import type { SalesforceOrg, ConnectionConfig, OrgStatus, UUID } from '@sandforge/shared';
 import {
   PRODUCTION_ORG_COLOR,
   guardTierOf,
@@ -104,6 +104,17 @@ function keptSandboxType(
   };
 }
 
+/**
+ * The status of an org loaded again: the one it has here when a call to it said
+ * so, and the stored one otherwise. The stored one is of the day the org was
+ * connected: taken over an org whose session ended, it put its card back on
+ * Connected, without Reconnect, as the next panel opened. An org a call only
+ * did not reach is shown as stored, as it was before.
+ */
+function statusKept(here: SalesforceOrg | undefined, stored: SalesforceOrg): OrgStatus {
+  return here?.status === 'expired' || here?.status === 'connected' ? here.status : stored.status;
+}
+
 export class OrgRegistry {
   constructor(
     private configStore: ConfigStore,
@@ -121,6 +132,9 @@ export class OrgRegistry {
    * failed auth attempts keep the "authentication expired" loop alive. The
    * canonical survivor is the entry whose key matches its orgId; the others
    * are pruned from ConfigStore and SecretVault.
+   *
+   * Every panel opened loads them again: an org already here keeps the status
+   * its last call gave it ({@link statusKept}).
    */
   loadAll(): void {
     const entries = this.configStore.getByCategory(ORG_CATEGORY);
@@ -157,7 +171,7 @@ export class OrgRegistry {
     }
 
     for (const { org } of byOrgId.values()) {
-      this.orgManager.addOrg(org);
+      this.orgManager.addOrg({ ...org, status: statusKept(this.orgManager.getOrg(org.id), org) });
     }
   }
 

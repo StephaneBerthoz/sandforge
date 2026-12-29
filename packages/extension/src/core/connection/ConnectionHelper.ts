@@ -371,12 +371,15 @@ export async function connectionAnnouncing(
   session: { instanceUrl: string; accessToken?: string | null; version?: string },
   client: string,
 ): Promise<Connection> {
-  return proxiedConnection({
+  const conn = await proxiedConnection({
     instanceUrl: session.instanceUrl,
     accessToken: session.accessToken ?? undefined,
     version: session.version,
     callOptions: { client },
   });
+  // The same session: refused on this connection, it is on the other.
+  const heard = heardRefused.get(session);
+  return heard === undefined ? conn : hearRefusedSession(conn, heard);
 }
 
 /**
@@ -433,20 +436,25 @@ class DisconnectedMeanwhileError extends Error {
  * jsforce error: a request-level retry would require wrapping every jsforce
  * entry point used by handlers and was rejected as too invasive. The refusal
  * is noted with its org all the same ({@link usedFor}), which the error of
- * the operation then names, and the session is checked, and renewed, by the
- * next call here. Pool hits
- * still skip the identity() call, but only for POOL_REVALIDATE_AFTER_MS after
+ * the operation then names, the org is marked expired, and the session is
+ * checked, and renewed, by the next call here, which marks it connected again.
+ * Pool hits still skip the identity() call, but only for POOL_REVALIDATE_AFTER_MS after
  * the last successful validation: past that the pooled entry is treated as
  * expired and goes through validation and refresh again, so an expired session
  * heals on its own instead of lasting until the window is reloaded.
  *
  * Callers that ask for the same session at once share steps 2 to 4, and its
  * failure with them; each is given a connection of its own.
+ *
+ * @param options.unasked - The check of every org as the first panel opens:
+ *   nobody waits for the org, so one whose session ended is marked expired,
+ *   and its Reconnect is not offered over the page.
  */
 export async function getJsforceConnection(
   orgId: string,
   orgRegistry: OrgRegistry,
   orgManager: OrgManager,
+  options: { unasked?: boolean } = {},
 ): Promise<Connection> {
   // Lazy boundary: keeps jsforce and its 107-package cluster out of the
   // activation path (`proxiedConnection` imports it). See jsforceEntry.ts for
@@ -478,7 +486,7 @@ export async function getJsforceConnection(
       accessToken: pooled.accessToken,
       version: apiVersion,
     });
-    return usedFor(org, conn, pooled.accessToken);
+    return usedFor(org, conn, pooled.accessToken, orgRegistry, orgManager);
   }
 
   // Requests that met the same expired session at once each renewed it, with
@@ -496,14 +504,14 @@ export async function getJsforceConnection(
       accessToken: kept.accessToken ?? undefined,
       version: apiVersion,
     });
-    return usedFor(org, conn, kept.accessToken ?? undefined);
+    return usedFor(org, conn, kept.accessToken ?? undefined, orgRegistry, orgManager);
   }
   const { accessToken, instanceUrl } = credentials;
   const session = { ...credentials, accessToken, instanceUrl };
   const check: SessionCheck = {
     accessToken,
     instanceUrl,
-    kept: checkedConnection(orgId, org, session, apiVersion, orgRegistry, orgManager),
+    kept: checkedConnection(orgId, org, session, apiVersion, orgRegistry, orgManager, options),
   };
   checksInFlight.set(orgId, check);
   try {
@@ -513,29 +521,63 @@ export async function getJsforceConnection(
   }
 }
 
+/** The date `org` expired on, for a scratch org past it. */
+function scratchExpiredToday(org: SalesforceOrg): string | undefined {
+  return expiredScratchDate(org, new Date().toISOString().slice(0, 10));
+}
+
+/** What each connection handed to an operation does as the org refuses its session. */
+const heardRefused = new WeakMap<object, () => void>();
+
 /**
  * `conn`, handed to an operation on `org`: a session the org refuses from now
  * on is noted, for the operation's error to name the org and offer its
  * Reconnect, and is no longer trusted, so that the next operation checks it
  * and renews it. Trusted for the rest of its five minutes, it failed every
- * operation tried again until then.
+ * operation tried again until then. The org is marked expired, whichever
+ * module met the refusal: its card said Connected, with no Reconnect, under a
+ * run that said to press it.
  */
 function usedFor(
   org: SalesforceOrg,
   conn: Connection,
   accessToken: string | undefined,
+  orgRegistry: OrgRegistry,
+  orgManager: OrgManager,
 ): Connection {
-  return hearRefusedSession(conn, () => {
+  const heard = (): void => {
     noteRefusedSession({
       org: org.id,
       alias: org.alias,
       renewal: sessionRenewalWords(org.alias, org.orgType),
     });
     // Renewed since by another operation: the session kept is not this one.
-    if (connectionPool.get(org.id)?.accessToken !== accessToken) return;
-    connectionPool.remove(org.id);
-    lastValidatedAt.delete(org.id);
-  });
+    if (connectionPool.get(org.id)?.accessToken === accessToken) {
+      connectionPool.remove(org.id);
+      lastValidatedAt.delete(org.id);
+    }
+    // The registry says it of a reconnect too, which leaves the pool as it is.
+    void orgRegistry
+      .getCredentials(org.id)
+      .then((kept) => {
+        if (kept?.accessToken !== accessToken) return;
+        // A scratch org past its date is gone: no reconnect is offered of it.
+        if (scratchExpiredToday(org) === undefined) orgManager.endSession(org.id);
+        else orgManager.updateStatus(org.id, 'expired');
+      })
+      .catch(() => undefined);
+  };
+  heardRefused.set(conn, heard);
+  return hearRefusedSession(conn, heard);
+}
+
+/**
+ * Tell what `conn` tells when the org refuses its session, of a refusal its
+ * transport does not carry: the events of an org are streamed over a client of
+ * their own. Nothing for a connection {@link getJsforceConnection} did not give.
+ */
+export function sessionRefusedOn(conn: object): void {
+  heardRefused.get(conn)?.();
 }
 
 /** A session being checked, and renewed if it expired: the one it started from, and what comes of it. */
@@ -579,6 +621,7 @@ async function checkedConnection(
   apiVersion: string,
   orgRegistry: OrgRegistry,
   orgManager: OrgManager,
+  { unasked = false }: { unasked?: boolean },
 ): Promise<Connection> {
   const uid = orgId as UUID;
   const conn = await proxiedConnection({
@@ -618,7 +661,10 @@ async function checkedConnection(
     lastValidatedAt.set(orgId, Date.now());
     noteTakenSession(orgId);
     reportIdentity(orgId, identity);
-    return usedFor(org, conn, credentials.accessToken);
+    // Shown as expired or out of reach by a call before this one.
+    const shown = orgManager.getOrg(orgId)?.status;
+    if (shown === 'expired' || shown === 'error') orgManager.updateStatus(orgId, 'connected');
+    return usedFor(org, conn, credentials.accessToken, orgRegistry, orgManager);
   } catch (err: unknown) {
     const latency = Date.now() - start;
     connectionPool.remove(uid);
@@ -670,11 +716,11 @@ async function checkedConnection(
 
         // Persist only AFTER the new credentials have been validated — a CLI
         // token rejected by identity() must never reach the vault.
-        await orgRegistry.saveOrg(org, {
-          ...credentials,
-          accessToken: fresh.accessToken,
-          instanceUrl,
-        });
+        // The org is connected again: its status was read before the check.
+        await orgRegistry.saveOrg(
+          { ...org, status: 'connected' },
+          { ...credentials, accessToken: fresh.accessToken, instanceUrl },
+        );
         if (!orgManager.getOrg(orgId)) {
           // Disconnected as the token was being stored: it goes again.
           await orgRegistry.removeOrg(orgId);
@@ -691,13 +737,13 @@ async function checkedConnection(
         // The path a refreshed sandbox takes: its old token fails, the CLI
         // hands over one for the new org, and only this answer says so.
         reportIdentity(orgId, refreshedIdentity);
-        return usedFor(org, refreshedConn, fresh.accessToken);
+        return usedFor(org, refreshedConn, fresh.accessToken, orgRegistry, orgManager);
       } catch (recoveryErr: unknown) {
         if (recoveryErr instanceof DisconnectedMeanwhileError) throw recoveryErr;
         // A scratch org past its expiration date is gone, whatever failed here:
         // Salesforce deletes it. "Reconnect" sent the user to an import that
         // leaves such an org out, and the card stayed as it was.
-        const expiredOn = expiredScratchDate(org, new Date().toISOString().slice(0, 10));
+        const expiredOn = scratchExpiredToday(org);
         // The network failed as the session was being renewed, which says
         // nothing of the login: the org is not marked expired for it.
         if (
@@ -714,7 +760,10 @@ async function checkedConnection(
         const cause = extractErrorMessage(recoveryErr);
         // The org is shown as expired everywhere, its card on Organizations
         // offering Reconnect: a run that met the expiry left it "connected".
-        orgManager.updateStatus(orgId, 'expired');
+        // A run can meet it here too, each time its session is checked again,
+        // and Reconnect is offered then as for a session refused in use.
+        if (unasked || expiredOn !== undefined) orgManager.updateStatus(orgId, 'expired');
+        else orgManager.endSession(orgId);
         if (expiredOn !== undefined) {
           throw new OrgConnectionError(
             'SCRATCH_ORG_EXPIRED',
@@ -742,7 +791,7 @@ async function checkedConnection(
     // A scratch org that expired while the editor was open: Salesforce answers
     // its stored token with HTTP 420 and an HTML page (2026-11-13), not an
     // authentication error, and the user read only "html content".
-    const expiredOn = expiredScratchDate(org, new Date().toISOString().slice(0, 10));
+    const expiredOn = scratchExpiredToday(org);
     if (expiredOn !== undefined) {
       orgManager.updateStatus(orgId, 'expired');
       throw new OrgConnectionError(

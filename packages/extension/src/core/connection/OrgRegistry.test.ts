@@ -241,6 +241,27 @@ describe('OrgRegistry', () => {
       expect(freshOrgManager.getOrg('020')).toEqual(org2);
     });
 
+    it('keeps the status an org was given since: every panel opened loads the orgs again', async () => {
+      await registry.saveOrg(createTestOrg('A'));
+      await registry.saveOrg({ ...createTestOrg('B'), status: 'expired' });
+      orgManager.updateStatus('A', 'expired');
+      orgManager.updateStatus('B', 'connected');
+
+      registry.loadAll();
+
+      expect(orgManager.getOrg('A')?.status).toBe('expired');
+      expect(orgManager.getOrg('B')?.status).toBe('connected');
+    });
+
+    it('shows as it is stored an org a call only did not reach', async () => {
+      await registry.saveOrg(createTestOrg('A'));
+      orgManager.updateStatus('A', 'error');
+
+      registry.loadAll();
+
+      expect(orgManager.getOrg('A')?.status).toBe('connected');
+    });
+
     it('should prune a legacy duplicate entry that shares the same Salesforce orgId', async () => {
       // Canonical entry: key, id and orgId all aligned (current scheme).
       const canonical = { ...createTestOrg('00D999'), orgId: '00D999' };

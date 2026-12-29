@@ -138,6 +138,7 @@ function createMockOrgManager(org?: SalesforceOrg): OrgManager {
     addOrg: vi.fn(),
     removeOrg: vi.fn(),
     updateStatus: vi.fn(),
+    endSession: vi.fn(),
     onOrgChange: vi.fn(),
     offOrgChange: vi.fn(),
     findByTag: vi.fn().mockReturnValue([]),
@@ -306,7 +307,22 @@ describe('ConnectionHelper', () => {
       expect((err as OrgConnectionError).orgId).toBe('org-1');
       expect((err as Error).message).not.toMatch(/sf org login|Orgs page|SFDX import/);
       // Its card on Organizations offers Reconnect only for an expired org.
-      expect(orgManager.updateStatus).toHaveBeenCalledWith('org-1', 'expired');
+      expect(orgManager.endSession).toHaveBeenCalledExactlyOnceWith('org-1');
+    });
+
+    it('marks it expired and offers nothing over the page when the check is the one of every org at startup', async () => {
+      const orgManager = createMockOrgManager(makeOrg());
+      mockIdentity.mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+      mockCliInvoker.mockRejectedValue(new Error('sf not found') as never);
+
+      await expect(
+        getJsforceConnection('org-1', createMockOrgRegistry(makeCreds()), orgManager, {
+          unasked: true,
+        }),
+      ).rejects.toMatchObject({ code: 'ORG_AUTH_EXPIRED' });
+
+      expect(orgManager.updateStatus).toHaveBeenCalledExactlyOnceWith('org-1', 'expired');
+      expect(orgManager.endSession).not.toHaveBeenCalled();
     });
 
     it('says a scratch org past its date is gone and offers no reconnect, which could never work', async () => {
@@ -560,6 +576,7 @@ describe('ConnectionHelper', () => {
           ) as unknown,
         });
         expect(orgManager.updateStatus).not.toHaveBeenCalled();
+        expect(orgManager.endSession).not.toHaveBeenCalled();
       },
     );
 
@@ -705,6 +722,7 @@ describe('ConnectionHelper', () => {
           /^Connection failed for "test-org": .*(ENOTFOUND|ETIMEDOUT)/,
         );
         expect(orgManager.updateStatus).not.toHaveBeenCalled();
+        expect(orgManager.endSession).not.toHaveBeenCalled();
         // The display is not read again for a token it would not give either.
         expect(mockCliInvoker).toHaveBeenCalledTimes(2);
       },
@@ -729,7 +747,7 @@ describe('ConnectionHelper', () => {
           'fails: Reconnect it on the Organizations page (Try Reconnect on its card). (cause: ' +
           'INVALID_SESSION_ID)',
       );
-      expect(orgManager.updateStatus).toHaveBeenCalledWith('org-1', 'expired');
+      expect(orgManager.endSession).toHaveBeenCalledExactlyOnceWith('org-1');
       expect(mockIdentity).toHaveBeenCalledTimes(2);
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
     });
@@ -912,6 +930,7 @@ describe('ConnectionHelper', () => {
         expect(kept()).toEqual(NOTHING);
         expect(getCircuitBreaker('org-1').getState()).toBe('closed');
         expect(orgManager.updateStatus).not.toHaveBeenCalled();
+        expect(orgManager.endSession).not.toHaveBeenCalled();
       });
 
       it('stays disconnected when the renewed token was being stored', async () => {
@@ -1066,6 +1085,7 @@ describe('ConnectionHelper', () => {
       // Unanswered, as the first check is: it says nothing of the login.
       expect((err as Error).message).toMatch(/^Connection failed for "test-org": .*did not answer/);
       expect(orgManager.updateStatus).not.toHaveBeenCalled();
+      expect(orgManager.endSession).not.toHaveBeenCalled();
       expect(orgRegistry.saveOrg).not.toHaveBeenCalled();
       expect(getCircuitBreaker('org-1').getFailureCount()).toBe(1);
     });

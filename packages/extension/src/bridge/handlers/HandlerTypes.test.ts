@@ -29,6 +29,7 @@ import {
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
+import { OrgConnectionError } from '../../core/connection/OrgConnectionError.js';
 import { ForgeTargetLostError } from '../../modules/forge/targetWatch.js';
 import type { OrgRegistry } from '../../core/connection/OrgRegistry.js';
 import type { OrgManager } from '../../core/connection/OrgManager.js';
@@ -249,6 +250,17 @@ describe('sendHandlerError', () => {
       expect(sent(lost, 'TARGET_LOST')).toMatchObject({
         code: 'TARGET_LOST',
         message: lost.message,
+      });
+    });
+
+    it('names the org of the connection it was made of, whichever refused a session last', () => {
+      const expired = new OrgConnectionError('ORG_AUTH_EXPIRED', 'org-1', 'Reconnect "SRC".');
+      const lost = new ForgeTargetLostError(expired, 'session');
+      expect(sent(lost, 'TARGET_LOST')).toMatchObject({
+        code: 'TARGET_LOST',
+        message: lost.message,
+        orgId: 'org-1',
+        sessionEnded: true,
       });
     });
 

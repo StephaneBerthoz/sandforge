@@ -84,7 +84,7 @@ export async function validateOrgsOnStartup(deps: StartupValidationDeps): Promis
     // down one by one during the sweep — the panel looked like orgs were
     // dying in slow motion.
     const deadlineMessage = `validation did not finish within ${ORG_VALIDATION_DEADLINE_MS / 1000} s`;
-    const connecting = getJsforceConnection(org.id, orgRegistry, orgManager);
+    const connecting = getJsforceConnection(org.id, orgRegistry, orgManager, { unasked: true });
     try {
       const connection = await withDeadline(
         connecting,

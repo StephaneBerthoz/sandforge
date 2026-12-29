@@ -4,7 +4,8 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 
 /** Event emitted when org state changes */
 export interface OrgManagerEvent {
-  type: 'added' | 'removed' | 'updated' | 'statusChanged';
+  /** `sessionEnded` is a status change too: the org refused its session while an operation used it. */
+  type: 'added' | 'removed' | 'updated' | 'statusChanged' | 'sessionEnded';
   orgId: UUID;
   org?: SalesforceOrg;
 }
@@ -76,11 +77,25 @@ export class OrgManager {
 
   /** Update org status */
   updateStatus(orgId: UUID, status: OrgStatus): boolean {
+    return this.setStatus(orgId, status, 'statusChanged');
+  }
+
+  /**
+   * An org refused its session in the middle of an operation: it is expired
+   * from here on, and whoever offers its Reconnect is told so. Said once: the
+   * calls of the same operation are each refused.
+   */
+  endSession(orgId: UUID): boolean {
+    if (this.orgs.get(orgId)?.status === 'expired') return false;
+    return this.setStatus(orgId, 'expired', 'sessionEnded');
+  }
+
+  private setStatus(orgId: UUID, status: OrgStatus, type: OrgManagerEvent['type']): boolean {
     const org = this.orgs.get(orgId);
     if (!org) return false;
     const updated = { ...org, status };
     this.orgs.set(orgId, updated);
-    this.emit({ type: 'statusChanged', orgId, org: updated });
+    this.emit({ type, orgId, org: updated });
     return true;
   }
 

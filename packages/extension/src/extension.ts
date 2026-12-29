@@ -61,6 +61,7 @@ import { registerFrozenSaltCommands } from './composition/frozenSaltCommands';
 import { wireSandboxRefreshDetection } from './composition/sandboxRefreshComposition';
 import { wirePipelineTriggers } from './composition/pipelineTriggerComposition';
 import { wireHasOrgContext } from './composition/orgContextComposition';
+import { wireSessionEndedOffer } from './composition/sessionEndedComposition';
 import { fileTriggerClaims } from './modules/automation/TriggerClaims';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -557,6 +558,15 @@ export function activate(context: vscode.ExtensionContext): void {
     wireHasOrgContext(orgManager, (command, ...args) =>
       vscode.commands.executeCommand(command, ...args),
     ),
+  );
+  // The Reconnect of an org whose session ended in the middle of an operation.
+  let sessionEndedSeq = 0;
+  context.subscriptions.push(
+    wireSessionEndedOffer(orgManager, {
+      broker,
+      nextId: () => `session-ended-${++sessionEndedSeq}`,
+      log,
+    }),
   );
   // The walkthrough's Fill step, ticked once a seed has succeeded: from this
   // machine's audit trail, read after activation, or as this window records one.

@@ -5,11 +5,13 @@ import type { BaseMessage } from '@sandforge/shared';
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
   connectionAnnouncing: vi.fn(),
+  sessionRefusedOn: vi.fn(),
 }));
 
 import {
   connectionAnnouncing,
   getJsforceConnection,
+  sessionRefusedOn,
 } from '../../core/connection/ConnectionHelper.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
@@ -724,5 +726,38 @@ describe('RealtimeHandler — a call the target’s automation refuses for a Sal
     expect(notesOf(ofType)).toContain(
       '99 not sent in smaller calls: the session had spent the 2 smaller calls it allows itself in a day.',
     );
+  });
+});
+
+describe('the stream of a source org, over its connection', () => {
+  /** The extension the transport gives its client, which reads each answer of the org. */
+  let read: { incoming: (message: unknown, callback: (message: unknown) => void) => void };
+  const conn = {
+    streaming: {
+      createClient: (extensions: (typeof read)[]) => {
+        [read] = extensions;
+        return { subscribe: async () => undefined };
+      },
+    },
+  };
+
+  const closedWith = async (error: string): Promise<void> => {
+    vi.mocked(sessionRefusedOn).mockClear();
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    await liveOrgAccess({} as HandlerDeps).openTransport('org-source');
+    const advice = { reconnect: 'none' };
+    read.incoming({ channel: '/meta/connect', successful: false, error, advice }, () => undefined);
+  };
+
+  it('says the session was refused when the org closes it on one that ended', async () => {
+    await closedWith('401::Authentication invalid');
+
+    expect(sessionRefusedOn).toHaveBeenCalledExactlyOnceWith(conn);
+  });
+
+  it('says nothing of the session when the org closes it for another reason', async () => {
+    await closedWith('403::Organization concurrent user limit exceeded');
+
+    expect(sessionRefusedOn).not.toHaveBeenCalled();
   });
 });

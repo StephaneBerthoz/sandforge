@@ -658,7 +658,8 @@ describe('extension', () => {
     // + the context the walkthrough's Connect step completes on
     // + the context its Fill step completes on, once a seed has succeeded = 42
     // + the handler of the links that open a page
-    expect(context.subscriptions.length).toBe(43);
+    // + the Reconnect offered on an org that refused its session
+    expect(context.subscriptions.length).toBe(44);
   });
 
   it('tells the editor at activation that no org is registered yet, which Get Started reads', async () => {

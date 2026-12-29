@@ -59,6 +59,25 @@ describe('OrgManager', () => {
     } satisfies OrgManagerEvent);
   });
 
+  it('marks an org expired as it refuses its session, and says so once', () => {
+    const manager = new OrgManager();
+    const org = createMockOrg();
+    manager.addOrg(org);
+    const listener = vi.fn();
+    manager.onOrgChange(listener);
+
+    expect(manager.endSession(org.id)).toBe(true);
+    expect(manager.endSession(org.id)).toBe(false);
+    expect(manager.endSession('gone' as UUID)).toBe(false);
+
+    expect(manager.getOrg(org.id)?.status).toBe('expired');
+    expect(listener).toHaveBeenCalledExactlyOnceWith({
+      type: 'sessionEnded',
+      orgId: org.id,
+      org: { ...org, status: 'expired' },
+    } satisfies OrgManagerEvent);
+  });
+
   it('should remove an org and emit removed event', () => {
     const manager = new OrgManager();
     const org = createMockOrg();

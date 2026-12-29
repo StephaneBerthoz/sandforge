@@ -28,6 +28,7 @@ import {
 import {
   connectionAnnouncing,
   getJsforceConnection,
+  sessionRefusedOn,
 } from '../../core/connection/ConnectionHelper.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
@@ -127,14 +128,18 @@ export interface RealtimeOrgAccess {
   tooling(orgId: string, soql: string): Promise<Record<string, unknown>[]>;
 }
 
+/** What the Streaming API closes a stream with when the session it runs on ended: "401::Authentication invalid". */
+const SESSION_REFUSED = /^401\b|INVALID_SESSION_ID/;
+
 /** The orgs as the extension reaches them: through the pooled, validated connections. */
 export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
   const connect = (orgId: string) => getJsforceConnection(orgId, deps.orgRegistry, deps.orgManager);
   const robustness = robustnessConfigOf(deps);
   return {
     async openTransport(orgId) {
-      const { streaming } = await connect(orgId);
-      return fayeTransport({
+      const connection = await connect(orgId);
+      const { streaming } = connection;
+      const transport = fayeTransport({
         createClient(extensions) {
           const client = streaming.createClient(extensions);
           return {
@@ -145,6 +150,12 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           };
         },
       });
+      // The stream has a client of its own, which the connection does not hear:
+      // told here, a session the org ended is renewed as the stream reopens.
+      transport.onDown((reason) => {
+        if (SESSION_REFUSED.test(reason)) sessionRefusedOn(connection);
+      });
+      return transport;
     },
     async identity(orgId) {
       return (await connect(orgId)).identity();

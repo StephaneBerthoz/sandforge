@@ -7,8 +7,13 @@ import {
   resetCircuitBreakers,
   resetConnectionValidation,
 } from '../../core/connection/ConnectionHelper.js';
+import { OrgManager } from '../../core/connection/OrgManager.js';
+import { OrgRegistry } from '../../core/connection/OrgRegistry.js';
 import { forgetRefusedSessions } from '../../core/connection/refusedSession.js';
 import { askSf } from '../../core/connection/sfRun.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { SecretVault } from '../../core/storage/SecretVault.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { CompareHandler } from './CompareHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -32,10 +37,18 @@ interface Org {
   takes: string;
   /** Ends that session once this many queries were answered. */
   endsAfter: number;
+  /** Refuses every query to the user, whose session it takes all the same. */
+  deniesQueries: boolean;
 }
 
 async function anOrg(session: string): Promise<Org> {
-  const org: Org = { server: createServer(), url: '', takes: session, endsAfter: Infinity };
+  const org: Org = {
+    server: createServer(),
+    url: '',
+    takes: session,
+    endsAfter: Infinity,
+    deniesQueries: false,
+  };
   org.server.on('request', (request, response) => {
     const path = request.url ?? '';
     const answer = (status: number, body: unknown): void => {
@@ -45,6 +58,8 @@ async function anOrg(session: string): Promise<Org> {
     const session = `${request.headers.authorization ?? ''} ${path}`;
     if (!session.includes(org.takes)) {
       answer(401, [{ message: 'Session expired or invalid', errorCode: 'INVALID_SESSION_ID' }]);
+    } else if (org.deniesQueries && path.includes('/query')) {
+      answer(403, [{ message: 'user not allowed', errorCode: 'INSUFFICIENT_ACCESS' }]);
     } else if (path.includes('/query')) {
       org.endsAfter -= 1;
       if (org.endsAfter === 0) org.takes = `${org.takes}-renewed`;
@@ -61,7 +76,8 @@ async function anOrg(session: string): Promise<Org> {
 }
 
 let orgs: Record<'src' | 'dev', Org>;
-let sessions: Record<string, ConnectionConfig>;
+let orgManager: OrgManager;
+let orgRegistry: OrgRegistry;
 let posted: Array<{ type: string; payload: Record<string, unknown> }>;
 let handler: CompareHandler;
 
@@ -70,8 +86,8 @@ function registered(id: string): SalesforceOrg {
     id,
     alias: id.toUpperCase(),
     username: `${id}@example.invalid`,
-    instanceUrl: sessions[id]!.instanceUrl!,
-    orgId: '00D000000000001AAA',
+    instanceUrl: orgs[id as 'src' | 'dev'].url,
+    orgId: `00D00000000000${id}`,
     orgType: 'Sandbox',
     authMethod: 'sfdx_import',
     safetyTier: OrgSafetyTier.LOW,
@@ -89,17 +105,28 @@ beforeEach(async () => {
   resetConnectionValidation();
   forgetRefusedSessions();
   orgs = { src: await anOrg('session-of-src'), dev: await anOrg('session-of-dev') };
-  sessions = Object.fromEntries(
-    Object.entries(orgs).map(([id, org]) => [
-      id,
-      {
-        loginUrl: org.url,
-        instanceUrl: org.url,
-        accessToken: org.takes,
-        username: `${id}@example.invalid`,
-      },
-    ]),
+  const vault = new Map<string, string>();
+  const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
+  configStore.initialize();
+  orgManager = new OrgManager();
+  orgRegistry = new OrgRegistry(
+    configStore,
+    new SecretVault({
+      get: (key) => Promise.resolve(vault.get(key)),
+      store: (key, value) => Promise.resolve(void vault.set(key, value)),
+      delete: (key) => Promise.resolve(void vault.delete(key)),
+    }),
+    orgManager,
   );
+  for (const [id, org] of Object.entries(orgs)) {
+    const session: ConnectionConfig = {
+      loginUrl: org.url,
+      instanceUrl: org.url,
+      accessToken: org.takes,
+      username: `${id}@example.invalid`,
+    };
+    await orgRegistry.saveOrg(registered(id), session);
+  }
   vi.mocked(askSf).mockImplementation((args) => {
     const org = orgs[args.some((word) => word.startsWith('src')) ? 'src' : 'dev'];
     return Promise.resolve({
@@ -115,15 +142,8 @@ beforeEach(async () => {
   handler = new CompareHandler({
     log: vi.fn(),
     broker: { postToWebview: (message: never) => posted.push(message) },
-    orgManager: { getOrg: registered, updateStatus: vi.fn() },
-    orgRegistry: {
-      getCredentials: (id: string) => Promise.resolve(sessions[id]),
-      saveOrg: (org: SalesforceOrg, session: ConnectionConfig) => {
-        sessions[org.id] = session;
-        return Promise.resolve();
-      },
-      getConnection: registered,
-    },
+    orgManager,
+    orgRegistry,
     nextId: () => String(posted.length),
   } as unknown as HandlerDeps);
 });
@@ -147,6 +167,13 @@ const comparePermissions = (): Promise<boolean> =>
       payload: { sourceOrgId: 'src', targetOrgId: 'dev' },
     }),
   );
+
+/** The status each org is shown with. */
+const shown = (): Record<string, string> =>
+  Object.fromEntries(orgManager.getAllOrgs().map(({ id, status }) => [id, status]));
+
+/** What a refusal starts beside the operation it fails is done. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe('a session that ends part way through an operation on two orgs', () => {
   it.each(['src', 'dev'] as const)(
@@ -176,6 +203,35 @@ describe('a session that ends part way through an operation on two orgs', () => 
       'compare:error',
       'compare:permissions:response',
     ]);
-    expect(sessions.dev!.accessToken).toBe('session-of-dev-renewed');
+    expect((await orgRegistry.getCredentials('dev'))?.accessToken).toBe('session-of-dev-renewed');
+    expect(shown()).toEqual({ src: 'connected', dev: 'connected' });
+  });
+
+  it.each(['src', 'dev'] as const)(
+    'shows the org that refused it as expired, and the other as it was: %s',
+    async (ended) => {
+      const told: string[] = [];
+      orgManager.onOrgChange(({ type, orgId }) => told.push(`${type} ${orgId}`));
+      orgs[ended].endsAfter = 1;
+
+      await comparePermissions();
+
+      const expected = { src: 'connected', dev: 'connected', [ended]: 'expired' };
+      await vi.waitFor(() => expect(shown()).toEqual(expected));
+      expect(told).toEqual([`sessionEnded ${ended}`]);
+      // Every panel opened loads the registered orgs again.
+      orgRegistry.loadAll();
+      expect(shown()).toEqual(expected);
+    },
+  );
+
+  it('leaves an org connected that refuses the user a read, and takes the session', async () => {
+    orgs.dev.deniesQueries = true;
+
+    await comparePermissions();
+    await settled();
+
+    expect(posted).toHaveLength(1);
+    expect(shown()).toEqual({ src: 'connected', dev: 'connected' });
   });
 });
