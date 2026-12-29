@@ -118,6 +118,8 @@ sf sandforge clone --help
 
 **The help hook.** Once installed, the plugin's `init` hook is loaded by every sf command, SandForge's or not. It prints a SandForge command's own help when `--help` or `-h` comes before any `--`, and does nothing for any other command.
 
+**In `sf doctor`.** `sf doctor` runs the checks of `sandforge doctor` beside its own, and `sf doctor --plugin sandforge` those alone. Their answer goes into the `diagnosis.json` sf writes, with no alias, username, URL or Organization Id in it. When they give no answer, `sf doctor` says so and goes on.
+
 The lines the commands print name `npx -y sandforge@<version> …`, the version of the plugin that printed them, the line that takes a run back or the launcher of an exported pipeline: they run wherever sf runs, a CI job included, and run the version that wrote the run. `sf plugins uninstall sandforge` removes the plugin.
 
 ### In sfdx-hardis's menus
