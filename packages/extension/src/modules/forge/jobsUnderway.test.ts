@@ -50,7 +50,7 @@ describe('the Bulk API jobs of a run the org has not ended, as its removal says 
         'line again from 2026-01-05T10:00:00.000Z, which aborts it, or takes what it wrote if it ' +
         'has ended.',
     ]);
-    const { openUntil: _, ...unknownEnd } = OPEN;
+    const unknownEnd = { ...OPEN, openUntil: undefined };
     expect(jobsStillWritingWords([unknownEnd], 'run this line again')[0]).toContain(
       'run this line again an hour after it was opened, which aborts it',
     );
