@@ -862,7 +862,7 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
       expect(failed).toMatchObject({ orgId: 'org-1', sessionEnded: true });
       expect(failed?.code).not.toBe('ORG_AUTH_EXPIRED');
       expect(String(failed?.message)).toMatch(
-        /^INVALID_SESSION_ID: Session expired or invalid The duplicate rules of ORG on Contact .* wrote 1 duplicate record set\(s\) and 200 item\(s\) during the restore.* The session with "ORG" expired while it was used\. Reconnect it\.$/,
+        /^INVALID_SESSION_ID: Session expired or invalid\. The duplicate rules of ORG on Contact .* wrote 1 duplicate record set\(s\) and 200 item\(s\) during the restore.* The session with "ORG" expired while it was used\. Reconnect it\.$/,
       );
     });
   });

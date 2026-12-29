@@ -6,8 +6,8 @@
  * unanswered. The removal of a Sync run, and the undo of an emptying, told
  * the maskings left stopped of the account alone: the contact came back in
  * clear, and the resume, which takes what is behind it for masked, left it so
- * and said it completed. A restore of a backup looks for them among what the
- * backup holds (`restoreBin.ts`); these two hold no such list.
+ * and said it completed. So did a restore, of what its backup does not hold
+ * (`restoreAlong.ts`).
  *
  * So the bin of each object a masking went through is read once, for the
  * records deleted since the act being taken back began, with what their
@@ -223,7 +223,7 @@ export interface TellingAlong {
  *   in milliseconds, the drift allowed for.
  */
 export function tellingWhatComesAlong(
-  maskings: MaskingsTold | undefined,
+  maskings: Pick<MaskingsTold, 'before' | 'goneThrough'> | undefined,
   org: BinReads,
   undelete: (ids: string[]) => Promise<unknown>,
   { heldAt, aheadMs }: { heldAt: string; aheadMs: () => Promise<number> },

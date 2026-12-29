@@ -389,6 +389,37 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect(kept('tpl-1')).toBe(false);
   });
 
+  it('tells such a run of an undelete that names no object, though its journal alone holds which it went through', async () => {
+    const { next } = killedOutright();
+    const restore = putBack(next);
+
+    await restore.beforeUndelete([idOf(3)]);
+
+    expect(restore.touched).toBe(true);
+    expect(kept('tpl-1')).toBe(false);
+  });
+
+  it('stops it all the same once asked which objects the runs have gone through, and by an undelete that names no object', async () => {
+    const { file, next } = killedOutright();
+    renameSync(file, `${file}.aside`);
+    mkdirSync(file);
+    const restore = putBack(next);
+
+    // Asked first by an act that looks for what comes back with a parent: the
+    // journal left on the disk was taken for adopted, and the records went.
+    restore.goneThrough();
+    const stopped = 'records were put back: a masking left stopped on this org';
+    await expect(restore.before('Contact', rows(3))).rejects.toThrow(stopped);
+    await expect(restore.beforeUndelete([idOf(3)])).rejects.toThrow(stopped);
+    await restore.beforeUndelete([]);
+
+    rmSync(file, { recursive: true });
+    renameSync(`${file}.aside`, file);
+    expect(restore.goneThrough()).toEqual(['Contact']);
+    await restore.beforeUndelete([idOf(3)]);
+    expect(kept('tpl-1')).toBe(false);
+  });
+
   it('puts them back once that journal is deleted, and takes its place for none', async () => {
     const { file, next } = killedOutright();
     rmSync(file);

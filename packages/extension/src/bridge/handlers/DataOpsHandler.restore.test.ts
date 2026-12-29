@@ -83,6 +83,8 @@ class RestoreOrg {
   down = false;
   /** Set, the org refuses to be asked what its recycle bin holds. */
   binUnread = false;
+  /** The object whose rows the org refuses to read, when there is one. */
+  unreadObject?: string;
   /** Called once a write is saved: what the org's automation sets again. */
   afterWrite: () => void = () => undefined;
   /** Whether the user lacks View Encrypted Data, and reads every encrypted field masked. */
@@ -146,6 +148,7 @@ class RestoreOrg {
     }
     const of = this.objects.find((o) => new RegExp(` FROM ${o.name}\\b`).test(soql));
     if (!of) return { records: [], done: true, totalSize: 0 };
+    if (of.name === this.unreadObject) throw new Error('QUERY_TIMEOUT');
     const all = options?.scanAll === true;
     const inBin = /\bIsDeleted = true\b/.test(soql);
     if (inBin && this.binUnread) throw new Error('REQUEST_LIMIT_EXCEEDED');
@@ -221,6 +224,9 @@ class RestoreOrg {
         }),
         recordTypeInfos: [],
         childRelationships: [],
+      }),
+      describeGlobal: async () => ({
+        sobjects: this.objects.map(({ name }) => ({ name, queryable: true, deletable: true })),
       }),
       sobject: (name: string) => ({
         upsert: (batch: Row[]) => this.write(this.object(name), batch),
@@ -615,6 +621,62 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         expect.objectContaining({ objectApiName: 'Account', broughtBack: 1 }),
         expect.objectContaining({ objectApiName: 'Contact', updated: 0, broughtBack: 3 }),
       ]);
+    });
+
+    it('are masked by the next run of a masking when they come back with an account backed up without them', async () => {
+      // The backup holds the account alone: its contacts came back with it in
+      // clear, and the resume of the masking that had passed them left them so.
+      const org = await backedUp(['Account']);
+      maskingPastTheContacts();
+      org.delete('Account', ACCOUNT_ID);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.object('Contact').rows).toHaveLength(4);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalBroughtBack: 1,
+      });
+      expect(last('dataops:rollback:response')?.message).toContain(RUN_FORGOTTEN);
+      // The page reads the notifications alone.
+      expect(last('notification')?.message).toContain(RUN_FORGOTTEN);
+    });
+
+    it('are said not looked for, with what to run then, when the org would not say what comes along', async () => {
+      const org = await backedUp(['Account']);
+      maskingPastTheContacts();
+      org.delete('Account', ACCOUNT_ID);
+      org.unreadObject = 'Contact';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.object('Contact').rows).toHaveLength(4);
+      const said = expect.stringMatching(
+        /Which Contact records came back .* could not be read \(QUERY_TIMEOUT\).* run that masking again as a new run/,
+      );
+      expect(last('dataops:rollback:response')).toMatchObject({ status: 'success', message: said });
+      expect(last('notification')).toMatchObject({ level: 'warning', message: said });
+
+      // Said by a restore that fails after them too.
+      org.delete('Account', ACCOUNT_ID);
+      (org.object('Account').bin[0] as Row).Name = 'changed since';
+      org.down = true;
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-2');
+      expect(last('dataops:error')).toMatchObject({
+        message: expect.stringMatching(
+          /ECONNRESET\. Which Contact records came back .*QUERY_TIMEOUT/,
+        ),
+      });
+    });
+
+    it('are not looked for further than the backup when no masking is left stopped', async () => {
+      const org = await backedUp(['Account']);
+      org.delete('Account', ACCOUNT_ID);
+      org.statements.length = 0;
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.statements.filter((soql) => soql.includes(' FROM Contact'))).toEqual([]);
     });
 
     it('leave a masking its place when the slice put back brings none of them along', async () => {

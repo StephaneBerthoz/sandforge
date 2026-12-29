@@ -315,9 +315,11 @@ What a restore does, in order:
   `broughtBack` in the audit trail --: one that came back as the backup holds
   it needs no write, and is among the unchanged too; one written over is among
   the rows restored too, and the message says how many. One that came back with
-  its parent counts when the backup holds it, and a masking left stopped masks
-  it again; the rest, such as the tasks of a contact backed up alone, does
-  not. That goes for a slice the restore leaves out too: the slice of the
+  its parent counts when the backup holds it; the rest, such as the tasks of a
+  contact backed up alone, does not. A masking left stopped is told of both,
+  and masks them again
+  ([Told of what comes back](#told-of-what-comes-back)). What counts goes for a
+  slice the restore leaves out too: the slice of the
   accounts put back alone brings back their contacts of another slice, looked
   for in the recycle bin once an account came back from it. **At least** before
   the number -- `broughtBackAtLeast` in `--json` and among the details of the
@@ -1533,13 +1535,14 @@ them as they are, and is not told.
   line that ran it, with `--abandon`: no resume carries it on then
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
-  undo, and by a restore whose backup holds it, in a slice left out too. The
-  removal of a Sync run and the undo of an emptying look for them before they
-  bring anything back: they read, in the recycle bin, the records of the
-  objects the masking went through and those above them, deleted since the run
-  began. A read the org refuses is said with its reason. What a backup does not
-  hold is not told by its restore. When a record came back untold, give the
-  masking up if it is in slices, then run it again rather than resume it
+  undo. A restore of a backup, the removal of a Sync run and the undo of an
+  emptying look for them before they bring anything back: they read, in the
+  recycle bin, the records of the objects the masking went through and those
+  above them, deleted since the backup was read or the run began. So the
+  restore of a backup of accounts alone tells it of their contacts, which the
+  backup does not hold. A read the org refuses is said with its reason: the
+  masking was not told of the records that came back unseen. Give it up if it
+  is in slices, then run it again rather than resume it
 
 #### In slices from the command line
 

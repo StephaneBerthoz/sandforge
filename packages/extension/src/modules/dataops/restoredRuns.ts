@@ -100,10 +100,14 @@ function waysOf(
   );
 }
 
-/** What stops an act before it puts back records a stopped masking could not be told of. */
-function untold(objectApiName: string, left: string): Error {
+/**
+ * What stops an act before it puts back records a stopped masking could not be told of.
+ *
+ * @param objectApiName - Their object, when the act knows it.
+ */
+function untold(objectApiName: string | undefined, left: string): Error {
   return new Error(
-    `No more ${objectApiName} records were put back: a masking left stopped on this org would ` +
+    `No more ${objectApiName === undefined ? '' : `${objectApiName} `}records were put back: a masking left stopped on this org would ` +
       `leave them unmasked once resumed. ${left}. Then start this again.`,
   );
 }
@@ -263,11 +267,9 @@ export class RunsPutBack {
    *   had left what comes back as it is.
    */
   goneThrough(heldAt?: string): string[] {
-    const { orgId, checkpoints, journals, sets } = this.deps;
-    for (const templateId of checkpoints.templatesOf(orgId)) {
-      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
-      this.adopted.add(templateId);
-    }
+    const { orgId, checkpoints, sets } = this.deps;
+    // A journal left on the disk is tried again by `before`, which refuses then.
+    for (const templateId of checkpoints.templatesOf(orgId)) this.adopt(templateId);
     const open = sets
       .list(orgId)
       .filter(
@@ -336,7 +338,13 @@ export class RunsPutBack {
     aside?: MaskedAside,
     heldAt?: string,
   ): Promise<void> {
+    if (ids.length === 0) return;
     const { orgId, checkpoints, sets } = this.deps;
+    // The journal of a run killed outright may alone hold what it went through.
+    for (const templateId of checkpoints.templatesOf(orgId)) {
+      const left = this.adopt(templateId);
+      if (left !== undefined) throw untold(undefined, left);
+    }
     const objects = new Map<string, string>();
     const know = (objectApiName: string, id: string | undefined): void => {
       if (id !== undefined) objects.set(id.slice(0, KEY_PREFIX), objectApiName);

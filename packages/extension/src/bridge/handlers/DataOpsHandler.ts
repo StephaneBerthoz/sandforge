@@ -157,6 +157,11 @@ import {
   PartsBroughtBack,
   parentsAmong,
 } from '../../modules/dataops/restoreBin.js';
+import {
+  inTheOrgFrom,
+  tellingRestore,
+  type RestoreTelling,
+} from '../../modules/dataops/restoreAlong.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import {
   keepRecognizedSince,
@@ -3903,6 +3908,8 @@ export class DataOpsHandler implements DomainHandler {
      * the rules without anything reading what they wrote.
      */
     let duplicatesWatch: DuplicatesWatch | undefined;
+    /** What it tells the maskings left stopped of the records it brings back. */
+    let comingBack: RestoreTelling | undefined;
 
     try {
       if (this.dmlTracker.isDuplicate(rollbackOpId)) {
@@ -4326,6 +4333,12 @@ export class DataOpsHandler implements DomainHandler {
           : undefined;
       /** The maskings of the org that stopped part way, told of each record before it is put back. */
       const putBack = this.runsPutBack(payload.orgId);
+      comingBack = tellingRestore(
+        putBack,
+        conn,
+        describes.describe,
+        inTheOrgFrom(backupMeta, restoreSet),
+      );
       /** What the org's checkpoints learn of it: the values it gives back, and the masking it undoes. */
       const forCheckpoints = new RestoreKept(
         { ...backupMeta, operationId: payload.operationId, set: restoreSet },
@@ -4403,12 +4416,7 @@ export class DataOpsHandler implements DomainHandler {
           },
           stopped: () => stop.signal.aborted,
           log: (line) => this.deps.log(line),
-          before: (safeObj, ids) =>
-            putBack.before(
-              safeObj,
-              ids.map((id) => ({ id })),
-              true,
-            ),
+          before: comingBack.before,
           back: (safeObj, ids) => {
             fromTheBin.came(safeObj, ids);
             this.deps.log(
@@ -4700,7 +4708,9 @@ export class DataOpsHandler implements DomainHandler {
       const back = status === 'success' && shortfall === '';
       const whole = back && (notHeld.allHeld() || { readMasked: notHeld.notReadBack() });
       const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
+      const notLookedFor = comingBack.notes();
       const duplicatesSaid = [
+        ...notLookedFor,
         leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
         ...(since?.notes ?? []),
@@ -4759,6 +4769,7 @@ export class DataOpsHandler implements DomainHandler {
         (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||
         (since?.notes.length ?? 0) > 0 ||
+        notLookedFor.length > 0 ||
         duplicatesLeft(duplicates)
       ) {
         sendNotification(
@@ -4775,18 +4786,21 @@ export class DataOpsHandler implements DomainHandler {
       // What the duplicate rules wrote for the records it put back before it
       // failed, read as a restore that ended reads it.
       const duplicates = await duplicatesWatch?.read();
-      const duplicatesSaid = maskingDuplicatesSentence(
-        duplicates,
-        this.orgNameOf(payload.orgId),
-        'restore',
-      );
+      const duplicatesSaid = [
+        ...(comingBack?.notes() ?? []),
+        maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
+      ]
+        .filter((said) => said)
+        .join(' ');
       // Dual channel, single display (see handleBackup).
       sendHandlerError(
         this.deps,
         'dataops:rollback',
         'dataops:error',
         msg,
-        duplicatesSaid ? new Error(`${extractErrorMessage(err)} ${duplicatesSaid}`) : err,
+        duplicatesSaid
+          ? new Error(`${extractErrorMessage(err).replace(/\.?$/, '.')} ${duplicatesSaid}`)
+          : err,
         {
           code: guardRefusalCode(err),
           ...(duplicates ? { extraPayload: { duplicates } } : {}),
