@@ -207,7 +207,10 @@ export class StampsRead {
  * back (`["g", object, id]`), and one whose call was never answered
  * (`["k", object, id, "unknown"]`), which may have given it. Unsaid, that one
  * read as someone's change: its order stayed, with its products and account.
- * Not one the part found past Draft (`"past"`): it wrote nothing to it.
+ * Not one the part found past Draft (`"past"`): it wrote nothing to it. An
+ * article published reads as a status given back, one whose publication was
+ * never answered as one never answered, and one the org refused to publish as
+ * one past Draft (`publicationOf`).
  */
 export class WroteToRead {
   private readonly said = new Set<string>();
@@ -216,14 +219,14 @@ export class WroteToRead {
 
   /** Take `line`; false for one that says nothing of it. */
   take(line: string): boolean {
-    const tag = /^\["([pgk])"/.exec(line)?.[1];
+    const tag = /^\["([pgkv])"/.exec(line)?.[1];
     if (tag === undefined) return false;
     const value = parsed(line);
     if (!Array.isArray(value)) return true;
     const id: unknown = tag === 'p' ? value[1] : value[2];
     if (typeof id !== 'string' || !ID_RE.test(id)) return true;
-    if (tag !== 'k') this.said.add(id);
-    else if (value[3] === 'past') this.asked.delete(id);
+    if (tag === 'p' || tag === 'g') this.said.add(id);
+    else if (value[3] === (tag === 'k' ? 'past' : undefined)) this.asked.delete(id);
     else this.asked.add(id);
     return true;
   }

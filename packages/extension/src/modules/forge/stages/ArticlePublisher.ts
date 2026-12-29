@@ -48,7 +48,7 @@ export interface ArticlesRun {
   readonly graph: { readonly nodes: ReadonlyArray<{ objectApiName: string; included: boolean }> };
   readonly config: { readonly dryRun: boolean; readonly writtenBefore: WrittenBefore };
   readonly remapper: Pick<IdRemapper, 'countsByObject' | 'createdByObject' | 'get'>;
-  readonly store?: Pick<ForgeRunStore, 'mappings'>;
+  readonly store?: Pick<ForgeRunStore, 'mappings' | 'publishing' | 'gaveStatus' | 'notPublished'>;
   readonly errors: ExecutionObjectError[];
   readonly onProgress: (event: ForgeProgressEvent) => void;
 }
@@ -231,7 +231,7 @@ async function publishOf(
   objectApiName: string,
   articles: readonly ArticleWritten[],
 ): Promise<ForgeArticles> {
-  const { targetOrgId } = run;
+  const { targetOrgId, store } = run;
   const left = new LeftDrafts(objectApiName);
   const source = await heldInTheTarget(
     { queryRecords, targetOrgId: run.sourceOrgId },
@@ -301,11 +301,14 @@ async function publishOf(
       left.leave([id], [`${why} before it was published: it stays a draft.`, THEN]);
       continue;
     }
+    // Kept as it goes, for the removal of a run killed here to know the
+    // article for the run's.
+    store?.publishing(objectApiName, id);
     try {
       await publishArticle(targetOrgId, objectApiName, { Id: id });
-      done++;
     } catch (err: unknown) {
       const lost = whatTheWriteLeft(err) === 'may-have-written';
+      if (!lost) store?.notPublished(objectApiName, id);
       left.leave(
         [id],
         lost
@@ -321,7 +324,10 @@ async function publishOf(
             ],
         lost ? 'perhaps' : 'owed',
       );
+      continue;
     }
+    store?.gaveStatus(objectApiName, id);
+    done++;
   }
 
   const owed = drafts.length + unsaid.length + notTold.length;

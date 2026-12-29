@@ -290,6 +290,8 @@ export const WITH_THEIR_RECORD_TAG = 't';
 export const BY_THE_PLATFORM_TAG = 'b';
 /** The tag of a mark that says how the target holds a record owed a status: see {@link HeldAs}. */
 export const HELD_AS_TAG = 'k';
+/** The tag of a line of an article's publication, sent or refused: see `ForgeRunStore.publishing`. */
+export const PUBLISHING_TAG = 'v';
 /**
  * What ends the line of a record a call under way when the run stopped had
  * created, found in the target since, whose call never said what its rows
@@ -350,6 +352,34 @@ export function jobEndedTimesOf(text: string): { orgAt: string; at: string } | u
   if (typeof orgAt !== 'string' || !Number.isFinite(Date.parse(orgAt))) return undefined;
   if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) return undefined;
   return { orgAt, at };
+}
+
+/** A line of the publication of an article version: see {@link publicationOf}. */
+export interface PublicationLine {
+  objectApiName: string;
+  id: string;
+  /** When it went, on this machine's clock; absent of the line that says the org refused it. */
+  at?: string;
+}
+
+/**
+ * What a line written by `ForgeRunStore.publishing` or `notPublished` says;
+ * nothing for any other line, or one that does not read.
+ */
+export function publicationOf(text: string): PublicationLine | undefined {
+  if (!text.startsWith(`["${PUBLISHING_TAG}"`)) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const [, objectApiName, id, at] = value as unknown[];
+  if (typeof objectApiName !== 'string' || typeof id !== 'string') return undefined;
+  if (at === undefined) return { objectApiName, id };
+  if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) return undefined;
+  return { objectApiName, id, at };
 }
 
 /**
@@ -1193,6 +1223,23 @@ export class ForgeRunStore {
     if (this.statusGiven(id)) return;
     this.mark(JSON.stringify(['g', objectApiName, id]), givenKey(id));
     this.given.set(objectApiName, (this.given.get(objectApiName) ?? 0) + 1);
+  }
+
+  /**
+   * Keep, at once, that the article version `id` is about to be published. A
+   * request each, once every record is written: of a run killed among them, no
+   * other line says how long it went on, and its removal read the articles it
+   * had published as changed since. Its answer is `gaveStatus` once published,
+   * {@link notPublished} once refused, and nothing when it never came.
+   */
+  publishing(objectApiName: string, id: string, at: Date = new Date()): void {
+    this.write(JSON.stringify([PUBLISHING_TAG, objectApiName, id, at.toISOString()]));
+    this.flush();
+  }
+
+  /** Keep that the org refused to publish `id`: what is written to it since is not the run's. */
+  notPublished(objectApiName: string, id: string): void {
+    this.write(JSON.stringify([PUBLISHING_TAG, objectApiName, id]));
   }
 
   /** Keep, at once, how a write finds or leaves the records of earlier parts (`changedAtResume`). */

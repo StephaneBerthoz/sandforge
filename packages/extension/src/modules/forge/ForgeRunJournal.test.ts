@@ -858,6 +858,35 @@ describe("a run's journal", () => {
     });
   });
 
+  it('goes as far as the articles it published: the last one taken, and those sent since that no answer came of', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('articles', 'tgt-org', STARTED);
+    const store = journal.open('articles');
+    const article = (n: number): string => `ka000000000000${n}AAA`;
+    store.beginPart(STARTED);
+    store.sent('Knowledge__kav', [], [], new Date('2026-10-13T10:01:00.000Z'));
+    store.publishing('Knowledge__kav', article(1), new Date('2026-10-13T10:02:00.000Z'));
+    store.gaveStatus('Knowledge__kav', article(1));
+    store.publishing('Knowledge__kav', article(2), new Date('2026-10-13T10:03:00.000Z'));
+    store.notPublished('Knowledge__kav', article(2));
+    // The answer lost, then the run killed as it sent the next.
+    store.publishing('Knowledge__kav', article(3), new Date('2026-10-13T10:04:00.000Z'));
+    store.publishing('Knowledge__kav', article(4), new Date('2026-10-13T10:30:00.000Z'));
+    store.close();
+
+    expect(journal.writeBoundsAt(journal.pathOf('articles'))).toEqual({
+      lastUpdated: { objectApiName: 'Knowledge__kav', id: article(1) },
+      publishing: [
+        { objectApiName: 'Knowledge__kav', id: article(3) },
+        { objectApiName: 'Knowledge__kav', id: article(4) },
+      ],
+      lastAt: '2026-10-13T10:30:00.000Z',
+      stoppedAt: '2026-10-13T10:30:00.000Z',
+      calls: { at: '2026-10-13T10:01:00.000Z', lastAt: '2026-10-13T10:30:00.000Z' },
+    });
+  });
+
   it('says when a run, or its part, stopped writing: its end, or its last call, never the end a window gave it since', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);

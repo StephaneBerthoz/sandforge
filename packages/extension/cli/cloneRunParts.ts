@@ -24,7 +24,7 @@ import type { ForgeRunJournal, ForgeRunJournalRead } from '../src/modules/forge/
 import { foundAtResumeOf, StampsRead, WroteToRead } from '../src/modules/forge/changedAtResume.js';
 import { lastModifiedOf, type CountedByParts } from '../src/modules/forge/changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from '../src/modules/forge/ForgeRunRemoval.js';
-import { jobEndedTimesOf } from '../src/modules/forge/ForgeRunStore.js';
+import { jobEndedTimesOf, publicationOf } from '../src/modules/forge/ForgeRunStore.js';
 
 // Read by the panel's removals of a run's parts as by these: kept with them.
 export { spansOf } from '../src/modules/forge/removalOutcome.js';
@@ -161,6 +161,8 @@ async function partLinesOf(path: string, journals: ForgeRunJournal): Promise<Par
       }
       continue;
     }
+    // An article sent to be published is the last call of the part so far.
+    later(current, publicationOf(line)?.at);
     if (current.stamps.take(line) || current.wrote.take(line)) continue;
     const found = foundAtResumeOf(line);
     if (found) {

@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishArticleVersion } from '../../core/common/articlePublication.js';
 import { graphNode, graphOf, idField, textField } from '../../test/keptTargetOrg.js';
 import { ARTICLE_VERSION, MemoryKnowledgeOrg } from '../../test/memoryKnowledgeOrg.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, ExecutionSummary } from './ForgeExecutor.js';
+import { ForgeRunJournal, nodeRunJournal, type JournalDatesTarget } from './ForgeRunJournal.js';
+import { removeRunRecords } from './ForgeRunRemoval.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { partialSummaryOf } from './interruptedRun.js';
 import { finishedRunStatus } from './runResult.js';
@@ -40,8 +45,8 @@ interface Run {
   options?: ExecuteOptions;
   /** An account is cloned after the articles, and the target's session ends as it is written. */
   lostAtAccount?: boolean;
-  /** Told of each article published, before it is. */
-  onPublish?: (executor: ForgeExecutor, nth: number) => void;
+  /** Told of each article published, by its rank and its id, before it is. */
+  onPublish?: (executor: ForgeExecutor, nth: number, id: string) => void | Promise<void>;
 }
 
 /** Clone `rows` into `org`: its summary, whether it went to its end or stopped, and its lines. */
@@ -74,7 +79,7 @@ async function clone(
       );
     },
     publishArticle: async (_org, _object, { Id }) => {
-      onPublish?.(executor, ++nth);
+      await onPublish?.(executor, ++nth, Id);
       await publishArticleVersion(org, Id);
     },
   });
@@ -230,5 +235,119 @@ describe('ForgeExecutor, the articles of a Knowledge base', () => {
     expect(held(org)).toEqual({ online: ['Article 1'], drafts: ['Article 2'] });
     expect(summary.successCount).toBe(0);
     expect(leftDrafts(summary)).toEqual([]);
+  });
+});
+
+describe('the removal of a clone stopped while it published its articles', () => {
+  const MINUTE_MS = 60_000;
+  /** Between two publications: together longer than a run is dated past its last insert. */
+  const BETWEEN_MS = 4 * MINUTE_MS;
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-articles-'));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-27T10:00:00.000Z') });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /**
+   * Clone five published articles, one published every few minutes, the process
+   * killed as it publishes the last; what the org holds then, and the journal
+   * the kill left.
+   *
+   * @param answers - By its rank, what the target does of a publication other
+   *   than publish it: refuse it, or publish it and lose the answer; or that a
+   *   colleague changes the first article as it goes.
+   */
+  async function killedAtTheLast(answers: Record<number, 'refused' | 'lost' | 'colleague'> = {}) {
+    const org = new MemoryKnowledgeOrg({}, { now: () => Date.now() });
+    const journals = nodeRunJournal(dir);
+    await journals.begin('run', 'tgt', new Date());
+    const store = journals.open('run');
+    store.beginPart(new Date());
+    const killed = join(dir, 'killed.ndjson');
+    const rows = articles('Online', 'Online', 'Online', 'Online', 'Online');
+    await clone(org, rows, {
+      options: { stream: { store } },
+      onPublish: async (_executor, nth, id) => {
+        vi.setSystemTime(Date.now() + BETWEEN_MS);
+        // Killed with this call out, which the target then takes or not.
+        if (nth === rows.length) {
+          writeFileSync(killed, readFileSync(journals.pathOf('run'), 'utf8'));
+        }
+        if (answers[nth] === 'refused') {
+          org.refusePublication.set(id, {
+            errorCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+            message: 'give it a summary',
+          });
+        }
+        if (answers[nth] === 'colleague') {
+          const [{ Id }] = org.all(ARTICLE_VERSION);
+          org.edit(ARTICLE_VERSION, Id, { Title: 'Reworded' }, '005000000000077AAA');
+        }
+        if (answers[nth] === 'lost') {
+          await publishArticleVersion(org, id);
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        }
+      },
+    });
+    store.close();
+    return { org, journals, killed };
+  }
+
+  /** Remove the run by the journal the kill left, dated by it; what became of its articles. */
+  async function removed({ org, journals, killed }: Awaited<ReturnType<typeof killedAtTheLast>>) {
+    const writtenBetween = await journals.writtenBetweenAt(
+      killed,
+      org as unknown as JournalDatesTarget,
+    );
+    const read = await journals.readAt(killed);
+    if (!writtenBetween || !read) throw new Error('not dated');
+    const { first, last, stoppedAt } = writtenBetween;
+    const { objects } = await removeRunRecords(org, ForgeRunJournal.planOf(read)?.objects ?? [], {
+      runStartedAt: new Date(first),
+      runEndedAt: new Date(last),
+      ...(stoppedAt ? { runStoppedAt: new Date(stoppedAt) } : {}),
+      includeChanged: false,
+      readWhoChanged: true,
+    });
+    const [{ planned, deleted, keptChanged }] = objects;
+    return { planned, deleted, keptChanged };
+  }
+
+  it('takes them all, those published before it was killed and the one whose call landed after', async () => {
+    const run = await killedAtTheLast();
+    expect(held(run.org).online).toHaveLength(5);
+
+    vi.setSystemTime(Date.now() + MINUTE_MS);
+    expect(await removed(run)).toEqual({ planned: 5, deleted: 5, keptChanged: 0 });
+  });
+
+  it('takes them all when the last answers were a refusal and a call lost', async () => {
+    const run = await killedAtTheLast({ 3: 'lost', 4: 'refused', 5: 'refused' });
+    expect(held(run.org).online).toHaveLength(3);
+
+    vi.setSystemTime(Date.now() + MINUTE_MS);
+    expect(await removed(run)).toEqual({ planned: 5, deleted: 5, keptChanged: 0 });
+  });
+
+  it('keeps the one a colleague changed while the others were being published', async () => {
+    const run = await killedAtTheLast({ 3: 'colleague' });
+
+    vi.setSystemTime(Date.now() + MINUTE_MS);
+    expect(await removed(run)).toEqual({ planned: 5, deleted: 4, keptChanged: 1 });
+  });
+
+  it('keeps the one refused that someone wrote to since', async () => {
+    const run = await killedAtTheLast({ 4: 'refused' });
+    vi.setSystemTime(Date.now() + MINUTE_MS);
+    const [draft] = run.org.all(ARTICLE_VERSION).filter((row) => row.PublishStatus === 'Draft');
+    run.org.edit(ARTICLE_VERSION, draft.Id, { Title: 'By hand' });
+
+    expect(await removed(run)).toEqual({ planned: 5, deleted: 4, keptChanged: 1 });
   });
 });

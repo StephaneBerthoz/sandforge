@@ -139,6 +139,30 @@ describe('the parts of a run cut and taken up, read from its journal', () => {
     });
   });
 
+  it('ends a part killed as it published its articles at the last one it sent', async () => {
+    // Ended at its last insert, its removal read the articles it had published
+    // since as changed by someone, and left them online.
+    const path = journal([
+      { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },
+      { part: { n: 0, startedAt: at('10:00:00') } },
+      ['x', '0.1', 'Knowledge__kav', at('10:00:02'), ['Title'], [[id('ka0', 1), 'f']], []],
+      ['c', id('ka0', 1), id('ka0', 901), 'Knowledge__kav'],
+      ['c', id('ka0', 2), id('ka0', 902), 'Knowledge__kav'],
+      ['a', '0.1'],
+      ['v', 'Knowledge__kav', id('ka0', 901), at('10:00:04')],
+      ['g', 'Knowledge__kav', id('ka0', 901)],
+      ['v', 'Knowledge__kav', id('ka0', 902), at('10:09:00')],
+      { part: { n: 1, startedAt: at('11:00:00') } },
+    ]);
+
+    const [cut] = await runPartsOf(path, nodeRunJournal(dir));
+
+    expect(cut).toMatchObject({
+      endedAt: at('10:09:00'),
+      wrote: [id('ka0', 901), id('ka0', 902)],
+    });
+  });
+
   it('names the records of a call a part was killed during, found since, for its removal to read when it landed', async () => {
     const path = journal([
       { run: { journalId: 'run', targetOrgId: '00D000000000002AAA', startedAt: at('10:00:00') } },

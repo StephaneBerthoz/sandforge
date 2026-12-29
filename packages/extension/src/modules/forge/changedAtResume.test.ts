@@ -105,6 +105,22 @@ describe('what a journal says of how a part found and left the records of the on
 describe('what a journal says a part wrote to beyond the records it created', () => {
   const id = (n: number): string => `801${String(n).padStart(12, '0')}AAA`;
 
+  it('is an article published, or whose publication was never answered, and none the org refused to publish', () => {
+    const read = new WroteToRead();
+    const sent = '2026-12-22T10:02:00.000Z';
+    for (const line of [
+      ['v', 'Knowledge__kav', id(1), sent],
+      ['g', 'Knowledge__kav', id(1)],
+      ['v', 'Knowledge__kav', id(2), sent],
+      ['v', 'Knowledge__kav', id(2)],
+      ['v', 'Knowledge__kav', id(3), sent],
+    ]) {
+      expect(read.take(JSON.stringify(line))).toBe(true);
+    }
+
+    expect(read.ids).toEqual([id(1), id(3)]);
+  });
+
   it('is a lookup filled in, a status given back, and one whose call was never answered', () => {
     const read = new WroteToRead();
     for (const line of [
