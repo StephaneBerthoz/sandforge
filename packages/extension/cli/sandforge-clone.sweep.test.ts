@@ -3,9 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
-import type { ForgeSweepListing, ForgeSweepResult, ForgeUndoObjectResult } from '@sandforge/shared';
+import type {
+  AuditAction,
+  ForgeSweepListing,
+  ForgeSweepResult,
+  ForgeUndoObjectResult,
+} from '@sandforge/shared';
 
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { appendDiskAuditEntry } from '../src/modules/audit/diskAuditTrail.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { compositeOrg } from '../src/test/compositeOrg.js';
@@ -453,6 +459,63 @@ describe('otherRunsOf', () => {
     expect(
       await otherRunsOf({ organizationId: ORG, span: SPAN, own: OWN, journalDir: dir }),
     ).toEqual([{ ids: [fakeId('001', 4)] }]);
+  });
+
+  describe('beside a restore a terminal of an earlier version filed under the org’s alias', () => {
+    /** The other org the alias named before, or since. */
+    const ANOTHER = '00D000000000009AAA';
+    const trailed = (
+      id: string,
+      orgId: string,
+      timestamp: string,
+      action: AuditAction = 'backup_restore',
+    ): void =>
+      appendDiskAuditEntry(
+        join(dir, 'audit'),
+        {
+          id,
+          action,
+          module: action === 'backup_restore' ? 'dataops' : 'forge',
+          orgId,
+          orgAlias: 'TGT',
+          operationId: id,
+          outcome: 'success',
+          objects: [],
+          details: {},
+          timestamp,
+        },
+        'cli',
+      );
+    /** What the sweep of a removal typed on `alias` is told. */
+    const besides = (alias: string) =>
+      otherRunsOf({ organizationId: ORG, alias, span: SPAN, own: OWN, journalDir: dir });
+    const COUNTED = [{ ids: [], idsUntold: true }];
+
+    it('counts it, by the alias the removal is typed on or by what this machine saw it name', async () => {
+      trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
+      expect(await besides('TGT')).toEqual(COUNTED);
+
+      trailed('clone-1', ORG, '2026-10-15T09:05:00.000Z', 'forge_execute');
+      // The same org, under another alias of it.
+      expect(await besides('TGT-2')).toEqual(COUNTED);
+    });
+
+    it('leaves it out when the alias named another org as it wrote, and was given to this one since', async () => {
+      trailed('clone-0', ANOTHER, '2026-10-14T09:00:00.000Z', 'forge_execute');
+      trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
+      trailed('clone-2', ORG, '2026-10-16T09:00:00.000Z', 'forge_execute');
+
+      expect(await besides('TGT')).toEqual([]);
+    });
+
+    it('counts it when the alias changed hands about then, and when nothing tells its org', async () => {
+      trailed('restore-1', 'TGT', '2026-10-15T09:04:00.000Z');
+      expect(await besides('ANOTHER-ALIAS')).toEqual(COUNTED);
+
+      trailed('clone-0', ANOTHER, '2026-10-14T09:00:00.000Z', 'forge_execute');
+      trailed('clone-1', ORG, '2026-10-15T09:05:00.000Z', 'forge_execute');
+      expect(await besides('TGT')).toEqual(COUNTED);
+    });
   });
 
   describe('beside a clone of the extension, its journal in the editor’s storage', () => {

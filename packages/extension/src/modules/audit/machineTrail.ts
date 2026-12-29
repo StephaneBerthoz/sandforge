@@ -28,6 +28,11 @@ export interface MachineTrail {
   /** Every run listed, newest first. */
   entries(): AuditLogEntry[];
   /**
+   * The runs of the command lines alone that wrote to an org, or may have
+   * (`DiskAuditTrailReader.ofOrg`), oldest first: the panel's are in its store.
+   */
+  fromTerminals(organizationIds: readonly string[], alias?: string): AuditLogEntry[];
+  /**
    * The file of the trail on disk the last read found there and could not
    * read: the runs listed are then the panel's and part of the others, never
    * to be said all there are.
@@ -76,6 +81,7 @@ export function machineTrail(
   return {
     list: (query = {}) => pageOf(entries(), query),
     entries,
+    fromTerminals: (organizationIds, alias) => disk.ofOrg(organizationIds, alias),
     unread: () => disk.unread(),
   };
 }

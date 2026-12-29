@@ -34,11 +34,18 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import * as z from 'zod';
 import type { AuditLogEntry, AuditSurface } from '@sandforge/shared';
 
 import { makeOwnerOnlyDirSync, OWNER_ONLY_FILE_MODE } from '../../core/storage/ownerOnlyFiles.js';
+import {
+  aliasesSeen,
+  mayBeOfOrg,
+  namesNoOrgId,
+  underItsOrg,
+  type AliasSeen,
+} from './runsUnderAlias.js';
 
 /** The file the runs are added to, in the trail's folder. */
 const TRAIL_FILE = 'trail.jsonl';
@@ -206,8 +213,21 @@ function linesOf(file: string): { entries: AuditLogEntry[]; skipped: number; unr
 
 /** Reads the trail, again only once its files have changed. */
 export interface DiskAuditTrailReader {
-  /** Every entry of the trail it could read, oldest first. */
+  /**
+   * Every entry of the trail it could read, oldest first. One an earlier
+   * version filed under an alias of its org is given under the Organization
+   * Id, where this machine tells it (`runsUnderAlias.ts`).
+   */
   read(): AuditLogEntry[];
+  /**
+   * The entries of the runs that wrote to an org, or may have: those of
+   * {@link read} under one of its ids, and those filed under an alias that may
+   * have named it as they wrote. What a sweep holds back what came late by.
+   *
+   * @param organizationIds - The ids the org goes by.
+   * @param alias - What names it now, when it is known.
+   */
+  ofOrg(organizationIds: readonly string[], alias?: string): AuditLogEntry[];
   /**
    * The file the last {@link read} found there and could not read, whose
    * entries are not among those it gave; undefined when it read every file.
@@ -226,8 +246,10 @@ export interface DiskAuditTrailReader {
 export function diskAuditTrail(folder: string, log: (line: string) => void): DiskAuditTrailReader {
   let stamp: string | undefined;
   let kept: AuditLogEntry[] = [];
+  /** What aliases were seen to name, read only when an entry names its org by one. */
+  let seen: AliasSeen[] = [];
   let unread: DiskTrailUnread | undefined;
-  return {
+  const reader: DiskAuditTrailReader = {
     read() {
       const files = [join(folder, PREVIOUS_FILE), auditTrailFileOf(folder)];
       const now = files.map((file) => stampOf(file)).join('|');
@@ -259,15 +281,27 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
       // running, then as it ended. Two runs may end in either order of their
       // lines: read as they ended.
       const last = new Map(entries.map((entry, at) => [entry.id, at]));
-      kept = entries
+      const inOrder = entries
         .map((entry, at) => ({ entry, at, time: Date.parse(entry.timestamp) }))
         .filter(({ entry, at }) => last.get(entry.id) === at)
         .sort((a, b) => a.time - b.time || a.at - b.at)
         .map(({ entry }) => entry);
+      seen = inOrder.some(namesNoOrgId) ? aliasesSeen(inOrder, dirname(folder)) : [];
+      kept = inOrder.map((entry) => underItsOrg(entry, seen));
       return kept;
+    },
+    ofOrg(organizationIds, alias) {
+      const entries = reader.read();
+      const [organizationId] = organizationIds;
+      const now =
+        alias !== undefined && organizationId !== undefined
+          ? [{ alias, organizationId, at: Date.now() }]
+          : [];
+      return entries.filter((entry) => mayBeOfOrg(entry, organizationIds, [...seen, ...now]));
     },
     unread: () => unread,
   };
+  return reader;
 }
 
 /** A file's size and change time, or nothing for one that is not there. */

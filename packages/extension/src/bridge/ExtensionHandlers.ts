@@ -106,6 +106,7 @@ import {
   type MachineTrail,
 } from '../modules/audit/machineTrail.js';
 import { auditOrgKeysOf } from '../modules/audit/auditOrgKeys.js';
+import { runsNotedIn } from '../modules/forge/storageWritten.js';
 import { watchDiskTrail, wireHasFilledContext } from '../modules/audit/hasFilledContext.js';
 import { auditTrailFolderOf } from '../modules/audit/diskAuditTrail.js';
 import { wireHasCheckpointContext } from '../modules/checkpoint/hasCheckpointContext.js';
@@ -689,7 +690,8 @@ export class ExtensionHandlers {
    * checkpoint among them, for the sweep of one of which its sas tells, each
    * from its start to its end (`auditedRunsOf`), the runs no history of the
    * extension names, still writing, killed, or of a command line
-   * (`notedRunsOn`), and a run of a handler that writes to the org now, which
+   * (`notedRunsOn`), those of a command line that noted none, up to 1.95, as
+   * the trail on disk names them, and a run of a handler that writes to the org now, which
    * no history holds yet.
    */
   private otherModuleRuns(
@@ -707,12 +709,17 @@ export class ExtensionHandlers {
         orgId,
         limit: AUDIT_TRAIL_LIMIT,
       }).entries;
+      const itsLoads = module === 'frozen' ? LOADS_OF_A_SAS : [];
+      const noted = new Set(runsNotedIn(orgId).map(({ id }) => id));
+      const unnoted = this.runsOfThisMachine()
+        .fromTerminals(this.auditKeysOf(orgId), this.handlerDeps.orgManager.getOrg(orgId)?.alias)
+        .filter(({ operationId }) => operationId === undefined || !noted.has(operationId));
       const runs: LocalRun[] = [
         ...(module === 'forge' ? [] : await this.forgeHandler.localRunsOn(orgId, written)),
         ...(module === 'sync' ? [] : await this.syncRemovalHandler.localRunsOn(orgId)),
         ...(module === 'seed' ? [] : await this.seedRemovalHandler.localRunsOn(orgId)),
-        ...auditedRunsOf(entries, module === 'frozen' ? LOADS_OF_A_SAS : []),
-        ...notedRunsOn(orgId, module === 'frozen' ? { own: LOADS_OF_A_SAS } : {}),
+        ...auditedRunsOf([...entries, ...unnoted], itsLoads),
+        ...notedRunsOn(orgId, { own: itsLoads }),
       ];
       if (writers().some((writer) => writer !== own && writer.isWritingTo(orgId))) {
         const now = Date.now();
@@ -900,13 +907,15 @@ export class ExtensionHandlers {
    * Activity line names it.
    */
   lastRunOf(orgId: string): LastRun | undefined {
-    return lastRunOf(
-      this.runsOfThisMachine(),
-      auditOrgKeysOf(orgId, {
-        orgManager: this.handlerDeps.orgManager,
-        sandboxRefreshes: this.refreshDetector,
-      }),
-    );
+    return lastRunOf(this.runsOfThisMachine(), this.auditKeysOf(orgId));
+  }
+
+  /** Every id a registered org's runs are filed under. */
+  private auditKeysOf(orgId: string): string[] {
+    return auditOrgKeysOf(orgId, {
+      orgManager: this.handlerDeps.orgManager,
+      sandboxRefreshes: this.refreshDetector,
+    });
   }
 
   /**

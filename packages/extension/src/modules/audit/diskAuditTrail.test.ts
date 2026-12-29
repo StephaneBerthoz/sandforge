@@ -232,3 +232,60 @@ describe('shareRunsOnDisk', () => {
     expect(sharedSurfaceOf({})).toBeUndefined();
   });
 });
+
+describe('a run an earlier version filed under an alias of its org', () => {
+  const NOW = '00D000000000001AAA';
+  const BEFORE = '00D000000000002AAA';
+  /** A restore as the command line of 1.95 filed it. */
+  const restore = (id: string, timestamp: string): AuditLogEntry =>
+    entry({
+      id,
+      action: 'backup_restore',
+      module: 'dataops',
+      orgId: 'UAT',
+      orgAlias: 'UAT',
+      timestamp,
+    });
+
+  it('is given under the org’s own id, the alias beside, and found by it', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, restore('yesterday', '2026-12-10T10:00:00.000Z'), 'cli');
+    appendDiskAuditEntry(
+      dir,
+      entry({ id: 'clone', orgId: NOW, orgAlias: 'UAT', timestamp: '2026-12-10T10:05:00.000Z' }),
+      'cli',
+    );
+    const trail = diskAuditTrail(dir, () => undefined);
+
+    expect(trail.read()[0]).toMatchObject({ id: 'yesterday', orgId: NOW, orgAlias: 'UAT' });
+    expect(trail.ofOrg([NOW]).map(({ id }) => id)).toEqual(['yesterday', 'clone']);
+    // On disk, it is as it was written.
+    expect(readFileSync(auditTrailFileOf(dir), 'utf8')).toContain('"orgId":"UAT"');
+  });
+
+  it('is not given to the org the alias was given to since', () => {
+    const dir = folder();
+    for (const [id, orgId, timestamp] of [
+      ['then', BEFORE, '2026-12-09T10:00:00.000Z'],
+      ['since', NOW, '2026-12-12T10:00:00.000Z'],
+    ]) {
+      appendDiskAuditEntry(dir, entry({ id, orgId, orgAlias: 'UAT', timestamp }), 'cli');
+    }
+    appendDiskAuditEntry(dir, restore('between', '2026-12-10T10:00:00.000Z'), 'cli');
+    const trail = diskAuditTrail(dir, () => undefined);
+
+    // Its alias names the other org now, as the command that asks knows it.
+    expect(trail.ofOrg([NOW], 'UAT').map(({ id }) => id)).toEqual(['since']);
+    expect(trail.ofOrg([BEFORE]).map(({ id }) => id)).toEqual(['then', 'between']);
+  });
+
+  it('counts for the org its alias names now when nothing older tells it, and for any when nothing does', () => {
+    const dir = folder();
+    appendDiskAuditEntry(dir, restore('untold', '2026-12-10T10:00:00.000Z'), 'cli');
+    const trail = diskAuditTrail(dir, () => undefined);
+
+    expect(trail.ofOrg([NOW], 'UAT').map(({ id }) => id)).toEqual(['untold']);
+    expect(trail.ofOrg([BEFORE], 'PREPROD').map(({ id }) => id)).toEqual(['untold']);
+    expect(trail.read()[0].orgId).toBe('UAT');
+  });
+});

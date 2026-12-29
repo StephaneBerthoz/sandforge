@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { AuditAction, BaseMessage, SyncConfig } from '@sandforge/shared';
 import { DEFAULT_ROBUSTNESS_CONFIG, OrgSafetyTier, PROTOCOL_VERSION } from '@sandforge/shared';
 import { ExtensionHandlers } from './ExtensionHandlers';
@@ -25,6 +25,7 @@ import {
   noteRunWritten,
   recordWriteRun,
 } from '../modules/audit/auditTrail';
+import { appendDiskAuditEntry } from '../modules/audit/diskAuditTrail';
 import { noteRunsAs, runsNotedIn } from '../modules/forge/storageWritten';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -557,6 +558,68 @@ describe('ExtensionHandlers', () => {
           vi.restoreAllMocks();
         },
       );
+
+      describe('beside a restore of a terminal, on a journals’ folder of its own', () => {
+        const ORG = '00D000000000073AAA';
+        let dir: string;
+
+        beforeEach(() => {
+          dir = mkdtempSync(join(tmpdir(), 'sandforge-panel-sweep-'));
+          vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+          orgManager.addOrg({ ...createTestImportResult().org, id: ORG, orgId: ORG, alias: 'UAT' });
+        });
+
+        afterEach(() => {
+          vi.unstubAllEnvs();
+          vi.restoreAllMocks();
+          rmSync(dir, { recursive: true, force: true });
+        });
+
+        /** What the trail on disk holds of a restore ended in the window. */
+        const trailed = (operationId: string, orgId: string): void =>
+          appendDiskAuditEntry(
+            join(dir, 'audit'),
+            {
+              id: operationId,
+              action: 'backup_restore',
+              module: 'dataops',
+              orgId,
+              orgAlias: 'UAT',
+              operationId,
+              outcome: 'success',
+              objects: [],
+              details: {},
+              timestamp: new Date(during).toISOString(),
+            },
+            'cli',
+          );
+        /** What the window's sweep is told, the runs noted before being a terminal's. */
+        const untold = async (): Promise<unknown[]> => {
+          noteRunsAs('extension');
+          try {
+            const runs = await parts().syncRemovalHandler.otherModuleRuns(ORG, WRITTEN);
+            return runs.filter((one) => one.idsUntold);
+          } finally {
+            noteRunsAs('terminal');
+          }
+        };
+        const COUNTED = { ids: [], idsUntold: true, from: during, to: during };
+
+        it('counts one a version up to 1.95 filed under the org’s alias, and noted nowhere', async () => {
+          trailed('op-1', 'UAT');
+
+          expect(await untold()).toEqual([COUNTED]);
+        });
+
+        it('counts once one that was noted as it began, and is in the trail since it ended', async () => {
+          const run = { action: 'backup_restore', orgId: ORG, operationId: 'op-2' } as const;
+          noteRunBegun(run, 0, new Date(during));
+          noteRunWritten({ ...run, objects: [] }, new Date(during));
+          trailed('op-2', ORG);
+
+          expect(await untold()).toEqual([COUNTED]);
+        });
+      });
 
       it('counts a run writing to the org now, of a handler other than the sweep’s own', async () => {
         const all = parts();
