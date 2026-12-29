@@ -997,6 +997,58 @@ describe('BulkDataWriter', () => {
       expect(outcomes[1].existingId).toBeUndefined();
     });
 
+    it.each([
+      ['a REST call', false],
+      ['a Bulk API job', true],
+    ])(
+      'links a price %s was refused for to the one the target holds, which the refusal does not name',
+      async (_what, useBulkApi) => {
+        const h = createHarness({ useBulkApi });
+        const [BOOK, WIDGET, GADGET] = ['01s000000000001AAA', '01t000000000001', '01t000000000002'];
+        const refusal = 'This price definition already exists in this price book';
+        const query = vi.fn(async () => ({
+          records: [{ Id: '01u000000000009AAA', Product2Id: `${GADGET}AAA` }],
+        }));
+        (h.deps.connection as unknown as { query: typeof query }).query = query;
+        if (useBulkApi) {
+          h.executeBulk.mockResolvedValue({
+            outcomes: [
+              { recordIndex: 0, success: true, id: '01u000000000001AAA' },
+              { recordIndex: 1, success: false, error: `DUPLICATE_VALUE:${refusal}:--` },
+            ],
+          });
+        } else {
+          h.sobject.create.mockResolvedValue([
+            { success: true, id: '01u000000000001AAA' },
+            {
+              success: false,
+              errors: [{ statusCode: 'DUPLICATE_VALUE', message: refusal, fields: [] }],
+            },
+          ]);
+        }
+        const told: Array<string | undefined> = [];
+
+        const outcomes = await h.writer.insert(
+          'PricebookEntry',
+          [WIDGET, GADGET].map((product) => ({ Pricebook2Id: BOOK, Product2Id: `${product}AAA` })),
+          200,
+          {
+            sending: () => undefined,
+            answered: (_object, _operation, answers) =>
+              told.push(...answers.map((a) => a.existingId)),
+            linksTaken: async (_at, answers) => [...answers],
+          },
+        );
+
+        expect(outcomes.map((o) => [o.success, o.existingId])).toEqual([
+          [true, undefined],
+          [false, '01u000000000009AAA'],
+        ]);
+        expect(told).toEqual([undefined, '01u000000000009AAA']);
+        expect(query).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('reads the fields a bulk refusal named out of its sf__Error', async () => {
       // As a real target wrote it: the fields after the message's last colon,
       // separated by spaces, before the closing dashes.

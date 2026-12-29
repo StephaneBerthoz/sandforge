@@ -54,8 +54,10 @@ function field(name: string): TargetFieldDescribe {
  * too when it holds several (`multi`) —, refuses the next as an org does, and
  * takes no opportunity line without its price.
  */
-function pricedOrg(options: { multi?: boolean; code?: string; currencyFails?: boolean } = {}) {
-  const rows = new Map<string, Row[]>();
+function pricedOrg(
+  options: { multi?: boolean; code?: string; currencyFails?: boolean; held?: Row[] } = {},
+) {
+  const rows = new Map<string, Row[]>([['PricebookEntry', [...(options.held ?? [])]]]);
   let counter = 0;
   const rowsOf = (objectApiName: string): Row[] => {
     const list = rows.get(objectApiName) ?? [];
@@ -118,9 +120,13 @@ function pricedOrg(options: { multi?: boolean; code?: string; currencyFails?: bo
       tmpDirs.push(sasDir);
       return {
         orgAccess: {
-          query: vi.fn(async (_org: string, soql: string) =>
-            soql.includes('IsStandard = true') ? [{ Id: STANDARD }] : [],
-          ),
+          query: vi.fn(async (_org: string, soql: string) => {
+            if (soql.includes('IsStandard = true')) return [{ Id: STANDARD }];
+            const book = /FROM PricebookEntry WHERE Pricebook2Id = '(\w+)'/.exec(soql)?.[1];
+            return book === undefined
+              ? []
+              : rowsOf('PricebookEntry').filter((row) => row.Pricebook2Id === book);
+          }),
           describe: vi.fn(async (_org: string, objectApiName: string) => ({
             name: objectApiName,
             fields: [
@@ -207,6 +213,47 @@ const twoCurrencies = () =>
 function optionsFor(deps: { sasDir: string }, dataset: FrozenDataset) {
   return { orgId: '00D-target', orgTier: 'development' as const, dataset, sasDir: deps.sasDir };
 }
+
+describe('a dataset whose prices the target holds already', () => {
+  it('has each line sold at them linked to them, the refusal naming none', async () => {
+    // The standard price and the one of the custom book, as another load or a
+    // colleague made them: the target refuses the dataset's, and names neither.
+    const heldBy = (book: string, id: string): Row => ({
+      Id: id,
+      Pricebook2Id: book,
+      Product2Id: '01txx0000000002AAA',
+      UnitPrice: 5,
+    });
+    const held = [
+      heldBy(STANDARD, '01uxx0000000801AAA'),
+      heldBy('01sxx0000000001AAA', '01uxx0000000802AAA'),
+    ];
+    const org = pricedOrg({ held });
+    const deps = org.deps();
+    const dataset = pricedDataset({
+      'PricebookEntry-000001': price('EUR', 9, STANDARD_BOOK),
+      'PricebookEntry-000002': price('EUR', 7),
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(optionsFor(deps, dataset));
+
+    expect(org.rows('PricebookEntry').map((row) => row.Id)).toEqual(held.map((row) => row.Id));
+    expect(org.rows('OpportunityLineItem').map((row) => row.PricebookEntryId)).toEqual([
+      '01uxx0000000802AAA',
+    ]);
+    expect(report.status).toBe('completed');
+    expect(report.perObject.find((o) => o.objectApiName === 'PricebookEntry')).toMatchObject({
+      inserted: 0,
+      reused: 2,
+      skippedDuplicates: [],
+      failed: [],
+    });
+    // Linked, not created: the removal of the load leaves them.
+    const [last] = await deps.mappingStore.previousLoads();
+    expect(last.mapping.get('PricebookEntry-000002')).toBe('01uxx0000000802AAA');
+    expect(last.created?.some((c) => c.objectApiName === 'PricebookEntry')).toBe(false);
+  });
+});
 
 describe('a dataset priced in several currencies, loaded into a target of one', () => {
   it('keeps one price per product of each book, in the currency of the target, and every line keeps a price', async () => {

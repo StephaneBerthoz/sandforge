@@ -171,11 +171,8 @@ import {
   type CountingContractEntry,
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
-import {
-  directRelationsNoteOf,
-  linkDirectRelationsOfTheLoad,
-  relationsToGiveOf,
-} from './loadDirectRelations.js';
+import { directRelationsNoteOf, linkDirectRelationsOfTheLoad, relationsToGiveOf } from './loadDirectRelations.js';
+import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import { leaveOutUntypedRelation, relationsToSend } from './datasetEmailRelations.js';
@@ -977,6 +974,11 @@ class CreatedKeys {
     keys.push(key);
     this.byObject.set(objectApiName, keys);
     if (auditDates) this.auditDated.add(objectApiName);
+  }
+
+  /** The keys of the object's records the load created. */
+  keysOf(objectApiName: string): readonly string[] {
+    return this.byObject.get(objectApiName) ?? [];
   }
 
   /** Whether the load sent audit dates for some record of the object. */
@@ -5396,6 +5398,16 @@ export class FrozenDatasetLoader {
       if (sent) result.sentAgainForALock = sent;
     };
     sayLockSends();
+    const linkHeld = (): Promise<void> =>
+      linkDuplicatesHeld({
+        result,
+        sent: new Map(toInsert.map(({ referenceId }, i) => [referenceId, payloads[i]])),
+        query: (soql) => this.deps.orgAccess.query(options.orgId, soql),
+        mapping,
+        reused,
+        created: created.keysOf(objectApiName),
+      });
+    await linkHeld();
     if (refused.length === 0) return result;
 
     /** Leave as the failures the target made them records kept from their second write, and why. */
@@ -5468,6 +5480,7 @@ export class FrozenDatasetLoader {
       }
     });
     sayLockSends();
+    await linkHeld();
     return result;
   }
 

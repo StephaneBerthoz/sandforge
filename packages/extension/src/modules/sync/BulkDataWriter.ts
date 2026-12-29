@@ -52,6 +52,7 @@ import {
   toSaveOutcome,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { recordsBehindRefusals } from '../../core/common/recordsBehindRefusals.js';
 import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
@@ -1134,7 +1135,7 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
-    const outcomes = await this.linksTaken(calls, answers);
+    const outcomes = await this.linksTaken(calls, objectName, records, answers);
     if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
     else calls?.answered(objectName, operation, outcomes);
     return outcomes;
@@ -1216,7 +1217,7 @@ export class BulkDataWriter {
         ...(outcome.success ? {} : bulkDetailsOf(outcome.error)),
       }),
     );
-    const outcomes = await this.linksTaken(calls, answers);
+    const outcomes = await this.linksTaken(calls, objectName, records, answers);
     if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
     else calls?.answered(objectName, operation, outcomes);
     return outcomes;
@@ -1629,19 +1630,41 @@ export class BulkDataWriter {
   /**
    * The outcomes of a call as the write takes them (`WriterCalls.linksTaken`):
    * asked when a row of it was refused for a value the target holds unique,
-   * the record that holds it named.
+   * the record that holds it named, or found by its key when the refusal names
+   * none (`recordsBehindRefusals`).
    *
+   * @param rows - The rows of the call, in the order of its outcomes.
    * @param at - The place of each row among the write's records; absent, in their order.
    */
   private async linksTaken(
     calls: WriterCalls | undefined,
+    objectName: string,
+    rows: readonly unknown[],
     outcomes: OperationOutcome[],
     at: readonly number[] = outcomes.map((_, index) => index),
   ): Promise<OperationOutcome[]> {
+    if (!calls?.linksTaken) return outcomes;
+    const held = await recordsBehindRefusals(outcomes, {
+      objectApiName: objectName,
+      rowOf: (index) => rows[index] as Record<string, unknown>,
+      query: this.queryNamed,
+      notAsked: (why) =>
+        this.deps.log(
+          `[WARN] ${objectName}: the records the target holds under the key of the rows it ` +
+            `refused could not be read (${why}): those rows stay refused.`,
+        ),
+    });
+    const taken =
+      held.size === 0
+        ? outcomes
+        : outcomes.map((outcome, index) => {
+            const existingId = held.get(index);
+            return existingId === undefined ? outcome : { ...outcome, existingId };
+          });
     const named = (outcome: OperationOutcome): boolean =>
       !outcome.success && outcome.existingId !== undefined && !outcome.duplicateMatch;
-    if (!calls?.linksTaken || !outcomes.some(named)) return outcomes;
-    return calls.linksTaken(at, outcomes, this.queryNamed);
+    if (!taken.some(named)) return taken;
+    return calls.linksTaken(at, taken, this.queryNamed);
   }
 
   /**
@@ -1801,6 +1824,8 @@ export class BulkDataWriter {
       }
       const taken = await this.linksTaken(
         calls,
+        objectName,
+        batch,
         answered,
         part.map((index) => at?.[index] ?? index),
       );
