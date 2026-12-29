@@ -87,7 +87,8 @@ describe('RunNames, property-based', () => {
           maxLength: 12,
         }),
         (people, parts) => {
-          const text = parts.map(([name, after]) => `${name} ${after} `).join('');
+          // A word first: a text that is a person's two names and a sign is that person.
+          const text = `of ${parts.map(([name, after]) => `${name} ${after} `).join('')}`;
           expect(redact(namesOf(people), text)).toBe(text);
         },
       ),
