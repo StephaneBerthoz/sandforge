@@ -7640,6 +7640,8 @@
         "leftUnrecorded": "Dejados en su sitio — una carga registrada antes de que las cargas guardaran lo que crean pudo haberlos vinculado: {{objects}}",
         "keptByThePlatform": "Conservados — la plataforma no elimina estos registros, que cargas anteriores crearon y que esta no vuelve a encontrar: {{objects}}",
         "keptUnderDeactivated": "Conservados junto a lo que inserta la recarga — de ellos dependen registros de un objeto que desactiva, que su eliminación se llevaría o que la impedirían: {{objects}}",
+        "someonesUnderKept": "De los registros que dependen de ellos, son de alguien y ninguna carga de este sas los escribió: {{objects}}",
+        "untoldUnderKept": "De los registros que dependen de ellos, están inactivos y no los escribió ninguna carga que este sas aún nombre: {{objects}}. Los desactivó una recarga anterior o lo hizo alguien: este sas contiene cargas de antes de que eso se registrara.",
         "cameAlong": "Llevados junto con lo que borró — no escritos por las cargas, creados con sus registros mientras escribían: {{objects}}",
         "failedReasons": "Por qué no se pudieron purgar registros"
       },

@@ -64,6 +64,7 @@ import type {
   FrozenLeftToThePlatform,
   FrozenLoadPlanInfo,
   FrozenLoadPlanObject,
+  FrozenOthersUnderKept,
   FrozenRefusedField,
   FrozenWrittenWithoutFields,
   GuardDecision,
@@ -175,6 +176,7 @@ import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
+import { OthersUnderKept, othersUnderKeptLines } from './othersUnderKept.js';
 import {
   findByKeys as findRecordsByKeys,
   keysSharedOf,
@@ -202,6 +204,7 @@ import {
   type FoundUnderThePurge,
 } from './reloadTakesAlong.js';
 import type {
+  DeactivatedByReloads,
   FrozenDataset,
   FrozenRecord,
   FrozenRecordTypeRef,
@@ -245,6 +248,8 @@ export interface LoadMappingStore extends ReferenceIdMappingStore {
    * `LastModifiedDate` the org left on each.
    */
   recordStamps(stamps: Readonly<Record<string, string>>): Promise<boolean>;
+  /** What earlier reloads deactivated in place; absent, none is known, and nothing is told by it. */
+  deactivatedByReloads?(): Promise<DeactivatedByReloads>;
   readonly filePath: string;
   /**
    * The journal of a load that begins at `startedAt`, which keeps what it
@@ -1051,6 +1056,8 @@ interface PurgePlan {
   keptByThePlatform: Record<string, number>;
   /** Per object, records left in place under records the purge deactivates: see {@link keptUnderDeactivated}. */
   keptUnderDeactivated?: Record<string, number>;
+  /** What hangs from those and no load of the sas wrote: see {@link OthersUnderKept}. */
+  othersUnderKept?: FrozenOthersUnderKept;
 }
 
 /** A record of an earlier load the purge set to Draft for its delete, and the status it had. */
@@ -2346,6 +2353,8 @@ export class FrozenDatasetLoader {
      * takes it and the next reload still purges it.
      */
     const settled = new Set<string>();
+    /** The records the purge deactivates instead of deleting, by id: those it did are settled. */
+    const toDeactivate: string[] = [];
     /**
      * What became of the person accounts' contacts, from the contact
      * object's turn on: see `linkPersonContacts`. Unset until then.
@@ -2383,6 +2392,7 @@ export class FrozenDatasetLoader {
         ...(writtenBetween ? { writtenBetween } : {}),
         earlier: {
           settled: [...settled],
+          deactivated: toDeactivate.filter((id) => settled.has(recordKey(id))),
           ...(stillToSweep && stillToSweep.length > 0 ? { stillToSweep: [...stillToSweep] } : {}),
         },
         ...(linkedContacts.size > 0 ? { personContacts: Object.fromEntries(linkedContacts) } : {}),
@@ -2543,6 +2553,13 @@ export class FrozenDatasetLoader {
             underDeactivated
               .map(([objectApiName, count]) => `${objectApiName} (${count})`)
               .join(', ');
+          purge.othersUnderKept = plan.othersUnderKept;
+          for (const line of othersUnderKeptLines(plan.othersUnderKept)) leftInPlace += `; ${line}`;
+        }
+        // Named by the mapping once deactivated: what tells, at the next
+        // reload, a record this one deactivated from one someone did.
+        for (const objectApiName of Object.keys(this.config.undeletableObjects ?? {})) {
+          for (const id of plan.residuals.get(objectApiName) ?? []) toDeactivate.push(id);
         }
         try {
           // What the target's automation made for the loads replaced goes
@@ -4222,7 +4239,18 @@ export class FrozenDatasetLoader {
     const undeletable = this.config.undeletableObjects ?? {};
     if (Object.keys(undeletable).length > 0) {
       const reads = deactivatedHoldReads(this.deps.orgAccess, orgId);
-      plan.keptUnderDeactivated = await keptUnderDeactivated(reads, plan.residuals, undeletable);
+      const known = await this.deps.mappingStore.deactivatedByReloads?.();
+      const others = new OthersUnderKept(
+        (key) => seen.has(key) || namedNow.has(key),
+        known ?? { keys: new Set(), whole: false },
+      );
+      plan.keptUnderDeactivated = await keptUnderDeactivated(
+        reads,
+        plan.residuals,
+        undeletable,
+        (record) => others.see(record),
+      );
+      plan.othersUnderKept = others.said();
     }
     return plan;
   }
@@ -6721,6 +6749,7 @@ function loadPlanOf(
     ...(Object.keys(leftUnrecorded).length > 0 ? { leftUnrecorded } : {}),
     ...(Object.keys(keptByThePlatform).length > 0 ? { keptByThePlatform } : {}),
     ...(Object.keys(keptUnderDeactivated).length > 0 ? { keptUnderDeactivated } : {}),
+    ...(purge?.othersUnderKept ? { othersUnderKept: purge.othersUnderKept } : {}),
     ...(heldForExcluded.length > 0
       ? { heldForExcludedParents: heldForExcludedParentsOf(heldForExcluded) }
       : {}),

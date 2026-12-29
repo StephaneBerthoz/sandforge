@@ -191,6 +191,26 @@ describe('keptUnderDeactivated', () => {
     ]);
   });
 
+  it('tells each record of that object it reads under one it keeps, and whether it is active', async () => {
+    const { reads } = target([
+      { Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true },
+      { Id: DEACTIVATED, AccountId: ACCOUNT_2, IsActive__c: false },
+    ]);
+    const seen: unknown[] = [];
+
+    await keptUnderDeactivated(
+      reads,
+      new Map([['Account', [ACCOUNT_1, ACCOUNT_2, ACCOUNT_3]]]),
+      DECLARED,
+      (record) => seen.push(record),
+    );
+
+    expect(seen).toEqual([
+      { objectApiName: 'Contact', key: CONTACT.slice(0, 15), active: true },
+      { objectApiName: 'Contact', key: DEACTIVATED.slice(0, 15), active: false },
+    ]);
+  });
+
   it('takes out what a record it keeps hangs from too, however far up', async () => {
     // The region deleted, the org took the account kept under it along, and
     // with it the contact the account was kept for.

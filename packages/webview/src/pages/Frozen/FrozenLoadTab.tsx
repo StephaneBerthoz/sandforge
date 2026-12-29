@@ -60,6 +60,7 @@ import { objectAdminText, type ObjectAdminStep } from '../../utils/objectAdminTe
 import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
+import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
 import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
 import { FrozenAsCode } from './FrozenAsCode';
 import { frozenVerdictShown } from './frozenVerdictShown';
@@ -1546,18 +1547,11 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   })}
                 </p>
               )}
-              {Object.keys(plan.keptUnderDeactivated ?? {}).length > 0 && (
-                <p
-                  className="text-[11px] text-text-secondary"
-                  data-testid="frozen-preview-kept-under-deactivated"
-                >
-                  {t('frozen.report.purge.keptUnderDeactivated', {
-                    objects: Object.entries(plan.keptUnderDeactivated ?? {})
-                      .map(([objectApiName, records]) => `${objectApiName} (${records})`)
-                      .join(', '),
-                  })}
-                </p>
-              )}
+              <FrozenKeptUnderDeactivated
+                kept={plan.keptUnderDeactivated}
+                others={plan.othersUnderKept}
+                testId="frozen-preview-kept-under-deactivated"
+              />
               {/* What a preview cannot evaluate, beside what it counts: run on
                   a client sandbox, three loads in a row were each refused by
                   the next validation rule of the accounts. */}
@@ -1989,18 +1983,11 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       })}
                     </p>
                   )}
-                  {keptUnderDeactivated.length > 0 && (
-                    <p
-                      className="text-[11px] text-text-secondary"
-                      data-testid="frozen-report-purge-kept-under-deactivated"
-                    >
-                      {t('frozen.report.purge.keptUnderDeactivated', {
-                        objects: keptUnderDeactivated
-                          .map(([objectApiName, records]) => `${objectApiName} (${records})`)
-                          .join(', '),
-                      })}
-                    </p>
-                  )}
+                  <FrozenKeptUnderDeactivated
+                    kept={loadReport?.purge.keptUnderDeactivated}
+                    others={loadReport?.purge.othersUnderKept}
+                    testId="frozen-report-purge-kept-under-deactivated"
+                  />
                   {purgeFailureRows.length > 0 && (
                     <div data-testid="frozen-report-purge-failures">
                       <span className="text-xs font-medium text-text-primary">

@@ -67,6 +67,7 @@ import type {
   FrozenLoadReportInfo,
   FrozenLoadStorageInfo,
   FrozenObjectVerdict,
+  FrozenOthersUnderKept,
   FrozenPostLoadCheck,
   FrozenRemovalPreview,
   FrozenReloadSweep,
@@ -273,6 +274,7 @@ import {
   sasMarkOf,
 } from '../src/modules/frozendataset/otherSasLoads.js';
 import { archivedActivityLines } from '../src/modules/frozendataset/archivedActivityReads.js';
+import { othersUnderKeptLines } from '../src/modules/frozendataset/othersUnderKept.js';
 import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
 import { alreadyGoneNote } from '../src/modules/frozendataset/purgedRecords.js';
@@ -2146,6 +2148,7 @@ export function messageLines(
           leftUnrecorded?: Record<string, number>;
           keptByThePlatform?: Record<string, number>;
           keptUnderDeactivated?: Record<string, number>;
+          othersUnderKept?: FrozenOthersUnderKept;
           cameAlong?: Record<string, { count: number; objects: string[] }>;
         };
         leftToThePlatform?: Array<{ objectApiName: string; note: string }>;
@@ -2326,6 +2329,7 @@ export function messageLines(
           'kept by the purge beside what the reload inserted, records of an object it deactivates hanging from them:',
         );
         for (const [objectApiName, count] of beside) lines.push(`  ${objectApiName}: ${count}`);
+        lines.push(...othersUnderKeptLines(r.purge.othersUnderKept));
       }
       // The updates — pass 2, the statuses, the purge's — the purge's
       // deletes and the placeholders the writer sent again for a lock, per
@@ -2417,6 +2421,7 @@ export function messageLines(
         leftUnrecorded?: Record<string, number>;
         keptByThePlatform?: Record<string, number>;
         keptUnderDeactivated?: Record<string, number>;
+        othersUnderKept?: FrozenOthersUnderKept;
         heldForExcludedParents?: Array<{ objectApiName: string; note: string }>;
         quotesLeftUnsynced?: Array<{ objectApiName: string; note: string }>;
         keysLeftEmpty?: Array<{ objectApiName: string; note: string }>;
@@ -2502,6 +2507,7 @@ export function messageLines(
           'left in place by the purge beside what the reload inserts, records of an object it deactivates hanging from them:',
         );
         for (const [objectApiName, count] of beside) lines.push(`  ${objectApiName}: ${count}`);
+        lines.push(...othersUnderKeptLines(plan.othersUnderKept));
       }
       // What a preview cannot evaluate, beside what it counts: run on a client
       // sandbox, three loads in a row were each refused by the next rule.

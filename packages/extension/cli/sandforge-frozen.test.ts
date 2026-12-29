@@ -1226,6 +1226,7 @@ describe('messageLines', () => {
           earlierLoads: 1,
           keptByThePlatform: { BusinessHours: 1 },
           keptUnderDeactivated: { Account: 2 },
+          othersUnderKept: { someones: { Contact: 1 }, untold: {} },
         },
       },
     });
@@ -1236,6 +1237,7 @@ describe('messageLines', () => {
       '  BusinessHours: 1',
       'left in place by the purge beside what the reload inserts, records of an object it deactivates hanging from them:',
       '  Account: 2',
+      "of what hangs from them, written by no load of the sas, someone's: Contact (1)",
       'Contact: 2 active validation rule(s) of the target, which a preview cannot evaluate — a record one of them refuses is counted to insert:',
       '  Trap_Email_Required (Email) — An email is required.',
       '  Trap_Phone_Format',
@@ -1396,17 +1398,19 @@ describe('messageLines', () => {
             failures: [],
             keptByThePlatform: { BusinessHours: 1 },
             keptUnderDeactivated: { Account: 1 },
+            othersUnderKept: { someones: {}, untold: { Contact: 1 } },
           },
           mappingPath: '',
           contractPath: '',
         },
       },
     });
-    expect(load.slice(-4)).toEqual([
+    expect(load.slice(-5)).toEqual([
       'kept by the purge, the platform does not delete them:',
       '  BusinessHours: 1',
       'kept by the purge beside what the reload inserted, records of an object it deactivates hanging from them:',
       '  Account: 1',
+      'of what hangs from them, inactive and written by no load the sas still names: Contact (1) — an earlier reload deactivated them, or someone did: the sas holds loads from before it was recorded',
     ]);
   });
 

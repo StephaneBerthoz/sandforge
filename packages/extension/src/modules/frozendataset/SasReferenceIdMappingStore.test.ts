@@ -782,6 +782,87 @@ describe('SasReferenceIdMappingStore', () => {
       expect(await storeAt(other, '2026-09-24T12:00:00.000Z').recordedLoads()).toHaveLength(2);
     });
 
+    describe('what a reload deactivated in place', () => {
+      const DEACTIVATED = { keys: new Set([FIRST_CONTACT.slice(0, 15)]), whole: true };
+
+      const known = (dir: string, organizationId?: string) =>
+        storeAt(dir, '2026-09-24T12:00:00.000Z', organizationId).deactivatedByReloads();
+
+      /** A reload that settled the first load's records, its contact deactivated. */
+      async function reloaded(dir: string, organizationId?: string): Promise<void> {
+        await storeAt(dir, '2026-09-24T11:05:00.000Z', organizationId).persist(
+          new Map([['Account-000001', SECOND_ACCOUNT]]),
+          {
+            created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+            startedAt: new Date('2026-09-24T11:00:00.000Z'),
+            earlier: { settled: [FIRST_CONTACT], deactivated: [FIRST_CONTACT] },
+          },
+        );
+      }
+
+      /** The file, as a version that recorded none of it wrote it. */
+      function olderFile(dir: string): void {
+        const { filePath } = storeAt(dir, '2026-09-24T12:00:00.000Z');
+        const older = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        delete older.deactivated;
+        fs.writeFileSync(filePath, JSON.stringify(older));
+      }
+
+      it('is none, and known whole, before the first load and after it', async () => {
+        const dir = makeTmpDir();
+        await expect(known(dir)).resolves.toEqual({ keys: new Set(), whole: true });
+        await firstLoad(dir);
+        await expect(known(dir)).resolves.toEqual({ keys: new Set(), whole: true });
+      });
+
+      it('is still named once a later load, a removal, a stamp or a sweep wrote the file again', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        await reloaded(dir);
+        await expect(known(dir)).resolves.toEqual(DEACTIVATED);
+
+        const store = storeAt(dir, '2026-09-24T11:30:00.000Z');
+        await store.recordStamps({ [SECOND_ACCOUNT]: '2026-09-24T11:20:00.000Z' });
+        await expect(known(dir)).resolves.toEqual(DEACTIVATED);
+        await store.recordMade('2026-09-24T11:05:00.000Z', ['00TXX00000AbCdEAAA']);
+        await expect(known(dir)).resolves.toEqual(DEACTIVATED);
+        await secondLoad(dir, [SECOND_ACCOUNT]);
+        await expect(known(dir)).resolves.toEqual(DEACTIVATED);
+      });
+
+      it('is not known whole in a file written before it was recorded, until nothing of its loads is left', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        olderFile(dir);
+        await expect(known(dir)).resolves.toEqual({ keys: new Set(), whole: false });
+
+        // The first load's account stays: what hangs from it is not known.
+        await reloaded(dir);
+        await expect(known(dir)).resolves.toEqual({ ...DEACTIVATED, whole: false });
+
+        await storeAt(dir, '2026-09-24T11:45:00.000Z').persist(
+          new Map([['Account-000001', '001XX00000ThIrDAAA']]),
+          {
+            created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+            startedAt: new Date('2026-09-24T11:40:00.000Z'),
+            earlier: { settled: [FIRST_ACCOUNT, SECOND_ACCOUNT] },
+          },
+        );
+        await expect(known(dir)).resolves.toEqual(DEACTIVATED);
+      });
+
+      it('is none of an org a refresh replaced', async () => {
+        const dir = makeTmpDir();
+        await firstLoad(dir);
+        await reloaded(dir);
+        const refreshed = '00Dxx00000FgHiJ3B2';
+
+        await expect(known(dir, refreshed)).resolves.toEqual({ keys: new Set(), whole: true });
+        await secondLoad(dir, [], refreshed);
+        await expect(known(dir, refreshed)).resolves.toEqual({ keys: new Set(), whole: true });
+      });
+    });
+
     it('keeps nothing of a load written to another org than the target is', async () => {
       const dir = makeTmpDir();
       await firstLoad(dir);

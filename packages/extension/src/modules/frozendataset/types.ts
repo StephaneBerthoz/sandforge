@@ -293,9 +293,15 @@ export interface PersistedLoad {
    * created, judged by the purge. Absent, the mapping holds this load alone.
    * `stillToSweep` names, by when each wrote its last record, the loads whose
    * sweep asked with this reload left what it was to take: kept, none of
-   * their records left, for the next sweep of them.
+   * their records left, for the next sweep of them. `deactivated` names, of
+   * `settled`, the records the purge deactivated in place: see
+   * {@link DeactivatedByReloads}.
    */
-  earlier?: { settled: readonly string[]; stillToSweep?: readonly string[] };
+  earlier?: {
+    settled: readonly string[];
+    stillToSweep?: readonly string[];
+    deactivated?: readonly string[];
+  };
   /**
    * The person accounts' contacts the load linked to the one the platform
    * wrote with each account, by their key, each with the key of its account.
@@ -322,6 +328,21 @@ export interface PersistedLoad {
    * target did not say.
    */
   runUserId?: string;
+}
+
+/**
+ * The records the reloads of a sas deactivated in the target instead of
+ * deleting them (`undeletableObjects`), and that no load of it names any more.
+ */
+export interface DeactivatedByReloads {
+  /** The first fifteen characters of each one's Id. */
+  keys: ReadonlySet<string>;
+  /**
+   * Whether every reload of the sas into this org since its first load is
+   * among them: false while the sas keeps something of loads written before
+   * reloads recorded what they deactivate.
+   */
+  whole: boolean;
 }
 
 /**

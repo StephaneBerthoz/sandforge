@@ -602,6 +602,80 @@ describe('a Frozen reload over a load holding records the configuration deactiva
     expect(org.rows('Account').map((row) => row.Name)).toEqual(['Atlas', 'Atlas', 'Atlas']);
   });
 
+  /** The load, a contact someone made under its account and deactivated, then a reload. */
+  async function reloadedOverOneMadeByHand() {
+    const loaded = await loadedOnce(
+      declared,
+      ds({
+        Account: { 'Account-000001': { Name: 'Atlas' } },
+        Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+      }),
+    );
+    const { org, deps, options } = loaded;
+    const [account] = org.rows('Account');
+    await org.writer.insert('00D-target', 'Contact', [
+      { LastName: 'Morel', AccountId: account.Id, IsActive__c: false },
+    ]);
+    const first = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+    return { ...loaded, first };
+  }
+
+  it('tells the contact someone made and deactivated from the one an earlier reload did', async () => {
+    // Told by its state alone, the first read as one a reload had
+    // deactivated, and nothing said that it was someone's.
+    const { deps, options, first } = await reloadedOverOneMadeByHand();
+    const said: string[] = [];
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad({ ...options, reload: true });
+    const second = await new FrozenDatasetLoader(deps).load({
+      ...options,
+      reload: true,
+      onProgress: (event) => said.push(event.message),
+    });
+
+    const someones = { someones: { Contact: 1 }, untold: {} };
+    expect(first.purge.othersUnderKept).toEqual(someones);
+    expect(plan.othersUnderKept).toEqual(someones);
+    expect(second.purge.othersUnderKept).toEqual(someones);
+    expect(said.join('\n')).toContain(
+      "of what hangs from them, written by no load of the sas, someone's: Contact (1)",
+    );
+  });
+
+  it('says it cannot tell them apart in a sas whose reloads did not record what they deactivated', async () => {
+    const { deps, options } = await reloadedOverOneMadeByHand();
+    const file = deps.mappingStore.filePath;
+    const { deactivated, ...older } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(deactivated).toMatchObject({ whole: true });
+    expect(deactivated.ids).toHaveLength(1);
+    fs.writeFileSync(file, JSON.stringify(older));
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    // Kept as before, both of them: what a reload keeps does not wait on it.
+    expect(report.purge).toMatchObject({
+      deleted: {},
+      keptUnderDeactivated: { Account: 2 },
+      othersUnderKept: { someones: {}, untold: { Contact: 2 } },
+    });
+  });
+
+  it('says nothing of others when all that hangs from what it keeps is the loads’', async () => {
+    const { deps, options } = await loadedOnce(
+      declared,
+      ds({
+        Account: { 'Account-000001': { Name: 'Atlas' } },
+        Contact: { 'Contact-000001': { LastName: 'Perrin', AccountId: 'Account-000001' } },
+      }),
+    );
+    await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    const report = await new FrozenDatasetLoader(deps).load({ ...options, reload: true });
+
+    expect(report.purge.keptUnderDeactivated).toEqual({ Account: 2 });
+    expect(report.purge.othersUnderKept).toBeUndefined();
+  });
+
   it('keeps an account a contact made by hand since hangs from, though the load wrote no contact under it', async () => {
     // Read by the contacts it deactivates alone, the purge deleted the
     // account, and the org took along the contact someone made under it.

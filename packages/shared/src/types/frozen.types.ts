@@ -403,6 +403,20 @@ export interface FrozenArchivedActivities {
   taken: boolean;
 }
 
+/**
+ * The records of an object a reload deactivates that hang from what it keeps
+ * in place, and that no load of the sas wrote, per object.
+ */
+export interface FrozenOthersUnderKept {
+  /** Made by hand, or activated again since: no reload of the sas deactivated them as they are. */
+  someones: Record<string, number>;
+  /**
+   * Inactive, by an earlier reload or by someone: the sas holds loads from
+   * before reloads recorded what they deactivate.
+   */
+  untold: Record<string, number>;
+}
+
 /** The root records a selection kept that the extraction did not read, of how many. */
 export interface FrozenRootsNotRead {
   /** Deleted since the selection, or no longer seen by the user the source is read as. */
@@ -982,6 +996,11 @@ export interface FrozenLoadReportInfo {
      */
     keptUnderDeactivated?: Record<string, number>;
     /**
+     * Of the records that hang from those of `keptUnderDeactivated`, the ones no
+     * load of the sas wrote: someone's, or told as neither. Absent when none.
+     */
+    othersUnderKept?: FrozenOthersUnderKept;
+    /**
      * Per object purged, what the target takes along with the records the
      * purge deletes that the loads did not write, come with them as they
      * wrote — a contact a trigger made with an account of a load —, as read
@@ -1246,6 +1265,11 @@ export interface FrozenLoadPlanInfo {
    * delete would take along, or be refused over. Absent when none would be.
    */
   keptUnderDeactivated?: Record<string, number>;
+  /**
+   * Of the records that hang from those of `keptUnderDeactivated`, the ones no
+   * load of the sas wrote: someone's, or told as neither. Absent when none.
+   */
+  othersUnderKept?: FrozenOthersUnderKept;
   /**
    * Why the target's active validation rules could not be listed, when it
    * refused to say: any of them may still refuse a record counted to insert.

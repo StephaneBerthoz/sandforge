@@ -8,6 +8,7 @@
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
 import type { TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
+import type { DeclaredRecord } from './othersUnderKept.js';
 
 /** What a removal preview says of one object, as {@link leftByRemovalOf} reads it. */
 type PreviewedObject = Pick<
@@ -211,13 +212,6 @@ export function deleteTies(
   return ties;
 }
 
-/** A record of a declared object, as read under the record it hangs from. */
-interface DeclaredRecord {
-  key: string;
-  /** False when its field says the purge, or someone, deactivated it. */
-  active: boolean;
-}
-
 /**
  * The records of declared objects hanging from each of `ids`, records of
  * `parent`, through a relationship the target deletes along, or refuses the
@@ -244,7 +238,11 @@ async function declaredUnder(
         const points = row[field];
         if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
         const held = under.get(recordKey(points)) ?? [];
-        held.push({ key: recordKey(row.Id), active: row[flag] !== false });
+        held.push({
+          objectApiName: childSObject,
+          key: recordKey(row.Id),
+          active: row[flag] !== false,
+        });
         under.set(recordKey(points), held);
       }
     }
@@ -266,12 +264,14 @@ async function declaredUnder(
  * Kept so at every reload: each one leaves the parent beside the one it
  * inserts.
  *
+ * @param see - Told each record of a declared object read under one it keeps.
  * @returns Per object, how many it left in place; empty when none.
  */
 export async function keptUnderDeactivated(
   reads: DeactivatedHoldReads,
   residuals: Map<string, string[]>,
   declared: Readonly<Record<string, string>>,
+  see: (record: DeclaredRecord) => void = () => undefined,
 ): Promise<Record<string, number>> {
   const kept: Record<string, number> = {};
   /** Take out of the purge the records of `parent` that hold something; give back their ids. */
@@ -293,6 +293,7 @@ export async function keptUnderDeactivated(
     if (isDeclared(declared, parent) || ids.length === 0) continue;
     const under = await declaredUnder(reads, parent, ids, declared);
     const held = keep(parent, under === 'unread' ? under : new Set(under.keys()));
+    if (under !== 'unread') for (const records of under.values()) records.forEach(see);
     if (held.length > 0) justKept.set(parent, held);
   }
   while (justKept.size > 0) {

@@ -58,6 +58,7 @@ import type {
   LoadCreatedRecords,
   LoadJournal,
   PersistedLoad,
+  DeactivatedByReloads,
   PreviousLoad,
   ReferenceIdMappingStore,
 } from './types.js';
@@ -613,6 +614,13 @@ interface MappingFilePayload extends LoadPayload {
    * judge. Absent when there is none.
    */
   earlier?: LoadPayload[];
+  /**
+   * What the reloads into this org deactivated in place, by the first fifteen
+   * characters of each Id, and whether they are all there: see
+   * {@link DeactivatedByReloads}. Absent from files written before it was
+   * recorded.
+   */
+  deactivated?: { ids: string[]; whole: boolean };
 }
 
 /** The parts of a file the removal reads, each checked: the file comes back from disk. */
@@ -658,6 +666,7 @@ const journalCallSchema = z.object({
     })
     .optional(),
 });
+const deactivatedSchema = z.object({ ids: z.array(z.string()), whole: z.boolean() });
 const callsSpanSchema = z.object({
   first: z.string().min(1).max(40),
   last: z.string().min(1).max(40),
@@ -726,11 +735,48 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   };
 }
 
+/** What a file says beside its loads, as a write that changes one of them carries it on. */
+function headOf(
+  payload: MappingFilePayload,
+): Pick<MappingFilePayload, 'version' | 'orgId' | 'organizationId' | 'deactivated'> {
+  const deactivated = readAs(deactivatedSchema, payload.deactivated);
+  return {
+    version: 1,
+    orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
+    ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+    ...(deactivated ? { deactivated } : {}),
+  };
+}
+
 /** The loads the file keeps before the last one, each that reads. */
 function earlierOf(payload: MappingFilePayload): LoadPayload[] {
   return Array.isArray(payload.earlier)
     ? payload.earlier.flatMap((entry) => loadPartsOf(entry) ?? [])
     : [];
+}
+
+/**
+ * Whether a mapping about to be written holds something of the loads of
+ * `payload`: one of them kept, or a record one created that this load found
+ * again. Nothing of them left, nothing a reload of theirs deactivated hangs
+ * from what the sas still names.
+ */
+function holdsSomeOf(
+  payload: MappingFilePayload | undefined,
+  kept: readonly LoadPayload[],
+  mapping: ReadonlyMap<string, string>,
+  load: PersistedLoad | undefined,
+): boolean {
+  if (kept.length > 0 || !load) return true;
+  if (payload === undefined) return false;
+  const before = new Set(
+    [loadPartsOf(payload), ...earlierOf(payload)].flatMap((one) =>
+      Object.values(one?.mapping ?? {}).map(recordKey),
+    ),
+  );
+  return load.created.some(({ referenceIds }) =>
+    referenceIds.some((key) => before.has(recordKey(mapping.get(key) ?? ''))),
+  );
 }
 
 /** Which load a payload holds: when it wrote its last record, or when its mapping was written. */
@@ -1505,6 +1551,21 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     }));
   }
 
+  /** What the reloads the file records deactivated in place: see {@link DeactivatedByReloads}. */
+  async deactivatedByReloads(): Promise<DeactivatedByReloads> {
+    const { ids, whole } = await this.deactivatedIn(await this.read());
+    return { keys: new Set(ids.map(recordKey)), whole };
+  }
+
+  /** {@link deactivatedByReloads}, of a file read: none, and all there, of another org's or of no file. */
+  private async deactivatedIn(
+    payload: MappingFilePayload | undefined,
+  ): Promise<{ ids: string[]; whole: boolean }> {
+    if (payload === undefined || payload.orgId !== this.orgId) return { ids: [], whole: true };
+    if (await this.writtenToAnotherOrg(payload)) return { ids: [], whole: true };
+    return headOf(payload).deactivated ?? { ids: [], whole: false };
+  }
+
   /**
    * The load the file records, read as it was written — without asking the
    * target which org it is, so the page can say what a removal would take
@@ -1713,6 +1774,11 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         ...(organizationId !== undefined ? { organizationId } : {}),
         ...last,
         ...(earlier.length > 0 ? { earlier } : {}),
+        // With no file, or one of the org a refresh replaced, the loads the
+        // journals name are all there is: no reload before them.
+        ...(payload && (!ofFile || !organizationId || sameOrg(ofFile, organizationId))
+          ? { deactivated: headOf(payload).deactivated }
+          : { deactivated: { ids: [], whole: true } }),
       },
       journals: stopped.map(({ file }) => file),
       scanned,
@@ -1821,6 +1887,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       );
     const personContacts = named(load?.personContacts);
     const withTheirRecord = named(load?.withTheirRecord);
+    const before = await this.deactivatedIn(payload);
     await this.write({
       version: 1,
       orgId: this.orgId,
@@ -1847,6 +1914,10 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
           }
         : {}),
       ...(kept.length > 0 ? { earlier: kept } : {}),
+      deactivated: {
+        ids: [...new Set([...before.ids, ...(load?.earlier?.deactivated ?? []).map(recordKey)])],
+        whole: before.whole || !holdsSomeOf(payload, kept, mapping, load),
+      },
     });
     // Kept with the loads before it, the stopped loads' journals go; kept
     // alone, the file holds none of them, and their journals stay.
@@ -1889,9 +1960,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     // Written from its parts: a part a record that went took with it — a
     // stamp of that record — does not survive from the file as it was.
     await this.write({
-      version: 1,
-      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
-      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...headOf(payload),
       ...nextLast,
       updatedAt: this.now().toISOString(),
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
@@ -1958,9 +2027,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       index === swept ? withMade(load) : load,
     );
     await this.write({
-      version: 1,
-      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
-      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...headOf(payload),
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
@@ -1995,9 +2062,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     loads[at] = { ...load, sweepWindow: { first: dated.first, last: dated.last } };
     const [nextLast, ...nextEarlier] = loads;
     await this.write({
-      version: 1,
-      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
-      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...headOf(payload),
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });
@@ -2030,9 +2095,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     );
     if (kept.length === earlier.length) return false;
     await this.write({
-      version: 1,
-      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
-      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...headOf(payload),
       ...last,
       ...(kept.length > 0 ? { earlier: kept } : {}),
     });
@@ -2068,9 +2131,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     if (stamped.every((load, index) => load === loads[index])) return false;
     const [nextLast, ...nextEarlier] = stamped;
     await this.write({
-      version: 1,
-      orgId: typeof payload.orgId === 'string' ? payload.orgId : '',
-      ...(payload.organizationId !== undefined ? { organizationId: payload.organizationId } : {}),
+      ...headOf(payload),
       ...nextLast,
       ...(nextEarlier.length > 0 ? { earlier: nextEarlier } : {}),
     });

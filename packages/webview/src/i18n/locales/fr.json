@@ -7640,6 +7640,8 @@
         "leftUnrecorded": "Laissés en place — un chargement enregistré avant que les chargements gardent ce qu'ils créent a pu s'y lier : {{objects}}",
         "keptByThePlatform": "Conservés — la plateforme ne supprime pas ces enregistrements, que des chargements antérieurs ont créés et que celui-ci ne retrouve pas : {{objects}}",
         "keptUnderDeactivated": "Conservés à côté de ce que le rechargement insère — des enregistrements d'un objet qu'il désactive en dépendent, et leur suppression les emporterait, ou serait refusée : {{objects}}",
+        "someonesUnderKept": "Parmi les enregistrements qui en dépendent, ceux de quelqu'un, qu'aucun chargement de ce sas n'a écrits : {{objects}}",
+        "untoldUnderKept": "Parmi les enregistrements qui en dépendent, ceux qui sont inactifs et qu'aucun chargement encore nommé par ce sas n'a écrits : {{objects}}. Un rechargement précédent les a désactivés, ou quelqu'un l'a fait : ce sas contient des chargements d'avant que ce soit enregistré.",
         "cameAlong": "Emportés avec ce qu'elle a supprimé — non écrits par les chargements, créés avec leurs enregistrements pendant qu'ils écrivaient : {{objects}}",
         "failedReasons": "Pourquoi des enregistrements n'ont pas pu être purgés"
       },

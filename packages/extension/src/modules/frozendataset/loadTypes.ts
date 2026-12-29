@@ -16,6 +16,7 @@ import type {
   FrozenKeysLeftEmpty,
   FrozenKeysShared,
   FrozenLeftToThePlatform,
+  FrozenOthersUnderKept,
   FrozenPricesStoodFor,
   FrozenSentAgainForALock,
   FrozenUnresolvedLinkCause,
@@ -547,6 +548,11 @@ export interface PurgeReport {
    * along, or be refused over. Absent when none was.
    */
   keptUnderDeactivated?: Record<string, number>;
+  /**
+   * Of the records that hang from those of `keptUnderDeactivated`, the ones no
+   * load of the sas wrote: someone's, or told as neither. Absent when none.
+   */
+  othersUnderKept?: FrozenOthersUnderKept;
 }
 
 /** Final load report — every exclusion/adjustment is listed here. */

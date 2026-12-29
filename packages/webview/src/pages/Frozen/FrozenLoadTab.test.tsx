@@ -1410,6 +1410,7 @@ describe('FrozenLoadTab', () => {
             ],
             keptByThePlatform: { BusinessHours: 1 },
             keptUnderDeactivated: { Account: 2 },
+            othersUnderKept: { someones: { Contact: 1 }, untold: {} },
           },
         },
       };
@@ -1428,6 +1429,9 @@ describe('FrozenLoadTab', () => {
       expect(screen.getByTestId('frozen-preview-kept-under-deactivated').textContent).toBe(
         'Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: Account (2)',
       );
+      expect(
+        screen.getByTestId('frozen-preview-kept-under-deactivated-someones').textContent,
+      ).toContain('Contact (1)');
     });
 
     it('leaves out the purge of a load that is not a reload', () => {

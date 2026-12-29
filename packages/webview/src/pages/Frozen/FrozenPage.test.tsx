@@ -1686,6 +1686,7 @@ describe('FrozenPage', () => {
           deactivated: { Contact: 1 },
           failures: [],
           keptUnderDeactivated: { Account: 1 },
+          othersUnderKept: { someones: {}, untold: { Contact: 2 } },
         },
         mappingPath: '/tmp/sas/referenceid-mapping.json',
         contractPath: '/tmp/sas/counting-contract.json',
@@ -1697,6 +1698,9 @@ describe('FrozenPage', () => {
     expect(screen.getByTestId('frozen-report-purge-kept-under-deactivated').textContent).toBe(
       'Kept beside what the reload inserts — records of an object it deactivates hang from them, and their delete would take those along, or be refused: Account (1)',
     );
+    expect(
+      screen.getByTestId('frozen-report-purge-kept-under-deactivated-untold').textContent,
+    ).toContain('Contact (2)');
   });
 
   it('says apart the records already gone before a reload’s purge, never among those it deleted', async () => {
