@@ -168,6 +168,7 @@ import {
   verificationShortOf,
 } from './kinds/forge.js';
 import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
+import { withJobsStillWriting } from './kinds/forgeJobsUnderway.js';
 import { relationsWritten, withRelationsGivenBack } from './kinds/forgeRelations.js';
 import {
   frozenRunCount,
@@ -317,7 +318,7 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
       ...(reasons.length > 0 ? { reason: reasons.join('; ').slice(0, 2_000) } : {}),
     };
   });
-  return withRelationsGivenBack(objects, answer);
+  return withJobsStillWriting(withRelationsGivenBack(objects, answer), answer);
 }
 
 /** What a run wrote, per object, as a step names it. */

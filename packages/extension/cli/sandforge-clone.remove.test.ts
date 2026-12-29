@@ -1260,13 +1260,14 @@ describe('sandforge-clone --remove', () => {
       const JOB = '750000000000004AAA';
 
       /** The journal of such a run, and its job, in the state it is given. */
-      function killedInItsJob() {
+      function killedInItsJob(withAnAccount = false) {
         const cases = [SRC('500', 1), SRC('500', 2)];
         const disk = memoryRunFile(
           `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
         );
         const store = ForgeRunStore.open(disk);
         store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+        if (withAnAccount) store.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
         const callId = insertCallsIn(store).sending(
           'Case',
           cases.map((sourceId, i) => ({ sourceId, payload: { Subject: `Case ${i + 1}` } })),
@@ -1276,7 +1277,8 @@ describe('sandforge-clone --remove', () => {
         store.jobOpened(callId ?? '', JOB);
         store.flush();
         const journal = file(disk.text(), 'killed-in-its-job.ndjson');
-        const org = { state: 'InProgress' };
+        /** The job's state, and whether the org refused every row of it. */
+        const org = { state: 'InProgress', refusedAll: false };
         const job = {
           check: vi.fn(async () => ({
             state: org.state,
@@ -1285,11 +1287,15 @@ describe('sandforge-clone --remove', () => {
           })),
           getSuccessfulResults: vi.fn(async () => []),
           getAllResults: vi.fn(async () => ({
-            successfulResults: [
-              { sf__Id: TGT('500', 1), sf__Created: 'true', Subject: 'Case 1' },
-              { sf__Id: TGT('500', 2), sf__Created: 'true', Subject: 'Case 2' },
-            ],
-            failedResults: [],
+            successfulResults: org.refusedAll
+              ? []
+              : [
+                  { sf__Id: TGT('500', 1), sf__Created: 'true', Subject: 'Case 1' },
+                  { sf__Id: TGT('500', 2), sf__Created: 'true', Subject: 'Case 2' },
+                ],
+            failedResults: org.refusedAll
+              ? [1, 2].map((n) => ({ sf__Id: '', sf__Error: 'NO:no:--', Subject: `Case ${n}` }))
+              : [],
             unprocessedRecords: [],
           })),
           abort: vi.fn(async () => undefined),
@@ -1343,6 +1349,27 @@ describe('sandforge-clone --remove', () => {
         const { result } = JSON.parse(stdout.join('')) as { result: Record<string, unknown> };
         expect(result['status']).toBe('success');
         expect(result).not.toHaveProperty('underway');
+      });
+
+      it('keeps beside the run that the job was still writing, until a removal finds it ended', async () => {
+        const { journal, org } = killedInItsJob(true);
+        const kept = (): unknown => JSON.parse(readFileSync(`${journal}.removals.json`, 'utf8'));
+        vi.mocked(removeRunRecords).mockResolvedValueOnce({ ...TOOK_ALL, gone: [TGT('001', 1)] });
+
+        // Every record its journal names goes, and the run is not taken back for all that.
+        expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
+        expect(kept()).toMatchObject({
+          removalLeft: [],
+          jobsUnderway: [{ objectApiName: 'Case', jobId: JOB, rows: 2 }],
+        });
+
+        // It ends, none of its rows taken: there is nothing left of the run.
+        org.state = 'JobComplete';
+        org.refusedAll = true;
+        expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
+        expect(printed).toContain('nothing left of the run to remove');
+        expect(kept()).toMatchObject({ removalLeft: [] });
+        expect(kept()).not.toHaveProperty('jobsUnderway');
       });
 
       it('says the same in its preview', async () => {

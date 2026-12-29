@@ -11,6 +11,7 @@ import {
   readEarlierRemovals,
   removalsPath,
   runKey,
+  type EarlierRemovals,
 } from './cloneRunRemovals.js';
 
 /*
@@ -225,6 +226,34 @@ describe('journalRemovalsAfter', () => {
       status: 'partial',
       keptChanged: 3,
     });
+  });
+
+  it('keeps the Bulk API jobs still writing as the last removal ended, until one finds none', () => {
+    const JOB = { objectApiName: 'Case', jobId: '750000000000004AAA', rows: 2 };
+    const after = (
+      earlier: Pick<EarlierRemovals, 'jobsUnderway'>,
+      jobs?: Parameters<typeof journalRemovalsAfter>[1]['jobs'],
+    ) =>
+      journalRemovalsAfter(
+        {
+          key: 'the-run',
+          created: CREATED,
+          earlier: { removalStamps: {}, removalSpans: [], removalLeft: [], ...earlier },
+        },
+        { stamps: {}, gone: [], lastRemoval: undefined, ...(jobs ? { jobs } : {}) },
+      );
+
+    const kept = after({}, [{ ...JOB, state: 'InProgress', processed: 1 }]);
+    expect(kept?.jobsUnderway).toEqual([JOB]);
+    expect(readEarlierRemovals(JSON.stringify(kept), 'the-run')).toMatchObject({
+      earlier: { jobsUnderway: [JOB] },
+    });
+    // Asked by one that could not look, it is as the last one said; found ended, it is said no more.
+    expect(after({ jobsUnderway: [JOB] })).toBeUndefined();
+    expect(after({ jobsUnderway: [JOB] }, [JOB])).toBeUndefined();
+    const ended = after({ jobsUnderway: [JOB] }, []);
+    expect(ended).toBeDefined();
+    expect(ended).not.toHaveProperty('jobsUnderway');
   });
 
   it('adds nothing for a removal that stamped nothing, took nothing, did not say when it ran and ended as the last did', () => {

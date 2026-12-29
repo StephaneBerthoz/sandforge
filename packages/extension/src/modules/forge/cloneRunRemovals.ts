@@ -13,6 +13,7 @@ import * as z from 'zod';
 import {
   forgeRunCreatedRecords,
   withUnattributed,
+  type ForgeJobUnderway,
   type ForgeRemovalSpan,
   type ForgeRunObjectRecords,
 } from '@sandforge/shared';
@@ -97,6 +98,21 @@ const runRemovalsSchema = z.object({
    * once every one was given back. Absent, no removal set out to empty them.
    */
   relationsLeft: z.number().int().nonnegative().optional().catch(undefined),
+  /**
+   * The Bulk API jobs of the run its last removal found the org still
+   * writing: what they wrote after it is in no list here, and the run is not
+   * taken back while one is named. Absent once a removal found none.
+   */
+  jobsUnderway: z
+    .array(
+      z.object({
+        objectApiName: z.string(),
+        jobId: summaryIdSchema,
+        rows: z.number().int().nonnegative(),
+      }),
+    )
+    .optional()
+    .catch(undefined),
   /** What the sweeps run with its removals took (`ForgeSweepMark`). */
   sweep: z
     .object({
@@ -177,6 +193,7 @@ export type EarlierRemovals = Pick<
   | 'removalSpans'
   | 'removalLeft'
   | 'relationsLeft'
+  | 'jobsUnderway'
   | 'sweep'
   | 'made'
   | 'late'
@@ -215,6 +232,32 @@ export function relationsLeftAfter(
 ): Pick<RunRemovals, 'relationsLeft'> {
   const left = taken.relationsLeft ?? earlier?.relationsLeft;
   return left !== undefined ? { relationsLeft: left } : {};
+}
+
+/**
+ * The jobs still writing once a removal ran: those it found, or, of one that
+ * could not look for them, as the removal before it found them.
+ */
+export function jobsUnderwayAfter(
+  earlier: Pick<EarlierRemovals, 'jobsUnderway'> | undefined,
+  taken: { jobs?: readonly ForgeJobUnderway[] },
+): Pick<RunRemovals, 'jobsUnderway'> {
+  const jobs =
+    taken.jobs?.map(({ objectApiName, jobId, rows }) => ({ objectApiName, jobId, rows })) ??
+    earlier?.jobsUnderway ??
+    [];
+  return jobs.length > 0 ? { jobsUnderway: jobs } : {};
+}
+
+/** Whether what a removal keeps of the relations and the jobs it left is what the one before it kept. */
+export function leavesAsBefore(
+  now: Pick<RunRemovals, 'relationsLeft' | 'jobsUnderway'>,
+  earlier: Pick<EarlierRemovals, 'relationsLeft' | 'jobsUnderway'> | undefined,
+): boolean {
+  return (
+    now.relationsLeft === earlier?.relationsLeft &&
+    JSON.stringify(now.jobsUnderway) === JSON.stringify(earlier?.jobsUnderway)
+  );
 }
 
 /** What a removal with `--include-changed` does, as its plan says it and the line that takes a run back. */
@@ -282,6 +325,7 @@ export function readEarlierRemovals(
     removalSpans,
     removalLeft,
     relationsLeft,
+    jobsUnderway,
     sweep,
     made,
     late,
@@ -295,6 +339,7 @@ export function readEarlierRemovals(
       removalSpans,
       ...(removalLeft ? { removalLeft } : {}),
       ...(relationsLeft !== undefined ? { relationsLeft } : {}),
+      ...(jobsUnderway ? { jobsUnderway } : {}),
       ...(sweep ? { sweep } : {}),
       ...(made ? { made } : {}),
       ...(late ? { late } : {}),
@@ -342,15 +387,17 @@ export function journalRemovalsAfter(
     parts?: readonly number[];
     /** The relations it left with what the run filled, when it set out to empty some. */
     relationsLeft?: number;
+    /** The jobs of the run it found the org still writing; absent when it could not look. */
+    jobs?: readonly ForgeJobUnderway[];
   },
 ): RunRemovals | undefined {
   const earlier = journal.earlier;
-  const relations = relationsLeftAfter(earlier, taken);
+  const leaves = { ...relationsLeftAfter(earlier, taken), ...jobsUnderwayAfter(earlier, taken) };
   if (
     Object.keys(taken.stamps).length === 0 &&
     !taken.span &&
     taken.gone.length === 0 &&
-    relations.relationsLeft === earlier?.relationsLeft &&
+    leavesAsBefore(leaves, earlier) &&
     JSON.stringify(taken.lastRemoval) === JSON.stringify(earlier?.lastRemoval)
   ) {
     return undefined;
@@ -366,7 +413,7 @@ export function journalRemovalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...taken.stamps },
     removalSpans: spansOf(earlier?.removalSpans, taken.span ? [taken.span] : []),
     removalLeft: left,
-    ...relations,
+    ...leaves,
     ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),

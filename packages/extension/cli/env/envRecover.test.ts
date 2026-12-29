@@ -891,6 +891,12 @@ describe('state recover: a forge resource', () => {
     await lose('clone-flow');
     expect((await recovered()).resources['cloned']).toMatchObject({ takenBack: [] });
 
+    // Nor is one whose Bulk API job was still writing as the removal ended.
+    const job = { objectApiName: 'Account', jobId: '750000000000004AAA', rows: 2 };
+    writeFileSync(sidecar, JSON.stringify({ ...kept, jobsUnderway: [job] }));
+    await lose('clone-flow');
+    expect((await recovered()).resources['cloned']).toMatchObject({ takenBack: [] });
+
     // Control: the sidecar gone, nothing proves the removal.
     rmSync(join(folder('clone-flow'), 'state.json'));
     rmSync(sidecar);

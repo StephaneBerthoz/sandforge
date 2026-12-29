@@ -105,6 +105,7 @@ import {
   type EnvSweepAsk,
 } from './common.js';
 import { forgeFieldNotes, forgeFieldsLeftOut } from './forgeFieldsLeftOut.js';
+import { forgeJobsUnderwaySchema } from './forgeJobsUnderway.js';
 import { forgeRelationsSchema } from './forgeRelations.js';
 
 /** The script a `forge` resource runs. */
@@ -1126,6 +1127,8 @@ export const forgeRemovalAnswerSchema = z.object({
     sweep: z.object({ status: z.string() }).loose().optional(),
     // What the removal emptied again of relations of contacts the org held; one that does not read is left unsaid.
     relations: forgeRelationsSchema.optional().catch(undefined),
+    // The jobs of the run the org was still writing; the same of one that does not read.
+    underway: forgeJobsUnderwaySchema.optional().catch(undefined),
   }),
   elapsedMs: countSchema,
 });

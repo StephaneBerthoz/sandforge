@@ -644,11 +644,13 @@ async function forgeRun(
     );
     if (!('refusal' in summary)) {
       const earlier = readEarlierRemovals(sidecar, runKey(removalPlan(summary.summary)));
-      // One that left relations it filled as they are has them to empty still.
+      // One that left relations it filled as they are has them to empty
+      // still, and one whose Bulk API job was still writing has what it wrote since.
       tookAll =
         'earlier' in earlier &&
         earlier.earlier?.removalLeft?.length === 0 &&
-        (earlier.earlier.relationsLeft ?? 0) === 0;
+        (earlier.earlier.relationsLeft ?? 0) === 0 &&
+        earlier.earlier.jobsUnderway === undefined;
     }
   }
   const endedAt =

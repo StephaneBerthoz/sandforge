@@ -91,6 +91,8 @@ import {
   journalRemovalsAfter,
   lastRemovalOf,
   readEarlierRemovals,
+  jobsUnderwayAfter,
+  leavesAsBefore,
   relationsLeftAfter,
   removalsPath,
   runKey,
@@ -699,6 +701,8 @@ export function removalsAfter(
     accepted?: AcceptedGone;
     /** The relations it left with what the run filled, when it set out to empty some. */
     relationsLeft?: number;
+    /** The jobs of the run it found the org still writing; absent when it could not look. */
+    jobs?: readonly ForgeJobUnderway[];
   },
   plan: readonly ForgeRunObjectRecords[] = [],
   sweep?: ForgeSweepMark,
@@ -715,14 +719,17 @@ export function removalsAfter(
     kept.join() !== (earlier?.made ?? []).join() ||
     keptLate.join() !== (earlier?.late ?? []).join();
   const last = ended ? ended.last : earlier?.lastRemoval;
-  const relations = relationsLeftAfter(earlier, outcome);
+  const leaves = {
+    ...relationsLeftAfter(earlier, outcome),
+    ...jobsUnderwayAfter(earlier, outcome),
+  };
   if (
     Object.keys(outcome.stamps).length === 0 &&
     !outcome.span &&
     gone.size === 0 &&
     !sweep &&
     !findsChanged &&
-    relations.relationsLeft === earlier?.relationsLeft &&
+    leavesAsBefore(leaves, earlier) &&
     JSON.stringify(last) === JSON.stringify(earlier?.lastRemoval)
   ) {
     return undefined;
@@ -739,7 +746,7 @@ export function removalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...outcome.stamps },
     removalSpans: [...(earlier?.removalSpans ?? []), ...(outcome.span ? [outcome.span] : [])],
     ...(left ? { removalLeft: left } : {}),
-    ...relations,
+    ...leaves,
     ...(swept ? { sweep: swept } : {}),
     ...(kept.length > 0 ? { made: kept } : {}),
     ...(keptLate.length > 0 ? { late: keptLate } : {}),
@@ -1071,9 +1078,12 @@ export function runRemovalsAfter(
     parts: readonly number[];
     /** Of `gone`, what it took for gone at a person's word. */
     accepted?: AcceptedGone;
+    /** The jobs of the run it found the org still writing; absent when it could not look. */
+    jobs?: readonly ForgeJobUnderway[];
   },
 ): RunRemovals | undefined {
   const earlier = run.earlier;
+  const leaves = { ...relationsLeftAfter(earlier, {}), ...jobsUnderwayAfter(earlier, taken) };
   const asked = [...new Set([...(earlier?.partsRemoved ?? []), ...taken.parts])].sort(
     (a, b) => a - b,
   );
@@ -1081,6 +1091,7 @@ export function runRemovalsAfter(
     Object.keys(taken.stamps).length === 0 &&
     taken.spans.length === 0 &&
     taken.gone.length === 0 &&
+    leavesAsBefore(leaves, earlier) &&
     asked.length === (earlier?.partsRemoved?.length ?? 0)
   ) {
     return undefined;
@@ -1096,7 +1107,7 @@ export function runRemovalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...taken.stamps },
     removalSpans: spansOf(earlier?.removalSpans, taken.spans),
     removalLeft: left,
-    ...relationsLeftAfter(earlier, {}),
+    ...leaves,
     ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),
@@ -1573,6 +1584,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const unreachable = outOfReachOf(summary, reconciled);
   /** The Bulk API jobs of the run the org has not ended: what they write is there after this removal. */
   const underway = jobsStillWriting(reconciled);
+  /** The same, for what this removal keeps: nothing is known of them without the run's journal. */
+  const itsJobs = itsJournal !== undefined && existsSync(itsJournal) ? { jobs: underway } : {};
   /** Records of the run an earlier removal of this summary took: not planned again. */
   let removedEarlier = 0;
   /** What the sweep found, said before its first delete: what it took, and what it listed and kept. */
@@ -1806,6 +1819,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     !args.sweepList &&
     !setsAgain
   ) {
+    // A job an earlier removal found still writing is said no more once it has ended.
+    const ended = removalsAfter(run, earlier, { stamps: {}, ...itsJobs });
+    const notKept = ended && writeWhole(removalsFile, ended, true);
+    if (notKept !== undefined) {
+      process.stderr.write(`${removalsFile} could not be written: ${saidLine(notKept)}\n`);
+    }
     endWithNothing('nothing left of the run to remove');
     return;
   }
@@ -2313,7 +2332,9 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const removals = removalsAfter(
     run,
     earlier,
-    outcome ? { ...outcome, ...itsRelations, ...(accepted ? { accepted } : {}) } : { stamps: {} },
+    outcome
+      ? { ...outcome, ...itsRelations, ...itsJobs, ...(accepted ? { accepted } : {}) }
+      : { stamps: {}, ...itsJobs },
     plan,
     swept,
     parts?.made ?? [],
@@ -2348,6 +2369,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       gone: [...outcome.gone, ...(outcome.otherPartsTook ?? []).flat()],
       parts: [ofTheRun.part, ...leftByOtherParts.map((left) => left.part.part)],
       ...(accepted ? { accepted } : {}),
+      ...itsJobs,
     });
     const notKept = ofTheRunNow ? writeWhole(ofTheRun.file, ofTheRunNow, true) : undefined;
     if (notKept) {
@@ -2369,6 +2391,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       gone: outcome.gone,
       lastRemoval: lastRemovalOf(ended, objects, relations),
       ...itsRelations,
+      ...itsJobs,
       ...(accepted ? { accepted } : {}),
       ...(inParts ? { parts: inParts.parts.map((part) => part.part) } : {}),
     });
