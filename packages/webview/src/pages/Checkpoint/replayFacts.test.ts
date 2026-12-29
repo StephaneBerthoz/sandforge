@@ -359,6 +359,7 @@ describe('what a replay says beside its plan', () => {
             fields: ['Account.Name', 'Contact.Badge__c', 'Contact.Email'],
             unmaskedFreeText: [],
             redactedFreeText: ['Case.Description'],
+            hiddenNames: { checkpoint: ['Contact.FirstName'], target: ['Lead.LastName'] },
             classified: ['Contact.Badge__c'],
             classification: {
               checkpoint: ['Contact'],
@@ -396,6 +397,14 @@ describe('what a replay says beside its plan', () => {
       text: 'Case: the org’s classification could not be read, so it is masked by the detector alone: insufficient access rights on object id.',
       warn: true,
     });
+    expect(said['hidden-names-checkpoint'].warn).toBe(true);
+    expect(said['hidden-names-checkpoint'].text).toMatch(
+      /the checkpoint does not hold.*: Contact\.FirstName\. A text may still say them\./,
+    );
+    expect(said['hidden-names-target'].warn).toBe(true);
+    expect(said['hidden-names-target'].text).toMatch(
+      /^Names of people QA hides from you: Lead\.LastName\. They are not written/,
+    );
     expect(said['redacted-free-text'].text).toBe(
       'Free text redacted where it stands, its emails, phone numbers and identifiers replaced: Case.Description.',
     );

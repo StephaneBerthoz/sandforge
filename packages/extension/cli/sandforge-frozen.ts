@@ -110,6 +110,7 @@ import {
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { elapsedSince } from './elapsedSince.js';
 import { limitMet } from './graphCutShort.js';
+import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { OrgUntypedError, readOrgRecord } from './targetKind.js';
 import {
@@ -2031,6 +2032,7 @@ export function messageLines(
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
           encryptedUnread?: string;
+          hiddenNames?: string[];
           archivedActivities?: FrozenArchivedActivities[];
         };
       };
@@ -2099,6 +2101,7 @@ export function messageLines(
                 (m.coverage?.encryptedNotKept ?? []).join(', '),
             ]
           : []),
+        ...hiddenFromTheSourceLines(m.coverage?.hiddenNames),
         ...Object.entries(m.volumetry.measured)
           .filter(([, n]) => n > 0)
           .map(([name, n]) => `  ${name}: ${n}`),

@@ -492,6 +492,13 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    */
   encryptedUnread?: string;
   /**
+   * The first and last names of people, as `Object.Field`, the user the source
+   * was read as does not see: not in the dataset, and looked for in no text of
+   * it, which may still say them. Absent when none is, and from manifests
+   * written before it was recorded.
+   */
+  hiddenNames?: string[];
+  /**
    * The tasks and events the source archived, per object read: how many the
    * dataset holds, or left out, none included. Absent when it read neither
    * object, and from manifests written before it was recorded.

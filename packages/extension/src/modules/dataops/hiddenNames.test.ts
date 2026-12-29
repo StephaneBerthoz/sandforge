@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenNamesOf, NAME_HIDDEN } from './hiddenNames.js';
+import { hiddenNamesAmong, hiddenNamesOf, NAME_HIDDEN } from './hiddenNames.js';
 
 describe('hiddenNamesOf', () => {
   it.each(['Contact', 'Lead', 'Individual', 'contact'])(
@@ -26,5 +26,25 @@ describe('hiddenNamesOf', () => {
 
   it('takes the code of an org refusing a column it does not show', () => {
     expect(NAME_HIDDEN).toBe('INVALID_FIELD');
+  });
+});
+
+describe('hiddenNamesAmong', () => {
+  const isPerson = (row: { person?: boolean }) => row.person === true;
+
+  it('names by object those of the records a run holds, and none of an object it holds none of', () => {
+    expect(hiddenNamesAmong('Contact', ['Id', 'LastName'], [{}], isPerson)).toEqual([
+      'Contact.FirstName',
+    ]);
+    expect(hiddenNamesAmong('Contact', ['Id', 'LastName'], [], isPerson)).toEqual([]);
+    expect(hiddenNamesAmong('Case', ['Id'], [{}], isPerson)).toEqual([]);
+  });
+
+  it('names those of accounts only where one of them is a person', () => {
+    const shown = ['Id', 'Name', 'IsPersonAccount', 'LastName'];
+    expect(hiddenNamesAmong('Account', shown, [{ person: false }], isPerson)).toEqual([]);
+    expect(
+      hiddenNamesAmong('Account', shown, [{ person: false }, { person: true }], isPerson),
+    ).toEqual(['Account.FirstName']);
   });
 });

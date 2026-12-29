@@ -316,6 +316,27 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       }),
     });
   }
+  // A name the replay does not read is looked for in no text, which may still say it.
+  const { hiddenNames } = masked;
+  if (hiddenNames !== undefined && hiddenNames.checkpoint.length > 0) {
+    lines.push({
+      id: 'hidden-names-checkpoint',
+      text: t('checkpoint.replay.plan.hiddenNamesCheckpoint', {
+        fields: hiddenNames.checkpoint.join(', '),
+      }),
+      warn: true,
+    });
+  }
+  if (hiddenNames !== undefined && hiddenNames.target.length > 0) {
+    lines.push({
+      id: 'hidden-names-target',
+      text: t('checkpoint.replay.plan.hiddenNamesTarget', {
+        fields: hiddenNames.target.join(', '),
+        target,
+      }),
+      warn: true,
+    });
+  }
   return lines;
 }
 

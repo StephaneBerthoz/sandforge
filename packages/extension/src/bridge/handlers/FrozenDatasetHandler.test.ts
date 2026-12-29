@@ -3700,6 +3700,29 @@ describe('FrozenDatasetHandler', () => {
       expect(manifest.coverage.exclusionCosts).toEqual(exclusionCosts);
     });
 
+    it('records in the manifest the names of people the user the source is read as does not see', async () => {
+      vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
+      const real = FrozenDatasetExtractor.prototype.extract;
+      const extract = vi
+        .spyOn(FrozenDatasetExtractor.prototype, 'extract')
+        .mockImplementation(async function (this: FrozenDatasetExtractor, options) {
+          return { ...(await real.call(this, options)), hiddenNames: ['Contact.FirstName'] };
+        });
+      onTestFinished(() => extract.mockRestore());
+      vi.mocked(getJsforceConnection).mockResolvedValue(fakeOrg().conn as never);
+      const config = realConfig();
+      await readyToExtract(config);
+      deps = createMockDeps(config);
+      handler = new FrozenDatasetHandler(deps);
+
+      await handler.handle(buildMsg('frozen:extract', { sourceOrgId: 'org-1' }));
+
+      expect(posted(deps, 'frozen:extract:error')).toEqual([]);
+      expect(posted(deps, 'frozen:extract:response')[0].payload.manifest).toMatchObject({
+        coverage: { hiddenNames: ['Contact.FirstName'] },
+      });
+    });
+
     describe('the source a selection was made of', () => {
       /** The sas of a configuration once its selection was made in org-1 and extracted there. */
       async function extractedFromOrg1(): Promise<{ config: FrozenProjectConfig; data: string }> {

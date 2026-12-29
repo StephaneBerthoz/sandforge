@@ -457,6 +457,23 @@ describe('FrozenDatasetExtractor — encrypted fields the source reads masked', 
     };
   }
 
+  it('names the first or last name of the people it holds the source user does not see, and none of one who sees both', async () => {
+    const extractAs = async (...added: ScopableField[]) => {
+      const base = buildDeps([]);
+      const describeFields = async (objectApiName: string): Promise<ScopableField[]> => [
+        ...(await base.describeFields(objectApiName)),
+        ...(objectApiName === 'Contact' ? added : []),
+      ];
+      return new FrozenDatasetExtractor({ ...base, describeFields }).extract(
+        makeOptions(makeTmpDir(), []),
+      );
+    };
+
+    expect((await extractAs()).hiddenNames).toEqual(['Contact.FirstName']);
+    const seen = await extractAs({ name: 'FirstName', type: 'string', referenceTo: [] });
+    expect(seen.hiddenNames).toBeUndefined();
+  });
+
   it('keeps no encrypted field the source user reads masked, and records it as not kept', async () => {
     // Kept, the dataset held the masks, and a load wrote them into the target
     // as if they were the values.

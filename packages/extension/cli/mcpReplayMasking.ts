@@ -10,6 +10,7 @@ import type { RunAnonymizationMode } from '@sandforge/shared';
 import { z } from 'zod';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
+import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
 import {
   EVERYTHING_PARAMETER,
   UNMASKED_REPLAY_WORDS,
@@ -71,6 +72,26 @@ const answerSchema = z.object({
   }),
 });
 
+/** The names of people a replay did not read, of its answer. */
+const hiddenSchema = z.object({
+  target: z.object({ alias: z.string() }).optional(),
+  replay: z.object({
+    masked: z.object({
+      hiddenNames: z.object({ checkpoint: z.array(z.string()), target: z.array(z.string()) }),
+    }),
+  }),
+});
+
+/** The names of people an answer says its replay did not read, a line for each access that gives them back. */
+function hiddenOfAnswer(answer: unknown): string[] {
+  const read = hiddenSchema.safeParse(answer);
+  if (!read.success) return [];
+  const { target, replay } = read.data;
+  return hiddenFromAReplayLines(replay.masked.hiddenNames, target?.alias ?? 'the other org').map(
+    (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
+  );
+}
+
 /** The mode an answer says its replay masks in, `none` of one that does not; undefined when it does not say. */
 function modeOfAnswer(answer: unknown): RunAnonymizationMode | 'none' | undefined {
   const read = answerSchema.safeParse(answer);
@@ -113,6 +134,7 @@ export function replayMaskingLines(
   }
   return [
     `This replay is masked. ${replayMaskingWords(mode)}${askedByTheServer({ mode }, args)}`,
+    ...hiddenOfAnswer(answer),
     ...follows,
     ...(asks && mode === 'standard'
       ? [

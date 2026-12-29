@@ -79,6 +79,7 @@ import { formatMB, storageCountedWords } from '../src/modules/forge/ForgeRunGate
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { CHECKPOINT_FIRST_FLAGS, checkpointFirstArgs } from './beforeRunCheckpoint.js';
+import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
@@ -714,6 +715,7 @@ export function replayMaskingLines(
       `not masked, free text the masking does not read: ${someOf(masked.unmaskedFreeText ?? [])}`,
     );
   }
+  lines.push(...hiddenFromAReplayLines(masked.hiddenNames, info.target.name));
   return lines;
 }
 

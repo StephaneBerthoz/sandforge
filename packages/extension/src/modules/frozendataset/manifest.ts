@@ -123,6 +123,12 @@ export interface ManifestCoverage {
   /** Why the source would not say whether its user views encrypted data, when it would not. */
   encryptedUnread?: string;
   /**
+   * The first and last names of people, as `Object.Field`, the user the source
+   * was read as does not see: not in the dataset, and looked for in no text of
+   * it. Absent when none is, and from manifests written before it was recorded.
+   */
+  hiddenNames?: string[];
+  /**
    * The tasks and events the source archived, per object read: how many the
    * dataset holds, or left out, none included. Absent when it read neither
    * object, and from manifests written before it was recorded.
@@ -258,6 +264,7 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.proposedKeepsCleared !== undefined &&
         !Array.isArray(coverage.proposedKeepsCleared)) ||
       (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)) ||
+      (coverage.hiddenNames !== undefined && !Array.isArray(coverage.hiddenNames)) ||
       (coverage.archivedActivities !== undefined && !Array.isArray(coverage.archivedActivities)))
   ) {
     throw new ManifestError(
@@ -265,7 +272,8 @@ export function validateManifest(manifest: FrozenManifest): void {
         'filesLeftOut, a count of the roots it did not read, if any, and a list of what it left ' +
         'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
         'empty, of the fields kept without a rule, of the proposed keeps it cleared, of the ' +
-        'encrypted fields not kept, or of the archived activities, if it names any',
+        'encrypted fields not kept, of the names hidden from its user, or of the archived ' +
+        'activities, if it names any',
     );
   }
 }

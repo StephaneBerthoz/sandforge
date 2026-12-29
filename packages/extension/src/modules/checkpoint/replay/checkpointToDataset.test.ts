@@ -1218,6 +1218,40 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     });
   });
 
+  it('names the first or last name of people it does not read: the checkpoint’s, then the other org’s', async () => {
+    const without = (name: string) => {
+      const spec = partialCopy();
+      for (const row of spec.objects[1]!.rows) delete (row as Record<string, unknown>)[name];
+      return spec;
+    };
+    const masking = { mask: true } as const;
+
+    const read = await converted(partialCopy(), targetWithContactFields(), masking);
+    expect(read.conversion.summary.masked.hiddenNames).toBeUndefined();
+
+    // The take did not see it: whatever the other org shows, no text is read for it.
+    const taken = await converted(without('FirstName'), targetWithContactFields(), masking);
+    expect(taken.conversion.summary.masked.hiddenNames).toEqual({
+      checkpoint: ['Contact.FirstName'],
+      target: [],
+    });
+
+    const hides = scratchTarget().withObject(
+      'Contact',
+      describedFields({ personAccounts: true, multiCurrency: true }).Contact.filter(
+        ({ name }) => name !== 'FirstName',
+      ),
+    );
+    const there = await converted(partialCopy(), hides, masking);
+    expect(there.conversion.summary.masked.hiddenNames).toEqual({
+      checkpoint: [],
+      target: ['Contact.FirstName'],
+    });
+
+    const asIs = await converted(without('FirstName'), hides, { noRealData: true });
+    expect(asIs.conversion.summary.masked).toEqual({ fields: [] });
+  });
+
   it('asks no org the classification of a replay that does not mask, and masks nothing', async () => {
     const readClassification = vi.fn();
     const { conversion } = await converted(

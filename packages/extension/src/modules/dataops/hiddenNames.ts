@@ -30,3 +30,20 @@ export function hiddenNamesOf(objectApiName: string, shown: Iterable<string>): s
   const people = PEOPLE.has(object) || (object === 'account' && fields.has('ispersonaccount'));
   return people ? NAMES.filter((name) => !fields.has(name.toLowerCase())) : [];
 }
+
+/**
+ * Those of the records a run holds of an object, as `Object.Field`
+ * ({@link hiddenNamesOf}): none where it holds none, nor of accounts none of
+ * which is a person, whose first and last names are empty.
+ */
+export function hiddenNamesAmong<Row>(
+  objectApiName: string,
+  shown: Iterable<string>,
+  rows: readonly Row[],
+  isPersonAccount: (row: Row) => boolean,
+): string[] {
+  const people =
+    objectApiName.toLowerCase() === 'account' ? rows.some(isPersonAccount) : rows.length > 0;
+  if (!people) return [];
+  return hiddenNamesOf(objectApiName, shown).map((name) => `${objectApiName}.${name}`);
+}

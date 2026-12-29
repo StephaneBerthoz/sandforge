@@ -25,6 +25,8 @@ export interface FrozenCoverageNotesProps {
   exclusionCosts?: readonly FrozenExclusionCost[];
   /** Fields, as `Object.Field`, the source requires and the rules leave empty. */
   requiredLeftEmpty?: readonly string[];
+  /** First and last names of people, as `Object.Field`, the source's user does not see. */
+  hiddenNames?: readonly string[];
   /** The tasks and events the source archived, left out or taken. */
   archivedActivities?: readonly FrozenArchivedActivities[];
   /** Test id of the list. */
@@ -47,6 +49,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   leftToThePlatform = [],
   exclusionCosts = [],
   requiredLeftEmpty = [],
+  hiddenNames = [],
   archivedActivities = [],
   testId,
 }) => {
@@ -68,6 +71,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     leftToThePlatform.length === 0 &&
     exclusionCosts.length === 0 &&
     requiredLeftEmpty.length === 0 &&
+    hiddenNames.length === 0 &&
     archivedLeftOut === '' &&
     archivedTaken === ''
   ) {
@@ -146,6 +150,12 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
               .map((c) => `${c.objectApiName} (${c.count}) → ${c.excludedObject}`)
               .join(', '),
           })}
+        </li>
+      )}
+      {/* Looked for in no text of the dataset, which may still say them. */}
+      {hiddenNames.length > 0 && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.hiddenNames', { fields: hiddenNames.join(', ') })}
         </li>
       )}
       {/* Said as the dataset is frozen: a real dataset's first load asked for

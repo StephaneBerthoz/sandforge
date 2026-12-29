@@ -47,12 +47,14 @@ import {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import {
+  PERSON_ACCOUNT_FLAG,
   RowsLeftToThePlatform,
   STATUS_LIFECYCLES,
   STATUS_NEEDS_CHILDREN,
   draftStartOf,
   statusCategories,
 } from '../../core/common/platformRecords.js';
+import { hiddenNamesAmong } from '../dataops/hiddenNames.js';
 import { RecordScopeCache } from '../forge/RecordScopeCache.js';
 import { ScopedSoqlBuilder, type ScopableField } from '../forge/ScopedSoqlBuilder.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
@@ -654,6 +656,21 @@ export class FrozenDatasetExtractor {
     const recordTypeMap = await this.pullRecordTypes(options);
     const archivedActivities = archived.said(recordsByObject);
 
+    // A name the source's user does not see is in no record, and is looked
+    // for in no text: a description that says it goes in as it is.
+    const hiddenNames: string[] = [];
+    for (const { objectApiName, records } of objects) {
+      const shown = (await fieldsOf(objectApiName)).map((field) => field.name);
+      hiddenNames.push(
+        ...hiddenNamesAmong(
+          objectApiName,
+          shown,
+          records,
+          ({ fields }) => fields[PERSON_ACCOUNT_FLAG] !== false,
+        ),
+      );
+    }
+
     await makeSasFolder(sasDir);
     const rtMapPath = guard.assertOutsideRepo(path.join(sasDir, RT_MAP_FILE_NAME));
     await fs.writeFile(rtMapPath, `${JSON.stringify(recordTypeMap, null, 2)}\n`, SAS_FILE_WRITE);
@@ -668,6 +685,7 @@ export class FrozenDatasetExtractor {
       leftToThePlatform: leftToThePlatform.counts(),
       ...(exclusionCosts.length > 0 ? { exclusionCosts } : {}),
       ...(notKept.encryptedNotKept.length > 0 ? notKept : {}),
+      ...(hiddenNames.length > 0 ? { hiddenNames } : {}),
       ...(archivedActivities.length > 0 ? { archivedActivities } : {}),
     };
   }

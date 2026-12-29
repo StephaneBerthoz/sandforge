@@ -86,6 +86,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../../core/common/so
 import { qualifiedRecordTypeName } from '../../../core/metadata/recordTypeNames.js';
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
 import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassification.js';
+import { hiddenNamesAmong } from '../../dataops/hiddenNames.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
 import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
@@ -977,6 +978,7 @@ export async function checkpointToDataset(
   const recordTypeRefs = new Map<string, Map<string, FrozenRecordTypeRef>>();
   const personAccounts = hasPersonAccounts(target.describes);
   const personContacts = new Set<string>();
+  const personAccountRefs = new Set<string>();
   const standardBook = survey.standardPricebook;
   const standardKey = standardBook.id !== undefined ? keyOf(standardBook.id) : undefined;
   const ownerMap = new Map(
@@ -1119,6 +1121,7 @@ export async function checkpointToDataset(
         );
       }
       if (person && objectApiName === 'Contact') personContacts.add(key);
+      if (person && objectApiName === 'Account') personAccountRefs.add(draft.referenceId);
       const kind = objectApiName === 'Account' ? accountKindOf(record, false) : undefined;
 
       for (const [field, value] of Object.entries(record)) {
@@ -1387,6 +1390,7 @@ export async function checkpointToDataset(
   const anonymizer = choices.mask ? new ForgeAnonymizer(undefined, input.salt) : undefined;
   const detector = choices.mask ? new PIIDetector() : undefined;
   const mode = choices.anonymizationMode ?? 'standard';
+  const heldFields = new Map(replayed.map((object) => [object.objectApiName, object.fields]));
   const classifications = choices.mask
     ? replayClassificationOf(
         replayed.map((object) => object.objectApiName),
@@ -1397,6 +1401,8 @@ export async function checkpointToDataset(
   const masked: string[] = [];
   const classified: string[] = [];
   const redacted: string[] = [];
+  /** The names of people it does not read, which a text it redacts may still say. */
+  const hiddenNames = { checkpoint: [] as string[], target: [] as string[] };
   /** The objects it masks, with the records as the checkpoint holds them: what a text may name. */
   const toMask: Array<ReplayNamed & { list: FrozenRecord[]; redact: string[] }> = [];
   for (const [objectApiName, list] of records) {
@@ -1427,6 +1433,15 @@ export async function checkpointToDataset(
       if (neutralize) for (const record of list) neutralize(record.fields);
     }
     if (anonymizer === undefined || detector === undefined) continue;
+    const hiddenIn = (shown: readonly string[]): string[] =>
+      hiddenNamesAmong(objectApiName, shown, list, (row) => personAccountRefs.has(row.referenceId));
+    const notHeld = hiddenIn(heldFields.get(objectApiName) ?? []);
+    hiddenNames.checkpoint.push(...notHeld);
+    hiddenNames.target.push(
+      ...hiddenIn(describe.fields.map(({ name }) => name)).filter(
+        (name) => !notHeld.includes(name),
+      ),
+    );
     const plan = replayMaskingOf(
       objectApiName,
       describe.fields
@@ -1557,6 +1572,9 @@ export async function checkpointToDataset(
             redactedFreeText: redacted.sort(),
             classified: classified.sort(),
             classification: classificationSummaryOf(classifications ?? new Map()),
+            ...(hiddenNames.checkpoint.length + hiddenNames.target.length > 0
+              ? { hiddenNames }
+              : {}),
           }
         : {}),
     },

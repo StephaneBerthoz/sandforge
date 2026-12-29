@@ -10,6 +10,13 @@ import ptBR from '../../i18n/locales/pt-BR.json';
 import { FrozenCoverageNotes } from './FrozenCoverageNotes';
 
 describe('FrozenCoverageNotes', () => {
+  it('names the names of people the source hides, which a text of the dataset may still say', () => {
+    render(<FrozenCoverageNotes hiddenNames={['Contact.FirstName']} testId="coverage" />);
+    expect(screen.getByTestId('coverage').textContent).toMatch(
+      /hidden from the user the source was read as: Contact\.FirstName\. .*may still say them/,
+    );
+  });
+
   it('says nothing about a dataset that holds everything it reached', () => {
     const { container } = render(
       <FrozenCoverageNotes

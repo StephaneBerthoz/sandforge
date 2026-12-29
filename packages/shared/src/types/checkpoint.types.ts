@@ -809,6 +809,14 @@ export interface CheckpointReplaySummary {
       target: string[];
       detectorOnly: Array<{ object: string; reason: string }>;
     };
+    /**
+     * The first and last names of people the replay does not read, as
+     * `Object.Field`: `checkpoint`, those it does not hold, hidden from the
+     * user it was taken as; `target`, those the other org hides from the user
+     * who replays. None is looked for in a text, which may still say it.
+     * Absent when the replay reads them all, or does not mask.
+     */
+    hiddenNames?: { checkpoint: string[]; target: string[] };
   };
   contactPoints: 'neutralized' | 'kept';
   /** Archived tasks and events replayed, which the other org holds live. */

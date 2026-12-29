@@ -114,6 +114,12 @@ export interface ExtractedDataset {
   /** Why the source would not say whether its user views encrypted data, when it would not. */
   encryptedUnread?: string;
   /**
+   * The first and last names of the people it holds, as `Object.Field`, the
+   * user the source was read as does not see (`hiddenNamesOf`). Absent when
+   * none is.
+   */
+  hiddenNames?: string[];
+  /**
    * The tasks and events the source archived, per object the extraction read:
    * how many it holds, or left out. Absent when it read neither object, or
    * could not read them so.
