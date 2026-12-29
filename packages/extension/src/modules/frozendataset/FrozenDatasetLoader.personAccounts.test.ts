@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import { readCountingContract } from './CountingContract.js';
@@ -968,33 +969,71 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
   interface TargetContact {
     Id: string;
     AccountId: string;
+    LastName?: string;
     IsActive__c: boolean;
     IsPersonAccount?: boolean;
   }
 
+  /** What a second reload's account is written with: the contact of the first load's is {@link PLATFORM_CONTACT}. */
+  const RELOADED_CONTACT = '003PLATFORM0002';
+
+  /** The case on the person account, naming its contact, under a key of its own. */
+  const CASE = {
+    referenceId: 'Case-000001',
+    fields: { Subject: 'Broken', Ext__c: 'C-1', ContactId: 'Contact-000001' },
+  };
+
   /**
-   * A dataset of one person account loaded, on a target whose contacts the
-   * configuration deactivates: `contacts` are those the target holds after it,
-   * the one the platform wrote with the account first. The contact's describe
-   * names `IsPersonAccount` when `flagged`, as an org with person accounts does.
+   * A dataset of one person account loaded, with a case naming its contact
+   * when `withCase`, on a target whose contacts the configuration
+   * deactivates: `contacts` are those the target holds after it, the one the
+   * platform wrote with the account first, as it writes one with each. The
+   * contact's describe names `IsPersonAccount` when `flagged`, as an org with
+   * person accounts does.
    */
-  async function loadedPerson(options: { flagged?: boolean; config?: FrozenLoadConfig } = {}) {
+  async function loadedPerson(
+    options: { flagged?: boolean; withCase?: boolean; config?: FrozenLoadConfig } = {},
+  ) {
     const dataset = personAccountDataset();
     dataset.objects = [
       { objectApiName: 'Account', records: [dataset.objects[0].records[0]] },
       { objectApiName: 'Contact', records: [dataset.objects[1].records[0]] },
+      ...(options.withCase ? [{ objectApiName: 'Case', records: [CASE] }] : []),
     ];
     const describes = describeFromDataset(dataset);
     describes.Account.cascadeChildren = [{ childSObject: 'Contact', field: 'AccountId' }];
     const field = { type: 'boolean', createable: true, nillable: false, defaultedOnCreate: true };
     describes.Contact.fields.push({ ...field, name: 'IsActive__c' });
     if (options.flagged) describes.Contact.fields.push({ ...field, name: 'IsPersonAccount' });
-    const contacts: TargetContact[] = [
-      { Id: PLATFORM_CONTACT, AccountId: PERSON, IsActive__c: true, IsPersonAccount: true },
-    ];
-    const wrote = platformContacts({ [PERSON]: PLATFORM_CONTACT });
+    for (const lookup of describes.Case?.fields.filter(({ name }) => name === 'ContactId') ?? []) {
+      Object.assign(lookup, { type: 'reference', referenceTo: ['Contact'] });
+    }
+    const contacts: TargetContact[] = [];
+    const rows: Record<string, Array<Record<string, unknown>>> = {
+      Account: [],
+      Contact: contacts as unknown as Array<Record<string, unknown>>,
+      Case: [],
+    };
     const writer = makeWriter([]);
-    const update = writer.update;
+    const { insert, update } = writer;
+    writer.insert = vi.fn<FrozenDmlWriter['insert']>(async (org, objectApiName, records) => {
+      const outcomes = await insert(org, objectApiName, records);
+      outcomes.forEach(({ id: Id, success }, index) => {
+        if (!success || Id === undefined) return;
+        const row: Record<string, unknown> = { ...records[index], Id };
+        rows[objectApiName].push(row);
+        if (objectApiName !== 'Account') return;
+        row.PersonContactId = `003PLATFORM000${rows.Account.length}`;
+        contacts.push({
+          Id: String(row.PersonContactId),
+          AccountId: Id,
+          LastName: String(row.LastName),
+          IsActive__c: true,
+          IsPersonAccount: true,
+        });
+      });
+      return outcomes;
+    });
     writer.update = vi.fn<FrozenDmlWriter['update']>(async (org, objectApiName, records) => {
       for (const { Id, IsActive__c } of objectApiName === 'Contact' ? records : []) {
         const held = contacts.find((contact) => contact.Id === Id);
@@ -1007,19 +1046,15 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
       describes,
       writer,
       config: { undeletableObjects: { Contact: 'IsActive__c' }, ...options.config },
-      queryImpl: async (org, soql) => {
-        const read = /^SELECT (.+) FROM Contact WHERE AccountId IN \((.+)\)$/.exec(soql);
-        if (!read) return wrote(org, soql);
-        const columns = read[1].split(', ');
-        return contacts
-          .filter((contact) => read[2].includes(contact.AccountId))
-          .map((contact) =>
-            Object.fromEntries(Object.entries(contact).filter(([name]) => columns.includes(name))),
-          );
+      queryImpl: async (_org, soql) => {
+        const statement = parseSoql(soql);
+        return selectFrom(rows[statement.object] ?? [], statement).map((row) =>
+          Object.fromEntries((statement.columns ?? []).map((name) => [name, row[name] ?? null])),
+        );
       },
     });
     await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
-    return { deps, contacts, reload: makeOptions(deps, dataset, { reload: true }) };
+    return { deps, contacts, rows, reload: makeOptions(deps, dataset, { reload: true }) };
   }
 
   it('never says someone wrote the contact the platform wrote with an account a load created, at its first reload nor at the next', async () => {
@@ -1059,6 +1094,76 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
       expect(keys).toContain(PLATFORM_CONTACT);
     },
   );
+
+  it.each([[false], [true]])(
+    'deactivates it though a key of the contacts finds it, its account written again with a contact of its own (told by the contact itself: %s)',
+    async (flagged) => {
+      // Found by its key, it was left active beside the one the platform
+      // writes with the new account: two customers of one name.
+      const { deps, contacts, reload } = await loadedPerson({
+        flagged,
+        config: { identityKeys: { Contact: ['LastName'] } },
+      });
+
+      const plan = await new FrozenDatasetLoader(deps).planLoad(reload);
+      const report = await new FrozenDatasetLoader(deps).load(reload);
+
+      expect(plan.personContacts).toBe(1);
+      expect(plan.perObject.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        reusedByKeys: 0,
+        toInsert: 0,
+        toDeactivate: 1,
+      });
+      expect(report.status).toBe('completed');
+      expect(report.purge.deactivated).toEqual({ Contact: 1 });
+      expect(report.purge.othersUnderKept).toBeUndefined();
+      expect(contacts.map(({ Id, IsActive__c }) => [Id, IsActive__c])).toEqual([
+        [PLATFORM_CONTACT, false],
+        [RELOADED_CONTACT, true],
+      ]);
+      const [last] = await recordedLoads(deps.sasDir);
+      expect(last.mapping.get('Contact-000001')).toBe(RELOADED_CONTACT);
+    },
+  );
+
+  it('names no contact it deactivated as the one of an account the target then refuses', async () => {
+    const { deps, contacts, reload } = await loadedPerson({
+      withCase: true,
+      config: { identityKeys: { Contact: ['LastName'] } },
+    });
+    const insert = vi.mocked(deps.writer.insert);
+    const taken = insert.getMockImplementation() as FrozenDmlWriter['insert'];
+    insert.mockImplementation(async (org, objectApiName, records) =>
+      objectApiName === 'Account'
+        ? records.map(() => ({ success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] }))
+        : taken(org, objectApiName, records),
+    );
+    insert.mockClear();
+
+    const report = await new FrozenDatasetLoader(deps).load(reload);
+
+    expect(contacts.map(({ IsActive__c }) => IsActive__c)).toEqual([false]);
+    expect(report.personContact.restored).toBe(0);
+    const [last] = await recordedLoads(deps.sasDir);
+    expect(last.mapping.has('Contact-000001')).toBe(false);
+    const cases = insert.mock.calls.flatMap(([, name, records]) =>
+      name === 'Case' ? records : [],
+    );
+    expect(cases.map(({ ContactId }) => ContactId ?? null)).not.toContain(PLATFORM_CONTACT);
+  });
+
+  it('leaves the contact a key finds with its account, both found again', async () => {
+    const { deps, contacts, reload } = await loadedPerson({
+      config: { identityKeys: { Account: ['LastName'], Contact: ['LastName'] } },
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(reload);
+
+    expect(report.purge).toMatchObject({ deleted: {}, deactivated: {} });
+    expect(contacts.map(({ Id, IsActive__c }) => [Id, IsActive__c])).toEqual([
+      [PLATFORM_CONTACT, true],
+    ]);
+  });
 
   it('leaves one a reload deactivated and someone brought back, and counts it as someone’s', async () => {
     const { deps, contacts, reload } = await loadedPerson({ flagged: true });

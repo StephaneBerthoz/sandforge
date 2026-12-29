@@ -34,6 +34,36 @@ describe('PersonContactsKept', () => {
     expect(picked({ ofItsParent: true }, { leftAlone: true })).toEqual([]);
   });
 
+  it('picks one the load matched for the contact of a person account, whose match it takes back, and leaves one matched for another', () => {
+    const matchedFor = (referenceId: string): [string[], string[], string[]] => {
+      const mapping = new Map([
+        [referenceId, CONTACT],
+        ['Contact-000009', '003000000000009AAA'],
+      ]);
+      const reused = new Set(mapping.keys());
+      const kept = new PersonContactsKept(
+        () => false,
+        () => false,
+        (key) => (key === KEY ? referenceId : undefined),
+        new Map([['Contact-000001', 'Account-000001']]),
+      );
+      kept.see(
+        { objectApiName: 'Contact', key: KEY, active: true, ofItsParent: true },
+        { id: CONTACT, under: { objectApiName: 'Account', id: ACCOUNT } },
+      );
+      kept.unmatch({ mapping, reused });
+      return [[...kept.accounts.keys()], [...mapping.keys()], [...reused]];
+    };
+
+    expect(matchedFor('Contact-000001')).toEqual([
+      [CONTACT],
+      ['Contact-000009'],
+      ['Contact-000009'],
+    ]);
+    const both = ['Contact-000002', 'Contact-000009'];
+    expect(matchedFor('Contact-000002')).toEqual([[], both, both]);
+  });
+
   it('picks nothing but a contact read under an account', () => {
     expect(picked({ ofItsParent: true, objectApiName: 'AccountContactRelation' })).toEqual([]);
     expect(picked({ ofItsParent: true, under: 'Opportunity' })).toEqual([]);

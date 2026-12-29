@@ -206,7 +206,7 @@ import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import { OthersUnderKept, othersUnderKeptLines } from './othersUnderKept.js';
-import { PersonContactsKept } from './personContactsKept.js';
+import { PersonContactsKept, type MatchedContacts } from './personContactsKept.js';
 import { asTheirLoadLeft, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
@@ -1666,7 +1666,7 @@ export class FrozenDatasetLoader {
     // A pilot's reload purges nothing, as its load does not.
     const purge =
       options.reload && !options.pilot
-        ? await this.planPurge(options.orgId, prepared.previousLoads, prepared.mapping)
+        ? await this.planPurge(options.orgId, prepared.previousLoads, prepared)
         : undefined;
     if (purge) {
       const along = await this.foundUnderThePurge(
@@ -2589,7 +2589,7 @@ export class FrozenDatasetLoader {
           progress: 23,
           message: 'Deleting what earlier loads created',
         });
-        const plan = await this.planPurge(orgId, previousLoads, mapping);
+        const plan = await this.planPurge(orgId, previousLoads, prepared);
         // What it finds hanging from what it purges would go with it: refused
         // before the purge's first delete, as its dry run is.
         const along = await this.foundUnderThePurge(orgId, plan.residuals, mapping, refIndex);
@@ -4241,11 +4241,14 @@ export class FrozenDatasetLoader {
    * load says it linked; each of those not matched again is left in place and
    * counted. A load that ran with identity keys the configuration no longer
    * gives could have linked a record of another object; nothing records it.
+   *
+   * @param matched - What this load matched. The contact of a person account
+   *   it does not find again is taken out of it: see {@link PersonContactsKept}.
    */
   private async planPurge(
     orgId: string,
     previousLoads: readonly PreviousLoad[],
-    mapping: ReadonlyMap<string, string>,
+    matched: MatchedContacts,
   ): Promise<PurgePlan> {
     const plan: PurgePlan = {
       residuals: new Map(),
@@ -4256,7 +4259,7 @@ export class FrozenDatasetLoader {
       personAccounts: new Map(),
     };
     const namedNow = new Map<string, string>();
-    for (const [key, id] of mapping) {
+    for (const [key, id] of matched.mapping) {
       if (!namedNow.has(recordKey(id))) namedNow.set(recordKey(id), key);
     }
     const seen = new Set<string>();
@@ -4383,7 +4386,9 @@ export class FrozenDatasetLoader {
       const others = new OthersUnderKept((key) => seen.has(key) || writtenWith.has(key), known);
       const people = new PersonContactsKept(
         (key) => writtenWith.has(key),
-        (key) => seen.has(key) || namedNow.has(key) || known.keys.has(key),
+        (key) => seen.has(key) || known.keys.has(key),
+        (key) => namedNow.get(key),
+        matched.personContacts,
       );
       plan.keptUnderDeactivated = await keptUnderDeactivated(
         reads,
@@ -4397,6 +4402,7 @@ export class FrozenDatasetLoader {
       plan.othersUnderKept = others.said();
       plan.personAccounts = people.accounts;
       for (const id of people.accounts.keys()) purgeOne(CONTACT, id);
+      people.unmatch(matched);
     }
     return plan;
   }
