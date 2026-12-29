@@ -2544,9 +2544,15 @@ export class SyncOrchestrator {
       const overwritten = recorder?.overwrittenCount?.() ?? 0;
       // So is what it deleted, brought back from the recycle bin.
       const deleted = recorder?.deleted ? deletedCount : 0;
+      // And what a Bulk API job created that no row was matched to: its row is
+      // counted failed, and the run's removal takes the record.
+      const createdCounts = new Map(createdByObject);
+      for (const [name, count] of recorder?.createdOfNoRow?.() ?? []) {
+        createdCounts.set(name, (createdCounts.get(name) ?? 0) + count);
+      }
       if (
         !recorder ||
-        (createdByObject.size === 0 && filesCreated === 0 && overwritten === 0 && deleted === 0)
+        (createdCounts.size === 0 && filesCreated === 0 && overwritten === 0 && deleted === 0)
       ) {
         return withFiles;
       }
@@ -2554,7 +2560,7 @@ export class SyncOrchestrator {
         ...withFiles,
         created: {
           runId: recorder.runId,
-          objects: [...createdByObject].map(([objectApiName, count]) => ({ objectApiName, count })),
+          objects: [...createdCounts].map(([objectApiName, count]) => ({ objectApiName, count })),
           files: filesCreated,
           ...(overwritten > 0 ? { overwritten } : {}),
           ...(deleted > 0 ? { deleted } : {}),

@@ -31,6 +31,12 @@ export interface BulkExecutionResult {
    */
   unmatchedIds?: string[];
   /**
+   * Of {@link unmatchedIds}, those the org says the job created
+   * (`sf__Created`): an upsert writes over some of its records. Set only when
+   * there is one.
+   */
+  unmatchedCreatedIds?: string[];
+  /**
    * How many records the job wrote that no row could be matched to, with
    * their ids or without: more than `unmatchedIds` holds when the org gave a
    * success without its `sf__Id`. Set only when there is one. A row left
@@ -96,6 +102,8 @@ export interface NormalizedBulkResults {
   outcomes: BulkRecordOutcome[];
   /** Real IDs of success rows that could not be attributed to an input record. */
   unattributedSuccessIds: string[];
+  /** Of {@link unattributedSuccessIds}, those the org says the job created; set only when there is one. */
+  unattributedCreatedIds?: string[];
   /**
    * How many success rows could not be attributed to an input record, with
    * an id or without: one the org gave without its `sf__Id` has no id to put
@@ -179,6 +187,7 @@ export function normalizeBulkJobResults(
   const count = upload.rows.length;
   const outcomes: BulkRecordOutcome[] = [];
   const unattributedSuccessIds: string[] = [];
+  const unattributedCreatedIds: string[] = [];
   let unattributedSuccesses = 0;
   const unattributedFailures: string[] = [];
   const claimed = new Array<boolean>(count).fill(false);
@@ -194,7 +203,9 @@ export function normalizeBulkJobResults(
       });
     } else {
       unattributedSuccesses++;
-      if (id !== undefined) unattributedSuccessIds.push(id);
+      if (id === undefined) return;
+      unattributedSuccessIds.push(id);
+      if (created === true) unattributedCreatedIds.push(id);
     }
   };
   const claimFailure = (
@@ -226,7 +237,11 @@ export function normalizeBulkJobResults(
     for (const row of rawResults.successfulResults ?? []) {
       const id = typeof row['sf__Id'] === 'string' ? row['sf__Id'] : undefined;
       const created = createdFlag(row['sf__Created']);
-      pending.push({ row, settle: (i) => claim(id, i, created), orphan: () => claim(id, -1) });
+      pending.push({
+        row,
+        settle: (i) => claim(id, i, created),
+        orphan: () => claim(id, -1, created),
+      });
     }
     for (const row of rawResults.failedResults ?? []) {
       const error =
@@ -263,7 +278,13 @@ export function normalizeBulkJobResults(
   }
 
   outcomes.sort((a, b) => a.recordIndex - b.recordIndex);
-  return { outcomes, unattributedSuccessIds, unattributedSuccesses, unattributedFailures };
+  return {
+    outcomes,
+    unattributedSuccessIds,
+    ...(unattributedCreatedIds.length > 0 ? { unattributedCreatedIds } : {}),
+    unattributedSuccesses,
+    unattributedFailures,
+  };
 }
 
 /**
@@ -609,6 +630,9 @@ export class BulkApiExecutor {
         outcomes: normalized.outcomes,
         ...(normalized.unattributedSuccessIds.length > 0
           ? { unmatchedIds: normalized.unattributedSuccessIds }
+          : {}),
+        ...(normalized.unattributedCreatedIds
+          ? { unmatchedCreatedIds: normalized.unattributedCreatedIds }
           : {}),
         ...(normalized.unattributedSuccesses > 0
           ? { unmatchedWrites: normalized.unattributedSuccesses }

@@ -27,6 +27,7 @@ import type {
 } from '@sandforge/shared';
 import type { CallLine } from '../../core/engine/callLines.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
+import type { UnmatchedWrites } from '../sync/unmatchedWrites.js';
 import type { SafetyTier } from '../../core/precheck/ProductionGuard.js';
 import type { PersonContactLink } from './types.js';
 
@@ -189,6 +190,7 @@ export interface FrozenDmlWriter {
       offset: number,
       outcomes: readonly OperationOutcome[],
       at?: readonly number[],
+      unmatched?: UnmatchedWrites,
     ) => void,
     onSending?: (rows: number) => CallLine,
     onUnanswered?: {

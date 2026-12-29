@@ -1816,6 +1816,40 @@ describe('FrozenDatasetLoader — what removing the load takes', () => {
     ]);
   });
 
+  it('keeps with its mapping a record a Bulk API job created that no row was matched to, for its removal to take', async () => {
+    const dataset = makeAccountContactDataset();
+    const sasDir = makeTmpDir();
+    const writer: FrozenDmlWriter = {
+      ...makeWriter([]),
+      insert: vi.fn<FrozenDmlWriter['insert']>(async (_org, objectApiName, records, onAnswered) => {
+        const outcomes = records.map((_record, index) =>
+          objectApiName === 'Contact'
+            ? { success: false, errors: ['No result returned by Bulk API job'] }
+            : { id: `001XX0000${index}AbCdEAAA`, success: true, errors: [] },
+        );
+        if (objectApiName === 'Contact') {
+          onAnswered?.(0, outcomes, undefined, {
+            job: '750XX00000AbCdEAAA',
+            ids: ['003XX00000AbCdEAAA'],
+            created: ['003XX00000AbCdEAAA'],
+          });
+        } else onAnswered?.(0, outcomes);
+        return outcomes;
+      }),
+    };
+    const deps = makeDeps({ dataset, writer, sasDir });
+
+    const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+
+    const contacts = report.perObject.find((o) => o.objectApiName === 'Contact');
+    expect(contacts).toMatchObject({ inserted: 0, failed: [{ referenceId: 'Contact-000001' }] });
+    const load = await recorded(sasDir);
+    expect(load && loadCreatedRecords(load)[0]).toEqual({
+      objectApiName: 'Contact',
+      ids: ['003XX00000AbCdEAAA'],
+    });
+  });
+
   describe('killed while a call is under way', () => {
     /**
      * A writer over the real adapter and the real batch writer, two rows a

@@ -782,8 +782,26 @@ describe('BulkApiExecutor', () => {
         state: 'no-result',
       });
       expect(result.unmatchedIds).toEqual(['01t000000000009AAA']);
+      expect(result.unmatchedCreatedIds).toEqual(['01t000000000009AAA']);
       expect(result.unmatchedWrites).toBe(1);
       expect(result.successIds).toContain('01t000000000009AAA');
+    });
+
+    it('tells the records an upsert created from those it wrote over, of the ones no row was matched to', async () => {
+      const { result } = await run(
+        'upsert',
+        [{ Code__c: 'A' }, { Code__c: 'B' }],
+        {
+          successfulResults: [
+            { sf__Id: '01t000000000008AAA', sf__Created: 'false', Code__c: 'A, otherwise' },
+            { sf__Id: '01t000000000009AAA', sf__Created: 'true', Code__c: 'B, otherwise' },
+          ],
+        },
+        { externalIdField: 'Code__c' },
+      );
+
+      expect(result.unmatchedIds).toEqual(['01t000000000008AAA', '01t000000000009AAA']);
+      expect(result.unmatchedCreatedIds).toEqual(['01t000000000009AAA']);
     });
 
     it('counts a record the job wrote without its id that no row was matched to, though it has no id to name', async () => {

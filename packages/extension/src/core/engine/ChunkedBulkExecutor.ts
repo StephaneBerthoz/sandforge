@@ -24,6 +24,8 @@ export interface ChunkedExecutionResult extends StreamingExecutionResult {
    * `successIds`, on no outcome. Each row left without a result names them.
    */
   unmatchedIds?: string[];
+  /** Of {@link unmatchedIds}, those the org says the job created; set only when there is one. */
+  unmatchedCreatedIds?: string[];
 }
 
 /** Default number of records per upload chunk. */
@@ -201,6 +203,9 @@ export class ChunkedBulkExecutor {
         outcomes,
         ...(normalized.unattributedSuccessIds.length > 0
           ? { unmatchedIds: normalized.unattributedSuccessIds }
+          : {}),
+        ...(normalized.unattributedCreatedIds
+          ? { unmatchedCreatedIds: normalized.unattributedCreatedIds }
           : {}),
       };
     } catch (err: unknown) {

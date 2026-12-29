@@ -31,6 +31,7 @@ import {
 } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { UnmatchedWrites } from './unmatchedWrites.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { ENCRYPTED_FIELD_TYPE, type ViewsEncrypted } from './encryptedFields.js';
@@ -83,11 +84,15 @@ export interface SyncOverwriteKeeper {
     rows: ReadonlyArray<Record<string, unknown>>,
     externalIdField?: string,
   ): Promise<string | undefined>;
-  /** A call answered, one outcome per row it sent: what it wrote over, and what it created. */
+  /**
+   * A call answered, one outcome per row it sent: what it wrote over, and what
+   * it created; `unmatched`, what it wrote that no row was matched to.
+   */
   answered(
     objectName: string,
     operation: BulkOperation,
     outcomes: readonly OperationOutcome[],
+    unmatched?: UnmatchedWrites,
   ): void;
 }
 
@@ -651,7 +656,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
         return refusalOf(objectName, rows.length, err);
       }
     },
-    answered: (objectName, operation, outcomes) => {
+    answered: (objectName, operation, outcomes, unmatched) => {
       if (operation === 'insert' || operation === 'upsert') {
         for (const outcome of outcomes) {
           if (
@@ -664,6 +669,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           }
         }
       }
+      for (const id of unmatched?.created ?? []) created.add(recordKey(id));
       const call = calls.get(objectName);
       calls.delete(objectName);
       if (!call || call.named.length === 0) return;
@@ -676,6 +682,9 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           written.add(recordKey(id));
         }
       });
+      // So is a record the job wrote that no row was matched to: said not
+      // written, the run's removal did not give it back.
+      for (const id of unmatched?.ids ?? []) written.add(recordKey(id));
       const notWritten = call.named.filter((id) => !written.has(recordKey(id)));
       // What a call the target refused kept is kept again by the call that
       // sends its rows again — without the owner the target did not have, a

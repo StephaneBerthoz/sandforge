@@ -7,7 +7,8 @@
  * Each insert or upsert call is kept before it goes, a Bulk API job again
  * with its id once the org has opened it, and what the call created once it
  * answers: every row an insert wrote, the rows of an upsert the org says it
- * created (`createdIds`). An update or a delete creates nothing of the run's,
+ * created (`createdIds`), and what a Bulk API job created that no row was
+ * matched to (`UnmatchedWrites`). An update or a delete creates nothing of the run's,
  * and is not kept: the records an upsert or an update wrote over were the
  * target's before.
  */
@@ -48,9 +49,9 @@ export function seedWriterCalls(
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
     },
-    answered: (objectName, operation, outcomes) => {
+    answered: (objectName, operation, outcomes, _at, unmatched) => {
       if (!creates(operation)) return;
-      const created = createdIds(operation, outcomes);
+      const created = [...createdIds(operation, outcomes), ...(unmatched?.created ?? [])];
       recorder.answered(objectName, created);
       onCreated?.(created.length);
     },

@@ -21,6 +21,7 @@
 import type { CallLine } from '../../core/engine/callLines.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { UnmatchedWrites } from './unmatchedWrites.js';
 
 /**
  * The calls of one write told to `onSending` before each goes, again before
@@ -36,13 +37,19 @@ import type { OperationOutcome } from './DataSync.js';
  * the insert; told row by row, a Frozen load's journal took a line per
  * record of the call, the first of which read as the call answered. Such a
  * call answered with none is told once, with none: told nothing, it stayed
- * under way in a Frozen load's journal. What `onSending` hands back —
+ * under way in a Frozen load's journal. What the call wrote that no record
+ * was matched to is told beside them (`unmatched`). What `onSending` hands back —
  * the promise of the line its journal keeps of the call — goes back to the
  * writer, which sends the call once it is written.
  */
 export function answeredInOrder(
   onAnswered:
-    | ((offset: number, outcomes: readonly OperationOutcome[], at?: readonly number[]) => void)
+    | ((
+        offset: number,
+        outcomes: readonly OperationOutcome[],
+        at?: readonly number[],
+        unmatched?: UnmatchedWrites,
+      ) => void)
     | undefined,
   onSending?: (rows: number) => CallLine,
 ): WriterCalls {
@@ -53,7 +60,7 @@ export function answeredInOrder(
       sent = rows;
       return onSending?.(rows);
     },
-    answered: (_objectName, _operation, outcomes, at) => {
+    answered: (_objectName, _operation, outcomes, at, unmatched) => {
       if (at && outcomes.length > 0) {
         const places: number[] = [];
         const told: OperationOutcome[] = [];
@@ -66,7 +73,8 @@ export function answeredInOrder(
         onAnswered?.(places[0] ?? offset, told, places);
       } else {
         // Of a call sent out of order, none: its place does not matter.
-        onAnswered?.(offset, outcomes);
+        if (unmatched) onAnswered?.(offset, outcomes, undefined, unmatched);
+        else onAnswered?.(offset, outcomes);
         if (!at) offset += sent;
       }
       sent = 0;

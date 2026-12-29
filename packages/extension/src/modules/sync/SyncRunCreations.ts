@@ -1773,8 +1773,11 @@ export interface SyncCreationRecorder {
    * The call {@link sending} announced answered: what it created, none
    * included, written at once, naming the Bulk API job the call is when the
    * org opened one.
+   *
+   * @param ofNoRow - Of `ids`, those no row of the call was matched to: the
+   *   write's own outcomes name none of them ({@link createdOfNoRow}).
    */
-  answered?(objectApiName: string, ids: readonly string[]): void;
+  answered?(objectApiName: string, ids: readonly string[], ofNoRow?: readonly string[]): void;
   /**
    * The call of `rows` rows of `objectApiName` {@link sending} announced broke
    * once it was out (`whatTheWriteLeft`): its answer never came back, and the
@@ -1912,6 +1915,11 @@ export interface SyncCreationRecorder {
   orgClock?(read: ReadClock, wanted?: () => boolean): void;
   /** How many records the run has written over so far, as its lines name them. */
   overwrittenCount?(): number;
+  /**
+   * Per object, how many records the run's calls created that no row was
+   * matched to: its removal takes them, and no outcome counts them.
+   */
+  createdOfNoRow?(): ReadonlyMap<string, number>;
   /**
    * Waits for what was noted to be written, and says why some of it could
    * not be, once: undefined when all of it was.
@@ -2175,6 +2183,8 @@ export class SyncRunCreations {
     };
     /** The ids the calls' answers wrote, until the write they belong to returned. */
     const answeredIds = new Set<string>();
+    /** Per object, how many records its calls created that no row names. */
+    const createdOfNoRow = new Map<string, number>();
     /**
      * `ids` in lines of what a line holds, past `first` written by the caller:
      * read back, a longer line is no line. One Bulk API job past it left a run
@@ -2233,8 +2243,12 @@ export class SyncRunCreations {
           },
         });
       },
-      answered: (objectApiName, ids) => {
+      answered: (objectApiName, ids, ofNoRow = []) => {
         if (!objectSchema.safeParse(objectApiName).success) return;
+        const unnamed = ofNoRow.filter((id) => idSchema.safeParse(id).success).length;
+        if (unnamed > 0) {
+          createdOfNoRow.set(objectApiName, (createdOfNoRow.get(objectApiName) ?? 0) + unnamed);
+        }
         const valid = ids.filter((id) => idSchema.safeParse(id).success);
         const job = jobOf.get(objectApiName);
         jobOf.delete(objectApiName);
@@ -2420,6 +2434,7 @@ export class SyncRunCreations {
         if (queued) void noteClock();
       },
       overwrittenCount: () => overwrites.count,
+      createdOfNoRow: () => createdOfNoRow,
       flush: async () => {
         await writes;
         return failure;

@@ -5350,12 +5350,20 @@ export class FrozenDatasetLoader {
       );
       result.inserted++;
     };
+    /** Records a Bulk API job created that no row was matched to: the load's, its removal's to take. */
+    const ofNoRow = (records: ReadonlyArray<readonly [string, string]>): void => {
+      const auditDates = payloads.some((payload) => AUDIT_DATE_FIELDS.some((f) => f in payload));
+      for (const [key, id] of records) {
+        mapping.set(key, id);
+        created.add(objectApiName, key, auditDates);
+      }
+    };
     await this.checkGuard(options, 'insert', objectApiName, payloads.length);
     const outcomes = await this.deps.writer.insert(
       options.orgId,
       objectApiName,
       payloads,
-      ...journalCallsOf(this.journal, objectApiName, toInsert),
+      ...journalCallsOf(this.journal, objectApiName, toInsert, ofNoRow),
     );
     const refused: Array<SentAgain & { referenceId: string; errors: string[] }> = [];
     /** The last answer of each record the writer sent again for a lock, by its key. */
@@ -5413,7 +5421,7 @@ export class FrozenDatasetLoader {
         options.orgId,
         objectApiName,
         refused.map((row) => row.payload),
-        ...journalCallsOf(this.journal, objectApiName, refused),
+        ...journalCallsOf(this.journal, objectApiName, refused, ofNoRow),
       );
     } catch (err: unknown) {
       notSentAgain(refused, extractErrorMessage(err));

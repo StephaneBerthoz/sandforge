@@ -202,6 +202,29 @@ describe('SyncOrchestrator — what a run creates, kept for its removal', () => 
     expect(result.created?.objects).toEqual([{ objectApiName: 'Account', count: 1 }]);
   });
 
+  it('counts what a job created that no row was matched to, and offers the removal of a run that created nothing else', async () => {
+    const recorder = {
+      ...memoryRecorder(),
+      createdOfNoRow: () => new Map([['Account', 2]]),
+    };
+
+    const refused = await orchestrator(
+      inserting(() => true),
+      recorder,
+    ).execute(config([objectConfig()]));
+    const some = await orchestrator(
+      inserting((record) => record.Name === 'Globex'),
+      recorder,
+    ).execute(config([objectConfig()]));
+
+    expect(refused.created).toEqual({
+      runId: 'run-1',
+      objects: [{ objectApiName: 'Account', count: 2 }],
+      files: 0,
+    });
+    expect(some.created?.objects).toEqual([{ objectApiName: 'Account', count: 4 }]);
+  });
+
   it('counts what an upsert wrote over, its values kept, and says it of a run that created nothing', async () => {
     const recorder = { ...memoryRecorder(), overwrittenCount: () => 2 };
     const unused = async (): Promise<never> => {

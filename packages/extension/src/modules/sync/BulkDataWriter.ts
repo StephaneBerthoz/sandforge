@@ -68,6 +68,7 @@ import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { SyncOverwriteKeeper } from './syncOverwrites.js';
 import { jobWords, sentAgainWords } from './syncRunWords.js';
+import { unmatchedWritesOf, type UnmatchedWrites } from './unmatchedWrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
@@ -326,12 +327,15 @@ export interface WriterCalls {
    *   before — the rows a duplicate rule refused in a Bulk API job, sent
    *   again through REST: the place of each outcome's row among the write's
    *   records. Absent, the call's rows follow the last call's.
+   * @param unmatched - What the call wrote that no outcome names: the records
+   *   of a Bulk API job no row was matched to. Absent, none.
    */
   answered(
     objectName: string,
     operation: BulkOperation,
     outcomes: readonly OperationOutcome[],
     at?: readonly number[],
+    unmatched?: UnmatchedWrites,
   ): void;
   /**
    * Set by an insert that links its rows to the records the target holds: a
@@ -423,9 +427,9 @@ function bothCalls(
       own.broken?.(objectName, operation, rows);
       more.broken?.(objectName, operation, rows);
     },
-    answered: (objectName, operation, outcomes, at) => {
-      own.answered(objectName, operation, outcomes, at);
-      more.answered(objectName, operation, outcomes, at);
+    answered: (objectName, operation, outcomes, at, unmatched) => {
+      own.answered(objectName, operation, outcomes, at, unmatched);
+      more.answered(objectName, operation, outcomes, at, unmatched);
     },
     // The one insert's own: a run's recorder links nothing.
     ...(more.ruledAlone ? { ruledAlone: more.ruledAlone.bind(more) } : {}),
@@ -454,6 +458,10 @@ function bothCalls(
  * (`SyncCreationRecorder.toDelete`) names them before it goes, and those the
  * org did not delete once it answered: named after the object's last call
  * alone, a full disk stopped none of the calls, and a killed run named none.
+ *
+ * A record a Bulk API job wrote that no row was matched to is kept as any
+ * other of the call (`UnmatchedWrites`): in the log alone, the run's removal
+ * left it in the target.
  *
  * Given the run's keeper of what it writes over (`syncOverwrites`), each call
  * that writes records asks it first, and tells it how it answered: an update
@@ -504,20 +512,25 @@ export function syncWriterCalls(
       // Its answer never came back: each record it names may be deleted, and stays named.
       else if (deleting.delete(objectName)) recorder.deleteBroke?.(objectName, rows);
     },
-    answered: (objectName, operation, outcomes) => {
+    answered: (objectName, operation, outcomes, _at, unmatched) => {
       const named = operation === 'delete' ? deleting.get(objectName) : undefined;
       if (creates(operation)) {
-        recorder.answered?.(objectName, createdIds(operation, outcomes));
+        const created = createdIds(operation, outcomes);
+        if (unmatched && unmatched.created.length > 0) {
+          recorder.answered?.(objectName, [...created, ...unmatched.created], unmatched.created);
+        } else recorder.answered?.(objectName, created);
       } else if (named) {
         deleting.delete(objectName);
+        const gone = new Set(unmatched?.ids.map((id) => id.slice(0, 15)));
         recorder.deleteAnswered?.(
           objectName,
-          named.filter((_, at) => outcomes[at]?.success !== true),
+          named.filter((id, at) => outcomes[at]?.success !== true && !gone.has(id.slice(0, 15))),
         );
       } else if (outcomes.length > 0) {
         recorder.writing?.(objectName, outcomes.length, true);
       }
-      overwrites?.answered(objectName, operation, outcomes);
+      if (unmatched) overwrites?.answered(objectName, operation, outcomes, unmatched);
+      else overwrites?.answered(objectName, operation, outcomes);
     },
   };
 }
@@ -1063,6 +1076,7 @@ export class BulkDataWriter {
     // The job is created once its line is written, and closed once the line
     // naming it by its id is: see `closedOnceNamed`.
     let named: CallLine;
+    let openedAs: string | undefined;
     const bulkDeps: BulkApiExecutorDeps = {
       connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
@@ -1070,6 +1084,7 @@ export class BulkDataWriter {
         this.deps.onProgress(processed, total, jobWords('Streaming', operation, objectName));
       },
       onOpened: (jobId) => {
+        openedAs = jobId;
         named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
       },
     };
@@ -1090,6 +1105,7 @@ export class BulkDataWriter {
       throw new WriteCancelledError(objectName);
     }
     this.logUnmatched(`Streaming ${operation} ${objectName}`, streamResult.unmatchedIds);
+    const unmatched = unmatchedWritesOf(operation, streamResult, openedAs);
     const answers = (streamResult.outcomes ?? []).map((outcome) =>
       this.withExistingRecord(objectName, {
         id: outcome.id,
@@ -1100,7 +1116,8 @@ export class BulkDataWriter {
       }),
     );
     const outcomes = await this.linksTaken(calls, answers);
-    calls?.answered(objectName, operation, outcomes);
+    if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
+    else calls?.answered(objectName, operation, outcomes);
     return outcomes;
   }
 
@@ -1129,6 +1146,7 @@ export class BulkDataWriter {
     // The job is created once its line is written, and closed once the line
     // naming it by its id is: see `closedOnceNamed`.
     let named: CallLine;
+    let openedAs: string | undefined;
     const bulkDeps: BulkApiExecutorDeps = {
       connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
@@ -1137,6 +1155,7 @@ export class BulkDataWriter {
       },
       signal: this.deps.signal,
       onOpened: (jobId) => {
+        openedAs = jobId;
         named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
       },
     };
@@ -1163,6 +1182,7 @@ export class BulkDataWriter {
       throw new WriteCancelledError(objectName);
     }
     this.logUnmatched(`Bulk ${operation} ${objectName}`, bulkResult.unmatchedIds);
+    const unmatched = unmatchedWritesOf(operation, bulkResult, openedAs);
     // Real per-record outcomes: input-aligned, real Salesforce IDs (the old
     // code fabricated `bulk-${i}` IDs and assumed the first successCount
     // records had succeeded).
@@ -1176,7 +1196,8 @@ export class BulkDataWriter {
       }),
     );
     const outcomes = await this.linksTaken(calls, answers);
-    calls?.answered(objectName, operation, outcomes);
+    if (unmatched) calls?.answered(objectName, operation, outcomes, undefined, unmatched);
+    else calls?.answered(objectName, operation, outcomes);
     return outcomes;
   }
 
@@ -1549,7 +1570,7 @@ export class BulkDataWriter {
   /**
    * Log every id of a record the job wrote that no row could be matched to.
    * The rows left without a result name ten of them; the log keeps them all,
-   * as they are the only trace of records no row maps.
+   * as does the journal of a run that keeps one (`UnmatchedWrites`).
    */
   private logUnmatched(job: string, ids: readonly string[] | undefined): void {
     if (ids && ids.length > 0) {
