@@ -7662,6 +7662,7 @@ export class ForgeHandler implements DomainHandler {
           contactPointsNeutralized: entry.contactPoints
             ? entry.contactPoints.neutralized
             : config?.keepContactPoints !== true,
+          ...(entry.owners?.choice === 'same' ? { ownersKept: true as const } : {}),
           ...(config?.fieldMappings ? { fieldMappings: config.fieldMappings } : {}),
           // Recorded as it ended: it began its duration before.
           startedAt: new Date(Date.parse(entry.timestamp) - entry.duration),

@@ -255,6 +255,25 @@ describe('forge:verify-masking:request', () => {
     ]);
   });
 
+  it.each(['same', 'me'] as const)(
+    'looks for the users of a run whose owners are the %s as that run did',
+    async (choice) => {
+      const owners = {
+        choice,
+        kept: 0,
+        byUsername: 0,
+        toRunningUser: 1,
+        reasons: { notInTarget: 0, inactive: 0, queueMissing: 0 },
+      };
+      data.set('forge:history', [pastRun({ owners })]);
+
+      await handler.handle(request({ forgeId: 'forge-run' }));
+
+      const clone = mockVerifyCloneMasking.mock.calls[0]![1];
+      expect(clone.ownersKept).toBe(choice === 'same' ? true : undefined);
+    },
+  );
+
   it('sets against their source what the run anonymized as it wrote, a parent from outside the graph included', async () => {
     // The graph names no field of an object no node knows the fields of,
     // which the run anonymized by its detector: its copies were read by

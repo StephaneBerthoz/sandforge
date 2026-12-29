@@ -109,8 +109,10 @@ const RecordIds: React.FC<RecordIdsProps> = ({ ids, count, object, org, onOpen }
  * source they were made from, Forge's results ask for it — says so in its
  * verdict and its counts, with the copies whose source is gone or changed
  * since the run, the contact points that still reach someone, and the texts
- * to read again, which the verdict does not count. Under the verdict, what no
- * verification sees: the name of someone the run did not hold.
+ * to read again, which the verdict does not count. Either names the people its
+ * records point at whom it could look for nowhere, their names unread, and,
+ * under the verdict, what no verification sees: the name of someone the run
+ * did not hold.
  */
 export const VerificationResult: React.FC<{
   found: MaskingVerification;
@@ -121,7 +123,7 @@ export const VerificationResult: React.FC<{
     (sum, o) => sum + o.fields.reduce((n, f) => n + f.compared, 0),
     0,
   );
-  const { totals, reads } = found;
+  const { totals, reads, peopleNotRead = [] } = found;
   /** The org the records open in, as the page names it. */
   const orgName = found.org.name;
   const clone = found.from === 'clone';
@@ -190,6 +192,35 @@ export const VerificationResult: React.FC<{
             count: found.sendersApart,
             formatted: formatNumber(found.sendersApart),
           })}
+        </p>
+      )}
+      {peopleNotRead.map(({ objectApiName, code, people, from }) => (
+        <p
+          key={`${objectApiName} ${code} ${String(people === undefined)}`}
+          className="text-status-warning"
+          data-testid="masking-verify-people-not-read"
+        >
+          {people === undefined
+            ? t('dataops.verify.peopleNotReadThrough', {
+                object: objectApiName,
+                from: from.join(', '),
+                code,
+              })
+            : t('dataops.verify.peopleNotRead', {
+                count: people,
+                formatted: formatNumber(people),
+                object: objectApiName,
+                from: from.join(', '),
+                code,
+              })}
+        </p>
+      ))}
+      {peopleNotRead.length > 0 && (
+        <p className="text-text-secondary">{t('dataops.verify.peopleNotReadNext')}</p>
+      )}
+      {found.ownersKept && (
+        <p className="text-text-secondary" data-testid="masking-verify-owners-kept">
+          {t('dataops.verify.ownersKept')}
         </p>
       )}
       {reads.stoppedAtBound && (

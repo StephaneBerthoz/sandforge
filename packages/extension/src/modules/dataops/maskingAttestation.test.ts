@@ -589,6 +589,38 @@ describe('the attestation of a clone', () => {
     );
   });
 
+  it('says the people it could look for nowhere, how many and on which objects', async () => {
+    const clone = await ofAClone();
+    expect(attestationOf(clone)).not.toHaveProperty('peopleNotRead');
+    expect(attestationOf(clone)).not.toHaveProperty('ownersKept');
+    expect(attestationMarkdown(clone)).not.toContain('Not looked for');
+
+    const peopleNotRead = [
+      { objectApiName: 'Contact', code: 'INVALID_FIELD', people: 1, from: ['Case'] },
+      { objectApiName: 'CaseContactRole', code: 'INSUFFICIENT_ACCESS', from: ['Case'] },
+    ];
+    const said = {
+      ...clone,
+      verdict: 'incomplete' as const,
+      peopleNotRead,
+      ownersKept: true as const,
+    };
+    expect(attestationOf(said)).toMatchObject({ peopleNotRead, ownersKept: true });
+    const markdown = attestationMarkdown(said);
+    expect(markdown).toContain(
+      '\nNot looked for: the name of 1 person of Contact the Case records point at, which could ' +
+        'not be read (INVALID_FIELD).\n',
+    );
+    expect(markdown).toContain(
+      '\nNot looked for: the people the Case records lead to through CaseContactRole, which ' +
+        'could not be read (INSUFFICIENT_ACCESS). A text may still hold one of these names',
+    );
+    expect(markdown).toContain(
+      '\nNot looked for: the names of users: the run kept the same owners.\n',
+    );
+    expect(markdown).toContain('or the name of someone they point at could not be read.');
+  });
+
   it('says in Markdown what the copies were set against, and counts what a clone counts', async () => {
     const markdown = attestationMarkdown(await ofAClone());
 

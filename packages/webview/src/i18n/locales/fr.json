@@ -4232,6 +4232,11 @@
         "incomplete": "Incomplet : aucune valeur restante trouvée, mais des enregistrements n'ont pas été relus, aucune copie n'en a été gardée, ou l'exécution n'a pas indiqué tout ce qu'elle a laissé."
       },
       "totals": "Conservés : {{kept}} · Vérifiés : {{verified}} · Disparus depuis : {{gone}} · Non relus : {{notRead}} · Requêtes : {{requests}} · {{seconds}} s",
+      "peopleNotRead_one": "Non cherché : le nom de {{formatted}} personne de {{object}} vers laquelle pointent les enregistrements {{from}}, qui n'a pas pu être lu ({{code}}).",
+      "peopleNotRead_other": "Non cherchés : les noms de {{formatted}} personnes de {{object}} vers lesquelles pointent les enregistrements {{from}}, qui n'ont pas pu être lus ({{code}}).",
+      "peopleNotReadThrough": "Non cherchées : les personnes auxquelles les enregistrements {{from}} mènent par {{object}}, qui n'a pas pu être lu ({{code}}).",
+      "peopleNotReadNext": "Un texte peut encore contenir un de ces noms. Donnez à l'utilisateur qui les lit l'accès à ces enregistrements, à leur prénom et à leur nom, puis vérifiez à nouveau.",
+      "ownersKept": "Les noms des utilisateurs n'ont pas été cherchés : l'exécution a gardé les mêmes propriétaires.",
       "stoppedAtBound": "Arrêtée à sa limite de {{max}} requêtes : en ligne de commande, verify avec un --max-requests plus élevé lit la suite.",
       "fieldLeft_one": "{{object}}.{{field}} : {{formatted}} valeur restante sur {{compared}} comparées",
       "fieldLeft_other": "{{object}}.{{field}} : {{formatted}} valeurs restantes sur {{compared}} comparées",
@@ -4281,7 +4286,7 @@
         "verdict": {
           "clean": "Aucune valeur restante : chaque copie a été lue et comparée à son enregistrement d'origine, et aucune des valeurs cherchées n'y a été trouvée, ni une adresse ou un numéro qui joint quelqu'un.",
           "left": "Valeurs restantes : des copies gardent une valeur de leur enregistrement d'origine, dans un champ anonymisé ou dans un autre champ texte, ou une adresse ou un numéro qui joint quelqu'un.",
-          "incomplete": "Incomplet : aucune valeur restante trouvée, mais des copies n'ont pas été lues, leur enregistrement d'origine a disparu ou changé depuis l'exécution, ou un champ anonymisé n'a pas été comparé."
+          "incomplete": "Incomplet : aucune valeur restante trouvée, mais des copies n'ont pas été lues, leur enregistrement d'origine a disparu ou changé depuis l'exécution, un champ anonymisé n'a pas été comparé, ou le nom d'une personne vers laquelle elles pointent n'a pas pu être lu."
         },
         "cannotSee": "Cette vérification ne peut pas voir, dans un texte, un prénom ou un nom de famille seul d'une personne que l'enregistrement ne concerne pas (sauf un nom de famille après une civilité), ni le nom d'une personne que l'exécution n'a pas copiée.",
         "cannotSeeStandard": "Cette vérification ne peut pas voir, dans un texte, un prénom ou un nom de famille seul, ni le nom d'une personne que l'exécution n'a pas copiée.",

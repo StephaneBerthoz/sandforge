@@ -178,6 +178,51 @@ describe('ForgeResultsMasking', () => {
     );
   });
 
+  it('says the people it could look for nowhere, how many, on which objects, and what to do', () => {
+    const { unmount } = render(
+      <ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} />,
+    );
+    expect(screen.queryByTestId('masking-verify-people-not-read')).toBeNull();
+    expect(screen.queryByTestId('masking-verify-owners-kept')).toBeNull();
+    unmount();
+
+    render(
+      <ForgeResultsMasking
+        run={{
+          ...RUN,
+          maskingVerification: {
+            ...FOUND,
+            verdict: 'incomplete',
+            peopleNotRead: [
+              { objectApiName: 'Contact', code: 'INVALID_FIELD', people: 1200, from: ['Case'] },
+              { objectApiName: 'Contact', code: 'INVALID_FIELD', from: ['Account'] },
+            ],
+            ownersKept: true,
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.getAllByTestId('masking-verify-people-not-read').map((line) => line.textContent),
+    ).toEqual([
+      'Not looked for: the names of 1,200 people of Contact that the Case records point at, ' +
+        'which could not be read (INVALID_FIELD).',
+      'Not looked for: the people the Account records lead to through Contact, which could not ' +
+        'be read (INVALID_FIELD).',
+    ]);
+    const said = (testId: string): string => screen.getByTestId(testId).textContent ?? '';
+    expect(said('masking-verify-result')).toContain(
+      'Give the user who reads them access to these records',
+    );
+    expect(said('masking-verify-owners-kept')).toBe(
+      'The names of users were not looked for: the run kept the same owners.',
+    );
+    expect(said('masking-verify-verdict')).toMatch(
+      /or the name of someone they point at could not be read\.$/,
+    );
+  });
+
   it('keeps what it found on the results on screen, which the report says', () => {
     render(<ForgeResultsMasking run={RUN} />);
 

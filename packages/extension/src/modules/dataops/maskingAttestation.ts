@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import type {
   MaskingFoundAs,
   MaskingHistoryLeft,
+  MaskingPeopleNotRead,
   MaskingReachableAs,
   MaskingToReadAs,
   MaskingVerdict,
@@ -29,7 +30,7 @@ import type {
   MaskingVerifiedTotals,
   RunAnonymizationMode,
 } from '@sandforge/shared';
-import { AUTO_PERSONAL_TEMPLATE_ID } from '@sandforge/shared';
+import { AUTO_PERSONAL_TEMPLATE_ID, peopleNotLookedForWords } from '@sandforge/shared';
 
 import { sendersApartWords } from './namesInTexts.js';
 import { recognizedSinceKept, recognizedSinceWords } from './recognizedSince.js';
@@ -93,6 +94,10 @@ export interface MaskingAttestation {
   anonymizationMode: RunAnonymizationMode | null;
   /** Of a clone, the names whoever wrote in gave, looked for in the texts about their message alone. */
   sendersApart?: number;
+  /** Of a clone, the people its records point at whose names could not be read, looked for in no text: never clean. */
+  peopleNotRead?: MaskingPeopleNotRead[];
+  /** Of a clone that kept the same owners, set: no text was read for the names of users. */
+  ownersKept?: true;
   rules: MaskingVerifiedRule[];
   run: { id?: string };
   /** Of a snapshot whose run did not say every record it left as it was: never clean. */
@@ -132,6 +137,10 @@ export function attestationOf(verification: MaskingVerification): MaskingAttesta
           : 'standard'
         : null),
     ...(verification.sendersApart !== undefined ? { sendersApart: verification.sendersApart } : {}),
+    ...(verification.peopleNotRead
+      ? { peopleNotRead: verification.peopleNotRead.map((p) => ({ ...p, from: [...p.from] })) }
+      : {}),
+    ...(verification.ownersKept ? { ownersKept: true as const } : {}),
     rules: verification.rules.map((rule) => ({ ...rule })),
     run: verification.runId !== undefined ? { id: verification.runId } : {},
     ...(verification.leftUnsaid ? { leftUnsaid: true as const } : {}),
@@ -233,7 +242,8 @@ const CLONE_VERDICT_WORDS: Readonly<Record<MaskingVerdict, string>> = {
     'in another text field, or an address or a number that reaches someone.',
   incomplete:
     'Incomplete: no value was found left, but copies were not read, their source record is ' +
-    'gone or changed since the run, or an anonymized field was not compared.',
+    'gone or changed since the run, an anonymized field was not compared, or the name of someone ' +
+    'they point at could not be read.',
 };
 
 /**
@@ -434,6 +444,9 @@ export function attestationMarkdown(verification: MaskingVerification): string {
   if (attested.sendersApart) {
     const said = sendersApartWords(attested.sendersApart);
     lines.push(`Looked for less widely: ${said}.`, '');
+  }
+  for (const words of peopleNotLookedForWords(attested)) {
+    lines.push(`Not looked for: ${words}.`, '');
   }
   if (attested.leftUnsaid) {
     lines.push(

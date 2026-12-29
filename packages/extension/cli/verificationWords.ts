@@ -14,6 +14,7 @@ import {
   FIELDS_NOT_RECORDED,
   NOT_ON_THIS_MACHINE,
   type MaskingToReadAs,
+  peopleNotLookedForWords,
   type MaskingVerification,
 } from '@sandforge/shared';
 
@@ -139,6 +140,9 @@ export function verificationLines(verification: MaskingVerification): string[] {
   }
   if (verification.sendersApart) {
     lines.push(`  ${sendersApartWords(verification.sendersApart)}`);
+  }
+  for (const words of peopleNotLookedForWords(verification)) {
+    lines.push(`  not looked for: ${words}`);
   }
   const toRead = new Set(
     verification.objects.flatMap((object) => (object.toReadAgain ?? []).map(({ as }) => as)),

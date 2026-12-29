@@ -65,6 +65,8 @@ const valuesSummarySchema = z.object({
   result: z
     .object({
       contactPoints: z.object({ neutralized: z.boolean() }).optional().catch(undefined),
+      // Whose the records went in as: the same owners, whom the run left named in the texts.
+      owners: z.object({ choice: z.string() }).optional().catch(undefined),
       // Unread, it is unsaid: the copies it would name are counted apart.
       anonymizedAsWritten: fieldsOfObjectsSchema.optional().catch(undefined),
       // The short texts the mode everything read: compared as the run wrote them.
@@ -138,6 +140,7 @@ export function valuesOfSummary(
       ...compared,
       mode: summary.anonymizationMode ?? 'standard',
       contactPointsNeutralized: summary.result?.contactPoints?.neutralized === true,
+      ...(summary.result?.owners?.choice === 'same' ? { ownersKept: true as const } : {}),
       ...(summary.fieldMappings && Object.keys(summary.fieldMappings).length > 0
         ? { fieldMappings: summary.fieldMappings }
         : {}),

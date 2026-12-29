@@ -4232,6 +4232,11 @@
         "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há registros que não foram lidos ou dos quais nenhuma cópia foi guardada, ou a execução não informou tudo o que deixou."
       },
       "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
+      "peopleNotRead_one": "Não procurado: o nome de {{formatted}} pessoa de {{object}} para a qual apontam os registros de {{from}}, que não pôde ser lido ({{code}}).",
+      "peopleNotRead_other": "Não procurados: os nomes de {{formatted}} pessoas de {{object}} para as quais apontam os registros de {{from}}, que não puderam ser lidos ({{code}}).",
+      "peopleNotReadThrough": "Não procuradas: as pessoas a que os registros de {{from}} levam por meio de {{object}}, que não pôde ser lido ({{code}}).",
+      "peopleNotReadNext": "Um texto ainda pode conter um desses nomes. Dê ao usuário que os lê acesso a esses registros, ao nome e ao sobrenome, e verifique de novo.",
+      "ownersKept": "Os nomes dos usuários não foram procurados: a execução manteve os mesmos proprietários.",
       "stoppedAtBound": "Parou no limite de {{max}} solicitações: na linha de comando, verify com um --max-requests maior lê o restante.",
       "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} valor restante de {{compared}} comparados",
       "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} valores restantes de {{compared}} comparados",
@@ -4281,7 +4286,7 @@
         "verdict": {
           "clean": "Nenhum valor restante: cada cópia foi lida e comparada com seu registro de origem, e em nenhuma foi encontrado um valor procurado, nem um endereço ou um número que alcance alguém.",
           "left": "Valores restantes: há cópias que ainda guardam um valor do seu registro de origem, em um campo anonimizado ou em outro campo de texto, ou um endereço ou um número que alcança alguém.",
-          "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, ou um campo anonimizado não foi comparado."
+          "incomplete": "Incompleto: nenhum valor restante foi encontrado, mas há cópias que não foram lidas, seu registro de origem sumiu ou mudou desde a execução, um campo anonimizado não foi comparado, ou o nome de alguém para quem elas apontam não pôde ser lido."
         },
         "cannotSee": "Esta verificação não consegue ver, em um texto, um primeiro nome ou um sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento), nem o nome de alguém que a execução não copiou.",
         "cannotSeeStandard": "Esta verificação não consegue ver, em um texto, um primeiro nome ou um sobrenome sozinho, nem o nome de alguém que a execução não copiou.",

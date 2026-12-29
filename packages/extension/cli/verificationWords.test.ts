@@ -127,6 +127,29 @@ describe('the lines of a clone’s verification', () => {
   });
 });
 
+describe('the people a clone’s verification could not look for', () => {
+  it('are said by how many they are and who points at them, the verdict naming them too', () => {
+    const lines = verificationLines({
+      ...VERIFICATION,
+      from: 'clone',
+      verdict: 'incomplete',
+      peopleNotRead: [
+        { objectApiName: 'Contact', code: 'INVALID_FIELD', people: 2, from: ['Case'] },
+      ],
+      ownersKept: true,
+    });
+
+    expect(lines).toContain(
+      '  not looked for: the names of 2 people of Contact the Case records point at, which could ' +
+        'not be read (INVALID_FIELD). A text may still hold one of these names: give the user who ' +
+        'reads them access to these records and to their first and last names, then verify again',
+    );
+    expect(lines).toContain('  not looked for: the names of users: the run kept the same owners');
+    expect(lines.at(-1)).toMatch(/^Incomplete: .* or the name of someone they point at could/);
+    expect(verificationLines(VERIFICATION).join('\n')).not.toContain('not looked for');
+  });
+});
+
 describe('a verification read back', () => {
   it('is one a command answered, and nothing of another shape', () => {
     expect(isMaskingVerification(VERIFICATION)).toBe(true);

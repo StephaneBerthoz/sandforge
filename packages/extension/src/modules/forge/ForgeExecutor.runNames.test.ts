@@ -327,15 +327,34 @@ async function verified(
   { summary, target }: Ran,
   source: Org,
   alter: Readonly<Record<string, Row>> = {},
+  {
+    refuse,
+    ownersKept = false,
+    maxRequests,
+  }: {
+    /** Whether the source refuses a statement. */
+    refuse?: (soql: string) => boolean;
+    ownersKept?: boolean;
+    maxRequests?: number;
+  } = {},
 ): Promise<MaskingVerification> {
-  const org = (rowsOf: (object: string) => Row[]): CloneOrg => {
+  const org = (
+    rowsOf: (object: string) => Row[],
+    refuses?: (soql: string) => boolean,
+  ): CloneOrg => {
     const query = async (soql: string): Promise<{ totalSize: number; records: unknown[] }> => {
       const statement = parseSoql(soql);
+      if (refuses?.(soql)) throw noSuchObject('INVALID_FIELD', statement.object);
+      if (NO_ROLE_IN.has(statement.object)) return { totalSize: 0, records: [] };
+      if (!source[statement.object]) throw noSuchObject('INVALID_TYPE', statement.object);
       const records = selectFrom(rowsOf(statement.object), statement);
       return { totalSize: records.length, records };
     };
     return {
-      describe: async (object: string) => ({ name: object, fields: source[object].fields }),
+      describe: async (object: string) => {
+        if (!source[object]) throw noSuchObject('NOT_FOUND', object);
+        return { name: object, fields: source[object].fields };
+      },
       query,
       queryAll: query,
     } as CloneOrg;
@@ -345,7 +364,7 @@ async function verified(
   );
   return verifyCloneMasking(
     {
-      source: org((object) => source[object].rows),
+      source: org((object) => source[object].rows, refuse),
       target: org((object) =>
         [...(target.get(object) ?? [])].map(([rowId, row]) => ({
           ...row,
@@ -367,8 +386,14 @@ async function verified(
       ),
       mode: 'everything',
       contactPointsNeutralized: true,
+      ...(ownersKept ? { ownersKept: true as const } : {}),
     },
-    { verificationId: 'v', source: { name: 'src' }, target: { name: 'tgt' } },
+    {
+      verificationId: 'v',
+      source: { name: 'src' },
+      target: { name: 'tgt' },
+      ...(maxRequests !== undefined ? { maxRequests } : {}),
+    },
   );
 }
 
@@ -1407,7 +1432,7 @@ describe('a clone in the mode everything, the people its records point at', () =
     expect(asked).toEqual([
       'SELECT Id, FirstName, LastName, AccountId FROM Contact ' +
         `WHERE AccountId IN (${accounts})`,
-      `SELECT ContactId FROM AccountContactRelation WHERE AccountId IN (${accounts})`,
+      `SELECT Id, ContactId FROM AccountContactRelation WHERE AccountId IN (${accounts})`,
       `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEO}')`,
     ]);
   });
@@ -1520,5 +1545,99 @@ describe('a clone in the mode everything, the people its records point at', () =
     // The names of the accounts, and the tables of the contacts and the leads.
     expect(read).toBe(3);
     expect(more).toBe(read);
+  });
+
+  describe('as its verification reads it', () => {
+    const cloned = (source: Org, how: ExecuteOptions = {}): Promise<Ran> =>
+      clone(
+        'everything',
+        { owners: 'me', beforeWrite: async () => undefined, ...how },
+        { source, leftOut: LEFT_OUT },
+      );
+
+    it('finds nothing left of a run that read whom its records point at', async () => {
+      const source = pointing();
+      const verification = await verified(await cloned(source), source);
+
+      expect(verification.verdict).toBe('clean');
+      expect(verification).not.toHaveProperty('peopleNotRead');
+    });
+
+    it.each([
+      ['Subject', CASE, 'Colis de Astrid Lindqvist pour Atlas Partners', 'Case'],
+      ['Description', CASE, 'Rappeler Astrid demain.', 'Case'],
+      ['Description', CASE, 'Vu avec Marchetti, Léo', 'Case'],
+      ['Description', CASE, 'Vu avec Nadia Ferrand', 'Case'],
+      ['Description', ATLAS, 'Suivi par Astrid Lindqvist', 'Account'],
+    ])(
+      'finds in %s the name of someone the run did not copy, left there',
+      async (field, sourceId, left, object) => {
+        const source = pointing();
+        const verification = await verified(await cloned(source), source, {
+          [sourceId]: { [field]: left },
+        });
+
+        expect(verification.verdict).toBe('left');
+        const of = verification.objects.find(({ objectApiName }) => objectApiName === object);
+        expect(of?.elsewhere).toContainEqual(
+          expect.objectContaining({ fieldApiName: field, as: 'name', records: 1 }),
+        );
+      },
+    );
+
+    it('looks for no owner a run kept by name', async () => {
+      const source = pointing();
+      const ran = await cloned(source, { owners: 'same' });
+
+      expect(ran.copies.get(CASE)!['Description']).toContain('Nadia Ferrand');
+      expect(await verified(ran, source, {}, { ownersKept: true })).toMatchObject({
+        verdict: 'clean',
+        ownersKept: true,
+      });
+      expect((await verified(ran, source)).verdict).toBe('left');
+    });
+
+    it('takes no made-up name that someone else of the source has for a name left', async () => {
+      const source = pointing();
+      const ran = await cloned(source);
+      const madeUp = /^Colis de (\S+) (\S+) pour /.exec(String(ran.copies.get(CASE)!['Subject']))!;
+      // A source anonymized before: a lead of another record goes by that name.
+      source.Lead.rows.push({ Id: id('00Q', 9), FirstName: madeUp[1], LastName: madeUp[2] });
+      source.Account.fields.push(lookup('Referent__c', 'Lead'));
+      source.Account.rows[0]['Referent__c'] = id('00Q', 9);
+
+      expect((await verified(ran, source)).verdict).toBe('clean');
+    });
+
+    it('says how many it could not look for, on which objects, and never that nothing is left', async () => {
+      const source = pointing();
+      const verification = await verified(
+        await cloned(source),
+        source,
+        {},
+        { refuse: (soql) => /FROM (Contact|Lead)\b/.test(soql) },
+      );
+
+      expect(verification.verdict).toBe('incomplete');
+      expect(verification.peopleNotRead).toEqual([
+        { objectApiName: 'Contact', code: 'INVALID_FIELD', people: 1, from: ['Case'] },
+        { objectApiName: 'Lead', code: 'INVALID_FIELD', people: 1, from: ['Case'] },
+        // The contacts of the accounts, whom nothing counted.
+        { objectApiName: 'Contact', code: 'INVALID_FIELD', from: ['Account'] },
+      ]);
+      // Every copy was compared all the same.
+      expect(verification.totals.notRead).toBe(0);
+    });
+
+    it('is not clean when its bound of requests stops it before it read them all', async () => {
+      const source = pointing();
+      const ran = await cloned(source);
+      const all = await verified(ran, source);
+      const held = await verified(ran, source, {}, { maxRequests: all.reads.requests - 4 });
+
+      expect(held.verdict).toBe('incomplete');
+      expect(held.reads.stoppedAtBound).toBe(true);
+      expect(held.reads.requests).toBeLessThanOrEqual(all.reads.requests - 4);
+    });
   });
 });

@@ -4232,6 +4232,11 @@
         "incomplete": "Incomplete: no value was found left, but some records were not read, no copy of them was kept, or the run did not say all it left."
       },
       "totals": "Kept: {{kept}} · Verified: {{verified}} · Gone since: {{gone}} · Not read: {{notRead}} · Requests: {{requests}} · {{seconds}} s",
+      "peopleNotRead_one": "Not looked for: the name of {{formatted}} person of {{object}} that the {{from}} records point at, which could not be read ({{code}}).",
+      "peopleNotRead_other": "Not looked for: the names of {{formatted}} people of {{object}} that the {{from}} records point at, which could not be read ({{code}}).",
+      "peopleNotReadThrough": "Not looked for: the people the {{from}} records lead to through {{object}}, which could not be read ({{code}}).",
+      "peopleNotReadNext": "A text may still hold one of these names. Give the user who reads them access to these records and to their first and last names, then verify again.",
+      "ownersKept": "The names of users were not looked for: the run kept the same owners.",
       "stoppedAtBound": "Stopped at its bound of {{max}} requests: on the command line, verify with a higher --max-requests reads further.",
       "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} value left of {{compared}} compared",
       "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} values left of {{compared}} compared",
@@ -4281,7 +4286,7 @@
         "verdict": {
           "clean": "No value left: every copy was read and set against its source record, and no value looked for was found in one, nor an address or a number that reaches someone.",
           "left": "Values left: copies still hold a value of their source record, in an anonymized field or in another text field, or an address or a number that reaches someone.",
-          "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, or an anonymized field was not compared."
+          "incomplete": "Incomplete: no value was found left, but copies were not read, their source record is gone or changed since the run, an anonymized field was not compared, or the name of someone they point at could not be read."
         },
         "cannotSee": "This verification cannot see, in a text, a first or a last name alone of someone the record is not about (but for a last name after a title), nor the name of someone the run did not copy.",
         "cannotSeeStandard": "This verification cannot see, in a text, a first or a last name alone, nor the name of someone the run did not copy.",

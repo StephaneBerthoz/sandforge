@@ -25,8 +25,10 @@
  *   The name a copy holds now is no other's, nor is one
  *   the source did not hold in a text the run redacted, and a field nobody writes is not read — a
  *   source anonymized before holds names drawn from the same names, and a
- *   contact's composed `Name` read as another copy's. The name of someone
- *   the run did not copy is found by nothing. In the mode `everything`, so is
+ *   contact's composed `Name` read as another copy's. In the mode
+ *   `everything`, so is the name of someone the source records point at and
+ *   the run did not copy (`PeopleOfTheCopies`); one no record points at is
+ *   found by nothing. In the mode `everything`, so is
  *   the name of a company the run anonymized, with its legal form or without
  *   it, in a text the run redacted of a copy whose record is tied to it, as
  *   the run looks for one (`CompaniesOfTheRun`);
@@ -63,7 +65,9 @@
  * them, unless one object read first in one batch holds them all. Nothing
  * read is kept past its batch but those names, held for the time of the
  * verification, and nothing of a value leaves the comparison: counts, names
- * of fields, and the ids of the copies, for the page to open.
+ * of fields, and the ids of the copies, for the page to open. Who the records
+ * point at is read before the copies too, with the requests the comparison
+ * itself leaves of the bound: past it, the verification says it stopped there.
  */
 
 import {
@@ -108,6 +112,7 @@ import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFie
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { LastNamesGiven } from '../dataops/lastNamesGiven.js';
 import { aloneKeyOf, lastKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
+import { PeopleOfTheCopies } from './peopleOfTheCopies.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';
 import { holdsWhatARedactionReplaces, type FieldsNoNodeNamed } from './fieldsNoNodeNamed.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
@@ -162,6 +167,8 @@ export interface CloneToVerify {
   mode: RunAnonymizationMode;
   /** Whether it neutralized every address and phone number, as it does unless told to keep them. */
   contactPointsNeutralized: boolean;
+  /** Set on a run that kept the owners by name: it looked for no user in its texts. */
+  ownersKept?: true;
   /** Per object, a source field and the target field the run wrote it under. */
   fieldMappings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** When the run began: a source record modified after it changed since. */
@@ -361,6 +368,8 @@ interface ObjectPlan {
    * it was.
    */
   person?: { first: ReadColumn; last: ReadColumn };
+  /** The object's fields, as the source describes them. */
+  fields: readonly VerifiedField[];
   /** The source field that holds the name of the company a record is, in the mode `everything`. */
   company?: string;
   /** The source's lookups, and what each points at; those read besides `columns` by their name alone. */
@@ -581,6 +590,7 @@ async function verifyValues(
       objectApiName,
       pairs: ids.map((target) => ({ target, source: sourceOf.get(keyOf(target)) })),
       columns: [],
+      fields: [],
       lookups: [],
       addresses: [],
       unseen: [],
@@ -608,6 +618,7 @@ async function verifyValues(
         shares.source.ask();
         const read = await orgs.source.describe(objectApiName);
         described = fieldsOf(read);
+        plan.fields = described;
         const anonymized = new Set(named.map((name) => name.toLowerCase()));
         const left = (notNamed?.(read) ?? []).filter((name) => !anonymized.has(name.toLowerCase()));
         plan.notAnonymized = new Set(left.map((name) => targetName(name).toLowerCase()));
@@ -747,10 +758,46 @@ async function verifyValues(
   const anySender = [...plans.values()].some(holdsASender);
   const anyPerson =
     clone.mode === 'everything' && [...plans.values()].some((plan) => plan.person !== undefined);
+  // The full names of the people the run anonymized, and of those its records
+  // point at, copied or not.
+  const names = new PeopleOfTheRun(clone.mode === 'everything');
+  /** The source requests the comparison itself takes, kept for it. */
+  let ofTheComparison = 0;
+  const people =
+    clone.mode === 'everything'
+      ? new PeopleOfTheCopies(names, {
+          describe: async (objectApiName) => {
+            shares.source.ask();
+            return fieldsOf(await orgs.source.describe(objectApiName));
+          },
+          query: (soql) => {
+            shares.source.ask();
+            return orgs.source.query(soql);
+          },
+          byId: (objectApiName) => sourceReads(objectApiName),
+          users: clone.ownersKept !== true,
+          hasRoom: () => shares.source.has(ofTheComparison + 1),
+          onBound: () => {
+            stopped = true;
+          },
+          stopped: () => options.signal?.aborted === true,
+        })
+      : undefined;
+  /** Whether a plan's records may point at someone whose name its texts are read for. */
+  const leadsToSomeone = ({ objectApiName, fields }: ObjectPlan): boolean =>
+    people?.leadsToSomeone(objectApiName, fields) === true;
+  const pointsAtPeople = [...plans.values()].some(leadsToSomeone);
   for (const plan of plans.values()) {
+    const atPeople = new Set(people?.lookupsOf(plan.fields));
     plan.lookups = plan.lookups.filter(
-      ({ to }) => (anyCompany || anySender || anyPerson) && to.some((name) => plans.has(name)),
+      ({ name, to }) =>
+        atPeople.has(name) ||
+        ((anyCompany || anySender || anyPerson) && to.some((object) => plans.has(object))),
     );
+    if (plan.refused === undefined) {
+      ofTheComparison +=
+        Math.ceil(plan.pairs.length / RECORDS_PER_CALL) * readGroups(fieldsReadOf(plan)).length;
+    }
   }
 
   /** The source's reads by Id of an object, each counted. */
@@ -779,10 +826,9 @@ async function verifyValues(
   /** A copy whose source was not read: an Id the verification counts as not read. */
   const notReadRow = (): Record<string, unknown> => ({ Id: '' });
 
-  // The full names of the people the run anonymized, each copy's own by its
-  // first fifteen characters where the masking verification looks for it, as
-  // it does of a first and a last name both compared.
-  const names = new PeopleOfTheRun(clone.mode === 'everything');
+  // Each copy's own name, by its first fifteen characters where the masking
+  // verification looks for it, as it does of a first and a last name both
+  // compared.
   const ownName = new Map<string, string>();
   /**
    * The columns a plan's names are read from: a first and a last name, the
@@ -838,6 +884,13 @@ async function verifyValues(
   const inOneBatch = (plan: ObjectPlan): boolean =>
     plan === first && plan.pairs.length <= RECORDS_PER_CALL;
   const late = named.length > 1 || (named.length === 1 && !inOneBatch(named[0]));
+  const sourceIdsOf = (plan: Pick<ObjectPlan, 'pairs'>): string[] =>
+    plan.pairs.flatMap((p) => (p.source !== undefined && isRecordId(p.source) ? [p.source] : []));
+  for (const { objectApiName, ids } of clone.records) {
+    const plan = plans.get(objectApiName);
+    if (!plan) people?.copied(objectApiName, ids, false);
+    else people?.copied(objectApiName, sourceIdsOf(plan), plan.person !== undefined);
+  }
   // The companies, looked for in the texts of the copies tied to them.
   const companies = new CompaniesOfTheRun(keyOf);
   for (const plan of plans.values()) {
@@ -851,11 +904,24 @@ async function verifyValues(
           ...plan.lookups.map(({ name }) => name).filter((name) => ABOUT_A_MESSAGE.includes(name)),
         ]
       : [];
-    const wanted = [...(late ? [...pair, ...others, ...whole, ...about] : []), ...company];
-    if (wanted.length === 0) continue;
-    const ids = plan.pairs.flatMap((p) =>
-      p.source !== undefined && isRecordId(p.source) ? [p.source] : [],
-    );
+    // Who its records point at, unless its one batch is read before any text is.
+    const toPeople = !inOneBatch(plan) && leadsToSomeone(plan);
+    const wanted = [
+      ...(late ? [...pair, ...others, ...whole, ...about] : []),
+      ...company,
+      ...(toPeople ? (people?.lookupsOf(plan.fields) ?? []) : []),
+    ];
+    const ids = sourceIdsOf(plan);
+    if (wanted.length === 0) {
+      if (toPeople) {
+        await people?.readFor(
+          plan.objectApiName,
+          plan.fields,
+          ids.map((Id) => ({ Id })),
+        );
+      }
+      continue;
+    }
     for (let at = 0; at < ids.length && !options.signal?.aborted; at += RECORDS_PER_CALL) {
       if (!shares.source.has(1)) {
         stopped = true;
@@ -867,12 +933,22 @@ async function verifyValues(
         const rows = await readRecordsById(counted, plan.objectApiName, wanted, chunk);
         if (late) takeNames(plan, rows);
         if (plan.company !== undefined) companies.take(plan.objectApiName, rows, plan.company);
+        if (toPeople) await people?.readFor(plan.objectApiName, plan.fields, rows);
       } catch (err: unknown) {
         refusalOf(err);
         // Refused here, refused to the comparison too, which says its code.
         break;
       }
     }
+  }
+  // Those the records of an object with nothing to compare point at: a text
+  // of another may name them.
+  for (const { objectApiName, ids } of people && pointsAtPeople ? clone.records : []) {
+    if (plans.has(objectApiName)) continue;
+    await people?.readForObject(
+      objectApiName,
+      ids.flatMap((target) => sourceOf.get(keyOf(target)) ?? []),
+    );
   }
 
   /**
@@ -929,7 +1005,8 @@ async function verifyValues(
    * ({@link CloneToVerify.takenUp}), only where the text gained more names
    * than it lost: the name such a run writes for someone the first part wrote
    * is on no copy, a source anonymized before may have someone else by it, and
-   * it stands where one of the source's stood.
+   * it stands where one of the source's stood. So is, in any run, the name it
+   * writes for someone it did not copy.
    *
    * @param read - The source's text, when it is known.
    */
@@ -940,12 +1017,13 @@ async function verifyValues(
     record: Record<string, unknown> | undefined,
   ): boolean => {
     if ([...found].every((name) => carried.has(name))) return false;
-    if (read === undefined || !clone.takenUp) return true;
+    if (read === undefined) return true;
     const held = names.foundIn(read, record);
-    const heldMade = carried.foundIn(read);
     const now = new Set([...names.foundIn(value, record), ...carried.foundIn(value)]);
-    const gained = [...now].filter((name) => !held.has(name) && !heldMade.has(name)).length;
-    return gained > [...held].filter((name) => !now.has(name)).length;
+    const lost = [...held].filter((name) => !now.has(name));
+    if (!clone.takenUp && !lost.some((name) => people?.isOutside(name))) return true;
+    const heldMade = carried.foundIn(read);
+    return [...now].filter((name) => !held.has(name) && !heldMade.has(name)).length > lost.length;
   };
   /** Note the names a copy holds, before any text is read for them. */
   const heldBy = (plan: ObjectPlan, id: string, row: Record<string, unknown>): void => {
@@ -1104,7 +1182,7 @@ async function verifyValues(
             }
             // Read for a name of the run: a text someone writes, the run not whole.
             if (
-              (named.length > 0 || anyCompany) &&
+              (named.length > 0 || anyCompany || pointsAtPeople) &&
               TEXT_TYPES.has(type) &&
               written.has(lower) &&
               (!anonymized.has(lower) || plan.writtenAs.get(lower) === 'redacted')
@@ -1194,6 +1272,9 @@ async function verifyValues(
                 continue;
               }
               if (named.includes(plan)) takeNames(plan, rows.values());
+              if (inOneBatch(plan) && leadsToSomeone(plan)) {
+                await people?.readFor(plan.objectApiName, plan.fields, [...rows.values()]);
+              }
               if (plan.company !== undefined)
                 companies.take(plan.objectApiName, rows.values(), plan.company);
               const read = batch.flatMap(({ target, source }) => {
@@ -1370,6 +1451,7 @@ async function verifyValues(
     ...(alreadyFictional > 0 ? { alreadyFictional } : {}),
   };
   const stoppedAtBound = verification.reads.stoppedAtBound || stopped;
+  const peopleNotRead = people?.notRead() ?? {};
   const verdict =
     verification.verdict === 'left' || reachable + namesElsewhere + picklistsLeft > 0
       ? 'left'
@@ -1377,6 +1459,7 @@ async function verifyValues(
           stoppedAtBound ||
           unseenAdded ||
           unread.length > 0 ||
+          peopleNotRead.peopleNotRead !== undefined ||
           sourceGone + changedInSource + totals.notRead > 0
         ? 'incomplete'
         : 'clean';
@@ -1385,6 +1468,8 @@ async function verifyValues(
     source: options.source,
     anonymizationMode: clone.mode,
     ...(names.sendersApart > 0 ? { sendersApart: names.sendersApart } : {}),
+    ...peopleNotRead,
+    ...(clone.mode === 'everything' && clone.ownersKept ? { ownersKept: true as const } : {}),
     objects: [...objects, ...unread],
     totals,
     reads: {

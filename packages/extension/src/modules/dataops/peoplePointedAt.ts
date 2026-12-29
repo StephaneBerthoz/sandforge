@@ -221,7 +221,7 @@ function hasNoSuchObject(err: unknown): boolean {
 }
 
 /** The lookups of an object's records at people, by name. */
-function lookupsAtPeople(fields: readonly PointingField[], users: boolean): PointingField[] {
+export function lookupsAtPeople(fields: readonly PointingField[], users: boolean): PointingField[] {
   return fields.filter(
     ({ queryable, referenceTo }) =>
       queryable !== false &&
@@ -389,12 +389,23 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     wanted: Map<string, Map<string, string>>,
   ): Promise<void> {
     const { objectApiName, by, at, people, mayBeAbsent } = relation;
-    if (this.org.held?.(objectApiName) === true || this.refusals.has(objectApiName)) return;
-    const sought = people.filter((name) => (this.org.users || name !== USER) && !this.isOver(name));
+    if (this.org.held?.(objectApiName) === true) return;
     const parents = rows.flatMap(({ Id }) =>
       isRecordId(Id) && !this.tied.has(idKey(Id)) ? [Id] : [],
     );
-    if (sought.length === 0 || parents.length === 0) return;
+    if (parents.length === 0) return;
+    // Refused for others already, the relation or the people it leads to:
+    // whom these records are tied to is not known either.
+    for (const name of new Set([objectApiName, ...people])) {
+      const err = this.refusals.get(name);
+      if (err === undefined || (name === objectApiName && mayBeAbsent && hasNoSuchObject(err))) {
+        continue;
+      }
+      if (name !== USER || this.org.users) this.org.refused(name, err, 0);
+    }
+    if (this.refusals.has(objectApiName)) return;
+    const sought = people.filter((name) => (this.org.users || name !== USER) && !this.isOver(name));
+    if (sought.length === 0) return;
     const theyAre = at.length === 0;
     const person = theyAre ? await this.open(objectApiName) : undefined;
     if (theyAre && !person) {
@@ -403,7 +414,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       return;
     }
     // Of people whose names the user does not see, how many they are.
-    const columns = person ? (person.hidden ? ['Id'] : columnsOf(person)) : at;
+    const columns = person ? (person.hidden ? ['Id'] : columnsOf(person)) : ['Id', ...at];
     const from = `SELECT ${columns.join(', ')} FROM ${assertSoqlIdentifier(objectApiName)}`;
     for (const list of idLists(parents)) {
       if (this.org.stopped() || this.isFull()) return;
@@ -413,7 +424,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
           () => this.org.query(`${from} WHERE ${by} IN (${list})`),
           this.org.stopped,
         );
-        if (person && !person.hidden) this.give(person, read);
+        if (person && !person.hidden) this.give(person, this.unknownOf(read));
         else this.collect(read, person ? ['Id'] : at, wanted);
       } catch (err: unknown) {
         this.refusals.set(objectApiName, err);
@@ -499,7 +510,12 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     this.org.refused(objectApiName, this.refusals.get(objectApiName), ids.length);
   }
 
-  /** Take the names of the people among records read, those not known yet. */
+  /** Those of records read whose names were not asked for yet, nor are the run's own to take. */
+  private unknownOf(read: readonly Row[]): Row[] {
+    return read.filter(({ Id }) => typeof Id === 'string' && !this.known.has(idKey(Id)));
+  }
+
+  /** Take the names of the people among records read. */
   private give(person: PersonFields<F>, read: readonly Row[]): boolean {
     const { objectApiName } = person;
     const people: Row[] = [];
@@ -590,8 +606,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         this.org.refused(objectApiName, err, 0);
         return;
       }
-      const fresh = read.filter(({ Id }) => typeof Id === 'string' && !this.known.has(idKey(Id)));
-      if (this.give(person, fresh)) this.beyond = true;
+      if (this.give(person, this.unknownOf(read))) this.beyond = true;
       const last = read[read.length - 1]?.['Id'];
       if (read.length < PEOPLE_PER_PAGE || !isRecordId(last)) break;
       after = last;

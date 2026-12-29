@@ -9,7 +9,12 @@ import type {
   WholeOrgSampleDrawnAgain,
   WholeOrgSampleResult,
 } from '@sandforge/shared';
-import { csvCell, forgeRunCreatedRecords, parseRecordError } from '@sandforge/shared';
+import {
+  csvCell,
+  forgeRunCreatedRecords,
+  parseRecordError,
+  peopleNotLookedForWords,
+} from '@sandforge/shared';
 
 /** Rows of cells as CSV text, a line per row. */
 function csv(rows: ReadonlyArray<ReadonlyArray<string | number | undefined>>): string {
@@ -789,6 +794,7 @@ export function verificationReportLines(
       `from the source ${String(totals.sourceGone ?? 0)}, changed in the source ` +
       `${String(totals.changedInSource ?? 0)}, not read ${String(totals.notRead)}` +
       (totals.toReadAgain ? `, to read again ${String(totals.toReadAgain)}` : ''),
+    ...peopleNotLookedForWords(values).map((words) => `  - Not looked for: ${words}`),
     '  - This verification cannot see, in a text, a first or a last name alone' +
       (values.anonymizationMode === 'everything'
         ? ' of someone the record is not about (but for a last name after a title)'

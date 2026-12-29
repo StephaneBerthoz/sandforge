@@ -120,7 +120,7 @@ describe('whom the lookups of records point at', () => {
     ]);
 
     expect(asked).toEqual([
-      `SELECT ContactId FROM CaseContactRole WHERE CasesId IN ('${id('500', 1)}')`,
+      `SELECT Id, ContactId FROM CaseContactRole WHERE CasesId IN ('${id('500', 1)}')`,
     ]);
   });
 
@@ -277,6 +277,8 @@ describe('people whose name cannot be read', () => {
 
     expect(told).toEqual([
       ['Contact', 'NOT_FOUND', 2],
+      // Those the roles of the third case would name, whom nothing counts.
+      ['Contact', 'NOT_FOUND', 0],
       ['Contact', 'NOT_FOUND', 1],
     ]);
     expect(describe).toHaveBeenCalledTimes(1);

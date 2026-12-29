@@ -4232,6 +4232,11 @@
         "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Datensätze wurden nicht gelesen, es wurde keine Kopie von ihnen aufbewahrt, oder der Lauf hat nicht alles angegeben, was er unverändert ließ."
       },
       "totals": "Aufbewahrt: {{kept}} · Geprüft: {{verified}} · Seitdem verschwunden: {{gone}} · Nicht gelesen: {{notRead}} · Anfragen: {{requests}} · {{seconds}} s",
+      "peopleNotRead_one": "Nicht gesucht: der Name von {{formatted}} Person aus {{object}}, auf die Datensätze von {{from}} verweisen. Er konnte nicht gelesen werden ({{code}}).",
+      "peopleNotRead_other": "Nicht gesucht: die Namen von {{formatted}} Personen aus {{object}}, auf die Datensätze von {{from}} verweisen. Sie konnten nicht gelesen werden ({{code}}).",
+      "peopleNotReadThrough": "Nicht gesucht: die Personen, zu denen Datensätze von {{from}} über {{object}} führen. {{object}} konnte nicht gelesen werden ({{code}}).",
+      "peopleNotReadNext": "Ein Text kann noch einen dieser Namen enthalten. Geben Sie dem Benutzer, der sie liest, Zugriff auf diese Datensätze und auf ihren Vor- und Nachnamen, und prüfen Sie dann erneut.",
+      "ownersKept": "Die Namen von Benutzern wurden nicht gesucht: Der Lauf hat dieselben Inhaber beibehalten.",
       "stoppedAtBound": "Bei der Grenze von {{max}} Anfragen angehalten: In der Befehlszeile liest verify mit einem höheren --max-requests weiter.",
       "fieldLeft_one": "{{object}}.{{field}}: {{formatted}} Wert übrig von {{compared}} verglichenen",
       "fieldLeft_other": "{{object}}.{{field}}: {{formatted}} Werte übrig von {{compared}} verglichenen",
@@ -4281,7 +4286,7 @@
         "verdict": {
           "clean": "Kein Wert übrig: Jede Kopie wurde gelesen und mit ihrem Quelldatensatz verglichen, und in keiner wurde ein gesuchter Wert gefunden, noch eine Adresse oder Nummer, die jemanden erreicht.",
           "left": "Werte übrig: Kopien enthalten noch einen Wert ihres Quelldatensatzes, in einem anonymisierten Feld oder in einem anderen Textfeld, oder eine Adresse oder Nummer, die jemanden erreicht.",
-          "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, oder ein anonymisiertes Feld wurde nicht verglichen."
+          "incomplete": "Unvollständig: Kein übriger Wert gefunden, aber Kopien wurden nicht gelesen, ihr Quelldatensatz ist verschwunden oder seit dem Durchlauf geändert, ein anonymisiertes Feld wurde nicht verglichen, oder der Name einer Person, auf die sie verweisen, konnte nicht gelesen werden."
         },
         "cannotSee": "Diese Überprüfung kann in einem Text weder einen Vor- oder Nachnamen allein von jemandem erkennen, um den es im Datensatz nicht geht (außer einem Nachnamen nach einer Anrede), noch den Namen einer Person, die der Durchlauf nicht kopiert hat.",
         "cannotSeeStandard": "Diese Überprüfung kann in einem Text weder einen Vor- oder Nachnamen allein erkennen noch den Namen einer Person, die der Durchlauf nicht kopiert hat.",

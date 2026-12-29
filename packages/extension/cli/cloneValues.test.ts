@@ -152,6 +152,22 @@ describe('valuesOfSummary', () => {
     expect(takenUp(0)).not.toHaveProperty('takenUp');
   });
 
+  it('reads that the run kept the same owners, by its report of whose the records are', () => {
+    const under = (owners: unknown) =>
+      (
+        valuesOfSummary(
+          runSummary({ result: { ...(runSummary().result as object), owners } }),
+          'clone-summary.json',
+        ) as { values: object }
+      ).values;
+
+    expect(under({ choice: 'same', kept: 1 })).toHaveProperty('ownersKept', true);
+    expect(under({ choice: 'me', kept: 0 })).not.toHaveProperty('ownersKept');
+    // Said by no report, or one it cannot read: the users are looked for.
+    expect(under(undefined)).not.toHaveProperty('ownersKept');
+    expect(under('same')).not.toHaveProperty('ownersKept');
+  });
+
   it('reads the fields --map renamed, and what the run anonymized as it wrote beside its graph', () => {
     // A parent read from outside the graph is anonymized by the detector as
     // the run writes it: only the run's result names those fields.

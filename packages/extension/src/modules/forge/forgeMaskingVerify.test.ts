@@ -88,6 +88,10 @@ function targetRows(): Record<string, Record<string, unknown>> {
 /** What keeps a read through the recycle bin to the live rows. */
 const LIVE = ' AND IsDeleted = false';
 
+/** The read of the contacts tied to records of an account or of a case. */
+const TIED_PEOPLE =
+  /^SELECT .+ FROM (?:Contact|AccountContactRelation|CaseContactRole) WHERE (?:AccountId|CasesId) IN \(.+\) ORDER BY Id LIMIT 2000$/;
+
 /** An org holding `rows`, read by Id, every query noted. */
 function orgOf(
   rows: Record<string, Record<string, unknown>>,
@@ -117,6 +121,8 @@ function orgOf(
     const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+?)\)(?: AND IsDeleted = false)?$/.exec(
       statement,
     );
+    // These orgs hold no contact tied to a record.
+    if (!read && TIED_PEOPLE.test(statement)) return { totalSize: 0, records: [] };
     if (!read) throw new Error(`Not a read by Id: ${statement}`);
     const columns = read[1]!.split(', ');
     const ids = [...read[3]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
@@ -1661,10 +1667,11 @@ describe('verifyCloneMasking', () => {
           Account: left('Description', ACCOUNT.target),
         });
         expect(verdict).toBe('left');
-        // The accounts first, then each object's comparison: the lookup at an object of the run alone.
-        expect(source).toHaveLength(3);
-        expect(source[0]).toMatch(/^SELECT Id, Name FROM Account /);
-        expect(source[1]).toMatch(/^SELECT Id, Subject, AccountId FROM Case /);
+        // The accounts first, then each object's comparison: the lookups at an object of the run and at people.
+        const compared = source.filter((soql) => !TIED_PEOPLE.test(soql));
+        expect(compared).toHaveLength(3);
+        expect(compared[0]).toMatch(/^SELECT Id, Name FROM Account /);
+        expect(compared[1]).toMatch(/^SELECT Id, Subject, AccountId, OwnerId FROM Case /);
       },
     );
 

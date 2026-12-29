@@ -290,6 +290,23 @@ export interface MaskingVerifiedSlices {
 }
 
 /**
+ * People the records of a verification point at — by a lookup, or by a
+ * relation such as `CaseContactRole` — whose names could not be read, and so
+ * were looked for in no text: a contact the user does not see, a last name
+ * hidden from them.
+ */
+export interface MaskingPeopleNotRead {
+  /** The object of these people, or the relation that would have named them. */
+  objectApiName: string;
+  /** Why, as a code. */
+  code: string;
+  /** How many of them; absent of those a read refused would have named. */
+  people?: number;
+  /** The objects of the records that point at them. */
+  from: string[];
+}
+
+/**
  * A verification of a masking, as the page and the command line are given it.
  * The org is named as the page names it; its record Ids are the page's alone.
  */
@@ -314,6 +331,17 @@ export interface MaskingVerification {
    * run did (`NamesInTexts.sendersApart`); absent for none.
    */
   sendersApart?: number;
+  /**
+   * Of a clone that anonymized everything, the people its records point at
+   * whose names could not be read: a copy may still hold one, so the verdict
+   * is never clean. Absent when every one was looked for.
+   */
+  peopleNotRead?: MaskingPeopleNotRead[];
+  /**
+   * Of a clone that anonymized everything, set when it kept the same owners in
+   * the target: no text was read for the names of users.
+   */
+  ownersKept?: true;
   /** The template the masking ran with, when known. */
   template?: { id?: string; name: string };
   rules: MaskingVerifiedRule[];

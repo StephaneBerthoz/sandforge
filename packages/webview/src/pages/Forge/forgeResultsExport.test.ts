@@ -955,6 +955,29 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines.join('\n')).not.toContain(COPY);
   });
 
+  it('names the people its values were verified without, by how many and on which objects', () => {
+    const lines = verificationReportLines({
+      graph,
+      config: {
+        anonymizePII: true,
+        anonymizationMode: 'everything',
+      } as ForgeExecutionResult['config'],
+      maskingVerification: {
+        ...values,
+        verdict: 'incomplete',
+        peopleNotRead: [
+          { objectApiName: 'Lead', code: 'RECORD_NOT_VISIBLE', people: 1, from: ['Case'] },
+        ],
+      },
+    });
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /^ {2}- Not looked for: the name of 1 person of Lead the Case records point at, which could not be read \(RECORD_NOT_VISIBLE\)\./,
+      ),
+    );
+  });
+
   it('says a run that did not anonymize, and verifications not run yet', () => {
     expect(
       verificationReportLines({
