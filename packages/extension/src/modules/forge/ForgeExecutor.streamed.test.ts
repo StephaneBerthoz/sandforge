@@ -5113,11 +5113,20 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       const { schema, graph } = withFiles();
       const orgs = withFileDeps(schema);
       const store = ForgeRunStore.open(memoryRunFile());
-      const summary = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+      const underWay: unknown[] = [];
+      const note = ({ file, message }: ForgeProgressEvent): void => {
+        if (file) underWay.push([message.replace(/ \(.*\)$/, ''), file]);
+      };
+      const summary = await orgs.executor.execute(graph, 'src', 'tgt', note, {
         files: { maxFileBytes: MAX, acceptedAsIs: true },
         stream: { everything: true, store, pageSize: 2 },
       });
 
+      // Each said as it is sent, counted on from one page to the next.
+      expect(underWay).toEqual([
+        ['Copying file 1', { at: 1 }],
+        ['Copying attachment 2', { at: 2 }],
+      ]);
       const accountIn = (n: number): string => summary.remapTable[sourceId('Account', n)];
       // The document on both accounts, and the attachment under the second:
       // nothing of a user's file, one past the largest copied, or one on a

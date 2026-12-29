@@ -86,6 +86,27 @@ describe('forgeOutcomeSentence', () => {
     );
   });
 
+  it('says what a part that took up a run did for its records, when it wrote no new one', () => {
+    const part = { ...COPIED, written: 0, toWrite: 0, takenUp: true };
+    expect(forgeOutcomeSentence(t, { ...part, files: 1, completed: 1 })).toBe(
+      'No new record was written to QASandbox. 1 file was copied there. ' +
+        '1 record written before was given what it lacked.',
+    );
+    expect(forgeOutcomeSentence(t, { ...part, stopped: true, files: 2, completed: 3 })).toBe(
+      'Stopped: no new record was written to QASandbox. 2 files were copied there. ' +
+        '3 records written before were given what they lacked.',
+    );
+    // Its ids in its journal, it does not say what it did for them: never that it did nothing.
+    expect(forgeOutcomeSentence(t, part)).toBe('No new record was written to QASandbox.');
+    // Files into copies the target held, of a run that wrote no record.
+    expect(forgeOutcomeSentence(t, { ...COPIED, written: 0, toWrite: 0, files: 2 })).toBe(
+      'No new record was written to QASandbox. 2 files were copied there.',
+    );
+    expect(forgeOutcomeSentence(t, { ...COPIED, files: 2 })).toBe(
+      'Copied 8 records into QASandbox.',
+    );
+  });
+
   it('says a run a cancel or an error stopped stopped, after how many', () => {
     expect(forgeOutcomeSentence(t, { ...COPIED, stopped: true, written: 120, toWrite: 400 })).toBe(
       'Stopped after copying 120 records into QASandbox.',

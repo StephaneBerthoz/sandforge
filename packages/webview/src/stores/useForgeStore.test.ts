@@ -1407,6 +1407,31 @@ describe('useForgeStore', () => {
       expect(getState().apiCallsSoFar).toBe(9);
     });
 
+    it('keeps the file under way while the files are copied, and none once they are, or of another run', () => {
+      runOnScreen();
+      const file = { at: 2, of: 5 };
+      post('forge:progress', 'wv-run-1', {
+        objectName: 'ContentDocument',
+        status: 'running',
+        file,
+      });
+      expect(getState().fileUnderWay).toEqual(file);
+
+      post('forge:progress', 'wv-run-1', { objectName: 'ContentDocument', status: 'done' });
+      expect(getState().fileUnderWay).toBeNull();
+
+      // A page of files read on says no total; a count that is none is not taken.
+      post('forge:progress', 'wv-run-1', {
+        objectName: 'ContentDocument',
+        status: 'running',
+        file: { at: 201, of: 'many' },
+      });
+      expect(getState().fileUnderWay).toEqual({ at: 201 });
+
+      getState().setExecutionRequestId('wv-run-2');
+      expect(getState().fileUnderWay).toBeNull();
+    });
+
     it('counts a run’s calls from its own events, none of the run before it', () => {
       runOnScreen();
       post('forge:progress', 'wv-run-1', { objectName: 'Account', status: 'done', apiCalls: 9 });

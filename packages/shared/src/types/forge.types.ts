@@ -2501,6 +2501,16 @@ export interface ForgeFileObjectReport {
 }
 
 /**
+ * The file a run is copying, as its progress says it: its place among those
+ * it copies, and how many they are. A clone of the whole org, which reads its
+ * files page by page, does not say how many.
+ */
+export interface ForgeFileUnderWay {
+  at: number;
+  of?: number;
+}
+
+/**
  * What a run did with the files attached to the records it cloned: Salesforce
  * Files, the latest version of each, and legacy attachments.
  */

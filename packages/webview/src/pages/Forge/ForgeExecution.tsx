@@ -32,7 +32,7 @@ import {
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { cn } from '../../theme';
-import { formatElapsed } from '../../utils/formatters';
+import { formatElapsed, formatNumber } from '../../utils/formatters';
 import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeViewStore';
 import { estimatedApiCallsOf } from './forgeApiCalls';
 import { translateError } from '@sandforge/shared';
@@ -89,6 +89,7 @@ export const ForgeExecution: React.FC = () => {
   const runClock = useForgeStore((s) => s.runClock);
   const stopRequestedAt = useForgeStore((s) => s.stopRequestedAt);
   const apiCallsSoFar = useForgeStore((s) => s.apiCallsSoFar);
+  const fileUnderWay = useForgeStore((s) => s.fileUnderWay);
   const addLog = useForgeStore((s) => s.addLog);
   const pauseRun = useForgeStore((s) => s.pauseRun);
   const resumeRun = useForgeStore((s) => s.resumeRun);
@@ -209,6 +210,8 @@ export const ForgeExecution: React.FC = () => {
    */
   const finishing =
     !stopped && !stopping && !isPaused && kpis.total > 0 && kpis.settled === kpis.total;
+  /** The file the run is copying, while nothing holds it or stops it. */
+  const copying = stopped || stopping || isPaused ? null : fileUnderWay;
   const shownStatus: ShownStatus = stopped
     ? 'stopped'
     : stopping
@@ -401,7 +404,21 @@ export const ForgeExecution: React.FC = () => {
             barClassName="bg-forge"
           />
         </div>
-        {finishing && (
+        {/* The files come after the last object, and may take the longest:
+            "every object has settled" alone read as a run that hung. */}
+        {copying && (
+          <p className="text-xs text-text-secondary" data-testid="forge-execution-files">
+            {t('forgeRun.copyingFiles')}{' '}
+            {copying.of === undefined
+              ? t('forgeRun.fileUnderWay', { at: formatNumber(copying.at) })
+              : t('forgeRun.fileUnderWayOf', {
+                  at: formatNumber(copying.at),
+                  total: formatNumber(copying.of),
+                  left: formatNumber(copying.of - copying.at),
+                })}
+          </p>
+        )}
+        {finishing && !copying && (
           <p className="text-xs text-text-secondary" data-testid="forge-execution-finishing">
             {t('forgeRun.finishingNote')}
           </p>
@@ -439,19 +456,21 @@ export const ForgeExecution: React.FC = () => {
                 ? t('forgeRun.stopUnanswered')
                 : stopping
                   ? t('forgeRun.stoppingNote')
-                  : finishing
-                    ? t('forgeRun.finishingNote')
-                    : t('a11y.progressAnnouncement', {
-                        name: t('nav.forge'),
-                        percent: kpis.progress,
-                      })
+                  : copying
+                    ? t('forgeRun.copyingFiles')
+                    : finishing
+                      ? t('forgeRun.finishingNote')
+                      : t('a11y.progressAnnouncement', {
+                          name: t('nav.forge'),
+                          percent: kpis.progress,
+                        })
           }
           // Said at once: at 100% the bar would otherwise be heard as the end,
           // and an abort as nothing at all. A stopped run is said by the page,
           // where it stopped, and by the alert above, why: its last
           // percentage, said again from here as the screen came back, told
           // nothing more. A finished run is said by the results.
-          immediate={finishing || stopping || stopped}
+          immediate={copying !== null || finishing || stopping || stopped}
           testId="forge-progress-status"
         />
       </m.div>

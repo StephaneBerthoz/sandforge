@@ -137,6 +137,12 @@ export interface ForgeOutcomeSentenceInput {
   drafts?: number;
   /** Of those it wrote as drafts, the records that may have their status: the org never said. */
   perhapsDrafts?: number;
+  /** The files it copied, said of a run that wrote no record. */
+  files?: number;
+  /** The records of the parts before it that it filled in, or gave their status: said as the files are. */
+  completed?: number;
+  /** It took up or retried a run: writing no record, it may have done something for that run's. */
+  takenUp?: boolean;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
   org: string;
 }
@@ -146,7 +152,8 @@ export interface ForgeOutcomeSentenceInput {
  * records failed. "Of" only when it wrote fewer than it set out to, so a run
  * that wrote all it read does not read short. A run that wrote nothing because
  * the target held the records already says how many it linked: run a second
- * time, it read as one that had done nothing.
+ * time, it read as one that had done nothing. One that copied files, or gave
+ * the records of the run it takes up what they lacked, says that.
  */
 export function forgeOutcomeSentence(
   t: TFunction,
@@ -159,18 +166,24 @@ export function forgeOutcomeSentence(
     linked = 0,
     drafts = 0,
     perhapsDrafts = 0,
+    files = 0,
+    completed = 0,
+    takenUp = false,
     org,
   }: ForgeOutcomeSentenceInput,
 ): string {
   const where = org || t('forgeRun.outcome.theTarget');
   const count = { count: written, formatted: formatNumber(written), org: where };
   if (simulation) return t('forgeRun.outcome.simulation', count);
+  const nothingNew = takenUp || files + completed > 0;
   const said = stopped
     ? written > 0
       ? t('forgeRun.outcome.stopped', count)
-      : t('forgeRun.outcome.stoppedNothing', { org: where })
+      : t(nothingNew ? 'forgeRun.outcome.stoppedNothingNew' : 'forgeRun.outcome.stoppedNothing', {
+          org: where,
+        })
     : written === 0
-      ? t('forgeRun.outcome.nothing', { org: where })
+      ? t(nothingNew ? 'forgeRun.outcome.nothingNew' : 'forgeRun.outcome.nothing', { org: where })
       : written < toWrite
         ? t('forgeRun.outcome.copiedOf', {
             written: formatNumber(written),
@@ -180,6 +193,12 @@ export function forgeOutcomeSentence(
         : t('forgeRun.outcome.copied', count);
   return [
     said,
+    ...(written === 0 && files > 0
+      ? [t('forgeRun.outcome.filesCopied', { count: files, formatted: formatNumber(files) })]
+      : []),
+    ...(written === 0 && completed > 0
+      ? [t('forgeRun.outcome.completed', { count: completed, formatted: formatNumber(completed) })]
+      : []),
     ...(written === 0 && linked > 0
       ? [t('forgeRun.outcome.linked', { count: linked, formatted: formatNumber(linked) })]
       : []),

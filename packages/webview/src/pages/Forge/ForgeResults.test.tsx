@@ -4512,6 +4512,38 @@ describe('ForgeResults', () => {
       );
     });
 
+    it('says of a part that copied the files left and gave a status back that it did, as done', () => {
+      // "Nothing was written" under a file copied and an order activated.
+      mockResult = Object.assign(COPIED(), {
+        createdCount: 0,
+        retryOf: 'forge-1',
+        resumed: true,
+        readByObject: [],
+        wroteToEarlierParts: ['801000000000001AAA'],
+        files: {
+          maxFileBytes: 1_000,
+          objects: [
+            { objectApiName: 'ContentDocument', planned: 1, plannedBytes: 4, copied: 1, failed: 0 },
+          ],
+          links: 0,
+          leftOut: [],
+        },
+        idRemapTable: { '069000000000001SRC': '069000000000001AAA' },
+        idRemapCreated: [{ objectApiName: 'ContentDocument', sourceIds: ['069000000000001SRC'] }],
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
+        'No new record was written to QA-SANDBOX. 1 file was copied there. ' +
+          '1 record written before was given what it lacked.',
+      );
+      expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
+        'done',
+      );
+      // And the file it copied can be taken back.
+      expect(screen.getByTestId('forge-next-steps')).toBeDefined();
+    });
+
     it('draws quietly a run that wrote nothing as it had nothing to write, and one a cancel stopped before its first write', () => {
       mockResult = Object.assign(COPIED(), { createdCount: 0 }) as typeof mockResult;
       const { unmount } = render(<ForgeResults />);

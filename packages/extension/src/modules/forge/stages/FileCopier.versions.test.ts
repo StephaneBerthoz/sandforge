@@ -207,6 +207,43 @@ describe('copyFiles — a Salesforce File an earlier run copied', () => {
     expect(messages).toEqual(['Copying file 1 of 1 (4 B)']);
   });
 
+  it('says the file under way by its place, of how many, or alone in a page of files read on', async () => {
+    const files = [
+      file({ sourceId: id('069', 1) }),
+      file({ sourceId: id('069', 2) }),
+      file({ sourceId: id('069', 3) }),
+    ];
+    const said = async (reachedBefore?: number): Promise<unknown[]> => {
+      const events: unknown[] = [];
+      await copyFiles({
+        files,
+        sourceOrgId: 'src',
+        targetOrgId: 'tgt',
+        remapper: writtenCases(),
+        deps: targetDeps(),
+        report: plannedFilesReport({ files, leftOut: [], errors: [] }, MB),
+        errors: [],
+        waitIfPaused: async () => undefined,
+        onProgress: ({ status, message, file: underWay }) =>
+          events.push([status, message, underWay]),
+        ...(reachedBefore === undefined ? {} : { reachedBefore }),
+      });
+      return events;
+    };
+
+    expect(await said()).toEqual([
+      ['running', 'Copying file 1 of 3 (4 B)', { at: 1, of: 3 }],
+      ['running', 'Copying file 2 of 3 (4 B)', { at: 2, of: 3 }],
+      ['running', 'Copying file 3 of 3 (4 B)', { at: 3, of: 3 }],
+      ['done', 'Copied 3 files of 3', undefined],
+    ]);
+    // How many a clone of the whole org will copy, no page of them says.
+    expect((await said(200)).slice(0, 2)).toEqual([
+      ['running', 'Copying file 201 (4 B)', { at: 201 }],
+      ['running', 'Copying file 202 (4 B)', { at: 202 }],
+    ]);
+  });
+
   it('tells which records a new document was published on and linked to', async () => {
     const deps = targetDeps();
 

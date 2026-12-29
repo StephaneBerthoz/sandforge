@@ -1026,18 +1026,28 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
   /** Whether the exports folded under Export… are shown. */
   const [exportOpen, setExportOpen] = useState(false);
+  /** The records the run wrote; of a simulation, those a real run would create. */
+  const written = inserted + (simulation ? 0 : (result?.updatedCount ?? 0));
+  /** The files it copied, which no count of its records holds. */
+  const filesCopied = simulation
+    ? 0
+    : (result?.files?.objects ?? []).reduce((sum, { copied }) => sum + copied, 0);
+  /**
+   * The records of the parts before it that it filled in or gave their status
+   * to, less those the target never said it of.
+   */
+  const completed = simulation
+    ? 0
+    : Math.max(0, (result?.wroteToEarlierParts?.length ?? 0) - perhapsDraftsOf(failures));
+  const wroteAny = written + filesCopied + completed > 0;
   /**
    * Whether the run left anything to do next: take it up or retry it, verify,
    * keep or take back what it wrote, or rewind to the checkpoint it took
    * first. A simulation wrote nothing.
    */
   const nextStepsShown =
-    !simulated &&
-    (inserted + (result?.updatedCount ?? 0) > 0 ||
-      takenOrDeleted(result?.checkpoint) !== undefined);
+    !simulated && (wroteAny || takenOrDeleted(result?.checkpoint) !== undefined);
 
-  /** The records the run wrote; of a simulation, those a real run would create. */
-  const written = inserted + (simulation ? 0 : (result?.updatedCount ?? 0));
   /** The records the run failed, which the sentence counts as the errors panel does. */
   const failed = useMemo(() => failedRecordsOf(failures), [failures]);
   /*
@@ -1049,7 +1059,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     status: result?.status ?? 'failure',
     stopped: stoppedBeforeItsEnd,
     simulation,
-    written,
+    written: written + filesCopied + completed,
     shortfalls: shortfallCount(shortfalls),
   });
   /** The colour of what the run wrote: a success's only for a run that did all it set out to. */
@@ -1089,6 +1099,9 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     linked,
     drafts: draftsLeftOf(failures),
     perhapsDrafts: perhapsDraftsOf(failures),
+    files: filesCopied,
+    completed,
+    takenUp: result?.retryOf !== undefined,
     org: targetOrgName ?? '',
   });
 
@@ -1416,7 +1429,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
               {/* The target as the clone filled it, kept before the testers start. */}
               <TakeCheckpointNow
                 orgId={targetOrgId}
-                wrote={written > 0}
+                wrote={wroteAny}
                 testId="forge-results-checkpoint-now"
               />
               {/* The removal the history of runs offers, of the run on screen,

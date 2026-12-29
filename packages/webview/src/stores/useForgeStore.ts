@@ -7,6 +7,7 @@ import type {
   ForgeGraphNode,
   ForgeNodeStatus,
   ForgeExecutionResult,
+  ForgeFileUnderWay,
   ForgeInputMode,
   ForgeTemplate,
   ForgePlan,
@@ -189,6 +190,8 @@ export interface ForgeProgressUpdate {
   createableFieldCount?: number;
   /** The requests the run has sent to Salesforce so far, when the run counts them. */
   apiCalls?: number;
+  /** While the run copies its files, the one under way. */
+  file?: ForgeFileUnderWay;
 }
 
 // ---------------------------------------------------------------------------
@@ -495,6 +498,7 @@ const INITIAL_STATE = {
   runClock: null as ForgeRunClock | null,
   stopRequestedAt: null as number | null,
   apiCallsSoFar: null as number | null,
+  fileUnderWay: null as ForgeFileUnderWay | null,
   runsEnded: 0,
   discoveryId: null as string | null,
   discoveryError: null as string | null,
@@ -746,6 +750,8 @@ export interface ForgeState {
    * screen left and come back to shows the calls where they stand.
    */
   apiCallsSoFar: number | null;
+  /** The file the run on screen is copying, as its last progress event says; null outside that step. */
+  fileUnderWay: ForgeFileUnderWay | null;
   /**
    * Leave a run asked to stop that has not answered, for the input screen.
    * Its answer, should it come, changes nothing on screen: the run is in the
@@ -1205,6 +1211,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       stoppedAt: null,
       stopRequestedAt: null,
       apiCallsSoFar: null,
+      fileUnderWay: null,
       reviewSkipped: false,
       simulation: false,
       wholeOrgDryRun: null,
@@ -1300,6 +1307,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     const { apiCalls } = update;
     set((s) => ({
       logs: withLogLine(s.logs, line),
+      fileUnderWay: update.file ?? null,
       // The calls counted so far ride every event of a run that counts them.
       ...(apiCalls !== undefined ? { apiCallsSoFar: apiCalls } : {}),
     }));
@@ -1898,7 +1906,16 @@ function progressUpdate(payload: unknown): ForgeProgressUpdate | null {
     fieldCount: count(event.fieldCount),
     createableFieldCount: count(event.createableFieldCount),
     apiCalls: count(event.apiCalls),
+    file: fileUnderWayOf(event.file),
   };
+}
+
+/** The file a progress event says is under way, or none when it says no place. */
+function fileUnderWayOf(value: unknown): ForgeFileUnderWay | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { at, of } = value as Record<string, unknown>;
+  if (typeof at !== 'number') return undefined;
+  return { at, ...(typeof of === 'number' ? { of } : {}) };
 }
 
 /**

@@ -13,6 +13,7 @@ import type {
   ForgeFileObject,
   ForgeFileObjectReport,
   ForgeFilesReport,
+  ForgeFileUnderWay,
   ForgeGraph,
   ForgeGraphEdge,
   ForgeGraphNode,
@@ -1685,6 +1686,8 @@ export interface ForgeProgressEvent {
   recordCount?: number;
   fieldCount?: number;
   createableFieldCount?: number;
+  /** While the files are copied, the one under way. Absent from every other event. */
+  file?: ForgeFileUnderWay;
 }
 
 /** Sample of a record that failed insertion, with the platform errors. */
@@ -12682,6 +12685,7 @@ export class ForgeExecutor {
     const report = state.files;
     const refusedAccess = new Map<string, string>();
     let copiedBefore = 0;
+    let reachedBefore = 0;
     const tell = (objectApiName: string, message: string): void =>
       state.onProgress({ objectName: objectApiName, status: 'running', progress: 50, message });
     const pageSize = state.config.stream?.pageSize ?? FILES_PAGE;
@@ -12737,12 +12741,14 @@ export class ForgeExecutor {
             report,
             errors: state.errors,
             waitIfPaused: () => this.waitIfPaused().then(() => this.target.stopIfGone()),
-            // Its lines said here, a page at a time: told per call, every
-            // 200 files would end the object again.
-            onProgress: () => {},
+            // Its end said here: told per call, every 200 files would end
+            // the object again.
+            onProgress: (event) => event.file && state.onProgress(event),
+            reachedBefore,
             onAnswerLost: (file) => this.noteAnswerLost(state, file),
             ...(state.store ? { calls: insertCallsIn(state.store) } : {}),
           });
+          reachedBefore += takenUp.filter((file) => !file.into?.unchanged).length;
           const entry = entryOfFiles(report, counted);
           tell(counted, `Copying files: ${entry.copied} of ${entry.planned} copied so far`);
         }

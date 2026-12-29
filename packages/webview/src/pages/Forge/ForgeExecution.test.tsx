@@ -53,6 +53,7 @@ let mockRunClock: ForgeRunClock | null = null;
 let mockStopRequestedAt: number | null = null;
 /** The calls the run has made so far, once its progress counts them. */
 let mockApiCallsSoFar: number | null = null;
+let mockFileUnderWay: { at: number; of?: number } | null = null;
 /** Whether the run was started by Clone directly, with no stop on Review. */
 let mockReviewSkipped = false;
 /** Whether the run on screen is a simulation. */
@@ -188,6 +189,7 @@ vi.mock('../../stores/useForgeStore', async (importOriginal) => {
     runClock: mockRunClock,
     stopRequestedAt: mockStopRequestedAt,
     apiCallsSoFar: mockApiCallsSoFar,
+    fileUnderWay: mockFileUnderWay,
     reviewSkipped: mockReviewSkipped,
     templateSetAside: 'Open cases',
     simulation: mockSimulation,
@@ -247,6 +249,7 @@ describe('ForgeExecution', () => {
     mockRunClock = startedAgo(0);
     mockStopRequestedAt = null;
     mockApiCallsSoFar = null;
+    mockFileUnderWay = null;
     mockReviewSkipped = false;
     mockSimulation = false;
     mockExecutionRequestId = 'wv-run-1';
@@ -375,6 +378,34 @@ describe('ForgeExecution', () => {
         'Every object on the graph has settled. The run is finishing; its results follow once it is done.',
       );
       expect(mockSetPhase).not.toHaveBeenCalled();
+    });
+
+    it('says the file it copies and how many are left, where it said every object was done', () => {
+      allSettled();
+      mockFileUnderWay = { at: 2, of: 5 };
+      const { rerender } = render(<ForgeExecution />);
+
+      expect(screen.getByTestId('forge-execution-files').textContent).toBe(
+        'The run is copying the files attached to its records. File 2 of 5 is under way; left after it: 3.',
+      );
+      expect(screen.queryByTestId('forge-execution-finishing')).toBeNull();
+      // Out loud once, not file by file.
+      expect(screen.getByTestId('forge-progress-status').textContent).toBe(
+        'The run is copying the files attached to its records.',
+      );
+
+      // Of a clone of the whole org, whose files are read page by page.
+      mockFileUnderWay = { at: 201 };
+      rerender(<ForgeExecution />);
+      expect(screen.getByTestId('forge-execution-files').textContent).toBe(
+        'The run is copying the files attached to its records. File 201 is under way.',
+      );
+    });
+
+    it('says the files it copies of a run that takes one up, whose graph holds objects it never went to', () => {
+      mockFileUnderWay = { at: 1, of: 2 };
+      render(<ForgeExecution />);
+      expect(screen.getByTestId('forge-execution-files').textContent).toContain('File 1 of 2');
     });
 
     it('shows no time remaining once there is no object left to measure it on', () => {

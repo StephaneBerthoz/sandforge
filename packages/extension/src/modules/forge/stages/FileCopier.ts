@@ -678,6 +678,12 @@ export interface FileCopyInput {
    * once a run, not once a page. Absent, the copy's own.
    */
   refusedAccess?: Map<string, string>;
+  /**
+   * The files earlier calls reached, of a run that copies them a page at a
+   * time: the place of each is said after them, and no total, which the run
+   * does not know. Absent, these are all its files.
+   */
+  reachedBefore?: number;
 }
 
 /**
@@ -969,11 +975,16 @@ export async function copyFiles(input: FileCopyInput): Promise<number> {
       });
       continue;
     }
+    const at = (input.reachedBefore ?? 0) + index + 1;
+    const of = input.reachedBefore === undefined ? { of: total } : {};
     onProgress({
       objectName: file.objectApiName,
       status: 'running',
       progress: Math.round((index / total) * 100),
-      message: `Copying ${noun(file.objectApiName, 1)} ${index + 1} of ${total} (${formatFileSize(file.bytes)})`,
+      message:
+        `Copying ${noun(file.objectApiName, 1)} ${at}` +
+        `${of.of === undefined ? '' : ` of ${of.of}`} (${formatFileSize(file.bytes)})`,
+      file: { at, ...of },
     });
 
     let content: string;
