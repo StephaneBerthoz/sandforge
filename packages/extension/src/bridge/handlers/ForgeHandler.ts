@@ -343,7 +343,7 @@ import {
   objectsNoNodeKnows,
   verifyCloneMasking,
 } from '../../modules/forge/forgeMaskingVerify.js';
-import { fieldsNoNodeNamed } from '../../modules/forge/fieldsNoNodeNamed.js';
+import { fieldsNoNodeNamed, notAnonymizedMessage } from '../../modules/forge/fieldsNoNodeNamed.js';
 import { auditOutcomeOf } from '../../modules/dataops/maskingVerification.js';
 import type {
   ExecutionSummary,
@@ -7568,12 +7568,7 @@ export class ForgeHandler implements DomainHandler {
       entry.anonymizedAsWritten,
     );
     if (entry.dryRun !== true && (entry.config?.anonymizePII !== true || !values)) {
-      refuse(
-        "This run did not anonymize: its records hold the source's values as they are, and " +
-          'there is no masking to verify. Verify what this run wrote reads its records; a run ' +
-          'with Anonymize on in Review gives copies whose values can be verified.',
-        NOT_ANONYMIZED,
-      );
+      refuse(notAnonymizedMessage(entry.config?.anonymizePII === true), NOT_ANONYMIZED);
       return;
     }
     const toRead = await this.recordsToVerify(entry, refuse);

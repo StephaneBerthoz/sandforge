@@ -35,7 +35,9 @@
  * In the mode `everything`, the fields the mode names and the run's graph did
  * not are compared with those it anonymized (`fieldsNoNodeNamed`), and named
  * apart where a copy holds the source's value: the run was handed a graph read
- * in another mode, and its report said everything was anonymized.
+ * in another mode, and its report said everything was anonymized. So are, in
+ * either mode, those of a graph that selected none on any object: it was read
+ * for a run that did not anonymize.
  * Listed besides, no value left and nothing the verdict counts: in the mode
  * `everything`, a text to read again, holding the name whoever wrote in gave,
  * on a web form or as an email's sender, where it is about no message of
@@ -142,8 +144,9 @@ export interface CloneToVerify {
   shortTexts?: Readonly<Record<string, readonly string[]>>;
   /**
    * Per object, the personal fields of its describe no node of the run's
-   * graph named (`fieldsNoNodeNamed`): the run copied them without anyone
-   * being told, and those it did not anonymize as it wrote are compared too.
+   * graph named, or none of its nodes selected (`fieldsNoNodeNamed`): the run
+   * copied them without anyone being told, and those it did not anonymize as
+   * it wrote are compared too.
    */
   notNamed?: FieldsNoNodeNamed;
   /** What it anonymized: in `everything`, long texts are redacted where they stand. */
@@ -353,7 +356,7 @@ interface ObjectPlan {
   addresses: string[];
   /** The anonymized fields the source does not show, by their target names. */
   unseen: string[];
-  /** The personal fields the run neither named nor anonymized, by their target names lower-cased. */
+  /** The personal fields the run neither anonymized nor said it left, by their target names lower-cased. */
   notAnonymized: Set<string>;
   /** Whether the source keeps when its records were last modified, and under which field. */
   modifiedField?: string;

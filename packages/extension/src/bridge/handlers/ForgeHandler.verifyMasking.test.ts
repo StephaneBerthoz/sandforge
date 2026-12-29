@@ -598,8 +598,12 @@ describe('forge:verify-masking:request, read through the verification of the val
     handler = new ForgeHandler(deps);
   });
 
-  /** What the request answered: the verification, or the refusal's code. */
-  async function verified(): Promise<{ verification?: MaskingVerification; code?: string }> {
+  /** What the request answered: the verification, or the refusal's code and words. */
+  async function verified(): Promise<{
+    verification?: MaskingVerification;
+    code?: string;
+    message?: string;
+  }> {
     await handler.handle(
       inboundRequest({
         id: 'wv-values',
@@ -613,7 +617,7 @@ describe('forge:verify-masking:request, read through the verification of the val
       .mock.calls.map((call) => call[0] as BaseMessage & { payload: Record<string, unknown> });
     return answer?.type === 'forge:verify-masking:response'
       ? { verification: answer.payload.verification as MaskingVerification }
-      : { code: String(answer?.payload.code) };
+      : { code: String(answer?.payload.code), message: String(answer?.payload.message) };
   }
 
   it('finds in the subject of a case it read short texts of the name of a contact of the run', async () => {
@@ -645,8 +649,7 @@ describe('forge:verify-masking:request, read through the verification of the val
           anonymizedAsWritten: [],
           shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
         }),
-        // Its names unticked in Review: copied as read by choice, and not compared.
-        [{ ...node('Contact', []), piiFields: ['FirstName', 'LastName'] }, node('Case', [])],
+        [node('Contact', []), node('Case', [])],
       ),
     ]);
 
@@ -658,7 +661,55 @@ describe('forge:verify-masking:request, read through the verification of the val
       verified: 1,
       fields: [expect.objectContaining({ fieldApiName: 'Subject', method: 'redact', left: 0 })],
     });
-    expect(copies.read).toEqual(['Case']);
+    expect(copies.read).toContain('Case');
+  });
+
+  /** The contact of a run that anonymized, from a graph read with the anonymization off. */
+  const unselected = (): ForgeGraphNode => ({
+    ...node('Contact', []),
+    piiFields: ['FirstName', 'LastName'],
+  });
+
+  it.each(['everything', 'standard'] as const)(
+    'finds no clean copy of a run in the mode %s whose graph named its fields and selected none',
+    async (anonymizationMode) => {
+      copies = orgOf({
+        [CONTACT_COPY]: { Id: CONTACT_COPY, FirstName: 'Paul', LastName: 'Okafor' },
+        [CASE_COPY]: { Id: CASE_COPY, Subject: 'Order received' },
+      });
+      const run = recorded(
+        summaryOf({
+          anonymizedAsWritten: [],
+          shortTexts: [{ objectApiName: 'Case', fields: ['Subject'] }],
+        }),
+        [unselected(), node('Case', [])],
+      );
+      data.set('forge:history', [{ ...run, config: { ...run.config!, anonymizationMode } }]);
+
+      const { verification } = await verified();
+
+      expect(verification?.verdict).toBe('left');
+      expect(verification?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        verified: 1,
+        fieldsNotAnonymized: ['FirstName', 'LastName'],
+      });
+    },
+  );
+
+  it('says of one that read no text either that it anonymized nothing though it was asked to', async () => {
+    data.set('forge:history', [
+      recorded(summaryOf({ anonymizedAsWritten: [], shortTexts: [] }), [unselected()]),
+    ]);
+
+    const { code, message } = await verified();
+
+    expect(code).toBe(NOT_ANONYMIZED);
+    expect(message).toBe(
+      'This run did not anonymize, though Anonymize was on: no field was selected in the graph it ' +
+        "started from, and its records hold the source's values as they are. Remove what it " +
+        'created and clone again: a new clone selects the personal fields it finds.',
+    );
+    expect(copies.read).toEqual([]);
   });
 
   it('names the fields the run was to anonymize and its graph, read in the mode standard, did not name', async () => {

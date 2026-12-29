@@ -7,9 +7,13 @@
  * name and no long text: the clone copied them as the source holds them, and
  * its values, verified on the fields it anonymized alone, were found clean.
  * What someone unticked is not among them: the node named it, and they chose.
+ *
+ * Nor did anyone choose of a graph that names personal fields and selects
+ * none: read for a run that did not anonymize, and taken again by one that
+ * did, it had every field copied as the source holds it, in either mode.
  */
 
-import type { ForgeGraph, RunAnonymizationMode } from '@sandforge/shared';
+import type { ForgeGraph, ForgeGraphNode, RunAnonymizationMode } from '@sandforge/shared';
 
 import { personalFieldsByApiName, PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { redactText } from '../dataops/textRedaction.js';
@@ -17,42 +21,68 @@ import { fieldsAnonymizedOn, runAnonymization, type ShortTextField } from './For
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 
-/** Per object, what its describe holds of personal fields its node did not name. */
+/** Per object, what its describe holds of personal fields nobody was told of, or chose to leave. */
 export type FieldsNoNodeNamed = Readonly<Record<string, (described: unknown) => string[]>>;
+
+/**
+ * Whether nobody chose what a run that anonymized left: its graph names
+ * personal fields, and selects none of them on any object. The fields the
+ * source org alone classifies do not count: Review adds them after those
+ * discovery named, and selects them by itself.
+ */
+function nobodyChose(nodes: readonly ForgeGraphNode[]): boolean {
+  return (
+    nodes.some((node) => node.piiFields.length > node.anonymizeFields.length) &&
+    nodes.every(({ piiFields, anonymizeFields, orgClassified }) => {
+      const added = piiFields.slice(piiFields.length - anonymizeFields.length);
+      return anonymizeFields.every(
+        (field, at) => field === added[at] && orgClassified?.[field] !== undefined,
+      );
+    })
+  );
+}
 
 /**
  * For each object whose node knew its fields, the personal fields of its
  * describe the node did not name, as a clone of today would add them
- * ({@link fieldsAnonymizedOn}). None in the mode `standard`, which anonymizes
- * what its graph names and says so.
+ * ({@link fieldsAnonymizedOn}): none in the mode `standard`, which anonymizes
+ * what its graph names and says so. In either mode, with them those the node
+ * named, when the graph selected none on any object ({@link nobodyChose}).
  */
 export function fieldsNoNodeNamed(
   graph: ForgeGraph,
   mode: RunAnonymizationMode | undefined,
   detector: Pick<PIIDetector, 'detectPII'> = new PIIDetector(),
 ): FieldsNoNodeNamed {
-  if (mode !== 'everything') return {};
   // A run recorded by an earlier version may say nothing of its selection.
   const nodes = graph.nodes
     .filter(knowsItsFields)
     .map((node) => ({ ...node, anonymizeFields: node.anonymizeFields ?? [] }));
+  const noneChosen = nobodyChose(nodes);
+  if (mode !== 'everything' && !noneChosen) return {};
   const run = runAnonymization(
     true,
     { ...graph, nodes },
     {},
     (fields) => personalFieldsWithKeys((read) => personalFieldsByApiName(detector, read), fields),
-    'everything',
+    mode,
   );
   if (!run) return {};
   return Object.fromEntries(
-    nodes.map(({ objectApiName, anonymizeFields }) => {
+    nodes.map(({ objectApiName, piiFields, anonymizeFields }) => {
       const selected = new Set(anonymizeFields);
       return [
         objectApiName,
-        (described: unknown) =>
-          fieldsAnonymizedOn(run, objectApiName, describedFields(described)).filter(
+        (described: unknown) => {
+          const fields = describedFields(described);
+          const computed = new Set(
+            fields.flatMap((f) => (f.createable === false && f.updateable === false ? f.name : [])),
+          );
+          const named = noneChosen ? piiFields.filter((name) => !computed.has(name)) : [];
+          return [...new Set([...named, ...fieldsAnonymizedOn(run, objectApiName, fields)])].filter(
             (name) => !selected.has(name),
-          ),
+          );
+        },
       ];
     }),
   );
@@ -74,4 +104,19 @@ function describedFields(described: unknown): ShortTextField[] {
  */
 export function holdsWhatARedactionReplaces(text: string): boolean {
   return redactText(text, { digest: () => '0'.repeat(64) }) !== text;
+}
+
+/**
+ * Why there is no value to verify of a run that anonymized nothing. One asked
+ * to anonymize reads as one that did until someone opens a copy: it says what
+ * became of the request, and the way out.
+ */
+export function notAnonymizedMessage(asked: boolean): string {
+  return asked
+    ? 'This run did not anonymize, though Anonymize was on: no field was selected in the graph it ' +
+        "started from, and its records hold the source's values as they are. Remove what it " +
+        'created and clone again: a new clone selects the personal fields it finds.'
+    : "This run did not anonymize: its records hold the source's values as they are, and " +
+        'there is no masking to verify. Verify what this run wrote reads its records; a run ' +
+        'with Anonymize on in Review gives copies whose values can be verified.';
 }

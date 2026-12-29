@@ -75,6 +75,59 @@ describe('fieldsNoNodeNamed', () => {
   });
 });
 
+describe('fieldsNoNodeNamed, of a graph read with the anonymization off', () => {
+  /** Every personal field found on the account and none selected, as a run that did not anonymize left it. */
+  const unselected = (change: Partial<ForgeGraphNode> = {}): ForgeGraph => {
+    const graph = graphOf(['Name', 'Phone', 'Description'], []);
+    return { ...graph, nodes: [{ ...graph.nodes[0]!, ...change }] };
+  };
+
+  it('names in either mode what the graph named and selected on no object: nobody unticked it', () => {
+    const everything = fieldsNoNodeNamed(unselected(), 'everything');
+    const standard = fieldsNoNodeNamed(unselected({ piiFields: ['Phone'] }), 'standard');
+
+    expect(everything.Account?.(ACCOUNT)).toEqual(['Name', 'Phone', 'Description']);
+    expect(standard.Account?.(ACCOUNT)).toEqual(['Phone']);
+    expect(
+      fieldsNoNodeNamed(unselected({ piiFields: ['Phone'] }), undefined).Account?.(ACCOUNT),
+    ).toEqual(['Phone']);
+  });
+
+  it('names them too when Review selected by itself the fields the org alone classifies', () => {
+    const classified = unselected({
+      piiFields: ['Name', 'Phone', 'Industry'],
+      anonymizeFields: ['Industry'],
+      orgClassified: { Industry: { complianceGroups: ['GDPR'], classification: 'PII' } },
+    });
+
+    expect(fieldsNoNodeNamed(classified, 'standard').Account?.(ACCOUNT)).toEqual(['Name', 'Phone']);
+  });
+
+  it('takes one field kept on any object for a choice, and names nothing of the mode standard', () => {
+    const graph = unselected();
+    const contact = {
+      ...graph.nodes[0]!,
+      objectApiName: 'Contact',
+      piiFields: ['LastName', 'Email'],
+      anonymizeFields: ['LastName'],
+    };
+
+    expect(fieldsNoNodeNamed({ ...graph, nodes: [...graph.nodes, contact] }, 'standard')).toEqual(
+      {},
+    );
+  });
+
+  it('leaves out a field the org computes, which no run writes', () => {
+    const graph = unselected({ piiFields: ['Contact_Email__c', 'Phone'] });
+
+    expect(fieldsNoNodeNamed(graph, 'standard').Account?.(ACCOUNT)).toEqual(['Phone']);
+  });
+
+  it('says nothing in the mode standard of a graph that names no personal field', () => {
+    expect(fieldsNoNodeNamed(graphOf([]), 'standard')).toEqual({});
+  });
+});
+
 describe('holdsWhatARedactionReplaces', () => {
   it.each([
     ['Write to paul.okafor@corp-sample.example', true],
