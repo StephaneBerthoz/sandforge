@@ -38,7 +38,6 @@ export const QuickSeedFlow = lazyPart(() =>
       'automationMute',
       'checkpointNotes',
       'grappe',
-      'home',
       'orgAutomation',
       'productionEndpoints',
       'runRemoval',
