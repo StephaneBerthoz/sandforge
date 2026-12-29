@@ -206,7 +206,11 @@ import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import { OthersUnderKept, othersUnderKeptLines } from './othersUnderKept.js';
-import { PersonContactsKept, type MatchedContacts } from './personContactsKept.js';
+import {
+  PersonContactsKept,
+  contactsGoneWith,
+  type MatchedContacts,
+} from './personContactsKept.js';
 import { asTheirLoadLeft, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
@@ -1101,6 +1105,8 @@ interface PurgePlan {
   othersUnderKept?: FrozenOthersUnderKept;
   /** Of the contacts to deactivate, a person account's by id, with that account's: see {@link PersonContactsKept}. */
   personAccounts: ReadonlyMap<string, string>;
+  /** The keys of those, and of the contacts that go with a person account it deletes. */
+  personContacts: ReadonlySet<string>;
 }
 
 /** A record of an earlier load the purge set to Draft for its delete, and the status it had. */
@@ -1671,7 +1677,7 @@ export class FrozenDatasetLoader {
     if (purge) {
       const along = await this.foundUnderThePurge(
         options.orgId,
-        purge.residuals,
+        purge,
         prepared.mapping,
         prepared.refIndex,
       );
@@ -2592,7 +2598,7 @@ export class FrozenDatasetLoader {
         const plan = await this.planPurge(orgId, previousLoads, prepared);
         // What it finds hanging from what it purges would go with it: refused
         // before the purge's first delete, as its dry run is.
-        const along = await this.foundUnderThePurge(orgId, plan.residuals, mapping, refIndex);
+        const along = await this.foundUnderThePurge(orgId, plan, mapping, refIndex);
         if (along.length > 0) {
           const refused = new ReloadTakesAlongError(along);
           emit(purgeLine({ cause: refused }));
@@ -4257,6 +4263,7 @@ export class FrozenDatasetLoader {
       leftUnrecorded: {},
       keptByThePlatform: {},
       personAccounts: new Map(),
+      personContacts: new Set(),
     };
     const namedNow = new Map<string, string>();
     for (const [key, id] of matched.mapping) {
@@ -4404,6 +4411,10 @@ export class FrozenDatasetLoader {
       for (const id of people.accounts.keys()) purgeOne(CONTACT, id);
       people.unmatch(matched);
     }
+    plan.personContacts = new Set([
+      ...[...plan.personAccounts.keys()].map(recordKey),
+      ...contactsGoneWith(previousLoads, plan.residuals.get(ACCOUNT) ?? []),
+    ]);
     return plan;
   }
 
@@ -4425,10 +4436,10 @@ export class FrozenDatasetLoader {
     }
   }
 
-  /** What the purge of `residuals` would take along or cut loose: see {@link readUnderThePurge}. */
+  /** What the purge would take along or cut loose: see {@link readUnderThePurge}. */
   private foundUnderThePurge(
     orgId: string,
-    residuals: ReadonlyMap<string, readonly string[]>,
+    plan: Pick<PurgePlan, 'residuals' | 'personContacts'>,
     mapping: ReadonlyMap<string, string>,
     refIndex: ReadonlyMap<string, string>,
   ): Promise<FoundUnderThePurge[]> {
@@ -4438,10 +4449,11 @@ export class FrozenDatasetLoader {
         readRecords: (objectApiName, fields, ids) =>
           this.readRecords(orgId, objectApiName, fields, ids),
       },
-      residuals,
+      plan.residuals,
       mapping,
       refIndex,
       Object.keys(this.config.undeletableObjects ?? {}),
+      plan.personContacts,
     );
   }
 

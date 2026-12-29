@@ -10,10 +10,35 @@
  */
 
 import type { DeclaredRecord } from './othersUnderKept.js';
+import type { PreviousLoad } from './types.js';
 import type { ReadUnder } from './undeletableHold.js';
 
 const ACCOUNT = 'Account';
 const CONTACT = 'Contact';
+
+/** A record by its first fifteen characters: the same record, whichever length its id is written in. */
+function recordKey(id: string): string {
+  return id.slice(0, 15);
+}
+
+/**
+ * The keys of the contacts the platform deletes with `accounts`, the person
+ * accounts among them, as the loads that wrote those name each with its own.
+ */
+export function contactsGoneWith(
+  loads: ReadonlyArray<Pick<PreviousLoad, 'mapping' | 'personContacts'>>,
+  accounts: readonly string[],
+): string[] {
+  const going = new Set(accounts.map(recordKey));
+  return loads.flatMap(({ mapping, personContacts = {} }) =>
+    Object.entries(personContacts).flatMap(([contact, account]) => {
+      const id = mapping.get(contact);
+      return id !== undefined && going.has(recordKey(mapping.get(account) ?? ''))
+        ? [recordKey(id)]
+        : [];
+    }),
+  );
+}
 
 /** What the load under way found in the target, and the dataset's contacts that are a person account's. */
 export interface MatchedContacts {

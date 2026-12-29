@@ -11,6 +11,7 @@ import {
   FrozenDatasetLoader,
   FrozenLoadCancelledError,
   FrozenLoadFailedError,
+  ReloadTakesAlongError,
   type FrozenDatasetLoaderDeps,
   type FrozenLoadOptions,
 } from './FrozenDatasetLoader.js';
@@ -1163,6 +1164,52 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
     expect(contacts.map(({ Id, IsActive__c }) => [Id, IsActive__c])).toEqual([
       [PLATFORM_CONTACT, true],
     ]);
+  });
+
+  it.each([
+    ['deactivates', { identityKeys: { Case: ['Ext__c'] } }],
+    // A key of the contacts finds the contact, never the account it goes with.
+    ['deactivates', { identityKeys: { Case: ['Ext__c'], Contact: ['LastName'] } }],
+    ['deletes', { identityKeys: { Case: ['Ext__c'] }, undeletableObjects: {} }],
+  ] satisfies Array<[string, FrozenLoadConfig]>)(
+    'refuses, nothing written, over a case it finds that names the contact it %s, and says to key the accounts (%j)',
+    async (does, config) => {
+      const { deps, reload } = await loadedPerson({ withCase: true, config });
+      const wrote = () =>
+        [deps.writer.insert, deps.writer.update, deps.writer.delete].map(
+          (call) => vi.mocked(call).mock.calls.length,
+        );
+      const before = wrote();
+
+      const planned = new FrozenDatasetLoader(deps).planLoad(reload);
+      await expect(planned).rejects.toBeInstanceOf(ReloadTakesAlongError);
+      const refused = await new FrozenDatasetLoader(deps).load(reload).catch((err: Error) => err);
+
+      expect(refused).toBeInstanceOf(ReloadTakesAlongError);
+      const { message } = refused as Error;
+      expect(message).toContain(
+        `whose lookup names a record its purge ${does} — Case (1, ContactId to Contact)`,
+      );
+      expect(message).toContain("for a person account's contact, give them to Account");
+      expect(wrote()).toEqual(before);
+    },
+  );
+
+  it('goes through once the accounts have identity keys, as that refusal says: account, contact and case found again', async () => {
+    const { deps, contacts, rows, reload } = await loadedPerson({
+      withCase: true,
+      config: { identityKeys: { Account: ['LastName'], Case: ['Ext__c'] } },
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(reload);
+
+    expect(report.status).toBe('completed');
+    expect(report.purge).toMatchObject({ deleted: {}, deactivated: {} });
+    expect(rows.Account).toHaveLength(1);
+    expect(contacts.map(({ Id, IsActive__c }) => [Id, IsActive__c])).toEqual([
+      [PLATFORM_CONTACT, true],
+    ]);
+    expect(rows.Case.map(({ ContactId }) => ContactId)).toEqual([PLATFORM_CONTACT]);
   });
 
   it('leaves one a reload deactivated and someone brought back, and counts it as someone’s', async () => {

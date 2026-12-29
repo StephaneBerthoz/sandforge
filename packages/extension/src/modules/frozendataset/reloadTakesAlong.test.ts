@@ -126,6 +126,50 @@ describe('foundUnderThePurge', () => {
     ]);
   });
 
+  it('tells what names the contact of a person account, deactivated or gone with that account, as found with the accounts', async () => {
+    const seat = 'a02000000000001AAA';
+    const contactOfOne = CONTACT.slice(0, 15);
+    const lookup = {
+      type: 'reference',
+      createable: true,
+      nillable: true,
+      defaultedOnCreate: false,
+    };
+    const target: PurgeReads = {
+      describe: async (objectApiName) =>
+        objectApiName === 'Seat__c'
+          ? {
+              name: 'Seat__c',
+              fields: [{ ...lookup, name: 'Contact__c', referenceTo: ['Contact'] }],
+            }
+          : { name: objectApiName, fields: [] },
+      readRecords: async () => [{ Id: seat, Contact__c: CONTACT }],
+    };
+    const matched = new Map([['Seat__c-000001', seat]]);
+    const objects = new Map([['Seat__c-000001', 'Seat__c']]);
+    const ofOne = new Set([contactOfOne]);
+    const named = {
+      objectApiName: 'Seat__c',
+      count: 1,
+      under: ['Contact'],
+      lookups: ['Contact__c'],
+      ofPersonAccounts: true,
+    };
+
+    const gone = await foundUnderThePurge(target, residuals, matched, objects, [], ofOne);
+    const contacts = new Map([['Contact', [CONTACT]]]);
+    const kept = await foundUnderThePurge(target, contacts, matched, objects, ['Contact'], ofOne);
+    const unread: PurgeReads = { ...target, readRecords: async () => Promise.reject(new Error()) };
+    const notRead = await foundUnderThePurge(unread, residuals, matched, objects, [], ofOne);
+    // The contact of a business account is found by a key of its own.
+    const other = await foundUnderThePurge(target, contacts, matched, objects, ['Contact']);
+
+    expect(gone).toEqual([named]);
+    expect(kept).toEqual([{ ...named, deactivated: true }]);
+    expect(notRead).toEqual([named]);
+    expect(other[0]).not.toHaveProperty('ofPersonAccounts');
+  });
+
   it('finds nothing when the purge deletes nothing a found record names', async () => {
     expect(await foundUnderThePurge(reads(), new Map(), mapping, refIndex)).toEqual([]);
   });
@@ -190,6 +234,23 @@ describe('ReloadTakesAlongError', () => {
         'Nothing was written. Give the records they name identity keys too, so that the reload ' +
         'finds them again, or delete first, with a removal, what the load created, then load the ' +
         'dataset again.',
+    );
+  });
+
+  it('says to key the accounts when one names the contact of a person account', () => {
+    const { message } = new ReloadTakesAlongError([
+      {
+        objectApiName: 'Case',
+        count: 1,
+        under: ['Contact'],
+        lookups: ['ContactId'],
+        deactivated: true,
+        ofPersonAccounts: true,
+      },
+    ]);
+
+    expect(message).toMatch(
+      /Give the records they name identity keys too — for a person account's contact, give them to Account, with which the reload finds it —, so that the reload finds them again, or delete first, /,
     );
   });
 

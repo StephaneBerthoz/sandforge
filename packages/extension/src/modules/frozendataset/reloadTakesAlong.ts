@@ -4,6 +4,7 @@
  * refusal that says it.
  */
 
+import { CONTACT } from '../../core/common/platformRecords.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 /**
@@ -22,6 +23,11 @@ export interface FoundUnderThePurge {
   lookups?: string[];
   /** The purge deactivates the records those lookups name, and deletes none of them. */
   deactivated?: true;
+  /**
+   * Some of them hang from, or name, the contact of a person account: a
+   * reload finds it again with its account, never by a key of its own.
+   */
+  ofPersonAccounts?: true;
 }
 
 /**
@@ -74,9 +80,13 @@ export class ReloadTakesAlongError extends Error {
       ...(deleted.length > 0 ? ['hang from'] : []),
       ...(cut.length + stay.length > 0 ? ['name'] : []),
     ].join(' or ');
+    // Keyed itself, such a contact was found, and written again with its account all the same.
+    const toTheAccounts = found.some((o) => o.ofPersonAccounts === true)
+      ? " — for a person account's contact, give them to Account, with which the reload finds it —"
+      : '';
     super(
-      `${said.join(' ')} Nothing was written. Give the records they ${named} identity keys too, ` +
-        'so that the reload finds them again, or delete first, with a removal, what the load created, then ' +
+      `${said.join(' ')} Nothing was written. Give the records they ${named} identity keys too` +
+        `${toTheAccounts}, so that the reload finds them again, or delete first, with a removal, what the load created, then ` +
         'load the dataset again.',
     );
     this.name = 'ReloadTakesAlongError';
@@ -124,6 +134,11 @@ function recordKey(id: string): string {
  * along and empties nothing: what the reload finds that names it would stay
  * on it, beside the record written in its place.
  *
+ * The contact of a person account the purge deletes goes with it, though no
+ * load says it created it and no purge names it: what the reload finds that
+ * names that contact is told as well (`personContacts`). A record of a custom
+ * lookup at one was kept with that lookup emptied, the reload complete.
+ *
  * An object the target will not describe is not read; a read of the found
  * records that fails counts each of them as taken along.
  *
@@ -131,6 +146,8 @@ function recordKey(id: string): string {
  * @param mapping - What the reload found, by referenceId.
  * @param refIndex - The object of each referenceId of the dataset.
  * @param deactivated - The objects whose records the purge deactivates instead of deleting.
+ * @param personContacts - The keys of the contacts of person accounts the
+ *   purge deactivates, or deletes with their account.
  * @returns What would go along or be cut loose, per object; empty when nothing would.
  */
 export async function foundUnderThePurge(
@@ -139,6 +156,7 @@ export async function foundUnderThePurge(
   mapping: ReadonlyMap<string, string>,
   refIndex: ReadonlyMap<string, string>,
   deactivated: readonly string[] = [],
+  personContacts: ReadonlySet<string> = new Set(),
 ): Promise<FoundUnderThePurge[]> {
   const purged = new Map<string, string>();
   for (const [objectApiName, ids] of residuals) {
@@ -153,6 +171,8 @@ export async function foundUnderThePurge(
     else foundByObject.set(objectApiName, [id]);
   }
   if (purged.size === 0 || foundByObject.size === 0) return [];
+  for (const key of personContacts) if (!purged.has(key)) purged.set(key, CONTACT);
+  const purgedObjects = new Set(purged.values());
   const along = new Map<
     string,
     {
@@ -161,6 +181,7 @@ export async function foundUnderThePurge(
       keys: Set<string>;
       under: Set<string>;
       lookups?: Set<string>;
+      ofPersonAccounts: boolean;
     }
   >();
   /** Note a found record: what goes along, what is cut loose, what stays on a deactivated one. */
@@ -168,6 +189,7 @@ export async function foundUnderThePurge(
     objectApiName: string,
     id: string,
     under: readonly string[],
+    ofAPersonAccount: boolean,
     lookups?: readonly string[],
   ): void => {
     const stays = lookups !== undefined && under.every((object) => deactivated.includes(object));
@@ -178,15 +200,20 @@ export async function foundUnderThePurge(
       keys: new Set<string>(),
       under: new Set<string>(),
       ...(lookups === undefined ? {} : { lookups: new Set<string>() }),
+      ofPersonAccounts: false,
     };
     was.keys.add(recordKey(id));
+    was.ofPersonAccounts ||= ofAPersonAccount;
     for (const object of under) was.under.add(object);
     for (const lookup of lookups ?? []) was.lookups?.add(lookup);
     along.set(entry, was);
   };
   /** The lookups read as going along, per found object: not read again as cut loose. */
   const goesAlong = new Set<string>();
-  for (const parent of residuals.keys()) {
+  /** Whether a record whose own parent could not be read may hang from a person account's contact. */
+  const maybeOfOne = (objects: readonly string[]): boolean =>
+    personContacts.size > 0 && objects.includes(CONTACT);
+  for (const parent of purgedObjects) {
     if (deactivated.includes(parent)) continue;
     let children: ReadonlyArray<{ childSObject: string; field: string }>;
     try {
@@ -202,17 +229,17 @@ export async function foundUnderThePurge(
       try {
         rows = await reads.readRecords(childSObject, [field], found);
       } catch {
-        for (const id of found) note(childSObject, id, [parent]);
+        for (const id of found) note(childSObject, id, [parent], maybeOfOne([parent]));
         continue;
       }
       for (const row of rows) {
         const points = row[field];
         if (typeof row.Id !== 'string' || typeof points !== 'string') continue;
-        if (purged.has(recordKey(points))) note(childSObject, row.Id, [parent]);
+        const key = recordKey(points);
+        if (purged.has(key)) note(childSObject, row.Id, [parent], personContacts.has(key));
       }
     }
   }
-  const purgedObjects = new Set(residuals.keys());
   for (const [objectApiName, found] of foundByObject) {
     let lookups: Array<{ name: string; targets: string[] }>;
     try {
@@ -236,22 +263,19 @@ export async function foundUnderThePurge(
         found,
       );
     } catch {
-      for (const id of found) {
-        note(
-          objectApiName,
-          id,
-          lookups.flatMap((l) => l.targets),
-          lookups.map((l) => l.name),
-        );
-      }
+      const targets = lookups.flatMap((l) => l.targets);
+      const names = lookups.map((l) => l.name);
+      for (const id of found) note(objectApiName, id, targets, maybeOfOne(targets), names);
       continue;
     }
     for (const row of rows) {
       if (typeof row.Id !== 'string') continue;
       for (const { name } of lookups) {
         const points = row[name];
-        const under = typeof points === 'string' ? purged.get(recordKey(points)) : undefined;
-        if (under !== undefined) note(objectApiName, row.Id, [under], [name]);
+        if (typeof points !== 'string') continue;
+        const under = purged.get(recordKey(points));
+        if (under === undefined) continue;
+        note(objectApiName, row.Id, [under], personContacts.has(recordKey(points)), [name]);
       }
     }
   }
@@ -261,5 +285,6 @@ export async function foundUnderThePurge(
     under: [...entry.under],
     ...(entry.lookups ? { lookups: [...entry.lookups] } : {}),
     ...(entry.deactivated ? { deactivated: true as const } : {}),
+    ...(entry.ofPersonAccounts ? { ofPersonAccounts: true as const } : {}),
   }));
 }

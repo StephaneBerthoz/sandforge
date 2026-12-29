@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PersonContactsKept } from './personContactsKept.js';
+import { PersonContactsKept, contactsGoneWith } from './personContactsKept.js';
 
 const ACCOUNT = '001000000000001AAA';
 const CONTACT = '003000000000001AAA';
@@ -67,5 +67,23 @@ describe('PersonContactsKept', () => {
   it('picks nothing but a contact read under an account', () => {
     expect(picked({ ofItsParent: true, objectApiName: 'AccountContactRelation' })).toEqual([]);
     expect(picked({ ofItsParent: true, under: 'Opportunity' })).toEqual([]);
+  });
+});
+
+describe('contactsGoneWith', () => {
+  it('names the contact of each account given that a load wrote as a person account, whichever length its id is written in', () => {
+    const load = {
+      mapping: new Map([
+        ['Account-000001', ACCOUNT],
+        ['Account-000002', '001000000000002AAA'],
+        ['Contact-000001', CONTACT],
+        ['Contact-000002', '003000000000002AAA'],
+      ]),
+      personContacts: { 'Contact-000001': 'Account-000001', 'Contact-000002': 'Account-000002' },
+    };
+
+    expect(contactsGoneWith([load], [ACCOUNT.slice(0, 15)])).toEqual([KEY]);
+    expect(contactsGoneWith([{ mapping: load.mapping }], [ACCOUNT])).toEqual([]);
+    expect(contactsGoneWith([load], [])).toEqual([]);
   });
 });
