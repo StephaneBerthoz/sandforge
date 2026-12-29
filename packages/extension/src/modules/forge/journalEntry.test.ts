@@ -18,6 +18,7 @@ import {
   interruptedRunOf,
   planWithRowsFound,
 } from './journalEntry.js';
+import { whatTheLineLeft } from './runRetried.js';
 
 const GRAPH = { nodes: [], edges: [] } as unknown as ForgeGraph;
 const ACCOUNT = { source: '001000000000001AAA', target: '001000000000901AAA' };
@@ -123,6 +124,23 @@ describe('interruptedRunOf, of a run that filled relations of contacts the targe
     const entry = interruptedRunOf({ ...journalRead(HISTORY_IDS_BOUND), relationsFilled }, GRAPH);
 
     expect(entry.directRelations?.filled).toEqual({ records: 1, relations: [] });
+  });
+
+  it('says when it gave relations without a field the target refused, for its retry to give it', () => {
+    const relationsGivenShort = {
+      first: '2026-10-14T08:02:00.000Z',
+      last: '2026-10-14T08:02:05.000Z',
+      by: '005000000000001AAA',
+    };
+
+    const entry = interruptedRunOf({ ...journalRead(2), relationsGivenShort }, GRAPH);
+
+    expect(entry.directRelations).toEqual({
+      records: 0,
+      given: 0,
+      givenShort: relationsGivenShort,
+    });
+    expect(whatTheLineLeft([entry]).relationsGivenShort).toEqual([relationsGivenShort]);
   });
 });
 

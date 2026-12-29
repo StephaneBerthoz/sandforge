@@ -484,6 +484,32 @@ describe("a run's journal", () => {
     expect(await journal.readAt(journal.pathOf('plain'))).not.toHaveProperty('relationsFilled');
   });
 
+  it('reads when the target dated the relations a part gave without a field it refused, the last line of each page', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('short', 'tgt-org', STARTED, RESUME);
+    const by = '005000000000001AAA';
+    const [first, last] = ['2026-10-14T08:02:00.000Z', '2026-10-14T08:02:05.000Z'];
+    const store = journal.open('short');
+    store.beginPart(STARTED);
+    store.givenShort({ first, last: first, by });
+    store.givenShort({ first, last, by });
+    store.close();
+    const file = journal.pathOf('short');
+
+    expect((await journal.readAt(file))?.relationsGivenShort).toEqual({ first, last, by });
+    // They are no record of the run.
+    expect((await journal.readAt(file, 'all'))?.remap.linked).toEqual([]);
+    // The part that takes it up says its own alone, and one that gave none says none.
+    await journal.stop('short', 'cancelled', 'forge-first');
+    await journal.resumingAt(file);
+    const later = journal.openAt(file);
+    later.beginPart(STARTED);
+    later.close();
+    expect(await journal.readAt(file)).not.toHaveProperty('relationsGivenShort');
+    expect((await journal.readAt(file, 0))?.relationsGivenShort).toEqual({ first, last, by });
+  });
+
   // Run for real on a whole org, the target refused the second of a pair of
   // accounts as a copy of the first, which the run had just written, and the
   // second row was linked to it: the record stayed the run's.

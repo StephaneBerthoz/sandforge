@@ -14,6 +14,7 @@
 import {
   forgeRunCreatedRecords,
   type ForgeExecutionResult,
+  type ForgeRelationWrites,
   type ForgeRunObjectRecords,
 } from '@sandforge/shared';
 
@@ -42,6 +43,13 @@ export interface RunRetried {
    * wrote them to read as the run's doing. Absent when none is known.
    */
   created?: readonly ForgeRunObjectRecords[];
+  /**
+   * When the target dated the updates of the relations of contacts the runs
+   * of the line gave part of what they lacked, a field refused
+   * (`ForgeDirectRelations.givenShort`): one last written then is the run's
+   * still, and takes that field once the target does. Absent when none was.
+   */
+  relationsGivenShort?: readonly ForgeRelationWrites[];
 }
 
 /** What is read of a run of the history. */
@@ -58,6 +66,7 @@ export type RunInItsLine = Pick<
   | 'errors'
   | 'lookupsLeftEmptyByFilter'
   | 'mayHaveBeenWritten'
+  | 'directRelations'
 >;
 
 /**
@@ -139,12 +148,14 @@ export function whatTheLineLeft(line: ReadonlyArray<RunInItsLine | undefined>): 
     takenUp = run.resumed === true;
   }
   const created = line.flatMap((run) => (run ? forgeRunCreatedRecords(run) : []));
+  const givenShort = line.flatMap((run) => run?.directRelations?.givenShort ?? []);
   const linkedOnly = Object.keys(line[0]?.idRemapTable ?? {}).filter((id) => !written.has(id));
   return {
     ...(linkedOnly.length > 0 ? { linkedOnly } : {}),
     lookupsFilledIn,
     ...(linkedOnly.length > 0 && line.includes(undefined) ? { lineCut: true as const } : {}),
     ...(created.length > 0 ? { created } : {}),
+    ...(givenShort.length > 0 ? { relationsGivenShort: givenShort } : {}),
   };
 }
 

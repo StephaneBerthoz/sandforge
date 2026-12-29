@@ -10,6 +10,8 @@ import {
   giveRelationsTheirFields,
   givenFieldsOf,
   relationsGiven,
+  relationWritesOf,
+  relationWritesSum,
   type ContactOfTheRun,
   type RelationRow,
 } from './directRelations.js';
@@ -45,6 +47,69 @@ async function foundOf(relation: Record<string, unknown>, contact: ContactOfTheR
   });
   return { asked, relation: found.get(0) };
 }
+
+describe('when the target dated the updates of the relations a run wrote', () => {
+  const [ME, YOU] = [id('005', 1), id('005', 2)];
+  const [FIRST, LAST] = ['2026-01-05T11:00:00.000Z', '2026-01-05T11:00:09.000Z'];
+
+  it('is read of the first and of the last of them, whatever their number', async () => {
+    const asked: string[] = [];
+    const writes = await relationWritesOf(
+      async (soql) => {
+        asked.push(soql);
+        return [
+          { Id: id('07k', 9), LastModifiedDate: LAST, LastModifiedById: ME },
+          { Id: id('07k', 1), LastModifiedDate: FIRST, LastModifiedById: ME },
+        ];
+      },
+      Array.from({ length: 9 }, (_, n) => id('07k', n + 1)),
+    );
+
+    expect(asked).toEqual([
+      'SELECT Id, LastModifiedDate, LastModifiedById FROM AccountContactRelation ' +
+        `WHERE Id IN ('${id('07k', 1)}', '${id('07k', 9)}')`,
+    ]);
+    expect(writes).toEqual({ first: FIRST, last: LAST, by: ME });
+  });
+
+  it('is not known where the target does not say, or none was written', async () => {
+    const said = (rows: Record<string, unknown>[]) => relationWritesOf(async () => rows, ['x']);
+    expect(await said([])).toBeUndefined();
+    expect(await said([{ Id: 'x', LastModifiedDate: null, LastModifiedById: ME }])).toBeUndefined();
+    const refused = relationWritesOf(() => Promise.reject(new Error('no access')), ['x']);
+    expect(await refused).toBeUndefined();
+    expect(await relationWritesOf(async () => [], [])).toBeUndefined();
+  });
+
+  it('covers every page of them once summed', () => {
+    const page = { first: LAST, last: LAST, by: ME };
+    expect(relationWritesSum(undefined, page)).toEqual(page);
+    expect(relationWritesSum(page, { first: FIRST, last: FIRST, by: ME })).toEqual({
+      first: FIRST,
+      last: LAST,
+      by: ME,
+    });
+  });
+
+  it.each([
+    ['within them, by the user of the run', LAST, ME, true],
+    ['after them, by that user', '2026-01-05T11:00:10.000Z', ME, false],
+    ['before them, by that user', '2026-01-05T10:59:59.000Z', ME, false],
+    ['within them, by another user', LAST, YOU, false],
+  ])('tells a relation last written %s', async (_, at, by, ofTheRun) => {
+    const found = await findDirectRelations({
+      rows: [row(0, { Roles: 'Evaluator', IsActive: false })],
+      fields: ['IsActive', 'Roles'],
+      contactOf: () => ({ created: true, earlier: true }),
+      query: async () => [
+        held({ CreatedDate: MADE, LastModifiedDate: at, LastModifiedById: by, IsActive: true }),
+      ],
+      ownWrites: [{ first: FIRST, last: LAST, by: ME }],
+    });
+
+    expect(found.get(0)?.ofItsContact).toBe(ofTheRun);
+  });
+});
 
 describe('the relation of a contact the run created before it was taken up', () => {
   it('is the platform’s while nobody wrote to it, read with its dates', async () => {

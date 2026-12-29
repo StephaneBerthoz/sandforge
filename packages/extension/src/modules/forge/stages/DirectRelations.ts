@@ -13,7 +13,11 @@
  * the object's line and the run's summary.
  */
 
-import type { ForgeDirectRelations, ForgeRelationFilled } from '@sandforge/shared';
+import type {
+  ForgeDirectRelations,
+  ForgeRelationFilled,
+  ForgeRelationWrites,
+} from '@sandforge/shared';
 import {
   directRelationsLines,
   directRelationsOfContacts,
@@ -23,8 +27,11 @@ import {
   giveRelationsTheirFields,
   givenFieldsOf,
   idKey,
+  LAST_WRITE,
   RelationsUpdateStopped,
   relationsGiven,
+  relationWritesOf,
+  relationWritesSum,
   type ContactOfTheRun,
   type DirectRelation,
   type DirectRelationsSaid,
@@ -53,9 +60,6 @@ export const RELATIONS_PER_UPDATE = 200;
  */
 export const RELATIONS_FILLED_KEPT = 50_000;
 
-/** When a relation was last modified, and by whom. */
-const LAST_WRITE = ['LastModifiedDate', 'LastModifiedById'] as const;
-
 /** Why a relation keeps its own value of a field. */
 const KEEPS_ITS_OWN = 'only what it held empty is given to a relation the run did not just make';
 
@@ -81,6 +85,8 @@ export interface RelationsToLink {
    * contacts the target held: what a removal of the run empties again.
    */
   onFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+  /** Told when the target dated the updates it took without a field it refused, all those so far. */
+  onGivenShort?: (writes: ForgeRelationWrites) => void;
   /** Told each relation that took an update, by its index, and what of it was sent last. */
   onGiven?: (at: number, sent: Readonly<Record<string, unknown>>) => void;
 }
@@ -99,6 +105,10 @@ export class DirectRelations {
   private readonly would = { records: 0, fields: new Set<string>() };
   private readonly filled: ForgeRelationFilled[] = [];
   private filledCount = 0;
+  /** When the relations given without a field the target refused took the others. */
+  private givenShort?: ForgeRelationWrites;
+  /** The same, of the runs this one retries: those relations are the run's still. */
+  private earlierWrites: readonly ForgeRelationWrites[] = [];
   /** What of it an object's line said already. */
   private said: DirectRelationsSaid = { records: 0, given: 0 };
   private wouldSaid = 0;
@@ -112,6 +122,11 @@ export class DirectRelations {
     /** Where the run counts the calls it sends again, which its price does not foresee. */
     private readonly again?: Pick<CallsSentAgain, 'count'>,
   ) {}
+
+  /** Take what the runs this one retries left of their relations: see `RunRetried.relationsGivenShort`. */
+  goOnFrom(retried: { relationsGivenShort?: readonly ForgeRelationWrites[] } | undefined): void {
+    this.earlierWrites = retried?.relationsGivenShort ?? [];
+  }
 
   /** The fields the target takes of a relation, as its describe says; nothing when it would not say. */
   private async fieldsOfTheTarget(targetOrgId: string): Promise<RelationFields | null> {
@@ -138,8 +153,8 @@ export class DirectRelations {
    * they would go in is the one the cancel stops.
    */
   async link(input: RelationsToLink): Promise<Map<number, string>> {
-    const { targetOrgId, records, sources, contactOf, linkedTo, stopped, onFilled, onGiven } =
-      input;
+    const { targetOrgId, records, sources, contactOf, linkedTo, stopped } = input;
+    const { onFilled, onGivenShort, onGiven } = input;
     const { queryRecords, updateRecords } = this.deps;
     if (!queryRecords || records.length === 0) return new Map();
     const query = (soql: string): Promise<Record<string, unknown>[]> =>
@@ -158,6 +173,7 @@ export class DirectRelations {
       fields: [...fields, ...fixedFields, ...LAST_WRITE],
       contactOf: contactAt,
       query,
+      ownWrites: this.earlierWrites,
     });
     /** The relations of contacts the target held before the run, as they were read. */
     const heldBefore = new Map(
@@ -168,6 +184,8 @@ export class DirectRelations {
     const waiting = new Set<string>();
     /** The times the updates went: past the first, without what the target refused. */
     let rounds = 0;
+    /** The relations that took an update without it, in the order they did. */
+    const short: string[] = [];
     const said = await giveRelationsTheirFields({
       rows,
       found,
@@ -214,11 +232,21 @@ export class DirectRelations {
           } catch (err: unknown) {
             throw new RelationsUpdateStopped(extractErrorMessage(err), answers);
           }
+          if (rounds > 1) {
+            call.forEach(({ Id }, at) => {
+              if (answers[from + at]?.success === true) short.push(String(Id));
+            });
+          }
           for (const record of call) waiting.delete(String(record['Id']));
         }
         return answers;
       },
     });
+    const writes = await relationWritesOf(query, short);
+    if (writes) {
+      this.givenShort = relationWritesSum(this.givenShort, writes);
+      onGivenShort?.(this.givenShort);
+    }
     const leftToTheNextPart = stopped?.() === true ? waiting : new Set<string>();
     const linked = new Map<number, string>();
     for (const [at, { id }] of found) {
@@ -406,6 +434,7 @@ export class DirectRelations {
         ...(this.filledCount > 0
           ? { filled: { records: this.filledCount, relations: [...this.filled] } }
           : {}),
+        ...(this.givenShort ? { givenShort: this.givenShort } : {}),
       },
     };
   }

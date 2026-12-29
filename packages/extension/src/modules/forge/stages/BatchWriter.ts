@@ -127,7 +127,7 @@ import {
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
-import { DirectRelations } from './DirectRelations.js';
+import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import {
@@ -377,6 +377,8 @@ export interface WriteNodeInput {
    * the target held before the run: a removal of the run empties it again.
    */
   onRelationsFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+  /** See `RelationsToLink.onGivenShort`. */
+  onRelationsGivenShort?: RelationsToLink['onGivenShort'];
   /** ID of the target Salesforce org. */
   targetOrgId: string;
   /**
@@ -3335,6 +3337,7 @@ export class BatchWriter {
         linkedTo: (relation) => remapper.get(relation),
         ...(input.stopped ? { stopped: input.stopped } : {}),
         ...(input.onRelationsFilled ? { onFilled: input.onRelationsFilled } : {}),
+        ...(input.onRelationsGivenShort ? { onGivenShort: input.onRelationsGivenShort } : {}),
         onGiven: (at, sent) => input.contactPoints?.wrote(input.cleanedRecords[at], sent, []),
       });
     }

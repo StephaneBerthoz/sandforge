@@ -3021,6 +3021,19 @@ export interface ForgeDirectRelations {
    * journal: killed then, no other date of it says when it stopped writing.
    */
   filled?: { records: number; relations: ForgeRelationFilled[]; sentAt?: string };
+  /**
+   * When the relations of `without` took what they took: a retry of the run
+   * goes by it to give them the rest, and leaves one someone wrote to since.
+   */
+  givenShort?: ForgeRelationWrites;
+}
+
+/** The first and the last of some updates of a run, as the target dates them, ISO 8601, and whose they are. */
+export interface ForgeRelationWrites {
+  first: string;
+  last: string;
+  /** The user the run wrote as. */
+  by: string;
 }
 
 /**

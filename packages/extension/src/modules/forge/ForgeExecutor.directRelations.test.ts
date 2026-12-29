@@ -10,8 +10,9 @@ import type {
   ForgeProgressEvent,
 } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
-import { relationFilledOf } from './journalRecords.js';
+import { relationFilledOf, relationsGivenShortOf } from './journalRecords.js';
 import { finishedRunStatus } from './runResult.js';
+import { whatTheLineLeft } from './runRetried.js';
 import { forgeDirectRelationsWords } from './stages/DirectRelations.js';
 
 vi.mock('../../logger.js', () => ({
@@ -190,6 +191,10 @@ function twoOrgs(
     if (object === 'Contact') directOf(created, row['AccountId']);
     return created;
   };
+  /** What someone writes on a relation, by hand. */
+  const edit = (relation: Row | undefined, by: string, values: Row): void => {
+    Object.assign(relation ?? {}, values, written(), { LastModifiedById: by });
+  };
   const deps: ForgeExecutorDeps = {
     describeFields: async (_org, object) => (options.fields ?? FIELDS)[object] ?? [field('Id')],
     queryRecords: async (org, soql) => {
@@ -262,7 +267,7 @@ function twoOrgs(
       (held) => held['ContactId'] === contact?.['Id'] && (held['IsDirect'] === true) === direct,
     );
   };
-  return { deps, clone, target, inserted, updated, relationOf, rules };
+  return { deps, clone, target, inserted, updated, relationOf, rules, edit };
 }
 
 /** The ways a clone goes: read whole, page by page, and from the records of its accounts. */
@@ -504,6 +509,97 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
 
     expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Evaluator' });
     expect(again.summary.directRelations?.kept).toEqual({ records: 1, fields: ['Roles'] });
+  });
+});
+
+describe('ForgeExecutor, a relation the target took without a field it refused', () => {
+  const REFUSED = 'CUSTOM_EXCEPTION: this relation stays active';
+
+  /** Relations that lack both a role and their inactivity, the latter refused by a first run. */
+  async function firstRun(way: ExecuteOptions = {}) {
+    const tables = source();
+    tables[RELATION] = tables[RELATION]
+      .filter(({ IsDirect }) => IsDirect === true)
+      .map((relation) => ({ ...relation, Roles: 'Evaluator', IsActive: false }));
+    const orgs = twoOrgs({
+      source: tables,
+      refuse: (sent) => ('IsActive' in sent ? { words: REFUSED, fields: ['IsActive'] } : undefined),
+    });
+    const { summary } = await orgs.clone(way);
+    /** The retry of what `runs` left, the last of them first. */
+    const retry = (...runs: Array<typeof summary>) =>
+      orgs.clone({
+        writtenBefore: runs[0].remapTable,
+        retried: whatTheLineLeft(
+          runs.map(({ remapTable, directRelations }) => ({
+            status: 'partial' as const,
+            idRemapTable: remapTable,
+            ...(directRelations ? { directRelations } : {}),
+          })),
+        ),
+      });
+    return { ...orgs, summary, retry };
+  }
+
+  it('takes that field at the retry, once the target takes it', async () => {
+    const orgs = await firstRun();
+    expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Evaluator', IsActive: true });
+    expect(finishedRunStatus(orgs.summary)).toBe('partial');
+    expect(orgs.summary.directRelations?.without).toMatchObject({ records: 4 });
+
+    orgs.rules.refuse = undefined;
+    const again = await orgs.retry(orgs.summary);
+
+    for (const name of ['Buyer', 'Left', 'Plain', 'Decider']) {
+      expect(orgs.relationOf(name)).toMatchObject({ Roles: 'Evaluator', IsActive: false });
+    }
+    expect(again.summary.directRelations).toEqual({ records: 4, given: 4 });
+    expect(finishedRunStatus(again.summary)).toBe('success');
+  });
+
+  it('is told in the journal by when the target dated it, for the retry of a run killed later', async () => {
+    const file = memoryRunFile();
+
+    const { summary } = await firstRun({ stream: { store: ForgeRunStore.open(file) } });
+
+    const said = file
+      .text()
+      .split('\n')
+      .flatMap((line) => relationsGivenShortOf(line) ?? []);
+    expect(said).toEqual([summary.directRelations?.givenShort]);
+  });
+
+  it('is said to lack it still, by a retry the target refuses it to again, and takes it at the next', async () => {
+    const orgs = await firstRun();
+
+    const second = await orgs.retry(orgs.summary);
+
+    expect(finishedRunStatus(second.summary)).toBe('partial');
+    expect(second.summary.directRelations?.refusal).toContain(REFUSED);
+
+    orgs.rules.refuse = undefined;
+    const third = await orgs.retry(second.summary, orgs.summary);
+
+    expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Evaluator', IsActive: false });
+    expect(finishedRunStatus(third.summary)).toBe('success');
+  });
+
+  it('keeps what someone wrote on it since, the user the run wrote as included', async () => {
+    const orgs = await firstRun();
+    const someone = id('005', 'T', 2);
+    orgs.edit(orgs.relationOf('Buyer'), someone, { Roles: 'Influencer' });
+    orgs.edit(orgs.relationOf('Left'), RUN_USER, { Roles: 'Influencer' });
+
+    orgs.rules.refuse = undefined;
+    const again = await orgs.retry(orgs.summary);
+
+    expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Influencer', IsActive: true });
+    expect(orgs.relationOf('Left')).toMatchObject({ Roles: 'Influencer', IsActive: true });
+    expect(orgs.relationOf('Decider')).toMatchObject({ Roles: 'Evaluator', IsActive: false });
+    expect(again.summary.directRelations).toMatchObject({
+      given: 2,
+      kept: { records: 2, fields: ['IsActive', 'Roles'] },
+    });
   });
 });
 

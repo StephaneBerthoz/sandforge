@@ -1,7 +1,8 @@
-import type { ForgeRelationFilled, IdMapRow } from '@sandforge/shared';
+import type { ForgeRelationFilled, ForgeRelationWrites, IdMapRow } from '@sandforge/shared';
 import type { RecordKeys, RunRecords } from './ForgeRunRemoval.js';
 import {
   FILLED_TAG,
+  GIVEN_SHORT_TAG,
   hashA,
   hashB,
   journalLines,
@@ -121,6 +122,29 @@ export function relationFilledOf(
     },
     ...(typeof sentAt === 'string' && Number.isFinite(Date.parse(sentAt)) ? { sentAt } : {}),
   };
+}
+
+/**
+ * When the target dated the updates of the relations it took without a field
+ * it refused, as a line says it (`ForgeRunStore.givenShort`); nothing for any
+ * other line.
+ */
+export function relationsGivenShortOf(text: string): ForgeRelationWrites | undefined {
+  if (!text.startsWith(`["${GIVEN_SHORT_TAG}"`)) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const [, first, last, by] = value as unknown[];
+  const dated = (date: unknown): date is string =>
+    typeof date === 'string' && Number.isFinite(Date.parse(date));
+  if (!dated(first) || !dated(last) || typeof by !== 'string' || !RECORD_ID.test(by)) {
+    return undefined;
+  }
+  return { first, last, by };
 }
 
 /** The later of two dates of a journal's lines; one that does not read is none. */

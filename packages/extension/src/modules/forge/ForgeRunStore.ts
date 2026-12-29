@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
-import type { ForgeRelationFilled } from '@sandforge/shared';
+import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
@@ -298,6 +298,11 @@ export const WITH_THEIR_RECORD_TAG = 't';
  * letter is the tag of another line.
  */
 export const FILLED_TAG = 'filled';
+/**
+ * The tag of a line that says when the target dated the updates of relations
+ * it took without a field it refused: see `ForgeRunStore.givenShort`.
+ */
+export const GIVEN_SHORT_TAG = 'short';
 /**
  * The tag of a line that counts, of an object, rows a part linked to what the
  * platform wrote itself with a record the run created: see
@@ -1404,6 +1409,15 @@ export class ForgeRunStore {
       );
     }
     this.flush();
+  }
+
+  /**
+   * Keep when the target dated the updates of the relations it took without a
+   * field it refused, all those of the part so far: a retry of a run killed
+   * later gives them that field, once the target takes it.
+   */
+  givenShort({ first, last, by }: ForgeRelationWrites): void {
+    this.write(JSON.stringify([GIVEN_SHORT_TAG, first, last, by]));
   }
 
   /** Whether a part of the run gave back the status owed to `id`, or left it the one it has. */

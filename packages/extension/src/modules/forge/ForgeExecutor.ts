@@ -6086,6 +6086,7 @@ export class ForgeExecutor {
       failedCount: 0,
       skippedCount: 0,
     };
+    state.batchWriter.directRelations.goOnFrom(options?.retried);
     // What the run retried wrote is in the target: its children link to it as
     // to a record the target already held, and it is none of this run's own —
     // registered without its object, no removal of this run takes it back.
@@ -20038,6 +20039,7 @@ export class ForgeExecutor {
               goesWithTheRun: (sourceId) => isWithTheirRecord(state, sourceId),
               createdEarlier: (sourceId) => takesFiles(state, sourceId),
               onRelationsFilled: (filled) => state.store?.filled(filled),
+              onRelationsGivenShort: (writes) => state.store?.givenShort(writes),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,
               // What tells the writer which picklists' refused values it may

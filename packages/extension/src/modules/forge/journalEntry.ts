@@ -112,17 +112,27 @@ export function interruptedRunOf(
   // filled, for its removal to empty again. How many it linked in all, its
   // journal does not say.
   const filled = read.relationsFilled ?? [];
+  const givenShort = read.relationsGivenShort;
   const directRelations =
-    filled.length > 0
+    filled.length > 0 || givenShort
       ? directRelationsKept({
           directRelations: {
             records: filled.length,
             given: 0,
-            filled: {
-              records: filled.length,
-              relations: filled,
-              ...(read.relationsFilledAt !== undefined ? { sentAt: read.relationsFilledAt } : {}),
-            },
+            ...(filled.length > 0
+              ? {
+                  filled: {
+                    records: filled.length,
+                    relations: filled,
+                    ...(read.relationsFilledAt !== undefined
+                      ? { sentAt: read.relationsFilledAt }
+                      : {}),
+                  },
+                }
+              : {}),
+            // And when those a field was refused of took the others: a retry
+            // gives them that field, as the part that wrote them last would.
+            ...(givenShort ? { givenShort } : {}),
           },
           ...('remapInJournal' in ids ? { remapInJournal: true as const } : {}),
         })

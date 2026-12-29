@@ -11,6 +11,7 @@ import {
   withUnattributed,
   type ForgeLastModified,
   type ForgeRelationFilled,
+  type ForgeRelationWrites,
   type ForgeStampedAtResume,
   type ForgeRemovalPlan,
   type ForgeWrittenBetween,
@@ -63,9 +64,11 @@ import {
   JournalPart,
   laterDateOf,
   relationFilledOf,
+  relationsGivenShortOf,
   unattributedOf,
 } from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
+import { relationWritesSum } from '../../core/common/directRelations.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
 
@@ -452,6 +455,11 @@ export interface ForgeRunJournalRead {
   relationsFilled?: ForgeRelationFilled[];
   /** When the last update that filled one went, on the clock of the machine that ran it. */
   relationsFilledAt?: string;
+  /**
+   * When the target dated the updates of the relations the part took without
+   * a field it refused (`ForgeRunStore.givenShort`). Absent when there was none.
+   */
+  relationsGivenShort?: ForgeRelationWrites;
   /**
    * Per object, the rows the parts read linked to what the platform wrote
    * itself with a record the run created, as each counted them
@@ -1443,6 +1451,7 @@ export class ForgeRunJournal {
     /** The relations the parts read filled fields of. */
     let filled: ForgeRelationFilled[] = [];
     let filledAt: string | undefined;
+    let givenShort: ForgeRelationWrites | undefined;
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
     const newPart = (): void => {
@@ -1456,6 +1465,7 @@ export class ForgeRunJournal {
         byThePlatform = new Map();
         filled = [];
         filledAt = undefined;
+        givenShort = undefined;
       }
     };
     /** Whether the part under way is one whose records are read. */
@@ -1488,6 +1498,11 @@ export class ForgeRunJournal {
           if (!reading()) continue;
           filled.push(fills.relation);
           filledAt = laterDateOf(filledAt, fills.sentAt);
+          continue;
+        }
+        const short = relationsGivenShortOf(line);
+        if (short) {
+          if (reading()) givenShort = givenShort ? relationWritesSum(givenShort, short) : short;
           continue;
         }
         const [tag, sourceId, targetId, object] = value as unknown[];
@@ -1619,6 +1634,7 @@ export class ForgeRunJournal {
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
       ...(filled.length > 0 ? { relationsFilled: filled } : {}),
       ...(filledAt !== undefined ? { relationsFilledAt: filledAt } : {}),
+      ...(givenShort ? { relationsGivenShort: givenShort } : {}),
       ...(byThePlatform.size > 0
         ? {
             writtenByThePlatform: [...byThePlatform].map(([objectApiName, rows]) => ({

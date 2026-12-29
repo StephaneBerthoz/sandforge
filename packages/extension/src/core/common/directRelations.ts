@@ -24,7 +24,7 @@
  * but with the contact it goes with, and gives back what the update wrote.
  */
 
-import type { SyncObjectResult } from '@sandforge/shared';
+import type { ForgeRelationWrites, SyncObjectResult } from '@sandforge/shared';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { ACCOUNT_CONTACT_RELATION, CONTACT_FIELD } from './platformRecords.js';
@@ -47,6 +47,9 @@ const NOT_GIVEN: ReadonlySet<string> = new Set([
 
 /** When a record was made and last written: what tells a relation nobody wrote to since. */
 const DATES = ['CreatedDate', 'LastModifiedDate'] as const;
+
+/** When a record was last modified, and by whom. */
+export const LAST_WRITE = ['LastModifiedDate', 'LastModifiedById'] as const;
 
 /** A relation as the write would send it, its lookups at the target's records. */
 export interface RelationRow {
@@ -200,6 +203,60 @@ function untouched(held: Readonly<Record<string, unknown>>): boolean {
   return isFilled(made) && made === written;
 }
 
+/** Whether an earlier part of the run, or the run it retries, was the last to write to a relation. */
+function lastWrittenBy(
+  held: Readonly<Record<string, unknown>>,
+  writes: readonly ForgeRelationWrites[],
+): boolean {
+  const [at, by] = LAST_WRITE.map((field) => String(held[field] ?? ''));
+  const written = Date.parse(at);
+  return writes.some(
+    (run) =>
+      idKey(run.by) === idKey(by) &&
+      written >= Date.parse(run.first) &&
+      written <= Date.parse(run.last),
+  );
+}
+
+/** The span that covers both of two runs of updates by one user: a run writes relations a page at a time. */
+export function relationWritesSum(
+  before: ForgeRelationWrites | undefined,
+  more: ForgeRelationWrites,
+): ForgeRelationWrites {
+  if (!before) return more;
+  const [first, last] = [
+    Math.min(Date.parse(before.first), Date.parse(more.first)),
+    Math.max(Date.parse(before.last), Date.parse(more.last)),
+  ];
+  return { first: new Date(first).toISOString(), last: new Date(last).toISOString(), by: more.by };
+}
+
+/**
+ * When the target dated the updates of these relations, just written one
+ * after the other by one user: read of the first and of the last. Undefined
+ * where it does not say, and nobody then knows whose their last write is.
+ */
+export async function relationWritesOf(
+  query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
+  ids: readonly string[],
+): Promise<ForgeRelationWrites | undefined> {
+  const ends = [...new Set([ids[0], ids[ids.length - 1]])]
+    .filter((id) => id !== undefined)
+    .map((id) => `'${sanitizeSoqlValue(id)}'`);
+  if (ends.length === 0) return undefined;
+  const read = await query(
+    `SELECT Id, ${LAST_WRITE.join(', ')} FROM ${ACCOUNT_CONTACT_RELATION} ` +
+      `WHERE Id IN (${ends.join(', ')})`,
+  ).catch(() => []);
+  return read.reduce<ForgeRelationWrites | undefined>((sum, row) => {
+    const [at, by] = LAST_WRITE.map((field) => row[field]);
+    if (typeof at !== 'string' || !Number.isFinite(Date.parse(at)) || typeof by !== 'string') {
+      return sum;
+    }
+    return relationWritesSum(sum, { first: at, last: at, by });
+  }, undefined);
+}
+
 /**
  * The direct relations the target holds of these contacts, with `fields`
  * beside what tells each: {@link RELATION_READS_PER_STATEMENT} contacts a read.
@@ -238,6 +295,9 @@ export async function directRelationsOfContacts(
  * @param input.contactOf - What the run wrote of a contact, by its id in the
  *   target and the place of the row that names it, if it wrote it.
  * @param input.keys - The fields an upsert matches its rows by.
+ * @param input.ownWrites - When the parts of the run before this one, or the
+ *   run it retries, wrote to relations: one they were the last to write to is
+ *   the run's still.
  * @param input.simulated - Whether nothing is written: the relation of a
  *   contact the run would write is told from the account it would go in with.
  * @throws What the target answered a read it refused.
@@ -248,9 +308,10 @@ export async function findDirectRelations(input: {
   contactOf: (contactId: string, at: number) => ContactOfTheRun | undefined;
   keys?: readonly string[];
   query?: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
+  ownWrites?: readonly ForgeRelationWrites[];
   simulated?: boolean;
 }): Promise<Map<number, DirectRelation>> {
-  const { rows, fields, contactOf, keys = [], query, simulated = false } = input;
+  const { rows, fields, contactOf, keys = [], query, ownWrites = [], simulated = false } = input;
   const found = new Map<number, DirectRelation>();
   const toRead = new Set<string>();
   let dated = false;
@@ -273,7 +334,7 @@ export async function findDirectRelations(input: {
   const relations = await directRelationsOfContacts(
     query,
     [...toRead],
-    [...fields, ...keys, ...(dated ? DATES : [])],
+    [...fields, ...keys, ...(dated ? DATES : []), ...(ownWrites.length > 0 ? LAST_WRITE : [])],
   );
   for (const relation of relations) {
     const pair = pairOf(relation);
@@ -290,7 +351,9 @@ export async function findDirectRelations(input: {
     found.set(at, {
       id: String(held['Id']),
       held,
-      ofItsContact: written?.created === true && (written.earlier !== true || untouched(held)),
+      ofItsContact:
+        written?.created === true &&
+        (written.earlier !== true || untouched(held) || lastWrittenBy(held, ownWrites)),
     });
   }
   return found;
