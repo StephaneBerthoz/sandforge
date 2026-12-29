@@ -475,8 +475,8 @@ ${checkpointFirstHelp({
   --sweep-late           with --sweep: take too what it lists as made late; with
                          --sweep-list, say what it would take; refused when a
                          run whose records nothing names (Autopilot, a restore,
-                         a rewind, a replay, a load from another sas) wrote by
-                         then
+                         a rewind, a replay, a load from another sas, any run
+                         of the extension) wrote by then
   --sweep-untied         with --sweep: take too what it lists as tied to nothing of
                          the load; with --sweep-list, say what it would take;
                          refused when another run wrote to the target

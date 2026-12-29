@@ -5544,6 +5544,45 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
 });
 
 /*
+ * A removal from a terminal refuses --sweep-late beside any run of the
+ * extension, whichever command it is of: the help of the Frozen load and of
+ * the checkpoint named the other runs only.
+ */
+test('the --sweep-late help of each command, and its page, name the runs of the extension among those that refuse it', () => {
+  const helps = {
+    clone: ['clone', 'args.ts'],
+    sync: ['sandforge-sync.ts'],
+    seed: ['sandforge-seed.ts'],
+    frozen: ['sandforge-frozen.ts'],
+    checkpoint: ['sandforge-checkpoint.ts'],
+  };
+  for (const [command, file] of Object.entries(helps)) {
+    const option = /\n {2}--sweep-late {2,}[\s\S]*?(?=\n {2}--)/.exec(
+      read(...EXT, 'cli', ...file),
+    )?.[0];
+    assert.ok(
+      option,
+      `sandforge ${command} --help no longer has --sweep-late — re-point this gate`,
+    );
+    assert.match(
+      option.replace(/\s+/g, ' '),
+      /any run of the extension/,
+      `sandforge ${command} --help does not say --sweep-late is refused beside a run of the extension`,
+    );
+  }
+  for (const page of ['sync.md', 'seed.md', 'frozen-dataset.md', 'checkpoint.md']) {
+    assert.ok(
+      read('docs', 'modules', page)
+        .split('\n')
+        .some(
+          (line) => line.includes('`--sweep-late`') && line.includes('any run of the extension'),
+        ),
+      `docs/modules/${page} does not say --sweep-late is refused beside a run of the extension`,
+    );
+  }
+});
+
+/*
  * The entry of a run says when it began (`details.startedAt`) where the run
  * noted its beginning (`noteRunBegun`), and nowhere else: a removal, a cleanup
  * from a terminal, an Empty, a setup of users and a deployment never do. The

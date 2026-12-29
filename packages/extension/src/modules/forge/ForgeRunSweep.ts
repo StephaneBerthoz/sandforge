@@ -1403,9 +1403,10 @@ function classify(
   ) {
     listing.lateRefusal =
       'A run of this machine whose records nothing here names (a Frozen load, a replay of a ' +
-      'checkpoint, an Autopilot copy, a restore, a rewind, or, from a terminal, any run of the ' +
-      'extension, and the reverse) wrote to the target in this run’s ' +
-      'window or in the quarter of an hour after it: what came late may be its, and is left. ' +
+      'checkpoint, an Autopilot copy, a restore or a rewind; for a removal from a terminal, any ' +
+      'run of the extension; for one from the extension, any run of a terminal) wrote to the ' +
+      'target in this run’s window or in the quarter of an hour after it: what came late may be ' +
+      'its, and is left. ' +
       'Delete by hand what the target’s automation made of it.';
   }
 }

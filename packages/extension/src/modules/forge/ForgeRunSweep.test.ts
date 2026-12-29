@@ -3229,6 +3229,12 @@ describe('what a sweep takes', () => {
 
     const listing = await listSweep(org, tiedInput(unnamed));
     expect(listing.lateRefusal).toMatch(/^A run of this machine whose records nothing here names/);
+    // Read in the panel and in a terminal alike: each is told which runs of
+    // the other side refuse it. "And the reverse" told neither.
+    expect(listing.lateRefusal).toContain(
+      'an Autopilot copy, a restore or a rewind; for a removal from a terminal, any run of the ' +
+        'extension; for one from the extension, any run of a terminal) wrote to the target',
+    );
     expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
 
     const result = await sweepRunRecords(org, tiedInput(unnamed), { ...NO_SPANS, sweepLate: true });
