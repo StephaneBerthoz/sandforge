@@ -51,6 +51,19 @@ const FIELDS: Readonly<Record<string, ReturnType<typeof field>[]>> = {
   ],
 };
 
+/** What an org of several currencies gives a relation besides. */
+const CURRENCY_FIELDS = [
+  field('CurrencyIsoCode', { type: 'picklist' }),
+  field('Budget__c', { type: 'currency', scale: 2 }),
+];
+const currency = (IsoCode: string, ConversionRate: number): Row => ({
+  IsoCode,
+  ConversionRate,
+  DecimalPlaces: 2,
+  IsActive: true,
+  IsCorporate: ConversionRate === 1,
+});
+
 interface SaveResult {
   id?: string;
   success: boolean;
@@ -125,7 +138,11 @@ class Org {
       name,
       keyPrefix: PREFIX[name],
       createable: true,
-      fields: [field('Id', { type: 'id', createable: false, updateable: false }), ...FIELDS[name]],
+      fields: [
+        field('Id', { type: 'id', createable: false, updateable: false }),
+        ...FIELDS[name],
+        ...(name === RELATION && this.rows['CurrencyType'] ? CURRENCY_FIELDS : []),
+      ],
       recordTypeInfos: [],
     })),
     query: vi.fn(async (soql: string) => {
@@ -311,6 +328,24 @@ describe('SeedCloneHandler, the relation of a contact with its own account', () 
       directRelations: { records: 2, given: 2 },
     });
     expect(ofRelations(result)?.idMappings).toHaveLength(3);
+  });
+
+  it('gives them in a currency the target holds active, their amounts converted, as a record it writes', async () => {
+    const target = new Org({ CurrencyType: [currency('USD', 1)] });
+
+    const result = await clone(target, false, (from) => {
+      from.rows['CurrencyType'] = [currency('USD', 1), currency('GBP', 0.79)];
+      Object.assign(from.rows[RELATION][0], { CurrencyIsoCode: 'GBP', Budget__c: 79 });
+    });
+
+    expect(target.sentOfRelations('update')).toContainEqual(
+      expect.objectContaining({
+        Roles: 'Decision Maker',
+        CurrencyIsoCode: 'USD',
+        Budget__c: 100,
+      }),
+    );
+    expect(result.status).toBe('success');
   });
 
   it('makes the emails it gives them unreachable, as those of a record it writes', async () => {
