@@ -9,6 +9,7 @@ import type {
   ForgeLastModified,
   ForgeRunObjectRecords,
   ForgeStampedAtResume,
+  ForgeStatusSent,
 } from '@sandforge/shared';
 
 import { foundAtResumeOf, StampsRead, WroteToRead } from './changedAtResume.js';
@@ -16,6 +17,7 @@ import { lastModifiedOf } from './changedWhileWriting.js';
 import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
 import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
 import { clockOf } from './journalClock.js';
+import { StatusesSentRead } from './statusSent.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
 /** A Salesforce id, as a journal writes one. */
@@ -66,6 +68,8 @@ export interface RunPartSaid {
    * (`FOUND_AFTER_STOP`): the org created them after its last line.
    */
   foundSince?: ForgeRunObjectRecords[];
+  /** The statuses it was giving back as it was killed, or whose answer was lost (`statusSent`). */
+  statusesSent?: ForgeStatusSent[];
   /** Who was the last to modify its records as it ended, where it kept that. */
   lastModified?: ForgeLastModified[];
   /**
@@ -86,6 +90,7 @@ interface PartLines {
   wrote: WroteToRead;
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
+  statuses: StatusesSentRead;
   lastModified?: ForgeLastModified[];
   /** By object, the records a line names as found since. */
   foundSince: Map<string, string[]>;
@@ -97,6 +102,7 @@ const partBegun = (startedAt?: string): PartLines => ({
   linked: new Map(),
   wrote: new WroteToRead(),
   stamps: new StampsRead(),
+  statuses: new StatusesSentRead(),
   foundSince: new Map(),
 });
 
@@ -135,6 +141,8 @@ export async function runPartsSaid(
       continue;
     }
     if (!current) continue;
+    // Its time dates no end of the part: what someone changed before it is theirs.
+    if (current.statuses.take(line)) continue;
     if (line.startsWith('{"end":')) {
       try {
         const { end } = JSON.parse(line) as { end?: { status?: unknown; at?: unknown } };
@@ -220,6 +228,7 @@ export async function runPartsSaid(
     ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
     ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
+    ...(said.statuses.unanswered ? { statusesSent: said.statuses.unanswered } : {}),
     ...(clock.length > 0 ? { clock } : {}),
     // Those of a Bulk API job are dated by when it ended.
     ...(said.foundSince.size > 0 && said.jobEndedAt
@@ -279,6 +288,7 @@ export function machineSpanOf(part: RunPartSaid): RunPartAlongside['span'] | und
     ...(part.landedLate ? { landedLate: part.landedLate } : {}),
     ...(part.foundSince ? { foundSince: part.foundSince } : {}),
     ...(part.lastModified ? { lastModified: part.lastModified } : {}),
+    ...(part.statusesSent ? { statusesSent: part.statusesSent } : {}),
   };
 }
 
@@ -297,8 +307,10 @@ function byItsClock({ clock }: RunPartSaid, time: number, as: number): number {
  * wrote then reads as a change.
  */
 export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
-  const { wrote, linked, found, stamped } = part;
-  if (wrote.length === 0 && linked.length === 0 && !found && !stamped) return undefined;
+  const { wrote, linked, found, stamped, statusesSent } = part;
+  if (wrote.length === 0 && linked.length === 0 && !found && !stamped && !statusesSent) {
+    return undefined;
+  }
   const own = machineSpanOf(part);
   const sent = Date.parse(part.lastSentAt ?? '');
   // Moved with the span, by the gap kept as that one ended.
@@ -328,6 +340,7 @@ export function laterPartOf(part: RunPartSaid): RunLaterPart | undefined {
     linked: own ? linked : [],
     ...(found ? { found } : {}),
     ...(stamped ? { stamped: stamped.map(movedToo) } : {}),
+    ...(statusesSent ? { statusesSent } : {}),
   };
 }
 

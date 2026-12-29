@@ -8,6 +8,7 @@ import type {
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
   ForgeUndoObjectResult,
+  ForgeStatusSent,
   ForgeWrittenBetween,
 } from '@sandforge/shared';
 import {
@@ -108,6 +109,7 @@ import {
 } from './lateLanding.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
+import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
 import { takenUnder, underKeptRead, type TakenUnderKept, type UnderKept } from './underKept.js';
 import {
   notCountedUnderOthers,
@@ -583,6 +585,12 @@ export interface RunRemovalOptions {
    * dated anew stays, whether someone changed it too being told by nothing.
    */
   landedLate?: readonly string[];
+  /**
+   * The statuses the run was giving back when it was killed
+   * (`ForgeWrittenBetween.statusesSent`): a record the org dates after its end
+   * for one of them is the run's, not one someone changed.
+   */
+  statusesSent?: readonly ForgeStatusSent[];
   /** How long the run took, for a run whose end the target did not date. */
   runDurationMs?: number;
   /**
@@ -1043,6 +1051,7 @@ export interface RunPartAlongside {
     | 'runEndedAt'
     | 'runStoppedAt'
     | 'landedLate'
+    | 'statusesSent'
     | 'runDurationMs'
     | 'runRecordedAt'
     | 'runRecordedAheadMs'
@@ -1125,6 +1134,24 @@ export interface RunLaterPart {
    * as changed since the run: see `ownLaterWrites`.
    */
   stamped?: readonly ForgeStampedAtResume[];
+  /** The statuses it was giving back when it was killed: see {@link RunRemovalOptions.statusesSent}. */
+  statusesSent?: readonly ForgeStatusSent[];
+}
+
+/**
+ * By record key, the statuses a part and those after it were giving back when
+ * each was killed, on the org's clock.
+ */
+function statusesUnanswered(
+  part: Pick<RunPartAlongside, 'span' | 'laterParts'>,
+  orgAheadMs: number,
+): Map<string, StatusUnanswered[]> {
+  return unansweredByRecord(
+    [
+      { sent: part.span.statusesSent, span: part.span },
+      ...(part.laterParts ?? []).map(({ statusesSent, span }) => ({ sent: statusesSent, span })),
+    ].map(({ sent, span }) => ({ sent, aheadMs: span.runRecordedAheadMs ?? orgAheadMs })),
+  );
 }
 
 /** When a later part of the run wrote, and whether it was asked for apart: see {@link RunLaterPart.apart}. */
@@ -2208,6 +2235,7 @@ export async function removeRunRecords(
   );
   // What a later part of the run wrote to a record of an earlier one is the run's doing.
   const later = taken.map((part) => laterPartsRead(part.laterParts, clock.aheadMs));
+  const statusesSent = taken.map((part) => statusesUnanswered(part, clock.aheadMs));
   // The user of a run that kept none: its parents' records tell it, the last
   // to go. Its duplicate sets are not taken for it.
   let userRead: Promise<string | undefined> | undefined;
@@ -2305,13 +2333,15 @@ export async function removeRunRecords(
         }
         changed.add(key);
         modifiedSince?.push(id);
-        if (later[part].length > 0 || landed) {
+        const statusSent = statusesSent[part].get(key);
+        if (later[part].length > 0 || landed || statusSent) {
           modifiedLater.push({
             id,
             modified,
             ownEnd,
             landed: landed?.created.get(key),
             later: later[part],
+            ...(statusSent ? { statusSent } : {}),
             ...(change && changes
               ? {
                   theirs: (at: number, modifier: string) =>
@@ -3524,6 +3554,7 @@ async function unchangedOfOtherParts(
       Object.entries(part.removalStamps ?? {}).map(([id, date]) => [recordKey(id), epochOf(date)]),
     );
     const later = laterPartsRead(part.laterParts, orgAheadMs);
+    const statusesSent = statusesUnanswered(part, orgAheadMs);
     const landed = await landingAfter(org, part.span.foundSince, end);
     const marks = new Map<string, PlaceMarks>();
     if (!Number.isFinite(end)) {
@@ -3587,13 +3618,15 @@ async function unchangedOfOtherParts(
               onceStopped.push(id);
             } else if (modified <= end || stampedByRemoval) {
               if (!theirs.has(key) || stampedByRemoval) unchanged.add(place + offset);
-            } else if (later.length > 0 || landed) {
+            } else if (later.length > 0 || landed || statusesSent.has(key)) {
+              const statusSent = statusesSent.get(key);
               modifiedLater.push({
                 id,
                 modified,
                 ownEnd: end,
                 landed: landed?.created.get(key),
                 later,
+                ...(statusSent ? { statusSent } : {}),
               });
             }
           });
@@ -4403,13 +4436,17 @@ function lastWriteOf(snapshots: readonly ObjectSnapshot[], from: number, to: num
 export function spanDatedOf(
   span: ForgeWrittenBetween,
 ): Required<Pick<RunRemovalOptions, 'runStartedAt' | 'runEndedAt'>> &
-  Pick<RunRemovalOptions, 'runStoppedAt' | 'runRecordedAheadMs' | 'landedLate' | 'lastModified'> {
+  Pick<
+    RunRemovalOptions,
+    'runStoppedAt' | 'runRecordedAheadMs' | 'landedLate' | 'statusesSent' | 'lastModified'
+  > {
   return {
     runStartedAt: new Date(span.first),
     runEndedAt: new Date(span.last),
     ...(span.stoppedAt ? { runStoppedAt: new Date(span.stoppedAt) } : {}),
     ...(span.stoppedAheadMs === undefined ? {} : { runRecordedAheadMs: span.stoppedAheadMs }),
     ...(span.landedLate ? { landedLate: span.landedLate } : {}),
+    ...(span.statusesSent ? { statusesSent: span.statusesSent } : {}),
     ...(span.lastModified ? { lastModified: span.lastModified } : {}),
   };
 }

@@ -522,7 +522,11 @@ wrote, which someone may have changed while the run was stopped. The same goes
 for a run killed during a REST call and never taken up, and for one killed
 during a Bulk API job, taken up or not, when that call or that job ended more
 than ten seconds after the run's last call: a record there before it, and dated
-anew once the run had stopped, stays. Those the run's user was the last to
+anew once the run had stopped, stays. An order or a contract the killed run was
+giving its status back is told apart, however late that call landed: the run
+notes the status before it asks for it, and the record goes, with what it uses,
+when it holds that status and the run's own user gave it in the save that dated
+the record last. Of those that stay, the ones the run's user was the last to
 modify are counted apart, as dated anew since the run: the org alone may have.
 The records they use stay with them. Some changes are not seen, a date of the
 run's covering theirs: one made in the seconds a write takes, in the half minute

@@ -3110,6 +3110,12 @@ export interface ForgeWrittenBetween {
    */
   landedLate?: string[];
   /**
+   * Of a run dated from its journal, the statuses its last call was giving
+   * back when it was killed, or whose answer was lost: a record the org dates
+   * after the run for one of them was changed by the run.
+   */
+  statusesSent?: ForgeStatusSent[];
+  /**
    * Who was the last to modify the records the run created, counted as it
    * read their dates back: what tells its removal the user an automation of
    * the target works as, who wrote to nearly all of them, from a colleague
@@ -3117,6 +3123,16 @@ export interface ForgeWrittenBetween {
    * version before, one killed, and one of the whole org.
    */
   lastModified?: ForgeLastModified[];
+}
+
+/** A status a run sent to give back to a record it wrote as a draft, no answer said. */
+export interface ForgeStatusSent {
+  objectApiName: string;
+  /** The record, by its Id in the target. */
+  id: string;
+  status: string;
+  /** When its call went, on the clock of the machine that ran it, ISO 8601. */
+  at: string;
 }
 
 /** Of one object's records a run created, who was the last to modify them as it ended. */

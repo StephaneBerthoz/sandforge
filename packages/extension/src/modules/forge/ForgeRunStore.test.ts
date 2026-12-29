@@ -76,6 +76,10 @@ describe('ForgeRunStore', () => {
   it.each<[string, (store: ForgeRunStore) => void]>([
     ['fills in a lookup', (store) => store.patched(tgt('001', 1), 'ParentId')],
     ['gives a record its status', (store) => store.gaveStatus('Order', tgt('801', 1))],
+    [
+      'gives statuses back',
+      (store) => store.sendingStatuses('Order', [{ id: tgt('801', 1), status: 'Activated' }]),
+    ],
     ['publishes an article', (store) => store.publishing('Knowledge__kav', tgt('ka0', 1))],
   ])('keeps the target’s clock of a part that only %s', async (_what, write) => {
     const { store, file } = freshStore();

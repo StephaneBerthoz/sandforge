@@ -4,7 +4,7 @@
  * own clock. See `ForgeRunJournal.writtenBetween`.
  */
 
-import type { ForgeLastModified, ForgeWrittenBetween } from '@sandforge/shared';
+import type { ForgeLastModified, ForgeStatusSent, ForgeWrittenBetween } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
@@ -100,6 +100,8 @@ export interface JournalWriteBounds {
    * it kept that (`changedWhileWriting`).
    */
   lastModified?: ForgeLastModified[];
+  /** The statuses it was giving back as it was killed, or whose answer was lost (`statusSent`). */
+  statusesSent?: ForgeStatusSent[];
 }
 
 /** When a record was created by the run, and whether its system stamp says it. */
@@ -151,6 +153,7 @@ export async function datedByTarget(
     ...(scope === 'run' && bounds.stoppedAt ? dates.stopped(bounds.stoppedAt) : {}),
     ...(landedLate?.length ? { landedLate } : {}),
     ...(scope === 'run' && bounds.lastModified ? { lastModified: bounds.lastModified } : {}),
+    ...(scope === 'run' && bounds.statusesSent ? { statusesSent: bounds.statusesSent } : {}),
   };
 }
 

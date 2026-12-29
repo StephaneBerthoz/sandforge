@@ -45,6 +45,8 @@ export interface StatusCallsInput {
   wait?: (ms: number) => Promise<void>;
   /** Whether no call of the run reaches the target any more: see {@link UpdateResends}. */
   targetGone?: () => boolean;
+  /** Told of the statuses of each call right before it goes: what a run killed during it gave. */
+  sending?: (objectApiName: string, statuses: readonly StatusToWrite[]) => void;
   /** Where the statuses sent again for a record lock are counted: the run's own. */
   lockedSends?: LockedSends;
 }
@@ -154,6 +156,7 @@ export class StatusCalls {
       maxSize: WRITE_API_MAX_BATCH.rest,
       send: async (part) => {
         const rows = part.map(({ id, status }) => ({ Id: id, Status: status }));
+        this.input.sending?.(objectApiName, part);
         splitting.again.went();
         try {
           return { answers: await update(targetOrgId, objectApiName, rows) };

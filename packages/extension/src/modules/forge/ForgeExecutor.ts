@@ -11263,7 +11263,12 @@ export class ForgeExecutor {
         store?.gaveStatus(object, id);
         state.shortOfRows.gaveStatus(object, id, status);
       },
-      ...(store ? { onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown') } : {}),
+      ...(store
+        ? {
+            sending: (object, statuses) => store.sendingStatuses(object, statuses),
+            onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown'),
+          }
+        : {}),
     });
     if (store) {
       if (state.statusesGiven || store.statusesOwed().size === 0) return;

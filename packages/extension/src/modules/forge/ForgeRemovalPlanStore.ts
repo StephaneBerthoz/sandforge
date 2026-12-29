@@ -74,6 +74,12 @@ const planSchema = z.object({
       stoppedAt: dateSchema.optional().catch(undefined),
       stoppedAheadMs: z.number().optional().catch(undefined),
       landedLate: z.array(z.string()).optional().catch(undefined),
+      statusesSent: z
+        .array(
+          z.object({ objectApiName: z.string(), id: idSchema, status: z.string(), at: dateSchema }),
+        )
+        .optional()
+        .catch(undefined),
       lastModified: lastModifiedSchema.optional().catch(undefined),
     })
     .optional(),

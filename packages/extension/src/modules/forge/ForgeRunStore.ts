@@ -3,6 +3,7 @@ import type { ReadClock } from '../sync/clockReadings.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
+import { statusSentLine } from './statusSent.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
 
 /**
@@ -1345,6 +1346,16 @@ export class ForgeRunStore {
   publishing(objectApiName: string, id: string, at: Date = new Date()): void {
     this.clock?.wrote();
     this.write(JSON.stringify([PUBLISHING_TAG, objectApiName, id, at.toISOString()]));
+    this.flush();
+  }
+
+  /** Keep, at once, the statuses a call is about to give back (`statusSent`). */
+  sendingStatuses(
+    objectApiName: string,
+    statuses: ReadonlyArray<{ readonly id: string; readonly status: string }>,
+  ): void {
+    this.clock?.wrote();
+    this.write(statusSentLine(objectApiName, statuses, new Date()));
     this.flush();
   }
 

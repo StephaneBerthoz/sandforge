@@ -45,6 +45,7 @@ import {
 } from './journalDates.js';
 import type { RunRecords } from './ForgeRunRemoval.js';
 import { clockOf } from './journalClock.js';
+import { StatusesSentRead } from './statusSent.js';
 import type { ClockReading } from '../sync/clockReadings.js';
 import {
   callsInFlight,
@@ -668,6 +669,7 @@ export class ForgeRunJournal {
       // Of every part: one whose machine kept none is told by the nearest.
       const clock: ClockReading[] = [];
       const lastModified: ForgeLastModified[] = [];
+      const statuses = new StatusesSentRead();
       /** Each object the journal created records of, by the key prefix of their ids. */
       const objectOfPrefix = new Map<string, string>();
       for (const line of journalLines(file)) {
@@ -687,6 +689,7 @@ export class ForgeRunJournal {
           if (part !== undefined && current === part + 1) nextAt = at;
         }
         const asked = part === undefined || current === part;
+        if (asked && statuses.take(line.text)) continue;
         const publication = publicationOf(line.text);
         const sentAt = line.text.startsWith('["x"')
           ? /^\["x","[^"]*","[^"]*","([^"]+)"/.exec(line.text)?.[1]
@@ -799,6 +802,7 @@ export class ForgeRunJournal {
           : {}),
         ...(clock.length > 0 ? { clock } : {}),
         ...(lastModified.length > 0 ? { lastModified } : {}),
+        ...(statuses.unanswered ? { statusesSent: statuses.unanswered } : {}),
       };
     } finally {
       file.close();

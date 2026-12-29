@@ -30,6 +30,7 @@ import type { ForgeFoundAtResume, ForgeStampedAtResume } from '@sandforge/shared
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { STATUS_KEPT } from './ForgeRunStore.js';
+import { statusesLanded, type StatusUnanswered } from './statusSent.js';
 
 /** The tag of the line that keeps what a part of 1.93.0 found changed of one object as it began. */
 const FOUND_AT_RESUME_TAG = 'h';
@@ -283,6 +284,8 @@ export interface ModifiedLater {
   landed?: number;
   /** The parts after that one, the first first. */
   later: readonly LaterPart[];
+  /** The statuses the run was giving it back when it was killed, on the org's clock (`statusSent`). */
+  statusSent?: readonly StatusUnanswered[];
   /**
    * Whether the change a later part found, dated `at` and made by the user of
    * key `by` as the part that created the record wrote, is someone else's
@@ -371,11 +374,15 @@ export async function ownLaterWrites(
   if (user === undefined || records.length === 0) return writes;
   const runUser = keyOf(user);
   const dated = new Set<string>();
+  /** Those no date of the run's covers, and nobody was seen to change, it was giving a status. */
+  const sent: Array<{ id: string; statusSent: readonly StatusUnanswered[] }> = [];
   for (const record of records) {
     const left = leftByTheRun(record, runUser);
     if (left === 'theirs') writes.changedBefore.add(keyOf(record.id));
     else if (left && canHaveLeft(left, record.modified)) dated.add(keyOf(record.id));
+    else if (left && record.statusSent) sent.push({ id: record.id, statusSent: record.statusSent });
   }
+  for (const key of await statusesLanded(org, objectApiName, sent, runUser)) dated.add(key);
   try {
     // The org dates to the second: someone else's change in the same one
     // shows by its user alone.

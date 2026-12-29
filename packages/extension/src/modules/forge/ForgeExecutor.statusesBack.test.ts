@@ -56,7 +56,12 @@ const node: ForgeGraphNode = {
 };
 
 /** Clone `rows` into a target that takes no more than `most` updates a call. */
-async function clone(rows: readonly Row[], most: number, options: ExecuteOptions = {}) {
+async function clone(
+  rows: readonly Row[],
+  most: number,
+  options: ExecuteOptions = {},
+  asSent: (list: readonly Row[]) => void = () => undefined,
+) {
   const held = new Map<string, Row>();
   const deps: ForgeExecutorDeps = {
     describeFields: async () => [field('Id'), field('Description'), field('Status')],
@@ -81,12 +86,14 @@ async function clone(rows: readonly Row[], most: number, options: ExecuteOptions
         held.set(id, { ...row });
         return { id, success: true, errors: [] };
       }),
-    updateRecords: async (_org, _object, list) =>
-      list.map(({ Id, ...sent }) => {
+    updateRecords: async (_org, _object, list) => {
+      asSent(list);
+      return list.map(({ Id, ...sent }) => {
         if (list.length > most) return { id: String(Id), success: false, errors: [LIMIT] };
         Object.assign(held.get(String(Id)) ?? {}, sent);
         return { id: String(Id), success: true, errors: [] };
-      }),
+      });
+    },
   };
   const summary = await new ForgeExecutor(deps).execute(
     {
@@ -105,12 +112,12 @@ async function clone(rows: readonly Row[], most: number, options: ExecuteOptions
 }
 
 /** A run's journal, which keeps the statuses it owes. */
-function journal(): ForgeRunStore {
-  const store = ForgeRunStore.open(
-    memoryRunFile(
-      `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-12-01T08:00:00.000Z' } })}\n`,
-    ),
-  );
+function journal(
+  file = memoryRunFile(
+    `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-12-01T08:00:00.000Z' } })}\n`,
+  ),
+): ForgeRunStore {
+  const store = ForgeRunStore.open(file);
   store.beginPart(new Date('2026-12-01T08:00:00.000Z'));
   return store;
 }
@@ -125,5 +132,20 @@ describe('ForgeExecutor, the statuses given back to a target that refuses a larg
     expect(held.size).toBe(120);
     expect([...statuses]).toEqual(['Activated']);
     expect(summary).toMatchObject({ successCount: 120 });
+  });
+
+  it('are each in the journal as their call goes, for the removal of a run killed during it', async () => {
+    const file = memoryRunFile(
+      `${JSON.stringify({ run: { journalId: 'j', targetOrgId: 'tgt', startedAt: '2026-12-01T08:00:00.000Z' } })}\n`,
+    );
+    const kept: boolean[] = [];
+
+    await clone(contracts(3), 40, { stream: { store: journal(file) } }, (list) => {
+      const last = file.text().trimEnd().split('\n').at(-1) ?? '';
+      const statuses = list.map((row) => [row['Id'], row['Status']]);
+      kept.push(last.startsWith(`["r","Contract",${JSON.stringify(statuses)},"`));
+    });
+
+    expect(kept).toEqual([true]);
   });
 });

@@ -33,6 +33,7 @@ import {
   lastModifiedLine,
   lastModifiedOf,
 } from '../src/modules/forge/changedWhileWriting.js';
+import { statusSentLine } from '../src/modules/forge/statusSent.js';
 import { ResumeStamps } from '../src/modules/forge/resumeStamps.js';
 import { removalOrg, type RemovalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { readOrgInventory } from '../src/modules/audit/orgInventory.js';
@@ -1538,6 +1539,86 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect((await remove('10:06:00', '--include-changed')).status).toBe('success');
         expect(left()).toEqual({});
       }
+
+      describe('while it gave the orders their status back', () => {
+        /** Give both orders the status of the call the clone was killed during, as the org ends it at `time`. */
+        function activated(time: string, by = MEMORY_ORG_USER, status = 'Activated'): void {
+          for (const order of ORDERS) {
+            edited(
+              'Order',
+              order,
+              time,
+              { Status: status, ActivatedDate: at(time), ActivatedById: by },
+              by,
+            );
+          }
+        }
+
+        /** Both orders and their items written, then a clone killed as it sent their status. */
+        async function killedAsItGaveThem(lands: () => void, takenUp: boolean): Promise<void> {
+          await ordersInDraft();
+          for (const order of ORDERS) lines.push(['s', 'Order', order.target, 'Activated']);
+          await wrote('OrderItem', '10:00:03', twoItems);
+          setClock(at('10:00:04'));
+          const statuses = ORDERS.map(({ target }) => ({ id: target, status: 'Activated' }));
+          lines.push(JSON.parse(statusSentLine('Order', statuses, new Date(at('10:00:04')))));
+          lands();
+          if (takenUp) {
+            await begin('10:02:00');
+            for (const order of ORDERS) lines.push(['k', 'Order', order.target, 'past']);
+            end('success', '10:02:05');
+          }
+          keepJournal();
+        }
+
+        it.each([
+          ['never taken up', false],
+          ['taken up', true],
+        ])(
+          'takes them with their account, activated by that call long after it was killed, %s',
+          async (_how, takenUp) => {
+            await killedAsItGaveThem(() => activated('10:00:43'), takenUp);
+
+            const removed = await remove('10:05:00');
+
+            expect(counts(removed.objects)).toEqual([
+              ['OrderItem', 2, 2, 0, 0],
+              ['Order', 2, 2, 0, 0],
+              ['Account', 1, 1, 0, 0],
+            ]);
+            expect(removed.status).toBe('success');
+            expect(removed.exit).toBeUndefined();
+            expect(left()).toEqual({});
+          },
+        );
+
+        it.each<[string, () => void]>([
+          [
+            'changed by hand after it landed, as the user the clone wrote as',
+            () => {
+              activated('10:00:43');
+              for (const order of ORDERS) {
+                edited('Order', order, '10:01:30', { Description: 'Call first' });
+              }
+            },
+          ],
+          ['activated by a colleague', () => activated('10:00:43', COLLEAGUE)],
+          ['activated by hand long after that call could last', () => activated('10:15:00')],
+          ['given another status', () => activated('10:00:43', MEMORY_ORG_USER, 'Closed')],
+        ])('keeps them, and their account, %s', async (_what, lands) => {
+          org.add('OrderStatus', { Id: '01s-Closed', ApiName: 'Closed', StatusCode: 'Activated' });
+          await killedAsItGaveThem(lands, false);
+
+          const removed = await remove('10:20:00');
+
+          expect(removed.objects.find((o) => o.objectApiName === 'Order')).toMatchObject({
+            deleted: 0,
+            keptChanged: 2,
+          });
+          expect(removed.exit).toBe(3);
+          expect(left()).toMatchObject({ Account: 1, Order: 2 });
+        });
+      });
 
       it.each<[string, (() => void) | undefined]>([
         [
