@@ -109,6 +109,7 @@ import {
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { withUserNames } from './residualNames.js';
 import { rewindWriters } from './rewindPlan.js';
+import { runsUnderway } from './runsUnderway.js';
 import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
@@ -480,6 +481,17 @@ export async function undoCheckpoint(
     const undoes = { folder, rewindId, orgName, org: count.org, now };
     const underway = await rewindUnderway(undoes, NOTHING_WRITTEN);
     if (underway) return { undone: false, refusal: underway };
+    // So may it a call of another run, over the records the undo puts back.
+    const [ofRun] = await runsUnderway({
+      organizationId: checkpoint.org.organizationId,
+      orgName,
+      org: count.org,
+      act: 'undo',
+      nothingDone: NOTHING_WRITTEN,
+      takes: { checkpoint, bodies: new Map() },
+      now,
+    });
+    if (ofRun) return { undone: false, refusal: ofRun };
     const budget = await readBudget(count.org, orgName);
     if (stopped()) throw new UndoStopped();
 

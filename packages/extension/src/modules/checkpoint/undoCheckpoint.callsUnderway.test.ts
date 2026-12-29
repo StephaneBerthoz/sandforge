@@ -21,6 +21,7 @@ import {
   type RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { CallsOut } from '../sync/callsOut.js';
 import { openCheckpointStore, type OrgCheckpointStore } from './OrgCheckpointStore.js';
 import { undoCheckpoint, type UndoCheckpointOutcome } from './undoCheckpoint.js';
 
@@ -182,6 +183,41 @@ describe('the undo of a rewind whose call got no answer', () => {
 
     expect(early).toEqual(refusedFor('their undelete'));
     clock.now += 10 * MINUTE;
+    const outcome = await undone(t);
+    expect(outcome.undone && outcome.result.status).toBe('success');
+    expect(stateOf(t.org).live).toEqual(beforeRewind.live);
+  });
+
+  it('waits for the call another run left without an answer since the rewind, and names it', async () => {
+    const t = await taken();
+    changedSince(t.org);
+    const beforeRewind = stateOf(t.org);
+    const { previewId } = await previewed(t);
+    await rewound(t, previewId, { deps: { now } });
+    vi.useFakeTimers({ now: clock.now, toFake: ['Date'] });
+    const { organizationId } = t.checkpoint.org;
+    new CallsOut({ orgId: organizationId, runId: 'sync-1', by: 'sync' }).goes({
+      doing: 'update',
+      objectApiName: 'Contact',
+      rows: 200,
+    });
+
+    clock.now += 5_000;
+    vi.setSystemTime(clock.now);
+    const early = await undone(t);
+
+    expect(early).toEqual({
+      undone: false,
+      refusal: {
+        code: 'RUN_WRITING',
+        message: expect.stringMatching(
+          /a Sync, 200 Contact record\(s\): their update got no answer.* Undone now, what they write would come after the undo\. No record was written\.$/,
+        ) as string,
+        retryAt: expect.stringMatching(/Z$/) as string,
+      },
+    });
+    clock.now += 10 * MINUTE;
+    vi.setSystemTime(clock.now);
     const outcome = await undone(t);
     expect(outcome.undone && outcome.result.status).toBe('success');
     expect(stateOf(t.org).live).toEqual(beforeRewind.live);

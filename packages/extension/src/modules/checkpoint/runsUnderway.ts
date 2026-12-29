@@ -38,8 +38,10 @@ export interface RunsUnderwayInput {
   orgName: string;
   /** The org's clock, and its Bulk API jobs. */
   org: RunningCallsOrg & { serverTime(): Promise<string> };
-  /** When the read the rewind acts on began, on that clock. */
-  readAt: string;
+  /** When the read the rewind acts on began, on that clock; none for an undo, which reads after it asks. */
+  readAt?: string;
+  /** `undo` when it is the undo of a rewind that asks. */
+  act?: 'undo';
   /** What the refusal ends on: `No record was written.` */
   nothingDone: string;
   takes: RewindTakes;
@@ -122,7 +124,7 @@ export async function runsUnderway(input: RunsUnderwayInput): Promise<Checkpoint
       if (retryAt !== undefined && Date.parse(retryAt) <= now()) continue;
       said.push({ words: `${what}: ${why}`, ...(retryAt !== undefined ? { retryAt } : {}) });
     }
-    if (ended.some(({ until }) => until > Date.parse(input.readAt))) late = true;
+    if (ended.some(({ until }) => until > Date.parse(input.readAt ?? ''))) late = true;
   }
   if (said.length > 0) {
     const retryAt = lastOf(said.map((one) => one.retryAt));
@@ -131,8 +133,9 @@ export async function runsUnderway(input: RunsUnderwayInput): Promise<Checkpoint
         code: 'RUN_WRITING',
         message:
           `${orgName} has not answered every call of the runs of SandForge that wrote to it, and ` +
-          `may still be running them: ${said.map(({ words }) => words).join('; ')}. Rewound now, ` +
-          `what they write would come after the rewind. ${nothingDone}`,
+          `may still be running them: ${said.map(({ words }) => words).join('; ')}. ` +
+          `${input.act === 'undo' ? 'Undone' : 'Rewound'} now, what they write would come after ` +
+          `the ${input.act ?? 'rewind'}. ${nothingDone}`,
         ...(retryAt !== undefined ? { retryAt } : {}),
       },
     ];

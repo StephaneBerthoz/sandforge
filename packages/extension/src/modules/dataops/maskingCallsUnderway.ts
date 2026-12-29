@@ -23,9 +23,20 @@
 import type { Connection } from 'jsforce';
 
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { idKey } from '../forge/sample/sampleRank.js';
-import { CallsOut, callsOutIn, type SentRow } from '../sync/callsOut.js';
-import { readUnansweredCalls, type UnansweredCall } from '../sync/unansweredCalls.js';
+import {
+  callerWords,
+  CallsOut,
+  callsOutIn,
+  unansweredCallOf,
+  type SentRow,
+} from '../sync/callsOut.js';
+import {
+  readUnansweredCalls,
+  type RunningCallsOrg,
+  type UnansweredCall,
+} from '../sync/unansweredCalls.js';
 import { rowsById } from './archivedActivities.js';
 import { unconfirmedRowOf, type MaskingCheckpointStore } from './MaskingCheckpointStore.js';
 import { heldInOrg } from './maskingResume.js';
@@ -42,11 +53,14 @@ const STOPPED = {
   run:
     'A run stopped as it was writing to this org, which may still be writing what it was sent ' +
     'over the restored values.',
+  other:
+    'A run of SandForge got no answer for a call over records of an object this backup holds, and ' +
+    'the org may still be running it, which would come after the restored values.',
 } as const;
 
 /** A call of a masking or of a restore no answer came of. */
 interface CallLeft {
-  by: keyof typeof STOPPED;
+  by: Exclude<keyof typeof STOPPED, 'other'>;
   objectApiName: string;
   /** When it went, or when its run stopped, on this machine's clock. */
   at: string;
@@ -77,6 +91,8 @@ export interface MaskingCallsDeps {
 
 /** The records a restore is about to put back, as its backup holds them. */
 export interface RecordsToPutBack {
+  /** The run the backup is of, whose own calls were asked about by the Ids its file names. */
+  notOf?: string | undefined;
   parts: ReadonlyArray<{ snapshotId: string; objectApiName: string }>;
   batches: (
     snapshotId: string,
@@ -146,22 +162,31 @@ export class MaskingCalls {
    */
   async waitBefore(
     orgId: string,
-    conn: PagedReads & { soap: Pick<Connection['soap'], 'getServerTimestamp'> },
-    { parts, batches }: RecordsToPutBack,
+    conn: PagedReads &
+      Partial<Pick<Connection, 'bulk2'>> & {
+        soap: Pick<Connection['soap'], 'getServerTimestamp'>;
+      },
+    { parts, batches, notOf }: RecordsToPutBack,
   ): Promise<string | undefined> {
+    const org = {
+      serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
+      ...(conn.bulk2 ? { ingestJobs: jsforceBulk({ bulk2: conn.bulk2 }) } : {}),
+    };
+    const waits: string[] = [];
+    const stopped = new Set<string>();
+    for (const words of await this.ofOtherRuns(orgId, org, parts, notOf)) {
+      stopped.add(STOPPED.other);
+      waits.push(words);
+    }
     const left = this.left(orgId);
-    if (left.length === 0) return undefined;
+    if (left.length === 0 && waits.length === 0) return undefined;
     const rowsOf = new Map<UnansweredCall, CallLeft>(
       left.map((call) => [
         { objectApiName: call.objectApiName, ids: call.rows.map(({ id }) => id), at: call.at },
         call,
       ]),
     );
-    const { running } = await readUnansweredCalls([...rowsOf.keys()], 'update', {
-      serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
-    });
-    const waits: string[] = [];
-    const stopped = new Set<string>();
+    const { running } = await readUnansweredCalls([...rowsOf.keys()], 'update', org);
     for (const { call, why } of running) {
       const { objectApiName, unread, rows, by } = rowsOf.get(call) as CallLeft;
       if (unread !== undefined) {
@@ -188,6 +213,36 @@ export class MaskingCalls {
     }
     if (waits.length === 0) return undefined;
     return `${[...stopped].join(' ')} Nothing was restored. ${waits.join('. ')}`;
+  }
+
+  /**
+   * The calls of the other runs the org may still be running over an object of
+   * `parts`, in words. Their notes name no record, so the object is what tells
+   * them; an insert makes records of its own, none that a backup holds.
+   */
+  private async ofOtherRuns(
+    orgId: string,
+    org: RunningCallsOrg,
+    parts: RecordsToPutBack['parts'],
+    notOf: string | undefined,
+  ): Promise<string[]> {
+    const held = new Set(parts.map(({ objectApiName }) => objectApiName.toLowerCase()));
+    const waits: string[] = [];
+    for (const call of callsOutIn(this.filedUnder(orgId), { notOf })) {
+      const { by, doing, objectApiName, rows } = call;
+      if (call.unread !== undefined || by === 'masking' || by === 'restore') continue;
+      if (doing === 'insert' || !held.has(objectApiName.toLowerCase())) continue;
+      const { running } = await readUnansweredCalls([unansweredCallOf(call)], doing, org, {
+        // Another run's job, which a restore ends in no org.
+        leaveOpen: true,
+      });
+      for (const { why } of running) {
+        waits.push(
+          `${callerWords(call)}, ${rows.toLocaleString('en-US')} ${objectApiName} record(s): ${why}`,
+        );
+      }
+    }
+    return waits;
   }
 
   /**

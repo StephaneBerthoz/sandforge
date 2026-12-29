@@ -286,10 +286,14 @@ What a restore does, in order:
   says how many records and from when to ask again, and there is none once the
   org holds what the write sent. It holds for a masking given up, resumed or in
   slices too, and for a restore killed, or cut off, as it put records back: the
-  next one waits for it. Before each write, both note it in a file of `calls-out/`,
+  next one waits for it. So it does for a call that a Sync, a Seed run, a clone,
+  a load, an emptying, a cleanup, an erasure or the deletion of what a run wrote
+  left without an answer over an object the backup holds: the refusal names the
+  run. Before each write, they note it in a file of `calls-out/`,
   in the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by default),
-  which goes once the org has answered: the `Id` of each record, the fields, a
-  digest of the values sent, no value. The editor and the command line keep
+  which goes once the org has answered: the object and how many records, and for a
+  masking or a restore the `Id` of each record, the fields, a digest of the
+  values sent, no value. The editor and the command line keep
   their notes in that one folder, so a restore asked of one waits for a masking
   killed in the other; what another machine sent is not known here
 - Passes through Production Guard like every other write path: a blocked

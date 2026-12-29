@@ -4127,7 +4127,11 @@ export class DataOpsHandler implements DomainHandler {
         });
       };
       const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
-      const records = { parts, batches: this.backupBatches.bind(this) };
+      const records = {
+        parts,
+        batches: this.backupBatches.bind(this),
+        notOf: ofRun.run?.runId,
+      };
       const wait =
         ofRun.wait ?? (await this.journals.calls.waitBefore(payload.orgId, conn, records));
       if (wait !== undefined) {

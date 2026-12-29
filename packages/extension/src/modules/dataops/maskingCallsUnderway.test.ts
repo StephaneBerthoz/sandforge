@@ -15,7 +15,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
 import { askedOfMasking } from './maskingLine.js';
-import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
+import { CALLS_OUT_FOLDER, CallsOut, type CallerKind, type CallGoing } from '../sync/callsOut.js';
 import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
 
 const ORG = 'org-1';
@@ -308,5 +308,65 @@ describe('the calls of a masking', () => {
     expect(said).toContain('A masking of this org stopped');
     expect(said).toContain('A restore of this org stopped');
     expect(said?.split('Nothing was restored.')).toHaveLength(2);
+  });
+});
+
+describe('a restore after another run left a call without an answer', () => {
+  const killed = (by: CallerKind, going: Partial<CallGoing> = {}, runId = 'other-1'): CallsOut => {
+    const run = new CallsOut({ orgId: ORG, runId, by });
+    run.goes({ doing: 'update', objectApiName: 'Contact', rows: 200, ...going });
+    return run;
+  };
+
+  it.each([
+    ['sync', 'update', 'a Sync, 200 Contact record(s): their update got no answer'],
+    ['removal', 'delete', 'the deletion of what a run wrote, 200 Contact record(s): their delete'],
+  ] as const)('waits for that of a %s, by its object, and names it', async (by, doing, said) => {
+    killed(by, { doing });
+
+    const wait = await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]));
+
+    expect(wait).toMatch(
+      /^A run of SandForge got no answer for a call over records of an object this backup holds, and the org may still be running it, which would come after the restored values\. Nothing was restored\. /,
+    );
+    expect(wait).toContain(said);
+  });
+
+  it('goes on past an insert, a call of an object it holds none of, one ten minutes old and one of the run its backup is of', async () => {
+    killed('clone', { doing: 'insert' });
+    killed('empty', { doing: 'delete', objectApiName: 'Lead' });
+    killed('sync', {}, 'sync-of-the-backup');
+    const { calls } = journalsOf();
+    const records = { ...backupOf([1]), notOf: 'sync-of-the-backup' };
+    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toBeUndefined();
+
+    killed('seed');
+    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toContain('a Seed run');
+    vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
+    expect(await calls.waitBefore(ORG, orgOf(ORIGINAL).conn, records)).toBeUndefined();
+  });
+
+  it('asks the org for the Bulk API job it is, and goes on once that has ended', async () => {
+    const job = '750000000000001AAA';
+    killed('load').opened('Contact', job);
+    let state = 'InProgress';
+    const abort = vi.fn();
+    const conn = {
+      ...orgOf(ORIGINAL).conn,
+      bulk2: {
+        job: () => ({
+          check: async () => ({ id: job, state }),
+          getSuccessfulResults: async () => [],
+          abort,
+        }),
+      },
+    } as unknown as Parameters<MaskingJournals['calls']['waitBefore']>[1];
+
+    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toContain(
+      `Bulk API job ${job} is still writing them`,
+    );
+    state = 'JobComplete';
+    expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1]))).toBeUndefined();
+    expect(abort).not.toHaveBeenCalled();
   });
 });

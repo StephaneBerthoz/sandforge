@@ -26,6 +26,8 @@ import { runsUnderway, type RunsUnderwayInput } from './runsUnderway.js';
 
 /** What the guard reads. */
 export interface RemakingInput extends RunsUnderwayInput {
+  /** When the read the rewind acts on began, on the org's clock. */
+  readAt: string;
   /** The checkpoints of the org, whose last rewind may be another one's. */
   store: Pick<OrgCheckpointStore, 'checkpointsOf'>;
 }

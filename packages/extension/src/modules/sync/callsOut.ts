@@ -29,7 +29,7 @@ import {
   writeFileSync,
   type Stats,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 import * as z from 'zod';
 
@@ -126,6 +126,12 @@ export interface CallsOutOptions {
   log?: (line: string) => void;
 }
 
+/** Of the notes of an org, those read. */
+export interface CallsRead extends CallsOutOptions {
+  /** Not those of this run, which its own file tells of. */
+  notOf?: string | undefined;
+}
+
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** What the notes of an org are named by: its Organization Id now, in either of its forms. */
@@ -133,6 +139,10 @@ function orgPrefixOf(orgId: string): string {
   const id = orgIdNow(orgId);
   return `${digestOf(isOrganizationId(id) ? id.slice(0, 15) : id).slice(0, 32)}-`;
 }
+
+/** What the notes of a run in an org are named by. */
+const notesPrefixOf = (orgId: string, runId: string): string =>
+  `${orgPrefixOf(orgId)}${digestOf(runId).slice(0, 16)}-`;
 
 const folderOf = ({ dir }: CallsOutOptions): string =>
   dir ?? join(dirname(storageWrittenDirOf()), CALLS_OUT_FOLDER);
@@ -189,8 +199,11 @@ function callIn({ file, stats }: { file: string; stats: Stats }): CallOut | unde
  * them. Whether the org may still be running each is asked of it
  * (`readUnansweredCalls`).
  */
-export function callsOutIn(orgId: string, options: CallsOutOptions = {}): CallOut[] {
-  return notesOf(orgId, options).flatMap((note) => callIn(note) ?? []);
+export function callsOutIn(orgId: string, options: CallsRead = {}): CallOut[] {
+  const own = options.notOf === undefined ? undefined : notesPrefixOf(orgId, options.notOf);
+  return notesOf(orgId, options)
+    .filter(({ file }) => own === undefined || !basename(file).startsWith(own))
+    .flatMap((note) => callIn(note) ?? []);
 }
 
 /** `call` as `readUnansweredCalls` takes it. */
@@ -276,10 +289,7 @@ export class CallsOut {
     const { orgId, runId, by } = this.run;
     const folder = folderOf(this.options);
     const note: CallOut = { by, ...call, at: new Date().toISOString() };
-    const file = join(
-      folder,
-      `${orgPrefixOf(orgId)}${digestOf(runId).slice(0, 16)}-${randomUUID()}.json`,
-    );
+    const file = join(folder, `${notesPrefixOf(orgId, runId)}${randomUUID()}.json`);
     // Written beside it, then put in its place: a note is whole or not there.
     const write = (): void => {
       writeFileSync(`${file}.next`, JSON.stringify(note), { mode: OWNER_ONLY_FILE_MODE });
