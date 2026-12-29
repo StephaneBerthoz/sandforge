@@ -141,7 +141,7 @@ describe('sandforge-autopilot — the one-line texts of a run that anonymizes ev
     expect(said).toContain('status:  success');
     expect(said).toContain('short texts read: 1 of 1 object(s): Case 1 (');
     expect(said).toMatch(
-      /texts read for the names of the run: 40 people by first and last name, 20 company name\(s\) on the records tied to them, read in 2 request\(s\) to the source/,
+      /texts read for the names of the run: 40 people by first and last name, 20 company name\(s\) on the records tied to them, read in \d+ request\(s\) to the source/,
     );
     // Counts and field names alone: neither the subject nor the name in it.
     expect(said).not.toMatch(/Last1\b/);
@@ -169,10 +169,10 @@ describe('sandforge-autopilot — the one-line texts of a run that anonymizes ev
         { objectApiName: 'Account', records: 20 },
         { objectApiName: 'Contact', records: 40 },
       ]),
-      requests: 2,
+      requests: 14,
     });
     expect(plan.writeGate.sourceApiRequests.estimate).toBe(
-      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 2,
+      (other as unknown as Planned).writeGate.sourceApiRequests.estimate + 14,
     );
     expect(err.join('')).toContain('names it would read them for: ');
   });

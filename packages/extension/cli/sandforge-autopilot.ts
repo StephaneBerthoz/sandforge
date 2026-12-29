@@ -1299,6 +1299,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           parentIds: scan.parentIds,
           personAccounts: scan.personAccounts,
           targetFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
+          countSource: async (soql) => (await sourceConn.query(soql)).totalSize,
         })
       : undefined;
   if (oneLineTexts) for (const line of oneLineTextsLines(oneLineTexts)) log(line);
@@ -1753,6 +1754,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
         // What tells the texts of one line of a run that anonymizes everything.
         sourceDescribes: scan.objectDescribes,
+        // And of whom its records point at, of an object the plan leaves out.
+        describeSource: async (objectApiName) =>
+          (await (sourceConn as unknown as AutopilotConnection).describe(objectApiName)).fields,
         // Given back by the executor once its last write is through,
         // before it reads back the record types the target gave; given
         // back again here, it answers the same.

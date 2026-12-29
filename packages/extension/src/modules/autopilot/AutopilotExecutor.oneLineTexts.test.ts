@@ -478,8 +478,11 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
       { objectApiName: 'Contact', fields: ['Title'] },
       { objectApiName: 'Case', fields: ['Order_Number__c', 'Short_Note__c', 'Subject'] },
     ]);
-    expect(result.namesInTexts).toEqual({ people: 2, companies: 2, requests: 2 });
-    expect(statements).toHaveLength(2);
+    // Two for the names; then the lookups of each object at people, and the
+    // relations of the accounts and the cases: every contact they name is of the run.
+    expect(result.namesInTexts).toEqual({ people: 2, companies: 2, requests: statements.length });
+    expect(statements.filter((soql) => / FROM Contact ORDER BY /.test(soql))).toHaveLength(1);
+    expect(statements.some((soql) => / FROM Contact WHERE Id IN /.test(soql))).toBe(false);
     expect(autopilotRunStatus(result)).toBe('success');
     expect(JSON.stringify([result.shortTexts, result.namesInTexts])).not.toMatch(/Doe|Orange|Rose/);
   });
@@ -502,12 +505,31 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
       answer: (_soql, rows) => rows.slice(0, 3),
     });
 
-    expect(statements).toEqual([
+    expect(statements.filter((soql) => soql.includes('LastName'))).toEqual([
       'SELECT Id, FirstName, LastName FROM Contact ORDER BY Id LIMIT 4',
       `SELECT Id, FirstName, LastName FROM Contact WHERE Id > '${id('003', 3)}' ORDER BY Id LIMIT 1`,
     ]);
-    // The fifth is past the records the run copies: someone it does not copy.
+    // The fifth is past the records the run copies, and none of them points at them.
     expect(String(sent['Case'][0]['Subject'])).toMatch(/^(?!Given3)\S+ \S+ and Given4 Family4$/);
+  });
+
+  it('gives a contact its plan leaves out, whom a case points at, a made-up name in every text', async () => {
+    const { result, sent, order } = await run({
+      waves: [['Account'], ['Case']],
+      options: {
+        describeSource: async (name) => {
+          if (!FIELDS[name]) throw Object.assign(new Error(name), { errorCode: 'NOT_FOUND' });
+          return FIELDS[name];
+        },
+      },
+    });
+    const subject = String(sent['Case'][0]['Subject']);
+
+    expect(subject).toMatch(/^Call back (?!DOE)[^,]+, (?!Jane)\S+ about /);
+    expect(sent).not.toHaveProperty('Contact');
+    // Before the first write.
+    expect(order.lastIndexOf('ask the source')).toBeLessThan(order.indexOf('write Account'));
+    expect(autopilotRunStatus(result)).toBe('success');
   });
 
   it('reads by id the names of the parents it reads by id', async () => {
@@ -516,7 +538,7 @@ describe('AutopilotExecutor — the texts of one line under every_personal_field
       parentIds: new Map([['Contact', [id('003', 1)]]]),
     });
 
-    expect(statements).toEqual([
+    expect(statements.filter((soql) => soql.includes('LastName'))).toEqual([
       `SELECT Id, FirstName, LastName FROM Contact WHERE (Id IN ('${id('003', 1)}')) ORDER BY Id LIMIT 1`,
     ]);
     expect(String(sent['Case'][0]['Subject'])).not.toMatch(/doe/i);

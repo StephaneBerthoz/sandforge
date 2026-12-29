@@ -44,6 +44,7 @@ import {
   PEOPLE_OBJECTS,
   PeoplePointedAt,
   peopleReachedFrom,
+  countsOfPeople,
   requestsForThePeopleOf,
   type PeopleRead,
 } from '../dataops/peoplePointedAt.js';
@@ -300,6 +301,11 @@ export interface PeopleOfTheRecords extends Pick<
   whole: (objectApiName: string) => boolean;
   /** Whether the run reads the object's records by their ids: the few of a sample. */
   few?: (objectApiName: string) => boolean;
+  /**
+   * Set where whom a record points at is not copied with it: the run takes the
+   * first records of each table, a case and not its contact.
+   */
+  apart?: true;
   /** How the run writes the name of someone it does not copy: these fields, all anonymized. */
   as: (
     objectApiName: string,
@@ -466,19 +472,25 @@ interface SampledObject {
  * with the columns that name them; undefined for a run that is no sample.
  * Those it copies whole are among them: a case is written after the account
  * whose note names the lead it points at. The people a record drawn points at
- * are drawn with it, of an object the sample copies; of a record copied
- * whole, those of an object copied whole are.
+ * are drawn with it, of an object the sample copies, unless its records are
+ * taken apart from one another; of a record copied whole, those of an object
+ * copied whole are.
+ *
+ * @param sought - The objects some of whose people are not known yet.
  */
 function sampledAtPeople(
   objects: ReadonlyMap<string, Pick<Known, 'fields'>>,
   people: PeopleOfTheRecords,
+  sought: ReadonlySet<string>,
 ): SampledObject[] | undefined {
   const drawn = (objectApiName: string): boolean => people.few?.(objectApiName) === true;
   if (![...objects.keys()].some(drawn)) return undefined;
   return [...objects].flatMap(([objectApiName, { fields }]) => {
-    const reached = [...peopleReachedFrom(objectApiName, fields, people)];
+    const reached = [...peopleReachedFrom(objectApiName, fields, people)].filter((name) =>
+      sought.has(name),
+    );
     const copied = (name: string): boolean =>
-      objects.has(name) && (drawn(objectApiName) || !drawn(name));
+      !people.apart && objects.has(name) && (drawn(objectApiName) || !drawn(name));
     if (reached.every(copied)) return [];
     const lookups = lookupsAt(fields, (name) => reached.includes(name));
     return [{ objectApiName, fields, select: ['Id', ...lookups.map(({ field }) => field)] }];
@@ -816,17 +828,23 @@ export class NamesOfTheRun {
   private async readPeopleAhead(run: NamesRead): Promise<void> {
     const { people } = this;
     if (!people || !run.people) return;
-    const sampled = sampledAtPeople(this.objects, run.people);
+    const sampled = sampledAtPeople(this.objects, run.people, people.stillAsked);
     if (sampled) {
       for (const { objectApiName, fields, select } of sampled) {
         try {
           const pages = pagesAskedAgain(
-            (afterId) => run.pages(objectApiName, select, this.most, afterId),
+            (afterId) => run.pages(objectApiName, select, this.most + 1, afterId),
             run.stopped,
           );
+          let rows = 0;
           for await (const page of pages) {
             if (run.stopped()) return;
             await people.readFor(objectApiName, fields, page);
+            // One past the bound: whom the records after it point at is not read.
+            const all = run.people.few?.(objectApiName) === true && !run.people.apart;
+            if (all || (rows += page.length) <= this.most) continue;
+            this.names.leftOut({ whole: PEOPLE_OBJECTS });
+            break;
           }
         } catch (err: unknown) {
           this.miss(objectApiName, err);
@@ -966,12 +984,33 @@ async function peopleAhead(
         sum + requestsForThePeopleOf(objectApiName, fields, rowsOf(objectApiName), people, known),
       0,
     );
-  const sampled = sampledAtPeople(objects, people);
+  const sampled = sampledAtPeople(
+    objects,
+    people,
+    new Set(PEOPLE_OBJECTS.filter((name) => !known.has(name))),
+  );
   if (sampled) {
-    const requests = sampled.reduce((sum, { objectApiName, fields, select }) => {
+    const pointing = sampled.filter(({ objectApiName }) => rowsOf(objectApiName) > 0);
+    const reached = pointing.flatMap(({ objectApiName, fields }) => [
+      ...peopleReachedFrom(objectApiName, fields, people),
+    ]);
+    const counted = await countsOfPeople(new Set(reached.filter((name) => !known.has(name))), {
+      ...people,
+      stopped: run.stopped,
+    });
+    const requests = pointing.reduce((sum, { objectApiName, fields, select }) => {
       const read = rowsOf(objectApiName);
-      const pages = Math.ceil(read / Math.max(1, run.perRequest(objectApiName, select)));
-      return sum + pages + requestsForThePeopleOf(objectApiName, fields, read, people, known);
+      const per = Math.max(1, run.perRequest(objectApiName, select));
+      const ofPeople = requestsForThePeopleOf(
+        objectApiName,
+        fields,
+        read,
+        people,
+        known,
+        counted,
+        per,
+      );
+      return sum + Math.ceil(read / per) + ofPeople;
     }, 0);
     return { requests, sought: NOBODY };
   }

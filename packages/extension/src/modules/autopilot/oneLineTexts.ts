@@ -19,7 +19,9 @@
  * 2,000 records a request where a table is read, 200 where its records are
  * read by id. 100,000 contacts are 50 requests, and some 40 MB of names for
  * the time of the run, beside the people it makes up for them, which it keeps
- * in any case.
+ * in any case. Then those the records point at and the run does not copy, the
+ * contact of a case whose contacts were left out: the lookups of the records
+ * alone, as many a request, and each person once, 200 a request.
  */
 
 import { createHmac, randomBytes } from 'node:crypto';
@@ -38,6 +40,7 @@ import {
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
+import type { PeopleRead } from '../dataops/peoplePointedAt.js';
 import { idLists, inPool } from '../dataops/RecordRemoval.js';
 import type { RedactionOptions } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow, type ShortText } from '../dataops/valuesOfTheRow.js';
@@ -83,6 +86,8 @@ export interface OneLineTextsScope {
    * read for nothing.
    */
   targetFields?: (objectApiName: string) => Promise<readonly FieldInfo[] | undefined>;
+  /** How many records of the source a `SELECT COUNT()` answers: what the plan bounds its requests by. */
+  countSource?: PeopleRead['count'];
 }
 
 /** How a run reads its source for the names, and writes them. */
@@ -93,6 +98,12 @@ export interface OneLineTextsRun extends OneLineTextsScope {
   addressOf?: RedactionOptions['addressOf'];
   /** SOQL against the source: without it no name can be read, and the run says so. */
   query?: SoqlQuery;
+  /**
+   * The source's fields of an object the scan did not describe: the contact a
+   * case points at, of a plan without contacts. Without it, whom the records
+   * point at there cannot be read, and the run says so.
+   */
+  describeSource?: (objectApiName: string) => Promise<readonly FieldDescribeResult[]>;
   stopped: () => boolean;
 }
 
@@ -177,18 +188,43 @@ function hidesAName(objectApiName: string, fields: ReadonlyArray<{ name: string 
   return hiddenNamesOf(objectApiName, shown).length > 0;
 }
 
+/** The most rows a request may answer fewer than without them being all there are. */
+const PAGE_AT_LEAST = 200;
+
+/**
+ * Every row a statement answers, by a read that gives its first page alone:
+ * the next one starts past the last id it gave. As many rows as the smallest
+ * page an org gives may be all there are, or not: one more read says.
+ */
+async function everyRowOf(
+  read: (soql: string) => Promise<Record<string, unknown>[]>,
+  soql: string,
+): Promise<Record<string, unknown>[]> {
+  if (/ (?:ORDER BY|LIMIT) /.test(soql) || !soql.includes(' WHERE ')) return read(soql);
+  const rows: Record<string, unknown>[] = [];
+  let after = '';
+  for (;;) {
+    const page = await read(`${soql}${after} ORDER BY Id LIMIT ${NAMES_PAGE}`);
+    rows.push(...page);
+    const last = page.at(-1)?.['Id'];
+    if (page.length < PAGE_AT_LEAST || typeof last !== 'string') return rows;
+    after = ` AND Id > '${last}'`;
+  }
+}
+
 /**
  * How the names of the run are read in its source: of each object, the
- * records the run copies, as it reads them.
+ * records the run copies, as it reads them; and of whom they point at, those
+ * people by their ids.
  *
  * @param query - What reads the source; absent, each read fails, and is said.
  */
 function namesReadOf(
   scope: OneLineTextsScope,
-  { query, stopped }: Pick<OneLineTextsRun, 'query' | 'stopped'>,
+  { query, describeSource, stopped }: Pick<OneLineTextsRun, 'query' | 'describeSource' | 'stopped'>,
 ): NamesRead {
   const copied = new Set(copiedOf(scope));
-  /** How many records of an object were asked for: a page asked again goes on from there. */
+  /** How many records of an object were asked for those columns: a page asked again goes on from there. */
   const asked = new Map<string, number>();
   const read = (soql: string): Promise<Record<string, unknown>[]> => {
     if (!query) return Promise.reject(new Error('The run has no read of its source.'));
@@ -196,9 +232,10 @@ function namesReadOf(
   };
   const pages: NamesRead['pages'] = async function* (objectApiName, select, most, afterId) {
     const ids = scope.parentIds.get(objectApiName);
+    const reading = `${select.join(', ')} of ${objectApiName}`;
     const count = Math.min(most, ids?.length ?? scope.recordCounts.get(objectApiName) ?? 0);
     let after = afterId;
-    for (let at = asked.get(objectApiName) ?? 0; at < count;) {
+    for (let at = asked.get(reading) ?? 0; at < count;) {
       const chunk = ids?.slice(at, Math.min(at + IDS_PER_READ, count));
       const rows = await read(
         chunk
@@ -216,7 +253,7 @@ function namesReadOf(
       // past its last row, and an empty one is the end of the table.
       if (!chunk && rows.length === 0) return;
       at += chunk?.length ?? rows.length;
-      asked.set(objectApiName, at);
+      asked.set(reading, at);
       yield rows;
       if (!chunk) {
         if (typeof last !== 'string') return;
@@ -226,14 +263,28 @@ function namesReadOf(
   };
   return {
     copied: (objectApiName) => copied.has(objectApiName),
-    describe: async (objectApiName) => sourceFieldsOf(scope, objectApiName),
+    describe: async (objectApiName) =>
+      describeSource && !scope.describes.has(objectApiName)
+        ? fieldInfosOf(await describeSource(objectApiName))
+        : sourceFieldsOf(scope, objectApiName),
     as: (objectApiName, fields) =>
       anonymizedAs(NO_FIELDS, objectApiName, ruledOf(scope, objectApiName), fields, {}),
     pages,
-    query: read,
+    query: (soql) => everyRowOf(read, soql),
     // Asked of a run that takes up another, which Autopilot never does.
     prefixOf: () => Promise.resolve(undefined),
     perRequest: (objectApiName) => (scope.parentIds.has(objectApiName) ? IDS_PER_READ : NAMES_PAGE),
+    people: {
+      // Each record goes in under the user who runs it: no owner is written.
+      users: true,
+      // The run copies the first records of a table, whomever they point at.
+      whole: () => false,
+      few: () => true,
+      apart: true,
+      ...(scope.countSource ? { count: scope.countSource } : {}),
+      as: (objectApiName, selected, described) =>
+        anonymizedAs(NO_FIELDS, objectApiName, [...selected], [...described], {}),
+    },
     stopped,
   };
 }
@@ -268,16 +319,29 @@ export class OneLineTexts {
     fields,
   }: ForgeAnonymizeRequest): Record<string, unknown>[] {
     const names = new Set(fields.map((field) => field.name));
+    // Of someone the run does not copy, no rule says anything: made up as a copy's name is.
+    const rules =
+      this.rules.get(objectApiName) ??
+      fields.map(({ name, length }): AutopilotAnonymizationRule => ({
+        objectApiName: objectApiName as AutopilotAnonymizationRule['objectApiName'],
+        fieldApiName: name,
+        method: 'fake',
+        piiCategory: 'PII',
+        aiConfidence: 1,
+        userOverridden: false,
+        fieldType: 'string',
+        ...(length !== undefined ? { fieldLength: length } : {}),
+      }));
     return this.run.anonymizer.anonymize(
       records.map((record, at) => ({ ...record, Id: sourceIds[at] })),
-      (this.rules.get(objectApiName) ?? []).filter((rule) => names.has(rule.fieldApiName)),
+      rules.filter((rule) => names.has(rule.fieldApiName)),
       objectApiName as AutopilotAnonymizationRule['objectApiName'],
     );
   }
 
   /** Read who the run copies, before its first write: a read refused is kept, for {@link report}. */
   async readAhead(): Promise<void> {
-    const { query, stopped } = this.run;
+    const { query, describeSource, stopped } = this.run;
     const counted: SoqlQuery | undefined =
       query &&
       ((soql) => {
@@ -293,7 +357,11 @@ export class OneLineTexts {
     }
     await this.names.readAhead(
       copied.map((objectApiName) => ({ objectApiName })),
-      namesReadOf(this.run, { ...(counted ? { query: counted } : {}), stopped }),
+      namesReadOf(this.run, {
+        ...(counted ? { query: counted } : {}),
+        ...(describeSource ? { describeSource } : {}),
+        stopped,
+      }),
     );
   }
 

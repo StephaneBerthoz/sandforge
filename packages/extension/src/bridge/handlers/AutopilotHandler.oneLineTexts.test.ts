@@ -173,9 +173,12 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
         { objectApiName: 'Account', records: 20 },
         { objectApiName: 'Contact', records: 40 },
       ]),
-      requests: 2,
+      // Two for the names, and at most twelve for whom the records point at: a
+      // page of each object's lookups, the relations of the accounts and the
+      // cases, and the contacts and the owners they lead to.
+      requests: 14,
     });
-    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 2);
+    expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 14);
   });
 
   it('says nothing of them under another framework, whose run is handed nothing to read them by', async () => {
@@ -187,6 +190,7 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
     expect(oneLineTexts).toBeUndefined();
     expect(handed).toHaveLength(1);
     expect(handed[0]).not.toHaveProperty('sourceDescribes');
+    expect(handed[0]).not.toHaveProperty('describeSource');
     expect(posted('autopilot:completed')[0]).not.toHaveProperty('namesInTexts');
   });
 
@@ -209,6 +213,9 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       'Contact',
     ]);
     expect(posted('autopilot:completed')[0]).toMatchObject({ shortTexts, namesInTexts });
+    // And the fields of whom they point at, of an object the plan leaves out.
+    const lead = await handed[0]?.describeSource?.('Lead');
+    expect(lead?.map(({ name }) => name)).toEqual(expect.arrayContaining(['LastName']));
   });
 
   describe('into a target that lacks a field of the source, and holds another unique', () => {

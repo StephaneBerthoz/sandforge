@@ -258,6 +258,9 @@ export function peopleReachedFrom(
  * each object it reaches, one a record.
  *
  * @param known - The objects every one of whose people is known already.
+ * @param counted - How many people an object holds, where that was asked: a
+ *   hundred thousand cases of ten owners ask for ten.
+ * @param perPage - The records a page of them holds, whose people are asked for together.
  */
 export function requestsForThePeopleOf(
   objectApiName: string,
@@ -265,6 +268,8 @@ export function requestsForThePeopleOf(
   rows: number,
   read: Pick<PeopleRead, 'users' | 'held'>,
   known: ReadonlySet<string> = new Set(),
+  counted: ReadonlyMap<string, number> = new Map(),
+  perPage: number = PEOPLE_PER_PAGE,
 ): number {
   if (rows <= 0) return 0;
   const lists = Math.ceil(Math.min(rows, RUN_NAMES_MOST) / RECORDS_PER_CALL);
@@ -277,7 +282,34 @@ export function requestsForThePeopleOf(
   const people = [...peopleReachedFrom(objectApiName, fields, read)].filter(
     (name) => !known.has(name),
   );
-  return lists * (relations.length + people.length);
+  const pages = Math.ceil(rows / Math.max(1, perPage));
+  const ofPeople = people.map((name) => {
+    const held = counted.get(name);
+    if (held === undefined) return lists;
+    return Math.min(lists, Math.min(pages, held) + Math.ceil(held / RECORDS_PER_CALL));
+  });
+  return ofPeople.reduce((sum, requests) => sum + requests, lists * relations.length);
+}
+
+/** How many people the org holds in each of `objects`, of those a count answers for. */
+export async function countsOfPeople(
+  objects: Iterable<string>,
+  { count, stopped }: Pick<PeopleRead, 'count' | 'stopped'>,
+): Promise<Map<string, number>> {
+  const counted = new Map<string, number>();
+  if (!count) return counted;
+  for (const objectApiName of objects) {
+    const soql = `SELECT COUNT() FROM ${objectApiName}${whereTheyArePeople(objectApiName)}`;
+    const people = await askedAgain(() => count(soql), stopped).catch((err: unknown) =>
+      // An org without person accounts has no such field, and no one among its accounts.
+      objectApiName === ACCOUNT &&
+      (err as { errorCode?: unknown } | null)?.errorCode === NAME_HIDDEN
+        ? 0
+        : undefined,
+    );
+    if (people !== undefined) counted.set(objectApiName, people);
+  }
+  return counted;
 }
 
 /** The people of one run: see the module's comment. */

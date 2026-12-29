@@ -211,7 +211,14 @@ export function largeOrg(options: LargeOrgOptions = {}): LargeOrg {
     });
   };
 
-  add('User', false, [...base(), field('Email', 'email'), field('Username', 'string')]);
+  add('User', false, [
+    ...base(),
+    field('FirstName', 'string'),
+    field('LastName', 'string', { nillable: false }),
+    field('UserType', 'picklist'),
+    field('Email', 'email'),
+    field('Username', 'string'),
+  ]);
   add('Group', false, [...base()]);
   add('RecordType', false, [...base(), field('SobjectType', 'string')]);
   add('OperatingHours', false, [...base()]);
@@ -315,7 +322,16 @@ export function largeOrg(options: LargeOrgOptions = {}): LargeOrg {
   const org: LargeOrg = { objects, rows: {}, counts: {} };
   const created = '2026-01-01T00:00:00.000Z';
   const origins = ['Phone', 'Web', 'Email', 'Chat'];
-  org.rows.User = [{ Id: fakeId(org, 'User', 1), Name: 'Integration', CreatedDate: created }];
+  org.rows.User = [
+    {
+      Id: fakeId(org, 'User', 1),
+      Name: 'Integration',
+      FirstName: null,
+      LastName: 'Integration',
+      UserType: 'Standard',
+      CreatedDate: created,
+    },
+  ];
   org.rows.Account = Array.from({ length: 20 }, (_, i) => ({
     Id: fakeId(org, 'Account', i + 1),
     Name: `Account ${i + 1}`,

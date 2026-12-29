@@ -872,6 +872,7 @@ export class AutopilotHandler implements DomainHandler {
     if (plan?.complianceFramework !== 'every_personal_field' || !scan || !rules) return undefined;
     const { fieldInfosOf, plannedOneLineTexts } =
       await import('../../modules/autopilot/oneLineTexts.js');
+    const source = operation.connections?.source;
     // For all of them together: the plan waits on no target that does not answer.
     const targetFieldsOf = this.targetFieldsOf(operation, Date.now() + LIMITS_TIMEOUT_MS);
     const targetFields = async (
@@ -888,6 +889,7 @@ export class AutopilotHandler implements DomainHandler {
       parentIds: scan.parentIds,
       personAccounts: scan.personAccounts,
       targetFields,
+      ...(source ? { countSource: async (soql) => (await source.query(soql)).totalSize } : {}),
     });
   }
 
@@ -1850,6 +1852,7 @@ export class AutopilotHandler implements DomainHandler {
         return;
       }
       writing = true;
+      const source = operation.connections?.source;
       const ran = this.orchestrator.executePlan(
         plan,
         graph,
@@ -1913,7 +1916,13 @@ export class AutopilotHandler implements DomainHandler {
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
           // What tells the texts of one line, which no other framework reads.
           ...(plan.complianceFramework === 'every_personal_field'
-            ? { sourceDescribes: scanResult.objectDescribes }
+            ? {
+                sourceDescribes: scanResult.objectDescribes,
+                // And of whom the records point at, of an object the plan leaves out.
+                ...(source
+                  ? { describeSource: async (name: string) => (await source.describe(name)).fields }
+                  : {}),
+              }
             : {}),
           ...(held
             ? {

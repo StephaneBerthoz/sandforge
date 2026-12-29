@@ -51,6 +51,7 @@ const FIELDS: Record<string, FieldDescribeResult[]> = {
   ],
   Task: [ID, field('Subject', { type: 'combobox' }), field('Description', { type: 'textarea' })],
   Product2: [ID, field('ProductCode'), field('Barcode__c', { externalId: true })],
+  User: [ID, ...NAME, field('UserType', { type: 'picklist' })],
 };
 
 const personas = (): SmartAnonymizer =>
@@ -91,6 +92,10 @@ function runOver({ objects, rows, fields = FIELDS, parentIds = new Map(), counts
     parentIds,
     anonymizer: personas(),
     query,
+    describeSource: async (name) => {
+      if (!fields[name]) throw Object.assign(new Error(name), { errorCode: 'NOT_FOUND' });
+      return fields[name];
+    },
     stopped: () => false,
   };
   /** The rows of an object as the run writes them. */
@@ -123,6 +128,7 @@ describe('OneLineTexts', () => {
     });
     // The rows are in the order of their ids: a page is a slice, read as the org pages them.
     query.mockImplementation(async (soql) => {
+      if (!/ FROM Contact /.test(soql)) return [];
       const after = / Id > '\w{3}(\d{12})/.exec(soql)?.[1];
       const from = after === undefined ? 0 : Number(after);
       return people.slice(from, from + Number(/LIMIT (\d+)$/.exec(soql)?.[1]));
@@ -143,8 +149,9 @@ describe('OneLineTexts', () => {
 
     await texts.readAhead();
 
-    expect(query).toHaveBeenCalledTimes(50);
-    expect(texts.report().namesInTexts).toEqual({ people: 100_000, companies: 0, requests: 50 });
+    expect(query.mock.calls.filter(([soql]) => / FROM Contact /.test(soql))).toHaveLength(50);
+    // The task the run copies, whose people it reads once more.
+    expect(texts.report().namesInTexts).toEqual({ people: 100_000, companies: 0, requests: 51 });
     const [subject] = await written(texts, 'Task');
     expect(subject['Subject']).toBe('Made Up000000099999: call');
   });
@@ -288,6 +295,114 @@ describe('OneLineTexts', () => {
   });
 });
 
+describe('the people the records of a run point at', () => {
+  const lookup = (name: string, ...referenceTo: string[]): FieldDescribeResult =>
+    field(name, { type: 'reference', referenceTo });
+  const WITH_LOOKUPS: Record<string, FieldDescribeResult[]> = {
+    ...FIELDS,
+    Account: [ID, field('Name'), field('Site'), lookup('OwnerId', 'User')],
+    Case: [
+      ID,
+      field('Subject'),
+      lookup('ContactId', 'Contact'),
+      lookup('OwnerId', 'Group', 'User'),
+    ],
+  };
+  const ACME = id('001', 1);
+  const ASTRID = {
+    ...contacts(9)[8]!,
+    Id: id('003', 9),
+    FirstName: 'Astrid',
+    LastName: 'Lindqvist',
+  };
+  const NADIA = { Id: id('005', 1), FirstName: 'Nadia', LastName: 'Ferrand', UserType: 'Standard' };
+  const rows: Record<string, Row[]> = {
+    Account: [
+      {
+        Id: ACME,
+        Name: 'Acme',
+        Site: 'Chez Astrid Lindqvist, vu Nadia Ferrand',
+        OwnerId: NADIA.Id,
+      },
+    ],
+    Case: [
+      {
+        Id: id('500', 1),
+        Subject: 'Colis de Astrid Lindqvist',
+        ContactId: ASTRID.Id,
+        OwnerId: NADIA.Id,
+      },
+    ],
+    // The run copies the first of them alone.
+    Contact: [contacts(1)[0]!, ASTRID],
+    User: [NADIA],
+  };
+
+  it.each([
+    ['left out of the plan', ['Account', 'Case']],
+    ['past the contacts it copies', ['Contact', 'Account', 'Case']],
+  ])('have one made-up name in every text, %s', async (_which, objects) => {
+    const { run, written, query } = runOver({
+      objects,
+      rows,
+      fields: WITH_LOOKUPS,
+      counts: { Contact: 1 },
+    });
+    const texts = new OneLineTexts(run);
+    await texts.readAhead();
+    const { requests } = await plannedOneLineTexts(run);
+    expect(query.mock.calls.length).toBeLessThanOrEqual(requests);
+
+    // The account goes in first, before the case that names the contact is read.
+    const [account] = await written(texts, 'Account');
+    const [kase] = await written(texts, 'Case');
+    const astrid = /^Colis de (\S+ \S+)$/.exec(String(kase!['Subject']))?.[1];
+
+    expect(astrid).toBeDefined();
+    expect(astrid).not.toMatch(/Astrid|Lindqvist/);
+    expect(account!['Site']).toMatch(
+      new RegExp(`^Chez ${astrid}, vu (?!Nadia)\\S+ (?!Ferrand)\\S+$`),
+    );
+    expect(texts.report().namesInTexts).not.toHaveProperty('unread');
+  });
+
+  it('are read of every contact an account has, past the first page the org gives', async () => {
+    const many = contacts(450).map((row) => ({ ...row, AccountId: ACME }));
+    const { run, written, query } = runOver({
+      objects: ['Account'],
+      fields: {
+        ...WITH_LOOKUPS,
+        Contact: [...FIELDS.Contact!, lookup('AccountId', 'Account')],
+      },
+      rows: {
+        Account: [{ ...rows.Account![0], Site: 'Vu avec Given450 Family450' }],
+        Contact: many,
+      },
+    });
+    const answer = query.getMockImplementation()!;
+    // The first page of what a statement answers, as the run's read of its source gives it.
+    query.mockImplementation(async (soql) => (await answer(soql)).slice(0, 200));
+    const texts = new OneLineTexts(run);
+    await texts.readAhead();
+    const [account] = await written(texts, 'Account');
+
+    expect(account!['Site']).not.toMatch(/Given450|Family450/);
+  });
+
+  it('are said, of an object the user does not see', async () => {
+    const fields = Object.fromEntries(
+      Object.entries(WITH_LOOKUPS).filter(([name]) => name !== 'Contact'),
+    );
+    const { run } = runOver({ objects: ['Case'], rows, fields });
+    const texts = new OneLineTexts(run);
+    await texts.readAhead();
+
+    expect(texts.report().namesInTexts?.unread).toEqual([
+      { objectApiName: 'Contact', code: 'NOT_FOUND' },
+    ]);
+  });
+});
+
 describe('plannedOneLineTexts', () => {
   it('says the texts, whose names are read first and the requests that takes, reading nothing', async () => {
     const { run, query } = runOver({
@@ -303,8 +418,38 @@ describe('plannedOneLineTexts', () => {
         { objectApiName: 'Contact', records: 100_000 },
         { objectApiName: 'Account', records: 450 },
       ],
-      requests: 53,
+      // 53 for the names; the accounts again, their contacts by either way they are
+      // tied to them; the tasks again, whom they are shared with, of any of the
+      // four objects that hold people.
+      requests: 53 + (3 + 3 * 3) + (1 + 1 + 4),
     });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('counts no more requests than the people the source holds may take', async () => {
+    const { run, query } = runOver({
+      objects: ['Case'],
+      rows: {},
+      counts: { Case: 100_000 },
+      fields: {
+        ...FIELDS,
+        Case: [
+          ID,
+          field('Subject'),
+          field('OwnerId', { type: 'reference', referenceTo: ['User'] }),
+        ],
+      },
+    });
+    const countSource = vi.fn(async (soql: string) => (soql.includes('FROM User') ? 300 : 0));
+
+    // Fifty pages of cases and five hundred lists of roles, whatever the owners;
+    // three hundred owners, two requests of them and one more a page at most.
+    expect((await plannedOneLineTexts({ ...run, countSource })).requests).toBe(50 + 500 + 52);
+    expect((await plannedOneLineTexts(run)).requests).toBe(50 + 500 + 500 + 500);
+    expect(countSource.mock.calls.map(([soql]) => soql)).toEqual([
+      'SELECT COUNT() FROM User',
+      'SELECT COUNT() FROM Contact',
+    ]);
     expect(query).not.toHaveBeenCalled();
   });
 

@@ -70,7 +70,7 @@ import {
 } from './autopilotDirectRelations.js';
 import { DuplicatesOfOthers } from './duplicatesOfOthers.js';
 import { directRelationsSum, type DirectRelationsSaid } from '../../core/common/directRelations.js';
-import { OneLineTexts, type SourceDescribes } from './oneLineTexts.js';
+import { OneLineTexts, type OneLineTextsRun, type SourceDescribes } from './oneLineTexts.js';
 import { IDS_PER_READ } from './SchemaScanner.js';
 import {
   AutopilotCalls,
@@ -529,6 +529,12 @@ export interface AutopilotRunOptions {
    * is refused without them; no other one reads them.
    */
   sourceDescribes?: SourceDescribes;
+  /**
+   * The source's fields of an object its scan did not describe, for the same
+   * run: the people its records point at and its plan leaves out. Without it,
+   * the run says whose names it could not read.
+   */
+  describeSource?: OneLineTextsRun['describeSource'];
   /**
    * The smaller calls the run may make once the target's automation refuses
    * a call for a Salesforce limit (`splitAllowanceAnswerOf`): half of what
@@ -2131,6 +2137,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           },
           ...(this.deps.describeFields ? { targetFields: this.deps.describeFields } : {}),
           ...(this.deps.querySource ? { query: this.deps.querySource } : {}),
+          ...(options.describeSource ? { describeSource: options.describeSource } : {}),
           stopped: () => this.stopped(),
         });
         await this.oneLineTexts.readAhead();
