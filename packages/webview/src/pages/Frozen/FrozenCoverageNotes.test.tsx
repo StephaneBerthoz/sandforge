@@ -140,24 +140,13 @@ describe('FrozenCoverageNotes', () => {
             note: '2 tied to nobody',
             untied: 'dataset',
           },
-          {
-            objectApiName: 'EmailMessageRelation',
-            count: 1,
-            note: '1 tied to nobody',
-            untied: 'address',
-          },
         ]}
         testId="coverage"
       />,
     );
-    expect(
-      screen
-        .getAllByTestId('coverage-email-relations-untied')
-        .map(({ textContent }) => textContent),
-    ).toEqual([
+    expect(screen.getByTestId('coverage-email-relations-untied').textContent).toBe(
       'Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: 2',
-      'Of them, email relations tied to nobody, the email in the target holding no address for them and their contact, lead or user having none there: 1',
-    ]);
+    );
   });
 
   it('names the records that need an object excludedObjects leaves out, and the object each needs', () => {

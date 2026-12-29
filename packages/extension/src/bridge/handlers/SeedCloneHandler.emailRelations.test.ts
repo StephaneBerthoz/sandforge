@@ -214,7 +214,7 @@ describe('SeedCloneHandler — the relations of an email', () => {
     expect(relationsOf(result)).toMatchObject({ insertedCount: 1, emailRelationsUntied: 1 });
   });
 
-  it('leaves to the platform the one of a contact without an address, the email holding none, and ties the others', async () => {
+  it('does not send the one of a contact without an address, the email holding none, and counts it apart from the platform’s', async () => {
     target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
 
     const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
@@ -224,10 +224,11 @@ describe('SeedCloneHandler — the relations of an email', () => {
       sourceCount: 3,
       insertedCount: 1,
       failedCount: 0,
-      leftToThePlatform: 2,
+      leftToThePlatform: 1,
       emailRelationsWithoutAddress: 1,
     });
     expect(relationsOf(result)).not.toHaveProperty('emailRelationsUntied');
+    expect(result.totalLeftToThePlatform).toBe(1);
     expect(result.status).toBe('success');
   });
 });

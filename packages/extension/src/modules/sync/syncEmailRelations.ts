@@ -64,7 +64,7 @@ export function writesEmailRelations(
  * ties already are linked to its own, by `links` and in `linked`. The address
  * of the others stays where the target's email holds a relation of it, which
  * the platform then ties, and goes with none otherwise: one whose record has
- * none there either is left to the platform with the first.
+ * none there either is not sent, noted in `leftOut` for want of an address.
  *
  * @param input.simulated - Set when nothing is written: what the target's
  *   emails hold is not known before they are.

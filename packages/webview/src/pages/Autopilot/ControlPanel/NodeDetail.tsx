@@ -169,13 +169,13 @@ export const NodeDetail: React.FC = () => {
             count={selectedNode.emailRelationsUntied}
             testId="node-email-relations-untied"
           />
-          <EmailRelationsUntied
-            count={selectedNode.emailRelationsWithoutAddress}
-            missing="address"
-            testId="node-email-relations-without-address"
-          />
         </div>
       )}
+      <EmailRelationsUntied
+        count={selectedNode.emailRelationsWithoutAddress}
+        missing="address"
+        testId="node-email-relations-without-address"
+      />
 
       {/* Sent again for a lock: those the lock still held are among the
           refusals below, which say how many times they went. */}

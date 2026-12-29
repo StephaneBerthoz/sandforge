@@ -135,7 +135,9 @@ describe('takeAsSettled', () => {
       { referenceId: 'r4', fields: { RelationId: 'Contact-000001' } },
     ]);
     expect(left.has('r3')).toBe(true);
-    expect(saidOf(left)).toEqual([expect.stringContaining('the email holds no address for it')]);
+    expect(saidOf(left)).toEqual([
+      expect.stringContaining('neither the email nor the contact, lead or user named holds'),
+    ]);
   });
 
   it('leaves the rows of another object as they are', () => {

@@ -929,23 +929,28 @@ that holds an address alone stays the platform's. The addresses of an email are
 made unreachable, or anonymized, one by one, and that of a relation as the
 email's own is.
 
-What cannot be tied is counted on the object's line and in the results, as tied
-to nobody, with what is missing: the contact, the lead or the user no match was
-found for in the target, or an address. Salesforce ties an email by an address,
-and refuses every relation of a call for one that has none: a contact without
-an `Email` in the target, whose address the target's email does not hold, is
-looked for before the write and left out. The platform writes those relations
-from the email's addresses, and no row fails for them. Take the contact or the
-lead into the run, or give it its address in the target, to have it tied. A dry
-run cannot count those without an address, the emails not being in the target
-yet. Where the run may not read the addresses, a call Salesforce refused so
-goes again in halves, and the relation at fault fails alone. A user, whom no
-run copies, is tied to the one the target holds under the same id, as two
-sandboxes of one production do; a clone that keeps the owners (`--owners same`)
-ties one the target holds under another id to its active user of the same
-username, as its other lookups at a user. Autopilot, Seed's copy from another
-org and a Sync tie the emails they write the same way, a user by id alone; a
-load of a frozen dataset ties the contacts and leads the dataset holds.
+What cannot be tied is counted on the object's line and in the results, with
+what is missing, and no row fails for it. A relation whose contact, lead or user
+has no match in the target is tied to nobody: the platform writes it from the
+email's addresses. Take the contact or the lead into the run to have it tied.
+
+A relation with no address is not written, and is not in the target: Salesforce
+ties an email by an address, and refuses every relation of a call for one that
+has none. So one whose contact, lead or user has no `Email` in the target, and
+whose address the target's email does not hold, is looked for before the write
+and left out. Give that record an email address, in the source when the run
+copies it, in the target otherwise, then run again. A dry run cannot count
+these, the emails not being in the target yet. Where the run may not read the
+addresses, a call Salesforce refused so goes again in halves, and the relation
+at fault fails alone.
+
+A user, whom no run copies, is tied to the one the target holds under the same
+id, as two sandboxes of one production do; a clone that keeps the owners
+(`--owners same`) ties one the target holds under another id to its active user
+of the same username, as its other lookups at a user. Autopilot, Seed's copy
+from another org and a Sync tie the emails they write the same way, a user by
+id alone; a load of a frozen dataset ties the contacts and leads the dataset
+holds.
 
 ## Error structure
 

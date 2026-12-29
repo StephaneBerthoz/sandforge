@@ -330,8 +330,9 @@ export interface FrozenLeftToThePlatform {
   note: string;
   /**
    * What was missing to tie them, of relations of emails that name a contact,
-   * a lead or a user: the platform writes those tied to nobody. Absent for any
-   * other record.
+   * a lead or a user: the platform writes those tied to nobody, but for the
+   * ones with no address (`'address'`), which are not in the target. Absent
+   * for any other record.
    */
   untied?: EmailRelationMissing;
 }

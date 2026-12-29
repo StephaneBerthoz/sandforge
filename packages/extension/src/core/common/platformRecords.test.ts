@@ -1295,19 +1295,24 @@ describe('RowsLeftToThePlatform', () => {
     );
   });
 
-  it('says of an email relation left out for want of an address where to give one', () => {
+  it('says of an email relation with no address that it is not in the target, and how to get it', () => {
     const why = emailRelationUntied('address');
 
     expect([1, 2].map((count) => leftToThePlatformNote(count, why))).toEqual([
-      '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
-        'the contact, lead or user named has none, and the platform writes it, from the ' +
-        "email's addresses",
-      '2 email relations tied to nobody: the email holds no address for them in the target, where ' +
-        'the contact, lead or user named has none, and the platform writes them, from the ' +
-        "email's addresses",
+      '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
+        'user named holds an address for it — give that record an email address, in the source ' +
+        'when the run copies it, then run again',
+      '2 email relations not written: in the target, neither the email nor the contact, lead or ' +
+        'user named holds an address for them — give each of those records an email address, in ' +
+        'the source when the run copies them, then run again',
     ]);
     expect(leftToThePlatformSummary(1, why)).toBe('RelationId with no address (1 record)');
-    expect(leftToThePlatformReason(why)).toContain('give the record an address');
+    expect(leftToThePlatformReason(why)).toBe(
+      'Not written: in the target, neither the email nor the contact, lead or user the email ' +
+        'relation names holds an address for it, and Salesforce ties an email by one. Give that ' +
+        'record an email address, in the source when the run copies it, in the target otherwise, ' +
+        'then run again.',
+    );
   });
 
   it('leaves out the email relations by address alone and the relation to a task’s what, and keeps those to a who', () => {

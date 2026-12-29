@@ -805,6 +805,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
       count: link.count,
     }));
   const lostWithTheirRecord = unresolved.filter((link) => link.cause === 'record-not-loaded');
+  /** Of the records left out, but for the relations of emails with no address, which nothing writes. */
+  const writtenByThePlatform = (loadReport?.leftToThePlatform ?? []).filter(
+    ({ untied }) => untied !== 'address',
+  );
 
   const reasonColumns = [
     { key: 'object', header: t('frozen.control.object'), sortable: true },
@@ -2152,13 +2156,13 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 </div>
               )}
               {/* Never sent, so neither inserted nor failed: said on their own. */}
-              {(loadReport.leftToThePlatform?.length ?? 0) > 0 && (
+              {writtenByThePlatform.length > 0 && (
                 <p
                   className="text-[11px] text-text-secondary"
                   data-testid="frozen-report-left-to-the-platform"
                 >
                   {t('frozen.report.leftToThePlatform', {
-                    objects: (loadReport.leftToThePlatform ?? [])
+                    objects: writtenByThePlatform
                       .map((left) => `${left.objectApiName} (${left.count})`)
                       .join(', '),
                   })}

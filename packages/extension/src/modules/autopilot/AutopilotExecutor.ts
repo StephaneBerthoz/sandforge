@@ -3093,7 +3093,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // So is the relation it wrote for a task's or an event's who as it wrote
     // the activity: found by the activity and the record it names, now target
     // ids. An email's the target could not take, for want of an address, is
-    // left to it with those tied to nobody. See `existingActivityRelations`.
+    // not sent, and said so. See `existingActivityRelations`.
     if (ACTIVITY_OF_RELATION[objectApiName] !== undefined && queryTarget) {
       const { held, untied } = await existingActivityRelations(queryTarget, objectApiName, payload);
       for (const [index, id] of held) {

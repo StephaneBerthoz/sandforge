@@ -219,7 +219,7 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(result.totalFailed).toBe(0);
   });
 
-  it('leaves to the platform the one of a contact without an address, the email holding none, and ties the others', async () => {
+  it('does not send the one of a contact without an address, the email holding none, says how to get it, and ties the others', async () => {
     const target = new EmailTarget();
     target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
     const rows = sourceRows();
@@ -233,15 +233,24 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
     expect(relations?.errors).toEqual([
       UNTIED,
-      '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
-        'the contact, lead or user named has none, and the platform writes it, from the ' +
-        "email's addresses",
+      '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
+        'user named holds an address for it — give that record an email address, in the source ' +
+        'when the run copies it, then run again',
     ]);
+    // Nor does the platform write it: the email's own relations are those of its addresses.
+    expect(JSON.stringify(target.tables['EmailMessageRelation'])).not.toContain('elsewhere');
     expect(result.status).toBe('success');
     // The simulation has no email of the target to look at, and says nothing of it.
     expect(
       simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation'),
     ).toMatchObject({ insert: 2, refused: 0 });
+
+    // The way out it names: she is given an address in the target, and the sync runs again.
+    target.tables['Contact'][0]['Email'] = 'lee@example.com';
+    const again = await orchestrator(target, rows).execute(CONFIG);
+
+    expect(target.tied()).toContain(`CcAddress ${LEE}`);
+    expect(JSON.stringify(again.objectResults)).not.toContain('not written');
   });
 
   it('ties it to the contact of a person account the run does not read, which came with the account', async () => {

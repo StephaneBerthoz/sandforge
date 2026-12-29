@@ -8321,7 +8321,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
 
     it.each([
       ['ties it to a contact with an address of its own', 'kim@example.com', 1],
-      ['leaves it to the platform, its contact having none', null, 0],
+      ['does not send it, its contact having none, and says so', null, 0],
     ])(
       "of an address the target's email does not hold, %s",
       async (_, email: string | null, inserted) => {
@@ -8343,7 +8343,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
                   objectApiName: 'EmailMessageRelation',
                   count: 1,
                   note: expect.stringContaining(
-                    '1 email relation tied to nobody: the email holds no address for it',
+                    '1 email relation not written: in the target, neither the email nor the contact',
                   ),
                   untied: 'address',
                 },

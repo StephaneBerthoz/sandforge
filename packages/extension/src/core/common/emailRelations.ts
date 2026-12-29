@@ -40,6 +40,8 @@ const SALESFORCE_ID = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
  * The relation of an email that cannot be tied to the contact, the lead or the
  * user it names, for what is missing: it is left with those by address alone,
  * which the platform writes, and said apart, as the email shows on no record.
+ * One that misses an address is not in the target at all: the platform writes
+ * a relation for each address the email holds, and it holds none for this one.
  */
 export const emailRelationUntied = (untied: EmailRelationMissing): LeftToThePlatform => ({
   rows: { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
@@ -186,7 +188,7 @@ export function readsOfRelations(
 export interface SettledRelations {
   /** The relation the target holds already: linked to, never sent. */
   readonly held: Map<number, string>;
-  /** Those the target could not take, left to the platform, and why. */
+  /** Those the target could not take, not sent, and why. */
   readonly untied: Map<number, LeftToThePlatform>;
 }
 

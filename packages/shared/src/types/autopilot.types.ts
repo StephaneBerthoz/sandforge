@@ -100,9 +100,10 @@ export interface AutopilotNode {
    */
   emailRelationsUntied?: number;
   /**
-   * Of `leftToThePlatform`, the relations of emails tied to nobody for want
-   * of an address: the email holds none for them in the target, and the
-   * contact, the lead or the user each names has none there.
+   * The relations of emails not written for want of an address: the email
+   * holds none for them in the target, and the contact, the lead or the user
+   * each names has none there. Beside `leftToThePlatform`, which does not
+   * count them: the platform writes none of them.
    */
   emailRelationsWithoutAddress?: number;
   /**

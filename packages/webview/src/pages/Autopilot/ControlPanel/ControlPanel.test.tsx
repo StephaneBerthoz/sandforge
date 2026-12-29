@@ -932,7 +932,6 @@ describe('ControlPanel node detail — what the node came to', () => {
       settledOrder({
         leftToThePlatform: 3,
         emailRelationsUntied: 2,
-        emailRelationsWithoutAddress: 1,
       });
     render(<ControlPanel />);
     fireEvent.click(screen.getByTestId('control-tab-node'));
@@ -944,9 +943,18 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(screen.getByTestId('node-email-relations-untied').textContent).toContain(
       'tied to nobody, no match being found in the target for their contact, lead or user: 2',
     );
-    // And those of somebody there without an address.
-    expect(screen.getByTestId('node-email-relations-without-address').textContent).toContain(
-      'the email in the target holding no address for them and their contact, lead or user having none there: 1',
+  });
+
+  it('says apart the relations of emails nobody writes, for want of an address, and how to get them', () => {
+    mockStoreState.selectedNode = () => settledOrder({ emailRelationsWithoutAddress: 1 });
+    render(<ControlPanel />);
+    fireEvent.click(screen.getByTestId('control-tab-node'));
+
+    // Not among those the platform writes itself: they are not in the target.
+    expect(screen.queryByTestId('node-left-to-the-platform')).toBeNull();
+    expect(screen.getByTestId('node-email-relations-without-address').textContent).toBe(
+      'Email relations not written, neither the email nor the contact, lead or user each names holding an address for it in the target: 1. ' +
+        'Give an email address to the record each names, in the source when the run copies it, then run again.',
     );
   });
 

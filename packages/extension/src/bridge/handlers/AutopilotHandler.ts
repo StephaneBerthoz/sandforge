@@ -17,6 +17,7 @@ import type {
   ComplianceProfile,
   AutopilotAnonymizationRule,
   AutopilotStopLeftover,
+  EmailRelationMissing,
   ForgeContactPointsReport,
 } from '@sandforge/shared';
 import { FORGE_MAX_RECORDS_PER_OBJECT_BOUND, guardTierOf, orgDisplayName } from '@sandforge/shared';
@@ -1961,15 +1962,12 @@ export class AutopilotHandler implements DomainHandler {
           // Read and never sent: the platform writes them itself, or they
           // hang from one it does. Neither written nor failed, so said apart.
           const leftOut = outcome?.leftToThePlatform ?? [];
-          const leftToThePlatform = leftOut.reduce((sum, left) => sum + left.count, 0);
-          const untiedFor = (address: boolean): number =>
-            leftOut.reduce(
-              (sum, { count, why: { untied } }) =>
-                sum + (untied && (untied === 'address') === address ? count : 0),
-              0,
-            );
-          const emailRelationsUntied = untiedFor(false);
-          const emailRelationsWithoutAddress = untiedFor(true);
+          const countOf = (kind: (untied?: EmailRelationMissing) => boolean): number =>
+            leftOut.reduce((sum, { count, why }) => sum + (kind(why.untied) ? count : 0), 0);
+          // But for a relation of an email with no address, which nothing writes.
+          const emailRelationsWithoutAddress = countOf((untied) => untied === 'address');
+          const leftToThePlatform = countOf((untied) => untied !== 'address');
+          const emailRelationsUntied = countOf((untied) => !!untied && untied !== 'address');
           const settled = {
             ...(outcome
               ? {

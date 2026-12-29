@@ -247,8 +247,9 @@ describe('the relations of an email a clone writes', () => {
       return tables;
     };
 
-    it('leaves hers to the platform for want of an address, and ties the others', async () => {
-      const { summary, target, line } = await run({ tables: withoutAddress() });
+    it('does not send hers for want of an address, says how to get it, and ties the others', async () => {
+      const tables = withoutAddress();
+      const { summary, target, line } = await run({ tables });
 
       const [kim] = target.tables['Contact'].map((row) => row['Id']);
       expect(target.tied()).toEqual([`ToAddress ${kim}`]);
@@ -256,8 +257,14 @@ describe('the relations of an email a clone writes', () => {
       expect(summary.failedCount).toBe(0);
       expect(line).toContain('1 succeeded, 0 failed');
       expect(line).toContain(
-        '1 email relation tied to nobody: the email holds no address for it in the target',
+        '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
+          'user named holds an address for it — give that record an email address, in the source ' +
+          'when the run copies it, then run again',
       );
+      // It is in the target under no form: the platform writes one for each address of the email.
+      expect(
+        target.tables['EmailMessageRelation'].map(({ RelationType }) => RelationType).sort(),
+      ).toEqual(['FromAddress', 'ToAddress']);
       expect(
         summary.errors
           .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
@@ -267,6 +274,14 @@ describe('the relations of an email a clone writes', () => {
       expect(
         summary.readByObject.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation'),
       ).toEqual({ objectApiName: 'EmailMessageRelation', read: 1 });
+
+      // The way out it names: she is given an address in the source, and the clone runs again.
+      tables['Contact'][1]['Email'] = 'lee@example.com';
+      const again = await run({ tables });
+
+      const [, lee] = again.target.tables['Contact'].map((row) => row['Id']);
+      expect(again.target.tied()).toContain(`CcAddress ${lee}`);
+      expect(again.line).not.toContain('not written');
     });
 
     it('has hers alone refused when the target does not say who has one', async () => {

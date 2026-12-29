@@ -385,9 +385,9 @@ const SENTENCES: readonly Wording[] = [
   ),
   wording(
     'syncNotes.emailRelationsNoAddress',
-    '{{count}} email relation[|s] tied to nobody: the email holds no address for [it|them] in ' +
-      'the target, where the contact, lead or user named has none, and the platform writes ' +
-      "[it|them], from the email's addresses",
+    '{{count}} email relation[|s] not written: in the target, neither the email nor the contact, ' +
+      'lead or user named holds an address for [it|them] — give [that record|each of those ' +
+      'records] an email address, in the source when the run copies [it|them], then run again',
   ),
   wording(
     'syncNotes.underTrackedChanges',

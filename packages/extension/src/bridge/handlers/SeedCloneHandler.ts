@@ -2518,8 +2518,8 @@ export class SeedCloneHandler implements DomainHandler {
                       writeRecords,
                       withoutAddress,
                     );
+        // Not among those the platform writes: it writes none of these.
         if (withoutAddress.size > 0) {
-          leftOut += withoutAddress.size;
           const sent = sourceRecords.map((record) => !withoutAddress.has(String(record['Id'])));
           sourceRecords = sourceRecords.filter((_, i) => sent[i]);
           writeRecords = writeRecords.filter((_, i) => sent[i]);

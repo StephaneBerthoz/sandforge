@@ -239,7 +239,8 @@ export interface LeftToThePlatform {
   readonly through?: string;
   /**
    * What is missing to tie the relation of an email to the contact, the lead
-   * or the user it names: the platform writes it, tied to nobody.
+   * or the user it names: the platform writes it, tied to nobody, but for one
+   * with no address, which nothing writes.
    */
   readonly untied?: EmailRelationMissing;
 }
@@ -395,22 +396,28 @@ export class RowsLeftToThePlatform {
  * platform: `1 tracked change left out: the platform writes them itself`, or
  * `3 email relations left out: the platform writes them itself, from the
  * email's addresses`, or for rows that hang from one, `1 left out: FeedItemId
- * names a tracked change, which the platform writes itself`.
+ * names a tracked change, which the platform writes itself`. One nothing writes
+ * is said so, with what to do: `1 email relation not written: …`.
  */
 export function leftToThePlatformNote(count: number, why: LeftToThePlatform): string {
   if (why.through) {
     return `${count} left out: ${why.through} names a ${why.rows.noun}, which the platform writes itself`;
   }
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
+  const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
+  if (why.untied === 'address') {
+    return (
+      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} not written: in the target, neither the ` +
+      `email nor the contact, lead or user named holds an address for ${them} — give ` +
+      `${count === 1 ? 'that record' : 'each of those records'} an email address, in the source ` +
+      `when the run copies ${them}, then run again`
+    );
+  }
   if (why.untied) {
-    const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
     const missing = {
       type: `the dataset does not carry ${its} type`,
       dataset: 'the dataset does not hold the contact, lead or user named',
       target: 'no match was found in the target for the contact, lead or user named',
-      address:
-        `the email holds no address for ${them} in the target, where the contact, lead or ` +
-        'user named has none',
     }[why.untied];
     const again =
       why.untied === 'type'
@@ -449,10 +456,10 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
   }
   if (why.untied === 'address') {
     return (
-      'Not written: the target holds the contact, lead or user the ' +
-      `${why.rows.noun} is tied to without an email address, and the email holds none for them. ` +
-      `The platform writes it from ${why.rows.from}, tied to nobody. To have it tied, give the ` +
-      'record an address, in the source or in the target.'
+      'Not written: in the target, neither the email nor the contact, lead or user the ' +
+      `${why.rows.noun} names holds an address for it, and Salesforce ties an email by one. ` +
+      'Give that record an email address, in the source when the run copies it, in the target ' +
+      'otherwise, then run again.'
     );
   }
   if (why.untied) {

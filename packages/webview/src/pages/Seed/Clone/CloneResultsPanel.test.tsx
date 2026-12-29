@@ -543,13 +543,13 @@ describe('CloneResultsPanel', () => {
     const relations = {
       ...mockSuccessResult.objectResults[0],
       objectApiName: 'EmailMessageRelation',
-      leftToThePlatform: 5,
+      leftToThePlatform: 4,
       emailRelationsUntied: 2,
       emailRelationsWithoutAddress: 1,
     };
     render(
       <CloneResultsPanel
-        result={{ ...mockSuccessResult, totalLeftToThePlatform: 5, objectResults: [relations] }}
+        result={{ ...mockSuccessResult, totalLeftToThePlatform: 4, objectResults: [relations] }}
         onDone={vi.fn()}
       />,
     );
@@ -561,7 +561,9 @@ describe('CloneResultsPanel', () => {
       'Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: 2',
     );
     expect(screen.getByTestId('clone-object-email-relations-without-address').textContent).toBe(
-      'Of them, email relations tied to nobody, the email in the target holding no address for them and their contact, lead or user having none there: 1',
+      // Not one of them: the platform does not write it.
+      'Email relations not written, neither the email nor the contact, lead or user each names holding an address for it in the target: 1. ' +
+        'Give an email address to the record each names, in the source when the run copies it, then run again.',
     );
   });
 

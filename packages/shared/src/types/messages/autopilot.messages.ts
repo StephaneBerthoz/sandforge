@@ -252,7 +252,7 @@ export interface AutopilotNodeProgress extends BaseMessage {
     leftToThePlatform?: number;
     /** Of those, the relations of emails whose contact, lead or user the target does not hold. */
     emailRelationsUntied?: number;
-    /** Of those, the relations of emails with no address to tie them by, on the email or on whom they name. */
+    /** Beside those, the relations of emails not written: neither the email nor whom they name holds an address. */
     emailRelationsWithoutAddress?: number;
     /** Records a stopped run never sent, or those of an object skipped. */
     notSent?: number;

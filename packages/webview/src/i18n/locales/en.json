@@ -2731,8 +2731,8 @@
     "emailRelationsUnread": "The relations the target holds of these emails were not looked up, so each goes as read, and the target may refuse one of an address its email does not hold: {{why}}",
     "emailRelationsNoMatch_one": "{{count}} email relation tied to nobody: no match was found in the target for the contact, lead or user it names. The platform writes it, from the email's addresses.",
     "emailRelationsNoMatch_other": "{{count}} email relations tied to nobody: no match was found in the target for the contact, lead or user each names. The platform writes them, from the email's addresses.",
-    "emailRelationsNoAddress_one": "{{count}} email relation tied to nobody: in the target, neither the email holds an address for it, nor the contact, lead or user it names has one. The platform writes it, from the email's addresses.",
-    "emailRelationsNoAddress_other": "{{count}} email relations tied to nobody: in the target, neither the email holds an address for them, nor the contact, lead or user each names has one. The platform writes them, from the email's addresses.",
+    "emailRelationsNoAddress_one": "{{count}} email relation not written: in the target, neither the email nor the contact, lead or user it names holds an address for it. Give that record an email address, in the source when the run copies it, then run again.",
+    "emailRelationsNoAddress_other": "{{count}} email relations not written: in the target, neither the email nor the contact, lead or user each names holds an address for them. Give each of those records an email address, in the source when the run copies them, then run again.",
     "underTrackedChanges_one": "{{count}} record left out: {{field}} names a tracked change, which the platform writes itself.",
     "underTrackedChanges_other": "{{count}} records left out: {{field}} names a tracked change, which the platform writes itself.",
     "emptyUpsertKey_one": "{{count}} record carries no value in {{field}}: an upsert matches on it, and the target refuses a record without one.",
@@ -9233,7 +9233,7 @@
       "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
       "type": "Of them, email relations tied to nobody, the dataset not carrying their type: {{count}}. Extract it again with rules that keep EmailMessageRelation.RelationType.",
-      "address": "Of them, email relations tied to nobody, the email in the target holding no address for them and their contact, lead or user having none there: {{count}}"
+      "address": "Email relations not written, neither the email nor the contact, lead or user each names holding an address for it in the target: {{count}}. Give an email address to the record each names, in the source when the run copies it, then run again."
     },
     "currencies": {
       "title": "Written in another currency",

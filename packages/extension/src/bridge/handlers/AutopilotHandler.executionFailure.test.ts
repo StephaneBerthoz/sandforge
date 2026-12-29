@@ -659,7 +659,8 @@ describe('AutopilotHandler — what each node came to', () => {
       status: 'completed',
       recordCount: 2,
       failureCount: 0,
-      leftToThePlatform: 9,
+      // The last three are not the platform's: it writes no relation without an address.
+      leftToThePlatform: 6,
       emailRelationsUntied: 2,
       emailRelationsWithoutAddress: 3,
     });

@@ -188,15 +188,15 @@ describe('AutopilotExecutor — the relations of an email', () => {
       return target;
     };
 
-    it('leaves that one to the platform for want of an address, and ties the others', async () => {
+    it('does not send that one for want of an address, says how to get it, and ties the others', async () => {
       const { target, result, said } = await copy(ALL, holdingGone(new EmailTarget()));
 
       expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
       expect(said).toEqual([
         BY_ADDRESS,
-        '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
-          'the contact, lead or user named has none, and the platform writes it, from the ' +
-          "email's addresses",
+        '1 email relation not written: in the target, neither the email nor the contact, lead or ' +
+          'user named holds an address for it — give that record an email address, in the source ' +
+          'when the run copies it, then run again',
       ]);
       expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
         written: 1,
