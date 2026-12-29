@@ -95,7 +95,7 @@ const RELOAD_REQUESTS: ReadonlySet<string> = new Set(['frozen:load', 'frozen:loa
 const LOCK_RESENT_LEAD: Record<FrozenSentAgainForALock['write'], string> = {
   insert: 'runResults.sentAgainForALock.lead',
   placeholder: 'frozen.report.sentAgainForALockOf.placeholder',
-  update: 'frozen.report.sentAgainForALockOf.update',
+  update: 'runResults.sentAgainForALock.leadOfUpdates',
   delete: 'frozen.report.sentAgainForALockOf.delete',
 };
 

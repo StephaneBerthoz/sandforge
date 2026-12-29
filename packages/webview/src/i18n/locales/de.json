@@ -7555,8 +7555,6 @@
       "statusCode": "Statuscode",
       "sentAgainForALock": "Wegen einer Datensatzsperre erneut gesendet",
       "sentAgainForALockOf": {
-        "update_one": "{{count}} Aktualisierung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
-        "update_other": "{{count}} Aktualisierungen, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
         "delete_one": "{{count}} Löschung der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht.",
         "delete_other": "{{count}} Löschungen der Bereinigung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} gelöscht.",
         "placeholder_one": "{{count}} technischer Platzhalter, den die Ziel-Org abgelehnt hat, weil sie einen für sein Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} erstellt.",
@@ -8570,6 +8568,8 @@
       "title": "Wegen einer Datensatzsperre erneut gesendet",
       "lead_one": "{{count}} Datensatz, den die Ziel-Org abgelehnt hat, weil sie einen für sein Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
       "lead_other": "{{count}} Datensätze, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
+      "leadOfUpdates_one": "{{count}} Aktualisierung, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), ging allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
+      "leadOfUpdates_other": "{{count}} Aktualisierungen, die die Ziel-Org abgelehnt hat, weil sie einen für ihr Schreiben nötigen Datensatz nicht sperren konnte (UNABLE_TO_LOCK_ROW), gingen allein erneut, bis zu 3-mal, mit jedes Mal längerer Wartezeit: {{written}} geschrieben.",
       "stillLocked_one": "{{count}} weiterhin wegen der Sperre abgelehnt, unter den Ablehnungen.",
       "stillLocked_other": "{{count}} weiterhin wegen der Sperre abgelehnt, unter den Ablehnungen.",
       "otherwise_one": "{{count}} aus einem anderen Grund abgelehnt, unter den Ablehnungen.",

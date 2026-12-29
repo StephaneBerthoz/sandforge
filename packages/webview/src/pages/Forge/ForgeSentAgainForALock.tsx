@@ -33,7 +33,7 @@ export const ForgeSentAgainForALock: React.FC<ForgeSentAgainForALockProps> = ({ 
               entry={entry}
               testId={`forge-results-sent-again-${entry.write}-${entry.objectApiName}`}
               {...(entry.write === 'update'
-                ? { leadKey: 'frozen.report.sentAgainForALockOf.update' }
+                ? { leadKey: 'runResults.sentAgainForALock.leadOfUpdates' }
                 : {})}
             />
           </li>

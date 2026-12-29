@@ -7555,8 +7555,6 @@
       "statusCode": "Código de estado",
       "sentAgainForALock": "Enviados de nuevo por un bloqueo de registro",
       "sentAgainForALockOf": {
-        "update_one": "{{count}} actualización que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí sola, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
-        "update_other": "{{count}} actualizaciones que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solas, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
         "delete_one": "{{count}} eliminación de la purga que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí sola, hasta 3 veces, con una espera más larga cada vez. Eliminados: {{written}}.",
         "delete_other": "{{count}} eliminaciones de la purga que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solas, hasta 3 veces, con una espera más larga cada vez. Eliminados: {{written}}.",
         "placeholder_one": "{{count}} placeholder técnico que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí solo, hasta 3 veces, con una espera más larga cada vez. Creados: {{written}}.",
@@ -8570,6 +8568,8 @@
       "title": "Enviados de nuevo por un bloqueo de registro",
       "lead_one": "{{count}} registro que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí solo, hasta 3 veces, con una espera más larga cada vez. Escritos: {{written}}.",
       "lead_other": "{{count}} registros que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solos, hasta 3 veces, con una espera más larga cada vez. Escritos: {{written}}.",
+      "leadOfUpdates_one": "{{count}} actualización que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se envió de nuevo por sí sola, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
+      "leadOfUpdates_other": "{{count}} actualizaciones que la org de destino rechazó porque no pudo bloquear un registro que su escritura necesitaba (UNABLE_TO_LOCK_ROW) se enviaron de nuevo por sí solas, hasta 3 veces, con una espera más larga cada vez. Escritas: {{written}}.",
       "stillLocked_one": "{{count}} sigue rechazado por el bloqueo, entre los rechazos.",
       "stillLocked_other": "{{count}} siguen rechazados por el bloqueo, entre los rechazos.",
       "otherwise_one": "{{count}} rechazado por otro motivo, entre los rechazos.",

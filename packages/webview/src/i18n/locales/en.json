@@ -7555,8 +7555,6 @@
       "statusCode": "Status code",
       "sentAgainForALock": "Sent again for a record lock",
       "sentAgainForALockOf": {
-        "update_one": "{{count}} update the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
-        "update_other": "{{count}} updates the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
         "delete_one": "{{count}} delete of the purge the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} deleted.",
         "delete_other": "{{count}} deletes of the purge the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} deleted.",
         "placeholder_one": "{{count}} technical placeholder the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} created.",
@@ -8570,6 +8568,8 @@
       "title": "Sent again for a record lock",
       "lead_one": "{{count}} record the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
       "lead_other": "{{count}} records the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
+      "leadOfUpdates_one": "{{count}} update the target org refused because it could not lock a record its write needed (UNABLE_TO_LOCK_ROW) went again on its own, up to 3 times, waiting longer each time: {{written}} written.",
+      "leadOfUpdates_other": "{{count}} updates the target org refused because it could not lock a record their write needed (UNABLE_TO_LOCK_ROW) went again on their own, up to 3 times, waiting longer each time: {{written}} written.",
       "stillLocked_one": "{{count}} still refused for the lock, among the refusals.",
       "stillLocked_other": "{{count}} still refused for the lock, among the refusals.",
       "otherwise_one": "{{count}} refused for another reason, among the refusals.",

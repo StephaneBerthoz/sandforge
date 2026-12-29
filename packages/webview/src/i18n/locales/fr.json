@@ -7555,8 +7555,6 @@
       "statusCode": "Code de statut",
       "sentAgainForALock": "Renvoyés pour un verrou d'enregistrement",
       "sentAgainForALockOf": {
-        "update_one": "{{count}} mise à jour que l'org cible a refusée, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est repartie seule, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
-        "update_other": "{{count}} mises à jour que l'org cible a refusées, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont reparties seules, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
         "delete_one": "{{count}} suppression de la purge que l'org cible a refusée, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est repartie seule, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Supprimés : {{written}}.",
         "delete_other": "{{count}} suppressions de la purge que l'org cible a refusées, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont reparties seules, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Supprimés : {{written}}.",
         "placeholder_one": "{{count}} placeholder technique que l'org cible a refusé, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est reparti seul, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Créés : {{written}}.",
@@ -8570,6 +8568,8 @@
       "title": "Renvoyés pour un verrou d'enregistrement",
       "lead_one": "{{count}} enregistrement que l'org cible a refusé, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est reparti seul, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrits : {{written}}.",
       "lead_other": "{{count}} enregistrements que l'org cible a refusés, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont repartis seuls, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrits : {{written}}.",
+      "leadOfUpdates_one": "{{count}} mise à jour que l'org cible a refusée, faute de pouvoir verrouiller un enregistrement dont son écriture avait besoin (UNABLE_TO_LOCK_ROW), est repartie seule, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
+      "leadOfUpdates_other": "{{count}} mises à jour que l'org cible a refusées, faute de pouvoir verrouiller un enregistrement dont leur écriture avait besoin (UNABLE_TO_LOCK_ROW), sont reparties seules, jusqu'à 3 fois, avec une attente plus longue à chaque fois. Écrites : {{written}}.",
       "stillLocked_one": "{{count}} encore refusé pour le verrou, parmi les refus.",
       "stillLocked_other": "{{count}} encore refusés pour le verrou, parmi les refus.",
       "otherwise_one": "{{count}} refusé pour une autre raison, parmi les refus.",
