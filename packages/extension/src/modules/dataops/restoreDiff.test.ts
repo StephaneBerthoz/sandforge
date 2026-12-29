@@ -174,6 +174,85 @@ describe('heldAfterWrite', () => {
     await expect(heldAfterWrite(org, 'Contact', [])).resolves.toEqual({ notHeld: 0, fields: {} });
     expect(org.sent).toEqual([]);
   });
+
+  describe('of an encrypted field the user reads masked', () => {
+    /** What names the encrypted fields read masked, and how often it was asked. */
+    function readMasked(fields: string[], unread?: string) {
+      const asked = vi.fn(async (_objectApiName: string) => fields);
+      return Object.assign(asked, { unread: () => unread });
+    }
+
+    it('counts it as written and not read back, never as held otherwise', async () => {
+      const org = orgHolding([
+        { Id: contactId(1), Title: 'Buyer', Secret__c: 'XXXXX6789' },
+        { Id: contactId(2), Title: 'Set by the flow', Secret__c: 'XXXXX4321' },
+        { Id: contactId(3), Title: 'Buyer', Secret__c: null },
+      ]);
+      const masked = readMasked(['Secret__c']);
+
+      const held = await heldAfterWrite(
+        org,
+        'Contact',
+        [
+          { Id: contactId(1), Title: 'Buyer', Secret__c: '123456789' },
+          { Id: contactId(2), Title: 'Buyer', Secret__c: '987654321' },
+          { Id: contactId(3), Title: 'Buyer', Secret__c: null },
+        ],
+        masked,
+      );
+
+      expect(held).toEqual({
+        notHeld: 1,
+        fields: { Title: 1 },
+        notReadBack: { rows: 2, fields: ['Secret__c'] },
+      });
+      expect(masked).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds otherwise a field emptied where a value was written, or filled where none was: no mask hides it', async () => {
+      const held = await heldAfterWrite(
+        orgHolding([
+          { Id: contactId(1), Secret__c: null },
+          { Id: contactId(2), Secret__c: 'XXXXX4321' },
+        ]),
+        'Contact',
+        [
+          { Id: contactId(1), Secret__c: '123456789' },
+          { Id: contactId(2), Secret__c: null },
+        ],
+        readMasked(['Secret__c']),
+      );
+
+      expect(held).toEqual({ notHeld: 2, fields: { Secret__c: 2 } });
+    });
+
+    it('keeps why the org would not say whether the user reads it in clear', async () => {
+      const held = await heldAfterWrite(
+        orgHolding([{ Id: contactId(1), Secret__c: 'XXXXX6789' }]),
+        'Contact',
+        [{ Id: contactId(1), Secret__c: '123456789' }],
+        readMasked(['Secret__c'], 'REQUEST_LIMIT_EXCEEDED'),
+      );
+
+      expect(held.notReadBack).toEqual({
+        rows: 1,
+        fields: ['Secret__c'],
+        unread: 'REQUEST_LIMIT_EXCEEDED',
+      });
+    });
+
+    it('asks nothing of the fields when every row is held as written', async () => {
+      const masked = readMasked(['Secret__c']);
+      await heldAfterWrite(
+        orgHolding([{ Id: contactId(1), Secret__c: '123456789' }]),
+        'Contact',
+        [{ Id: contactId(1), Secret__c: '123456789' }],
+        masked,
+      );
+
+      expect(masked).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('the reads of a restore, of the tasks an org archived', () => {
@@ -231,6 +310,46 @@ describe('NotHeldTally', () => {
         'before-save Flow, an Apex trigger, a workflow field update) set them again: Contact 3 ' +
         '(Department, Title)',
     );
+  });
+
+  it('says apart the rows whose encrypted field its user reads masked, and accuses no automation of them', () => {
+    const tally = new NotHeldTally();
+    tally.add('Contact', {
+      notHeld: 0,
+      fields: {},
+      notReadBack: { rows: 2, fields: ['Secret__c'] },
+    });
+
+    expect(tally.total()).toBe(0);
+    expect(tally.answer()).toBeUndefined();
+    expect(tally.notReadBack()).toEqual({
+      total: 2,
+      objects: [{ objectApiName: 'Contact', count: 2, fields: ['Secret__c'] }],
+    });
+    expect(tally.sentence()).toBe(
+      '; 2 written, not read back: the user SandForge connects as lacks View Encrypted Data and ' +
+        'reads these fields masked, so nothing here tells what they hold now: Contact 2 (Secret__c)',
+    );
+    // Written, and not proven held: no checkpoint is told the org is back as it was.
+    expect(tally.allHeld()).toBe(false);
+  });
+
+  it('says both when the automation set some again and others are read masked, and why the permission was not read', () => {
+    const tally = new NotHeldTally();
+    tally.add('Contact', {
+      notHeld: 1,
+      fields: { Title: 1 },
+      notReadBack: { rows: 2, fields: ['Secret__c'], unread: 'REQUEST_LIMIT_EXCEEDED' },
+    });
+
+    expect(tally.sentence()).toBe(
+      '; 1 written back that the org holds otherwise after the write — its automation (a ' +
+        'before-save Flow, an Apex trigger, a workflow field update) set them again: Contact 1 ' +
+        '(Title); 2 written, not read back: whether the user SandForge connects as has View ' +
+        'Encrypted Data could not be read (REQUEST_LIMIT_EXCEEDED), so these fields may be read ' +
+        'masked, and nothing here tells what they hold now: Contact 2 (Secret__c)',
+    );
+    expect(tally.notReadBack()?.encryptedUnread).toBe('REQUEST_LIMIT_EXCEEDED');
   });
 
   it('says nothing, and answers nothing, when the org held every row as written', () => {

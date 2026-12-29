@@ -47,6 +47,13 @@ describe('the exit codes of the command lines', () => {
         notHeld: { total: 1, objects: [] },
       }),
     ).toBe(3);
+    // Written back in an encrypted field its user reads masked: nothing went wrong.
+    const masked = {
+      status: 'success',
+      totalFailed: 0,
+      notReadBack: { total: 1, objects: [] },
+    };
+    expect(restoreExitCode(masked)).toBe(0);
   });
 
   it('takes the worst of the codes a step came to: a failure, then an unstable verdict, then a partial one', () => {

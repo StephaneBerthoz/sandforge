@@ -71,14 +71,15 @@
  * that the lock it is handed is the checkpoint's org's.
  */
 
-import type {
-  CheckpointObject,
-  ForgeRemovalSpan,
-  ForgeUndoObjectResult,
-  ForgeUndoStatus,
-  RewindFilesResult,
-  SyncRestoreObjectResult,
-  SyncUndeleteObjectResult,
+import {
+  encryptedViewWords,
+  type CheckpointObject,
+  type ForgeRemovalSpan,
+  type ForgeUndoObjectResult,
+  type ForgeUndoStatus,
+  type RewindFilesResult,
+  type SyncRestoreObjectResult,
+  type SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
@@ -97,6 +98,11 @@ import { automationNames, redatedMerged } from '../forge/changedWhileWriting.js'
 import { removalStatus } from '../forge/removalOutcome.js';
 import type { SyncRunRemovalState } from '../sync/SyncRunCreations.js';
 import { withRestore, withUndelete } from '../sync/SyncRunRemoval.js';
+import {
+  maskedEncryptedFields,
+  mayBeMaskOf,
+  viewsEncryptedDataOnce,
+} from '../sync/encryptedFields.js';
 import {
   orgAheadOf,
   restoreOverwrites,
@@ -669,7 +675,10 @@ async function relationsGoneOf(
  * Read again by their ids the records the undo gave back — all of a plan's
  * but those it left — and name those that still differ from their values
  * from before the rewind, a chunk at a time. An object whose records could not
- * be read again is said in `notes`.
+ * be read again is said in `notes`, and so are the records that differ by an
+ * encrypted field its user reads masked and nothing else: its mask differs
+ * from the value whatever the org holds, and nobody set it again. Asked, an
+ * object's describe and the user's permission, only when a record differs.
  */
 async function stillDiffering(
   org: RemovalOrg,
@@ -680,9 +689,16 @@ async function stillDiffering(
 ): Promise<UndoResidual[]> {
   const residual: UndoResidual[] = [];
   const backup = plans.backup;
+  const readMasked = maskedEncryptedFields(
+    viewsEncryptedDataOnce(
+      async (soql) => (await org.query(soql)).records as Array<Record<string, unknown>>,
+    ),
+    async (name) => describedFields(await org.describe(name)),
+  );
   for (const { objectApiName } of plans.giveBack.objects) {
     const object = assertSoqlIdentifier(objectApiName);
     const differing: UndoResidual = { objectApiName, count: 0, ids: [], by: {} };
+    const behindMask = { records: 0, fields: new Set<string>() };
     try {
       for await (const given of chunksOf(
         plans.giveBack,
@@ -712,10 +728,17 @@ async function stillDiffering(
             if (typeof row.Id !== 'string') continue;
             const held = before.get(recordKey(row.Id));
             if (!held) continue;
-            const differs = Object.entries(held.values).some(
+            const differs = Object.entries(held.values).filter(
               ([field, value]) => !sameValue(value, row[field]),
             );
-            if (!differs) continue;
+            if (differs.length === 0) continue;
+            const masked = await readMasked(objectApiName);
+            const unseen = differs.filter(
+              ([field, value]) => masked.includes(field) && mayBeMaskOf(value, row[field]),
+            );
+            if (unseen.length > 0) behindMask.records++;
+            for (const [field] of unseen) behindMask.fields.add(field);
+            if (unseen.length === differs.length) continue;
             differing.count++;
             if (differing.ids.length < RESIDUAL_IDS_KEPT) differing.ids.push(held.id);
             const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : 'unknown';
@@ -730,9 +753,27 @@ async function stillDiffering(
           'rewind was not checked.',
       );
     }
+    if (behindMask.records > 0) {
+      const unread = readMasked.unread?.();
+      const fields = [...behindMask.fields].sort().join(', ');
+      notes.push(
+        `${behindMask.records} ${objectApiName} record(s) the undo gave back were written, not ` +
+          `read back: ${encryptedViewWords(unread, 'the user SandForge connects as')}` +
+          (unread === undefined
+            ? ` and reads ${fields} masked`
+            : `, and may read ${fields} masked`) +
+          ', so nothing here tells what the org holds there now.',
+      );
+    }
     if (differing.count > 0) residual.push(differing);
   }
   return residual;
+}
+
+/** The fields of an object's describe, as {@link maskedEncryptedFields} reads them. */
+function describedFields(described: unknown): { fields: Array<{ name: string; type?: string }> } {
+  const { fields } = described as { fields?: unknown };
+  return { fields: Array.isArray(fields) ? fields : [] };
 }
 
 /**

@@ -2959,6 +2959,7 @@
     "restoreIncludeChanged": "Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen",
     "restoreKeptChanged": "Unverändert gelassen, seit dem Sync-Lauf geändert oder gelöscht: {{objects}}. Um auch sie wiederherzustellen, „Auch die seit dem Lauf geänderten oder gelöschten Datensätze wiederherstellen“ anhaken und erneut wiederherstellen.",
     "restoreNotHeld": "Zurückgeschrieben, aber die Org enthält beim erneuten Lesen andere Werte: Ihre Automatisierung (ein Before-Save-Flow, ein Apex-Trigger, eine Workflow-Feldaktualisierung) hat sie wieder gesetzt. Nicht als wiederhergestellt gezählt: {{objects}}.",
+    "restoreNotReadBack": "Zurückgeschrieben, aber nicht erneut gelesen: Der Benutzer, mit dem sich SandForge verbindet, liest diese verschlüsselten Felder maskiert, oder die Org hat nicht gesagt, ob er „Verschlüsselte Daten anzeigen“ (View Encrypted Data) hat. Was sie jetzt enthalten, sagt hier also nichts. Als wiederhergestellt gezählt: {{objects}}.",
     "restoreRunNotKept": "Der Sync-Lauf, zu dem diese Sicherung gehört, wird auf diesem Rechner nicht mehr aufbewahrt: Wann er zuletzt geschrieben hat, ist unbekannt, daher gilt jeder Datensatz als seitdem geändert.",
     "selectTemplate": "Vorlage auswählen",
     "noTemplates": "Keine Vorlagen verfügbar",
@@ -3419,7 +3420,7 @@
       "ids": "Datensätze:",
       "idsFirst": "Erste Datensätze:",
       "openRecord": "{{object}} {{id}} in {{org}} öffnen",
-      "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr.",
+      "unseen": "{{object}}: nicht verglichen, die Org zeigt {{fields}} dem Benutzer, mit dem sich SandForge verbindet, nicht mehr, oder ohne „Verschlüsselte Daten anzeigen“ (View Encrypted Data) nur maskiert.",
       "notRead": "{{object}}: Datensätze nicht gelesen, die Org hat das Lesen verweigert ({{code}}).",
       "leftUnmasked_one": "{{object}}: Dieser Lauf hat {{formatted}} Datensatz nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieb er unverändert. Ein weiterer Lauf maskiert ihn: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
       "leftUnmasked_other": "{{object}}: Dieser Lauf hat {{formatted}} Datensätze nicht maskiert. Seine Sicherung enthält keine Kopie davon, daher blieben sie unverändert. Ein weiterer Lauf maskiert sie: Prüfen Sie dann die Sicherung dieses weiteren Laufs, denn diese hier bleibt unvollständig.",
@@ -3460,7 +3461,7 @@
           "phone": "eine Telefonnummer"
         },
         "allLeft": "Jeder verglichene Wert ist noch da: Der Durchlauf hat keines dieser Felder anonymisiert.",
-        "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet.",
+        "unseen": "{{object}}: nicht verglichen, die Quelle oder das Ziel zeigt {{fields}} dem Benutzer nicht, als der SandForge sich verbindet, oder ohne „Verschlüsselte Daten anzeigen“ (View Encrypted Data) nur maskiert.",
         "notWritten": "{{object}}: Das Ziel zeigt {{fields}} nicht, der Durchlauf hat also keines davon geschrieben: Keine Kopie enthält eines zum Vergleichen.",
         "notRecorded": "{{object}}: nicht verglichen. Der Durchlauf hat beim Schreiben gewählt, welche seiner Felder er anonymisiert, und wurde aufgezeichnet, bevor SandForge diese Wahl festhielt."
       }

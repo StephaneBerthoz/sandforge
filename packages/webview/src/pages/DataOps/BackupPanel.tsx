@@ -53,6 +53,8 @@ export interface RestoreCounts {
    * automation set them again —, per object, with the fields that differ.
    */
   notHeld?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
+  /** Rows written back whose encrypted fields the user reads masked, so were not read back. */
+  notReadBack?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
   /**
    * Of a set of slices, the slices written back, and those restored before,
    * which the restore did not read again.
@@ -603,6 +605,22 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-not-held">
           {t('dataops.restoreNotHeld', {
             objects: lastRestore.notHeld
+              .map((o) => `${o.objectApiName} ${formatNumber(o.count)} (${o.fields.join(', ')})`)
+              .join(', '),
+          })}
+        </p>
+      )}
+
+      {/* What it wrote in encrypted fields its user reads masked: a mask
+          proves nothing of what the field holds, and nobody set it again. */}
+      {lastRestore?.notReadBack && !isRestoring && (
+        <p
+          className="text-xs text-text-secondary"
+          role="status"
+          data-testid="restore-not-read-back"
+        >
+          {t('dataops.restoreNotReadBack', {
+            objects: lastRestore.notReadBack
               .map((o) => `${o.objectApiName} ${formatNumber(o.count)} (${o.fields.join(', ')})`)
               .join(', '),
           })}

@@ -80,6 +80,10 @@ class RestoreOrg {
   down = false;
   /** Set, the org refuses to be asked what its recycle bin holds. */
   binUnread = false;
+  /** Called once a write is saved: what the org's automation sets again. */
+  afterWrite: () => void = () => undefined;
+  /** Whether the user lacks View Encrypted Data, and reads every encrypted field masked. */
+  readsMasked = false;
 
   /** Each record in the bin that went there with its parent, and that parent. */
   private readonly wentWith = new Map<string, string>();
@@ -133,6 +137,10 @@ class RestoreOrg {
     if (soql.includes(' FROM Organization')) {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
+    if (soql.includes(' FROM UserPermissionAccess')) {
+      const records = [{ PermissionsViewEncryptedData: !this.readsMasked }];
+      return { records, done: true, totalSize: 1 };
+    }
     const of = this.objects.find((o) => new RegExp(` FROM ${o.name}\\b`).test(soql));
     if (!of) return { records: [], done: true, totalSize: 0 };
     const all = options?.scanAll === true;
@@ -151,17 +159,25 @@ class RestoreOrg {
     return {
       records: kept.map((row) => ({
         attributes: { type: of.name },
-        ...Object.fromEntries(fields.map((field) => [field, row[field] ?? null])),
+        ...Object.fromEntries(fields.map((field) => [field, this.readAs(of, field, row[field])])),
       })),
       done: true,
       totalSize: kept.length,
     };
   }
 
+  /** A field's value as the user reads it: an encrypted one masked but for its end. */
+  private readAs(of: RestoreObject, field: string, value: unknown): unknown {
+    const encrypted = of.fields.some((f) => f.name === field && f.type === 'encryptedstring');
+    return encrypted && this.readsMasked && typeof value === 'string'
+      ? `XXXXX${value.slice(-4)}`
+      : (value ?? null);
+  }
+
   private async write(of: RestoreObject, batch: Row[]) {
     if (this.down) throw new Error('ECONNRESET');
     this.sent.push({ object: of.name, rows: batch.map((row) => ({ ...row })) });
-    return batch.map((sent) => {
+    const answers = batch.map((sent) => {
       if (this.refuses !== undefined) {
         const refusal = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: this.refuses };
         return { success: false, errors: [refusal] };
@@ -182,6 +198,8 @@ class RestoreOrg {
       this.automation(row);
       return { success: true, id: sent.Id };
     });
+    this.afterWrite();
+    return answers;
   }
 
   get connection(): Record<string, unknown> {
@@ -330,6 +348,79 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         }
       },
     );
+  });
+
+  describe('an encrypted field its user reads masked', () => {
+    /**
+     * A contact with an encrypted field, backed up by a user who reads it in
+     * clear, changed since, and put back by one who reads it masked.
+     */
+    async function putBackMasked(set?: (row: Row) => void): Promise<Row> {
+      const row: Row = { Id: '003000000000001AAA', LastName: 'Backed up', Secret__c: '123456789' };
+      const org = new RestoreOrg([
+        new RestoreObject(
+          'Contact',
+          [
+            ...fieldsOf('Contact', ['Id', 'LastName']),
+            {
+              name: 'Secret__c',
+              type: 'encryptedstring',
+              createable: true,
+              updateable: true,
+              permissionable: true,
+            },
+          ],
+          [row],
+        ),
+      ]);
+      await send('backup:execute', { objects: ['Contact'] }, 'bk-1');
+      Object.assign(row, { LastName: 'Changed', Secret__c: '000000000' });
+      org.readsMasked = true;
+      if (set) org.afterWrite = () => set(row);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+      return row;
+    }
+
+    it('is written back, counted restored, and said not read back: no automation is accused', async () => {
+      const row = await putBackMasked();
+
+      expect(row).toMatchObject({ LastName: 'Backed up', Secret__c: '123456789' });
+      const answer = last('dataops:rollback:response');
+      expect(answer).toMatchObject({
+        status: 'success',
+        totalRestored: 1,
+        notReadBack: {
+          total: 1,
+          objects: [{ objectApiName: 'Contact', count: 1, fields: ['Secret__c'] }],
+        },
+      });
+      expect(answer?.notHeld).toBeUndefined();
+      expect(answer?.message).toContain(
+        'Rollback completed: 1 records restored; 1 written, not read back',
+      );
+      expect(answer?.message).not.toContain('automation');
+      expect(answer?.message).not.toContain('6789');
+      // The page reads the notifications alone.
+      expect(last('notification')?.message).toContain('not read back');
+    });
+
+    it('hides no field the automation did set again', async () => {
+      await putBackMasked((row) => {
+        row.LastName = 'Set by a flow';
+      });
+
+      const answer = last('dataops:rollback:response');
+      expect(answer).toMatchObject({
+        status: 'partial',
+        totalRestored: 0,
+        notHeld: {
+          total: 1,
+          objects: [{ objectApiName: 'Contact', count: 1, fields: ['LastName'] }],
+        },
+        notReadBack: { total: 1 },
+      });
+    });
   });
 
   describe('the records deleted since the backup', () => {
@@ -678,16 +769,17 @@ describe('DataOpsHandler — a backup of every field put back', () => {
     'names the encrypted fields its user reads masked, which it does not keep (slices: %s)',
     async (slices) => {
       const encrypted = { type: 'encryptedstring', createable: true, updateable: true };
-      new RestoreOrg([
+      const org = new RestoreOrg([
         new RestoreObject(
           'Contact',
           [
             ...fieldsOf('Contact', ['Id', 'LastName']),
             { name: 'SSN__c', ...encrypted, permissionable: true },
           ],
-          [{ Id: '003000000000001AAA', LastName: 'Lee', SSN__c: '***-**-1234' }],
+          [{ Id: '003000000000001AAA', LastName: 'Lee', SSN__c: '123-45-1234' }],
         ),
       ]);
+      org.readsMasked = true;
 
       await send('backup:execute', { objects: ['Contact'], ...(slices ? { slices } : {}) }, 'bk-1');
 

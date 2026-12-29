@@ -423,7 +423,8 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
-        `Masked fields the org no longer shows, not compared: ${object.fieldsUnseen.join(', ')}.`,
+        'Masked fields the org no longer shows, or shows masked without View Encrypted Data, not ' +
+          `compared: ${object.fieldsUnseen.join(', ')}.`,
         '',
       );
     }

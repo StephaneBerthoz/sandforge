@@ -294,7 +294,13 @@ What a restore does, in order:
   restore is partial -- `notHeld` in the answer and in `--json`, exit code 3
   with `sandforge backup --restore` and `sandforge dataops anonymize --restore`. A batch
   that cannot be read again is said in the log, its rows not proven. One
-  request more per batch of 200
+  request more per batch of 200. **An encrypted field that the user SandForge
+  connects as reads masked**, without View Encrypted Data, is written and
+  cannot be read back: the org answers its mask whatever it holds. The result
+  counts its rows as restored and names them apart, "written, not read back"
+  -- `notReadBack` in the answer and in `--json`, exit code 0 when nothing else
+  is wrong --, and the masking it takes back is not lifted, as nothing proves
+  it. Restored by a user with that permission, the same backup proves it
 - Lifts the masking it takes back, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means one restore that put
@@ -1574,7 +1580,8 @@ those values. It writes nothing.
   back by Id, deleted since or out of the user's sight; the records not read,
   past the bound or because the org refused the read, which is named by its
   code, or that the backup's file no longer gives back (`SNAPSHOT_DAMAGED`);
-  the masked fields the org no longer shows the user; of a set, the slices
+  the masked fields the org no longer shows the user, or shows masked, an
+  encrypted field read without View Encrypted Data; of a set, the slices
   restored since, whose values are back on purpose, the slices never backed up,
   and the records created during the run that no slice kept; of a set stopped
   before its end, open or given up, per object, the records no slice reached

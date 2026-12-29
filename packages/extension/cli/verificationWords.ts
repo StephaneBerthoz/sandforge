@@ -98,7 +98,8 @@ export function verificationLines(verification: MaskingVerification): string[] {
     }
     if (object.fieldsUnseen && object.fieldsUnseen.length > 0) {
       lines.push(
-        `    not compared, the org no longer shows them: ${object.fieldsUnseen.join(', ')}`,
+        '    not compared, the org no longer shows them, or shows them masked without View ' +
+          `Encrypted Data: ${object.fieldsUnseen.join(', ')}`,
       );
     }
     if (object.fieldsNotWritten && object.fieldsNotWritten.length > 0) {

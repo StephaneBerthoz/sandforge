@@ -15,6 +15,9 @@
  * written over as if nothing were known of it.
  */
 
+import { encryptedViewWords } from '@sandforge/shared';
+
+import { mayBeMaskOf, type MaskedFieldsOf } from '../sync/encryptedFields.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { RECORDS_PER_CALL, idLists, isRecordId, readRecordsById } from './RecordRemoval.js';
 import { byIdReads } from './archivedActivities.js';
@@ -181,6 +184,13 @@ export interface HeldAfterWrite {
   unread?: string;
   /** Rows the read again did not find, or a field of which it did not answer; absent when none. */
   unproven?: number;
+  /** What it wrote in encrypted fields its user reads masked: held or not, nothing here tells; absent when none. */
+  notReadBack?: {
+    rows: number;
+    fields: string[];
+    /** Why the org would not say whether the user reads them in clear, when it would not. */
+    unread?: string;
+  };
 }
 
 /**
@@ -192,12 +202,21 @@ export interface HeldAfterWrite {
  * does not find, or whose field it does not answer, is proven neither held nor
  * otherwise, and counted apart.
  *
+ * So is a value written in an encrypted field its user reads masked: the
+ * value written differs from its mask whatever the field holds, and a restore
+ * that put every value back accused the org's automation of setting them
+ * again. A mask is answered for a value alone: a field emptied, or filled
+ * where the write left it empty, is held otherwise all the same.
+ *
  * @param rows - The rows written, as the restore sent them: `Id` and the fields it wrote.
+ * @param readMasked - The encrypted fields of an object its user reads masked
+ *   (`maskedEncryptedFields`), asked only when a row differs from what was written.
  */
 export async function heldAfterWrite(
   conn: Pick<OrgSession, 'query'>,
   objectApiName: string,
   rows: ReadonlyArray<Record<string, unknown>>,
+  readMasked?: MaskedFieldsOf,
 ): Promise<HeldAfterWrite> {
   const read = await heldNow(conn, objectApiName, rows);
   if (read === undefined) return { notHeld: 0, fields: {} };
@@ -205,23 +224,50 @@ export async function heldAfterWrite(
   const fields: Record<string, number> = {};
   const notHeldIds: string[] = [];
   let unproven = 0;
+  const differing: Array<{ row: Record<string, unknown>; now: Record<string, unknown> }> = [];
   for (const row of rows) {
-    const held = isRecordId(row.Id) ? read.now.get(keyOf(row.Id)) : undefined;
+    const now = isRecordId(row.Id) ? read.now.get(keyOf(row.Id)) : undefined;
     const written = Object.keys(row).filter((field) => field.toLowerCase() !== 'id');
-    if (!held || !written.every((field) => field in held)) unproven++;
-    if (!held) continue;
-    const otherwise = written.filter(
-      (field) => field in held && !sameValue(row[field], held[field]),
-    );
-    if (otherwise.length === 0) continue;
-    notHeldIds.push(String(row.Id));
-    for (const field of otherwise) fields[field] = (fields[field] ?? 0) + 1;
+    if (!now || !written.every((field) => field in now)) unproven++;
+    if (now && written.some((field) => field in now && !sameValue(row[field], now[field]))) {
+      differing.push({ row, now });
+    }
   }
+  const masked = new Set(
+    differing.length > 0 && readMasked
+      ? (await readMasked(objectApiName)).map((field) => field.toLowerCase())
+      : [],
+  );
+  const hidden = { rows: 0, fields: new Set<string>() };
+  for (const { row, now } of differing) {
+    const otherwise: string[] = [];
+    const unseen: string[] = [];
+    for (const field of Object.keys(row)) {
+      if (field.toLowerCase() === 'id' || !(field in now)) continue;
+      if (sameValue(row[field], now[field])) continue;
+      const mask = masked.has(field.toLowerCase()) && mayBeMaskOf(row[field], now[field]);
+      (mask ? unseen : otherwise).push(field);
+    }
+    if (otherwise.length > 0) notHeldIds.push(String(row.Id));
+    for (const field of otherwise) fields[field] = (fields[field] ?? 0) + 1;
+    if (unseen.length > 0) hidden.rows++;
+    for (const field of unseen) hidden.fields.add(field);
+  }
+  const unread = readMasked?.unread?.();
   return {
     notHeld: notHeldIds.length,
     fields,
     ...(notHeldIds.length > 0 ? { notHeldIds } : {}),
     ...(unproven > 0 ? { unproven } : {}),
+    ...(hidden.rows > 0
+      ? {
+          notReadBack: {
+            rows: hidden.rows,
+            fields: [...hidden.fields].sort(),
+            ...(unread !== undefined ? { unread } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -231,22 +277,20 @@ export interface NotHeldAnswer {
   objects: Array<{ objectApiName: string; count: number; fields: string[] }>;
 }
 
-/**
- * The rows a restore wrote that the org holds otherwise once read again, per
- * object and field, as its answer and its sentence say them: names and
- * counts, never a value nor an Id.
- */
-export class NotHeldTally {
-  private readonly of = new Map<string, { count: number; fields: Set<string> }>();
-  private unread = false;
+/** What it says of the rows whose encrypted fields its user reads masked, once written. */
+export interface NotReadBackAnswer extends NotHeldAnswer {
+  /** Why the org would not say whether the user reads them in clear, when it would not. */
+  encryptedUnread?: string;
+}
 
-  /** Count what a read after one write found of `objectApiName`. */
-  add(objectApiName: string, held: HeldAfterWrite): void {
-    if (held.unread !== undefined || held.unproven !== undefined) this.unread = true;
-    if (held.notHeld === 0) return;
+/** Rows and fields counted per object, in the order the objects came. */
+class ObjectCounts {
+  private readonly of = new Map<string, { count: number; fields: Set<string> }>();
+
+  add(objectApiName: string, count: number, fields: readonly string[]): void {
     const object = this.of.get(objectApiName) ?? { count: 0, fields: new Set<string>() };
-    object.count += held.notHeld;
-    for (const field of Object.keys(held.fields)) object.fields.add(field);
+    object.count += count;
+    for (const field of fields) object.fields.add(field);
     this.of.set(objectApiName, object);
   }
 
@@ -256,12 +300,7 @@ export class NotHeldTally {
     return total;
   }
 
-  /** Whether every row written was read again, each field of it, and the org held it as written. */
-  allHeld(): boolean {
-    return !this.unread && this.of.size === 0;
-  }
-
-  /** What the answer carries; undefined when the org held every row as written. */
+  /** What the answer carries of them; undefined when none was counted. */
   answer(): NotHeldAnswer | undefined {
     if (this.of.size === 0) return undefined;
     return {
@@ -274,18 +313,78 @@ export class NotHeldTally {
     };
   }
 
+  /** `Contact 3 (Department, Title), …` */
+  words(): string {
+    return [...this.of]
+      .map(([name, { count, fields }]) => `${name} ${count} (${[...fields].sort().join(', ')})`)
+      .join(', ');
+  }
+}
+
+/**
+ * The rows a restore wrote that the org holds otherwise once read again, per
+ * object and field, as its answer and its sentence say them: names and
+ * counts, never a value nor an Id. The rows whose encrypted fields its user
+ * reads masked are kept apart, and are nobody's doing.
+ */
+export class NotHeldTally {
+  private readonly otherwise = new ObjectCounts();
+  private readonly masked = new ObjectCounts();
+  private encryptedUnread: string | undefined;
+  private unread = false;
+
+  /** Count what a read after one write found of `objectApiName`. */
+  add(objectApiName: string, held: HeldAfterWrite): void {
+    if (held.unread !== undefined || held.unproven !== undefined) this.unread = true;
+    if (held.notHeld > 0) this.otherwise.add(objectApiName, held.notHeld, Object.keys(held.fields));
+    if (!held.notReadBack) return;
+    this.masked.add(objectApiName, held.notReadBack.rows, held.notReadBack.fields);
+    this.encryptedUnread ??= held.notReadBack.unread;
+  }
+
+  total(): number {
+    return this.otherwise.total();
+  }
+
+  /** Whether every row written was read again, each field of it, and the org held it as written. */
+  allHeld(): boolean {
+    return !this.unread && this.total() === 0 && this.masked.total() === 0;
+  }
+
+  /** What the answer carries; undefined when the org held every row as written. */
+  answer(): NotHeldAnswer | undefined {
+    return this.otherwise.answer();
+  }
+
+  /** What the answer carries of the rows whose encrypted fields are read masked; undefined when none. */
+  notReadBack(): NotReadBackAnswer | undefined {
+    const answer = this.masked.answer();
+    if (!answer || this.encryptedUnread === undefined) return answer;
+    return { ...answer, encryptedUnread: this.encryptedUnread };
+  }
+
   /** What the restore's message adds, `; …`; empty when the org held every row as written. */
   sentence(): string {
-    const answer = this.answer();
-    if (!answer) return '';
-    const objects = answer.objects
-      .map((o) => `${o.objectApiName} ${o.count} (${o.fields.join(', ')})`)
-      .join(', ');
-    return (
-      `; ${answer.total} written back that the org holds otherwise after the write — its ` +
-      'automation (a before-save Flow, an Apex trigger, a workflow field update) set them again: ' +
-      objects
-    );
+    const said: string[] = [];
+    if (this.total() > 0) {
+      said.push(
+        `; ${this.total()} written back that the org holds otherwise after the write — its ` +
+          'automation (a before-save Flow, an Apex trigger, a workflow field update) set them ' +
+          `again: ${this.otherwise.words()}`,
+      );
+    }
+    if (this.masked.total() > 0) {
+      const reads =
+        this.encryptedUnread === undefined
+          ? ' and reads these fields masked, so nothing here tells what they hold now'
+          : ', so these fields may be read masked, and nothing here tells what they hold now';
+      said.push(
+        `; ${this.masked.total()} written, not read back: ` +
+          encryptedViewWords(this.encryptedUnread, 'the user SandForge connects as') +
+          `${reads}: ${this.masked.words()}`,
+      );
+    }
+    return said.join('');
   }
 }
 

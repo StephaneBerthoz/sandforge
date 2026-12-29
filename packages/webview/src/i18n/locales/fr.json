@@ -2959,6 +2959,7 @@
     "restoreIncludeChanged": "Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution",
     "restoreKeptChanged": "Laissés tels quels, modifiés ou supprimés depuis l'exécution Sync : {{objects}}. Pour les remettre aussi, cochez « Restaurer aussi les enregistrements modifiés ou supprimés depuis l'exécution » et restaurez à nouveau.",
     "restoreNotHeld": "Réécrits, mais l'org contient d'autres valeurs à la relecture : son automatisation (un Flow avant enregistrement, un déclencheur Apex, une mise à jour de champ de workflow) les a remises. Non comptés comme restaurés : {{objects}}.",
+    "restoreNotReadBack": "Réécrits, mais non relus : l'utilisateur avec lequel SandForge se connecte lit ces champs chiffrés masqués, ou l'org n'a pas dit s'il a l'autorisation « Afficher les données chiffrées » (View Encrypted Data). Rien ici ne dit donc ce qu'ils contiennent maintenant. Comptés comme restaurés : {{objects}}.",
     "restoreRunNotKept": "L'exécution Sync à laquelle appartient cette sauvegarde n'est plus gardée sur cette machine : on ne sait pas quand elle a écrit pour la dernière fois, et chaque enregistrement compte comme modifié depuis.",
     "selectTemplate": "Sélectionner un modèle",
     "noTemplates": "Aucun modèle disponible",
@@ -3419,7 +3420,7 @@
       "ids": "Enregistrements :",
       "idsFirst": "Premiers enregistrements :",
       "openRecord": "Ouvrir {{object}} {{id}} dans {{org}}",
-      "unseen": "{{object}} : non comparés, l'org ne montre plus {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
+      "unseen": "{{object}} : non comparés, l'org ne montre plus {{fields}} à l'utilisateur avec lequel SandForge se connecte, ou les lui montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data).",
       "notRead": "{{object}} : enregistrements non relus, l'org a refusé la lecture ({{code}}).",
       "leftUnmasked_one": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrement. Sa sauvegarde n'en contient pas de copie : il a été laissé tel quel. Une autre exécution le masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
       "leftUnmasked_other": "{{object}} : cette exécution n'a pas masqué {{formatted}} enregistrements. Sa sauvegarde n'en contient pas de copie : ils ont été laissés tels quels. Une autre exécution les masque : vérifiez alors la sauvegarde de cette autre exécution, car celle-ci reste incomplète.",
@@ -3460,7 +3461,7 @@
           "phone": "un numéro de téléphone"
         },
         "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a anonymisé aucun de ces champs.",
-        "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte.",
+        "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte, ou les lui montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data).",
         "notWritten": "{{object}} : la cible ne montre pas {{fields}}, l'exécution n'en a donc écrit aucun : aucune copie n'en contient à comparer.",
         "notRecorded": "{{object}} : non comparé. L'exécution a choisi les champs à anonymiser en l'écrivant, et elle a été enregistrée avant que SandForge garde ce choix."
       }

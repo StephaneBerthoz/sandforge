@@ -2959,6 +2959,7 @@
     "restoreIncludeChanged": "Also restore the records changed or deleted since the run",
     "restoreKeptChanged": "Left as they are, changed or deleted since the Sync run: {{objects}}. To put them back too, tick “Also restore the records changed or deleted since the run” and restore again.",
     "restoreNotHeld": "Written back, but the org holds other values once read again: its automation (a before-save Flow, an Apex trigger, a workflow field update) set them again. Not counted as restored: {{objects}}.",
+    "restoreNotReadBack": "Written back, not read back: the user SandForge connects as reads these encrypted fields masked, or could not be asked whether it has View Encrypted Data, so nothing here tells what they hold now. Counted as restored: {{objects}}.",
     "restoreRunNotKept": "The Sync run this backup belongs to is no longer kept on this machine, so when it last wrote is unknown: every record reads as changed since it.",
     "selectTemplate": "Select a template",
     "noTemplates": "No templates available",
@@ -3419,7 +3420,7 @@
       "ids": "Records:",
       "idsFirst": "First records:",
       "openRecord": "Open {{object}} {{id}} in {{org}}",
-      "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as.",
+      "unseen": "{{object}}: not compared, the org no longer shows {{fields}} to the user SandForge connects as, or shows them masked without View Encrypted Data.",
       "notRead": "{{object}}: records not read, the org refused the read ({{code}}).",
       "leftUnmasked_one": "{{object}}: this run did not mask {{formatted}} record. Its backup holds no copy of it, so it was left as it was. Another run masks it: verify that run's own backup, as this one stays incomplete.",
       "leftUnmasked_other": "{{object}}: this run did not mask {{formatted}} records. Its backup holds no copy of them, so they were left as they were. Another run masks them: verify that run's own backup, as this one stays incomplete.",
@@ -3460,7 +3461,7 @@
           "phone": "a phone number"
         },
         "allLeft": "Every value compared is still there: the run anonymized none of these fields.",
-        "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as.",
+        "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as, or shows them masked without View Encrypted Data.",
         "notWritten": "{{object}}: the target does not show {{fields}}, so the run wrote none of them: no copy holds one to compare.",
         "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
       }

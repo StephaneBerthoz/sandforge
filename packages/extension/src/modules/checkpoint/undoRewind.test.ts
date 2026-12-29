@@ -844,6 +844,65 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.status).toBe('partial');
   });
 
+  it('says written, and not read back, a value given back in an encrypted field the user of the undo reads masked: nobody set it again', async () => {
+    const org = orgBeforeTheRewind();
+    org.edit('Account', A1, { Secret__c: '222334444' }, COLLEAGUE);
+    org.changeSchema('Account', [
+      { name: 'Name', label: 'Account Name', type: 'string' },
+      { name: 'Secret__c', label: 'Secret', type: 'encryptedstring' },
+    ]);
+    const [a1, a2] = AT_T0.Account;
+    const rows = [
+      { ...a1, Secret__c: '111223333' },
+      { ...a2, Secret__c: null },
+    ];
+    const atCheckpoint = snapshot.batches.bind(snapshot);
+    vi.spyOn(snapshot, 'batches').mockImplementation(async (operationId, objectApiName, size) =>
+      objectApiName === 'Account'
+        ? {
+            async *[Symbol.asyncIterator]() {
+              yield rows;
+            },
+          }
+        : atCheckpoint(operationId, objectApiName, size),
+    );
+    const folder = await checkpointFolder();
+    vi.setSystemTime(TR);
+    // The user of the rewind reads the field in clear.
+    const passed = await rewindPass(folder, org, {
+      fields: { Account: ['Name', 'Secret__c'], Contact: ['LastName', 'AccountId', 'ReportsToId'] },
+    });
+    expect(passed).toBe(true);
+
+    // That of the undo reads it masked.
+    org.add('UserPermissionAccess', {
+      Id: '0Pp000000000001AAA',
+      PermissionsViewEncryptedData: false,
+    });
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (...asked) => {
+      const answer = await query(...asked);
+      const records = answer.records.map((row) =>
+        typeof row.Secret__c === 'string'
+          ? { ...row, Secret__c: `XXXXX${row.Secret__c.slice(-4)}` }
+          : row,
+      );
+      return { ...answer, records };
+    });
+    vi.setSystemTime(TR + 10 * 60_000);
+    const outcome = await undo(folder, onlyRewindOf(folder), org);
+
+    expect(org.all('Account').find((row) => row.Id === A1)?.Secret__c).toBe('222334444');
+    expect(outcome.residual).toEqual([]);
+    expect(outcome.status).toBe('success');
+    expect(outcome.notes).toContain(
+      '1 Account record(s) the undo gave back were written, not read back: the user SandForge ' +
+        'connects as lacks View Encrypted Data and reads Secret__c masked, so nothing here ' +
+        'tells what the org holds there now.',
+    );
+    expect(outcome.notes.join(' ')).not.toContain('4444');
+  });
+
   it('sends the org exactly what its estimate counts from the journal, the guard, the limits and the automation read apart', async () => {
     const org = orgBeforeTheRewind();
     const folder = await checkpointFolder();

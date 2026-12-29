@@ -160,7 +160,7 @@ import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
 import { aheadAt } from '../../modules/sync/clockReadings.js';
-import { viewsEncryptedDataOnce } from '../../modules/sync/encryptedFields.js';
+import { viewsEncryptedDataOnce, maskedEncryptedFields } from '../../modules/sync/encryptedFields.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
@@ -4285,6 +4285,10 @@ export class DataOpsHandler implements DomainHandler {
           return { totalSize: answer.totalSize, records: answer.records };
         },
       };
+      const readMasked = maskedEncryptedFields(
+        viewsEncryptedDataOnce(async (soql) => (await orgRows.query(soql)).records),
+        describes.describe,
+      );
       // Each part read once, by its own turn or by that of a part whose
       // records point at its own.
       const partsRead = new Map<RestorePart, Promise<PartRead>>();
@@ -4472,7 +4476,7 @@ export class DataOpsHandler implements DomainHandler {
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
           const saved = arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : []));
-          const after = await heldAfterWrite(orgRows, safeObj, saved);
+          const after = await heldAfterWrite(orgRows, safeObj, saved, readMasked);
           if (after.unread !== undefined) {
             this.deps.log(
               `[WARN] Rollback on ${safeObj}: what was written could not be read again, so ` +
@@ -4655,6 +4659,7 @@ export class DataOpsHandler implements DomainHandler {
             }
           : {}),
         ...(notHeld.answer() ? { notHeld: notHeld.answer() } : {}),
+        ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
         errors: restoreErrors,
         ...(shortfall !== '' ? { partial: true } : {}),
         ...(cancelled ? { cancelled: true } : {}),
@@ -4672,7 +4677,7 @@ export class DataOpsHandler implements DomainHandler {
         shortfall !== '' ||
         cancelled ||
         totalKeptChanged > 0 ||
-        notHeld.total() > 0 ||
+        notHeld.sentence() !== '' ||
         leaves !== undefined ||
         putBack.touched ||
         duplicatesLeft(duplicates)

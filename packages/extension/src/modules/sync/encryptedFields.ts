@@ -127,3 +127,18 @@ export function maskedEncryptedFields(
   };
   return Object.assign(masked, { unread: () => viewsEncrypted.unread?.() });
 }
+
+/**
+ * Whether `now`, what a user who reads the field masked was answered, may be
+ * the mask of `written`: it proves neither that the org holds it nor that it
+ * holds another. A mask is answered for a value alone, so a field empty on
+ * one side and not on the other holds otherwise, masked or not.
+ */
+export function mayBeMaskOf(written: unknown, now: unknown): boolean {
+  return !isEmpty(written) && !isEmpty(now);
+}
+
+/** Whether a field holds no value. */
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}

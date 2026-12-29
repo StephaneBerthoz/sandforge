@@ -155,7 +155,10 @@ export interface MaskingVerifiedObject {
   elsewhere: MaskingFoundElsewhere[];
   /** Text fields of the object read for values found elsewhere. */
   textFields: number;
-  /** Masked fields the org no longer shows the user: not compared. */
+  /**
+   * Masked fields the org no longer shows the user, or shows it masked, a
+   * classic encrypted field read without View Encrypted Data: not compared.
+   */
   fieldsUnseen?: string[];
   /**
    * Of a clone, fields it was to anonymize that the target does not have, or

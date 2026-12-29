@@ -866,6 +866,18 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       objects: Array<{ objectApiName: string; count: number; fields: string[] }>;
     };
     /**
+     * Rows it wrote a value back in an encrypted field of, which its user
+     * reads masked, without View Encrypted Data: written, counted in
+     * `totalRestored`, and never read back, per object with those fields.
+     * `encryptedUnread` when the org would not say whether the user reads
+     * them in clear. Absent when none, which is not an error either way.
+     */
+    notReadBack?: {
+      total: number;
+      objects: Array<{ objectApiName: string; count: number; fields: string[] }>;
+      encryptedUnread?: string;
+    };
+    /**
      * The backup held only part of some object — it stopped at the cap, its
      * read failed, or its file is no longer all there — and the restore left
      * the rest of that object as it is; `message` names each one.

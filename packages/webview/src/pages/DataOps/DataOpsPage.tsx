@@ -166,9 +166,10 @@ function keptChangedOf(value: unknown): RestoreCounts['keptChanged'] {
 }
 
 /**
- * What a restore wrote back that the org holds otherwise once read again, as
- * its answer says it (`DataOpsRollbackResponse.notHeld`); undefined when it
- * held every row, or the answer does not say it in that shape.
+ * What a restore wrote back that the org holds otherwise once read again, or
+ * that its user reads masked, as its answer says it
+ * (`DataOpsRollbackResponse.notHeld`, `notReadBack`); undefined when there is
+ * none, or the answer does not say it in that shape.
  */
 function notHeldOf(value: unknown): RestoreCounts['notHeld'] {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -852,6 +853,7 @@ export const DataOpsPage: React.FC = () => {
   const restored = askedHere(restoredOrgId) ? rollbackMutation.data : null;
   const keptChanged = keptChangedOf(restored?.keptChanged);
   const notHeld = notHeldOf(restored?.notHeld);
+  const notReadBack = notHeldOf(restored?.notReadBack);
   const restoredSlices = restoredSlicesOf(restored?.slices);
   const lastRestore =
     restored && typeof restored.totalRestored === 'number'
@@ -867,6 +869,7 @@ export const DataOpsPage: React.FC = () => {
           failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
           ...(keptChanged ? { keptChanged } : {}),
           ...(notHeld ? { notHeld } : {}),
+          ...(notReadBack ? { notReadBack } : {}),
           ...(restoredSlices ? { slices: restoredSlices } : {}),
         }
       : undefined;

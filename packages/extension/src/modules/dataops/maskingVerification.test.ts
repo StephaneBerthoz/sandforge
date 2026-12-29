@@ -113,6 +113,8 @@ function orgOf(
     historyLines?: number;
     /** Whether the reads can count field history at all. */
     history?: boolean;
+    /** Whether the user reads encrypted fields in clear; not asked when absent. */
+    viewsEncrypted?: boolean;
   } = {},
 ): VerifyReads & { soql: string[] } {
   const soql: string[] = [];
@@ -140,6 +142,10 @@ function orgOf(
     query: async (statement) => {
       soql.push(statement);
       if (options.refuse) throw options.refuse;
+      if (statement === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
+        const records = [{ PermissionsViewEncryptedData: options.viewsEncrypted === true }];
+        return { totalSize: 1, records };
+      }
       const read = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.+)\)$/.exec(statement);
       if (!read) throw new Error(`Not a read by Id: ${statement}`);
       const columns = read[1]!.split(', ');
@@ -436,6 +442,46 @@ describe('verifyMasking', () => {
 
     expect(verified.objects[0]!.fieldsUnseen).toEqual(['Phone']);
     expect(verified.verdict).toBe('incomplete');
+  });
+
+  describe('of a masked field that is encrypted', () => {
+    const fields = [...CONTACT_FIELDS, { name: 'Secret__c', type: 'encryptedstring' }];
+    const kept = [{ ...KEPT[0]!, Secret__c: 'jeanne.other@corp-sample.test' }];
+    const rules: MaskingRuleKept[] = [
+      ...RULES,
+      { objectApiName: 'Contact', fieldApiName: 'Secret__c', method: 'fake', config: {} },
+    ];
+
+    it('is not compared, and never clean, for a user who reads it masked: the mask is not the value kept', async () => {
+      const rows = maskedRows();
+      // The masking left it: the org answers the mask of the value kept.
+      rows[ID_1]!.Secret__c = 'XXXXXtest';
+      const org = orgOf(rows, { 'run-1-snapshot': kept }, { fields, viewsEncrypted: false });
+
+      const verified = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+
+      expect(verified.objects[0]!.fieldsUnseen).toEqual(['Secret__c']);
+      expect(verified.objects[0]!.fields.map((f) => f.fieldApiName)).not.toContain('Secret__c');
+      expect(verified.rules.map((r) => r.fieldApiName)).toContain('Secret__c');
+      expect(verified.verdict).toBe('incomplete');
+      // Still looked for in the other texts, which the user reads.
+      rows[ID_1]!.Description = 'Also jeanne.other@corp-sample.test';
+      const found = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+      expect(found.verdict).toBe('left');
+      expect(found.objects[0]!.elsewhere).toMatchObject([{ fieldApiName: 'Description' }]);
+    });
+
+    it('is compared as any other for a user who reads it in clear', async () => {
+      const rows = maskedRows();
+      rows[ID_1]!.Secret__c = 'jeanne.other@corp-sample.test';
+      const org = orgOf(rows, { 'run-1-snapshot': kept }, { fields, viewsEncrypted: true });
+
+      const verified = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+
+      expect(verified.objects[0]!.fieldsUnseen).toBeUndefined();
+      expect(verified.verdict).toBe('left');
+      expect(verified.totals.valuesLeft).toBe(1);
+    });
   });
 
   it('takes the masked fields from the kept columns of a snapshot that kept no rules', async () => {

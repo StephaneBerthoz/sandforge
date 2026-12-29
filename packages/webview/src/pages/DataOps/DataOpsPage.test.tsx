@@ -8,6 +8,7 @@ import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStor
 import { useNotificationStore } from '../../stores/useNotificationStore';
 import { DataOpsPage } from './DataOpsPage';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
+import en from '../../i18n/locales/en.json';
 
 const mockOrgs: SalesforceOrg[] = [
   {
@@ -2005,6 +2006,28 @@ describe('DataOpsPage', () => {
       selectBackup();
 
       expect(screen.getByTestId('restore-not-held').textContent).toContain('Contact 1 (Title)');
+    });
+
+    it('says apart the encrypted fields its user reads masked, and accuses no automation of them', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'success',
+          totalRestored: 2,
+          totalFailed: 0,
+          totalUnchanged: 0,
+          notReadBack: {
+            total: 2,
+            objects: [{ objectApiName: 'Contact', count: 2, fields: ['Secret__c'] }],
+          },
+        },
+      };
+      selectBackup();
+
+      expect(screen.queryByTestId('restore-not-held')).toBeNull();
+      expect(screen.getByTestId('restore-not-read-back').textContent).toBe(
+        en.dataops.restoreNotReadBack.replace('{{objects}}', 'Contact 2 (Secret__c)'),
+      );
     });
 
     it('says what the restore wrote and what it found unchanged, from its answer', () => {

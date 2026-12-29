@@ -335,6 +335,33 @@ describe('restoreOverwrites', () => {
     expect(org.updates.flatMap(({ records }) => records).some((r) => 'Tax__c' in r)).toBe(false);
   });
 
+  it('gives back a value in clear to a user who reads the field masked, and accuses nobody of holding another', async () => {
+    // Kept by a run whose user reads the field in clear.
+    org.edit('Account', A1, { Tax__c: '222334444' });
+    org.touch('Account', A1, minutesAgo(10));
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (...asked) => {
+      const answer = await query(...asked);
+      const records = answer.records.map((row) =>
+        typeof row.Tax__c === 'string' ? { ...row, Tax__c: `XXXXX${row.Tax__c.slice(-4)}` } : row,
+      );
+      return { ...answer, records };
+    });
+
+    const outcome = await restoreOverwrites({
+      org,
+      plan: [{ objectApiName: 'Account', backup: BACKUP, ids: [A1] }],
+      backups: backups({ Account: [{ Id: A1, Name: 'Before 1', Tax__c: '111223333' }] }),
+      lastWriteAt: minutesAgo(10),
+      includeChanged: false,
+    });
+
+    expect(org.all('Account').find((row) => row.Id === A1)?.Tax__c).toBe('111223333');
+    expect(outcome.objects).toEqual([
+      expect.objectContaining({ planned: 1, restored: 1, keptChanged: 0, reasons: [] }),
+    ]);
+  });
+
   it('says the org would not answer for the run’s user, where it would not', async () => {
     const outcome = await restoreOverwrites({
       org,

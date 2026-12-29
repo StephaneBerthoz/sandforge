@@ -64,6 +64,7 @@ import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backu
 import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
+import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
 
 /**
  * The most requests a verification sends when it is not told otherwise. Each
@@ -483,6 +484,11 @@ export async function verifyMasking(
     return options === undefined ? reads.query(soql) : reads.query(soql, options);
   };
 
+  /** Whether the user reads encrypted fields in clear, asked once, of an object that has one. */
+  const viewsEncrypted = viewsEncryptedDataOnce(
+    async (soql) => (await counted(soql)).records as Array<Record<string, unknown>>,
+  );
+
   const objects = new Map<string, ObjectTally>();
   const rulesSaid: MaskingVerifiedRule[] = [];
   /** What the field history of each object still holds; read only when the reads can. */
@@ -584,7 +590,16 @@ export async function verifyMasking(
       }
       named = [...columns].map((fieldApiName) => ({ objectApiName, fieldApiName }));
     }
+    // Read masked, a field that still holds the value kept answers a mask that
+    // differs from it: compared, it read as a value the masking took away.
+    const readMasked = new Set(
+      await maskedEncryptedFields(viewsEncrypted, async () => ({ fields: described }))(
+        objectApiName,
+      ),
+    );
     const masked: Array<{ name: string; type: string; rule: MaskingRuleKept }> = [];
+    /** Masked fields read masked: not compared, their values looked for in the texts all the same. */
+    const behindMask: typeof masked = [];
     const unseen: string[] = [];
     /** Never written, and not shown: nothing to compare, their values looked for all the same. */
     const notWritten: Array<{ name: string; type: string; rule: MaskingRuleKept }> = [];
@@ -599,6 +614,11 @@ export async function verifyMasking(
         unseen.push(rule.fieldApiName);
         continue;
       }
+      if (readMasked.has(field.name)) {
+        unseen.push(field.name);
+        behindMask.push({ ...field, rule });
+        continue;
+      }
       masked.push({ ...field, rule });
       tally.fields.set(field.name, {
         fieldApiName: field.name,
@@ -610,7 +630,9 @@ export async function verifyMasking(
     }
     if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
-    const text = described.filter((f) => TEXT_TYPES.has(f.type.toLowerCase()));
+    const text = described.filter(
+      (f) => TEXT_TYPES.has(f.type.toLowerCase()) && !readMasked.has(f.name),
+    );
     tally.out.textFields = text.length;
     const columns = [...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name)])];
     // An object with no column to read is still read by Id: whether its
@@ -692,7 +714,9 @@ export async function verifyMasking(
           }
           const needles = needlesOf(row, [
             ...masked.filter((field) => !asWritten.has(field.name)),
-            ...notWritten.filter((field) => !writesItSo(field.rule, valueOf(row, field.name))),
+            ...[...notWritten, ...behindMask].filter(
+              (field) => !writesItSo(field.rule, valueOf(row, field.name)),
+            ),
           ]);
           const others = runNames !== undefined && runNames.size > 0;
           if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !others) {
@@ -734,12 +758,19 @@ export async function verifyMasking(
     }
     if (reads.history) {
       history.push(
-        await historyLeftOf(reads.history, describe, objectApiName, masked, verifiedIds, {
-          room: () => maxRequests - requests,
-          sent: () => {
-            requests += 1;
+        await historyLeftOf(
+          reads.history,
+          describe,
+          objectApiName,
+          [...masked, ...behindMask],
+          verifiedIds,
+          {
+            room: () => maxRequests - requests,
+            sent: () => {
+              requests += 1;
+            },
           },
-        }),
+        ),
       );
     }
   }

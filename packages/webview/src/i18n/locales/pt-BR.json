@@ -2959,6 +2959,7 @@
     "restoreIncludeChanged": "Restaurar também os registros alterados ou excluídos desde a execução",
     "restoreKeptChanged": "Deixados como estão, alterados ou excluídos desde a execução do Sync: {{objects}}. Eles também voltam ao restaurar de novo com “Restaurar também os registros alterados ou excluídos desde a execução” marcado.",
     "restoreNotHeld": "Regravados, mas a org guarda outros valores ao ler de novo: a automação dela (um Flow antes de salvar, um gatilho Apex, uma atualização de campo de fluxo de trabalho) os definiu de novo. Não contados como restaurados: {{objects}}.",
+    "restoreNotReadBack": "Regravados, mas não relidos: o usuário com que o SandForge se conecta lê estes campos criptografados mascarados, ou a org não disse se ele tem “Exibir dados criptografados” (View Encrypted Data). Nada aqui diz, portanto, o que eles contêm agora. Contados como restaurados: {{objects}}.",
     "restoreRunNotKept": "A execução do Sync à qual este backup pertence não é mais guardada nesta máquina: não se sabe quando ela gravou pela última vez, então cada registro conta como alterado desde então.",
     "selectTemplate": "Selecionar um modelo",
     "noTemplates": "Nenhum modelo disponível",
@@ -3419,7 +3420,7 @@
       "ids": "Registros:",
       "idsFirst": "Primeiros registros:",
       "openRecord": "Abrir {{object}} {{id}} em {{org}}",
-      "unseen": "{{object}}: não comparados, a org não mostra mais {{fields}} ao usuário com que o SandForge se conecta.",
+      "unseen": "{{object}}: não comparados, a org não mostra mais {{fields}} ao usuário com que o SandForge se conecta, ou os mostra mascarados, sem “Exibir dados criptografados” (View Encrypted Data).",
       "notRead": "{{object}}: registros não lidos, a org recusou a leitura ({{code}}).",
       "leftUnmasked_one": "{{object}}: esta execução não mascarou {{formatted}} registro. O backup dela não contém nenhuma cópia dele, então ficou como estava. Outra execução o mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
       "leftUnmasked_other": "{{object}}: esta execução não mascarou {{formatted}} registros. O backup dela não contém nenhuma cópia deles, então ficaram como estavam. Outra execução os mascara: verifique então o backup dessa outra execução, pois este continua incompleto.",
@@ -3460,7 +3461,7 @@
           "phone": "um número de telefone"
         },
         "allLeft": "Cada valor comparado ainda está lá: a execução não anonimizou nenhum destes campos.",
-        "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta.",
+        "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta, ou os mostra mascarados, sem “Exibir dados criptografados” (View Encrypted Data).",
         "notWritten": "{{object}}: o destino não mostra {{fields}}, então a execução não gravou nenhum deles: nenhuma cópia contém um para comparar.",
         "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
       }
