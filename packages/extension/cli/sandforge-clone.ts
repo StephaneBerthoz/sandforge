@@ -553,6 +553,7 @@ import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
 import { secondPassRulesOf } from './clone/secondPassRules.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { heldToBytes, sampleJson, sampleResultJson } from './clone/sampleJson.js';
+import { objectsWithoutARecord } from './clone/objectsWithoutARecord.js';
 import { sayTargetRowCounts } from './clone/preflight.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
@@ -6334,6 +6335,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // nor the rules' flag, which neither it nor the MCP server takes.
     mayMute: relayTakes('--mute-automation'),
     mayApplyAssignmentRules: relayTakes('--apply-assignment-rules'),
+    rowsUnread: true,
   };
   say('');
   for (const line of automationLines(targetAutomation, args.target, automationWords)) say(line);
@@ -7304,6 +7306,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       }
     }
     for (const line of writePlanLines(plan, storageCheck, args.target)) say(line);
+    for (const line of objectsWithoutARecord(targetAutomation, plan)) say(line);
     for (const line of muteNarrowed) say(line);
     const asBusiness = personAccountsAsBusinessLine(measures, args.source, args.target);
     if (asBusiness !== undefined) say(asBusiness);
@@ -7475,6 +7478,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const check = storageCheckOf(plan, storage, automationBytesOf(plan, automation));
     say('');
     for (const line of writePlanLines(plan, check, args.target)) say(line);
+    for (const line of objectsWithoutARecord(targetAutomation, plan)) say(line);
     for (const line of muteNarrowed) say(line);
     // The daily API requests the rows take of the target, read with its
     // storage, or on their own when the storage could not be read: a clone

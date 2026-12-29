@@ -3751,6 +3751,12 @@ describe('automationLines', () => {
     requests: 27,
   };
 
+  it('says a run that has yet to read its rows may write the objects, not that it writes them', () => {
+    expect(automationLines(automation, 'TGT', { rowsUnread: true })[0]).toBe(
+      'target automation: what TGT runs on the 3 object(s) the run may write',
+    );
+  });
+
   it('says per object what each write fires, the bypass, what was left unread and the cost', () => {
     expect(automationLines(automation, 'TGT')).toEqual([
       'target automation: what TGT runs on the 3 object(s) the run writes',

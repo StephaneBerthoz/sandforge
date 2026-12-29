@@ -462,11 +462,11 @@ describe('sandforge-clone target automation', () => {
     expect(await run(argv('--skip-preflight', '--accept-automation'))).toBeUndefined();
 
     const said = printed.indexOf(
-      'target automation: what TGT runs on the 2 object(s) the run writes',
+      'target automation: what TGT runs on the 2 object(s) the run may write',
     );
     expect(said).toBeGreaterThan(-1);
     expect(printed.slice(said, said + 7)).toEqual([
-      'target automation: what TGT runs on the 2 object(s) the run writes',
+      'target automation: what TGT runs on the 2 object(s) the run may write',
       '  Contact',
       '    on insert: flow "Contact welcome" (after save; not for a user with Load_Data (not held))',
       '    duplicate rules: "Contact rule": the run saves a record a rule only alerts on; a rule that blocks still refuses it',
@@ -481,6 +481,38 @@ describe('sandforge-clone target automation', () => {
     // Said before the run read a row, and before it wrote one.
     expect(said).toBeLessThan(printed.indexOf('record-type mapping…'));
     expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+  });
+
+  it('says before its rows are read that it may write an object, and once they are that it has no record', async () => {
+    // The table of the source holds a contact, of an account the clone leaves:
+    // "the 2 object(s) the run writes" counted it, and the run wrote one.
+    const elsewhere = {
+      Account: [...ROWS['Account'], { Id: '001000000000002AAA', Name: 'Another' }],
+      Contact: [{ Id: CONTACT, LastName: 'Key', AccountId: '001000000000002AAA' }],
+    };
+    withOrgs(fakeOrg(), fakeOrg({ rows: elsewhere }));
+
+    await run(argv('--dry-run', '--skip-preflight'));
+
+    const said = printed.indexOf(
+      'target automation: what TGT runs on the 2 object(s) the run may write',
+    );
+    expect(said).toBeGreaterThan(-1);
+    const without =
+      '  of the 2 object(s) the run may write, 1 has a record to write and 1 has none: Contact';
+    expect(printed.indexOf(without)).toBeGreaterThan(
+      printed.findIndex((line) => line.startsWith('write gate: 1 record(s) to write to TGT')),
+    );
+    expect(printed.findIndex((line) => line.startsWith('write gate: '))).toBeGreaterThan(said);
+  });
+
+  it('has no such line when each object it may write has a record', async () => {
+    withOrgs();
+
+    await run(argv('--dry-run', '--skip-preflight'));
+
+    expect(printed.some((line) => line.startsWith('write gate: 2 record(s)'))).toBe(true);
+    expect(printed.join('\n')).not.toContain('has none');
   });
 
   it('names the bypass to assign without the mute to the reader of an environment, whose apply mutes nothing', async () => {

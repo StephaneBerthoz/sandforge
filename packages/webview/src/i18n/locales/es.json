@@ -6397,8 +6397,8 @@
       "automation": {
         "loading": "Leyendo lo que la org de destino ejecuta en los registros que escribe esta ejecución…",
         "intro": "A medida que la ejecución escribe sus registros, la org de destino ejecuta:",
-        "none_one": "Nada de lo que automatiza la org de destino se ejecuta en el objeto que escribe esta ejecución: ningún flujo activo, proceso, regla de flujo de trabajo, desencadenador de Apex, regla de asignación ni regla de duplicados.",
-        "none_other": "Nada de lo que automatiza la org de destino se ejecuta en los {{count}} objetos que escribe esta ejecución: ningún flujo activo, proceso, regla de flujo de trabajo, desencadenador de Apex, regla de asignación ni regla de duplicados.",
+        "none_one": "Nada de lo que automatiza la org de destino se ejecuta en el objeto que puede escribir esta ejecución: ningún flujo activo, proceso, regla de flujo de trabajo, desencadenador de Apex, regla de asignación ni regla de duplicados.",
+        "none_other": "Nada de lo que automatiza la org de destino se ejecuta en los {{count}} objetos que puede escribir esta ejecución: ningún flujo activo, proceso, regla de flujo de trabajo, desencadenador de Apex, regla de asignación ni regla de duplicados.",
         "nothingSeen": "No se encontró nada en lo que se pudo leer.",
         "onInsert": "Al insertar",
         "onUpdate": "Al actualizar, cuando la ejecución escribe un registro por segunda vez",

@@ -71,7 +71,7 @@ describe('ReviewAutomationTab', () => {
   it('says nothing fires when the read found nothing on the objects the run writes', () => {
     render(<ReviewAutomationTab automation={automation()} />);
     expect(screen.getByTestId('automation-summary').textContent).toBe(
-      'Nothing the target org automates runs on the 2 objects this run writes: no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule.',
+      'Nothing the target org automates runs on the 2 objects this run may write: no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule.',
     );
     expect(screen.getByTestId('automation-cost').textContent).toBe(
       'Read in 2 requests to the target org.',
@@ -579,7 +579,7 @@ describe('ReviewAutomationTab', () => {
     expect(screen.queryByTestId('automation-object-Contact')).toBeNull();
     expect(screen.queryByTestId('automation-bypass')).toBeNull();
     expect(screen.getByTestId('automation-summary').textContent).toBe(
-      'Nothing the target org automates runs on the object this run writes: no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule.',
+      'Nothing the target org automates runs on the object this run may write: no active flow, process, workflow rule, Apex trigger, assignment rule or duplicate rule.',
     );
   });
 
@@ -957,7 +957,7 @@ describe('ReviewAutomationTab', () => {
       />,
     );
     expect(screen.getByTestId('automation-summary').textContent).toContain(
-      'Nothing the target org automates runs on the 2 objects this run writes',
+      'Nothing the target org automates runs on the 2 objects this run may write',
     );
   });
 

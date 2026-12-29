@@ -2862,7 +2862,8 @@ function firedNotes(fired: ForgeAutomationFired, write: ForgeRunWrite): string[]
  *   the user the run writes as, whom a bypass's command assigns it to, and
  *   whether the command's reader can mute (`--mute-automation`) and apply
  *   the rules (`--apply-assignment-rules`): relayed by an environment, which
- *   takes neither, the lines named both flags.
+ *   takes neither, the lines named both flags. `rowsUnread` says that the
+ *   run has yet to read its records: some of the objects may have none.
  */
 export function automationLines(
   automation: ForgeTargetAutomation,
@@ -2872,10 +2873,12 @@ export function automationLines(
     username?: string;
     mayMute?: boolean;
     mayApplyAssignmentRules?: boolean;
+    rowsUnread?: boolean;
   } = {},
 ): string[] {
   const lines = [
-    `target automation: what ${target} runs on the ${automation.objectsRead.length} object(s) the run writes`,
+    `target automation: what ${target} runs on the ${automation.objectsRead.length} object(s) ` +
+      `the run ${options.rowsUnread === true ? 'may write' : 'writes'}`,
   ];
   for (const object of automation.objects) {
     lines.push(`  ${object.objectApiName}`);

@@ -6397,8 +6397,8 @@
       "automation": {
         "loading": "Es wird gelesen, was die Ziel-Org für die Datensätze ausführt, die dieser Durchlauf schreibt…",
         "intro": "Während der Durchlauf seine Datensätze schreibt, führt die Ziel-Org aus:",
-        "none_one": "Nichts, was die Ziel-Org automatisiert, läuft für das Objekt, das dieser Durchlauf schreibt: kein aktiver Flow, kein Prozess, keine Workflow-Regel, kein Apex-Trigger, keine Zuweisungsregel und keine Duplikatsregel.",
-        "none_other": "Nichts, was die Ziel-Org automatisiert, läuft für die {{count}} Objekte, die dieser Durchlauf schreibt: kein aktiver Flow, kein Prozess, keine Workflow-Regel, kein Apex-Trigger, keine Zuweisungsregel und keine Duplikatsregel.",
+        "none_one": "Nichts, was die Ziel-Org automatisiert, läuft für das Objekt, das dieser Durchlauf schreiben kann: kein aktiver Flow, kein Prozess, keine Workflow-Regel, kein Apex-Trigger, keine Zuweisungsregel und keine Duplikatsregel.",
+        "none_other": "Nichts, was die Ziel-Org automatisiert, läuft für die {{count}} Objekte, die dieser Durchlauf schreiben kann: kein aktiver Flow, kein Prozess, keine Workflow-Regel, kein Apex-Trigger, keine Zuweisungsregel und keine Duplikatsregel.",
         "nothingSeen": "In dem, was gelesen werden konnte, wurde nichts gefunden.",
         "onInsert": "Beim Einfügen",
         "onUpdate": "Beim Aktualisieren, wenn der Durchlauf einen Datensatz ein zweites Mal schreibt",

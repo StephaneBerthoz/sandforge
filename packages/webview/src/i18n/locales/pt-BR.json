@@ -6397,8 +6397,8 @@
       "automation": {
         "loading": "Lendo o que a org de destino executa nos registros que esta execução grava…",
         "intro": "À medida que a execução grava seus registros, a org de destino executa:",
-        "none_one": "Nada do que a org de destino automatiza é executado no objeto que esta execução grava: nenhum fluxo ativo, processo, regra de fluxo de trabalho, gatilho Apex, regra de atribuição nem regra de duplicidade.",
-        "none_other": "Nada do que a org de destino automatiza é executado nos {{count}} objetos que esta execução grava: nenhum fluxo ativo, processo, regra de fluxo de trabalho, gatilho Apex, regra de atribuição nem regra de duplicidade.",
+        "none_one": "Nada do que a org de destino automatiza é executado no objeto que esta execução pode gravar: nenhum fluxo ativo, processo, regra de fluxo de trabalho, gatilho Apex, regra de atribuição nem regra de duplicidade.",
+        "none_other": "Nada do que a org de destino automatiza é executado nos {{count}} objetos que esta execução pode gravar: nenhum fluxo ativo, processo, regra de fluxo de trabalho, gatilho Apex, regra de atribuição nem regra de duplicidade.",
         "nothingSeen": "Nada foi encontrado no que pôde ser lido.",
         "onInsert": "Na inserção",
         "onUpdate": "Na atualização, quando a execução grava um registro pela segunda vez",
