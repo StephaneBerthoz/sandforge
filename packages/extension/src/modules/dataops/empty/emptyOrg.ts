@@ -15,12 +15,14 @@
  */
 
 import type { Connection } from 'jsforce';
+import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import { openedJobId, type BulkApiConnection } from '../../../core/engine/BulkApiExecutor.js';
+import type { IngestJobReading } from '../../../core/engine/ingestJobRead.js';
 import { jsforceBulk } from '../../../core/engine/jsforceBulk.js';
 import {
   bulkDeleteJob,
   deletionOrg,
-  type BulkDeleteAnswer,
+  type DeletionOrg,
 } from '../../../core/removal/deleteRecords.js';
 import { countRequests } from '../../../core/precheck/orgKindLive.js';
 import { LostBulkJobs, type LostBulkJob } from '../../forge/lostBulkJobs.js';
@@ -51,22 +53,16 @@ export interface EmptyOrg extends EmptyPreviewOrg {
   limits(): Promise<unknown>;
   update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
   destroy(objectApiName: string, ids: string[]): Promise<unknown>;
-  bulkDestroy?(
-    objectApiName: string,
-    ids: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<BulkDeleteAnswer>;
-  bulkHardDestroy?(
-    objectApiName: string,
-    ids: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<BulkDeleteAnswer>;
+  bulkDestroy?: DeletionOrg['bulkDestroy'];
+  bulkHardDestroy?: DeletionOrg['bulkHardDestroy'];
   /** Takes records out of the recycle bin by their ids, one answer per id. */
   undelete(ids: string[]): Promise<unknown>;
   /** The delete jobs closed and not read back so far. */
   lostJobs?(): readonly LostBulkJob[];
   /** Of `jobs`, those the org still runs once waited for, at most ten minutes. */
   stillRunning?(jobs: readonly LostBulkJob[]): Promise<LostBulkJob[]>;
+  /** Reads a delete job by its id: what an undo asks of one that got no answer. */
+  ingestJobs?: IngestJobReading;
   /** Every request sent the org through this one so far, counted as sent. */
   requestsSent?(): number;
 }
@@ -99,8 +95,13 @@ function trackedBulk(conn: Connection): {
             },
             uploadData: (csv) => job.uploadData(csv),
             close: async () => {
-              await job.close();
-              last = { ...last, closed: true };
+              try {
+                await job.close();
+                last = { ...last, closed: true };
+              } catch (err: unknown) {
+                last = { ...last, closed: whatTheWriteLeft(err) === 'may-have-written' };
+                throw err;
+              }
             },
             abort: () => job.abort(),
             check: () => job.check(),
@@ -132,9 +133,14 @@ export function emptyOrgOf(conn: Connection, orgId: string, context: string): Em
   );
   const job =
     (operation: 'delete' | 'hardDelete') =>
-    async (objectApiName: string, ids: readonly string[], signal?: AbortSignal) => {
+    async (
+      objectApiName: string,
+      ids: readonly string[],
+      signal?: AbortSignal,
+      opened?: (jobId: string) => Promise<void>,
+    ) => {
       try {
-        return await bulkDeleteJob(tracked.bulk, objectApiName, ids, signal, operation);
+        return await bulkDeleteJob(tracked.bulk, objectApiName, ids, signal, operation, opened);
       } catch (err: unknown) {
         const last = tracked.last();
         if (last.closed) {
@@ -188,6 +194,7 @@ export function emptyOrgOf(conn: Connection, orgId: string, context: string): Em
     undelete: (ids) => conn.soap.undelete(ids),
     lostJobs: () => [...lost],
     stillRunning: (jobs) => waits.stillRunning(jobs),
+    ingestJobs: jsforceBulk(conn),
     requestsSent,
   };
 }

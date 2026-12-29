@@ -154,8 +154,11 @@ function noWait(): { wait: (ms: number) => Promise<void>; asked: number[] } {
   return { asked, wait: async (ms) => void asked.push(ms) };
 }
 
-/** A Bulk API connection that keeps the jobs it was asked to open, and refuses to open one as told. */
-function fakeBulk(openFails?: Error): {
+/** A Bulk API connection that keeps the jobs it was asked to open, and fails to open or to close one as told. */
+function fakeBulk(
+  openFails?: Error,
+  closeFails?: Error,
+): {
   connection: BulkApiConnection;
   opened: string[];
 } {
@@ -169,8 +172,10 @@ function fakeBulk(openFails?: Error): {
           open: async () => {
             if (openFails) throw openFails;
           },
-          uploadData: async () => {},
-          close: async () => {},
+          uploadData: async () => void opened.push('sent'),
+          close: async () => {
+            if (closeFails) throw closeFails;
+          },
           abort: async () => {},
           check: async () => ({ state: 'JobComplete', numberRecordsProcessed: 1 }),
           getAllResults: async () => ({
@@ -197,7 +202,35 @@ describe('bulkDeleteJob', () => {
     await bulkDeleteJob(connection, 'Account', [fakeId('001', 1)]);
     await bulkDeleteJob(connection, 'Account', [fakeId('001', 1)], undefined, 'hardDelete');
 
-    expect(opened).toEqual(['delete', 'hardDelete']);
+    expect(opened).toEqual(['delete', 'sent', 'hardDelete', 'sent']);
+  });
+
+  it('tells the job’s id before the job is given its records, and gives it none when that fails', async () => {
+    const { connection, opened } = fakeBulk();
+    const ids = [fakeId('001', 1)];
+    const tell = async (job: string): Promise<void> => void opened.push(job);
+
+    await bulkDeleteJob(connection, 'Account', ids, undefined, 'delete', tell);
+    const untold = await bulkDeleteJob(connection, 'Account', ids, undefined, 'delete', () =>
+      Promise.reject(new Error('ENOSPC')),
+    );
+
+    expect(opened).toEqual(['delete', '750000000000001AAA', 'sent', 'delete']);
+    expect(untold).toMatchObject({ kind: 'untouched', reason: 'ENOSPC' });
+  });
+
+  it('throws for a job whose close got no answer, which the org may have taken, and answers untouched one it refused to close', async () => {
+    // Taken for never handed over, its records went over REST while the job
+    // deleted them, each then read as gone by someone else's hand.
+    const broken = fakeBulk(undefined, new Error('socket hang up'));
+    await expect(bulkDeleteJob(broken.connection, 'Account', [fakeId('001', 1)])).rejects.toThrow(
+      'socket hang up',
+    );
+
+    const refused = fakeBulk(undefined, refusedJob('INVALIDJOBSTATE', 'no such state'));
+    expect(await bulkDeleteJob(refused.connection, 'Account', [fakeId('001', 1)])).toMatchObject({
+      kind: 'untouched',
+    });
   });
 
   it("answers a hardDelete job the org refuses as it opens untouched, with the org's code and words", async () => {
@@ -226,7 +259,7 @@ describe('bulkDeleteJob', () => {
     await org.bulkDestroy?.('Account', [fakeId('001', 1)]);
     await org.bulkHardDestroy?.('Account', [fakeId('001', 1)]);
 
-    expect(opened).toEqual(['delete', 'hardDelete']);
+    expect(opened).toEqual(['delete', 'sent', 'hardDelete', 'sent']);
   });
 
   it('holds a job of a connection made for deletes to the states of an ingest job: one the org still holds open after its close is no job that deleted nothing', async () => {

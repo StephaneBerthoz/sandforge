@@ -2318,6 +2318,14 @@ says nothing of orders. It reaches the org's last emptying alone: once a run end
 the journals of the org's earlier ones go. It is refused for a run that
 deleted for good.
 
+A run killed, or whose connection broke, as it deleted leaves the org to go on
+with that delete: a Bulk API job until it ends, a call for ten minutes at most.
+Its undo is refused meanwhile (`RUN_WRITING`; `retryAt` under `--json` is the
+time to ask again, when it can be told), the job or the time named, and the run
+can still be undone: undone at once, it would end so, and what the org deletes
+next would go after it. Undone after that, it brings back what that delete took
+with the rest, whatever a second try of the run was answered.
+
 A run stopped part way — cancelled, failed, its process gone — is open: the
 org's next emptying is refused until it is taken up, which deletes what is
 left of what its simulation confirmed, or undone. Taken up, a run whose every

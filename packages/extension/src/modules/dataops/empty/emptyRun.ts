@@ -94,6 +94,7 @@ import {
   type DatingColumn,
 } from './emptyDating.js';
 import { deletedRowsOf } from './emptyRelations.js';
+import { namedDeletes } from './emptyCalls.js';
 import type { EmptyJournal } from './emptyJournal.js';
 
 /** What the deletes of an emptying need of the org: its deletes, and its ids read a page at a time. */
@@ -134,7 +135,7 @@ export interface EmptyRunOutcome {
   hardRefused?: string;
   /** Set when a pass read more than the preview counted: the run stopped there. */
   changed?: DataOpsEmptyRefusal;
-  /** Whether this attempt deleted a record. */
+  /** Whether this attempt deleted a record, or may have: a delete of it got no answer. */
   deletedAny: boolean;
   notes: string[];
 }
@@ -412,6 +413,30 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   // the disk stops the run.
   let writes: Promise<void> = Promise.resolve();
   let journalFailed: string | undefined;
+  const write = (line: () => Promise<void>): Promise<void> => {
+    writes = writes.then(async () => {
+      if (journalFailed !== undefined) return;
+      try {
+        await line();
+      } catch (err: unknown) {
+        journalFailed = extractErrorMessage(err);
+        internal.abort();
+      }
+    });
+    return writes;
+  };
+  const deletion = namedDeletes(org.deletion, {
+    now,
+    write: async (objectApiName, call) => {
+      await write(() => journal.call(objectApiName, call));
+      if (journalFailed !== undefined) {
+        throw new Error(`Not sent: the journal could not be written (${journalFailed})`);
+      }
+    },
+    onBroken: () => {
+      deletedAny = true;
+    },
+  });
   const journalOf = (
     objectApiName: string,
     sent: readonly string[],
@@ -425,16 +450,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       else if (kind === 'gone') gone.push(id);
     });
     if (deleted.length > 0) deletedAny = true;
-    if (deleted.length + gone.length === 0) return;
-    writes = writes.then(async () => {
-      if (journalFailed !== undefined) return;
-      try {
-        await journal.settled(objectApiName, deleted, gone);
-      } catch (err: unknown) {
-        journalFailed = extractErrorMessage(err);
-        internal.abort();
-      }
-    });
+    void write(() => journal.settled(objectApiName, deleted, gone));
   };
 
   /** Keep the status of records about to be set back to Draft, or stop before the org is asked. */
@@ -473,7 +489,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     draftedAlong.push(...drafted);
   }
 
-  const outcome = await deletePass(org.deletion, records, {
+  const outcome = await deletePass(deletion, records, {
     mode: head.deleteMode,
     signal,
     ...(deps.splitting ? { splitting: deps.splitting } : {}),

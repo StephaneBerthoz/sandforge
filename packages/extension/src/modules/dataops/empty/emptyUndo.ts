@@ -28,10 +28,12 @@
  * brings back what a `hardDelete` job deleted, and `queryAll` lists it as
  * deleted all the same (probed live), so nothing is read from it.
  *
- * **What it brings back** is what the journal names deleted. A run whose
- * process stopped while it deleted left the answers of its last deletes
- * unwritten: its undo reads the ids of each pass that attempt read, less
- * those named gone, and brings back those the recycle bin holds.
+ * **What it brings back** is what the journal names deleted, and what it
+ * names of a delete call whose answer never came: sent again, those records
+ * answered that they were gone, and the run had deleted them all the same. A
+ * run whose process stopped while it deleted left the answers of its last
+ * deletes unwritten: its undo reads the ids of each pass that attempt read,
+ * less those named gone, and brings back those the recycle bin holds.
  *
  * **What the preview said would not come back** is named once the run went
  * through every pass, as the preview counted it: what went before a record
@@ -76,6 +78,8 @@ import {
 import { EMPTYING } from '../../../core/removal/tableIds.js';
 import { IdSpool, RecordKeySet } from '../../checkpoint/spooledRunRecords.js';
 import type { WrittenRecords } from '../../checkpoint/rewindEmails.js';
+import type { UnansweredCall } from '../../sync/unansweredCalls.js';
+import { JournaledCalls } from './emptyCalls.js';
 import { UNDO_CALLS_PER_BATCH } from './emptyCost.js';
 import type { EmptyJournal } from './emptyJournal.js';
 
@@ -172,24 +176,35 @@ function addReason(tally: DataOpsEmptyUndoObject, reason: string): void {
 
 /**
  * The ids of `objectApiName` the run deleted, a page at a time: those its
- * journal names deleted, then — when an attempt of it stopped with its
- * process — those that attempt read of the object and the journal names
- * neither deleted nor gone.
+ * journal names deleted; those a call the journal answers nowhere was sent;
+ * then — when an attempt of it stopped with its process — those that attempt
+ * read of the object and the journal names neither deleted nor gone.
  */
 async function* undoIdsOf(
   journal: EmptyJournal,
   objectApiName: string,
-  unended: { place: number; count: number } | undefined,
+  start: UndoStart,
 ): AsyncGenerator<string[]> {
-  const named = unended ? new RecordKeySet() : undefined;
+  const unended = unendedOf(start, objectApiName);
+  const left = callsLeftOf(start, objectApiName);
+  const named = unended || left.length > 0 ? new RecordKeySet() : undefined;
+  const gone = new RecordKeySet();
   for await (const line of journal.settledOf(objectApiName)) {
-    if (named) for (const id of [...line.deleted, ...line.gone]) named.add(id);
+    if (named) for (const id of line.deleted) named.add(id);
+    if (unended) for (const id of line.gone) gone.add(id);
     if (line.deleted.length > 0) yield [...line.deleted];
   }
-  if (!unended || !named) return;
+  if (!named) return;
+  for (const { ids } of left) {
+    // Two calls may have named one record: the second the first's again.
+    const unnamed = ids.filter((id) => !named.has(id));
+    for (const id of unnamed) named.add(id);
+    if (unnamed.length > 0) yield unnamed;
+  }
+  if (!unended) return;
   const spool = await IdSpool.open(journal.idsDirOf(unended.place, objectApiName), EMPTYING);
   for await (const page of spool.pages(objectApiName)) {
-    const unnamed = page.filter((id) => !named.has(id));
+    const unnamed = page.filter((id) => !named.has(id) && !gone.has(id));
     if (unnamed.length > 0) yield unnamed;
   }
 }
@@ -200,6 +215,8 @@ interface UndoStart {
   spooledIn: Map<string, { place: number; count: number; attempt: number }>;
   /** The attempt that began and wrote no end, when one did. */
   unendedAttempt?: number;
+  /** The delete calls the journal answers nowhere: see `JournaledCalls`. */
+  left: UnansweredCall[];
   /** Whether the run's last attempt went through every pass: it ended `success` or `partial`. */
   wentThrough: boolean;
 }
@@ -211,8 +228,10 @@ async function undoStartOf(journal: EmptyJournal): Promise<UndoStart> {
   let attempts = 0;
   let ends = 0;
   let last: DataOpsEmptyStatus | undefined;
+  const calls = new JournaledCalls();
   const spooledIn = new Map<string, { place: number; count: number; attempt: number }>();
   for await (const line of journal.lines()) {
+    calls.read(line);
     if (line.kind === 'attempt') {
       attempts++;
       last = undefined;
@@ -230,6 +249,7 @@ async function undoStartOf(journal: EmptyJournal): Promise<UndoStart> {
   return {
     spooledIn,
     ...(attempts > ends ? { unendedAttempt: attempts } : {}),
+    left: calls.left(),
     wentThrough: last === 'success' || last === 'partial',
   };
 }
@@ -245,6 +265,16 @@ function unendedOf(
     read.attempt === start.unendedAttempt
     ? read
     : undefined;
+}
+
+/** The delete calls of an object the journal answers nowhere. */
+function callsLeftOf(start: UndoStart, objectApiName: string): UnansweredCall[] {
+  return start.left.filter((call) => call.objectApiName === objectApiName);
+}
+
+/** The records those calls were sent. */
+function recordsLeftOf(start: UndoStart, objectApiName: string): number {
+  return callsLeftOf(start, objectApiName).reduce((sum, call) => sum + call.ids.length, 0);
 }
 
 /** What the run's preview said no undo brings back, as its journal kept it, those it counted any of. */
@@ -267,7 +297,8 @@ function previewedLostOf(journal: EmptyJournal): DataOpsEmptyUndoLost[] {
 /**
  * The calls an undo of `journal` sends past its reads: {@link UNDO_CALLS_PER_BATCH}
  * for each 200 ids of each page it reads — what the journal names deleted,
- * and of a pass an unended attempt read, its spool —, a read again of
+ * what a call it answers nowhere was sent, and of a pass an unended attempt
+ * read, its spool —, a read again of
  * each 200 the preview said would not come back of an object its passes
  * sent, which the bin answers it does not hold, and two for each 200 records
  * given their status back.
@@ -283,9 +314,11 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
       calls += Math.ceil(line.deleted.length / RECORDS_PER_CALL) * UNDO_CALLS_PER_BATCH;
     }
     const unended = unendedOf(start, objectApiName);
-    if (unended) {
-      planned += unended.count;
-      calls += Math.ceil(unended.count / RECORDS_PER_CALL) * UNDO_CALLS_PER_BATCH;
+    // Of an attempt not ended, its spool holds the records of its calls too.
+    const again = unended?.count ?? recordsLeftOf(start, objectApiName);
+    if (again > 0) {
+      planned += again;
+      calls += Math.ceil(again / RECORDS_PER_CALL) * UNDO_CALLS_PER_BATCH;
     }
     if (journal.head.keepsStatuses !== true && setBackToDraftOf([objectApiName]).length > 0) {
       calls += 1 + Math.ceil(planned / RECORDS_PER_CALL);
@@ -311,8 +344,8 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
 
 /**
  * The records an undo of `journal` is about to bring back, per object: those
- * the journal names deleted, and of a pass whose attempt stopped with its
- * process, those it read to delete.
+ * the journal names deleted, those of a call it answers nowhere, and of a
+ * pass whose attempt stopped with its process, those it read to delete.
  */
 export async function undoAddsOf(
   journal: EmptyJournal,
@@ -322,7 +355,10 @@ export async function undoAddsOf(
   for (const { objectApiName } of journal.head.passes) {
     let named = 0;
     for await (const line of journal.settledOf(objectApiName)) named += line.deleted.length;
-    const records = Math.max(named, unendedOf(start, objectApiName)?.count ?? 0);
+    const records = Math.max(
+      named + recordsLeftOf(start, objectApiName),
+      unendedOf(start, objectApiName)?.count ?? 0,
+    );
     if (records > 0) adds.push({ objectApiName, records });
   }
   return adds;
@@ -442,7 +478,7 @@ async function draftsOfAnEarlierRun(
     ...setBackToDraftOf(journal.head.passes.map((pass) => pass.objectApiName)).map(
       (objectApiName) => ({
         objectApiName,
-        pages: () => undoIdsOf(journal, objectApiName, unendedOf(start, objectApiName)),
+        pages: () => undoIdsOf(journal, objectApiName, start),
       }),
     ),
     ...alongToRead(journal).map(({ objectApiName, spool }) => ({
@@ -508,8 +544,7 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
     const tally = emptyTally(objectApiName);
     objects.push(tally);
     const object = assertSoqlIdentifier(objectApiName);
-    const unended = unendedOf(start, objectApiName);
-    for await (const page of undoIdsOf(journal, objectApiName, unended)) {
+    for await (const page of undoIdsOf(journal, objectApiName, start)) {
       tally.planned += page.length;
       for (let from = 0; from < page.length; from += RECORDS_PER_CALL) {
         const batch = page.slice(from, from + RECORDS_PER_CALL);

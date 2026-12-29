@@ -203,8 +203,11 @@ ${dataOpsAutomationHelp('deleted', '--dry-run')}  --audit <file>         keep a 
 Undo and resume:
   --undo <run>           bring back from the recycle bin what the org's last
                          emptying deleted, parents first, while the bin holds
-                         them; refused for a run that deleted for good. <run>
-                         is its id (em-...), or the folder of its journal
+                         them; refused for a run that deleted for good, and
+                         while the org may still be running a delete of a run
+                         cut off (RUN_WRITING, "retryAt" under --json the time
+                         to ask again when it can be told). <run> is its id
+                         (em-...), or the folder of its journal
   --resume <run>         take up the org's last emptying where it stopped, on
                          what its journal confirmed: records already gone count
                          as deleted
@@ -1050,8 +1053,9 @@ function stopOf(answer: PanelAnswer, what: string, stoppedBy?: StopSignal): Stop
   if (stoppedBy !== undefined && code === 'CANCELLED') {
     return new Stop({ code, message }, stopExitCode(stoppedBy));
   }
+  const { retryAt } = payload;
   return new Stop(
-    refusalWords({ code, message }),
+    refusalWords({ code, message, ...(typeof retryAt === 'string' ? { retryAt } : {}) }),
     FAILED_EXIT,
     also.map((each) => refusalWords(each)),
   );

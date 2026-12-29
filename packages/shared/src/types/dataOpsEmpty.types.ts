@@ -13,6 +13,7 @@
 import type { GuardTier } from '../utils/org-kind.js';
 import type { MutedAutomation } from '../utils/automation-mute.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
+import type { ISODateString } from './common.types.js';
 
 /** The objects picked, or every object people work in. */
 export type DataOpsEmptyMode = 'objects' | 'org';
@@ -343,6 +344,8 @@ export type DataOpsEmptyRefusalCode =
 export interface DataOpsEmptyRefusal {
   code: string;
   message: string;
+  /** Of a refusal that waiting ends, when the same act may go. */
+  retryAt?: ISODateString;
 }
 
 /** How an emptying or its undo ended, once it ran. */

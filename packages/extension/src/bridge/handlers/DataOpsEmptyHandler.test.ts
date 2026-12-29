@@ -266,6 +266,36 @@ describe('DataOpsEmptyHandler', () => {
     });
   });
 
+  it('refuses, with when to ask again, the undo of a run whose delete the org may still be running', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    vi.spyOn(org, 'destroy').mockRejectedValue(new Error('socket hang up'));
+    const deps = depsOf();
+    const handler = handlerOn(org, deps);
+    await handler.handle(
+      request('dataops:empty:preview', {
+        orgId: 'org-1',
+        request: CONTACTS,
+        deleteMode: 'recycle',
+      }),
+    );
+    const { previewId } = answer<{ previewId: string }>(deps, 'dataops:empty:preview:response');
+    await handler.handle(request('dataops:empty:run', { orgId: 'org-1', previewId }, 'run-1'));
+    const { result } = answer<{ result: DataOpsEmptyRunResult }>(
+      deps,
+      'dataops:empty:run:response',
+    );
+
+    await handler.handle(
+      request('dataops:empty:undo', { orgId: 'org-1', runId: result.runId }, 'undo-1'),
+    );
+
+    expect(answer<Record<string, unknown>>(deps, 'dataops:error')).toMatchObject({
+      code: 'RUN_WRITING',
+      message: expect.stringContaining('Nothing was brought back.'),
+      retryAt: expect.stringMatching(/^\d{4}-/),
+    });
+  });
+
   it('notes that it began before its first delete, and before its undo brings a record back, for who reads it while it writes', async () => {
     // Noted at its end alone, an undo killed half way left no trace, and a
     // run beside it read as free the room it was taking back.

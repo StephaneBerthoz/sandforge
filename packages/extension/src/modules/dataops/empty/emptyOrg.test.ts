@@ -78,6 +78,19 @@ describe('emptyOrgOf', () => {
     expect(org.lostJobs?.()).toEqual([]);
   });
 
+  it('keeps a job whose close got no answer: the org may have taken it, and be deleting', async () => {
+    const { conn } = connectionLosingItsJob();
+    const job = (conn.bulk2.createJob as unknown as () => { close: ReturnType<typeof vi.fn> })();
+    job.close.mockRejectedValueOnce(new Error('socket hang up'));
+    const org = emptyOrgOf(conn, 'org-1', 'test');
+
+    await expect(org.bulkDestroy?.('Contact', ['003000000000001AAA'])).rejects.toThrow(
+      'socket hang up',
+    );
+
+    expect(org.lostJobs?.()).toHaveLength(1);
+  });
+
   it('counts through queryAll when asked, and takes a Tooling API that will not answer for one that serves nothing', async () => {
     const { conn } = connectionLosingItsJob();
     const org = emptyOrgOf(conn, 'org-1', 'test');

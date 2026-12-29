@@ -426,9 +426,10 @@ export class DataOpsEmptyHandler implements DomainHandler {
       sendHandlerError(this.deps, msg.type, 'dataops:error', msg, err, {
         code: err.refusal.code,
         retryable: false,
-        ...(err.alsoRefused.length > 0 || err.mutedAutomation
+        ...(err.alsoRefused.length > 0 || err.mutedAutomation || err.refusal.retryAt !== undefined
           ? {
               extraPayload: {
+                ...(err.refusal.retryAt !== undefined ? { retryAt: err.refusal.retryAt } : {}),
                 ...(err.alsoRefused.length > 0 ? { alsoRefused: [...err.alsoRefused] } : {}),
                 ...(err.mutedAutomation ? { mutedAutomation: err.mutedAutomation } : {}),
               },

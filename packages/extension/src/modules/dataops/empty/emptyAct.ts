@@ -109,6 +109,7 @@ import {
   type EmptyJournalHead,
   type EmptyJournalStore,
 } from './emptyJournal.js';
+import { deletesUnderway } from './emptyCalls.js';
 import type { EmptyOrg } from './emptyOrg.js';
 import {
   pricedWithReads,
@@ -1445,6 +1446,10 @@ export async function undoEmptyAct(
     return { ran: false, refusal: lockedRefusal(orgName, locked.busy) };
   }
   try {
+    // Under the lock, nothing else runs the emptying: a job it left open is
+    // one no process will close, and is ended as it is read.
+    const underway = await deletesUnderway(journal, org, now);
+    if (underway) return { ran: false, refusal: underway };
     const holding = await holdDataOpsMute(
       answer,
       context.operationId,

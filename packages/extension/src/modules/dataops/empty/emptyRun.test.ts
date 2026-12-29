@@ -89,17 +89,23 @@ describe('emptyPasses', () => {
       ['Contact', 1, 1],
     ]);
     const kinds: string[] = [];
-    for await (const line of journal.lines()) kinds.push(line.kind);
+    for await (const line of journal.lines()) {
+      kinds.push(line.kind === 'settled' && line.call?.ids ? 'call' : line.kind);
+    }
     expect(kinds).toEqual([
       'head',
       'attempt',
       // The status of the activated order, before it is set back to Draft.
       'settled',
+      // Each pass: its ids, the records of its call before it goes, its answer.
       'spooled',
+      'call',
       'settled',
       'spooled',
+      'call',
       'settled',
       'spooled',
+      'call',
       'settled',
     ]);
   });

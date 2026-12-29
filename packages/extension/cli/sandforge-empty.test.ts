@@ -1563,6 +1563,22 @@ describe('sandforge-empty: a stop, its resume and its undo', () => {
     expect(undone.apiRequests.estimate).toBeGreaterThanOrEqual(undone.apiRequests.sent);
   });
 
+  it('refuses --undo, exit 1, while the org may still be running a delete that got no answer, and gives the time to ask again', async () => {
+    const h = harness();
+    vi.spyOn(h.org, 'destroy').mockRejectedValue(new Error('socket hang up'));
+    const ran = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+    const { result } = JSON.parse(ran.stdout) as { result: DataOpsEmptyRunResult };
+    expect([ran.code, result.undo]).toEqual([1, { offered: true }]);
+
+    const undone = await h.run('--target', 'DEV', '--undo', result.runId, '--yes', '--json');
+
+    expect(undone.code).toBe(1);
+    expect(undone.stderr).toContain('refused (RUN_WRITING): The emptying');
+    expect(JSON.parse(undone.stdout)).toMatchObject({
+      refused: { code: 'RUN_WRITING', retryAt: expect.stringMatching(/^\d{4}-/) },
+    });
+  });
+
   it('names with --undo what its preview said no undo would bring back, once the run went through', async () => {
     const h = harness();
     const ran = await h.run(

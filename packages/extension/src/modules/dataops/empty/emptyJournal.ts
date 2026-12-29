@@ -29,9 +29,12 @@
  *   and its Undo then reads them back from the pass's ids (`undoIdsOf`).
  *   One that names no id carries the records about to be set back to Draft,
  *   which the org deletes in no other status, each with the status it had:
- *   its Undo gives it back. Kept on a line of this kind, which a SandForge
- *   from before it reads as nothing deleted, as both keep their journals in
- *   one folder;
+ *   its Undo gives it back; or a delete call (`call`): the records it is sent,
+ *   before it goes, the Bulk API job it is once the org opened one, and that
+ *   it broke. A call no line answers may still be running in the org, and
+ *   its Undo waits for it (`emptyCalls.ts`). Both are kept on a line of this
+ *   kind, which a SandForge from before them reads as nothing deleted, as
+ *   both keep their journals in one folder;
  * - `end`: an attempt ended, with its status and what each pass did;
  * - `undo`: its Undo ended.
  *
@@ -56,6 +59,7 @@ import {
   makePrivateDir,
   organizationKey,
 } from '../../checkpoint/OrgCheckpointStore.js';
+import { JournaledCalls } from './emptyCalls.js';
 
 /** The file of a journal's lines, in its run's folder. */
 export const JOURNAL_FILE = 'journal.ndjson';
@@ -231,11 +235,26 @@ const spooledSchema = z.object({
   madeSince: z.number().int().nonnegative().optional(),
 });
 
+/** What a line says of a delete call: see the module's comment. */
+const callSchema = z.object({
+  /** When it goes, on this machine's clock: a call of its own begins here. */
+  at: instantSchema.optional(),
+  /** The records it is sent, a line per {@link IDS_PER_LINE}: those after the first say no `at`. */
+  ids: idsSchema.optional(),
+  /** The Bulk API job it is. */
+  job: idSchema.optional(),
+  /** It broke once it was out: the org never answered it. */
+  broke: z.literal(true).optional(),
+  /** The calls before it are settled: what they deleted is on this line, or on those just before it. */
+  settled: z.literal(true).optional(),
+});
+
 const settledSchema = z.object({
   kind: z.literal('settled'),
   objectApiName: objectSchema,
   deleted: idsSchema,
   gone: idsSchema,
+  call: callSchema.optional(),
   drafted: z
     .object({
       /** The Draft status they are set to. */
@@ -276,6 +295,8 @@ const lineSchema = z.discriminatedUnion('kind', [
   undoSchema,
 ]);
 
+/** What a line of the journal says of a delete call. */
+export type EmptyDeleteCall = z.infer<typeof callSchema>;
 /** What an emptying was confirmed to do. */
 export type EmptyJournalHead = z.infer<typeof headSchema>;
 /** One line of the journal. */
@@ -305,7 +326,7 @@ export interface EmptyRunState {
   undone: boolean;
   /** Each pass whose ids were read, by object: its place and how many. */
   spooled: Map<string, Line<'spooled'>>;
-  /** Whether any delete of it was answered deleted. */
+  /** Whether any delete of it was answered deleted, or got no answer the journal holds. */
   deletedAny: boolean;
 }
 
@@ -377,18 +398,40 @@ export class EmptyJournal {
     return this.write(spooledSchema.parse({ kind: 'spooled', ...line }));
   }
 
-  /** What the org answered for a delete of `objectApiName`, a line per {@link IDS_PER_LINE} ids. */
+  /**
+   * What the org answered for a delete of `objectApiName`, a line per
+   * {@link IDS_PER_LINE} ids; the last says its calls are settled.
+   */
   async settled(
     objectApiName: string,
     deleted: readonly string[],
     gone: readonly string[],
   ): Promise<void> {
-    for (let at = 0; at < Math.max(deleted.length, gone.length); at += IDS_PER_LINE) {
+    const most = Math.max(1, deleted.length, gone.length);
+    for (let at = 0; at < most; at += IDS_PER_LINE) {
       await this.write({
         kind: 'settled',
         objectApiName,
         deleted: deleted.slice(at, at + IDS_PER_LINE),
         gone: gone.slice(at, at + IDS_PER_LINE),
+        ...(at + IDS_PER_LINE >= most ? { call: { settled: true as const } } : {}),
+      });
+    }
+  }
+
+  /** What is said of a delete call of `objectApiName`, its records a line per {@link IDS_PER_LINE}. */
+  async call(objectApiName: string, call: EmptyDeleteCall): Promise<void> {
+    const { ids = [], ...rest } = call;
+    for (let at = 0; at < Math.max(1, ids.length); at += IDS_PER_LINE) {
+      await this.write({
+        kind: 'settled',
+        objectApiName,
+        deleted: [],
+        gone: [],
+        call: {
+          ...(at === 0 ? rest : {}),
+          ...(ids.length > 0 ? { ids: ids.slice(at, at + IDS_PER_LINE) } : {}),
+        },
       });
     }
   }
@@ -459,7 +502,9 @@ export class EmptyJournal {
     let undone = false;
     let deletedAny = false;
     const spooled = new Map<string, Line<'spooled'>>();
+    const calls = new JournaledCalls();
     for await (const line of this.lines()) {
+      calls.read(line);
       switch (line.kind) {
         case 'attempt':
           attempts++;
@@ -482,6 +527,7 @@ export class EmptyJournal {
           break;
       }
     }
+    if (calls.left().length > 0) deletedAny = true;
     return {
       head: this.head,
       attempts,

@@ -37,7 +37,8 @@ import {
   type LimitSplitting,
 } from '../common/governorLimit.js';
 import { standardPriceIds, type SoqlQuery } from '../common/platformRecords.js';
-import { BulkApiExecutor, type BulkApiConnection } from '../engine/BulkApiExecutor.js';
+import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { BulkApiExecutor, openedJobId, type BulkApiConnection } from '../engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../engine/BulkApiManager.js';
 import { BULK_RESULT_READS } from '../engine/bulkJobCost.js';
 import { jsforceBulk } from '../engine/jsforceBulk.js';
@@ -168,11 +169,15 @@ export type DeletionOrg = Pick<OrgSession, 'query' | 'destroy' | 'describe' | 'u
    *
    * @param signal - A stop before the job is closed aborts it, and the org
    *   deletes none of its records; once closed, the job is awaited.
+   * @param opened - Told the job's id once the org opened it, and awaited
+   *   before the job is given its records: what a journal of the deletes
+   *   names it by. One that rejects leaves the job unclosed, `untouched`.
    */
   bulkDestroy?(
     objectApiName: string,
     ids: readonly string[],
     signal?: AbortSignal,
+    opened?: (jobId: string) => Promise<void>,
   ): Promise<BulkDeleteAnswer>;
   /**
    * Delete `ids` of one object for good through one Bulk API 2.0 `hardDelete`
@@ -185,6 +190,7 @@ export type DeletionOrg = Pick<OrgSession, 'query' | 'destroy' | 'describe' | 'u
     objectApiName: string,
     ids: readonly string[],
     signal?: AbortSignal,
+    opened?: (jobId: string) => Promise<void>,
   ): Promise<BulkDeleteAnswer>;
 };
 
@@ -199,7 +205,8 @@ export type DeletionOrg = Pick<OrgSession, 'query' | 'destroy' | 'describe' | 'u
  * holding nothing to process, and so does a job that failed with no record
  * processed: `untouched`, with the org's code when it gave one — a job of
  * `hardDelete` the user may not send is refused as it is opened. A failure
- * once it is closed throws, as the org may have deleted any of its records.
+ * once it is closed throws, as the org may have deleted any of its records;
+ * so does a close whose answer never came, which the org may have taken.
  */
 export async function bulkDeleteJob(
   connection: BulkApiConnection,
@@ -207,6 +214,7 @@ export async function bulkDeleteJob(
   ids: readonly string[],
   signal?: AbortSignal,
   operation: 'delete' | 'hardDelete' = 'delete',
+  opened?: (jobId: string) => Promise<void>,
 ): Promise<BulkDeleteAnswer> {
   let closed = false;
   /** The job's last state, and its message, as the org last told it. */
@@ -228,11 +236,20 @@ export async function bulkDeleteJob(
           get id() {
             return job.id;
           },
-          open: () => sent(1, () => job.open()),
+          open: async () => {
+            await sent(1, () => job.open());
+            const jobId = openedJobId(job);
+            if (jobId !== undefined) await opened?.(jobId);
+          },
           uploadData: (csv) => sent(1, () => job.uploadData(csv)),
           close: async () => {
-            await sent(1, () => job.close());
-            closed = true;
+            try {
+              await sent(1, () => job.close());
+              closed = true;
+            } catch (err: unknown) {
+              closed = whatTheWriteLeft(err) === 'may-have-written';
+              throw err;
+            }
           },
           abort: () => sent(1, () => job.abort()),
           check: async () => {
@@ -313,9 +330,10 @@ export function deletionOrg(conn: Connection, context: string): DeletionOrg {
       const answer = await conn.query<Record<string, unknown>>(soql, { scanAll: true });
       return { records: answer.records };
     },
-    bulkDestroy: (objectApiName, ids, signal) => bulkDeleteJob(bulk, objectApiName, ids, signal),
-    bulkHardDestroy: (objectApiName, ids, signal) =>
-      bulkDeleteJob(bulk, objectApiName, ids, signal, 'hardDelete'),
+    bulkDestroy: (objectApiName, ids, signal, opened) =>
+      bulkDeleteJob(bulk, objectApiName, ids, signal, 'delete', opened),
+    bulkHardDestroy: (objectApiName, ids, signal, opened) =>
+      bulkDeleteJob(bulk, objectApiName, ids, signal, 'hardDelete', opened),
   };
 }
 

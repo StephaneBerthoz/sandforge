@@ -1486,6 +1486,8 @@ export interface DataOpsErrorResponse extends BaseMessage {
     message: string;
     code: string;
     retryable: boolean;
+    /** Of a refusal that waiting ends, when the same act may go (`DataOpsEmptyRefusal.retryAt`). */
+    retryAt?: string;
     /** An erasure refused for several reasons: every one after the first, each under its code. */
     alsoRefused?: DataOpsAutomationRefusal[];
     /** A write that muted and stopped: what its mute assigned, kept quiet and took back. */
