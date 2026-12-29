@@ -13078,7 +13078,7 @@
       "changedUncounted": "{{apiName}} no se pudo volver a contar ({{why}})",
       "changedAlongUncounted": "los registros de {{apiName}} que se van con ellos no se pudieron volver a contar",
       "changedAlong": "ahora se van con ellos {{number}} registros de {{apiName}}, donde la simulación contó {{max}}",
-      "changedUndo": "se irían más registros de los que Deshacer recupera",
+      "changedUndo": "más registros de los que dijo la simulación seguirían perdidos después de Deshacer",
       "changedUnderWay": "{{apiName}} contiene ahora {{number}} registros por eliminar, donde la simulación contó {{max}}: la org cambió más allá de lo confirmado, y el vaciado se detuvo antes de eliminar ninguno. Vuelva a simularlo y luego reanúdelo o deshágalo.",
       "simulationStopped": "La simulación se detuvo antes de tener todos los recuentos: vuelva a simular.",
       "simulationGone": "La simulación con la que se confirmó este vaciado ya no se conserva en este equipo: una simulación se conserva un día. Vuelva a simular y luego vacíe.",

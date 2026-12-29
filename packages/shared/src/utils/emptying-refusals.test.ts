@@ -22,9 +22,9 @@ describe('emptyingRefusalWords', () => {
       emptyingRefusalWords(
         'At least 3 people the simulation did not name other than the user SandForge deletes as ' +
           'changed records of these objects in Acme UAT in the last hour, the last at ' +
-          '2026-10-05T10:20:30.000Z: emptying them would take their work. Empty once they have ' +
-          'stopped, or tick the box that lets their work go, to empty all the same. Nothing was ' +
-          'deleted.',
+          '2026-10-05T10:20:30.000Z: their work would be lost with the emptying. Empty once they ' +
+          'have stopped, or tick the box that lets their work be lost, to empty all the same. ' +
+          'Nothing was deleted.',
       )?.map(({ key }) => key),
     ).toEqual([
       'dataopsEmpty.refused.peopleAtLeast',
@@ -38,8 +38,8 @@ describe('emptyingRefusalWords', () => {
   it('tells each change since the simulation, a reason in the words of the org', () => {
     expect(
       emptyingRefusalWords(
-        'Acme UAT changed since the simulation, beyond what was confirmed: Case is now emptied ' +
-          'too; Lead could not be counted again (QUERY_TIMEOUT: too long; try later). Simulate ' +
+        'Acme UAT changed since the simulation, beyond what was confirmed: the emptying would ' +
+          'now empty Case too; Lead could not be counted again (QUERY_TIMEOUT: too long; try later). Simulate ' +
           'the emptying again. Nothing was deleted.',
       )?.[0],
     ).toEqual({

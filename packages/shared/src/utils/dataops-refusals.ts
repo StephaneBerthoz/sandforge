@@ -290,7 +290,7 @@ const REFUSALS: readonly Wording[] = [
   wording(
     'dataops.verify.refused.valuesGone',
     'No backup or set of slices "{{_}}" of this org is kept on this machine: [the run may have ' +
-      'kept no value, |]the retention may have removed it, or it was taken from another org.',
+      'kept no value, |]the retention may have deleted it, or it was taken from another org.',
   ),
   wording(
     'dataops.refused.verifyRunning',

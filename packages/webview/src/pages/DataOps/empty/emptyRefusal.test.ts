@@ -134,9 +134,9 @@ describe('what an emptying is refused for, in the interface language', () => {
     const said = shown({
       code: 'NO_UNDO',
       message:
-        'up to 12 record(s) would stay gone after Undo (AccountContactRelation of contacts to ' +
+        'up to 12 record(s) would stay deleted after Undo (AccountContactRelation of contacts to ' +
         'other accounts, which Salesforce does not bring back once the contact and that account ' +
-        'have both gone). Accept it to empty all the same, or leave those objects, and Account, ' +
+        'are both deleted). Accept it to empty all the same, or leave those objects, and Account, ' +
         'out. Nothing was deleted.',
     });
     expect(said).toMatch(

@@ -13078,7 +13078,7 @@
       "changedUncounted": "{{apiName}} n'a pas pu être compté de nouveau ({{why}})",
       "changedAlongUncounted": "les enregistrements {{apiName}} qui partent avec n'ont pas pu être comptés de nouveau",
       "changedAlong": "{{number}} enregistrements {{apiName}} partent maintenant avec, là où la simulation en comptait {{max}}",
-      "changedUndo": "davantage d'enregistrements partiraient au-delà de ce qu'Annuler rend",
+      "changedUndo": "plus d'enregistrements que la simulation n'en annonçait resteraient perdus après Annuler",
       "changedUnderWay": "{{apiName}} contient maintenant {{number}} enregistrements à supprimer, là où la simulation en comptait {{max}} : l'org a changé au-delà de ce qui a été confirmé, et le vidage s'est arrêté avant d'en supprimer un seul. Simulez de nouveau, puis reprenez-le ou annulez-le.",
       "simulationStopped": "La simulation a été arrêtée avant que tous les comptes soient faits : simulez de nouveau.",
       "simulationGone": "La simulation sur laquelle ce vidage a été confirmé n'est plus conservée sur cette machine : une simulation se garde un jour. Simulez de nouveau, puis videz.",

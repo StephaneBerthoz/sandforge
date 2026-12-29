@@ -13078,7 +13078,7 @@
       "changedUncounted": "{{apiName}} não pôde ser contado de novo ({{why}})",
       "changedAlongUncounted": "os registros de {{apiName}} que vão junto não puderam ser contados de novo",
       "changedAlong": "{{number}} registros de {{apiName}} agora vão junto, onde a simulação contou {{max}}",
-      "changedUndo": "mais registros iriam além do que o Desfazer traz de volta",
+      "changedUndo": "mais registros do que a simulação disse continuariam perdidos depois do Desfazer",
       "changedUnderWay": "{{apiName}} contém agora {{number}} registros a excluir, onde a simulação contou {{max}}: a org mudou além do que foi confirmado, e o esvaziamento parou antes de excluir qualquer um deles. Simule de novo e depois retome-o ou desfaça-o.",
       "simulationStopped": "A simulação foi parada antes de todas as contagens chegarem: simule de novo.",
       "simulationGone": "A simulação com que este esvaziamento foi confirmado não é mais mantida nesta máquina: uma simulação é mantida por um dia. Simule de novo e depois esvazie.",

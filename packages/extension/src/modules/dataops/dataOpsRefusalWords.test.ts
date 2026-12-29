@@ -572,17 +572,18 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
     ['openRun', 'nothingDeleted'],
   ],
   [
-    'Acme UAT changed since the simulation, beyond what was confirmed: Case is now emptied too; ' +
-      'Lead could not be counted again (QUERY_TIMEOUT); 1,200 Task record(s) now go along, where ' +
-      'the simulation counted 12; more records would go beyond what Undo brings back; …. ' +
-      'Simulate the emptying again. Nothing was deleted.',
+    'Acme UAT changed since the simulation, beyond what was confirmed: the emptying would now ' +
+      'empty Case too; Lead could not be counted again (QUERY_TIMEOUT); the emptying would now ' +
+      'delete 1,200 Task record(s) too, where the simulation counted 12; the Event record(s) the ' +
+      'emptying would delete too could not be counted again; more records would stay deleted ' +
+      'after Undo than the simulation said; …. Simulate the emptying again. Nothing was deleted.',
     ['changed', 'nothingDeleted'],
   ],
   [
-    'at least 1,200 record(s) would stay gone after Undo (Task, which Salesforce does not bring ' +
-      'back, Contact before Account, …): some go before a record they name, as Salesforce ' +
-      'requires, and once both have gone, Undo cannot bring them back. Accept it to empty all the ' +
-      'same, or leave those objects out. Nothing was deleted.',
+    'at least 1,200 record(s) would stay deleted after Undo (Task, which Salesforce does not ' +
+      'bring back, Contact before Account, …): some are deleted before a record they name, as ' +
+      'Salesforce requires, and once both are deleted, Undo cannot bring them back. Accept it to ' +
+      'empty all the same, or leave those objects out. Nothing was deleted.',
     ['noUndoAtLeast', 'nothingDeleted'],
   ],
   [

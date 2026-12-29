@@ -33,9 +33,9 @@ const PEOPLE: readonly Wording[] = [
       wording(
         [key, ...unnamedKeys, ...lastKeys, 'dataopsEmpty.refused.peopleWay'],
         `${least}{{number}} [person|people]${unnamed} other than the user SandForge deletes as ` +
-          `changed records of these objects in {{name}} in the last hour${last}: emptying them ` +
-          'would take their work. Empty once they have stopped, or tick the box that lets their ' +
-          'work go, to empty all the same.',
+          `changed records of these objects in {{name}} in the last hour${last}: their work ` +
+          'would be lost with the emptying. Empty once they have stopped, or tick the box that ' +
+          'lets their work be lost, to empty all the same.',
       ),
     ),
   ),
@@ -132,8 +132,9 @@ const REFUSALS: readonly Wording[] = [
     ).map(([keys, account]) =>
       wording(
         keys,
-        `${records} record(s) would stay gone after Undo ({{_}})[|: some go before a record they ` +
-          'name, as Salesforce requires, and once both have gone, Undo cannot bring them back]. ' +
+        `${records} record(s) would stay deleted after Undo ({{_}})[|: some are deleted before a ` +
+          'record they name, as Salesforce requires, and once both are deleted, Undo cannot ' +
+          'bring them back]. ' +
           `Accept it to empty all the same, or leave those objects${account} out.`,
       ),
     ),
@@ -225,8 +226,8 @@ const REFUSALS: readonly Wording[] = [
   ),
   wording(
     'dataopsEmpty.refused.deletedForGood',
-    '{{runId}} deleted for good: Salesforce brings back nothing a hard delete took, what went ' +
-      'along included.',
+    '{{runId}} deleted for good: Salesforce brings back nothing a hard delete deleted, along ' +
+      'with other records or not.',
   ),
   wording('dataopsEmpty.refused.undoneAlready', '{{runId}} was undone already.'),
   wording(
@@ -249,20 +250,24 @@ const REFUSALS: readonly Wording[] = [
 
 /** What the org holds more of than the simulation showed, change by change. */
 const CHANGED: readonly Wording[] = [
-  wording('dataopsEmpty.refused.changedAdded', '{{apiName}} is now emptied too'),
+  wording('dataopsEmpty.refused.changedAdded', 'the emptying would now empty {{apiName}} too'),
   wording(
     'dataopsEmpty.refused.changedUncounted',
     '{{apiName}} could not be counted again ({{why}})',
   ),
   wording(
     'dataopsEmpty.refused.changedAlongUncounted',
-    'what goes along of {{apiName}} could not be counted again',
+    'the {{apiName}} record(s) the emptying would delete too could not be counted again',
   ),
   wording(
     'dataopsEmpty.refused.changedAlong',
-    '{{number}} {{apiName}} record(s) now go along, where the simulation counted {{max}}',
+    'the emptying would now delete {{number}} {{apiName}} record(s) too, where the simulation ' +
+      'counted {{max}}',
   ),
-  wording('dataopsEmpty.refused.changedUndo', 'more records would go beyond what Undo brings back'),
+  wording(
+    'dataopsEmpty.refused.changedUndo',
+    'more records would stay deleted after Undo than the simulation said',
+  ),
 ];
 
 /** What changed, and the deletes an undo waits for. */

@@ -13078,7 +13078,7 @@
       "changedUncounted": "{{apiName}} konnte nicht erneut gezählt werden ({{why}})",
       "changedAlongUncounted": "die {{apiName}}-Datensätze, die mitgehen, konnten nicht erneut gezählt werden",
       "changedAlong": "{{number}} {{apiName}}-Datensätze gehen jetzt mit, wo die Simulation {{max}} gezählt hat",
-      "changedUndo": "mehr Datensätze würden über das hinausgehen, was Rückgängig zurückholt",
+      "changedUndo": "mehr Datensätze blieben nach Rückgängig weg, als die Simulation gesagt hat",
       "changedUnderWay": "{{apiName}} enthält jetzt {{number}} zu löschende Datensätze, wo die Simulation {{max}} gezählt hat: Die Org hat sich über das Bestätigte hinaus geändert, und das Leeren wurde gestoppt, bevor es einen davon gelöscht hat. Simulieren Sie es erneut, und setzen Sie es dann fort oder machen Sie es rückgängig.",
       "simulationStopped": "Die Simulation wurde gestoppt, bevor alle Zählungen vorlagen: Simulieren Sie erneut.",
       "simulationGone": "Die Simulation, auf der dieses Leeren bestätigt wurde, wird auf diesem Rechner nicht mehr aufbewahrt: Eine Simulation wird einen Tag aufbewahrt. Simulieren Sie erneut, und leeren Sie dann.",
