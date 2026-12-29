@@ -78,11 +78,13 @@ import {
   redactText,
   withPlainSeparators,
   withinLength,
+  wordsOf,
   type KnownValue,
   type NamesAround,
   type RedactionOptions,
 } from './textRedaction.js';
 import { addressesIn } from './webAddresses.js';
+import { withoutAccents, type WordsAsWritten } from './wordsAsWritten.js';
 
 /**
  * A French social security number of fifteen characters, its key included,
@@ -146,7 +148,7 @@ function numberProof(
  * What is read of a value, read once: a record's values are looked for in
  * each of its texts, the same ones.
  */
-function once<T extends boolean | string | RegExp>(
+function once<T extends boolean | WordsAsWritten>(
   read: (value: KnownValue) => T,
 ): (value: KnownValue) => T {
   const kept = new WeakMap<KnownValue, T>();
@@ -155,18 +157,6 @@ function once<T extends boolean | string | RegExp>(
     kept.set(value, held);
     return held;
   };
-}
-
-/**
- * A value found as whole words whatever their case, any spacing between them,
- * written as the text is read ({@link withPlainSeparators}).
- */
-function wordsPattern(original: string): RegExp {
-  const words = withPlainSeparators(original)
-    .split(/\s+/)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('\\s+');
-  return new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
 /**
@@ -328,13 +318,8 @@ const isGivenName = once(
 /** Whether a value is a placeholder, "Unknown" ({@link isPlaceholder}). */
 const holdsPlaceholder = once(({ original }) => isPlaceholder(original));
 
-/** The first word of a value, in lower case: a text that lacks it lacks the value. */
-const firstWordOf = once(
-  ({ original }) => withPlainSeparators(original).trim().split(/\s/)[0]?.toLowerCase() ?? '',
-);
-
-/** The pattern a value is looked for with as words. */
-const patternOf = once(({ original }) => wordsPattern(original.trim()));
+/** A value as its words are looked for. */
+const wordsIn = once(({ original }) => wordsOf(original));
 
 /** Whether a value holds the digits of a phone, eight or more. */
 const holdsANumber = once(({ original }) => original.replace(/\D/g, '').length >= 8);
@@ -508,36 +493,35 @@ function provenSpans(
   for (const [start, end] of cards) add(start, end - start, REDACTION_TOKENS.card);
   // The record's phone whatever signs split its digits: a slash, an en dash, two spaces.
   for (const { start, starts, end } of held) spans.push({ start, end, starts });
-  const lower = text.toLowerCase();
+  const plain = withoutAccents(text);
   for (const value of words) {
-    if (!lower.includes(firstWordOf(value))) continue;
-    for (const match of text.matchAll(patternOf(value))) add(match.index, match[0].length);
+    if (!wordsIn(value).mayStandIn(plain)) continue;
+    for (const { index, found } of wordsIn(value).in(text)) add(index, found.length);
   }
   // A first or a middle name beside another of the record's names, each the
   // other's among them, or where it names the person alone: a common word —
   // "Dean" — took "Dean of Students" for the record's.
-  const foundOf = (name: string): Array<[number, number]> =>
-    [...text.matchAll(wordsPattern(name))].map((match) => [
-      match.index,
-      match.index + match[0].length,
-    ]);
+  const stretchesOf = (name: WordsAsWritten): Array<[number, number]> =>
+    name.mayStandIn(plain)
+      ? [...name.in(text)].map(({ index, found }) => [index, index + found.length])
+      : [];
   const others = (givenNames.length > 0 ? names : []).map((other) => ({
     ...other,
-    found: foundOf(other.name),
+    found: stretchesOf(wordsOf(other.name)),
   }));
+  const isBare = (stretch: string): boolean => stretch.replace(AROUND, '') === '';
   for (const value of givenNames) {
     const name = value.original.trim();
     const own = name.toLowerCase();
-    // A field that holds the name alone, a nickname or a name in use: the
-    // person's, whatever the word.
-    const whole = text.replace(AROUND, '').toLowerCase() === own;
     const readAlone = wordsOfAFirstName(name) !== undefined;
     const beside = others.flatMap((other) =>
       other.given && other.name.toLowerCase() === own ? [] : other.found,
     );
-    for (const [start, end] of foundOf(name)) {
+    for (const [start, end] of stretchesOf(wordsIn(value))) {
       if (
-        whole ||
+        // A field that holds the name alone, a nickname or a name in use: the
+        // person's, whatever the word.
+        (isBare(text.slice(0, start)) && isBare(text.slice(end))) ||
         beside.some(([from, to]) => besideName(text, start, end, from, to)) ||
         (readAlone && namesThemAlone(text, start, end))
       ) {

@@ -279,6 +279,37 @@ describe('redactText', () => {
     expect(redactText(text, { known: [site], digest })).toBe(text);
   });
 
+  it('finds a name of several words with a space or a hyphen, without its accents and in any case, never by one of them', () => {
+    const known: KnownValue[] = [
+      { original: 'Jean-Pierre', masked: 'Alex', field: 'FirstName' },
+      { original: 'Lefèvre Dupré', masked: 'Ashbury', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactText(text, { known, digest });
+    for (const text of [
+      'Call Jean-Pierre Lefèvre Dupré today',
+      'Call Jean Pierre Lefèvre-Dupré today',
+      'Call JEAN PIERRE LEFEVRE-DUPRE today',
+      'Call jean pierre lefevre dupre today',
+      'Call Jean\u00a0Pierre Lefevre\u2011Dupre today',
+    ]) {
+      expect(redact(text), text).toBe('Call Alex Ashbury today');
+    }
+    expect(redact('<p>Call JEAN PIERRE</p>')).toBe('<p>Call Alex</p>');
+    for (const text of ['Jean called Pierre', 'Mme Dupré, not Lefèvre', 'Jean, Pierre et Paul']) {
+      expect(redact(text), text).toBe(text);
+    }
+    expect(knownValuesLeftIn('JEAN PIERRE called', known)).toEqual([known[0]]);
+    expect(knownValuesLeftIn('Pierre called', known)).toEqual([]);
+  });
+
+  it('finds a name of one word without its accents under a capital, and leaves the word of the language', () => {
+    const known: KnownValue[] = [{ original: 'Côté', masked: 'Ashbury', field: 'LastName' }];
+    expect(redactText('Dossier COTE, Mme Cote, m. côté', { known, digest })).toBe(
+      'Dossier Ashbury, Mme Ashbury, m. Ashbury',
+    );
+    expect(redactText('La cote du titre', { known, digest })).toBe('La cote du titre');
+  });
+
   it('matches the record’s values as whole words, whatever their case', () => {
     const redacted = redactText('JEAN called; Jeanne did not. dupont-free is not Dupont.', {
       known: CONTACT,

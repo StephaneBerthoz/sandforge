@@ -48,6 +48,7 @@ import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { addressesIn } from './webAddresses.js';
+import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
 /** Where every address redact writes goes: `.invalid` never resolves (RFC 6761). */
 const UNDELIVERABLE_DOMAIN = 'example.invalid';
@@ -416,8 +417,8 @@ interface Known {
   emails: Map<string, string>;
   /** By the last eight digits of the number, what stands before them with it ({@link phonesOf}). */
   phones: Map<string, { prefix: string; replacement: string }>;
-  /** The other values, each found as whole words whatever their case. */
-  words: Array<{ pattern: RegExp; replacement: string }>;
+  /** The other values, each found as whole words under each way they are written. */
+  words: Array<{ words: WordsAsWritten; replacement: string }>;
   /** The names of the run's other records. */
   names?: NamesAround;
   /** The companies among them that a text may name without their legal form. */
@@ -634,18 +635,9 @@ export function isContactPointValue(value: string): boolean {
   return EMAIL_VALUE.test(trimmed) || phonesOf(trimmed).length > 0;
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * A value found as whole words whatever their case, any spacing between them:
- * a street on two lines. Looked for in a text whose hyphens are written as
- * one ({@link withPlainSeparators}), and so written itself.
- */
-function wordsPattern(original: string): RegExp {
-  const words = withPlainSeparators(original).split(/\s+/).map(escapeRegExp).join('\\s+');
-  return new RegExp(`(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`, 'giu');
+/** A value as its words are looked for in a text read with plain separators ({@link withPlainSeparators}). */
+export function wordsOf(original: string): WordsAsWritten {
+  return new WordsAsWritten(withPlainSeparators(original));
 }
 
 /**
@@ -735,7 +727,7 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
       known.phones.set(key, { prefix, replacement });
     }
     if (isLookedForAsWritten(original)) {
-      known.words.push({ pattern: wordsPattern(original), replacement });
+      known.words.push({ words: wordsOf(original), replacement });
     }
   }
   return known;
@@ -755,7 +747,7 @@ export function namesCompany(written: string, { original, short }: KnownValue): 
   }
   const stands = (at: number): boolean => !apart.some(([start, end]) => at >= start && at < end);
   if (whole.length >= 3 && !isPlaceholder(whole)) {
-    for (const { index } of matchesOf(wordsPattern(whole), text)) if (stands(index)) return true;
+    for (const { index } of wordsOf(whole).in(text)) if (stands(index)) return true;
   }
   return short !== undefined && shortNamesIn(text, short).some(([start]) => stands(start));
 }
@@ -1072,7 +1064,7 @@ function holdsValue(text: string, value: KnownValue): boolean {
   }
   const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
-  return isLookedForAsWritten(original) && wordsPattern(original).test(text);
+  return isLookedForAsWritten(original) && !wordsOf(original).in(text).next().done;
 }
 
 /**
@@ -1133,8 +1125,10 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
         `redacted-${digest(`redact:email:${lower}`).slice(0, 8)}@${UNDELIVERABLE_DOMAIN}`,
     );
   }
-  for (const { pattern, replacement } of known.words) {
-    for (const { index, found: value } of matchesOf(pattern, text)) {
+  const plain = known.words.length > 0 ? withoutAccents(text) : '';
+  for (const { words, replacement } of known.words) {
+    if (!words.mayStandIn(plain)) continue;
+    for (const { index, found: value } of words.in(text)) {
       add(index, value.length, 1, replacement);
     }
   }

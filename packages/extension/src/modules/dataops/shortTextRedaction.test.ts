@@ -658,6 +658,39 @@ describe('redactShortText', () => {
     expect(alone('FirstName', 'Al', 'Prix Al dente')).toBe('Prix Al dente');
   });
 
+  it('takes a compound name under each way of writing it, and neither of its halves', () => {
+    const known: KnownValue[] = [
+      { original: 'Jean-Pierre', masked: 'Avery', field: 'FirstName' },
+      { original: 'Lefèvre-Dupré', masked: 'Lane', field: 'LastName' },
+    ];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    for (const text of [
+      'Dossier Jean-Pierre Lefèvre-Dupré',
+      'Dossier Jean Pierre Lefèvre Dupré',
+      'Dossier JEAN PIERRE LEFEVRE DUPRE',
+      'Dossier jean pierre lefevre-dupre',
+    ]) {
+      expect(redact(text), text).toBe('Dossier Avery Lane');
+    }
+    expect(redact('LEFEVRE DUPRE, renouvellement')).toBe('Lane, renouvellement');
+    expect(redact('Rappeler Jean Pierre demain')).toBe('Rappeler Avery demain');
+    // A nickname, whole in its field.
+    expect(redact('JEAN PIERRE')).toBe('Avery');
+    expect(redact('jean pierre')).toBe('Avery');
+    for (const text of ['Rappeler Jean demain', 'Voir Pierre et Paul', 'Résidence Dupré']) {
+      expect(redact(text), text).toBe(text);
+    }
+    // Under a first name field of two words, as an org types it.
+    const typed: KnownValue[] = [
+      { original: 'Marie Claude', masked: 'Avery', field: 'FirstName' },
+      { original: 'Roy', masked: 'Lane', field: 'LastName' },
+    ];
+    const read = (text: string): string => redactShortText(text, { known: typed, digest });
+    expect(read('Rappel MARIE-CLAUDE ROY')).toBe('Rappel Avery Lane');
+    expect(read('Rappel Marie-Claude')).toBe('Rappel Avery');
+    expect(read('Rappel Claude')).toBe('Rappel Claude');
+  });
+
   it('takes the first name beside a lower-case initial, and that of a couple written before or after their name', () => {
     const known: KnownValue[] = [
       { original: 'Dean', masked: 'Jordan', field: 'FirstName' },

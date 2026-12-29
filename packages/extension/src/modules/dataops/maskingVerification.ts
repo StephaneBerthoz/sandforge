@@ -69,6 +69,8 @@ import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
 import { countHistoryLeft, historyOf, type HistoryOrg } from './maskingHistory.js';
 import { maskedEncryptedFields, viewsEncryptedDataOnce } from '../sync/encryptedFields.js';
+import { withPlainSeparators, wordsOf } from './textRedaction.js';
+import type { WordsAsWritten } from './wordsAsWritten.js';
 
 /**
  * The most requests a verification sends when it is not told otherwise. Each
@@ -382,22 +384,11 @@ export function readGroups(fields: readonly string[]): string[][] {
   });
 }
 
-/** Words of a name, for a whole-word search of it. */
-function namePattern(name: string): RegExp | undefined {
-  const words = name
-    .trim()
-    .split(/\s+/)
-    .filter((word) => word !== '')
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (words.length < 2) return undefined;
-  return new RegExp(`(?<![\\p{L}\\p{N}])${words.join('\\s+')}(?![\\p{L}\\p{N}])`, 'iu');
-}
-
 /** What one record's kept values are looked for as, in its other text fields. */
 interface Needles {
   emails: Set<string>;
   phones: Set<string>;
-  name?: RegExp;
+  name?: WordsAsWritten;
 }
 
 /** The addresses, numbers and full name a record's kept values give. */
@@ -433,8 +424,7 @@ function needlesOf(
       isFilledValue(firstName) &&
       isFilledValue(lastName)
     ) {
-      const pattern = namePattern(`${firstName} ${lastName}`);
-      if (pattern) needles.name = pattern;
+      needles.name = wordsOf(`${firstName} ${lastName}`);
     }
   }
   return needles;
@@ -463,7 +453,7 @@ function foundIn(text: string, needles: Needles): MaskingFoundAs[] {
       }
     }
   }
-  if (needles.name?.test(text)) found.push('name');
+  if (needles.name && !needles.name.in(withPlainSeparators(text)).next().done) found.push('name');
   return found;
 }
 

@@ -765,7 +765,12 @@ mask:
   hundred a request, then each person once, and leaves the name of anyone its
   own filter leaves as they are. An org that refuses that read keeps those
   names in the texts: the log says so, and **Verify** counts them. A name of
-  the record is found as a whole word, whatever its case --
+  the record is found as a whole word, whatever its case and, since 1.96.0,
+  under each way of writing it: a hyphen or a space between the words of a
+  compound name, its accents or none, `JEAN PIERRE` and `jean pierre` for
+  Jean-Pierre, never "Jean" alone; a name of one word without its accents
+  with a capital, `COTE` for Côté, "la cote" staying a word of the
+  language --
   a first name alone too, a common word among them: a text is read by a
   tester, and "Dean called" names him --, never a placeholder the record
   holds for one, `Unknown`, `N/A`, `Non renseigné` (see short texts below); a
@@ -847,7 +852,9 @@ mask:
   since 1.95.0 -- in the groups of a country, `06 12 34 56 78`,
   `(212) 555-0123`, `212-555-0123`, `020 7946 0958`, or in any layout after a
   word that says phone, `Tel 0612345678`, `Mobile: 06.12.34.56.78` --, the
-  name, the email or the phone the run wrote over on the record -- a phone in any
+  name, the email or the phone the run wrote over on the record -- a name
+  with a hyphen or a space between its words and with its accents or none, as
+  in a long text, a phone in any
   layout, `04.98.76.54.32` and `04/98/76/54/32` among them, by its last
   eight digits --, and the web address the run empties on the record, its
   website or a profile, whatever its protocol, `www.` and its final slash:
