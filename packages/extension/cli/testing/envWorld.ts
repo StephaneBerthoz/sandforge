@@ -84,6 +84,8 @@ interface WorldField {
   type: string;
   createable: boolean;
   nillable: boolean;
+  /** Set for a field the org fills when a record comes without it, as it does a checkbox. */
+  defaultedOnCreate?: true;
   length?: number;
   referenceTo?: string[];
   relationshipName?: string;
@@ -163,6 +165,7 @@ const PREFIX: Readonly<Record<string, string>> = {
   PricebookEntry: '01u',
   Product2: '01t',
   Follow_Up__c: 'a0F',
+  AccountContactRelation: '07k',
 };
 
 /** The type a rule's field is described with; a text for what a rule draws as one. */
@@ -269,6 +272,41 @@ const CHILDREN_WITH_FOLLOW_UPS: Readonly<Record<string, readonly MemoryChild[]>>
   Contact: [{ childSObject: FOLLOW_UP, field: 'Contact__c' }],
 };
 
+/** The relation of a contact to an account, in an org with Contacts to Multiple Accounts. */
+const RELATION = 'AccountContactRelation';
+
+/** The field of such an org's contacts a Frozen configuration may deactivate them by. */
+const ACTIVE_FIELD: WorldField = {
+  name: 'IsActive__c',
+  type: 'boolean',
+  createable: true,
+  nillable: false,
+  defaultedOnCreate: true,
+};
+
+const RELATION_FIELDS: readonly WorldField[] = [
+  { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+  ...['Account', 'Contact'].map((object) => ({
+    name: `${object}Id`,
+    type: 'reference',
+    createable: true,
+    nillable: false,
+    length: 18,
+    referenceTo: [object],
+    relationshipName: object,
+  })),
+  { name: 'IsDirect', type: 'boolean', createable: false, nillable: false },
+];
+
+/** The same objects, each relation deleted along with its account and with its contact. */
+const CHILDREN_WITH_RELATIONS: Readonly<Record<string, readonly MemoryChild[]>> = {
+  Account: [
+    ...(CHILDREN['Account'] ?? []),
+    { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+  ],
+  Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
+};
+
 /**
  * The org to fill, whose describes say records may be deleted, but those of
  * an object a test puts in `undeletable`: a sweep reads no object they do not
@@ -278,6 +316,33 @@ class DeletingOrg extends MemoryRestoreOrg {
   override async describe(objectApiName: string): Promise<unknown> {
     return { deletable: true, ...((await super.describe(objectApiName)) as object) };
   }
+}
+
+/**
+ * The org with its methods on the object itself, as `removalOrg` answers one:
+ * a sweep run through a handler spreads it to add its counts (`sweepOrgOf`),
+ * which leaves the methods of a class behind.
+ */
+function withOwnMethods<Org extends MemoryRemovalOrg>(org: Org): Org {
+  const own = Object.create(org) as Org;
+  for (
+    let from: object = Object.getPrototypeOf(org) as object;
+    from !== Object.prototype;
+    from = Object.getPrototypeOf(from) as object
+  ) {
+    for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(from))) {
+      if (typeof value !== 'function' || name === 'constructor' || Object.hasOwn(own, name)) {
+        continue;
+      }
+      Object.defineProperty(own, name, {
+        value: (value as (...given: unknown[]) => unknown).bind(org),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+  return own;
 }
 
 /** The source org a forge resource clones from. */
@@ -309,6 +374,13 @@ export interface EnvWorldOptions {
    * for a run, which a removal leaves and a sweep takes.
    */
   opensFollowUps?: true;
+  /**
+   * Set for an org with Contacts to Multiple Accounts: it writes a direct
+   * relation to its account with each contact, one made by hand too
+   * ({@link EnvWorld.makeContact}). Its contacts have a checkbox, ticked
+   * unless told, that says they are active.
+   */
+  relatesContacts?: true;
   /** A Seed template the org takes whole: its objects described, and the standard price book held. */
   template?: SeedTemplate;
 }
@@ -367,9 +439,16 @@ export class EnvWorld {
     this.objects = {
       ...OBJECTS,
       ...(options.opensFollowUps ? { [FOLLOW_UP]: FOLLOW_UP_FIELDS } : {}),
+      ...(options.relatesContacts
+        ? { Contact: [...(OBJECTS['Contact'] ?? []), ACTIVE_FIELD], [RELATION]: RELATION_FIELDS }
+        : {}),
       ...(options.template !== undefined ? objectsOf(options.template) : {}),
     };
-    this.children = options.opensFollowUps ? CHILDREN_WITH_FOLLOW_UPS : CHILDREN;
+    this.children = options.opensFollowUps
+      ? CHILDREN_WITH_FOLLOW_UPS
+      : options.relatesContacts
+        ? CHILDREN_WITH_RELATIONS
+        : CHILDREN;
     this.organizationId = options.organizationId ?? '00D000000000009AAA';
     this.sourceOrganizationId = options.source?.organizationId ?? SOURCE_ORG_ID;
     // Its updates made, as a rewind's give-back sends them (`envCheckpointWorld.ts`).
@@ -400,7 +479,7 @@ export class EnvWorld {
         ? { scratch: true as const }
         : {}),
     }));
-    vi.mocked(removalOrg).mockReturnValue(this.org);
+    vi.mocked(removalOrg).mockReturnValue(withOwnMethods(this.org));
     vi.mocked(targetAutomationReader).mockReturnValue({
       read: async (): Promise<ForgeTargetAutomation> => this.automation,
     } as unknown as ReturnType<typeof targetAutomationReader>);
@@ -457,6 +536,18 @@ export class EnvWorld {
       this.org.add(objectApiName, { ...row, Id: id, CreatedById: by, LastModifiedById: by }, at);
       return id;
     });
+  }
+
+  /**
+   * A contact someone makes by hand under an account, now, as `by`: with its
+   * relation to that account, in an org that writes one.
+   *
+   * @returns Its id.
+   */
+  makeContact(row: Omit<MemoryRow, 'Id'>, by = MEMORY_ORG_USER): string {
+    const id = `${PREFIX['Contact']}${String(this.made++).padStart(12, '0')}AAA`;
+    this.takeContact({ ...row, Id: id }, by);
+    return id;
   }
 
   /** Put records in the source org, a day before now, each its own Id. */
@@ -540,6 +631,30 @@ export class EnvWorld {
     };
   }
 
+  /** A contact as an org with Contacts to Multiple Accounts takes it: its relation written with it. */
+  private takeContact(row: MemoryRow, by: string): void {
+    const at = orgStamp(Date.now());
+    const users = { CreatedById: by, LastModifiedById: by };
+    const related = this.options.relatesContacts === true;
+    this.org.add(
+      'Contact',
+      { ...(related ? { [ACTIVE_FIELD.name]: true } : {}), ...row, ...users },
+      at,
+    );
+    if (!related || typeof row['AccountId'] !== 'string') return;
+    this.org.add(
+      RELATION,
+      {
+        Id: `${PREFIX[RELATION]}${String(this.made++).padStart(12, '0')}AAA`,
+        AccountId: row['AccountId'],
+        ContactId: row.Id,
+        IsDirect: true,
+        ...users,
+      },
+      at,
+    );
+  }
+
   /** What the org's flow does as a contact is written: a follow-up on it, by the user who wrote it. */
   private openFollowUp(contactId: string): void {
     this.org.add(
@@ -574,6 +689,10 @@ export class EnvWorld {
               };
             }
             const id = `${PREFIX[objectApiName] ?? '0xx'}${String(this.made++).padStart(12, '0')}AAA`;
+            if (this.options.relatesContacts && objectApiName === 'Contact') {
+              this.takeContact({ ...record, Id: id }, MEMORY_ORG_USER);
+              return { success: true, id, errors: [] };
+            }
             this.org.add(
               objectApiName,
               {

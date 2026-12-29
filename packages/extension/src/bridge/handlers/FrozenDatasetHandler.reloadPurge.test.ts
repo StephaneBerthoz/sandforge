@@ -614,6 +614,29 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       });
     });
 
+    it('goes on over a person account of the load, whose own contact, active still, is no one’s', async () => {
+      const flagged = (object: string, more: string[]) =>
+        tied.shape(object, { fields: [...TIED_DEFAULT_FIELDS, 'IsPersonAccount', ...more] });
+      flagged('Account', ['PersonContactId']);
+      flagged('Contact', ['IsActive__c']);
+      tied.row('Contact', CONTACT)!.AccountId = null;
+      Object.assign(tied.row('Account', ACCOUNT)!, {
+        IsPersonAccount: true,
+        PersonContactId: BY_HAND,
+      });
+      // The contact Salesforce makes with that account, which goes with it.
+      const its = { AccountId: ACCOUNT, IsActive__c: true };
+      tied.add(
+        'Contact',
+        made(BY_HAND, 'Its own', ACCOUNT_MADE, { ...its, IsPersonAccount: true }),
+      );
+
+      await reload();
+
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+    });
+
     it('goes on when what hangs from its account is a contact an earlier reload deactivated', async () => {
       // The purge keeps the account a contact it deactivates hangs from, and
       // that contact is no longer the load's: read as one made by hand, it

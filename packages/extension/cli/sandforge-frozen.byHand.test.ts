@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', async (original) => ({
+  ...(await original<typeof import('./sfSession.js')>()),
+  loadOrg: vi.fn(),
+  makeConn: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
+  ...(await original<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+import type { ForgeSweepResult, FrozenOthersUnderKept } from '@sandforge/shared';
+import { EnvWorld } from './testing/envWorld.js';
+import { freezeDataset } from './testing/frozenDataset.js';
+
+/*
+ * `sandforge-frozen load --reload` over a contact someone made by hand under
+ * an account of the load, in an org that writes a relation to its account
+ * with each contact, whose configuration deactivates contacts: the command's
+ * own `main`, its load, its removal and its sweep through the panel's handler
+ * on the memory org. The records are read in the org, never in what the
+ * command says of them.
+ */
+
+const T0 = Date.parse('2026-11-03T09:00:00.000Z');
+
+let dir: string;
+let config: string;
+let journalBefore: string | undefined;
+let world: EnvWorld;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(T0);
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-by-hand-'));
+  journalBefore = process.env['SANDFORGE_JOURNAL_DIR'];
+  process.env['SANDFORGE_JOURNAL_DIR'] = join(dir, 'journal');
+  const datasetDir = await freezeDataset(join(dir, 'dataset'), {
+    accounts: 2,
+    perAccount: 1,
+    mark: 'loaded',
+  });
+  config = join(dir, 'frozen.json');
+  writeFileSync(
+    config,
+    JSON.stringify({
+      rootObject: 'Account',
+      axes: [],
+      edgeCases: [],
+      sasDir: join(dir, 'sas'),
+      datasetDir,
+      undeletableObjects: { Contact: 'IsActive__c' },
+    }),
+  );
+  world = new EnvWorld({ scratch: true, relatesContacts: true });
+});
+
+afterEach(() => {
+  if (journalBefore === undefined) delete process.env['SANDFORGE_JOURNAL_DIR'];
+  else process.env['SANDFORGE_JOURNAL_DIR'] = journalBefore;
+  rmSync(dir, { recursive: true, force: true });
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** What the test reads of the report a load posted. */
+interface LoadReport {
+  purge: {
+    keptUnderDeactivated?: Record<string, number>;
+    othersUnderKept?: FrozenOthersUnderKept;
+  };
+  sweeps?: Array<{ result?: ForgeSweepResult }>;
+}
+
+/** Run the command, `seconds` after the one before, and read its answer. */
+async function frozen(seconds: number, ...line: string[]) {
+  vi.setSystemTime(Date.now() + seconds * 1000);
+  const [step, ...flags] = line;
+  const run = await world.runner(
+    'sandforge-frozen',
+    [step, '--config', config, '--target', 'TGT', ...flags, '--yes', '--json'],
+    new AbortController().signal,
+  );
+  const answer = JSON.parse(run.stdout) as {
+    posted: Array<{
+      type: string;
+      payload: { report?: LoadReport; code?: string; message?: string };
+    }>;
+  };
+  const posted = (type: string) => answer.posted.find((message) => message.type === type)?.payload;
+  return {
+    code: run.code,
+    said: run.stderr,
+    refused: posted('frozen:load:error'),
+    report: posted('frozen:load:response')?.report,
+  };
+}
+
+/** The contact made by hand under the first account loaded, as the org holds it. */
+function byHand(active: boolean): { account: string; held: () => unknown } {
+  const account = String(world.records('Account')[0]?.['Id']);
+  const id = world.makeContact({ LastName: 'By hand', AccountId: account, IsActive__c: active });
+  return {
+    account,
+    held: () => world.records('Contact').find((contact) => contact['Id'] === id),
+  };
+}
+
+const accounts = (): unknown[] => world.records('Account').map((account) => account['Id']);
+
+describe('load --reload over a contact made by hand under an account of the load', () => {
+  it('goes on over an inactive one, made since: the account stays, the contact is left as it is and counted as someone’s', async () => {
+    const loaded = await frozen(0, 'load');
+    expect(loaded.code, loaded.said).toBe(0);
+    const first = await frozen(600, 'load', '--reload');
+    vi.setSystemTime(Date.now() + 600_000);
+    const { account, held } = byHand(false);
+    const before = held();
+
+    const second = await frozen(600, 'load', '--reload');
+
+    // Refused, it named the relation Salesforce wrote with the contact.
+    expect(first.code, first.said).toBe(0);
+    expect(second.code, second.said).toBe(0);
+    expect(second.refused).toBeUndefined();
+    // Of the contacts the first reload deactivated, none is someone's.
+    expect(first.report?.purge.othersUnderKept).toBeUndefined();
+    expect(second.report?.purge.othersUnderKept).toEqual({ someones: { Contact: 1 }, untold: {} });
+    expect(accounts()).toContain(account);
+    expect(held()).toEqual(before);
+  });
+
+  it('with --sweep, leaves and names an inactive one made within the minute of the load, which it counts as someone’s', async () => {
+    const loaded = await frozen(0, 'load');
+    vi.setSystemTime(Date.now() + 5_000);
+    const { account, held } = byHand(false);
+    const before = held();
+
+    const reloaded = await frozen(600, 'load', '--reload', '--sweep');
+
+    expect(loaded.code, loaded.said).toBe(0);
+    expect(reloaded.code, reloaded.said).toBe(0);
+    expect(reloaded.report?.purge.othersUnderKept?.someones).toEqual({ Contact: 1 });
+    expect(reloaded.report?.sweeps?.map((sweep) => sweep.result?.leftInPlace)).toEqual([
+      [{ objectApiName: 'Contact', count: 1 }],
+    ]);
+    expect(accounts()).toContain(account);
+    expect(held()).toEqual(before);
+  });
+
+  it('refuses over an active one, naming the contact and never its relation; the first way out it names leaves that contact as it is', async () => {
+    const loaded = await frozen(0, 'load');
+    vi.setSystemTime(Date.now() + 600_000);
+    const { account, held } = byHand(true);
+    const before = held();
+
+    const refused = await frozen(600, 'load', '--reload');
+
+    expect(loaded.code, loaded.said).toBe(0);
+    expect(refused.code).toBe(1);
+    expect(refused.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
+    expect(refused.refused?.message).toMatch(/Contact/);
+    expect(refused.refused?.message).not.toMatch(/AccountContactRelation/);
+    expect(refused.refused?.message).toMatch(
+      /not told to include these:[\s\S]*Or, for Account, deactivate[\s\S]*told to include them/,
+    );
+    expect(held()).toEqual(before);
+
+    const removed = await frozen(60, 'remove');
+    const again = await frozen(60, 'load');
+
+    expect(removed.code, removed.said).toBe(3);
+    expect(again.code, again.said).toBe(0);
+    expect(accounts()).toContain(account);
+    expect(held()).toEqual(before);
+  });
+
+  it('goes on once that contact is deactivated, the other way out it names', async () => {
+    await frozen(0, 'load');
+    vi.setSystemTime(Date.now() + 600_000);
+    const { held } = byHand(true);
+    const id = String((held() as { Id: string }).Id);
+    const refused = await frozen(600, 'load', '--reload');
+    world.org.edit('Contact', id, { IsActive__c: false });
+
+    const reloaded = await frozen(600, 'load', '--reload');
+
+    expect(refused.refused?.message).toMatch(/deactivate/);
+    expect(reloaded.code, reloaded.said).toBe(0);
+    expect(held()).toMatchObject({ LastName: 'By hand', IsActive__c: false });
+  });
+
+  it('deletes that contact by the last way out alone, which says so', async () => {
+    await frozen(0, 'load');
+    vi.setSystemTime(Date.now() + 600_000);
+    const { account, held } = byHand(true);
+    const refused = await frozen(600, 'load', '--reload');
+
+    const removed = await frozen(60, 'remove', '--include-changed');
+    const again = await frozen(60, 'load');
+
+    expect(refused.refused?.message).toMatch(
+      /are deleted too when the removal is told to include them/,
+    );
+    expect(removed.code, removed.said).toBe(0);
+    expect(again.code, again.said).toBe(0);
+    expect(accounts()).not.toContain(account);
+    expect(held()).toBeUndefined();
+  });
+});

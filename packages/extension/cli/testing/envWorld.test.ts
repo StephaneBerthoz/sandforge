@@ -28,6 +28,8 @@ vi.mock('../../src/core/connection/ConnectionHelper.js', async (original) => ({
   getJsforceConnection: vi.fn(),
 }));
 
+import type { Connection } from 'jsforce';
+import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
 import { EnvWorld, runInProcess } from './envWorld.js';
 import { freezeDataset } from './frozenDataset.js';
 
@@ -269,6 +271,37 @@ describe('the world of the environment’s tests', () => {
     expect(world.calls.map((call) => [call.script, call.code])).toEqual([
       ['sandforge-dataops', 0],
       ['sandforge-dataops', 0],
+    ]);
+  });
+
+  it('writes a relation to its account with each contact when told to, one made by hand too', async () => {
+    const world = new EnvWorld({ scratch: true, relatesContacts: true });
+    const plain = new EnvWorld({ scratch: true });
+    const [account] = world.copyIn('Account', [{ Name: 'Held' }]);
+
+    const id = world.makeContact({ LastName: 'By hand', AccountId: account });
+    world.makeContact({ LastName: 'Under none', IsActive__c: false });
+    plain.makeContact({ LastName: 'By hand', AccountId: account });
+
+    expect(world.records('Contact').map((contact) => contact['IsActive__c'])).toEqual([
+      true,
+      false,
+    ]);
+    expect(world.records('AccountContactRelation')).toEqual([
+      expect.objectContaining({ AccountId: account, ContactId: id, IsDirect: true }),
+    ]);
+    expect(plain.records('AccountContactRelation')).toEqual([]);
+  });
+
+  it('hands a removal its org with the methods on it, so that a sweep that spreads it still reads', async () => {
+    const world = new EnvWorld({ scratch: true });
+    const [account] = world.copyIn('Account', [{ Name: 'Held' }]);
+
+    const spread = { ...removalOrg({} as Connection, 'a sweep') };
+
+    expect(await spread.describe('Account')).toMatchObject({ name: 'Account', deletable: true });
+    expect((await spread.query('SELECT Id FROM Account')).records).toEqual([
+      expect.objectContaining({ Id: account }),
     ]);
   });
 
