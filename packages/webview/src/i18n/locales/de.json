@@ -6219,7 +6219,10 @@
           "off_one": "{{count}} personenbezogenes Feld gefunden, geschrieben, wie die Quelle es enthält.",
           "off_other": "{{count}} personenbezogene Felder gefunden, geschrieben, wie die Quelle sie enthält.",
           "texts_one": "{{count}} Textfeld enthält, was sich wie ein Name liest.",
-          "texts_other": "{{count}} Textfelder enthalten, was sich wie ein Name liest."
+          "texts_other": "{{count}} Textfelder enthalten, was sich wie ein Name liest.",
+          "textsUnread": "Die Texte wurden nicht auf Namen geprüft.",
+          "textsNotRead_one": "Die Texte von {{count}} Objekt wurden nicht auf Namen geprüft.",
+          "textsNotRead_other": "Die Texte von {{count}} Objekten wurden nicht auf Namen geprüft."
         },
         "compliance": {
           "failed": "Der Compliance-Bericht konnte nicht erstellt werden.",

@@ -323,6 +323,29 @@ describe('the line of each row', () => {
     expect(anonymizationRowSaid(t, { ...said, personalFields: 0 }).state).toBe('toRead');
   });
 
+  it('Personal data: is never ready where the texts were not read, all of them or those of some objects', () => {
+    const t = i18n.t as TFunction;
+    const said = { personalFields: 3, anonymizes: true };
+    const fields = '3 personal fields found, anonymized as the run writes them. ';
+    expect(anonymizationRowSaid(t, { ...said, textsNotRead: 'all' })).toEqual({
+      summary: `${fields}The texts were not read for names.`,
+      state: 'toRead',
+    });
+    expect(anonymizationRowSaid(t, { ...said, textsNotRead: 1 }).summary).toBe(
+      `${fields}The texts of 1 object were not read for names.`,
+    );
+    expect(anonymizationRowSaid(t, { ...said, textsLikeNames: 2, textsNotRead: 4 })).toEqual({
+      summary:
+        `${fields}2 text fields hold what reads as a name. ` +
+        'The texts of 4 objects were not read for names.',
+      state: 'toRead',
+    });
+    expect(anonymizationRowSaid(t, { ...said, textsNotRead: 0 }).state).toBe('ready');
+    expect(
+      anonymizationRowSaid(t, { ...said, anonymizes: false, textsNotRead: 'all' }).summary,
+    ).not.toContain('names');
+  });
+
   it('Personal data: adds the verdict of the framework chosen, its row standing where the more pressing part stands', () => {
     const t = i18n.t as TFunction;
     const anonymized = { personalFields: 3, anonymizes: true };

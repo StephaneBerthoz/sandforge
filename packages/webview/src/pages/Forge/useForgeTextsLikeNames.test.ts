@@ -160,12 +160,34 @@ describe('useForgeTextsLikeNames', () => {
       rows: 40,
     });
 
-    // The tab left and come back to asks nothing; an object more, for itself.
+    // Review left and come back to asks nothing of what was read; an object more, for itself.
+    act(() => run('org-once', graphOf(node('Case'), node('Asset'))));
     unmount();
     renderHook(() => useForgeTextsLikeNames(false));
     expect(requests()).toHaveLength(1);
     act(() => run('org-once', graphOf(node('Case'), node('Contact'))));
     expect(requests()[1].payload.objects).toEqual(['Contact']);
+  });
+
+  it('asks again, as Review opens again, for an object the org refused: access given since is seen', () => {
+    run('org-refused', graphOf(node('Case'), node('Task')));
+    const { result, rerender, unmount } = renderHook(() => useForgeTextsLikeNames(false));
+    fromExtension('forge:texts-like-names:response', requests()[0].id, ANSWER);
+    rerender();
+    // Not while it is open: the refusal is said.
+    expect(requests()).toHaveLength(1);
+    expect(result.current.refused).toHaveLength(1);
+
+    unmount();
+    const again = renderHook(() => useForgeTextsLikeNames(false));
+    expect(requests()[1].payload.objects).toEqual(['Task']);
+    fromExtension('forge:texts-like-names:response', requests()[1].id, {
+      ...ANSWER,
+      objects: [{ objectApiName: 'Task', rows: 3, fields: [] }],
+      refused: [],
+      notRead: [],
+    });
+    expect(again.result.current).toMatchObject({ refused: [], rows: 43 });
   });
 
   it('asks nothing while the run does not anonymize, or another read of the org goes', () => {

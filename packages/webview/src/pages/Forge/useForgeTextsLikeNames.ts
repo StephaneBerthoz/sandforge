@@ -22,6 +22,13 @@ type ReadOfAnObject =
  */
 const READ = new Map<string, Map<string, ReadOfAnObject>>();
 
+/** Forget the objects an org refused: whoever opens Review again may have been given them since. */
+function forgetRefusals(): void {
+  for (const known of READ.values()) {
+    for (const [name, answer] of known) if ('refused' in answer) known.delete(name);
+  }
+}
+
 /** What an org's objects were read of so far. */
 const readOf = (orgId: string): Map<string, ReadOfAnObject> => READ.get(orgId) ?? new Map();
 
@@ -98,7 +105,8 @@ export function textsLikeNamesOf(
 /**
  * Asks which texts of the run's objects hold values that read as someone's
  * full name, once the anonymization tab shows and the run anonymizes: a query
- * an object, each object once for the life of the window.
+ * an object, each object once for the life of the window, but one the org
+ * refused, asked for again each time Review opens.
  *
  * @param wait - Asks nothing yet: another read of the same org is under way.
  */
@@ -112,6 +120,9 @@ export function useForgeTextsLikeNames(wait: boolean): ForgeTextsLikeNamesState 
   const [error, setError] = useState<string | null>(null);
   /** How many answers `READ` was given: a new one draws what it now holds. */
   const [answers, setAnswers] = useState(0);
+
+  // Before the first ask: Review is opened again.
+  useEffect(forgetRefusals, []);
 
   useEffect(() => {
     if (wait || !anonymizes || sourceOrgId === '' || !graph) return;

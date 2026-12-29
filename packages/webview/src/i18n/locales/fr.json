@@ -6219,7 +6219,10 @@
           "off_one": "{{count}} champ personnel trouvé, écrit tel que la source le détient.",
           "off_other": "{{count}} champs personnels trouvés, écrits tels que la source les détient.",
           "texts_one": "{{count}} champ texte contient ce qui se lit comme un nom.",
-          "texts_other": "{{count}} champs texte contiennent ce qui se lit comme un nom."
+          "texts_other": "{{count}} champs texte contiennent ce qui se lit comme un nom.",
+          "textsUnread": "Les textes n'ont pas été lus à la recherche de noms.",
+          "textsNotRead_one": "Les textes de {{count}} objet n'ont pas été lus à la recherche de noms.",
+          "textsNotRead_other": "Les textes de {{count}} objets n'ont pas été lus à la recherche de noms."
         },
         "compliance": {
           "failed": "Le rapport de conformité n'a pas pu être établi.",

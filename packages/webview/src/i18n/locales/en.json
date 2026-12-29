@@ -6219,7 +6219,10 @@
           "off_one": "{{count}} personal field found, written as the source holds it.",
           "off_other": "{{count}} personal fields found, written as the source holds them.",
           "texts_one": "{{count}} text field holds what reads as a name.",
-          "texts_other": "{{count}} text fields hold what reads as a name."
+          "texts_other": "{{count}} text fields hold what reads as a name.",
+          "textsUnread": "The texts were not read for names.",
+          "textsNotRead_one": "The texts of {{count}} object were not read for names.",
+          "textsNotRead_other": "The texts of {{count}} objects were not read for names."
         },
         "compliance": {
           "failed": "The compliance report could not be made.",

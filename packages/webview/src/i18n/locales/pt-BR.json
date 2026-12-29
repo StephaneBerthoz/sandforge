@@ -6219,7 +6219,10 @@
           "off_one": "{{count}} campo pessoal encontrado, gravado como a origem o mantém.",
           "off_other": "{{count}} campos pessoais encontrados, gravados como a origem os mantém.",
           "texts_one": "{{count}} campo de texto contém o que se lê como um nome.",
-          "texts_other": "{{count}} campos de texto contêm o que se lê como um nome."
+          "texts_other": "{{count}} campos de texto contêm o que se lê como um nome.",
+          "textsUnread": "Os textos não foram lidos em busca de nomes.",
+          "textsNotRead_one": "Os textos de {{count}} objeto não foram lidos em busca de nomes.",
+          "textsNotRead_other": "Os textos de {{count}} objetos não foram lidos em busca de nomes."
         },
         "compliance": {
           "failed": "Não foi possível gerar o relatório de conformidade.",

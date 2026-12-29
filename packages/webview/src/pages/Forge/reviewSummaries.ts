@@ -242,17 +242,25 @@ export interface AnonymizationRowInput {
   anonymizes: boolean;
   /** The texts no rule replaces that hold what reads as someone's name. */
   textsLikeNames?: number;
+  /** What was not read for such texts: how many objects, or all of them, the read having failed. */
+  textsNotRead?: number | 'all';
 }
 
 /** The anonymization part of the Personal data row, the texts to look at after it. */
 export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
   const fields = personalFieldsSaid(t, input);
-  const texts = input.anonymizes ? (input.textsLikeNames ?? 0) : 0;
-  if (texts === 0) return fields;
-  return {
-    summary: `${fields.summary} ${t('forgeRun.review.row.anonymization.texts', { count: texts })}`,
-    state: 'toRead',
-  };
+  if (!input.anonymizes) return fields;
+  const { textsLikeNames: texts = 0, textsNotRead: notRead = 0 } = input;
+  const said = [
+    ...(texts > 0 ? [t('forgeRun.review.row.anonymization.texts', { count: texts })] : []),
+    // A read that found nothing is not one that could not look.
+    ...(notRead === 'all' ? [t('forgeRun.review.row.anonymization.textsUnread')] : []),
+    ...(notRead !== 'all' && notRead > 0
+      ? [t('forgeRun.review.row.anonymization.textsNotRead', { count: notRead })]
+      : []),
+  ];
+  if (said.length === 0) return fields;
+  return { summary: [fields.summary, ...said].join(' '), state: 'toRead' };
 }
 
 /** The personal fields found, and whether the run anonymizes them. */

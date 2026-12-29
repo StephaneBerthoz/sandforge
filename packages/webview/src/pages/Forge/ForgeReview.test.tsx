@@ -1633,6 +1633,48 @@ describe('ForgeReview', () => {
     expect(screen.getByTestId('review-row-anonymization-state').textContent).toBe('To read');
   });
 
+  it('says on the Personal data row that the texts were not read for names, the read failed or refused', () => {
+    mockSendBridgeMessage.mockImplementation((type: unknown) =>
+      type === 'forge:texts-like-names:request' ? 'texts-request' : undefined,
+    );
+    // An org of its own: what is read of one is kept for the life of the window.
+    mockConfig = { ...defaultConfig, sourceOrgId: 'org-texts' };
+    const answer = (kind: string, payload: unknown): void =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: `resp-${kind}`,
+              type: `forge:texts-like-names:${kind}`,
+              timestamp: Date.now(),
+              correlationId: 'texts-request',
+              payload,
+            },
+            origin: '',
+          }),
+        );
+      });
+    const said = (): string =>
+      `${screen.getByTestId('review-row-anonymization-state').textContent}: ` +
+      screen.getByTestId('review-row-anonymization-summary').textContent;
+    const fields = '3 personal fields found, anonymized as the run writes them.';
+
+    const { unmount } = render(<ForgeReview />);
+    answer('error', { message: 'TIMEOUT' });
+    expect(said()).toBe(`To read: ${fields} The texts were not read for names.`);
+    unmount();
+
+    render(<ForgeReview />);
+    answer('response', {
+      rowsMost: 200,
+      objects: [],
+      requests: 2,
+      refused: [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }],
+      notRead: ['Contact'],
+    });
+    expect(said()).toBe(`To read: ${fields} The texts of 2 objects were not read for names.`);
+  });
+
   it('says on the Metadata row how many differences it found', () => {
     mockMetadataDiffs = [
       {
