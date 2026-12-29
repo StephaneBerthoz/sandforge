@@ -204,6 +204,37 @@ describe('the removal of a run whose overwritten records someone changed while i
     expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: 'Before' });
   });
 
+  it('leaves the account a colleague changes as its update is on its way, twice, and gives the others of the call back', async () => {
+    const update = org.update.bind(org);
+    let theirs = false;
+    org.update = async (...call) => {
+      if (!theirs && call[0] === 'Account') {
+        theirs = true;
+        org.edit('Account', ACCOUNTS[0], { Phone: 'Theirs' }, COLLEAGUE);
+      }
+      return update(...call);
+    };
+
+    const first = await remove();
+
+    expect(theirs).toBe(true);
+    expect(first.status).toBe('partial');
+    expect(back(first, 'Account')).toMatchObject({ planned: 12, restored: 11, keptChanged: 1 });
+    expect(back(first, 'Contact')).toMatchObject({ restored: 12, keptChanged: 0 });
+    expect(row('Account', ACCOUNTS[0])).toMatchObject({
+      Description: 'After',
+      Phone: 'Theirs',
+      LastModifiedById: COLLEAGUE,
+    });
+    expect(syncRestorePlan(run(store.of()))).toEqual([
+      { objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNTS[0]] },
+    ]);
+
+    const second = await remove();
+    expect(back(second, 'Account')).toMatchObject({ planned: 1, restored: 0, keptChanged: 1 });
+    expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: 'After', Phone: 'Theirs' });
+  });
+
   it('keeps for the next removal who had changed what, out of all the run wrote', async () => {
     changed(org, 'Contact', CONTACTS[0], 50, COLLEAGUE);
 

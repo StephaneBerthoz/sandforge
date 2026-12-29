@@ -237,6 +237,36 @@ describe('the undo of a rewind that wrote over records someone changed while it 
     expect(industry(t.org, MANY[0])).toBe('Theirs');
   });
 
+  it('leaves the account a colleague changes as its update is on its way, twice, and gives the others of the call back', async () => {
+    const { t, rewindId } = await manyGivenBack();
+    const update = t.org.update.bind(t.org);
+    let theirs = false;
+    t.org.update = async (...call) => {
+      if (!theirs) {
+        theirs = true;
+        clock.now += 1_000;
+        t.org.edit('Account', MANY[0], { Industry: 'Theirs' }, COLLEAGUE);
+      }
+      return update(...call);
+    };
+
+    const first = await undone(t, rewindId);
+
+    expect(theirs).toBe(true);
+    expect(first.status).toBe('partial');
+    expect(first.restored).toEqual([
+      expect.objectContaining({ planned: 24, restored: 23, keptChanged: 1 }),
+    ]);
+    expect(industry(t.org, MANY[0])).toBe('Theirs');
+    expect(industry(t.org, MANY[1])).toBe('Since');
+
+    const second = await undone(t, rewindId);
+    expect(second.restored).toEqual([
+      expect.objectContaining({ planned: 1, restored: 0, keptChanged: 1 }),
+    ]);
+    expect(industry(t.org, MANY[0])).toBe('Theirs');
+  });
+
   it('gives back everything an integration dated anew, and names it', async () => {
     const { t, rewindId } = await manyGivenBack();
     for (const id of MANY) changedMeanwhile(t.org, 'Account', id, { Synced: true }, INTEGRATION);

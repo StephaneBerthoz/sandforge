@@ -302,6 +302,28 @@ describe('record removal', () => {
     });
   });
 
+  it('holds an update to the date it is given, and never a delete, which the org then fails whole', async () => {
+    const update = vi.fn().mockResolvedValue([]);
+    const destroy = vi.fn().mockResolvedValue([]);
+    const conn = { sobject: vi.fn(() => ({ update, destroy })) } as unknown as Connection;
+    const session = orgSession(conn, 'removal');
+    const id = '003000000000001AAA';
+
+    await session.update('Contact', [{ Id: id, Email: null }], {
+      unmodifiedSince: Date.parse('2026-11-05T09:00:07.000Z'),
+    });
+    await session.destroy('Contact', [id]);
+
+    expect(update).toHaveBeenCalledWith([{ Id: id, Email: null }], {
+      headers: {
+        'Sforce-Duplicate-Rule-Header': 'allowSave=true',
+        'Sforce-Auto-Assign': 'FALSE',
+        'If-Unmodified-Since': 'Thu, 05 Nov 2026 09:00:07 GMT',
+      },
+    });
+    expect(destroy).toHaveBeenCalledWith([id]);
+  });
+
   it('calls a write that partly landed partial, and sums the objects', () => {
     expect(writeStatus(3, 0)).toBe('success');
     expect(writeStatus(3, 1)).toBe('partial');
