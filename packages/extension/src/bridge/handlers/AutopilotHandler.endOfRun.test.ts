@@ -529,6 +529,55 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
     expect(settled['Lead']).toMatchObject({ status: 'stopped', recordCount: 0, notSent: 2 });
   });
 
+  it('tells the page the orders it activated short of a product the target refused', async () => {
+    const rows = {
+      Order: [{ Id: 'ord1', Status: 'Activated' }],
+      OrderItem: [
+        { Id: 'item1', OrderId: 'ord1' },
+        { Id: 'item2', OrderId: 'ord1' },
+      ],
+    };
+    const { running } = await startRun({
+      id: 'exec-short',
+      plan: planOf(['Order'], ['OrderItem']),
+      rows,
+      edges: [lookup('Order', 'OrderItem', 'OrderId')],
+      batchSize: 200,
+      query: sourceOf(rows),
+      insert: (name, records) =>
+        records.map((_, i) =>
+          name === 'OrderItem' && i === 1
+            ? refused('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'One a line', [])
+            : { id: `${name}T${i}`, success: true, errors: [] },
+        ),
+      orgs: {
+        queryTarget: async (soql) =>
+          soql === 'SELECT ApiName, StatusCode FROM OrderStatus'
+            ? [
+                { ApiName: 'Draft', StatusCode: 'Draft' },
+                { ApiName: 'Activated', StatusCode: 'Activated' },
+              ]
+            : [],
+        update: async (_name, records) =>
+          records.map((record) => ({ id: String(record['Id']), success: true, errors: [] })),
+      },
+    });
+    await running;
+
+    const postToWebview = deps.broker.postToWebview as Mock<(message: BaseMessage) => void>;
+    const completed = postToWebview.mock.calls
+      .map(([message]) => message as BaseMessage & { payload: Record<string, unknown> })
+      .find((message) => message.type === 'autopilot:completed');
+    expect(completed?.payload['statusesGivenShort']).toEqual([
+      {
+        objectApiName: 'Order',
+        lacking: 'OrderItem',
+        records: 1,
+        named: [{ id: 'OrderT0', lacks: 1 }],
+      },
+    ]);
+  });
+
   it('counts an order whose status the target refused, for two reasons, once, apart from what a stop leaves', async () => {
     // Summed per reason, one order read as two drafts; and the audit said it
     // under the stop's column, "left a draft, the run stopped", of a run that

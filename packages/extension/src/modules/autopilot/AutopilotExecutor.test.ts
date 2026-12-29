@@ -1773,6 +1773,48 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
       expect(result.statuses).toEqual({ Order: { applied: 1, refusals: [] } });
     });
 
+    it('names an order it activates short of a product the target refused', async () => {
+      const update = vi.fn<NonNullable<AutopilotExecutorDeps['update']>>(async (_name, records) =>
+        written(...records.map((r) => String(r['Id']))),
+      );
+      const products = {
+        ...rows,
+        OrderItem: [
+          { Id: 'itemSrc', OrderId: 'ordActive' },
+          { Id: 'itemRefused', OrderId: 'ordActive' },
+          { Id: 'itemOfDraft', OrderId: 'ordDraft' },
+        ],
+      };
+      const deps = makeDeps({
+        query: sourceOf(products),
+        remapper: new RecordIdRemapper(),
+        queryTarget: async (soql) =>
+          soql === 'SELECT ApiName, StatusCode FROM OrderStatus' ? orderStatuses : [],
+        update,
+        batchSize: 200,
+      });
+      const no = refused('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'One a line', []);
+      vi.mocked(deps.insert)
+        .mockResolvedValueOnce(written('801A', '801B'))
+        .mockResolvedValueOnce([...written('802A'), no, no]);
+
+      const result = await new AutopilotExecutor(deps).execute(
+        wavesOf('Order', 'OrderItem'),
+        [itemEdge],
+        [],
+        countsOf(products),
+      );
+
+      // The draft lacks its product too, and was given no status.
+      expect(result.statuses).toEqual({
+        Order: {
+          applied: 1,
+          refusals: [],
+          givenShort: { lacking: 'OrderItem', records: 1, named: [{ id: '801A', lacks: 1 }] },
+        },
+      });
+    });
+
     it('says why a status was not applied, and leaves the order a draft', async () => {
       const update = vi.fn<NonNullable<AutopilotExecutorDeps['update']>>(async () => [
         refused('FIELD_INTEGRITY_EXCEPTION', 'Commande sans produit', ['Status']),

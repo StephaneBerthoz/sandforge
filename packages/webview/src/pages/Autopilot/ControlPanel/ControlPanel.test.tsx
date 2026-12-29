@@ -469,6 +469,27 @@ describe('ControlPanel', () => {
       expect(screen.queryByTestId('control-run-status')).toBeNull();
     });
 
+    it('names the orders activated without all of their products', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(
+        <ControlPanel
+          runStatus="partial"
+          statusesGivenShort={[
+            {
+              objectApiName: 'Order',
+              lacking: 'OrderItem',
+              records: 1,
+              named: [{ id: '801000000000001AAA', lacks: 1 }],
+            },
+          ]}
+        />,
+      );
+
+      expect(screen.getByTestId('control-statuses-given-short').textContent).toContain(
+        'Order: 1 record got its status back but lacks OrderItem records it has in the source: 801000000000001AAA.',
+      );
+    });
+
     it('says, object by object, how many records stayed drafts and why', () => {
       mockStoreState.executionStatus = 'completed';
       render(

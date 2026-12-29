@@ -12,6 +12,7 @@ import type {
   FrozenSmallerCalls,
   MutedAutomation,
   NamesInTexts,
+  StatusesGivenShort,
 } from '@sandforge/shared';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { useSendMessage } from '../../../hooks/useMessageBus';
@@ -25,6 +26,7 @@ import { RunRelationsPart } from './RunRelationsPart';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
+import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
@@ -80,6 +82,8 @@ export interface ControlPanelProps {
   lookupsNotFilled?: readonly AutopilotLookupsNotFilled[];
   /** Once the run ended, per object, the records it wrote that stay drafts, and why. */
   statusesNotApplied?: readonly AutopilotStatusesNotApplied[];
+  /** Once the run ended, per object, the orders it activated without all of their products. */
+  statusesGivenShort?: ReadonlyArray<StatusesGivenShort & { objectApiName: string }>;
   /** Once the run ended, what a Salesforce limit of the target cost it in smaller calls. */
   smallerCalls?: readonly FrozenSmallerCalls[];
   /** Once the run ended, the target's duplicate rules on the objects it wrote records of. */
@@ -106,6 +110,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   namesInTexts,
   lookupsNotFilled = [],
   statusesNotApplied = [],
+  statusesGivenShort = [],
   smallerCalls = [],
   duplicateRules,
   contactPoints,
@@ -366,6 +371,15 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       {/* Linked rather than written, and given what they lacked: what the
           target refused of it is on no node, their records being in. */}
       <RunRelationsPart directRelations={directRelations} linkedWithout={linkedWithout} />
+      {/* Written, and activated short of a product the target refused. */}
+      {statusesGivenShort.length > 0 && (
+        <div className="px-4 py-2 border-b border-(--sf-border)">
+          <StatusesGivenShortNote
+            entries={statusesGivenShort}
+            testId="control-statuses-given-short"
+          />
+        </div>
+      )}
 
       {/* Written, but at a cost: the calls a limit of the target refused. */}
       {smallerCalls.length > 0 && (

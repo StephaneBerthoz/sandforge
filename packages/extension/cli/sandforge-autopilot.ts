@@ -2457,6 +2457,18 @@ export function outcomeLines(
       `  ${name.padEnd(28)} statuses applied ${statuses.applied}  refused ${statuses.leftDraft ?? 0}`,
     );
     reasons(statuses.refusals);
+    // Activated all the same: the refused product alone was named.
+    const short = statuses.givenShort;
+    if (short) {
+      const named = short.named.map(({ id, lacks }) => `${id} lacks ${lacks}`).join(', ');
+      const more = short.records - short.named.length;
+      lines.push(
+        `      ${short.records} record(s) given their status without all of the ${short.lacking} ` +
+          `records they have in the source, which did not go in: ${named}` +
+          `${more > 0 ? `, and ${more} more` : ''}. Settle why first; then, in the target, set ` +
+          'each back to a draft, add what it lacks and give it its status again.',
+      );
+    }
   }
   lines.push(...smallerCallsLines(result.smallerCalls ?? []));
   // The record types the target gave the records created without one, read

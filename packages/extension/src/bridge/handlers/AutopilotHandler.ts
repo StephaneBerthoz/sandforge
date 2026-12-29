@@ -4,6 +4,7 @@ import type {
   AutopilotGraph,
   AutopilotLookupsNotFilled,
   AutopilotStatusesNotApplied,
+  StatusesGivenShort,
   AutopilotNodeProgress,
   AutopilotNodeRunStatus,
   AutopilotOneLineTexts,
@@ -1929,6 +1930,7 @@ export class AutopilotHandler implements DomainHandler {
       const lookupsNotFilled: AutopilotLookupsNotFilled[] = [];
       /** What the end of the run left a draft in the records written, per object. */
       const statusesNotApplied: AutopilotStatusesNotApplied[] = [];
+      const statusesGivenShort: Array<StatusesGivenShort & { objectApiName: string }> = [];
 
       for (const wave of plan.waves) {
         for (const objectApiName of wave.objects) {
@@ -2075,6 +2077,11 @@ export class AutopilotHandler implements DomainHandler {
             });
             written.set(name, { ...counted(), statusesNotApplied: leftDraft });
           }
+          // Activated short of a product the target refused: the refused one
+          // alone was named, and the order read as whole.
+          if (statuses?.givenShort) {
+            statusesGivenShort.push({ objectApiName: name, ...statuses.givenShort });
+          }
         }
       }
 
@@ -2124,6 +2131,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...directRelationsOfRun(result),
         ...linkedWithoutOfRun(result),
+        ...(statusesGivenShort.length > 0 ? { statusesGivenShort } : {}),
         ...(result.stopped
           ? {
               stopped: true,

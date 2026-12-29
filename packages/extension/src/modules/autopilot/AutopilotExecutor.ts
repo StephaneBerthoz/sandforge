@@ -26,6 +26,7 @@ import type {
   RecordTypeGivenBasis,
   RecordTypeNamed,
   SentAgainForALock,
+  StatusesGivenShort,
   WithoutRecordTypeWhy,
   LinkedWithoutField,
 } from '@sandforge/shared';
@@ -78,6 +79,7 @@ import { LookupPatchSet } from '../../core/common/lookupPatches.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
+import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
 import {
   RECORD_TYPES_SOQL,
@@ -109,6 +111,7 @@ import {
   PERSON_CONTACT_FIELD,
   RowsLeftToThePlatform,
   STATUS_LIFECYCLES,
+  STATUS_NEEDS_CHILDREN,
   TASK,
   accountKindOf,
   draftStartOf,
@@ -446,6 +449,12 @@ export interface StatusOutcome {
    * gave: `refusals` counts a record under each. Absent when there are none.
    */
   leftDraft?: number;
+  /**
+   * Of `applied`, the orders short of products they have in the source, which
+   * did not go in: the target asks for one, and takes the status without the
+   * others. Absent when there are none.
+   */
+  givenShort?: StatusesGivenShort;
 }
 
 /** Execution result summary */
@@ -1165,6 +1174,13 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private standardPricebook: { source: string; target: string } | undefined;
   /** Statuses set aside at insert, applied once the last wave is in. */
   private readonly deferredStatuses: DeferredStatus[] = [];
+  /** Counts the products an order lacks when it is given its status: see `ShortOfRows`. */
+  private readonly shortOfRows = new ShortOfRows((sourceId) =>
+    Object.entries(STATUS_NEEDS_CHILDREN)
+      .flatMap(([parent, child]) => [parent, child.object])
+      .map((name) => this.deps.remapper.getTargetId(name, sourceId))
+      .find((id) => id !== undefined),
+  );
   /** The target's lookups per object, kept for the run. */
   private readonly lookupsByObject = new Map<string, Promise<readonly DescribedLookup[] | null>>();
   /** Source record type → target record type, when both orgs said. */
@@ -2926,6 +2942,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     state: ObjectState,
   ): Promise<void> {
     const mappings: Array<[string, string]> = [];
+    this.shortOfRows.read(objectApiName, batch);
 
     // The standard price book is matched, never inserted — mapped already.
     let rows = batch;
@@ -4413,6 +4430,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           const outcome = results[index];
           if (outcome?.success) {
             applied++;
+            this.shortOfRows.gaveStatus(objectApiName, entry.id, entry.status);
             return;
           }
           if (outcome === NEVER_SENT) {
@@ -4428,6 +4446,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         refusals: refusals.list(),
         ...(leftDraft > 0 ? { leftDraft } : {}),
       };
+    }
+    for (const [objectApiName, givenShort] of this.shortOfRows.counted()) {
+      Object.assign(outcomes[objectApiName] ?? {}, { givenShort });
     }
     this.deferredStatuses.length = 0;
     return outcomes;

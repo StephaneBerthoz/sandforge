@@ -1,3 +1,4 @@
+import type { StatusesGivenShort } from '../../constants/status-children.js';
 import type { MutedAutomation } from '../../utils/automation-mute.js';
 import type { BaseMessage } from './base.messages.js';
 import type {
@@ -415,6 +416,12 @@ export interface AutopilotCompleted extends BaseMessage {
      * partial with any. Absent when there are none.
      */
     linkedWithout?: Array<LinkedWithoutField & { objectApiName: string }>;
+    /**
+     * Per object, in plan order, the orders given back the status they had in
+     * the source without all of the products they hold there, which did not go
+     * in. Absent when there are none.
+     */
+    statusesGivenShort?: Array<StatusesGivenShort & { objectApiName: string }>;
   };
 }
 

@@ -361,6 +361,31 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('names the orders given their status short of products the target refused', () => {
+    const lines = outcomeLines({
+      totalSuccess: 7,
+      totalFailure: 5,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Order', 'OrderItem'],
+      failedObjects: [],
+      skippedObjects: [],
+      statuses: {
+        Order: {
+          applied: 5,
+          refusals: [],
+          givenShort: { lacking: 'OrderItem', records: 3, named: [{ id: '801A', lacks: 2 }] },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      '      3 record(s) given their status without all of the OrderItem records they have in the ' +
+        'source, which did not go in: 801A lacks 2, and 2 more. Settle why first; then, in the ' +
+        'target, set each back to a draft, add what it lacks and give it its status again.',
+    );
+  });
+
   it('counts the records the target refused a status or a lookup, once each, whatever reasons it gave', () => {
     // Summed by reason, one order refused for two read "refused 2".
     const two = [
