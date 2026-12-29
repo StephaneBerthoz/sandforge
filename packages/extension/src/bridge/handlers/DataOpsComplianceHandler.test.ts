@@ -592,9 +592,9 @@ describe('DataOpsComplianceHandler', () => {
       orgId: '00D000000000001AAA',
     } as never);
     const { requestId } = await searchJane();
-    let atFirstWrite: DataChangeMark[] = [];
-    org.update.mockImplementationOnce(async (records: Array<Record<string, unknown>>) => {
-      atFirstWrite = await dataChangesOfOrg('00D000000000001AAA');
+    let atFirstWrite: DataChangeMark[] | undefined;
+    org.update.mockImplementation(async (records: Array<Record<string, unknown>>) => {
+      atFirstWrite ??= await dataChangesOfOrg('00D000000000001AAA');
       return records.map((r) => ({
         success: false,
         id: r.Id,

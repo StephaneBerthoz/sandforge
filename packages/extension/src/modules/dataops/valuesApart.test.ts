@@ -139,6 +139,11 @@ describe('values kept apart where the org holds a field unique', () => {
     expect(like('jane.doe@acme.example')).toMatch(/^[a-z]{4}\.[a-z]{3}@example\.invalid$/);
     // No letter and no digit: there is nothing to draw.
     expect(like('---')).toBeUndefined();
+    // Asked again: the letters a number opens with stay, its digits do not; a name's go.
+    expect(like('BE 0123-456-789', 1)).toMatch(/^BE \d{4}-\d{3}-\d{3}$/);
+    expect(like('BE 0123-456-789', 1)).not.toBe('BE 0123-456-789');
+    expect(like('Doe 1980', 1)).not.toMatch(/^Doe/);
+    expect(like('Dupont123456', 1)).not.toMatch(/^Dup/);
     // Under a number's own count of digits, and no field's most.
     const number = rule({ unique: true, type: 'double', digits: 16 });
     expect(String(apart.madeUp(number, 4321, 0, true))).toMatch(/^[1-9]\d{3}$/);

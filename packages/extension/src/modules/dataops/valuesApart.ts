@@ -56,6 +56,9 @@ export interface GivenApart {
   records: number;
 }
 
+/** The letters an identity number opens with, three at most, then six digits or more: of no one alone. */
+const CODE_OF_A_NUMBER = /^(\p{L}{1,3})[\s-]?(?=\p{N}(?:\P{N}?\p{N}){5})[^@]*$/u;
+
 /** The values of a run, field by field, kept apart where they must be. One per run. */
 export class ValuesApart {
   /** Per field, whose value each one written stands for, as a digest. */
@@ -117,7 +120,9 @@ export class ValuesApart {
    * @param attempt - Another value for each, where the org refused the one before.
    * @param likeIt - Whether it is written in the layout of `read`: a letter
    *   for a letter, a digit for a digit, the rest kept, as a rule on the
-   *   format of an identity number asks for.
+   *   format of an identity number asks for; from the second attempt on, the
+   *   letters an identity number opens with are kept too, a country's or a
+   *   kind of number's, which such a rule spells out.
    */
   madeUp(
     rule: RuleOnItsField,
@@ -132,7 +137,7 @@ export class ValuesApart {
       const drawn = holdsNumber(takes.type)
         ? this.number(rule, value, n, likeIt)
         : likeIt
-          ? this.like(rule, value, n)
+          ? this.like(rule, value, n, attempt > 0)
           : this.pseudonyms.of(
               objectApiName,
               fieldApiName,
@@ -168,10 +173,16 @@ export class ValuesApart {
     return true;
   }
 
-  /** `read` with each letter and each digit drawn again; an address goes where no mail reaches it. */
-  private like(rule: RuleOnItsField, read: string, n: number): string | null {
+  /**
+   * `read` with each letter and each digit drawn again; an address goes where
+   * no mail reaches it.
+   *
+   * @param codeKept - Whether the letters a number opens with stay ({@link CODE_OF_A_NUMBER}).
+   */
+  private like(rule: RuleOnItsField, read: string, n: number, codeKept: boolean): string | null {
     const at = ADDRESS.test(read) ? read.lastIndexOf('@') : -1;
-    const own = at < 0 ? read : read.slice(0, at);
+    const code = (codeKept && CODE_OF_A_NUMBER.exec(read)?.[1]) || '';
+    const own = at < 0 ? read.slice(code.length) : read.slice(0, at);
     let drawn = 0;
     let digest: Buffer = Buffer.alloc(0);
     const next = (of: string): string => {
@@ -181,7 +192,7 @@ export class ValuesApart {
     const like = own.replace(/\p{Lu}|\p{L}|\p{N}/gu, (each) =>
       next(/\p{N}/u.test(each) ? DIGITS : /\p{Lu}/u.test(each) ? LETTERS.toUpperCase() : LETTERS),
     );
-    const written = at < 0 ? like : `${like}@example.invalid`;
+    const written = at < 0 ? code + like : `${like}@example.invalid`;
     return drawn > 0 && lengthFits(written, rule.takes?.length) ? written : null;
   }
 

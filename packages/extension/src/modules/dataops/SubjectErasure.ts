@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
-  DataOpsAnonymizationRule,
   DataOpsAutomationObject,
   RemovalPlanObject,
   SubjectEraseMode,
@@ -14,6 +15,8 @@ import { byIdReads } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
+import { erasingAnotherWay } from './erasureRefused.js';
+import { takesOf, type RuleOnItsField } from './fieldTakes.js';
 import type { OrgSession, WriteCounts } from './RecordRemoval.js';
 import {
   countRelated,
@@ -48,6 +51,8 @@ export interface PreparedErasure {
   /** Anonymize: the records as read, and how each field is overwritten. */
   records?: Array<Record<string, unknown>>;
   erased?: ErasedField[];
+  /** Anonymize: the object's fields, as its describe gives them. */
+  described?: DescribedObject['fields'];
   /** Delete: the records to delete. */
   ids?: string[];
   /**
@@ -96,6 +101,7 @@ async function prepareAnonymization(
     objectApiName: object.name,
     records,
     erased: erasure.fields,
+    described: object.fields,
     plan: {
       objectApiName: object.name,
       label: object.label,
@@ -235,37 +241,40 @@ export function erasureWrittenOf(plan: readonly RemovalPlanObject[]): DataOpsAut
 
 /**
  * The anonymizer's rules for one object's erasure. Each carries no salt, so
- * the engine draws its made-up values from the key it was built with.
+ * the engine draws its made-up values from the key it was built with, and what
+ * its field takes, so that a value made up fits it and is no other record's
+ * where the org holds each once.
  */
-function erasureRules(
-  objectApiName: string,
-  erased: readonly ErasedField[],
-): DataOpsAnonymizationRule[] {
+function erasureRules(objectApiName: string, erased: readonly ErasedField[]): RuleOnItsField[] {
   return erased.map((e) => ({
     objectApiName,
     fieldApiName: e.field.name,
     method: e.method,
     config: {},
+    ...takesOf(e.field),
   }));
 }
 
 /**
  * Run a prepared erasure: overwrite with the DataOps anonymizer, or delete.
  * Objects planned as refused are left alone, and every record the org refuses
- * is counted, not dropped.
+ * is counted, not dropped. One refused for the value of a field goes again
+ * with that field written another way first (`erasureRefused.ts`).
  *
  * @param conn - The org.
  * @param engine - The DataOps anonymizer.
  * @param prepared - What {@link prepareErasure} planned.
  * @param onObject - Told as each object is done.
  * @param signal - A cancel, honoured before each object and each call.
+ * @param key - What a number or an address made up for a refused record is drawn with.
  */
 export async function runErasure(
   conn: Pick<OrgSession, 'update' | 'destroy'>,
-  engine: Pick<AnonymizationEngine, 'anonymize'>,
+  engine: Pick<AnonymizationEngine, 'anonymize' | 'madeUpFor'>,
   prepared: readonly PreparedErasure[],
   onObject?: (objectApiName: string, counts: WriteCounts) => void,
   signal?: AbortSignal,
+  key: string = randomUUID(),
 ): Promise<Array<{ objectApiName: string; counts: WriteCounts }>> {
   const done: Array<{ objectApiName: string; counts: WriteCounts }> = [];
   for (const object of prepared) {
@@ -279,7 +288,8 @@ export async function runErasure(
       const erased = object.erased ?? [];
       const records = object.records ?? [];
       if (erased.length === 0 || records.length === 0) continue;
-      const masked = engine.anonymize(records, erasureRules(object.objectApiName, erased));
+      const rules = erasureRules(object.objectApiName, erased);
+      const masked = engine.anonymize(records, rules);
       // Only the Id and the fields that held something are sent: an empty
       // field holds no one's data, and a made-up value written into it would
       // be data the record never had. The rest of what was read stays as the
@@ -295,7 +305,14 @@ export async function runErasure(
         if (Object.keys(payload).length > 1) payloads.push(payload);
         else untouched++;
       });
-      counts = await updateRecords(conn, object.objectApiName, payloads, signal);
+      const again = erasingAnotherWay(
+        conn,
+        engine,
+        { fields: object.described ?? erased.map((e) => e.field), rules, records },
+        key,
+        () => signal?.aborted === true,
+      );
+      counts = await updateRecords(again, object.objectApiName, payloads, signal);
       // A record with none of those fields filled has nothing left to erase.
       counts.done += untouched;
     }

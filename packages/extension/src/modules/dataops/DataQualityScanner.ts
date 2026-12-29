@@ -71,6 +71,14 @@ const describedFieldSchema = z
     calculated: z.boolean().optional(),
     unique: z.boolean().optional(),
     externalId: z.boolean().optional(),
+    length: z.number().optional().catch(undefined),
+    digits: z.number().optional().catch(undefined),
+    precision: z.number().optional().catch(undefined),
+    scale: z.number().optional().catch(undefined),
+    picklistValues: z
+      .array(z.object({ value: z.string(), active: z.boolean().optional() }).loose())
+      .optional()
+      .catch(undefined),
     referenceTo: z.array(z.string()).optional(),
   })
   .loose();
