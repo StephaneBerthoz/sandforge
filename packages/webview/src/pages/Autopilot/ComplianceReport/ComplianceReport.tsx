@@ -8,7 +8,7 @@ import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { Button } from '../../../components/ui/Button';
 import { ComplianceTimeline } from './ComplianceTimeline';
 import { uiLocale } from '../../../utils/formatters';
-import { FRAMEWORK_LABEL_KEYS } from '../compliance';
+import { CATEGORY_LABEL_KEYS, FRAMEWORK_LABEL_KEYS, METHOD_LABEL_KEYS } from '../compliance';
 
 /**
  * Compliance report fetched from the extension (`autopilot:compliance-report`)
@@ -176,12 +176,21 @@ export const ComplianceReport: React.FC = () => {
                 >
                   <td className="py-1.5 px-3 text-text-primary">{entry.objectApiName}</td>
                   <td className="py-1.5 px-3 text-text-primary">{entry.fieldApiName}</td>
-                  <td className="py-1.5 px-3 text-text-primary">{entry.piiCategory}</td>
-                  <td className="py-1.5 px-3 text-text-primary">{entry.anonymizationMethod}</td>
+                  <td className="py-1.5 px-3 text-text-primary">
+                    {t(CATEGORY_LABEL_KEYS[entry.piiCategory])}
+                  </td>
+                  <td className="py-1.5 px-3 text-text-primary">
+                    {t(METHOD_LABEL_KEYS[entry.anonymizationMethod])}
+                  </td>
                   <td className="py-1.5 px-3 text-text-primary tabular-nums">
                     {entry.recordsAnonymized.toLocaleString(uiLocale())}
                   </td>
-                  <td className="py-1.5 px-3 text-text-primary">{entry.ruleApplied}</td>
+                  {/* The rule's id, `gdpr-01`, or `custom` where no rule covers the field. */}
+                  <td className="py-1.5 px-3 text-text-primary">
+                    {entry.ruleApplied === 'custom'
+                      ? t(FRAMEWORK_LABEL_KEYS.custom)
+                      : entry.ruleApplied}
+                  </td>
                 </tr>
               ))
             )}

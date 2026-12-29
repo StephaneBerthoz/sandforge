@@ -7510,6 +7510,26 @@
       "lookupNotFilled_other": "{{object}}: {{count}} registros mantêm {{fields}} vazio ({{code}}).",
       "skipNamed": "Ignorar {{object}}"
     },
+    "anonMethod": {
+      "fake": "Fictício",
+      "mask": "Mascarar",
+      "hash": "Hash",
+      "nullify": "Esvaziar",
+      "redact": "Censurar",
+      "shuffle": "Embaralhar",
+      "truncate": "Truncar",
+      "preserve_format": "Preservar o formato",
+      "age_band": "Faixa etária",
+      "generalize": "Generalizar",
+      "constant": "Constante"
+    },
+    "piiCategory": {
+      "personal": "Dado pessoal",
+      "health": "Dado de saúde",
+      "card": "Cartão de pagamento",
+      "sensitive": "Dado sensível",
+      "none": "Nenhuma"
+    },
     "report": {
       "title": "Relatório de conformidade",
       "framework": "Framework",

@@ -6890,6 +6890,26 @@
       "lookupNotFilled_other": "{{object}}：{{count}}件のレコードで {{fields}} が空のままです ({{code}})。",
       "skipNamed": "{{object}} をスキップ"
     },
+    "anonMethod": {
+      "fake": "ダミー値",
+      "mask": "マスク",
+      "hash": "ハッシュ",
+      "nullify": "空にする",
+      "redact": "墨消し",
+      "shuffle": "シャッフル",
+      "truncate": "切り詰め",
+      "preserve_format": "書式を保持",
+      "age_band": "年齢帯",
+      "generalize": "一般化",
+      "constant": "定数"
+    },
+    "piiCategory": {
+      "personal": "個人データ",
+      "health": "健康に関するデータ",
+      "card": "決済カード",
+      "sensitive": "機密データ",
+      "none": "なし"
+    },
     "report": {
       "title": "コンプライアンスレポート",
       "framework": "フレームワーク",

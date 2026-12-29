@@ -7510,6 +7510,26 @@
       "lookupNotFilled_other": "{{object}} : {{count}} enregistrements gardent {{fields}} vide ({{code}}).",
       "skipNamed": "Ignorer {{object}}"
     },
+    "anonMethod": {
+      "fake": "Fictif",
+      "mask": "Masquer",
+      "hash": "Hacher",
+      "nullify": "Vider",
+      "redact": "Caviarder",
+      "shuffle": "Mélanger",
+      "truncate": "Tronquer",
+      "preserve_format": "Conserver le format",
+      "age_band": "Tranche d'âge",
+      "generalize": "Généraliser",
+      "constant": "Constante"
+    },
+    "piiCategory": {
+      "personal": "Donnée personnelle",
+      "health": "Donnée de santé",
+      "card": "Carte de paiement",
+      "sensitive": "Donnée sensible",
+      "none": "Aucune"
+    },
     "report": {
       "title": "Rapport de conformité",
       "framework": "Cadre",

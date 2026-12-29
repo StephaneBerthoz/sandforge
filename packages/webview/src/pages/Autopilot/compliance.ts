@@ -1,4 +1,10 @@
-import type { AutopilotGraph, ComplianceFrameworkType, ExecutionPlan } from '@sandforge/shared';
+import type {
+  AnonymizationMethod,
+  AutopilotGraph,
+  ComplianceFrameworkType,
+  ExecutionPlan,
+  PIICategory,
+} from '@sandforge/shared';
 
 /**
  * The locale key of each compliance framework's name, wherever the page says
@@ -13,6 +19,33 @@ export const FRAMEWORK_LABEL_KEYS: Readonly<Record<ComplianceFrameworkType, stri
   pci_dss: 'autopilot.step3.pciDss',
   every_personal_field: 'autopilot.step3.everyPersonalField',
   custom: 'autopilot.step3.custom',
+};
+
+/**
+ * The locale key of each anonymization method, wherever the page says one: the
+ * tables printed the method's own code, `preserve_format`, in every language.
+ */
+export const METHOD_LABEL_KEYS: Readonly<Record<AnonymizationMethod, string>> = {
+  fake: 'autopilot.anonMethod.fake',
+  mask: 'autopilot.anonMethod.mask',
+  hash: 'autopilot.anonMethod.hash',
+  nullify: 'autopilot.anonMethod.nullify',
+  redact: 'autopilot.anonMethod.redact',
+  shuffle: 'autopilot.anonMethod.shuffle',
+  truncate: 'autopilot.anonMethod.truncate',
+  preserve_format: 'autopilot.anonMethod.preserve_format',
+  age_band: 'autopilot.anonMethod.age_band',
+  generalize: 'autopilot.anonMethod.generalize',
+  constant: 'autopilot.anonMethod.constant',
+};
+
+/** The locale key of what a field anonymized holds, by the category of its detection. */
+export const CATEGORY_LABEL_KEYS: Readonly<Record<PIICategory, string>> = {
+  PII: 'autopilot.piiCategory.personal',
+  PHI: 'autopilot.piiCategory.health',
+  PCI: 'autopilot.piiCategory.card',
+  SENSITIVE: 'autopilot.piiCategory.sensitive',
+  NONE: 'autopilot.piiCategory.none',
 };
 
 /** What a run anonymizes, counted as the compliance report counts it. */

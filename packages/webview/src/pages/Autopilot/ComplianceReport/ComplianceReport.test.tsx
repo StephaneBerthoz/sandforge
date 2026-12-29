@@ -53,6 +53,10 @@ vi.mock('../../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: () => queryState,
 }));
 
+/** What the page asks the host to save: the file's name and its text. */
+const save = vi.fn<(name: string, text: string) => void>();
+vi.mock('../../../hooks/useFileSave', () => ({ useFileSave: () => ({ save }) }));
+
 /** When each node settled, as the store keeps it: what ComplianceTimeline reads. */
 let nodeFinishes: Record<string, { status: 'completed' | 'failed' | 'skipped'; at: number }>;
 
@@ -70,6 +74,7 @@ describe('ComplianceReport', () => {
   beforeEach(() => {
     queryState = { data: { report: REPORT }, loading: false, error: null, refetch: vi.fn() };
     nodeFinishes = {};
+    save.mockClear();
   });
 
   it('dates each finished object by the message that finished it, in the order they finished', () => {
@@ -154,6 +159,36 @@ describe('ComplianceReport', () => {
       'Calls that sent records of Contact, Lead broke once sent: the org may hold records the run ' +
         'did not count. Look there for those created during the run.',
     );
+  });
+
+  it('says in the language of the panel how each field was anonymized and what it holds, and exports the codes', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      const entries = [
+        { ...REPORT.entries[0], anonymizationMethod: 'nullify' as const, ruleApplied: 'custom' },
+      ];
+      queryState = { ...queryState, data: { report: { ...REPORT, entries } } };
+      render(<ComplianceReport />);
+
+      const cells = [
+        ...screen.getByTestId('compliance-rules-table').querySelectorAll('tbody td'),
+      ].map((cell) => cell.textContent);
+      expect(cells).toEqual([
+        'Contact',
+        'Email',
+        'Donnée personnelle',
+        'Vider',
+        '80',
+        'Personnalisé',
+      ]);
+
+      fireEvent.click(screen.getByTestId('compliance-export-json'));
+      const [, exported] = save.mock.calls[0]!;
+      expect(JSON.parse(exported).entries).toEqual(entries);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('should render without crashing', () => {

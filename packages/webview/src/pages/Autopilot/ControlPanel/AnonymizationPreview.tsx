@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { CATEGORY_LABEL_KEYS, METHOD_LABEL_KEYS } from '../compliance';
 
 /**
  * How the fields of the object picked on the graph are anonymized, under its
@@ -33,8 +34,12 @@ export const AnonymizationPreview: React.FC = () => {
               className="border-t border-(--sf-border)"
             >
               <td className="py-1 px-2 text-(--sf-text-primary)">{rule.fieldApiName}</td>
-              <td className="py-1 px-2 text-(--sf-text-primary)">{rule.method}</td>
-              <td className="py-1 px-2 text-(--sf-text-primary)">{rule.piiCategory}</td>
+              <td className="py-1 px-2 text-(--sf-text-primary)">
+                {t(METHOD_LABEL_KEYS[rule.method])}
+              </td>
+              <td className="py-1 px-2 text-(--sf-text-primary)">
+                {t(CATEGORY_LABEL_KEYS[rule.piiCategory])}
+              </td>
             </tr>
           ))}
         </tbody>

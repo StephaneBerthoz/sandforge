@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { AutopilotGraph, ExecutionPlan } from '@sandforge/shared';
 import i18n from '../../i18n';
-import { FRAMEWORK_LABEL_KEYS, anonymizationCounts } from './compliance';
+import de from '../../i18n/locales/de.json';
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
+import {
+  CATEGORY_LABEL_KEYS,
+  FRAMEWORK_LABEL_KEYS,
+  METHOD_LABEL_KEYS,
+  anonymizationCounts,
+} from './compliance';
 
 /** A graph whose objects have as many fields to anonymize, and records written, as given. */
 function graphOf(
@@ -73,6 +84,15 @@ describe('the compliance figures of an Autopilot run', () => {
   it('come under a name of the framework in words, for each of them', () => {
     for (const [framework, key] of Object.entries(FRAMEWORK_LABEL_KEYS)) {
       expect(i18n.exists(key), framework).toBe(true);
+    }
+  });
+
+  it('name each method and each category in words, a method as Forge’s review names it', () => {
+    for (const [code, key] of Object.entries({ ...METHOD_LABEL_KEYS, ...CATEGORY_LABEL_KEYS })) {
+      expect(i18n.exists(key), code).toBe(true);
+    }
+    for (const locale of [en, fr, de, es, ptBR, ja]) {
+      expect(locale.autopilot.anonMethod).toMatchObject(locale.forgeRun.anonMethod);
     }
   });
 });

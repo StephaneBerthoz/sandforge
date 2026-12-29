@@ -7510,6 +7510,26 @@
       "lookupNotFilled_other": "{{object}}: {{count}} records keep {{fields}} empty ({{code}}).",
       "skipNamed": "Skip {{object}}"
     },
+    "anonMethod": {
+      "fake": "Fake",
+      "mask": "Mask",
+      "hash": "Hash",
+      "nullify": "Nullify",
+      "redact": "Redact",
+      "shuffle": "Shuffle",
+      "truncate": "Truncate",
+      "preserve_format": "Preserve format",
+      "age_band": "Age band",
+      "generalize": "Generalize",
+      "constant": "Constant"
+    },
+    "piiCategory": {
+      "personal": "Personal data",
+      "health": "Health data",
+      "card": "Payment card",
+      "sensitive": "Sensitive data",
+      "none": "None"
+    },
     "report": {
       "title": "Compliance Report",
       "framework": "Framework",

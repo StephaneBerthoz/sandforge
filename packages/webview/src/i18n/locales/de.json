@@ -7510,6 +7510,26 @@
       "lookupNotFilled_other": "{{object}}: {{count}} Datensätze behalten {{fields}} leer ({{code}}).",
       "skipNamed": "{{object}} überspringen"
     },
+    "anonMethod": {
+      "fake": "Fiktiv",
+      "mask": "Maskieren",
+      "hash": "Hashen",
+      "nullify": "Leeren",
+      "redact": "Schwärzen",
+      "shuffle": "Mischen",
+      "truncate": "Kürzen",
+      "preserve_format": "Format beibehalten",
+      "age_band": "Altersgruppe",
+      "generalize": "Verallgemeinern",
+      "constant": "Konstante"
+    },
+    "piiCategory": {
+      "personal": "Personenbezogene Daten",
+      "health": "Gesundheitsdaten",
+      "card": "Zahlungskarte",
+      "sensitive": "Sensible Daten",
+      "none": "Keine"
+    },
     "report": {
       "title": "Compliance-Bericht",
       "framework": "Framework",
