@@ -413,7 +413,7 @@ describe('ForgeExecutor, a parent copied from outside the graph', () => {
 
     expect(inserted.map(({ object }) => object)).toEqual(['Account', 'Contact', 'Asset']);
     expect(inserted.find(({ object }) => object === 'Contact')?.rows).toEqual([
-      { LastName: 'Doe' },
+      { LastName: 'Doe', AccountId: summary.remapTable[ACCOUNT] },
     ]);
     expect(inserted.find(({ object }) => object === 'Asset')?.rows).toEqual([
       {

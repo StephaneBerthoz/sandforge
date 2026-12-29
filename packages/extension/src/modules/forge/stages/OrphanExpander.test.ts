@@ -1382,6 +1382,124 @@ describe('OrphanExpander', () => {
       },
     );
 
+    describe('its lookups', () => {
+      const PARTNER = '001AP00PARTNER1';
+      const STRANGER = '001AP00STRANGE1';
+      const lookup = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+        name,
+        queryable: true,
+        createable: true,
+        isReference: true,
+        referenceTo: ['Account'],
+        nillable: true,
+        ...more,
+      });
+      const linkedDeps = (
+        insertRecords?: ReturnType<typeof vi.fn<ExpanderDeps['insertRecords']>>,
+      ) =>
+        makeDeps({
+          describeFields: vi
+            .fn<ExpanderDeps['describeFields']>()
+            .mockResolvedValue([
+              { name: 'Id', queryable: true, createable: false, isReference: false },
+              { name: 'Name', queryable: true, createable: true, isReference: false },
+              lookup('ParentId'),
+              lookup('Partner__c'),
+              lookup('Computed__c', { createable: false }),
+              lookup('OwnerId', { referenceTo: ['User'] }),
+            ]),
+          queryRecords: vi.fn<ExpanderDeps['queryRecords']>().mockResolvedValue([
+            {
+              Id: ORPHAN_ID,
+              Name: 'Acme',
+              ParentId: STRANGER,
+              Partner__c: PARTNER,
+              Computed__c: PARTNER,
+              OwnerId: '005USER',
+            },
+          ]),
+          ...(insertRecords ? { insertRecords } : {}),
+        });
+      const holding = (): IdRemapper => {
+        const remapper = new IdRemapper();
+        remapper.add(PARTNER, '001TPARTNER');
+        return remapper;
+      };
+
+      it('go with it at the records the run has in the target, and are left empty at any other', async () => {
+        const deps = linkedDeps();
+        const created: unknown[] = [];
+        const { input } = makeInput(deps, {
+          remapper: holding(),
+          onCreated: (...told) => created.push(told),
+        });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        const sent = { Name: 'Acme', Partner__c: '001TPARTNER' };
+        expect(vi.mocked(deps.insertRecords).mock.calls.map(([, , rows]) => rows)).toEqual([
+          [sent],
+        ]);
+        expect(created).toEqual([['Account', expect.objectContaining({ Id: ORPHAN_ID }), sent]]);
+      });
+
+      it.each([
+        ['excluded', { fieldExclusions: { Account: ['Partner__c'] } }, {}],
+        [
+          'renamed',
+          { fieldMappings: { Account: { Partner__c: 'Reseller__c' } } },
+          { Reseller__c: '001TPARTNER' },
+        ],
+      ] as const)('follow the user’s choices: %s', async (_, over, expected) => {
+        const deps = linkedDeps();
+        const { input } = makeInput(deps, { remapper: holding(), ...over });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls[0][2]).toEqual([
+          { Name: 'Acme', ...expected },
+        ]);
+      });
+
+      it('are left out of a second insert when the filter of one refused the parent, and it is counted', async () => {
+        const refused = toSaveOutcome(
+          {
+            success: false,
+            errors: [
+              {
+                statusCode: 'FIELD_FILTER_VALIDATION_EXCEPTION',
+                message: 'Value does not exist or does not match filter criteria.',
+                fields: ['Partner__c'],
+              },
+            ],
+          },
+          'Account',
+        );
+        const deps = linkedDeps(
+          vi
+            .fn<ExpanderDeps['insertRecords']>()
+            .mockResolvedValueOnce([refused])
+            .mockResolvedValueOnce([{ id: '001NEW', success: true, errors: [] }]),
+        );
+        const written: WrittenWithoutFields[] = [];
+        const { input } = makeInput(deps, {
+          remapper: holding(),
+          onWrittenWithoutFields: (_object, without) => written.push(without),
+        });
+
+        await new OrphanExpander(deps).expandForNode(input);
+
+        expect(vi.mocked(deps.insertRecords).mock.calls.map(([, , rows]) => rows)).toEqual([
+          [{ Name: 'Acme', Partner__c: '001TPARTNER' }],
+          [{ Name: 'Acme' }],
+        ]);
+        expect(input.remapper.get(ORPHAN_ID)).toBe('001NEW');
+        expect(written.flatMap(({ fields }) => fields)).toMatchObject([
+          { field: 'Partner__c', refusedBy: 'lookup-filter' },
+        ]);
+      });
+    });
+
     it('reads the parent without the fields the user excluded, its lookups all the same', async () => {
       // Read and dropped before the write, an excluded field still left the
       // source with the parent it belonged to.

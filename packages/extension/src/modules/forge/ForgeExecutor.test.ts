@@ -9933,7 +9933,11 @@ describe('ForgeExecutor', () => {
           { expandOrphanParents: true },
         );
 
-        expect(inserted['Quote']).toEqual([{ Name: 'First' }, { Name: 'Second' }]);
+        // Each on the opportunity the run wrote, which a quote may not go without.
+        expect(inserted['Quote']).toEqual([
+          { Name: 'First', OpportunityId: 'Opportunity:Deal' },
+          { Name: 'Second', OpportunityId: 'Opportunity:Deal' },
+        ]);
         expect(inserted['FeedItem']).toEqual([
           { Body: 'On the deal', ParentId: 'Opportunity:Deal' },
           { Body: 'On the first quote', ParentId: 'Quote:First' },
@@ -10408,7 +10412,9 @@ describe('ForgeExecutor', () => {
             { expandOrphanParents: true },
           );
 
-          expect(inserted['FeedItem']).toEqual([{ Body: 'Kick-off', Type: 'TextPost' }]);
+          expect(inserted['FeedItem']).toEqual([
+            { Body: 'Kick-off', Type: 'TextPost', ParentId: 'Opportunity:Deal' },
+          ]);
           expect(inserted['FeedComment']).toEqual([
             { CommentBody: 'On the post', FeedItemId: 'FeedItem:1' },
           ]);

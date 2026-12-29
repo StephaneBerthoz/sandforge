@@ -24,8 +24,13 @@
  * adds to the picklist values the writer stops sending once the target
  * refused them (`BatchWriter.withoutRefusedValues`).
  *
- * Single-hop only — the fetched parent's *own* required FKs are
- * orphan-nullified normally (no recursion). Capped at
+ * Single-hop only: no parent of the fetched parent is copied. Its lookups at
+ * records the run has in the target by then go with it, as a row's do, and
+ * any other is left empty: filled in later, it would take an update of the
+ * parent, which the run's gate never asked about. Left empty whatever they
+ * named, the contact brought along for a relation of the account cloned went
+ * in without that account, just written, and the target refused the relation:
+ * "You can't associate a private contact with an account". Capped at
  * `maxOrphanParentExpansions` to bound API usage.
  */
 
@@ -247,6 +252,12 @@ export interface OrphanExpansionInput {
    * source id, for the rows whose currency is the parent's: the run's.
    */
   currencyChangesById?: Map<string, CurrencyChange>;
+  /** Told each parent the run created, as read and as sent. */
+  onCreated?: (
+    objectApiName: string,
+    source: Readonly<Record<string, unknown>>,
+    sent: Readonly<Record<string, unknown>>,
+  ) => void;
   /** Counts a parent written again without the fields the target refused it on. */
   onWrittenWithoutFields?: (objectApiName: string, written: WrittenWithoutFields) => void;
   /**
@@ -571,8 +582,8 @@ export class OrphanExpander {
   /**
    * Fetches a missing parent record from the source org by Id, copies it
    * to the target org with a minimal payload (createable target fields
-   * only, RecordType remapped if applicable, orphan FKs nullified, picklist
-   * values checked), and returns the target ID it now has — the new record's,
+   * only, RecordType remapped if applicable, lookups at records the run does
+   * not have in the target left empty, picklist values checked), and returns the target ID it now has — the new record's,
    * or the existing one's when the target refuses the copy as a duplicate and
    * names the record it holds, on a value the run wrote as read
    * (`refusedOnAValueWritten`) — with the row read and, for a new one written
@@ -586,7 +597,7 @@ export class OrphanExpander {
    * refuses a tracked change from a copy.
    *
    * Intentionally non-recursive — the fetched parent's *own* required FKs
-   * are nullified rather than expanded further. Callers must respect the
+   * are never expanded further. Callers must respect the
    * `maxOrphanParentExpansions` cap to bound API usage.
    */
   private async expandSingleOrphanParent(
@@ -694,15 +705,17 @@ export class OrphanExpander {
     for (const field of fields) {
       const key = field.name;
       if (excluded.has(key) || replaced(key, r)) continue;
-      const value = r[key];
+      let value = r[key];
       if (value === null || value === undefined) continue;
       if (masked.has(key)) {
         if (rename[key] !== undefined || effectiveCreatable.has(key)) maskedLeftOut.push(key);
         continue;
       }
       if (field.isReference && typeof value === 'string' && key !== 'RecordTypeId') {
-        // FKs on the parent itself: orphan-nullify (no recursion).
-        continue;
+        // At a record the run has in the target, as a row's lookup; left
+        // empty at any other. Its owner is read below.
+        value = key === 'OwnerId' ? undefined : input.remapper.get(value);
+        if (value === undefined) continue;
       }
       const renamedTo = rename[key];
       if (renamedTo) {
@@ -714,9 +727,9 @@ export class OrphanExpander {
       if (leftOutForAccountKind(objectName, key, kind)) continue;
       cleaned[key] = value;
     }
-    // Its owner alone of its lookups: the run's rows keep theirs, or go to the
-    // user their mapping names, and a parent brought with them went to the
-    // user the run writes as, nothing said.
+    // Its owner: the run's rows keep theirs, or go to the user their mapping
+    // names, and a parent brought with them went to the user the run writes
+    // as, nothing said.
     const ownerField = fields.find((field) => field.name === 'OwnerId');
     const sendsOwner =
       ownerField !== undefined &&
@@ -797,12 +810,13 @@ export class OrphanExpander {
     if (!written) return null;
     // Refused by a validation rule on fields it named — a phone the target
     // wants in another format — or on a restricted picklist's value its record
-    // type does not take, or for an owner it holds inactive and the user did
-    // not choose, the parent goes once more without them, as a row of the run
-    // does; never a third time.
+    // type does not take, by the filter of a lookup it may leave empty, or for
+    // an owner it holds inactive and the user did not choose, the parent goes
+    // once more without them, as a row of the run does; never a third time.
+    const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
     const leftOut = written.success
       ? undefined
-      : fieldsToLeaveOut(written, payload, undefined, undefined, {
+      : fieldsToLeaveOut(written, payload, undefined, mayBeLeftOut, {
           inactiveOwner: owner?.mapped === false,
         });
     const firstRefusal = written.errors;
@@ -817,6 +831,7 @@ export class OrphanExpander {
     }
     if (written.success) {
       input.contactPoints?.wrote(objectName, cleaned, { sent });
+      input.onCreated?.(objectName, r, sent);
       if (maskedLeftOut.length > 0) input.onMaskedLeftOut?.(objectName, maskedLeftOut);
       if (leftOut) {
         input.onWrittenWithoutFields?.(objectName, {
@@ -916,7 +931,6 @@ export class OrphanExpander {
     }
     const drawnAlone =
       notLinked !== undefined && drawn.has(notLinked) && !anonymized?.has(notLinked);
-    const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
     const names = {
       renamed: rename,
       sourceFields: new Set(fields.map((field) => field.name.toLowerCase())),

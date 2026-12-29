@@ -1930,6 +1930,30 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     `Not written: its contact goes in without its account, outside the clone, and the target refuses the relation of a contact without an account (INVALID_CROSS_REFERENCE_KEY: You can't associate a private contact with an account). Add its Account to the clone: ${ELSEWHERE}.`,
   ];
 
+  it('is written of a contact a filter left out and the run brought along, which goes in with the account the run wrote, in the dry run as in the run', async () => {
+    // Brought along with none of its lookups, the contact went in without the
+    // account just cloned, and the target refused its relation.
+    const tables = source(true);
+    tables['AccountContactRelation'] = tables['AccountContactRelation'].slice(0, 1);
+    const more: ExecuteOptions = {
+      objectSoqlFilters: { Contact: "LastName = 'Nobody'" },
+      expandOrphanParents: true,
+    };
+    const dry = await cloneRoot(tables, true, false, undefined, more);
+    const real = await cloneRoot(tables, false, false, undefined, more);
+
+    expect(real.sent['Contact']).toEqual([
+      { LastName: 'Key', AccountId: real.target['Account'][0]['Id'] },
+    ]);
+    expect(real.target['AccountContactRelation']).toHaveLength(1);
+    for (const { summary } of [dry, real]) {
+      expect(relationErrors(summary)).toEqual([]);
+      expect(summary.failedCount).toBe(0);
+    }
+    expect(lineOf(real.events)).toContain('1 written by the platform with their contact');
+    expect(lineOf(dry.events)).toContain('1 would be written by the platform with their contact');
+  });
+
   it('is counted refused by the dry run, with why and a gap, where it said the relation would be inserted', async () => {
     // Run for real, the dry run said "Simulated AccountContactRelation: 1
     // would be inserted, 0 failed" and "gaps: none found"; the run wrote the

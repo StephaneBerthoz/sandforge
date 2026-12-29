@@ -507,6 +507,22 @@ export class PrivateContacts {
   }
 
   /**
+   * Note, of a simulation, a contact copied from outside the graph
+   * (`OrphanExpander`) that goes in with its account: the platform writes its
+   * direct relation with it, as with a contact of the run.
+   */
+  noteParent(
+    objectApiName: string,
+    source: Readonly<Record<string, unknown>>,
+    sent: Readonly<Record<string, unknown>>,
+    simulated: boolean,
+  ): void {
+    if (!simulated || !hasAnAccount(sent)) return;
+    const none = { linkedByTheirValue: new Map(), fields: [] };
+    this.note({ objectApiName }, [{ source: { ...source } }], [{ ...sent }], none);
+  }
+
+  /**
    * Of the rows of `objectApiName` about to be written, by their index, the
    * relations whose contact is without an account in the target, each held
    * back with why:

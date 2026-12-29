@@ -19520,6 +19520,8 @@ export class ForgeExecutor {
         currencies: () => this.runCurrencies(state),
         currencyChanges: state.currencyChanges,
         currencyChangesById: state.currencyChangesById,
+        onCreated: (name, source, sent) =>
+          state.privateContacts.noteParent(name, source, sent, state.simulated !== null),
         onWrittenWithoutFields: (objectApiName, written) =>
           this.countWrittenWithoutFields(state, objectApiName, written),
         linkPersonContacts: (accounts) => this.mapContactsOfPersonAccounts(state, accounts),
