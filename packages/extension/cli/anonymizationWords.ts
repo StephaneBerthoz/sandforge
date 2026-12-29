@@ -13,6 +13,7 @@
 import {
   ANONYMIZE_EVERYTHING_FLAG,
   type ForgeClassificationRead,
+  type ForgeCopiedAsRead,
   type ForgeGraphNode,
   type ForgeTemplateFields,
   type RunAnonymizationMode,
@@ -259,6 +260,8 @@ export interface CloneAnonymization {
    * {@link optOutsCopiedOf}. Absent when it copies none.
    */
   optOuts?: Readonly<Record<string, readonly string[]>>;
+  /** Of a run `--resume` takes up, what the records already written hold as the source does. */
+  copiedAsReadBefore?: ForgeCopiedAsRead;
 }
 
 /** The template whose lists of fields a clone sets aside. */

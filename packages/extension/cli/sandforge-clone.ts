@@ -102,6 +102,7 @@ import {
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
+import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { callsLookedFor, resumeHeld } from './clone/callsBeforeResume.js';
 
 import type {
@@ -454,11 +455,7 @@ import {
   uncertainRows,
   type InFlightReconciliation,
 } from '../src/modules/forge/ForgeInFlight.js';
-import {
-  forgeRunFingerprint,
-  sameRunSetup,
-  sampleFingerprintOf,
-} from '../src/modules/forge/runFingerprint.js';
+import { forgeRunFingerprint, sampleFingerprintOf } from '../src/modules/forge/runFingerprint.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import type { ForgeRehearsal } from '@sandforge/shared';
 import {
@@ -970,6 +967,7 @@ export function anonymizationJson(
     ...(args.anonymize && graph ? { anonymizedFields: anonymizedFieldsOf(graph) } : {}),
     ...(anonymization ? { personalFieldsCopied: anonymization.copied } : {}),
     ...(anonymization?.optOuts ? { optOuts: anonymization.optOuts } : {}),
+    ...fieldsTakenUp.copiedBeforeJson(anonymization),
     ...(args.anonymize && Object.keys(args.fieldMappings).length > 0
       ? { fieldMappings: args.fieldMappings }
       : {}),
@@ -1292,6 +1290,8 @@ export async function resumeRefusal(
     record?: string;
     /** The source, and whether the run anonymizes it and why: see `resumeAnonymizedWords`. */
     anonymized?: { source: string; anonymize: boolean; why?: string };
+    /** The template whose lists the run sets aside: see `takesUpItsSetup`. */
+    setAside?: CliArgs['fieldsSetAside'];
   },
 ): Promise<{ code: string; message: string } | undefined> {
   const head = await journals.headAt(journalPath);
@@ -1368,7 +1368,7 @@ export async function resumeRefusal(
     }
     if (plan.manifest.drawnBy === 'dryRun') setup = run.sample.setupWith(plan.sha256);
   }
-  if (!sameRunSetup(head.resume.fingerprint, run.graph, setup)) {
+  if (!fieldsTakenUp.takesUpItsSetup(head.resume, run.graph, setup, run.setAside)) {
     return {
       code: 'RESUME_CHANGED',
       message:
@@ -1457,6 +1457,7 @@ export function resumeChangedWords(
     const onlyNow = [...nowTaken].filter((name) => !thenTaken.has(name));
     if (onlyThen.length > 0) said.push(`it took ${namedSome(onlyThen)}, which this one leaves`);
     if (onlyNow.length > 0) said.push(`this one takes ${namedSome(onlyNow)}, which it left`);
+    said.push(...fieldsTakenUp.anonymizedOtherwiseWords(before, run));
   }
   if (said.length > 0) return said.join('; ');
   return (
@@ -6241,6 +6242,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       config: runConfig,
       ...(args.record ? { record: args.record } : {}),
       anonymized: { source: args.source, ...anonymizes.rule },
+      setAside: args.fieldsSetAside,
     });
     // Each by its code, as any refusal before a row is read: a sample's plan
     // to give otherwise exits 2, a run the journal cannot take up 1. They
@@ -6279,6 +6281,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       retryAt: uncertainRetryAt,
     });
     if (heldFor) refuseBeforeRead(heldFor);
+    const taken = { journals, journal: journalPath, graph, config: runConfig, run: args };
+    for (const line of await fieldsTakenUp.copiedBeforeSaid(taken, anonymization)) say(line);
   }
 
   // Ctrl-C stops the run as the panel's Stop does, through the same registry
@@ -7975,7 +7979,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           // The command's own choices are in the fingerprint: `cliRunSetup`. A
           // clone of whole tables keeps the config it ran with, its filters and
           // the objects it left out, which the summary of its journal names.
-          startedWith: { graph, config: runConfig },
+          startedWith: { graph: { ...graph, leftAsChosen: true }, config: runConfig },
         },
         runUserId,
       );
