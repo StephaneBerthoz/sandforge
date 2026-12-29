@@ -10,6 +10,11 @@ import {
   type RecordTypeNameParts,
 } from '../../../core/metadata/recordTypeNames.js';
 import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
+import {
+  contactPointFieldInfos,
+  unreachableFieldsOf,
+  type DescribedContactPoint,
+} from '../stages/ContactPointNeutralizer.js';
 import { recordTypesNamed, withSameDeveloperName } from '../stages/SimulationGaps.js';
 import {
   NO_KEY_PREFIX,
@@ -48,6 +53,7 @@ import {
   linkOfRefused,
   rehearsalGaps,
   type RefusedRow,
+  type TargetContactPoints,
   type TargetPicklist,
   type TargetPicklists,
   type TargetValidationRule,
@@ -116,12 +122,15 @@ export interface RehearsalDeps {
   /**
    * The target's fields of an object, from the describe the run holds: what
    * says why a restricted picklist refused a value — the field does not hold
-   * it, or the record type does not select it. Optional: without it, the
+   * it, or the record type does not select it — and whether a record a rule
+   * refused for an address goes in without it. Optional: without it, the
    * refusal says neither.
    */
   targetFields?: (
     objectApiName: string,
-  ) => Promise<ReadonlyArray<{ name: string; picklistValues?: string[]; controllerName?: string }>>;
+  ) => Promise<
+    ReadonlyArray<DescribedContactPoint & { picklistValues?: string[]; controllerName?: string }>
+  >;
   /**
    * The target's active validation rules of the objects named: what tells the
    * rule a validation refusal is of, so that a rule the run's mute lifts is
@@ -246,6 +255,34 @@ async function picklistsRefused(
     picklists.set(objectApiName, ofObject);
   }
   return picklists;
+}
+
+/**
+ * The fields for an address or a number of the objects whose rows one of
+ * `rules` refused, as the target's describe says them, each object described
+ * once. One it will not describe is left out.
+ */
+async function contactPointsRefused(
+  refused: readonly RefusedRow[],
+  rules: readonly TargetValidationRule[],
+  deps: Pick<RehearsalDeps, 'targetFields'>,
+): Promise<TargetContactPoints> {
+  const describe = deps.targetFields;
+  const ruled = new Set(
+    rules
+      .filter(({ reads }) => reads !== undefined)
+      .map((rule) => rule.objectApiName.toLowerCase()),
+  );
+  const objects = new Set(refused.map(({ row }) => row.objectApiName));
+  const points = new Map<string, ReturnType<typeof unreachableFieldsOf>>();
+  if (!describe) return points;
+  for (const objectApiName of objects) {
+    if (!ruled.has(objectApiName.toLowerCase())) continue;
+    const described = await describe(objectApiName).catch(() => undefined);
+    if (!described) continue;
+    points.set(objectApiName, unreachableFieldsOf(contactPointFieldInfos(described), {}, true));
+  }
+  return points;
 }
 
 /**
@@ -736,13 +773,15 @@ export async function rehearse(deps: RehearsalDeps): Promise<ForgeRehearsal> {
     const key = `${object}|${reason}`;
     why.set(key, (why.get(key) ?? 0) + 1);
   }
+  const rules = await rulesRefusing(refused, deps);
   return {
     gaps: await withTheirRecordTypesNamed(
       rehearsalGaps(
         refused,
         deps.recordTypeNames,
         await picklistsRefused(refused, deps),
-        await rulesRefusing(refused, deps),
+        rules,
+        await contactPointsRefused(refused, rules, deps),
       ),
       deps,
     ),

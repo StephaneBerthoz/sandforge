@@ -6,6 +6,7 @@ import {
   rehearsalGaps,
   writesValuesOfItsOwn,
   type RefusedRow,
+  type TargetContactPoints,
 } from './rehearsalGaps.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
@@ -132,10 +133,18 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     };
     const row = { LastName: 'Doe', Email: 'jane@acme.com.invalid' };
     const rule = { objectApiName: 'Contact', name: 'No_Invalid', message: error.message };
-    const gapsWith = (reads?: string[], fields: Record<string, unknown> = row) =>
-      rehearsalGaps([refused('Contact', fields, [error])], new Map(), new Map(), [
-        { ...rule, ...(reads ? { reads } : {}) },
-      ]);
+    const gapsWith = (
+      reads?: string[],
+      fields: Record<string, unknown> = row,
+      contactPoints?: TargetContactPoints,
+    ) =>
+      rehearsalGaps(
+        [refused('Contact', fields, [error])],
+        new Map(),
+        new Map(),
+        [{ ...rule, ...(reads ? { reads } : {}) }],
+        contactPoints,
+      );
 
     expect(gapsWith(['email'])).toMatchObject([
       {
@@ -149,6 +158,24 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     expect(gapsWith(['Email'], two)).toMatchObject([
       { severity: 'warning', detail: { readsUnreachable: ['Email'] } },
     ]);
+    // Already under .test, an address has no other form left: the run writes the
+    // record without it, unless the target requires it.
+    const last = { ...row, Email: 'jane@acme.com.test' };
+    const target = (required?: true): TargetContactPoints =>
+      new Map([
+        [
+          'Contact',
+          (field) =>
+            field === 'Email' ? { kind: 'email', ...(required ? { required } : {}) } : undefined,
+        ],
+      ]);
+    expect(gapsWith(['Email'], last)[0].severity).toBe('warning');
+    expect(gapsWith(['Email'], last, target())[0].severity).toBe('warning');
+    expect(gapsWith(['Email'], row, target(true))[0].severity).toBe('warning');
+    const [stays] = gapsWith(['Email'], last, target(true));
+    expect(stays).toMatchObject({ severity: 'blocking', detail: { rule: 'No_Invalid' } });
+    expect(stays.detail).not.toHaveProperty('readsUnreachable');
+    expect(stays).not.toHaveProperty('defaultDecision');
     // One that reads nothing of it, was not read, or a row whose address is as
     // the source holds it: the run leaves the row refused.
     for (const gaps of [

@@ -15,7 +15,12 @@ import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.j
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
-import { holdsSomethingUnreachable } from '../stages/contactPointForms.js';
+import {
+  holdsAnUnreachable,
+  holdsSomethingUnreachable,
+  nextFormOf,
+  type UnreachableField,
+} from '../stages/contactPointForms.js';
 import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -182,22 +187,48 @@ function rulesOfRefusal(
 }
 
 /**
+ * The target's fields for an address or a number, by object then by the name a
+ * row holds each under, as its describe says them: how long each is, and
+ * whether a new record needs it.
+ */
+export type TargetContactPoints = ReadonlyMap<
+  string,
+  (field: string) => UnreachableField | undefined
+>;
+
+/**
  * The fields a refusal that names none has the run write the row again for:
  * those its rule reads that the row holds an unreachable address or number in
- * (`refusingRules.ts`). None when no rule of the target says its words.
+ * (`refusingRules.ts`). None when no rule of the target says its words; nor
+ * when the run has nothing to try, each of them already in the last of its
+ * forms, as an address the source holds under `.test` is, and required by the
+ * target: the row stays out.
  */
 function writtenAgainFor(
   row: RehearsedRow,
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
+  contactPoints: TargetContactPoints,
 ): string[] {
   if (error.fields.length > 0) return [];
   const reads = new Set(
     rules.flatMap((rule) => (rule.reads ?? []).map((field) => field.toLowerCase())),
   );
-  return Object.keys(row.fields).filter(
+  const held = Object.keys(row.fields).filter(
     (field) => reads.has(field.toLowerCase()) && holdsSomethingUnreachable(row.fields[field]),
   );
+  // Of an object the target did not describe, the value says what it is.
+  const described = contactPoints.get(row.objectApiName);
+  const fieldOf = (field: string): UnreachableField | undefined =>
+    described
+      ? described(field)
+      : { kind: holdsAnUnreachable('email', row.fields[field]) ? 'email' : 'phone' };
+  const triedAgain = held.some(
+    (field) =>
+      nextFormOf(field, row.fields, fieldOf, new Map()) !== undefined ||
+      fieldOf(field)?.required !== true,
+  );
+  return triedAgain ? held : [];
 }
 
 /** A count a gap's detail holds; 0 when it holds none. */
@@ -390,6 +421,7 @@ function gapsOfError(
   recordTypeNames: ReadonlyMap<string, string>,
   picklists: TargetPicklists,
   rules: readonly TargetValidationRule[],
+  contactPoints: TargetContactPoints,
 ): ForgeGap[] {
   const { row } = refused;
   const code = error.statusCode || NO_STATUS_CODE;
@@ -472,9 +504,9 @@ function gapsOfError(
   }
   const field = error.fields[0];
   const writtenAgain = field !== undefined && WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code);
-  // Read by its words, the rule says what the run writes another way: a gap of
+  // Read by its words, the rule says what the run tries another way: a gap of
   // its own, for another refusal on no field leaves the row out.
-  const readsUnreachable = writtenAgainFor(row, error, ofRules);
+  const readsUnreachable = writtenAgainFor(row, error, ofRules, contactPoints);
   const anotherWay = readsUnreachable.length > 0;
   const refusal = anotherWay ? `${code} ${rule ?? readsUnreachable.join(' ')}` : code;
   return [
@@ -540,12 +572,15 @@ function heldToTheRowsSentAlone(
  *   its describe says them: why a value was refused, where it tells.
  * @param rules - The target's active validation rules of the objects refused
  *   so: a refusal of one is a gap that names it (`detail.rule`).
+ * @param contactPoints - The target's fields for an address or a number, of
+ *   the objects refused so: whether the run has anything to try for a row.
  */
 export function rehearsalGaps(
   refused: readonly RefusedRow[],
   recordTypeNames: ReadonlyMap<string, string> = new Map(),
   picklists: TargetPicklists = new Map(),
   rules: readonly TargetValidationRule[] = [],
+  contactPoints: TargetContactPoints = new Map(),
 ): ForgeGap[] {
   const byId = new Map<string, ForgeGap>();
   for (const entry of refused) {
@@ -555,7 +590,9 @@ export function rehearsalGaps(
         : [{ statusCode: NO_STATUS_CODE, message: '', fields: [] }];
     // Once per row: a row refused twice on the same gap counts once.
     const ofRow = mergeGaps(
-      ...errors.map((error) => gapsOfError(entry, error, recordTypeNames, picklists, rules)),
+      ...errors.map((error) =>
+        gapsOfError(entry, error, recordTypeNames, picklists, rules, contactPoints),
+      ),
     );
     for (const gap of ofRow) {
       const seen = byId.get(gap.id);

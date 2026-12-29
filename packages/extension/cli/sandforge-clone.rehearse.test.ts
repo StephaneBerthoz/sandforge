@@ -482,7 +482,7 @@ describe("a rehearsal's lines", () => {
     );
   });
 
-  it('say of a rule at the top of the page that the run writes the row again in another form of what it reads', () => {
+  it('say of a rule at the top of the page what the run tries for the row, as no certainty', () => {
     const lines = rehearsalLines(
       {
         gaps: [
@@ -519,7 +519,9 @@ describe("a rehearsal's lines", () => {
     );
     expect(lines).toContain(
       '  refused  Contact: FIELD_CUSTOM_VALIDATION_EXCEPTION, 1 row(s) (its rule reads Email, which ' +
-        'the run writes unreachable: a real run writes it again with another form that reaches no one)',
+        'the run writes unreachable: a real run tries it again with another form that reaches no ' +
+        'one, then without the field unless the target requires it; refused each time, the row ' +
+        'stays out)',
     );
   });
 

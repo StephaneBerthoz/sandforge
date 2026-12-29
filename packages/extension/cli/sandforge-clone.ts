@@ -4669,7 +4669,8 @@ export function rehearsalLines(
           : '') +
         (Array.isArray(gap.detail?.readsUnreachable)
           ? ` (its rule reads ${gap.detail.readsUnreachable.join(', ')}, which the run writes ` +
-            'unreachable: a real run writes it again with another form that reaches no one)'
+            'unreachable: a real run tries it again with another form that reaches no one, then ' +
+            'without the field unless the target requires it; refused each time, the row stays out)'
           : '') +
         linkWords(gap),
     );

@@ -390,6 +390,42 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
       ]),
     ).toMatchObject({ permissionSet: 'Data_Load' });
   });
+
+  it.each([
+    ['jane@acme.com', 'warning', ['Main_Email__c']],
+    // Under .test in the source, it has no other form, and the target takes no account without it.
+    ['jane@acme.test', 'blocking', undefined],
+  ])(
+    'tells from the describe of the target whether the run has a form left to try for %s, which it requires',
+    async (address, severity, readsUnreachable) => {
+      const run = reads();
+      const email = field('Main_Email__c', { type: 'email', length: 80, nillable: false });
+      vi.mocked(run.describeFields).mockImplementation(async (_org, object) =>
+        object === 'Account' ? [...FIELDS.Account, email] : (FIELDS[object] ?? []),
+      );
+      vi.mocked(run.queryRecords).mockImplementation(async (org, soql) =>
+        org === 'src' && /FROM Account\b/.test(soql)
+          ? [{ Id: ACCOUNT_ID, Name: 'Acme', Main_Email__c: address }]
+          : [],
+      );
+      const message = 'This address cannot be used';
+      const errors = [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message, fields: [] }];
+      const rule = { objectApiName: 'Account', name: 'No_Invalid', message };
+
+      const result = await new ForgeRehearser({
+        reads: run,
+        discoveryService: { personalFields: vi.fn(() => []) } as unknown as GraphDiscoveryService,
+        composite: vi.fn<Composite>(async () => ({
+          compositeResponse: [{ body: [{ success: false, errors }], httpStatusCode: 200 }, HALTED],
+        })),
+        apiPath: async () => '/services/data/v66.0',
+        validationRules: async () => [{ ...rule, reads: ['Main_Email__c'] }],
+      }).rehearse(GRAPH, CONFIG, { confirm: async () => {} });
+
+      expect(result.gaps).toMatchObject([{ kind: 'rehearsal_refusal', severity }]);
+      expect(result.gaps[0].detail?.['readsUnreachable']).toEqual(readsUnreachable);
+    },
+  );
 });
 
 describe('a rehearsal of an opportunity under Team Selling and Splits', () => {
