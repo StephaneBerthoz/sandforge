@@ -59,7 +59,10 @@ describe('SliceTable', () => {
   it('lists each slice of a masking with what it masked, refused and found deleted since', () => {
     render(
       <SliceTable
-        slices={[slice(1), slice(2, { deletedSince: 1, late: true, sizeUsed: 500 })]}
+        slices={[
+          slice(1, { keepAValue: 2 }),
+          slice(2, { deletedSince: 1, late: true, sizeUsed: 500 }),
+        ]}
         kind="masking"
         testId="t"
       />,
@@ -70,7 +73,15 @@ describe('SliceTable', () => {
         ...within(screen.getByTestId(`t-${index}`)).getAllByRole('rowheader'),
         ...within(screen.getByTestId(`t-${index}`)).getAllByRole('cell'),
       ].map((c) => c.textContent);
-    expect(cells(1)).toEqual(['1', 'Contact', '1,000', '1,000', '0', '0', 'Gone through']);
+    expect(cells(1)).toEqual([
+      '1',
+      'Contact',
+      '1,000',
+      '1,000 (2 but for a field)',
+      '0',
+      '0',
+      'Gone through',
+    ]);
     expect(cells(2)).toEqual([
       '2 (late)',
       'Contact',

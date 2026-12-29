@@ -51,6 +51,9 @@ const UNIQUE: Facts = {
 
 const REQUIRED: Facts = { Passport__c: { ...UNIQUE.Passport__c, nillable: false } };
 
+/** What the org says of its day once a run is to stop: past the line, one call more is not sent. */
+const AT_THE_LINE = { apiUsage: { used: 96, limit: 100 } };
+
 type Result = DataOpsAnonymizeResponse['payload'];
 
 describe('a masking of a field the org holds unique', () => {
@@ -66,10 +69,14 @@ describe('a masking of a field the org holds unique', () => {
   ): void {
     const rows = Array.from({ length: count }, (_, i) => contact(i + 1));
     org = new SlicedOrg(rows, { types: { Email: 'email' }, facts, ...options });
-    vi.mocked(getJsforceConnection).mockResolvedValue({
-      ...org.connection,
-      tooling: { query: async () => ({ done: true, records: [] }) },
-    } as never);
+    // What the org says of its day is read live, as jsforce's is.
+    vi.mocked(getJsforceConnection).mockResolvedValue(
+      Object.defineProperty(
+        { ...org.connection, tooling: { query: async () => ({ done: true, records: [] }) } },
+        'limitInfo',
+        { get: () => org.limitInfo },
+      ) as never,
+    );
   }
 
   beforeEach(async () => {
@@ -416,6 +423,65 @@ describe('a masking of a field the org holds unique', () => {
         );
         expect(org.rows.some((row) => String(row.LastName).startsWith('Quist'))).toBe(false);
       });
+    });
+
+    it('still says, once a run stopped was resumed, the record the first part left with its number', async () => {
+      const locked = contact(2);
+      let resumed = false;
+      connectTo(
+        REQUIRED,
+        {
+          refuses: ({ Id, Passport__c: value }) =>
+            Id === locked.Id && value !== undefined
+              ? { message: 'The passport of this contact is locked.', fields: ['Passport__c'] }
+              : undefined,
+          afterUpdate: () => {
+            // Once the record was taken without its number, the org's day passes its line.
+            const taken = org.row(locked.Id)?.LastName !== locked.LastName;
+            if (taken && !resumed) org.limitInfo = AT_THE_LINE;
+          },
+        },
+        600,
+      );
+
+      const first = await mask();
+      expect(first).toMatchObject({ status: 'partial', stoppedAtApiLimit: true });
+      expect(first.objects[0]).toMatchObject({ keepAValue: 1, keepAValueIds: [locked.Id] });
+      const masked = org.row(locked.Id);
+      const stood = { ...masked };
+      const { id, objects } = (await coverage()).checkpoint as { id: string; objects: unknown[] };
+      // Said by the page and by a dry run of the resume, before it goes.
+      expect(objects).toMatchObject([{ toRead: 400, toRetry: 0, keepAValue: 1 }]);
+
+      org.limitInfo = undefined;
+      resumed = true;
+      const sentBefore = updates();
+      const last = await mask(AUTOMATIC, { snapshot: undefined, resumeFrom: id });
+
+      expect(last).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 400,
+        recordsFailed: 0,
+        recordsNotMasked: 1,
+      });
+      expect(last.objects[0]).toMatchObject({
+        total: 400,
+        processed: 400,
+        notMasked: 1,
+        keepAValue: 1,
+        keepAValueIds: [locked.Id],
+        values: [{ field: 'Passport__c', by: 'rule', kept: 1 }],
+      });
+      expect(last.message).toContain(
+        ' Contact.Passport__c: the org refused what Fake writes, so 1 record(s) keep what they ' +
+          `held there, the rest of them masked.`,
+      );
+      expect(last.message).toContain(` Still holding a value: Contact ${locked.Id}.`);
+      // Two calls for the 400 left: the record is not masked a second time.
+      expect(updates() - sentBefore).toBe(2);
+      expect(org.row(locked.Id)).toEqual(stood);
+      expect(left()).toEqual([`${locked.Id}.Passport__c`]);
+      expect(await coverage()).not.toHaveProperty('checkpoint');
     });
 
     it('says a resume would be refused again, instead of offering itself, and masks once the org takes it', async () => {

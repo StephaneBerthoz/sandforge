@@ -752,6 +752,8 @@ export interface SliceSetOpen {
   total: number;
   /** The records those slices masked, had nothing to mask of, and the org refused. */
   recordsMasked?: number;
+  /** Of those masked, the ones that keep a value in a field the org takes no other in. Absent when none. */
+  recordsKeepingAValue?: number;
   recordsWithNothingToMask?: number;
   recordsRefused?: number;
   state: SliceSetState;
@@ -772,6 +774,8 @@ export interface SliceSummary {
   /** Rows its snapshot holds. */
   rows: number;
   masked: number;
+  /** Of those, the rows that keep a value in a field the org takes no other in. Absent when none. */
+  keepAValue?: number;
   refused: number;
   /**
    * Rows it had masked that a restore or a rewind put back since, which the

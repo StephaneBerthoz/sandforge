@@ -28,6 +28,7 @@ import { RESTRICTED_PICKLIST_REFUSAL } from '../../core/common/refusedFields.js'
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { namesTheField } from '../forge/uniqueRefusal.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
+import { firstNamed } from './heldBySnapshot.js';
 import { contactFieldHeldIn } from './personAccountMasking.js';
 import { comesAgain } from './refusedToStay.js';
 import { methodsThatDo } from './methodsThatDo.js';
@@ -63,6 +64,12 @@ export interface PointsOfARow {
   tried: boolean;
   /** Whether some were passed over on it, having had none of the rows before it taken. */
   shortened: boolean;
+}
+
+/** What a tally holds of a field: what a result says of it, and which records keep their value there. */
+export interface ValueInstead extends MaskedValueInstead {
+  /** The Ids of the records `kept` counts, the first of them. */
+  keptIds?: string[];
 }
 
 /** How a field is written again. */
@@ -396,10 +403,10 @@ class MaskedValuesOfABatch {
    * @param idOf - The Id of a row the org took; undefined of one it refused.
    */
   outcome(idOf: (index: number) => string | undefined): {
-    values: MaskedValueInstead[];
+    values: ValueInstead[];
     keepsIds: string[];
   } {
-    const values: MaskedValueInstead[] = [];
+    const values: ValueInstead[] = [];
     const keepsIds: string[] = [];
     for (const [index, stands] of this.stands) {
       const id = idOf(index);
@@ -407,12 +414,13 @@ class MaskedValuesOfABatch {
       let keeps = false;
       for (const [field, { by, now, said, shortened }] of stands) {
         if (!now) continue;
-        const one: MaskedValueInstead = {
+        const one: ValueInstead = {
           field,
           by,
           madeUp: now.way !== 'left-out' && now.value !== null ? 1 : 0,
           emptied: now.value === null ? 1 : 0,
           kept: now.way === 'left-out' ? 1 : 0,
+          ...(now.way === 'left-out' ? { keptIds: [id] } : {}),
           ...(now.way === 'left-out' && shortened ? { untried: 1 } : {}),
           // A rule's words are its author's, the same for every record.
           ...(by === 'rule' ? { said } : {}),
@@ -430,10 +438,10 @@ class MaskedValuesOfABatch {
 export type { MaskedValuesOfABatch };
 
 /** Add to `sum`, changed in place, what the records of a field written another way hold. */
-export function addValue(sum: MaskedValueInstead[], one: MaskedValueInstead): void {
+export function addValue(sum: ValueInstead[], one: ValueInstead): void {
   const known = sum.find(({ field, by }) => field === one.field && by === one.by);
   if (!known) {
-    sum.push({ ...one });
+    sum.push({ ...one, ...(one.keptIds ? { keptIds: [...one.keptIds] } : {}) });
     return;
   }
   // The methods that would have a record keep nothing are fewer.
@@ -442,6 +450,8 @@ export function addValue(sum: MaskedValueInstead[], one: MaskedValueInstead): vo
   known.emptied += one.emptied;
   known.kept += one.kept;
   if (one.untried) known.untried = (known.untried ?? 0) + one.untried;
+  if (one.said !== undefined) known.said ??= one.said;
+  if (one.keptIds) known.keptIds = firstNamed([...(known.keptIds ?? []), ...one.keptIds]);
 }
 
 /** What the refusals of a way are counted by. */

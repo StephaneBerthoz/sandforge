@@ -68,6 +68,8 @@ const sliceSchema = z.object({
   readSince: ISO_DATE.optional(),
   state: z.enum(['pending', 'snapshotted', 'masking', 'masked', 'restored']),
   masked: countSchema,
+  /** Of those, the rows that keep a value in a field the org takes no other in (`keptValues.ts`). */
+  keepAValue: countSchema.optional(),
   /** Rows on its list (`refusedRows.ts`): those the org refused, and those put back since. */
   refused: countSchema,
   /**
@@ -259,6 +261,10 @@ export function sliceSummaryOf(
     snapshotId: slice.snapshotId,
     rows: slice.rows,
     masked: slice.masked,
+    // Rows put back since a slice masked them come off that count alone.
+    ...(slice.keepAValue && slice.masked > 0
+      ? { keepAValue: Math.min(slice.keepAValue, slice.masked) }
+      : {}),
     refused: Math.max(0, slice.refused - (slice.putBack ?? 0)),
     ...(slice.putBack ? { putBack: slice.putBack } : {}),
     deletedSince: slice.deletedSince,

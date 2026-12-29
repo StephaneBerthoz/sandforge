@@ -3127,6 +3127,8 @@
     "resumeMadeAgain": "L’exécution du {{date}} s’est arrêtée avant la fin, et ce qu’elle a gardé ne dit pas entièrement où. Reprendre repart de ce que cette machine en conserve : un enregistrement qu’elle a pu masquer au-delà est masqué de nouveau. Appliquer masque de nouveau chaque enregistrement.",
     "resumeRefusedAgain_one": "L'org a refusé {{formatted}} des enregistrements laissés pour ce qu'il contient ou pour ce qu'une règle y écrit, et le refuserait encore : changez d'abord dans l'org ce qui le refuse, ou masquez-le avec une règle que l'org accepte.",
     "resumeRefusedAgain_other": "L'org a refusé {{formatted}} des enregistrements laissés pour ce qu'ils contiennent ou pour ce qu'une règle y écrit, et les refuserait encore : changez d'abord dans l'org ce qui les refuse, ou masquez-les avec une règle que l'org accepte.",
+    "resumeKeepsAValue_one": "Elle a masqué {{formatted}} enregistrement sauf un champ où l'org n'accepte aucune autre valeur : Reprendre ne le masque pas de nouveau, et le nomme à la fin.",
+    "resumeKeepsAValue_other": "Elle a masqué {{formatted}} enregistrements sauf un champ où l'org n'accepte aucune autre valeur : Reprendre ne les masque pas de nouveau, et les nomme à la fin.",
     "maskedValues": {
       "repeats": "{{field}} : {{method}} écrit une même valeur sur plusieurs enregistrements, et l'org n'accepte chaque valeur qu'une fois.",
       "mayRepeat": "{{field}} : {{method}} peut écrire la même valeur sur plusieurs enregistrements, et l'org n'accepte chaque valeur qu'une fois.",
@@ -3754,7 +3756,8 @@
         "state": "État",
         "actions": "Actions",
         "late": "tardive",
-        "sizeUsed": "(lue par tranches de {{size}})"
+        "sizeUsed": "(lue par tranches de {{size}})",
+        "butForAField": "({{records}} sauf un champ)"
       },
       "state": {
         "pending": "Pas commencée",

@@ -426,6 +426,11 @@ export interface MaskingResumeObject {
    * writes: it refuses them again until one of the two changes. Absent when none.
    */
   refusedToStay?: number;
+  /**
+   * Rows the run masked but for a field the org takes no other value in: the
+   * resume does not write them again, and says them. Absent when none.
+   */
+  keepAValue?: number;
   /** Of a run in slices, the rows put back since a slice masked them, masked again. Absent when none. */
   putBack?: number;
   /**

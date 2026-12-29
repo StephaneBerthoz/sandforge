@@ -3127,6 +3127,8 @@
     "resumeMadeAgain": "Der Lauf vom {{date}} hat vor dem Ende gestoppt, und was er festgehalten hat, sagt nicht vollständig, wo. Fortsetzen geht von dem aus, was dieser Rechner noch von ihm hat: Ein Datensatz, den er danach vielleicht schon maskiert hat, wird erneut maskiert. Anwenden maskiert jeden Datensatz erneut.",
     "resumeRefusedAgain_one": "Die Org hat {{formatted}} der übrigen Datensätze wegen seines Inhalts oder wegen des Werts einer Regel abgelehnt und würde ihn erneut ablehnen: Ändern Sie zuerst in der Org, was ihn ablehnt, oder maskieren Sie ihn mit einer Regel, die die Org annimmt.",
     "resumeRefusedAgain_other": "Die Org hat {{formatted}} der übrigen Datensätze wegen ihres Inhalts oder wegen des Werts einer Regel abgelehnt und würde sie erneut ablehnen: Ändern Sie zuerst in der Org, was sie ablehnt, oder maskieren Sie sie mit einer Regel, die die Org annimmt.",
+    "resumeKeepsAValue_one": "Er hat {{formatted}} Datensatz bis auf ein Feld maskiert, in dem die Org keinen anderen Wert annimmt: Fortsetzen maskiert ihn nicht erneut und nennt ihn am Ende.",
+    "resumeKeepsAValue_other": "Er hat {{formatted}} Datensätze bis auf ein Feld maskiert, in dem die Org keinen anderen Wert annimmt: Fortsetzen maskiert sie nicht erneut und nennt sie am Ende.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} schreibt in mehrere Datensätze denselben Wert, und die Org nimmt jeden Wert nur einmal an.",
       "mayRepeat": "{{field}}: {{method}} kann in mehrere Datensätze denselben Wert schreiben, und die Org nimmt jeden Wert nur einmal an.",
@@ -3754,7 +3756,8 @@
         "state": "Stand",
         "actions": "Aktionen",
         "late": "nachträglich",
-        "sizeUsed": "(gelesen in Abschnitten von {{size}})"
+        "sizeUsed": "(gelesen in Abschnitten von {{size}})",
+        "butForAField": "({{records}} bis auf ein Feld)"
       },
       "state": {
         "pending": "Nicht begonnen",

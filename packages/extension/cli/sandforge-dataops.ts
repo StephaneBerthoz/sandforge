@@ -1193,7 +1193,8 @@ export function sliceSetLines(set: SliceSetResult, restoreLine: (id: string) => 
     ...slices.map(
       (s) =>
         `  slice ${s.index}  ${s.objectApiName.padEnd(20)} ${sliceStateWords(s.state).padEnd(13)} ` +
-        `${s.rows} record(s)  masked ${s.masked}  refused ${s.refused}  deleted since ` +
+        `${s.rows} record(s)  masked ${s.masked}` +
+        `${s.keepAValue ? `, ${s.keepAValue} of them but for a field` : ''}  refused ${s.refused}  deleted since ` +
         `${s.deletedSince}${s.putBack ? `  put back since ${s.putBack}` : ''}` +
         `${s.late ? '  created during the run' : ''}` +
         `${s.sizeUsed !== undefined ? `  read ${s.sizeUsed} at a time` : ''}  snapshot ${s.snapshotId}`,
@@ -1797,6 +1798,12 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
           : o.toRead === null
             ? 'masks the records past where it stopped, which the org did not count'
             : `masks the ${o.toRead} record(s) past where it stopped`,
+      );
+    }
+    if (o.keepAValue) {
+      does.push(
+        `leaves the ${o.keepAValue} record(s) it masked but for a field as they are, and ends ` +
+          'saying which',
       );
     }
     lines.push(

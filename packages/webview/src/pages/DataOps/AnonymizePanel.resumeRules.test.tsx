@@ -67,7 +67,9 @@ function shown(given: Partial<ComponentProps<typeof AnonymizePanel>> = {}): void
 }
 
 describe('the records a resume tries again', () => {
-  const refused = (objects: Array<{ toRetry: number; refusedToStay?: number }>) => ({
+  const refused = (
+    objects: Array<{ toRetry: number; refusedToStay?: number; keepAValue?: number }>,
+  ) => ({
     ...COVERAGE,
     checkpoint: {
       ...COVERAGE.checkpoint,
@@ -94,6 +96,15 @@ describe('the records a resume tries again', () => {
     shown({ coverage: refused([{ toRetry: 3 }]) });
 
     expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('refuse');
+    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('but for a field');
+  });
+
+  it('says how many the run masked but for a field, which Resume leaves and names', () => {
+    shown({ coverage: refused([{ toRetry: 0, keepAValue: 1 }]) });
+
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent(
+      'It masked 1 record but for a field the org takes no other value in: Resume does not mask it again, and names it as it ends.',
+    );
   });
 });
 

@@ -26,6 +26,8 @@ export interface SlicesReached {
   done: number;
   total: number;
   recordsMasked?: number;
+  /** Of those, the ones that keep a value in a field the org takes no other in. */
+  recordsKeepingAValue?: number;
   /** Those that hold nothing to mask. */
   recordsWithNothingToMask?: number;
   /** Those the org refused, which hold their values. */
@@ -37,17 +39,19 @@ export interface SlicesReached {
 /** How far the slices of a set went. One a restore wrote back since is gone through, and holds none masked. */
 export function slicesReachedOf(
   slices: ReadonlyArray<
-    Pick<SliceSummary, 'state' | 'masked' | 'refused' | 'putBack' | 'nothingToMask'>
+    Pick<SliceSummary, 'state' | 'masked' | 'keepAValue' | 'refused' | 'putBack' | 'nothingToMask'>
   >,
 ): SlicesReached {
   const held = slices.filter((slice) => slice.state !== 'restored');
   const sum = (of: (slice: (typeof slices)[number]) => number | undefined): number =>
     held.reduce((records, slice) => records + (of(slice) ?? 0), 0);
   const putBack = sum((slice) => slice.putBack);
+  const keeping = sum((slice) => slice.keepAValue);
   return {
     done: slices.filter(({ state }) => state === 'masked' || state === 'restored').length,
     total: slices.length,
     recordsMasked: sum((slice) => slice.masked),
+    ...(keeping > 0 ? { recordsKeepingAValue: keeping } : {}),
     recordsWithNothingToMask: sum((slice) => slice.nothingToMask),
     recordsRefused: sum((slice) => slice.refused),
     ...(putBack > 0 ? { putBack } : {}),
@@ -58,11 +62,13 @@ export function slicesReachedOf(
 export function slicesReachedWords(reached: SlicesReached): string {
   const through = `${reached.done} of ${reached.total} slice(s) gone through`;
   if (reached.recordsMasked === undefined) return through;
+  const keeping = reached.recordsKeepingAValue ?? 0;
   const nothing = reached.recordsWithNothingToMask ?? 0;
   const refused = reached.recordsRefused ?? 0;
   const putBack = reached.putBack ?? 0;
   return (
     `${through}: ${reached.recordsMasked} record(s) masked` +
+    (keeping > 0 ? `, ${keeping} of them but for a field` : '') +
     (nothing > 0 ? `, ${nothing} with nothing to mask` : '') +
     (refused > 0 ? `, ${refused} refused, still holding their values` : '') +
     (putBack > 0 ? `, ${putBack} put back since, holding their values again` : '')

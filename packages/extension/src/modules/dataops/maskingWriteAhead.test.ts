@@ -372,6 +372,41 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
     expect(adopted?.objects[0]).toMatchObject({ afterId: idOf(200), notInSnapshot: left });
   });
 
+  it('says beside where its objects stand the rows the run masked but for a field, the last of its run too', () => {
+    const kept = {
+      records: 1,
+      fields: [
+        {
+          field: 'Passport__c',
+          method: 'mask' as const,
+          by: 'rule' as const,
+          kept: 1,
+          methods: [],
+          ids: [idOf(2)],
+        },
+      ],
+    };
+    const progress = contactProgress();
+    const first = begin(journalsOf(), progress);
+    first?.sent(progress, batchOf(1, 200), ({ Id }) => (Id === idOf(2) ? ['Passport__c'] : []));
+
+    // Killed in the call that goes without the field: read back, the row says it.
+    const sent = journalsOf().adopted('org-1', 'tpl-1').load('org-1', 'tpl-1', FINGERPRINT);
+    const [one, two] = sent?.objects[0].unconfirmed ?? [];
+    expect(one).not.toHaveProperty('keeps');
+    expect(two).toMatchObject({ id: idOf(2), keeps: ['Passport__c'] });
+
+    // Killed once every row was answered, before the run said it: a resume does.
+    const second = begin(journalsOf(), progress);
+    second?.sent(progress, batchOf(1, 200));
+    Object.assign(progress, { afterId: idOf(200), done: true, keepsAValue: kept });
+    second?.answered(progress, batchOf(1, 200), []);
+    const ended = journalsOf().adopted('org-1', 'tpl-1').load('org-1', 'tpl-1', FINGERPRINT);
+    expect(ended?.objects).toEqual([
+      { objectApiName: 'Contact', done: true, afterId: idOf(200), refused: [], keepsAValue: kept },
+    ]);
+  });
+
   it('keeps where a call tried again the rows the org refused, and holds them unconfirmed', () => {
     const progress = contactProgress({
       done: true,

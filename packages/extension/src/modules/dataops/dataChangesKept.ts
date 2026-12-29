@@ -166,6 +166,8 @@ export interface MaskedObject {
   createdDuring?: number;
   /** Set when it could not tell whether any row was created while it went. */
   createdUntold?: true;
+  /** How many rows hold a value of theirs still, the rest of each masked. */
+  values?: { keep: number };
 }
 
 /**
@@ -254,7 +256,11 @@ export class MaskingKept {
     const whole = objects.flatMap((object) => {
       const { objectApiName, done } = object;
       // A record that keeps its values, or may be there and keep them, takes it out.
-      const all = !object.notInSnapshot && !object.createdDuring && !object.createdUntold;
+      const all =
+        !object.notInSnapshot &&
+        !object.createdDuring &&
+        !object.createdUntold &&
+        !object.values?.keep;
       return done && all && this.selects.has(objectApiName) && !this.filtered.has(objectApiName)
         ? [objectApiName]
         : [];

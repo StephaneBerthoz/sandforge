@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import * as z from 'zod';
-import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
+import type { AnonymizationTemplateRule, MaskingResumeObject, AnonymizationMethod, MaskedValueRefusal } from '@sandforge/shared';
 import { PERSON_ACCOUNT_FLAG } from '../../core/common/platformRecords.js';
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
@@ -100,7 +100,33 @@ export const unconfirmedSchema = z.object({
   fields: z.array(FIELD_NAME).min(1).max(800),
   /** {@link sentValuesDigest} of what the call sent for them. */
   digest: z.string().regex(/^[0-9a-f]{64}$/),
+  /** The fields the call went without, which the org takes no value in: the row keeps what it held there. */
+  keeps: z.array(FIELD_NAME).max(800).optional(),
 });
+
+/** The methods and the reasons a field left as it was is said with. */
+const METHOD = z.enum([
+  'fake',
+  'mask',
+  'hash',
+  'nullify',
+  'redact',
+  'shuffle',
+  'truncate',
+  'preserve_format',
+  'age_band',
+  'generalize',
+  'constant',
+] satisfies AnonymizationMethod[]);
+const REFUSAL = z.enum([
+  'repeats',
+  'too-long',
+  'duplicate',
+  'rule',
+  'picklist',
+  'required',
+  'format',
+] satisfies MaskedValueRefusal[]);
 
 /** How far a masking run got through one object: what a journal's state line holds too. */
 export const progressSchema = z.object({
@@ -146,6 +172,30 @@ export const progressSchema = z.object({
     .object({
       records: z.number().int().positive(),
       ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
+    })
+    .optional(),
+  /**
+   * The rows written but for a field the org takes no other value in, over the
+   * run and the ones it carries on (`keptValues.ts`): how many, and by field
+   * how many keep what they held there, with the first of them. A resume does
+   * not write them again, and says them. Replaced whole, never changed in place.
+   */
+  keepsAValue: z
+    .object({
+      records: z.number().int().positive(),
+      fields: z
+        .array(
+          z.object({
+            field: FIELD_NAME,
+            method: METHOD,
+            by: REFUSAL,
+            kept: z.number().int().positive(),
+            untried: z.number().int().positive().optional(),
+            methods: z.array(METHOD).max(METHOD.options.length),
+            ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
+          }),
+        )
+        .max(800),
     })
     .optional(),
   /**
@@ -469,6 +519,7 @@ export async function resumeSaidOf(
         : {}),
       toRetry,
       ...(refusedToStay > 0 ? { refusedToStay } : {}),
+      ...(o.keepsAValue ? { keepAValue: o.keepsAValue.records } : {}),
       ...(putBack > 0 ? { putBack } : {}),
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
     });

@@ -468,6 +468,67 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
     expect(next.last('dataops:anonymize:coverage:response')?.payload.checkpoint).toBeUndefined();
   });
 
+  describe('one record of which keeps a value the org takes no other of', () => {
+    /** The name of the second contact, held as it is by a rule of the org. */
+    const LOCKED = 'LastName of this contact is locked';
+
+    /** An org of `count` contacts, killed in the first call `at` answers for, which it takes. */
+    async function killedAt(count: number, at: (sent: Record<string, unknown>) => boolean) {
+      const org = contactsOrg(count);
+      let hung: Promise<void> | undefined;
+      org.holdTo((sent) => {
+        if (hung === undefined && at(sent)) hung = org.hangUpdate(org.updates.length, true);
+        return sent.Id === idOf(2) && 'LastName' in sent ? LOCKED : undefined;
+      });
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      void processOver().send('dataops:anonymize', MASK, 'run-1');
+      await vi.waitFor(() => expect(hung).toBeDefined());
+      await hung;
+      org.answerAll();
+      return org;
+    }
+
+    it.each([
+      ['a call of the page after it', (sent: Record<string, unknown>) => sent.Id === idOf(201)],
+      [
+        'the call that writes it without that field',
+        (sent: Record<string, unknown>) => sent.Id === idOf(2) && !('LastName' in sent),
+      ],
+    ])('says it as the resume ends, killed in %s, and writes it once', async (_what, at) => {
+      const org = await killedAt(600, at);
+      const stood = { ...org.rows[1] };
+      expect(stood).toMatchObject({ LastName: 'Last2' });
+      expect(stood.Email).not.toBe('person2@example.com');
+
+      const next = processOver();
+      const offered = await offeredBy(next, MASK, 'coverage');
+      const updatesBefore = org.updates.length;
+      await next.send('dataops:anonymize', { ...MASK, resumeFrom: offered?.id }, 'run-2');
+
+      const payload = next.last('dataops:anonymize:response')?.payload;
+      expect(payload).toMatchObject({
+        status: 'partial',
+        recordsFailed: 0,
+        recordsNotMasked: 1,
+        objects: [
+          {
+            objectApiName: 'Contact',
+            notMasked: 1,
+            keepAValue: 1,
+            keepAValueIds: [idOf(2)],
+            values: [{ field: 'LastName', kept: 1, madeUp: 0, emptied: 0 }],
+          },
+        ],
+      });
+      expect(String(payload?.message)).toContain(` Still holding a value: Contact ${idOf(2)}.`);
+      expect(org.updates.slice(updatesBefore).flat()).not.toContain(idOf(2));
+      expect(org.rows[1]).toEqual(stood);
+      expect(org.rows.filter((row, i) => row.LastName === `Last${i + 1}`)).toHaveLength(1);
+      expect(journals()).toEqual([]);
+      expect(await offeredBy(next, MASK, 'coverage-after')).toBeUndefined();
+    });
+  });
+
   it('masks once the rows of a run killed as it sent again those a rule refused: the ones taken before it, and the ones it sent', async () => {
     const org = contactsOrg(4, 2);
     org.holdTo(({ Id, Phone }) =>

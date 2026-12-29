@@ -116,7 +116,6 @@ import {
   checkpointSchema,
   progressSchema,
   refusedCount,
-  unconfirmedRowOf,
   type MaskingCheckpoint,
   type MaskingCheckpointStore,
   type MaskingProgress,
@@ -125,6 +124,7 @@ import {
   type MaskingWritingMark,
   type MaskingWritingMarks,
 } from './MaskingCheckpointStore.js';
+import { rowSentWithout } from './keptValues.js';
 import { MaskingCalls } from './maskingCallsUnderway.js';
 import { MASKING_LINE, type AskedOfMasking } from './maskingLine.js';
 import { rebuiltCheckpoint, type LeftOfRuns, type SnapshotsOfRuns } from './maskingRebuilt.js';
@@ -416,7 +416,7 @@ function removeQuietly(file: string): void {
 }
 
 /** A copy of an object's state, its lists its own. */
-function copyOf(progress: MaskingProgress): MaskingProgress {
+export function copyOf(progress: MaskingProgress): MaskingProgress {
   return {
     ...progress,
     refused: [...progress.refused],
@@ -429,7 +429,7 @@ function copyOf(progress: MaskingProgress): MaskingProgress {
 
 /**
  * What a journal says of where its run stopped: the checkpoint it would have
- * kept had it ended, or none when nothing is left to mask nor to delete.
+ * kept had it ended, or none when nothing is left to mask, to delete nor to say.
  *
  * Each object stands where its last state put it, or the head when no answer
  * came after it. A call with no answer after it may have masked any of its
@@ -499,8 +499,14 @@ export function checkpointOfJournal(
     ? [...history].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids] }))
     : undefined;
   const left =
-    objects.some((o) => !o.done || o.refused.length > 0 || (o.unconfirmed?.length ?? 0) > 0) ||
-    (pending ?? []).some((p) => p.ids.length > 0);
+    objects.some(
+      (o) =>
+        !o.done ||
+        o.refused.length > 0 ||
+        (o.unconfirmed?.length ?? 0) > 0 ||
+        // Killed before it ended, the run told no one of them: its resume does.
+        o.keepsAValue !== undefined,
+    ) || (pending ?? []).some((p) => p.ids.length > 0);
   if (!left) return { sent };
   return {
     sent,
@@ -1735,8 +1741,13 @@ export class MaskingWriteAhead {
    *
    * @param progress - Where the object stands as the call goes.
    * @param batch - What the call sends: each row's Id and the masked values.
+   * @param without - The fields a row goes without, which the org takes no value in.
    */
-  sent(progress: MaskingProgress, batch: ReadonlyArray<Record<string, unknown>>): void {
+  sent(
+    progress: MaskingProgress,
+    batch: ReadonlyArray<Record<string, unknown>>,
+    without: (row: Record<string, unknown>) => string[] = () => [],
+  ): void {
     this.sentAny = true;
     if (this.beyond !== undefined) return;
     const held = new Set([
@@ -1751,7 +1762,7 @@ export class MaskingWriteAhead {
     this.append({
       kind: 'sent',
       object: progress.objectApiName,
-      rows: batch.flatMap(unconfirmedRowOf),
+      rows: batch.flatMap((row) => rowSentWithout(row, without(row))),
       ...(ofPage ? { afterId: last } : {}),
     });
   }

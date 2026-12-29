@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import {
   leftByObject,
+  maskedNow,
   maskingAuditCounts,
   maskingAuditOutcome,
   maskingResultObjects,
   maskingStatus,
   maskingTotals,
   rowsToResume,
+  stillToMask,
   type MaskingTally,
 } from './maskingTally.js';
 
@@ -120,6 +122,29 @@ describe('the tally of a masking run', () => {
     ]);
     // Written, so updated: the trail says what the org took.
     expect(maskingAuditCounts([but])).toMatchObject([{ updated: 3, failed: 0 }]);
+  });
+
+  it('counts, of a resume, the records the runs before it left with a value, and none of them twice', () => {
+    const resumed = tallyOf('Contact', {
+      total: 402,
+      masked: 200,
+      // Two hundred of a call read back, one of which went without its field.
+      nothingToMask: 200,
+      readBack: 200,
+      alreadyMasked: 200,
+      refused: 2,
+      values: { fields: [], keep: 3, keepIds: [], keepBefore: 1, keepReadBack: 1 },
+    });
+
+    expect(maskingTotals([resumed])).toEqual({
+      recordsProcessed: 398,
+      recordsFailed: 2,
+      recordsNotMasked: 5,
+    });
+    // One of the two hundred it wrote keeps a value, and none of the others is its own.
+    expect(maskedNow([resumed])).toBe(199);
+    expect(stillToMask([resumed])).toBe(2);
+    expect(rowsToResume([resumed])).toBe(2);
   });
 
   it('names the rows the org refused, and how many of them a resume would have refused again', () => {

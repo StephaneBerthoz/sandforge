@@ -1293,6 +1293,70 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(org.row(idOf(1500))?.Email).not.toBe('person1500@example.com');
   });
 
+  it('ends its set, once a resume masked the rest, over a record the first part left with a value, and says it', async () => {
+    const locked = idOf(2);
+    let resumed = false;
+    const org = orgOf(contactsOf(2000), {
+      refuses: ({ Id, LastName }) =>
+        Id === locked && LastName !== undefined
+          ? { message: 'The name of this contact is locked.', fields: ['LastName'] }
+          : undefined,
+      afterUpdate: () => {
+        // Once the record was taken without its name, the org's day passes its line.
+        if (!resumed && org.row(locked)?.Email !== 'person2@example.com') {
+          org.limitInfo = { apiUsage: { used: 96, limit: 100 } };
+        }
+      },
+    });
+
+    await send('dataops:anonymize', MASK);
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'partial',
+      objects: [{ keepAValue: 1, keepAValueIds: [locked] }],
+      slices: { state: 'open', objects: [{ slices: [{ state: 'masking', keepAValue: 1 }] }] },
+    });
+    const stood = { ...org.row(locked) };
+
+    org.limitInfo = undefined;
+    resumed = true;
+    handler = newHandler();
+    const sent = updated().length;
+    await send('dataops:anonymize', { ...MASK, resumeFrom: await checkpointId() }, 'run-2');
+
+    const ended = last('dataops:anonymize:response')?.payload;
+    expect(ended).toMatchObject({
+      status: 'partial',
+      recordsFailed: 0,
+      recordsNotMasked: 1,
+      objects: [{ notMasked: 1, keepAValue: 1, keepAValueIds: [locked] }],
+      slices: {
+        state: 'done',
+        objects: [
+          {
+            slices: [
+              { rows: 1000, masked: 1000, keepAValue: 1, refused: 0 },
+              { rows: 1000, masked: 1000, refused: 0 },
+            ],
+          },
+        ],
+      },
+    });
+    expect(String(ended?.message)).toContain(
+      '2 of 2 slice(s) gone through: 2000 record(s) masked, 1 of them but for a field.',
+    );
+    // Done with: the resume a set left open would offer finds nothing to write.
+    expect(String(ended?.message)).not.toMatch(/masks the rest|counts them again/);
+    expect(updated().slice(sent)).not.toContain(locked);
+    expect(org.row(locked)).toEqual(stood);
+    expect(keys.held.size).toBe(0);
+    await send(
+      'dataops:anonymize:coverage',
+      { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] },
+      'coverage-after',
+    );
+    expect(last('dataops:anonymize:coverage:response')?.payload).not.toHaveProperty('checkpoint');
+  });
+
   it('counts a row deleted since its slice was backed up as deleted, neither refused nor left (T8)', async () => {
     let deleted = false;
     const org = orgOf(contactsOf(2500), {

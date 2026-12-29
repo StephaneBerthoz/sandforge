@@ -9,7 +9,7 @@
 import type { AnonymizationMethod, MaskedValueAhead, MaskedValueInstead } from '@sandforge/shared';
 import { firstNamed } from './heldBySnapshot.js';
 import { refusedToStay } from './refusedToStay.js';
-import { addValue } from './maskedValues.js';
+import { addValue, type ValueInstead } from './maskedValues.js';
 import { rowsToResume, type MaskingTally } from './maskingTally.js';
 import type { GivenApart } from './valuesApart.js';
 
@@ -37,7 +37,7 @@ export function methodName(method: AnonymizationMethod): string {
 /** Add to an object's tally what a batch came to. */
 export function noteValues(
   tally: Pick<MaskingTally, 'values'>,
-  { values, keepsIds }: { values: readonly MaskedValueInstead[]; keepsIds: readonly string[] },
+  { values, keepsIds }: { values: readonly ValueInstead[]; keepsIds: readonly string[] },
 ): void {
   if (values.length === 0) return;
   const sum = (tally.values ??= { fields: [], keep: 0, keepIds: [] });

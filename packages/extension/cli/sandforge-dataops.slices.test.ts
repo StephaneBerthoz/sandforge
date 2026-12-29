@@ -1124,6 +1124,7 @@ describe('sandforge-dataops in slices', () => {
                   snapshotId: 'set-1-s0001',
                   rows: 1,
                   masked: 1,
+                  keepAValue: 1,
                   refused: 0,
                   deletedSince: 0,
                   nothingToMask: 0,
@@ -1140,6 +1141,7 @@ describe('sandforge-dataops in slices', () => {
         restore,
       );
       expect(lines[1]).toContain('created during the run');
+      expect(lines[1]).toContain('masked 1, 1 of them but for a field  refused 0');
       expect(lines).toContain(
         '  2 record(s) created during the run in a range a slice masked, or past its last: no ' +
           'snapshot holds them, and they keep their values',

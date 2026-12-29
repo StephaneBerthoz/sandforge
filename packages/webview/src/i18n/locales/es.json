@@ -3127,6 +3127,8 @@
     "resumeMadeAgain": "La ejecución del {{date}} se detuvo antes del final, y lo que guardó no dice por completo dónde. Reanudar parte de lo que esta máquina aún conserva de ella: un registro que quizá enmascaró más allá se enmascara de nuevo. Aplicar vuelve a enmascarar cada registro.",
     "resumeRefusedAgain_one": "La org rechazó {{formatted}} de los registros que dejó por lo que contiene o por lo que escribe una regla, y lo rechazaría de nuevo: cambie primero en la org lo que lo rechaza, o enmascárelo con una regla que la org acepte.",
     "resumeRefusedAgain_other": "La org rechazó {{formatted}} de los registros que dejó por lo que contienen o por lo que escribe una regla, y los rechazaría de nuevo: cambie primero en la org lo que los rechaza, o enmascárelos con una regla que la org acepte.",
+    "resumeKeepsAValue_one": "Enmascaró {{formatted}} registro salvo un campo en el que la org no acepta otro valor: Reanudar no lo enmascara de nuevo y lo nombra al terminar.",
+    "resumeKeepsAValue_other": "Enmascaró {{formatted}} registros salvo un campo en el que la org no acepta otro valor: Reanudar no los enmascara de nuevo y los nombra al terminar.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} escribe un mismo valor en varios registros, y la org acepta cada valor una sola vez.",
       "mayRepeat": "{{field}}: {{method}} puede escribir el mismo valor en varios registros, y la org acepta cada valor una sola vez.",
@@ -3754,7 +3756,8 @@
         "state": "Estado",
         "actions": "Acciones",
         "late": "tardío",
-        "sizeUsed": "(leído en tramos de {{size}})"
+        "sizeUsed": "(leído en tramos de {{size}})",
+        "butForAField": "({{records}} salvo un campo)"
       },
       "state": {
         "pending": "Sin empezar",

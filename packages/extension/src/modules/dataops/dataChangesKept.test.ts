@@ -239,6 +239,7 @@ describe('MaskingKept', () => {
     ['of which it left records its snapshot holds no copy of', { notInSnapshot: 1 }],
     ['records of which were created once it had read past them', { createdDuring: 1 }],
     ['of which it could not tell whether any were', { createdUntold: true as const }],
+    ['a record of which holds a value still', { values: { keep: 1 } }],
   ])('says whole no object %s', async (_what, left) => {
     const { mark, run } = keeping();
     await run.beforeWrite('Contact');

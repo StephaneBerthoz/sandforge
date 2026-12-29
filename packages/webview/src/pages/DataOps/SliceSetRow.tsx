@@ -116,7 +116,11 @@ export const SliceTable: React.FC<{
             </td>
             {masking && (
               <>
-                <td className="text-right tabular-nums">{formatNumber(slice.masked)}</td>
+                <td className="text-right tabular-nums">
+                  {formatNumber(slice.masked)}
+                  {slice.keepAValue !== undefined &&
+                    ` ${t('dataops.slices.table.butForAField', { records: formatNumber(slice.keepAValue) })}`}
+                </td>
                 <td className="text-right tabular-nums">{formatNumber(slice.refused)}</td>
                 <td className="text-right tabular-nums">{formatNumber(slice.deletedSince)}</td>
               </>

@@ -232,7 +232,6 @@ import {
   maskingFingerprint,
   refusedCount,
   sentValuesDigest,
-  unconfirmedRowOf,
   type MaskingRunKept,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { takesOf, type DescribedValues } from '../../modules/dataops/fieldTakes.js';
@@ -245,9 +244,16 @@ import {
   resumeSentence,
   stillHoldSentence,
 } from '../../modules/dataops/maskedValueWords.js';
+import {
+  keepWithProgress,
+  keptOfBatch,
+  noteReadBack,
+  takeUpKept,
+} from '../../modules/dataops/keptValues.js';
 import { noteRefused, withRefusedToStay } from '../../modules/dataops/refusedToStay.js';
 import {
   leftByObject,
+  maskedNow,
   maskingAuditCounts,
   maskingAuditOutcome,
   maskingResultObjects,
@@ -255,6 +261,7 @@ import {
   maskingTotals,
   notInSnapshotOf,
   rowsToResume,
+  stillToMask,
   type MaskingTally,
 } from '../../modules/dataops/maskingTally.js';
 import {
@@ -298,6 +305,7 @@ import {
   type SnapshotRows,
 } from '../../modules/dataops/snapshotRows.js';
 import {
+  copyOf,
   MaskingJournals,
   type MaskingStanding,
   type MaskingWriteAhead,
@@ -427,6 +435,12 @@ import {
   tookLateRows,
   type LateRowsReads,
 } from '../../modules/dataops/slices/lateRows.js';
+import {
+  addToSlice,
+  countsAtFirst,
+  countsNow,
+  type SliceCounts,
+} from '../../modules/dataops/slices/sliceCounts.js';
 import { slicesReachedWords } from '../../modules/dataops/slices/slicesReached.js';
 import { sliceStatement, type SliceBounds } from '../../modules/dataops/slices/sliceStatement.js';
 import {
@@ -5946,10 +5960,9 @@ export class DataOpsHandler implements DomainHandler {
           ? { slices: sliceSetResultOf(sliceSet, { requestsSpent: requests.sent() }) }
           : {}),
       };
-      const masked = totals.recordsProcessed - (readBack.alreadyMasked ?? 0);
       const told =
         (left
-          ? `${reason} — ${masked} masked before it stopped; ` +
+          ? `${reason} — ${maskedNow(tallies)} masked before it stopped; ` +
             `${totals.recordsNotMasked} still hold their original values ` +
             `(${leftByObject(tallies)}).`
           : reason) + resumes.alreadyMaskedSentence(tallies);
@@ -6397,17 +6410,7 @@ export class DataOpsHandler implements DomainHandler {
         const objectWhere = whereOfObject(payload, template, objectName);
         failure.objectName = safeObj;
         const from = resumed?.objects.find((o) => o.objectApiName === safeObj);
-        const progress: MaskingProgress = {
-          objectApiName: safeObj,
-          done: from?.done ?? false,
-          ...(from?.afterId !== undefined ? { afterId: from.afterId } : {}),
-          refused: [...(from?.refused ?? [])],
-          ...(from?.unconfirmed?.length ? { unconfirmed: [...from.unconfirmed] } : {}),
-          // Of a run in slices, the slice its position is in: the file read on past it.
-          ...(from?.slice ? { slice: { ...from.slice } } : {}),
-          ...(from?.notInSnapshot ? { notInSnapshot: { ...from.notInSnapshot } } : {}),
-          ...(from?.meanwhile ? { meanwhile: { ...from.meanwhile } } : {}),
-        };
+        const progress = copyOf(from ?? { objectApiName: safeObj, done: false, refused: [] });
         let toRead = 0;
         /** Count the rows past `afterId`, or say why the run ends on a count the org gave up. */
         const countOrStop = async (afterId: string | undefined): Promise<number> => {
@@ -6473,6 +6476,7 @@ export class DataOpsHandler implements DomainHandler {
           unanswered: 0,
           done: total === 0,
         };
+        takeUpKept({ tally, progress });
         tallies.push(tally);
         work.push({
           objectName,
@@ -7044,25 +7048,8 @@ export class DataOpsHandler implements DomainHandler {
         const peopleReads = await people.readsPerBatch(safeObj);
         const sliceRows = this.sliceRowsOf(safeObj, replies.voice);
         const fieldCount = fields.split(',').length;
-        /** What the tally holds now, to add to a slice what a write did. */
-        const countsNow = (): {
-          masked: number;
-          nothing: number;
-          refused: number;
-          gone: number;
-        } => ({
-          masked: tally.masked,
-          nothing: tally.nothingToMask,
-          refused: tally.refused,
-          gone: tally.deletedSince ?? 0,
-        });
-        const addTo = (slice: BackupSlice, before: ReturnType<typeof countsNow>): void => {
-          slice.masked += tally.masked - before.masked;
-          slice.nothingToMask += tally.nothingToMask - before.nothing;
-          slice.deletedSince += (tally.deletedSince ?? 0) - before.gone;
-          const unanswered = progress.unconfirmed?.length ?? 0;
-          if (unanswered > 0) slice.unanswered = unanswered;
-          else delete slice.unanswered;
+        const addTo = (slice: BackupSlice, before: SliceCounts): void => {
+          addToSlice(slice, { tally, progress }, before);
           keepRetries(entry, tally);
         };
         /** Add ids the org refused to a slice's list. */
@@ -7081,16 +7068,11 @@ export class DataOpsHandler implements DomainHandler {
         // org's refusals did, just before, is the slice's the run stopped in.
         const current = entry.slices.find((s) => s.state === 'masking') ?? entry.slices.at(-1);
         if (current) {
-          current.masked += tally.masked;
-          current.nothingToMask += tally.nothingToMask;
-          current.deletedSince += tally.deletedSince ?? 0;
+          addToSlice(current, { tally, progress }, countsAtFirst(tally));
           // The rows of its unanswered update found to hold their values once
           // read back, and refused again, go to its list.
           await addRefused(current, progress.refused);
           progress.refused = [];
-          const unanswered = progress.unconfirmed?.length ?? 0;
-          if (unanswered > 0) current.unanswered = unanswered;
-          else delete current.unanswered;
         }
 
         // The rows the org refused in the slices before, and before the
@@ -7114,7 +7096,7 @@ export class DataOpsHandler implements DomainHandler {
               `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${part.map((id) => `'${id}'`).join(', ')})`,
             );
             noteApiUsage(`dataops:anonymize query ${safeObj}`);
-            const before = countsNow();
+            const before = countsNow(tally);
             const refusedNow: string[] = [];
             let stopped = false;
             /** Whether the org was sent them: a call it refused whole leaves them on the list. */
@@ -7164,7 +7146,7 @@ export class DataOpsHandler implements DomainHandler {
               return true;
             }
             if (usageAtStop() || outOfRoom(batchRequests(safeObj, peopleReads))) return true;
-            const before = countsNow();
+            const before = countsNow(tally);
             const refusedNow: string[] = [];
             const passBatch = (sent: ReadonlyArray<Record<string, unknown>>): void => {
               const lastId = sent[sent.length - 1]?.Id;
@@ -7493,6 +7475,7 @@ export class DataOpsHandler implements DomainHandler {
             }
             if (usageAtStop()) return true;
             const batch = payloads.slice(bi, bi + MASKING_BATCH_SIZE);
+            const kept = keptOfBatch({ tally, progress }, batch);
             // The waiver the restore's upsert sends: a duplicate rule can block
             // an edit as it blocks a create, and a masked record that the rule
             // refuses keeps its real values.
@@ -7503,7 +7486,7 @@ export class DataOpsHandler implements DomainHandler {
               watch.beforeWrite(safeObj);
               firstWrite?.before();
               // The whole batch, as it stands: killed here, a resume reads each row of it back.
-              journal?.sent(progress, batch);
+              journal?.sent(progress, batch, kept.without);
               const update = rows as Array<Record<string, unknown> & { Id: string }>;
               const sent = {
                 orgId: payload.orgId,
@@ -7536,7 +7519,7 @@ export class DataOpsHandler implements DomainHandler {
               // may have reported the rows it saved: they are read for.
               if (whatTheWriteLeft(err) === 'may-have-written') {
                 tally.unanswered += batch.length;
-                onUnanswered(batch, batch.flatMap(unconfirmedRowOf));
+                onUnanswered(batch, kept.unanswered());
                 watch.wrote(
                   safeObj,
                   batch.map((row) => row.Id),
@@ -7575,6 +7558,7 @@ export class DataOpsHandler implements DomainHandler {
               safeObj,
               answers.flatMap((r, i) => (r.success ? [String(batch[i]?.Id)] : [])),
             );
+            keepWithProgress({ tally, progress });
             onAnswered(batch, refusedIds);
             journal?.answered(progress, batch, refusedIds);
             reportProgress(objectName, tally);
@@ -7618,10 +7602,12 @@ export class DataOpsHandler implements DomainHandler {
             else if (sentValuesDigest(row, sent.fields) === sent.digest) {
               tally.nothingToMask++;
               tally.alreadyMasked = (tally.alreadyMasked ?? 0) + 1;
+              noteReadBack(tally, sent, maskedRules);
               // Masked by the run it resumes: its history is deleted with the rest.
               purge?.add(safeObj, [sent.id]);
             } else original.push(sent.id);
           }
+          keepWithProgress({ tally, progress });
           const checked = new Set(part.map((row) => row.id));
           const left = (progress.unconfirmed ?? []).filter((row) => !checked.has(row.id));
           if (left.length > 0) progress.unconfirmed = left;
@@ -7814,7 +7800,8 @@ export class DataOpsHandler implements DomainHandler {
           const late = t.done && entry ? lateRowsOf({ objects: [entry] }) : 0;
           if (late > 0) t.late = late;
         }
-        if (maskingTotals(tallies).recordsNotMasked === 0 && maskedWhole(sliceSet)) {
+        // A row masked but for a field is done with: a resume of the set would not write it.
+        if (rowsToResume(tallies) === 0 && maskedWhole(sliceSet)) {
           sliceSet.state = 'done';
         }
         if (slicesOf(sliceSet).length === 0 && sliceSet.state === 'open') {
@@ -7843,7 +7830,7 @@ export class DataOpsHandler implements DomainHandler {
       const status = maskingStatus(tallies, cancelled, unkept || namesNotRead.length > 0);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       // The org's day stopped nothing of a run whose last request reached the line.
-      const limitHit = recordsNotMasked > 0 || unkept ? usageAtStop() : undefined;
+      const limitHit = stillToMask(tallies) > 0 || unkept ? usageAtStop() : undefined;
       const left = leftByObject(tallies);
       unrecorded = false;
       const historyEnd = purge?.result();
@@ -7932,23 +7919,28 @@ export class DataOpsHandler implements DomainHandler {
         recordsNotMasked > 0
           ? `${recordsNotMasked} still hold their original values (${left})`
           : 'every record it had counted';
-      // What this run masked: not the rows read back that held what the call had sent.
-      const maskedNow = recordsProcessed - (resumes.alreadyMaskedOf(tallies).alreadyMasked ?? 0);
+      const masked = maskedNow(tallies);
       const ranMessage = cancelled
-        ? `Anonymization cancelled: ${maskedNow} masked before the cancel — ${stillHeld}.`
+        ? `Anonymization cancelled: ${masked} masked before the cancel — ${stillHeld}.`
         : limitHit
           ? `Anonymization stopped at ${limitHit.usagePercent}% of the org's daily API requests ` +
-            `(${limitHit.apiUsage} of ${limitHit.apiLimit}): ${maskedNow} masked — ` +
+            `(${limitHit.apiUsage} of ${limitHit.apiLimit}): ${masked} masked — ` +
             `${stillHeld}. ${resumable ? 'Resume it' : 'Run it again'} once the org has ` +
             'requests to spare.'
           : recordsFailed === 0
             ? `Anonymization ${status === 'success' ? 'completed' : status}: ${recordsProcessed} records processed.`
-            : `Anonymization ${status}: ${maskedNow} masked, ${recordsFailed} rejected by the org` +
+            : `Anonymization ${status}: ${masked} masked, ${recordsFailed} rejected by the org` +
               ' — those records still hold their original values.';
       const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
-        ? this.words.ended(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
+        ? this.words.ended(
+            sliceSet,
+            sliceStop,
+            replies.voice,
+            rowsToResume(tallies) > 0,
+            lateUnread,
+          )
         : '';
       const whole = !resumed && where === undefined && status === 'success';
       const others = beside.atEnd({

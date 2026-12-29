@@ -7,6 +7,7 @@ import type { AuditObjectCounts, AuditOutcome, MaskedValueInstead } from '@sandf
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
+import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
 
 /** What a masking run did to one object, counted against the rows it held, and read back. */
@@ -84,9 +85,18 @@ export interface MaskingTally extends ReadBackCount {
   /**
    * The fields whose value the org does not take as their rule writes it, and
    * what the records hold there instead; of the rows masked, how many keep
-   * what they held in one of them, and the first of those by Id.
+   * what they held in one of them, and the first of those by Id. Of a resume,
+   * those the runs it carries on left so are among them (`keptValues.ts`).
    */
-  values?: { fields: MaskedValueInstead[]; keep: number; keepIds: string[] };
+  values?: {
+    fields: ValueInstead[];
+    keep: number;
+    keepIds: string[];
+    /** Of `keep`, those of the runs before: they lie behind the rows this one counted. */
+    keepBefore?: number;
+    /** Of `keep`, those this one read back, which held what the call before had sent. */
+    keepReadBack?: number;
+  };
   /** The Ids of the rows the org refused, the first of them. */
   refusedIds?: string[];
   /** Of those rows, the ones a resume would have refused again (`refusedToStay.ts`). */
@@ -96,6 +106,16 @@ export interface MaskingTally extends ReadBackCount {
 /** Rows written back whose every value but one or more is masked: they still hold those. */
 function keepAValue(tally: MaskingTally): number {
   return tally.values?.keep ?? 0;
+}
+
+/** Of those, the rows the run counted: not the ones the runs before a resume left so. */
+function keptOfThoseCounted(tally: MaskingTally): number {
+  return keepAValue(tally) - (tally.values?.keepBefore ?? 0);
+}
+
+/** The rows the run counted that are masked whole, or hold nothing to mask. */
+function processed(tally: MaskingTally): number {
+  return tally.masked - keptOfThoseCounted(tally) + tally.nothingToMask;
 }
 
 /**
@@ -138,6 +158,18 @@ function cameSince(tally: MaskingTally): number {
   return (tally.late ?? 0) + (tally.createdDuring ?? 0);
 }
 
+/** What a run masked itself: not the rows it read back, which held what the call before had sent. */
+export function maskedNow(tallies: readonly MaskingTally[]): number {
+  const before = (t: MaskingTally): number =>
+    (t.alreadyMasked ?? 0) - (t.values?.keepReadBack ?? 0);
+  return tallies.reduce((sum, t) => sum + processed(t) - before(t), 0);
+}
+
+/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field. */
+export function stillToMask(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t), 0);
+}
+
 /** How many rows of every object a resume of the run would mask. */
 export function rowsToResume(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, t) => sum + leftToResume(t), 0);
@@ -160,7 +192,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
 } {
   const totals = tallies.reduce(
     (sum, t) => ({
-      recordsProcessed: sum.recordsProcessed + t.masked - keepAValue(t) + t.nothingToMask,
+      recordsProcessed: sum.recordsProcessed + processed(t),
       recordsFailed: sum.recordsFailed + t.refused,
       recordsNotMasked: sum.recordsNotMasked + notMasked(t),
     }),
@@ -221,6 +253,11 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
     .join(', ');
 }
 
+/** What a result says of a field: the records that keep a value there are named whatever the field. */
+function withoutItsIds({ keptIds: _, ...said }: ValueInstead): MaskedValueInstead {
+  return said;
+}
+
 /** The rows that held nothing to mask: not those a resume read back, which held their mask. */
 const heldNothing = (t: MaskingTally): number => t.nothingToMask - (t.alreadyMasked ?? 0);
 
@@ -258,7 +295,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
     total: t.total,
-    processed: t.masked - keepAValue(t) + t.nothingToMask,
+    processed: processed(t),
     failed: t.refused,
     notMasked: notMasked(t),
     ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
@@ -282,7 +319,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
           },
         }
       : {}),
-    ...(t.values ? { values: t.values.fields } : {}),
+    ...(t.values ? { values: t.values.fields.map(withoutItsIds) } : {}),
     ...(t.values && t.values.keep > 0
       ? { keepAValue: t.values.keep, keepAValueIds: t.values.keepIds }
       : {}),

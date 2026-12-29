@@ -2882,6 +2882,29 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
+    it('says in a resume’s dry run the records the run masked but for a field, which it leaves and names', () => {
+      const lines = resumeDryRunLines({
+        id: 'run-1',
+        savedAt: '2026-12-12T10:00:00.000Z',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: false,
+            toReadBack: 0,
+            toRetry: 0,
+            toRead: 400,
+            keepAValue: 1,
+          },
+          { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 0, keepAValue: 2 },
+        ],
+      });
+      expect(lines.slice(1, 3)).toEqual([
+        '  Contact: masks the 400 record(s) past where it stopped; leaves the 1 record(s) it ' +
+          'masked but for a field as they are, and ends saying which',
+        '  Lead: leaves the 2 record(s) it masked but for a field as they are, and ends saying which',
+      ]);
+    });
+
     it('says in a resume’s dry run how many of the rows it reads back hold what the call sent, as the org answered', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',

@@ -3127,6 +3127,8 @@
     "resumeMadeAgain": "A execução de {{date}} parou antes do fim, e o que ela guardou não diz por completo onde. Retomar parte do que esta máquina ainda tem dela: um registro que ela talvez tenha mascarado além desse ponto é mascarado de novo. Aplicar mascara de novo cada registro.",
     "resumeRefusedAgain_one": "A org recusou {{formatted}} dos registros que ela deixou pelo que ele contém ou pelo que uma regra escreve, e o recusaria de novo: mude antes na org o que o recusa, ou mascare-o com uma regra que a org aceite.",
     "resumeRefusedAgain_other": "A org recusou {{formatted}} dos registros que ela deixou pelo que eles contêm ou pelo que uma regra escreve, e os recusaria de novo: mude antes na org o que os recusa, ou mascare-os com uma regra que a org aceite.",
+    "resumeKeepsAValue_one": "Ela mascarou {{formatted}} registro exceto um campo em que a org não aceita outro valor: Retomar não o mascara de novo e o nomeia ao terminar.",
+    "resumeKeepsAValue_other": "Ela mascarou {{formatted}} registros exceto um campo em que a org não aceita outro valor: Retomar não os mascara de novo e os nomeia ao terminar.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} escreve um mesmo valor em vários registros, e a org aceita cada valor uma única vez.",
       "mayRepeat": "{{field}}: {{method}} pode escrever o mesmo valor em vários registros, e a org aceita cada valor uma única vez.",
@@ -3754,7 +3756,8 @@
         "state": "Estado",
         "actions": "Ações",
         "late": "tardia",
-        "sizeUsed": "(lida em partes de {{size}})"
+        "sizeUsed": "(lida em partes de {{size}})",
+        "butForAField": "({{records}} exceto um campo)"
       },
       "state": {
         "pending": "Não iniciada",
