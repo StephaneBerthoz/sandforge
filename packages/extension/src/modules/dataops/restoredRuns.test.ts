@@ -439,6 +439,48 @@ describe('a masking run that stopped, once its records are put back', () => {
       expect(restore.sentence('page', false)).toContain('and 2 of the records it had handled');
     });
 
+    it('of a run held to a filter, counts apart the records its resume reads again with that filter, and may leave', async () => {
+      open({ where: "Department = 'Sales'" });
+      await files().begin('set-1-s0001', 'Contact');
+      await files().append('set-1-s0001', 'Contact', [{ Id: `${idOf(5)}AAA` }]);
+      const org = {
+        update: async (_object: string, _records: unknown[]) => [],
+        create: async () => [{ success: true, id: idOf(300) }],
+      };
+      const restore = putBack();
+      const told = tellingRuns(restore, org, async () => []);
+
+      // One its slice masked, one made again, one back past what it had read.
+      await told.org.update('Contact', [{ Id: idOf(5), Email: 'a@example.com' }]);
+      await told.org.create('Contact', [{ Email: 'b@example.com', Department: 'Legal' }]);
+      await restore.before('Contact', rows(301), true);
+
+      expect(entry().done).toBe(false);
+      expect(restore.lines('page', false)).toEqual([
+        'the masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
+          'their values again: Resume, on the Masking tab, masks them, and Abandon leaves them ' +
+          'as they are now',
+        'the masking in slices set-1, held to a filter, is still open, and 2 records it is to ' +
+          'read again hold their values: Resume, on the Masking tab, reads them again with ' +
+          "the run's filter and masks those it still chooses, and Abandon leaves them as they " +
+          'are now',
+      ]);
+    });
+
+    it('of a run held to a filter whose resume may leave the one record put back, touches it all the same', async () => {
+      open({ where: "Department = 'Sales'" });
+      const restore = putBack();
+      await restore.beforeCreate('Contact', [['Email']]);
+
+      expect(restore.touched).toBe(true);
+      expect(restore.lines(undefined, true)).toEqual([
+        'the masking in slices set-1, held to a filter, is still open, and 1 record it is to ' +
+          'read again holds its values: sandforge dataops anonymize, run again as it was with ' +
+          "--resume, reads it again with the run's filter and masks it if the filter still " +
+          'chooses it, and with --abandon leaves it as it is now',
+      ]);
+    });
+
     it('makes no record again when its set could not be kept, which its resume would leave in clear', async () => {
       open();
       const sets = new BackupSetStore(config);

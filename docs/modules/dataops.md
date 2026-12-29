@@ -1302,7 +1302,9 @@ A masking left stopped is told of the records other acts put back, before each
 is written: a restore of another backup, a rewind and its undo, the removal of
 a Sync run, the undo of an emptying. One in slices masks them again once
 resumed; one of whole objects that had handled them starts over. The act says
-which. A masking that did nothing since the values put back were read had left
+which. Of a masking in slices held to a filter, it counts apart those past its
+last slice, such as a record made again: the resume reads them with the run's
+filter, and masks those it still chooses. A masking that did nothing since the values put back were read had left
 them as they are, and is not told.
 
 - **Each side tells its own.** The page and the pipelines it runs tell the

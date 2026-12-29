@@ -74,20 +74,29 @@ export interface RunsPutBackDeps {
   files?: RefusedRowsFiles;
 }
 
-/** How the resume and the giving up of a set are asked for, in the words of whoever reads it. */
-function waysOf(voice: DataOpsVoice | undefined, onCommandLine: boolean): string {
-  if (voice === 'page') {
-    return 'Resume, on the Masking tab, masks them, and Abandon leaves them as they are now';
-  }
+/**
+ * How the resume and the giving up of a set are asked for, in the words of
+ * whoever reads it.
+ *
+ * @param does - What the resume does with the records.
+ * @param leaves - What giving the set up does with them.
+ */
+function waysOf(
+  voice: DataOpsVoice | undefined,
+  onCommandLine: boolean,
+  does = 'masks them',
+  leaves = 'leaves them as they are now',
+): string {
+  if (voice === 'page') return `Resume, on the Masking tab, ${does}, and Abandon ${leaves}`;
   if (onCommandLine) {
     return (
-      'sandforge dataops anonymize, run again as it was with --resume, masks them, and with ' +
-      '--abandon leaves them as they are now'
+      `sandforge dataops anonymize, run again as it was with --resume, ${does}, and with ` +
+      `--abandon ${leaves}`
     );
   }
   return (
-    'Resume on the DataOps panel, or sandforge dataops anonymize --resume, masks them, and ' +
-    'giving it up leaves them as they are now'
+    `Resume on the DataOps panel, or sandforge dataops anonymize --resume, ${does}, and ` +
+    `giving it up ${leaves}`
   );
 }
 
@@ -107,6 +116,8 @@ export class RunsPutBack {
   private readonly made = new Set<string>();
   /** Per set, how many of its records are to be masked again. */
   private readonly toMaskAgain = new Map<string, number>();
+  /** Per set, how many records its resume reads again with the filter it is held to, and may leave. */
+  private readonly toReadAgain = new Map<string, number>();
   /** Per object of a set held to a filter, the records back from the recycle bin none of its slices holds. */
   private readonly neverRead = new Map<
     string,
@@ -175,7 +186,7 @@ export class RunsPutBack {
       if (noted === 0) return;
       entry.done = false;
       this.goingOn.add(key);
-      this.noted(set, noted);
+      this.noted(set, entry, 0, noted);
     });
   }
 
@@ -213,7 +224,12 @@ export class RunsPutBack {
 
   /** Whether a run is to start over, a set to mask again what was put back, or to leave some of it. */
   get touched(): boolean {
-    return this.forgotten || this.toMaskAgain.size > 0 || this.neverRead.size > 0;
+    return (
+      this.forgotten ||
+      this.toMaskAgain.size > 0 ||
+      this.toReadAgain.size > 0 ||
+      this.neverRead.size > 0
+    );
   }
 
   /** What the result of a restore adds, `; …`; empty when it touched no run. */
@@ -230,6 +246,18 @@ export class RunsPutBack {
         `the masking in slices ${setId} is still open, and ${count} of the records it had ` +
         `handled hold their values again: ${waysOf(voice, onCommandLine)}`,
     );
+    const readAgain = [...this.toReadAgain].map(([setId, count]) => {
+      const one = count === 1;
+      const does = one
+        ? "reads it again with the run's filter and masks it if the filter still chooses it"
+        : "reads them again with the run's filter and masks those it still chooses";
+      const leaves = one ? 'leaves it as it is now' : undefined;
+      return (
+        `the masking in slices ${setId}, held to a filter, is still open, and ${count} ` +
+        `record${one ? '' : 's'} it is to read again ${one ? 'holds its' : 'hold their'} ` +
+        `values: ${waysOf(voice, onCommandLine, does, leaves)}`
+      );
+    });
     const left = [...this.neverRead.values()].map(({ setId, object, ids }) => {
       const one = ids.size === 1;
       return (
@@ -239,7 +267,7 @@ export class RunsPutBack {
         `same filter masks ${one ? 'it if the filter keeps it' : 'those the filter keeps'}`
       );
     });
-    return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets, ...left];
+    return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets, ...readAgain, ...left];
   }
 
   /**
@@ -306,7 +334,7 @@ export class RunsPutBack {
       if (of.handled(id)) of.ids.push(id);
       else if (undeleted && !of.sentAgain(id)) of.toCome.push(id);
     }
-    let noted = past;
+    let noted = 0;
     if (past > 0) {
       entry.done = false;
       this.goingOn.add(key);
@@ -341,13 +369,26 @@ export class RunsPutBack {
       takeOff(slice, mine.length, undeleted);
       noted += mine.length;
     }
-    if (noted > 0) this.noted(set, noted);
+    if (noted + past > 0) this.noted(set, entry, noted, past);
   }
 
-  /** Keep what was noted in a set, and how many more of its records are to be masked again. */
-  private noted(set: BackupSet, records: number): void {
+  /**
+   * Keep what was noted in a set, and how many more of its records its resume
+   * masks again, or reads again.
+   *
+   * @param listed - The records now on the lists of its slices, which the
+   *   resume masks by Id.
+   * @param past - Those past its last slice, read with the run's filter when
+   *   it has one: whether each still meets it is not known here.
+   */
+  private noted(set: BackupSet, entry: BackupSetObject, listed: number, past: number): void {
     this.deps.sets.save(set);
-    this.toMaskAgain.set(set.setId, (this.toMaskAgain.get(set.setId) ?? 0) + records);
+    const count = (of: Map<string, number>, records: number): void => {
+      if (records > 0) of.set(set.setId, (of.get(set.setId) ?? 0) + records);
+    };
+    const filtered = entry.where !== undefined;
+    count(this.toMaskAgain, listed + (filtered ? 0 : past));
+    count(this.toReadAgain, filtered ? past : 0);
   }
 
   /** Of `ids`, those a slice's list does not name yet. */
