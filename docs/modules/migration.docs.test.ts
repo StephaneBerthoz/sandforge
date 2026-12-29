@@ -245,8 +245,9 @@ describe('docs/modules/migration.md', () => {
     // Positive control: the read names its fields from the source's describe,
     // the importer keeps the query, and the run leaves out what it does not
     // select, its key and a mapping's source field kept.
-    expect(SYNC_HANDLER).toContain(
-      'const described = (await conn.describe(safeObj)).fields.map((field) => field.name);',
+    expect(SYNC_HANDLER).toContain('const describe = () => conn.describe(safeObj);');
+    expect(SYNC_HANDLER).toMatch(
+      /described = \(\s*await describeCached\(config\.sourceOrgId, safeObj, describe\)\s*\)\.fields\.map\(\(field\) => field\.name\);/,
     );
     expect(SFDMU_IMPORTER).toContain('query: obj.query,');
     expect(TARGET_WRITE_FIELDS).toContain(
