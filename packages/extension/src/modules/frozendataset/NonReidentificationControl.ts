@@ -7,7 +7,7 @@
  *   1. **substitution** — every non-keep original value is gone from its
  *      field AND from every other field of the same record (TRANSVERSAL
  *      leak: e.g. a license plate typed into a "brand" free-text field) —
- *      but for a kept field and a redacted text, each holding its own
+ *      but for a kept value and a redacted text, each its field's own
  *      words, for the record type's own name the dataset carries in
  *      `RecordTypeId`, and for what a field's own rule makes of its own
  *      value; and a redacted text holds none of the record's own
@@ -15,7 +15,10 @@
  *      what the org classifies or the detector names (`knownValuesOf`);
  *   2. **clear-empty** — fields under the `clear` generator hold zero
  *      residue (present values must be `''`; absence/null are acceptable
- *      because tree exports omit null fields);
+ *      because tree exports omit null fields), and a field kept without a
+ *      rule holds a word of the platform's or the schema's: neither a value
+ *      its picklist does not list, nor an address or a number that reaches
+ *      someone (`generatorOfValue`);
  *   3. **formats** — SIV / E.164 / email still match their expected shape,
  *      a generalized value says no more of its original than its rule lets it
  *      (`isGeneralFormOf`), and a redacted text holds no email address but at
@@ -35,7 +38,8 @@ import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
 import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
-import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
+import { generatorOfValue, resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
+import { reachesSomeone } from './schemaWords.js';
 import { holdsRecordId, isValidSalesforceId18 } from '../../core/common/salesforceId.js';
 import type { ExtractedDataset, ExtractedRecord, FrozenDataset, FrozenRecord } from './types.js';
 
@@ -90,8 +94,8 @@ const EMAIL_REGEX = /^[a-z0-9-]+@example\.invalid(?:; [a-z0-9-]+@example\.invali
 
 /**
  * Generators whose value is the field's own words, which the control does not
- * hold to their original: `keep`, approved by a person, and `redact`, the
- * text kept with what it names of a person replaced.
+ * hold to their original: `keep`, approved by a person or a word of the
+ * schema's, and `redact`, the text kept with what it names of a person replaced.
  */
 const OWN_WORDS: ReadonlySet<PseudonymGenerator> = new Set(['keep', 'redact']);
 
@@ -228,7 +232,7 @@ export class NonReidentificationControl {
       if (field === 'Id' || original === null || original === undefined || original === '') {
         continue;
       }
-      const generator = resolveGenerator(rules, objectApiName, field);
+      const generator = generatorOfValue(rules, objectApiName, field, original);
       if (OWN_WORDS.has(generator)) {
         // Human-approved clear-text, or a text kept with what it names of a
         // person replaced: a text that names no one is the text it was.
@@ -308,7 +312,10 @@ export class NonReidentificationControl {
     }
   }
 
-  /** Check 2 — fields under the clear generator must hold zero residue. */
+  /**
+   * Check 2 — fields under the clear generator must hold zero residue, and
+   * one kept without a rule nothing but words of the platform's or the schema's.
+   */
   private checkClearEmpty(
     objectApiName: string,
     record: FrozenRecord,
@@ -324,9 +331,10 @@ export class NonReidentificationControl {
       if (typeof value === 'string' && referenceIds.has(value)) {
         continue;
       }
-      if (resolveGenerator(rules, objectApiName, field) !== 'clear') {
+      if (generatorOfValue(rules, objectApiName, field, value) !== 'clear') {
         continue;
       }
+      const kept = resolveGenerator(rules, objectApiName, field) === 'keep';
       // Absence is fine (tree exports omit null fields); a present value
       // must be empty.
       if (value !== '' && value !== null && value !== undefined) {
@@ -336,7 +344,11 @@ export class NonReidentificationControl {
           referenceId: record.referenceId,
           field,
           // The value is not repeated: it may be the source's.
-          detail: 'residual value under "clear" generator',
+          detail: !kept
+            ? 'residual value under "clear" generator'
+            : typeof value === 'string' && reachesSomeone(value) !== undefined
+              ? 'an address or a phone number kept without a rule'
+              : 'a value its picklist does not list, kept without a rule',
         });
       }
     }

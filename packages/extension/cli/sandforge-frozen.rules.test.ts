@@ -27,6 +27,8 @@ vi.mock('./sfSession.js', () => ({
 }));
 /** The refusal a draft is answered with, for a test that sets one. */
 const refused = vi.hoisted(() => ({ message: undefined as string | undefined }));
+/** The status the panel's handler answers with, for a test that sets one. */
+const status = vi.hoisted(() => ({ answer: undefined as Record<string, unknown> | undefined }));
 // The panel's handler, as a draft answers: a keep proposed, which the line after it approves.
 vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
   FrozenDatasetHandler: class {
@@ -42,6 +44,13 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     setSaltKeeper(): void {}
     setOtherModuleRuns(): void {}
     async handle(msg: { id: string; type: string }): Promise<boolean> {
+      if (msg.type === 'frozen:status' && status.answer !== undefined) {
+        this.deps.broker.postToWebview({
+          type: 'frozen:status:response',
+          correlationId: msg.id,
+          payload: { status: status.answer },
+        });
+      }
       if (msg.type !== 'frozen:rules:draft') return true;
       if (refused.message !== undefined) {
         this.deps.broker.postToWebview({
@@ -83,6 +92,7 @@ function argv(...args: string[]): string[] {
 
 afterEach(() => {
   refused.message = undefined;
+  status.answer = undefined;
   vi.restoreAllMocks();
 });
 
@@ -157,6 +167,7 @@ describe('sandforge frozen rules', () => {
             maxNodes: 50,
             unboundedObjects: [],
             proposedKeepsCleared: ['Opportunity.Amount'],
+            valuesNotKept: [{ field: 'Case.Level__c', values: 3 }],
           },
         },
       },
@@ -166,6 +177,7 @@ describe('sandforge frozen rules', () => {
       'cleared, a keep proposed and not approved: Opportunity.Amount — approve them with ' +
         'rules --approve, then extract again',
     );
+    expect(lines.join('\n')).toContain('or an address or a phone number: Case.Level__c (3)');
   });
 
   it("prints a draft's and an approval's answer, and their refusals", () => {
@@ -260,6 +272,41 @@ describe('sandforge frozen rules --draft', () => {
         '! frozen:rules:draft:error: Invalid rules file:\n- rules.0.action: not an action\n' +
           '- rules.4.field: missing [RULES_INVALID]\n',
       );
+    } finally {
+      process.exitCode = undefined;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('sandforge frozen rules', () => {
+  it('says first that the dataset an earlier version froze holds real addresses, and to extract it again', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-frozen-rules-'));
+    const configPath = join(dir, 'frozen.json');
+    writeFileSync(configPath, JSON.stringify({ rootObject: 'Case', axes: [], edgeCases: [] }));
+    status.answer = {
+      manifest: {
+        contactPointsKept: [
+          { field: 'EmailMessage.ValidatedFromAddress', kind: 'email', values: 12 },
+        ],
+      },
+      rules: { path: '/sas/rules.json', found: true, rulesVersion: '1.0.0', ruleCount: 1 },
+    };
+    let stdout = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+      stdout += chunk;
+      return true;
+    }) as never);
+    try {
+      await main(argv('rules', '--config', configPath, '--sas-dir', join(dir, 'sas')));
+
+      const said = stdout.indexOf(
+        '! the dataset holds, as its source does: 12 email address(es) in ' +
+          'EmailMessage.ValidatedFromAddress.',
+      );
+      expect(said).toBeGreaterThan(-1);
+      expect(stdout).toContain('Extract it again, and replace the copies already shared.');
+      expect(stdout.indexOf('rules file: /sas/rules.json')).toBeGreaterThan(said);
     } finally {
       process.exitCode = undefined;
       rmSync(dir, { recursive: true, force: true });

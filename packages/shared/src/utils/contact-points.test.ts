@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  VALIDATED_SENDER,
   contactPointOf,
   holdsRecipients,
   isNumberOfPhoneField,
@@ -32,6 +33,13 @@ describe('contactPointOf', () => {
     expect(contactPointOf('SMS_Number__c', 'string')).toBe('phone');
     expect(contactPointOf('ToAddress', 'textarea')).toBe('email');
     expect(contactPointOf('RelationAddress', 'string')).toBe('email');
+  });
+
+  it("tells the copy of an email's sender, which an org describes as a restricted picklist", () => {
+    expect(contactPointOf(VALIDATED_SENDER, 'picklist')).toBe('email');
+    expect(contactPointOf('ValidatedFromAddress', 'PICKLIST')).toBe('email');
+    // An org's own field of that name is another field.
+    expect(contactPointOf('ValidatedFromAddress__c', 'picklist')).toBeUndefined();
   });
 
   it('leaves a flag, a choice, and a name that only holds the letters of one', () => {

@@ -282,12 +282,15 @@ import {
   TargetRecordTypeIdResolver,
   VolumetryBudgetExceededError,
   frozenDatasetDigest,
+  holdsSchemaWords,
+  lacksItsWords,
   buildFrozenManifest,
+  contactPointsKeptAt,
+  contactPointsKeptIn,
   contractCountsLoad,
   countingContractPath,
   createBulkDmlWriter,
   datasetRecordCount,
-  keptWithoutARule,
   leftToThePlatformCoverage,
   loadCreatedRecords,
   loadRecordsKept,
@@ -318,6 +321,7 @@ import {
   withKeepApproved,
   schemaStampOf,
   serializePseudonymRules,
+  unruledCoverage,
   whyNotReused,
   withFieldsCleared,
   withSchemaDefaults,
@@ -2192,6 +2196,9 @@ export class FrozenDatasetHandler implements DomainHandler {
             createable: f.createable !== false,
             updateable: f.updateable !== false,
             restrictedPicklist: f.restrictedPicklist === true,
+            ...(holdsSchemaWords(f)
+              ? { picklistValues: (f.picklistValues ?? []).map(({ value }) => value) }
+              : {}),
             defaultedOnCreate: f.defaultedOnCreate === true,
             ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
             ...(typeof f.length === 'number' && f.length > 0 ? { length: f.length } : {}),
@@ -2451,6 +2458,8 @@ export class FrozenDatasetHandler implements DomainHandler {
   /** Hold the describes and the objects of a kept graph, for the reads of the step that reuses it. */
   private holdKeptDescribes(orgId: string, kept: KeptDiscovery): void {
     for (const [name, described] of Object.entries(kept.describes)) {
+      // Kept before the values of its picklists were, it is described again.
+      if (lacksItsWords(described)) continue;
       this.describeCache.set(`${orgId}::${name}`, described, KEPT_DESCRIBE_TTL_MS);
     }
     if (kept.objects.length > 0) {
@@ -3667,7 +3676,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               frozen,
               report,
               requiredLeftEmpty: requiredFieldsLeftEmpty(extracted, effective, schema),
-              keptUnruled: keptWithoutARule(extracted, effective),
+              keptUnruled: unruledCoverage(extracted, effective),
               proposedCleared: proposedKeepsHeld(extracted, effective),
             };
           },
@@ -3752,8 +3761,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           // What the rules leave empty that the source requires, said now
           // rather than at the load that would ask for it.
           ...(requiredLeftEmpty.length > 0 ? { requiredLeftEmpty } : {}),
-          // What went in clear text with no rule saying so: the platform's own words.
-          ...(keptUnruled.length > 0 ? { keptWithoutARule: keptUnruled } : {}),
+          // What went in clear text with no rule saying so, the platform's own
+          // words, and what those fields held that is no such word: emptied.
+          ...keptUnruled,
           // What a draft proposed keeping that no one approved: cleared, said
           // rather than left for the dataset's empty amounts to tell.
           ...(proposedCleared.length > 0 ? { proposedKeepsCleared: proposedCleared } : {}),
@@ -4857,6 +4867,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             ? { purge: { ...info.purge, cameAlong: tookAlong } }
             : {}),
           status,
+          ...contactPointsKeptIn(dataset, manifest),
           ...(verification ? { verification } : {}),
           ...(mutedAutomation ? { mutedAutomation } : {}),
           ...(checkpoint ? { checkpoint } : {}),
@@ -5505,6 +5516,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         buildResponse(this.deps, msg, 'frozen:load:preview:response', {
           plan: {
             ...plan,
+            ...contactPointsKeptIn(dataset, manifest),
             ...(checkpoint ? { checkpoint } : {}),
             ...(emails ? { emails } : {}),
             ...(automation ? { automation } : {}),
@@ -7638,9 +7650,11 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       const manifestPath = guard.assertOutsideRepo(path.join(datasetDir, 'manifest.json'));
       if (await pathExists(manifestPath)) {
-        manifest = toManifestInfo(
-          parseManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8'))),
-        );
+        const frozen = parseManifest(JSON.parse(await fs.readFile(manifestPath, 'utf8')));
+        manifest = {
+          ...toManifestInfo(frozen),
+          ...(await contactPointsKeptAt(datasetDir, frozen, guard)),
+        };
       }
     } catch {
       manifest = null;

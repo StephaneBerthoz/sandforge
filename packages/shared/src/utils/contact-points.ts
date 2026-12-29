@@ -62,6 +62,13 @@ export function holdsRecipients(apiName: string): boolean {
   return RECIPIENT_FIELDS.has(apiName);
 }
 
+/**
+ * The address an email was sent from, as the platform copies it beside its
+ * `FromAddress`: a customer's, for an email received. Its describe calls it a
+ * restricted picklist, and it holds addresses its list does not have.
+ */
+export const VALIDATED_SENDER = 'ValidatedFromAddress';
+
 /** Words of an API name that give a field to phone numbers. */
 const PHONE_WORDS: ReadonlySet<string> = new Set([
   'phone',
@@ -105,7 +112,8 @@ export function apiNameWords(apiName: string): string[] {
  * extension's detector read the words of a label: `\bemail\b` finds
  * "Notification Email" and never `Notification_Email__c`, whose words an
  * underscore joins, and no pattern names a number for texts like
- * `SMS_Number__c`. Any other type holds none, whatever its name.
+ * `SMS_Number__c`. Any other type holds none, whatever its name, but for
+ * {@link VALIDATED_SENDER}.
  *
  * @param apiName - The field's API name.
  * @param type - Its Salesforce type, as the describe gives it.
@@ -114,6 +122,7 @@ export function contactPointOf(apiName: string, type: string): ForgeContactPoint
   const lowerType = type.toLowerCase();
   if (lowerType === 'email') return 'email';
   if (lowerType === 'phone') return 'phone';
+  if (apiName === VALIDATED_SENDER) return 'email';
   if (!TEXT_TYPES.has(lowerType)) return undefined;
   if (RECIPIENT_FIELDS.has(apiName)) return 'email';
   let kind: ForgeContactPointKind | undefined;

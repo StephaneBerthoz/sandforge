@@ -9,6 +9,7 @@ import type {
   FrozenExclusionCost,
   FrozenLeftToThePlatform,
   FrozenRootsNotRead,
+  FrozenValuesNotKept,
 } from '@sandforge/shared';
 import { leftToThePlatformNote, type RowsLeftOut } from '../../core/common/platformRecords.js';
 import type { NonReidentificationReport } from './NonReidentificationControl.js';
@@ -104,6 +105,14 @@ export interface ManifestCoverage {
    * manifests written before it was recorded.
    */
   keptWithoutARule?: string[];
+  /**
+   * The values of fields kept without a rule that are neither the platform's
+   * words nor listed by the source for their picklist, or that reach someone:
+   * held empty, counted by field. Empty when there is none. Absent from
+   * manifests written before it was recorded, whose datasets may hold them:
+   * see `contactPointsKept`.
+   */
+  valuesNotKept?: FrozenValuesNotKept[];
   /**
    * The fields, as `Object.Field`, a draft of the rules proposed keeping and
    * no one approved, which records held a value in: cleared. Absent when none
@@ -261,6 +270,7 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.exclusionCosts !== undefined && !Array.isArray(coverage.exclusionCosts)) ||
       (coverage.requiredLeftEmpty !== undefined && !Array.isArray(coverage.requiredLeftEmpty)) ||
       (coverage.keptWithoutARule !== undefined && !Array.isArray(coverage.keptWithoutARule)) ||
+      (coverage.valuesNotKept !== undefined && !Array.isArray(coverage.valuesNotKept)) ||
       (coverage.proposedKeepsCleared !== undefined &&
         !Array.isArray(coverage.proposedKeepsCleared)) ||
       (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)) ||
@@ -271,9 +281,9 @@ export function validateManifest(manifest: FrozenManifest): void {
       'coverage, when present, needs objects, truncated, maxNodes, unboundedObjects and ' +
         'filesLeftOut, a count of the roots it did not read, if any, and a list of what it left ' +
         'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
-        'empty, of the fields kept without a rule, of the proposed keeps it cleared, of the ' +
-        'encrypted fields not kept, of the names hidden from its user, or of the archived ' +
-        'activities, if it names any',
+        'empty, of the fields kept without a rule, of the values of theirs it did not keep, ' +
+        'of the proposed keeps it cleared, of the encrypted fields not kept, of the names ' +
+        'hidden from its user, or of the archived activities, if it names any',
     );
   }
 }

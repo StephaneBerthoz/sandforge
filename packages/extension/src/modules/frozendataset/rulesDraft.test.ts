@@ -125,6 +125,30 @@ describe('draftRules', () => {
     ).toEqual(['firstName', 'lastName', 'phoneE164', 'phoneE164', 'email']);
   });
 
+  it("draws an address for the copy of an email's sender, a picklist to its describe, as for the sender", () => {
+    const listed = { restrictedPicklist: true, picklistValues: ['desk@acme.example'] };
+    const email = draftRules(
+      [
+        {
+          objectApiName: 'EmailMessage',
+          fields: [
+            field('FromAddress', 'email'),
+            field('ValidatedFromAddress', 'picklist', listed),
+            field('Source', 'picklist', { ...listed, picklistValues: ['Case'] }),
+          ],
+          classified: new Map(),
+        },
+      ],
+      detector,
+    ).rules;
+
+    expect(email.get('EmailMessage.ValidatedFromAddress')).toEqual(
+      email.get('EmailMessage.FromAddress'),
+    );
+    expect(email.get('EmailMessage.ValidatedFromAddress')?.generator).toBe('email');
+    expect(email.has('EmailMessage.Source')).toBe(false);
+  });
+
   it('redacts free text, names a company by a made-up one, and proposes keeping values for someone to approve', () => {
     expect(rule('Contact.Description')).toEqual({ generator: 'redact', basis: 'text' });
     expect(rule('Opportunity.Name')).toEqual({ generator: 'redact', basis: 'text' });

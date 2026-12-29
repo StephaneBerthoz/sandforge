@@ -14,6 +14,7 @@
 export * from './types.js';
 export * from './SasPathGuard.js';
 export * from './DeterministicPseudonymizer.js';
+export * from './schemaWords.js';
 export * from './rulesFile.js';
 export * from './rulesDraft.js';
 export * from './rulesDraftRead.js';
@@ -27,6 +28,7 @@ export * from './FrozenDatasetAnonymizer.js';
 export * from './NonReidentificationControl.js';
 export * from './manifest.js';
 export * from './FrozenDatasetReader.js';
+export * from './contactPointsKept.js';
 export * from './FrozenDatasetWriter.js';
 export * from './datasetDigest.js';
 

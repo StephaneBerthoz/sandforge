@@ -220,4 +220,22 @@ describe('FrozenCoverageNotes', () => {
         'declare its value in requiredFieldDefaults of the configuration.',
     );
   });
+  it('names the fields it emptied values of, and the rule that keeps them', () => {
+    const { container, rerender } = render(
+      <FrozenCoverageNotes
+        valuesNotKept={[
+          { field: 'Account.Level__c', values: 4 },
+          { field: 'Case.Origin', values: 1 },
+        ]}
+        testId="coverage"
+      />,
+    );
+    const text = screen.getByTestId('coverage').textContent ?? '';
+    expect(text).toContain('Account.Level__c (4), Case.Origin (1)');
+    expect(text).toContain('give it an approved keep rule in the rules file, then extract again');
+
+    // An extraction says it even of none, and there is nothing to read then.
+    rerender(<FrozenCoverageNotes valuesNotKept={[]} testId="coverage" />);
+    expect(container.textContent).toBe('');
+  });
 });

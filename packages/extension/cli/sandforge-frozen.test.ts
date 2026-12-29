@@ -916,6 +916,51 @@ describe('messageLines', () => {
     expect(load).toContain(`left ${said}`);
   });
 
+  it('says of a load and of its dry run the real addresses the dataset holds, and the way out', () => {
+    const contactPointsKept = [
+      { field: 'EmailMessage.ValidatedFromAddress', kind: 'email', values: 12 },
+    ];
+    const plan = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          mode: { pilot: false, reload: false },
+          contactPointsKept,
+          perObject: [],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [],
+          personContacts: 0,
+          earlierLoads: 0,
+        },
+      },
+    });
+    const load = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed',
+          contactPointsKept,
+          durationMs: 10,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    });
+
+    for (const lines of [plan, load]) {
+      expect(lines[1]).toContain(
+        'the dataset holds, as its source does: 12 email address(es) in ' +
+          'EmailMessage.ValidatedFromAddress',
+      );
+      expect(lines[1]).toContain('Extract it again');
+    }
+  });
+
   it('says what a dry run of a load found, per object, and that nothing was written', () => {
     const lines = messageLines({
       type: 'frozen:load:preview:response',

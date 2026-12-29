@@ -8754,7 +8754,8 @@
       "lastVerify": "Letzte Prüfung",
       "verifiedLoadRemoved": "{{org}}: Datensätze des geprüften Ladevorgangs wurden am {{date}} entfernt",
       "verifiedLoadedSince": "{{org}}: Seitdem hat am {{date}} ein weiterer Ladevorgang begonnen",
-      "saltMismatch": "Das Salt dieses Editors ({{current}}) ist nicht das, mit dem dieses Dataset erstellt wurde ({{manifest}}). Eine neue Extraktion damit gäbe denselben Datensätzen andere Pseudonyme als in diesem Dataset. Setzen Sie zuerst wieder dieses Salt, mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“ oder SANDFORGE_FROZEN_SALT."
+      "saltMismatch": "Das Salt dieses Editors ({{current}}) ist nicht das, mit dem dieses Dataset erstellt wurde ({{manifest}}). Eine neue Extraktion damit gäbe denselben Datensätzen andere Pseudonyme als in diesem Dataset. Setzen Sie zuerst wieder dieses Salt, mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“ oder SANDFORGE_FROZEN_SALT.",
+      "contactPointsKept": "Dieses Dataset enthält echte E-Mail-Adressen oder Telefonnummern, wie seine Quelle: {{fields}}. Die Version, die es eingefroren hat, behielt, was diese nicht mehr behält. Extrahieren Sie es erneut, und ersetzen Sie die bereits geteilten Kopien."
     },
     "loadCutShort": {
       "stopped": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an.",
@@ -9157,6 +9158,7 @@
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
       "hiddenNames": "Namen von Personen, die für den Benutzer, mit dem die Quelle gelesen wurde, verborgen sind: {{fields}}. Sie sind nicht im Dataset, und einer seiner Texte kann sie noch enthalten. Geben Sie diesem Benutzer Lesezugriff darauf (Sicherheit auf Feldebene) und extrahieren Sie erneut, damit in den Texten nach ihnen gesucht wird.",
       "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration.",
+      "valuesNotKept": "Geleert — Werte, die die Quelle für die Auswahlliste nicht aufführt, oder eine Adresse oder eine Telefonnummer: {{fields}}. Um die Werte eines solchen Feldes unverändert zu behalten, geben Sie ihm in der Regeldatei eine genehmigte keep-Regel und extrahieren Sie erneut.",
       "archivedLeftOut": "Ausgelassen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}. Um sie aufzunehmen, setzen Sie archivedActivities in der erweiterten Konfiguration auf true und extrahieren Sie erneut.",
       "archivedTaken": "Mit den anderen aufgenommen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}",
       "archivedUncounted": "von der Quelle nicht gezählt"

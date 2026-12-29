@@ -228,6 +228,7 @@ function fakeOrg(
           type: 'picklist',
           nillable: false,
           restrictedPicklist: restrictedStage,
+          picklistValues: [{ value: 'Won', label: 'Won', active: true }],
         },
         { name: 'CreatedDate', type: 'datetime', nillable: false, createable: false },
         ...(encryptedCode ? [{ name: 'Code__c', type: 'encryptedstring', nillable: true }] : []),
@@ -795,6 +796,39 @@ describe('FrozenDatasetHandler', () => {
         expect(asked).toMatchObject({ writeEncrypted: true });
         expect(unasked).not.toHaveProperty('writeEncrypted');
         expect(loaderLoad).toHaveBeenCalledWith(expect.objectContaining({ writeEncrypted: true }));
+      });
+
+      it('says, as its load does, the real addresses a dataset an earlier version froze holds', async () => {
+        const { config, sasDir } = writeDataset();
+        wire(config);
+        const sender = 'jane.doe@customer.example';
+        const files = path.join(sasDir, 'dataset', 'data');
+        fs.writeFileSync(
+          path.join(files, 'EmailMessage.json'),
+          JSON.stringify({
+            objectApiName: 'EmailMessage',
+            records: [
+              {
+                referenceId: 'E1',
+                fields: { FromAddress: 'c1a2@example.invalid', ValidatedFromAddress: sender },
+              },
+            ],
+          }),
+        );
+        const contactPointsKept = [
+          { field: 'EmailMessage.ValidatedFromAddress', kind: 'email', values: 1 },
+        ];
+        loaderPlan.mockResolvedValueOnce(PLAN);
+        loaderLoad.mockResolvedValueOnce(report());
+
+        await handler.handle(buildMsg('frozen:load:preview', { targetOrgId: 'org-2' }));
+        await handler.handle(buildMsg('frozen:load', { targetOrgId: 'org-2' }));
+
+        const [previewed] = posted(deps, 'frozen:load:preview:response').map((m) => m.payload);
+        const [loaded] = posted(deps, 'frozen:load:response').map((m) => m.payload);
+        expect(previewed.plan).toMatchObject({ contactPointsKept });
+        expect(loaded.report).toMatchObject({ contactPointsKept });
+        expect(JSON.stringify([previewed, loaded])).not.toContain(sender);
       });
 
       it('refuses, as its load does, a dataset missing an object its manifest counts', async () => {
@@ -4051,6 +4085,8 @@ describe('FrozenDatasetHandler', () => {
         requiredLeftEmpty: ['OpportunityLineItem.Quantity'],
         // A required picklist holds the schema's words, restricted or not.
         keptWithoutARule: ['Opportunity.StageName'],
+        // Every value of it is one the source lists, and said so.
+        valuesNotKept: [],
         // None read masked, and said so: a load asks about a manifest without it.
         encryptedNotKept: [],
       });

@@ -87,6 +87,12 @@ export interface FieldDescribe {
   defaultedOnCreate?: boolean;
   compoundFieldName?: string;
   /**
+   * The values the org lists for a picklist Frozen's rules may keep: of what
+   * its records hold, those alone are the schema's own words. Optional:
+   * absent of any other field.
+   */
+  picklistValues?: readonly string[];
+  /**
    * The most characters a text field holds: Frozen holds a redacted text to
    * it. Optional: unknown reads as no bound.
    */

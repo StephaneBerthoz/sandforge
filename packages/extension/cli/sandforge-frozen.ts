@@ -60,6 +60,7 @@ import type {
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
   FrozenArchivedActivities,
+  FrozenContactPointsKept,
   FrozenDiscoveryOrigin,
   FrozenLoadApiRequests,
   FrozenLoadAutomationInfo,
@@ -82,7 +83,8 @@ import type {
   FrozenReplayInfo,
   FrozenRulesApproveResult,
   FrozenRulesDraftResult,
-  FrozenRulesFileInfo,
+  FrozenStatusInfo,
+  FrozenValuesNotKept,
   FrozenReplayRequest,
   FrozenSelectProgress,
   FrozenSelectionStop,
@@ -112,6 +114,7 @@ import {
 } from '@sandforge/shared';
 import { apiRequestsLine } from './clone/apiRequests.js';
 import { elapsedSince } from './elapsedSince.js';
+import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
 import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
@@ -2075,6 +2078,7 @@ export function messageLines(
           exclusionCosts?: Array<{ objectApiName: string; note: string }>;
           requiredLeftEmpty?: string[];
           keptWithoutARule?: string[];
+          valuesNotKept?: FrozenValuesNotKept[];
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
           encryptedUnread?: string;
@@ -2132,6 +2136,7 @@ export function messageLines(
                 (m.coverage?.keptWithoutARule ?? []).join(', '),
             ]
           : []),
+        ...valuesNotKeptLines(m.coverage?.valuesNotKept),
         // Proposed by a draft, kept by no one yet: the dataset holds them empty.
         ...((m.coverage?.proposedKeepsCleared ?? []).length > 0
           ? [
@@ -2156,6 +2161,7 @@ export function messageLines(
     case 'frozen:load:response': {
       const r = p.report as {
         status: string;
+        contactPointsKept?: FrozenContactPointsKept[];
         durationMs: number;
         alignment: {
           excludedObjects: Array<{ objectApiName: string; reason: string }>;
@@ -2228,6 +2234,7 @@ export function messageLines(
           `${r.alignment.recordTypeIssues.length} record type issue(s), ` +
           `${r.placeholders.length} placeholder(s)`,
       ];
+      lines.push(...contactPointsKeptLines(r.contactPointsKept));
       // Which, and why: counted only, an object the target takes no insert of
       // read like one the target lacks, and the load's errors named nothing.
       for (const excluded of r.alignment.excludedObjects) {
@@ -2453,6 +2460,7 @@ export function messageLines(
     }
     case 'frozen:load:preview:response': {
       const plan = p.plan as {
+        contactPointsKept?: FrozenContactPointsKept[];
         mode: { pilot: boolean; reload: boolean };
         perObject: Array<{
           objectApiName: string;
@@ -2513,6 +2521,7 @@ export function messageLines(
               `of ${plan.earlierLoads} earlier ${words.run}(s)`
             : '') +
           ' — nothing written',
+        ...contactPointsKeptLines(plan.contactPointsKept),
       ];
       for (const o of plan.perObject) {
         const parts = [
@@ -2893,6 +2902,11 @@ export interface FrozenAnswer {
    */
   recordTypesGiven?: RecordTypeGiven[];
   /**
+   * Of a load and its dry run, the real addresses and phone numbers the
+   * dataset holds, frozen by a version that kept them. Absent when it holds none.
+   */
+  contactPointsKept?: FrozenContactPointsKept[];
+  /**
    * The checkpoint a load took of what it writes before its first write
    * (`--checkpoint-first`), kept or deleted once it wrote nothing; of a dry
    * run, what a real load's would hold and cost.
@@ -3025,6 +3039,8 @@ export async function frozenAnswer(
       const plan = last('frozen:load:preview:response')?.plan as FrozenLoadPlanInfo | undefined;
       const recordTypesGiven = report ? report.recordTypesGiven : plan?.recordTypesGiven;
       if (recordTypesGiven) answer.recordTypesGiven = recordTypesGiven;
+      const kept = (report ?? plan)?.contactPointsKept;
+      if (kept) answer.contactPointsKept = kept;
       if (report) {
         answer.mapping = report.mappingPath;
         answer.objects = report.perObject.map((o) => ({
@@ -4924,8 +4940,10 @@ export async function runFrozen(
       quiet = false;
     }
     const status = posted.find((m) => m.type === 'frozen:status:response')?.payload?.status as
-      | { rules?: FrozenRulesFileInfo }
+      | Pick<FrozenStatusInfo, 'rules' | 'manifest'>
       | undefined;
+    // What the dataset frozen by the rules holds of the source's, before them.
+    for (const line of contactPointsKeptLines(status?.manifest?.contactPointsKept)) log(line);
     for (const line of rulesReviewLines(status?.rules)) log(line);
   }
 }

@@ -434,6 +434,26 @@ export interface FrozenOthersUnderKept {
   untold: Record<string, number>;
 }
 
+/** The values of one field kept without a rule that a dataset holds empty. */
+export interface FrozenValuesNotKept {
+  /** The field, as `Object.Field`. */
+  field: string;
+  /** How many of its values. */
+  values: number;
+}
+
+/**
+ * The addresses, or the phone numbers, a dataset frozen by an earlier version
+ * holds as its source does, in a field it kept without a rule.
+ */
+export interface FrozenContactPointsKept {
+  /** The field, as `Object.Field`. */
+  field: string;
+  kind: 'email' | 'phone';
+  /** How many of its values. */
+  values: number;
+}
+
 /** The root records a selection kept that the extraction did not read, of how many. */
 export interface FrozenRootsNotRead {
   /** Deleted since the selection, or no longer seen by the user the source is read as. */
@@ -475,6 +495,14 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    * no generator for them: the platform's own words. Absent when none is.
    */
   keptWithoutARule?: string[];
+  /**
+   * Of those fields, the values that are no such word — not in the list the
+   * source gives their picklist, or an address or a number that reaches
+   * someone — emptied, counted by field. Empty when none is. Absent from
+   * manifests written before it was recorded, whose datasets may hold them:
+   * see {@link FrozenManifestInfo.contactPointsKept}.
+   */
+  valuesNotKept?: FrozenValuesNotKept[];
   /**
    * The fields, as `Object.Field`, a draft of the rules proposed keeping and
    * no one approved, which records held a value in: cleared. Absent when none
@@ -643,6 +671,12 @@ export interface FrozenManifestInfo {
   };
   /** What the extraction reached; absent from manifests written before 1.32.0. */
   coverage?: FrozenManifestCoverage;
+  /**
+   * The real addresses and phone numbers its dataset holds in fields an
+   * earlier version kept without a rule, read from its files. Absent when it
+   * holds none.
+   */
+  contactPointsKept?: FrozenContactPointsKept[];
 }
 
 /**
@@ -942,6 +976,12 @@ export interface FrozenLoadReportInfo {
    * a load the verification chained after it did not pass (`verification`).
    */
   status: 'completed' | 'completed-with-errors' | 'partial';
+  /**
+   * The real addresses and phone numbers the dataset holds in fields an
+   * earlier version kept without a rule. Absent when it holds none, and from
+   * a checkpoint replayed.
+   */
+  contactPointsKept?: FrozenContactPointsKept[];
   /**
    * The verdict of the verification chained after the load, when it did not
    * pass: a load that wrote all it was to ends `partial` on it. Said
@@ -1272,6 +1312,12 @@ export interface FrozenLoadPlanInfo {
   mode: { pilot: boolean; reload: boolean };
   /** When it was read, ISO 8601. */
   plannedAt: string;
+  /**
+   * The real addresses and phone numbers the dataset holds in fields an
+   * earlier version kept without a rule. Absent when it holds none, and from
+   * a checkpoint replayed.
+   */
+  contactPointsKept?: FrozenContactPointsKept[];
   /** Per object, in the order the load writes them, then the objects only a reload's purge reaches. */
   perObject: FrozenLoadPlanObject[];
   /** Each object the load would not send, and why. */

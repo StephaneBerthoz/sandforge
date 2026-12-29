@@ -429,6 +429,27 @@ describe('the --json answer of each step, as an environment reads it', () => {
     ).not.toHaveProperty('objects');
   });
 
+  it('gives a load and its dry run the real addresses the dataset holds, at the root, and prints them', async () => {
+    const contactPointsKept = [
+      { field: 'EmailMessage.ValidatedFromAddress', kind: 'email' as const, values: 12 },
+    ];
+    const planned = {
+      type: 'frozen:load:preview:response',
+      payload: { plan: { perObject: [], contactPointsKept } },
+    };
+
+    expect((await frozenAnswer('load', [planned], context())).contactPointsKept).toEqual(
+      contactPointsKept,
+    );
+    expect(
+      await frozenAnswer(
+        'load',
+        [{ type: planned.type, payload: { plan: { perObject: [] } } }],
+        context(),
+      ),
+    ).not.toHaveProperty('contactPointsKept');
+  });
+
   it('gives a load what the target gave, as read back, and a dry run what the describe says', async () => {
     const predicted = {
       objectApiName: 'Opportunity',

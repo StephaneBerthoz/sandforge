@@ -8754,7 +8754,8 @@
       "lastVerify": "Última verificación",
       "verifiedLoadRemoved": "{{org}}: se retiraron registros de la carga verificada el {{date}}",
       "verifiedLoadedSince": "{{org}}: desde entonces empezó otra carga, el {{date}}",
-      "saltMismatch": "La sal de este editor ({{current}}) no es aquella con la que se construyó este dataset ({{manifest}}). Una nueva extracción con ella daría a los mismos registros seudónimos distintos de los de este dataset. Vuelva a definir antes esa sal, con «SandForge: Usar una sal para el dataset congelado» o SANDFORGE_FROZEN_SALT."
+      "saltMismatch": "La sal de este editor ({{current}}) no es aquella con la que se construyó este dataset ({{manifest}}). Una nueva extracción con ella daría a los mismos registros seudónimos distintos de los de este dataset. Vuelva a definir antes esa sal, con «SandForge: Usar una sal para el dataset congelado» o SANDFORGE_FROZEN_SALT.",
+      "contactPointsKept": "Este dataset contiene direcciones de correo o números de teléfono reales, como su origen: {{fields}}. La versión que lo congeló conservaba lo que esta ya no conserva. Extráigalo de nuevo y reemplace las copias ya compartidas."
     },
     "loadCutShort": {
       "stopped": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar.",
@@ -9157,6 +9158,7 @@
       "exclusionCosts": "No se pueden cargar tal cual — necesitan un objeto que excludedObjects deja fuera: {{objects}}",
       "hiddenNames": "Nombres de personas ocultos para el usuario con el que se leyó el origen: {{fields}}. No están en el dataset, y uno de sus textos aún puede contenerlos. Dé a ese usuario acceso de lectura a ellos (seguridad a nivel de campo) y extraiga de nuevo para que se busquen en los textos.",
       "requiredLeftEmpty": "Obligatorios en el origen y dejados vacíos por las reglas — una carga pedirá un valor para cada uno: {{fields}}. Dé a cada uno una regla que lo seudonimice en lugar de vaciarlo y extraiga de nuevo, o declare su valor en requiredFieldDefaults de la configuración.",
+      "valuesNotKept": "Vaciados — valores que el origen no incluye en la lista de selección, o una dirección o un número de teléfono: {{fields}}. Para conservar tal cual los valores de un campo así, dele una regla keep aprobada en el archivo de reglas y extraiga de nuevo.",
       "archivedLeftOut": "Excluidos — tareas y eventos que el origen archivó: {{objects}}. Para incluirlos, ponga archivedActivities en true en la configuración avanzada y extraiga de nuevo.",
       "archivedTaken": "Incluidos con los demás — tareas y eventos que el origen archivó: {{objects}}",
       "archivedUncounted": "no contados por el origen"

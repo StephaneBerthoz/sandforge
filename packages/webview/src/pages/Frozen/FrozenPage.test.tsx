@@ -2569,6 +2569,34 @@ describe('FrozenPage', () => {
       expect(screen.queryByTestId('frozen-salt-mismatch')).toBeNull();
     });
 
+    it('says on both tabs that a dataset frozen by an earlier version holds real addresses, and to extract it again', () => {
+      const { manifest } = statusFixture();
+      useFrozenStore.setState({
+        status: statusFixture({
+          manifest: {
+            ...manifest!,
+            contactPointsKept: [
+              { field: 'EmailMessage.ValidatedFromAddress', kind: 'email', values: 12 },
+            ],
+          },
+        }),
+      });
+      const { unmount } = render(<FrozenPage />);
+
+      const note = screen.getByTestId('frozen-contact-points-kept');
+      expect(note.textContent).toContain('EmailMessage.ValidatedFromAddress (12)');
+      expect(note.textContent).toMatch(/Extract it again, and replace the copies already shared/);
+      expect(
+        note.compareDocumentPosition(screen.getByTestId('page-tabs')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      unmount();
+
+      useFrozenStore.setState({ status: statusFixture() });
+      render(<FrozenPage />);
+      expect(screen.queryByTestId('frozen-contact-points-kept')).toBeNull();
+    });
+
     it('says a salt is made on the first extraction, and where the one in use is kept', () => {
       // "Salt missing", in warning colours, until an environment variable
       // was set before VS Code started: there was no way to fix it here.

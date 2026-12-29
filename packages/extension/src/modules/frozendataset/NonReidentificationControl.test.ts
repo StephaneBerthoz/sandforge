@@ -528,7 +528,19 @@ describe('NonReidentificationControl — what a record keeps on purpose', () => 
     const extracted = mirrored({ Segment_Text__c: 'Premium', Segment__c: 'Premium' });
     const rules = withSchemaDefaults(
       empty,
-      new Map([['Account', [{ name: 'Segment__c', type: 'picklist', restrictedPicklist: true }]]]),
+      new Map([
+        [
+          'Account',
+          [
+            {
+              name: 'Segment__c',
+              type: 'picklist',
+              restrictedPicklist: true,
+              picklistValues: ['Premium'],
+            },
+          ],
+        ],
+      ]),
       new PIIDetector(),
     );
     const frozen = new FrozenDatasetAnonymizer().anonymize({
@@ -884,5 +896,71 @@ describe('NonReidentificationControl — objects left out on purpose', () => {
     expect(checkByName(report, 'substitution').violations[0].detail).toBe(
       'record missing from the frozen dataset',
     );
+  });
+});
+
+describe('NonReidentificationControl — a field kept without a rule', () => {
+  const REAL_ADDRESS = 'jane.doe@customer.example';
+  const segment = (picklistValues: string[]) =>
+    withSchemaDefaults(
+      parsePseudonymRules({ rulesVersion: '1.0.0', rules: {} }),
+      new Map([
+        [
+          'Account',
+          [{ name: 'Segment__c', type: 'picklist', restrictedPicklist: true, picklistValues }],
+        ],
+      ]),
+      new PIIDetector(),
+    );
+
+  /** The control of one account whose fields the dataset kept as read. */
+  function keptAsRead(fields: Record<string, unknown>, held: PseudonymRulesFile) {
+    const extracted = makeExtracted();
+    extracted.objects[0].records[0].fields = { Id: SRC_ACCOUNT, ...fields };
+    return control.run(extracted, frozenWith(fields), held, { now: () => NOW });
+  }
+
+  it.each([
+    [REAL_ADDRESS, 'an address or a phone number kept without a rule'],
+    ['+33 1 23 45 67 89', 'an address or a phone number kept without a rule'],
+    ['Jane Doe', 'a value its picklist does not list, kept without a rule'],
+  ])('refuses %s in a restricted picklist, and never repeats it', (value, detail) => {
+    // Listed or not: a list of addresses is no list of words.
+    for (const listed of value === 'Jane Doe' ? [[], ['Gold']] : [[], [value]]) {
+      const report = keptAsRead({ Segment__c: value }, segment(listed));
+
+      expect(report.passed).toBe(false);
+      expect(checkByName(report, 'clear-empty').violations).toEqual([
+        expect.objectContaining({ field: 'Segment__c', referenceId: 'Account-000001', detail }),
+      ]);
+      expect(JSON.stringify(report)).not.toContain(value);
+    }
+  });
+
+  it("refuses an address in one of the platform's own settings", () => {
+    const report = keptAsRead(
+      { CurrencyIsoCode: REAL_ADDRESS },
+      parsePseudonymRules({ rulesVersion: '1.0.0', rules: {} }),
+    );
+
+    expect(report.passed).toBe(false);
+    expect(checkByName(report, 'clear-empty').violations).toEqual([
+      expect.objectContaining({ field: 'CurrencyIsoCode' }),
+    ]);
+  });
+
+  it('passes a value the list holds, a made-up address, and what a person approved keeping', () => {
+    expect(keptAsRead({ Segment__c: 'gold' }, segment(['Gold'])).passed).toBe(true);
+    const madeUp = 'c1a2@example.invalid';
+    expect(keptAsRead({ Segment__c: madeUp }, segment([madeUp])).passed).toBe(true);
+    expect(
+      keptAsRead(
+        { Segment__c: REAL_ADDRESS },
+        parsePseudonymRules({
+          rulesVersion: '1.0.0',
+          rules: { 'Account.Segment__c': { generator: 'keep', approved: true } },
+        }),
+      ).passed,
+    ).toBe(true);
   });
 });

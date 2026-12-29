@@ -8754,7 +8754,8 @@
       "lastVerify": "Dernière vérification",
       "verifiedLoadRemoved": "{{org}} : des enregistrements du chargement vérifié ont été retirés le {{date}}",
       "verifiedLoadedSince": "{{org}} : un autre chargement a commencé depuis, le {{date}}",
-      "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT."
+      "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT.",
+      "contactPointsKept": "Ce jeu de données contient de vraies adresses e-mail ou de vrais numéros de téléphone, comme sa source : {{fields}}. La version qui l'a figé gardait ce que celle-ci ne garde plus. Extrayez-le à nouveau, et remplacez les copies déjà partagées."
     },
     "loadCutShort": {
       "stopped": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin.",
@@ -9157,6 +9158,7 @@
       "exclusionCosts": "Ne peuvent pas être chargés tels quels — il leur faut un objet qu'excludedObjects laisse de côté : {{objects}}",
       "hiddenNames": "Noms de personnes cachés à l'utilisateur avec lequel la source a été lue : {{fields}}. Ils ne sont pas dans le jeu de données, et un de ses textes peut encore les contenir. Donnez à cet utilisateur l'accès en lecture à ces champs (sécurité au niveau du champ) et extrayez à nouveau pour qu'ils soient recherchés dans les textes.",
       "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration.",
+      "valuesNotKept": "Vidés — valeurs que la source ne liste pas pour la liste de sélection, ou une adresse ou un numéro de téléphone : {{fields}}. Pour garder telles quelles les valeurs d'un de ces champs, donnez-lui une règle keep approuvée dans le fichier de règles, puis extrayez à nouveau.",
       "archivedLeftOut": "Laissés de côté — les tâches et événements que la source a archivés : {{objects}}. Pour les prendre, mettez archivedActivities à true dans la configuration avancée, puis extrayez à nouveau.",
       "archivedTaken": "Pris avec les autres — les tâches et événements que la source a archivés : {{objects}}",
       "archivedUncounted": "non comptés par la source"

@@ -13,6 +13,7 @@ import {
   RulesFileError,
   rulesFileStateOf,
   serializePseudonymRules,
+  unruledCoverage,
   withFieldsCleared,
   withSchemaDefaults,
   type RuleSchemaField,
@@ -186,8 +187,20 @@ describe('the platform settings an empty rules file keeps', () => {
       'Account',
       [
         { name: 'Name', type: 'string', ...required },
-        { name: 'Type__c', type: 'picklist', restrictedPicklist: true, ...required },
-        { name: 'VAT_Rate__c', type: 'picklist', restrictedPicklist: true, nillable: true },
+        {
+          name: 'Type__c',
+          type: 'picklist',
+          restrictedPicklist: true,
+          picklistValues: ['Particulier', 'Entreprise'],
+          ...required,
+        },
+        {
+          name: 'VAT_Rate__c',
+          type: 'picklist',
+          restrictedPicklist: true,
+          picklistValues: ['5.5', '20'],
+          nillable: true,
+        },
         { name: 'Origin__c', type: 'picklist', restrictedPicklist: false, nillable: true },
         { name: 'Interests__c', type: 'multipicklist', restrictedPicklist: true, nillable: true },
         { name: 'CurrencyIsoCode', type: 'picklist', restrictedPicklist: true, ...required },
@@ -481,8 +494,8 @@ describe('a restricted picklist that says what a person is', () => {
     [
       'Case',
       [
-        { name: 'Status', label: 'Status', ...restricted },
-        { name: 'Origin', label: 'Case Origin', ...restricted },
+        { name: 'Status', label: 'Status', ...restricted, picklistValues: ['New', 'Closed'] },
+        { name: 'Origin', label: 'Case Origin', ...restricted, picklistValues: ['Web', 'Phone'] },
       ],
     ],
   ]);
@@ -568,6 +581,173 @@ describe('a restricted picklist that says what a person is', () => {
   });
 });
 
+describe('a picklist that holds what its list does not', () => {
+  const restricted = { type: 'picklist', restrictedPicklist: true, nillable: true };
+  const empty = parsePseudonymRules({ rulesVersion: '1.0.0', rules: {} });
+  const SENDER = 'Jane.Doe@customer.example';
+  /** What an org describes of an email: the copy of its sender is a restricted picklist. */
+  const emailFields: RuleSchemaField[] = [
+    { name: 'FromAddress', label: 'From Address', type: 'email', nillable: true, length: 1000 },
+    {
+      name: 'ValidatedFromAddress',
+      label: 'From',
+      ...restricted,
+      picklistValues: ['support@acme.example'],
+    },
+    { name: 'Source', label: 'Source', ...restricted, picklistValues: ['Case', 'Outlook'] },
+  ];
+
+  /** Rows of one object, as the extraction reads them. */
+  function rowsOf(
+    objectApiName: string,
+    ...rows: Array<Record<string, unknown>>
+  ): ExtractedDataset {
+    return {
+      asOf: '2026-10-01T00:00:00Z',
+      recordTypeMap: [],
+      unboundedObjects: [],
+      fileFields: {},
+      objects: [
+        {
+          objectApiName,
+          records: rows.map((fields, i) => ({
+            referenceId: `${objectApiName}-00000${i + 1}`,
+            sourceId: to18(`02sA0000000000${i + 1}`),
+            fields,
+          })),
+        },
+      ],
+    };
+  }
+
+  /** The rows as the dataset holds them, and whether the control passes them. */
+  function freeze(extracted: ExtractedDataset, rules: ReturnType<typeof withSchemaDefaults>) {
+    const frozen = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules,
+      pseudonymizer: new DeterministicPseudonymizer('words-salt'),
+      datasetVersion: '1.0.0',
+    });
+    return {
+      rows: frozen.objects[0].records.map(({ fields }) => fields),
+      passed: new NonReidentificationControl().run(extracted, frozen, rules).passed,
+    };
+  }
+
+  it("keeps no copy of an email's sender, received or sent, without a rule for it", () => {
+    const emails = rowsOf(
+      'EmailMessage',
+      { FromAddress: SENDER, ValidatedFromAddress: SENDER, Source: 'Case' },
+      {
+        FromAddress: 'support@acme.example',
+        ValidatedFromAddress: 'support@acme.example',
+        Source: 'Outlook',
+      },
+    );
+    const byHand = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: { 'EmailMessage.FromAddress': { generator: 'email' } },
+    });
+    for (const declared of [empty, byHand]) {
+      const rules = withSchemaDefaults(
+        declared,
+        new Map([['EmailMessage', emailFields]]),
+        detector,
+      );
+      const { rows, passed } = freeze(emails, rules);
+
+      expect(rows.map((row) => row.ValidatedFromAddress)).toEqual(['', '']);
+      expect(rows.map((row) => row.Source)).toEqual(['Case', 'Outlook']);
+      expect(JSON.stringify(rows)).not.toMatch(/customer|acme/i);
+      expect(passed).toBe(true);
+      expect(unruledCoverage(emails, rules)).toEqual({
+        keptWithoutARule: ['EmailMessage.Source'],
+        valuesNotKept: [],
+      });
+    }
+  });
+
+  const level: RuleSchemaField = {
+    name: 'Level__c',
+    label: 'Level',
+    ...restricted,
+    picklistValues: ['Gold', 'Silver', 'desk@acme.example', 'Desk +33 1 23 45 67 89'],
+  };
+
+  it('keeps the values its describe lists, empties and counts any other', () => {
+    const accounts = rowsOf(
+      'Account',
+      { Level__c: 'Gold' },
+      { Level__c: 'silver' },
+      { Level__c: 'Jane Doe' },
+      { Level__c: SENDER },
+      // Listed, and someone answers there all the same.
+      { Level__c: 'desk@acme.example' },
+      { Level__c: 'Desk +33 1 23 45 67 89' },
+      { Level__c: null },
+    );
+    const rules = withSchemaDefaults(empty, new Map([['Account', [level]]]), detector);
+    const { rows, passed } = freeze(accounts, rules);
+
+    expect(rows.map((row) => row.Level__c)).toEqual(['Gold', 'silver', '', '', '', '', null]);
+    expect(passed).toBe(true);
+    expect(unruledCoverage(accounts, rules)).toEqual({
+      keptWithoutARule: ['Account.Level__c'],
+      valuesNotKept: [{ field: 'Account.Level__c', values: 4 }],
+    });
+  });
+
+  it('keeps any value of one a person approved keeping, and none of one whose list the source did not give', () => {
+    const accounts = rowsOf('Account', { Level__c: 'Platinum' });
+    const approved = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: { 'Account.Level__c': { generator: 'keep', approved: true } },
+    });
+    const unlisted: RuleSchemaField = { name: level.name, label: level.label, ...restricted };
+
+    expect(
+      freeze(accounts, withSchemaDefaults(approved, new Map([['Account', [level]]]), detector))
+        .rows,
+    ).toEqual([{ Level__c: 'Platinum' }]);
+    expect(
+      freeze(accounts, withSchemaDefaults(empty, new Map([['Account', [unlisted]]]), detector))
+        .rows,
+    ).toEqual([{ Level__c: '' }]);
+  });
+
+  it('names a required picklist it emptied a value of among what a load will ask a value for', () => {
+    const schema = new Map<string, RuleSchemaField[]>([
+      [
+        'Opportunity',
+        [
+          {
+            name: 'StageName',
+            label: 'Stage',
+            type: 'picklist',
+            nillable: false,
+            createable: true,
+            picklistValues: ['Prospecting', 'Closed Won'],
+          },
+        ],
+      ],
+    ]);
+    const rules = withSchemaDefaults(empty, schema, detector);
+    const listed = rowsOf('Opportunity', { StageName: 'Prospecting' });
+    const typed = rowsOf(
+      'Opportunity',
+      { StageName: 'Prospecting' },
+      { StageName: 'Waiting on Jane Doe' },
+    );
+
+    expect(freeze(typed, rules)).toEqual({
+      rows: [{ StageName: 'Prospecting' }, { StageName: '' }],
+      passed: true,
+    });
+    expect(requiredFieldsLeftEmpty(typed, rules, schema)).toEqual(['Opportunity.StageName']);
+    expect(requiredFieldsLeftEmpty(listed, rules, schema)).toEqual([]);
+  });
+});
+
 describe("an opportunity's stage and the names of accounts of either kind", () => {
   /** What an org with person accounts and multiple currencies describes. */
   const schema = new Map<string, RuleSchemaField[]>([
@@ -576,7 +756,14 @@ describe("an opportunity's stage and the names of accounts of either kind", () =
       [
         // A standard picklist the platform does not restrict, which every
         // opportunity requires.
-        { name: 'StageName', label: 'Stage', type: 'picklist', nillable: false, createable: true },
+        {
+          name: 'StageName',
+          label: 'Stage',
+          type: 'picklist',
+          nillable: false,
+          createable: true,
+          picklistValues: ['Prospecting', 'Closed Won'],
+        },
         { name: 'LeadSource', label: 'Lead Source', type: 'picklist', nillable: true },
         {
           name: 'Gender__c',

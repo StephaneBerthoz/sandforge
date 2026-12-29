@@ -8754,7 +8754,8 @@
       "lastVerify": "Última verificação",
       "verifiedLoadRemoved": "{{org}}: registros da carga verificada foram removidos em {{date}}",
       "verifiedLoadedSince": "{{org}}: outra carga começou desde então, em {{date}}",
-      "saltMismatch": "O salt deste editor ({{current}}) não é aquele com que este dataset foi construído ({{manifest}}). Uma nova extração com ele daria aos mesmos registros pseudônimos diferentes dos deste dataset. Antes, defina de novo esse salt, com \"SandForge: Usar um salt para o dataset congelado\" ou SANDFORGE_FROZEN_SALT."
+      "saltMismatch": "O salt deste editor ({{current}}) não é aquele com que este dataset foi construído ({{manifest}}). Uma nova extração com ele daria aos mesmos registros pseudônimos diferentes dos deste dataset. Antes, defina de novo esse salt, com \"SandForge: Usar um salt para o dataset congelado\" ou SANDFORGE_FROZEN_SALT.",
+      "contactPointsKept": "Este dataset contém endereços de e-mail ou números de telefone reais, como a origem: {{fields}}. A versão que o congelou mantinha o que esta não mantém mais. Extraia-o de novo e substitua as cópias já compartilhadas."
     },
     "loadCutShort": {
       "stopped": "A carga em {{org}} iniciada em {{date}} parou antes do fim.",
@@ -9157,6 +9158,7 @@
       "exclusionCosts": "Não podem ser carregados como estão — precisam de um objeto que excludedObjects deixa de fora: {{objects}}",
       "hiddenNames": "Nomes de pessoas ocultos para o usuário com que a origem foi lida: {{fields}}. Eles não estão no dataset, e um dos seus textos ainda pode contê-los. Dê a esse usuário acesso de leitura a eles (segurança em nível de campo) e extraia de novo para que sejam procurados nos textos.",
       "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}. Dê a cada um uma regra que o pseudonimize em vez de esvaziá-lo e extraia de novo, ou declare o valor dele em requiredFieldDefaults da configuração.",
+      "valuesNotKept": "Esvaziados — valores que a origem não lista na lista de opções, ou um endereço ou um número de telefone: {{fields}}. Para manter como estão os valores de um campo assim, dê a ele uma regra keep aprovada no arquivo de regras e extraia de novo.",
       "archivedLeftOut": "Deixados de fora — tarefas e eventos que a origem arquivou: {{objects}}. Para incluí-los, defina archivedActivities como true na configuração avançada e extraia de novo.",
       "archivedTaken": "Incluídos com os demais — tarefas e eventos que a origem arquivou: {{objects}}",
       "archivedUncounted": "não contados pela origem"

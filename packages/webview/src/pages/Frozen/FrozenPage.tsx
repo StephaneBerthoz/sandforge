@@ -14,6 +14,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { useFrozenPushChannels } from './useFrozenBridge';
 import { FrozenExtractTab } from './FrozenExtractTab';
 import { FrozenLoadsCutShort } from './FrozenLoadsCutShort';
+import { fieldsCounted } from './fieldsCounted';
 import { frozenVerdictShown } from './frozenVerdictShown';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PartBoundary } from '../../components/ui/PartBoundary';
@@ -280,6 +281,19 @@ export const FrozenPage: React.FC = () => {
           {t('frozen.status.saltMismatch', {
             current: status.salt.fingerprint,
             manifest: status.manifest.saltFingerprint,
+          })}
+        </div>
+      )}
+
+      {/* On both tabs, before anything is loaded or shared from it. */}
+      {(status?.manifest?.contactPointsKept ?? []).length > 0 && (
+        <div
+          className="rounded-sm border border-(--sf-warning) px-4 py-2 text-xs text-status-warning"
+          role="alert"
+          data-testid="frozen-contact-points-kept"
+        >
+          {t('frozen.status.contactPointsKept', {
+            fields: fieldsCounted(status?.manifest?.contactPointsKept),
           })}
         </div>
       )}

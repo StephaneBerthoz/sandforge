@@ -601,6 +601,7 @@ export { encryptedViewWords } from './utils/encrypted-view.js';
 export { remadeRefused, remadeRequiredWithin, waysToWriteBack } from './utils/remade-required.js';
 export {
   EMAIL_ADDRESS,
+  VALIDATED_SENDER,
   WRITTEN_PHONE,
   apiNameWords,
   contactPointOf,

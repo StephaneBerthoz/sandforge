@@ -6,8 +6,10 @@ import type {
   FrozenGraphCoverage,
   FrozenLeftToThePlatform,
   FrozenRootsNotRead,
+  FrozenValuesNotKept,
 } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { fieldsCounted } from './fieldsCounted';
 
 /** Props for {@link FrozenCoverageNotes}. */
 export interface FrozenCoverageNotesProps {
@@ -25,6 +27,8 @@ export interface FrozenCoverageNotesProps {
   exclusionCosts?: readonly FrozenExclusionCost[];
   /** Fields, as `Object.Field`, the source requires and the rules leave empty. */
   requiredLeftEmpty?: readonly string[];
+  /** Per field kept without a rule, the values emptied: no word of the schema, or a contact point. */
+  valuesNotKept?: readonly FrozenValuesNotKept[];
   /** First and last names of people, as `Object.Field`, the source's user does not see. */
   hiddenNames?: readonly string[];
   /** The tasks and events the source archived, left out or taken. */
@@ -49,6 +53,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   leftToThePlatform = [],
   exclusionCosts = [],
   requiredLeftEmpty = [],
+  valuesNotKept = [],
   hiddenNames = [],
   archivedActivities = [],
   testId,
@@ -71,6 +76,7 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     leftToThePlatform.length === 0 &&
     exclusionCosts.length === 0 &&
     requiredLeftEmpty.length === 0 &&
+    valuesNotKept.length === 0 &&
     hiddenNames.length === 0 &&
     archivedLeftOut === '' &&
     archivedTaken === ''
@@ -156,6 +162,11 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       {hiddenNames.length > 0 && (
         <li className="text-[11px] text-status-warning">
           {t('frozen.coverage.hiddenNames', { fields: hiddenNames.join(', ') })}
+        </li>
+      )}
+      {valuesNotKept.length > 0 && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.valuesNotKept', { fields: fieldsCounted(valuesNotKept) })}
         </li>
       )}
       {/* Said as the dataset is frozen: a real dataset's first load asked for

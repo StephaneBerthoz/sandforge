@@ -12,7 +12,7 @@
  *      replaced by the target record's `referenceId`;
  *   4. every other field goes through its rules-file generator, default
  *      `clear` — never clear-text, but for the platform's own words a load
- *      needs, such as a feed item's type (`resolveGenerator`); a free text
+ *      needs, such as a feed item's type (`generatorOfValue`); a free text
  *      under `redact` goes last, with what the record's own names, addresses
  *      and numbers became (`knownValuesOf`); what a generator writes for two
  *      records in a field the source holds unique is made up apart for the
@@ -46,6 +46,7 @@ import { isAddressPartNamed } from '../dataops/everyPersonalField.js';
 import { qualifiedRecordTypeName } from '../../core/metadata/recordTypeNames.js';
 import {
   PERSONAL_BASES,
+  generatorOfValue,
   resolveGenerator,
   type PseudonymRulesFile,
   type RuleSchemaField,
@@ -246,8 +247,8 @@ export class FrozenDatasetAnonymizer {
           continue;
         }
       }
-      // Step 4 — rules-file generator, default clear (see resolveGenerator).
-      const generator = resolveGenerator(rules, objectApiName, field);
+      // Step 4 — rules-file generator, default clear (see generatorOfValue).
+      const generator = generatorOfValue(rules, objectApiName, field, value);
       if (generator === 'redact') {
         redacted.push(field);
         continue;
@@ -338,8 +339,8 @@ export function knownValuesOf(
   const known: Array<KnownValue & { field: string }> = [];
   for (const [field, value] of Object.entries(source)) {
     if (typeof value !== 'string' || value === '' || !(field in out)) continue;
-    const generator = resolveGenerator(rules, objectApiName, field);
-    // A kept field holds its own words, and a redacted text is no value of
+    const generator = generatorOfValue(rules, objectApiName, field, value);
+    // A kept value is the field's own words, and a redacted text is no value of
     // the record's: what it held is what redact looks for.
     if (generator === 'keep' || generator === 'redact') continue;
     const named =

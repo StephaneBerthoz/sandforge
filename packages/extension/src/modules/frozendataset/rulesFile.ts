@@ -4,8 +4,8 @@
  * `clear` default so no clear-text ever leaks into the frozen dataset — all
  * but the platform's own words, which are no one's data and which a load
  * cannot do without: the fields of {@link KEPT_WITHOUT_A_RULE}, the settings
- * of {@link SETTINGS_ON_ANY_OBJECT}, and the restricted picklists the source's
- * describe names ({@link withSchemaDefaults}).
+ * of {@link SETTINGS_ON_ANY_OBJECT}, and, of the restricted picklists the
+ * source's describe names, the values it lists ({@link withSchemaDefaults}).
  *
  * The file is versioned JSON (`rulesVersion`, semver). A `keep` rule is
  * only honored when it carries `approved: true`, which a human sets after
@@ -14,16 +14,17 @@
  * rule with `proposed: "keep"`: cleared until someone approves it.
  */
 
-import { exclusiveFieldToFill } from '@sandforge/shared';
+import { exclusiveFieldToFill, type FrozenValuesNotKept } from '@sandforge/shared';
 
 import {
   accountKindOf,
   accountKindRequiring,
   heldToAccountKind,
 } from '../../core/common/platformRecords.js';
-import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { contactPointOf, type PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
+import { holdsSchemaWords, reachesSomeone, wordKey, wordsOfPicklist } from './schemaWords.js';
 import type { ExtractedDataset } from './types.js';
 
 /**
@@ -92,11 +93,11 @@ export interface PseudonymRulesFile {
   rules: Record<string, PseudonymRuleEntry>;
   /**
    * The fields, keyed as `rules` is, kept without a rule because the source's
-   * describe says they hold the schema's own words: see
-   * {@link withSchemaDefaults}. Held in memory for one extraction, never read
-   * from or written to the file.
+   * describe says they hold the schema's own words, each with those words, by
+   * `wordKey`: see {@link withSchemaDefaults}. Held in memory for one
+   * extraction, never read from or written to the file.
    */
-  keptBySchema?: ReadonlySet<string>;
+  keptBySchema?: ReadonlyMap<string, ReadonlySet<string>>;
   /**
    * The fields, keyed as `rules` is, the personal data detector names from the
    * source's describe: cleared unless a rule declares otherwise, whatever
@@ -111,8 +112,13 @@ export interface RuleSchemaField {
   type: string;
   /** The field's label in the org, which the personal data detector reads too. */
   label?: string;
-  /** The org holds the picklist to its own values: no value of anyone's can be written to it. */
+  /**
+   * The org holds the picklist to its own values: a copy can write no other.
+   * The platform can: see `schemaWords`.
+   */
   restrictedPicklist?: boolean;
+  /** The values the org lists for a picklist: of what its records hold, the schema's own words. */
+  picklistValues?: readonly string[];
   /** Whether the field takes no value; `false` makes it required. Unknown reads as nillable. */
   nillable?: boolean;
   /** Whether an insert can set the field. Unknown reads as createable. */
@@ -377,29 +383,57 @@ export function resolveGenerator(
 }
 
 /**
+ * The generator of one value of a field: {@link resolveGenerator}'s, but
+ * `clear` for a value that is no word of the platform's or the schema's, in a
+ * field kept without a rule. That is a value the source's describe does not
+ * list for the picklist, and an address or a number that reaches someone
+ * wherever it stands: a dataset kept the address each email was sent from, in
+ * a restricted picklist the platform fills from outside of its list. A keep
+ * the file declares, which someone approved, keeps any value.
+ */
+export function generatorOfValue(
+  rules: PseudonymRulesFile,
+  objectApiName: string,
+  fieldApiName: string,
+  value: unknown,
+): PseudonymGenerator {
+  const generator = resolveGenerator(rules, objectApiName, fieldApiName);
+  const key = `${objectApiName}.${fieldApiName}`;
+  if (generator !== 'keep' || typeof value !== 'string' || value === '' || rules.rules[key]) {
+    return generator;
+  }
+  if (KEPT_WITHOUT_A_RULE.has(key) || SETTINGS_ON_ANY_OBJECT.has(fieldApiName)) {
+    return reachesSomeone(value) === undefined ? 'keep' : 'clear';
+  }
+  return rules.keptBySchema?.get(key)?.has(wordKey(value)) === true ? 'keep' : 'clear';
+}
+
+/**
  * The rules with what the source's describe tells them: each restricted
- * picklist the rules name no generator for is kept, unless the personal data
- * detector names it.
+ * picklist the rules name no generator for keeps the values the describe lists
+ * for it ({@link generatorOfValue}), unless the personal data detector names
+ * it.
  *
- * A restricted picklist holds one of the values the schema lists, and nothing
- * anyone typed: a value is a word of the schema, the same in every record that
- * has it. Cleared by default, a real dataset lost the type of every record and
- * a rate its load could not do without, and its first load asked for eighteen
- * declarations. An unrestricted picklist takes any value an API writes, and a
- * multi-select one strings several together on one record: both stay cleared,
- * as free text is. So does the state or the country of an address, a
- * restricted picklist where the org runs state and country picklists: a part
- * of where someone lives, which a dataset of a few records can give away.
+ * A value the schema lists is a word of the schema, the same in every record
+ * that has it, and nothing anyone typed. Cleared by default, a real dataset
+ * lost the type of every record and a rate its load could not do without, and
+ * its first load asked for eighteen declarations. An unrestricted picklist
+ * takes any value an API writes, and a multi-select one strings several
+ * together on one record: both stay cleared, as free text is. So does the
+ * state or the country of an address, a restricted picklist where the org runs
+ * state and country picklists: a part of where someone lives, which a dataset
+ * of a few records can give away.
  *
  * Nor is a value of the schema always no one's data: a contact's gender
  * identity, a marital status, a religion are restricted picklists in many
  * orgs, and say what a person is. A field the detector names — by its API
  * name or its label, as it names them for every module — stays cleared, and
- * nothing that keeps a field without a rule keeps it. A rule the file declares
- * still wins.
+ * nothing that keeps a field without a rule keeps it; so does one that holds
+ * an address, an email's `ValidatedFromAddress` (`contactPointOf`). A rule the
+ * file declares still wins.
  *
- * A required picklist is kept too, restricted or not: the record cannot be
- * written without one of its values, and its values are the schema's. Run
+ * A required picklist keeps its listed values too, restricted or not: the
+ * record cannot be written without one, and they are the schema's. Run
  * into an org with person accounts and multiple currencies, an opportunity's
  * stage — a standard picklist the platform does not restrict — was cleared,
  * and the extraction asked a default for it that would have given every
@@ -413,7 +447,7 @@ export function withSchemaDefaults(
   schema: ReadonlyMap<string, readonly RuleSchemaField[]>,
   detector: Pick<PIIDetector, 'detectPII'>,
 ): PseudonymRulesFile {
-  const kept = new Set<string>(rules.keptBySchema ?? []);
+  const kept = new Map<string, ReadonlySet<string>>(rules.keptBySchema ?? []);
   const personal = new Set<string>(rules.personalBySchema ?? []);
   for (const [objectApiName, fields] of schema) {
     const named = new Set(
@@ -428,12 +462,9 @@ export function withSchemaDefaults(
       const key = `${objectApiName}.${field.name}`;
       if (isCheckbox(field) ? untickedCheckbox(field) : named.has(field.name)) {
         personal.add(key);
-      } else if (
-        field.type === 'picklist' &&
-        (field.restrictedPicklist === true || field.nillable === false) &&
-        field.compoundFieldName === undefined
-      ) {
-        kept.add(key);
+      } else if (holdsSchemaWords(field)) {
+        if (contactPointOf(field.name, field.type) !== undefined) personal.add(key);
+        else kept.set(key, wordsOfPicklist(field));
       }
     }
   }
@@ -452,11 +483,11 @@ export function keptWithoutARule(
   const kept = new Set<string>();
   for (const objectData of extracted.objects) {
     for (const record of objectData.records) {
-      for (const field of Object.keys(record.fields)) {
+      for (const [field, value] of Object.entries(record.fields)) {
         const key = `${objectData.objectApiName}.${field}`;
         if (
           rules.rules[key] === undefined &&
-          resolveGenerator(rules, objectData.objectApiName, field) === 'keep'
+          generatorOfValue(rules, objectData.objectApiName, field, value) === 'keep'
         ) {
           kept.add(key);
         }
@@ -464,6 +495,51 @@ export function keptWithoutARule(
     }
   }
   return [...kept].sort();
+}
+
+/**
+ * The fields of the dataset, as `Object.Field` and sorted, kept without a rule
+ * but for some values, which the dataset holds empty: no word of the schema,
+ * or an address or a number that reaches someone. With how many each.
+ */
+function valuesNotKept(
+  extracted: Pick<ExtractedDataset, 'objects'>,
+  rules: PseudonymRulesFile,
+): FrozenValuesNotKept[] {
+  const counts = new Map<string, number>();
+  for (const { objectApiName, records } of extracted.objects) {
+    for (const record of records) {
+      for (const [field, value] of Object.entries(record.fields)) {
+        if (
+          resolveGenerator(rules, objectApiName, field) === 'keep' &&
+          generatorOfValue(rules, objectApiName, field, value) === 'clear'
+        ) {
+          const key = `${objectApiName}.${field}`;
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+      }
+    }
+  }
+  return [...counts]
+    .map(([field, values]) => ({ field, values }))
+    .sort((a, b) => (a.field < b.field ? -1 : 1));
+}
+
+/**
+ * What a manifest says of the fields kept without a rule: which they are, when
+ * there is one, and the values of theirs the dataset holds empty, said even of
+ * none: a dataset whose manifest does not say it may hold them
+ * (`contactPointsKept`).
+ */
+export function unruledCoverage(
+  extracted: Pick<ExtractedDataset, 'objects'>,
+  rules: PseudonymRulesFile,
+): { keptWithoutARule?: string[]; valuesNotKept: FrozenValuesNotKept[] } {
+  const kept = keptWithoutARule(extracted, rules);
+  return {
+    ...(kept.length > 0 ? { keptWithoutARule: kept } : {}),
+    valuesNotKept: valuesNotKept(extracted, rules),
+  };
 }
 
 /**
@@ -533,7 +609,6 @@ export function requiredFieldsLeftEmpty(
       ) {
         continue;
       }
-      if (resolveGenerator(rules, objectData.objectApiName, field.name) !== 'clear') continue;
       const held = objectData.records.some((record) => {
         if (
           ofKind !== undefined &&
@@ -542,7 +617,12 @@ export function requiredFieldsLeftEmpty(
           return false;
         }
         const value = record.fields[field.name];
-        return value !== undefined && value !== null && value !== '';
+        return (
+          value !== undefined &&
+          value !== null &&
+          value !== '' &&
+          generatorOfValue(rules, objectData.objectApiName, field.name, value) === 'clear'
+        );
       });
       if (held) left.push(`${objectData.objectApiName}.${field.name}`);
     }
