@@ -24,7 +24,8 @@ export interface SinceAccepted {
    * Give back, bring back or replay the fields a masking of DataOps wrote over
    * since. Not given, a rewind sets them aside, neither compared nor written
    * back, as its owner's `ignoredFields` are; an undo and a replay are refused
-   * (`REWIND_PREDATES_ERASURE`).
+   * (`REWIND_PREDATES_ERASURE`). False says no; absent, a rewind that takes up
+   * one asked to gives them back as it was asked (`acceptedBefore.ts`).
    */
   acceptUnmask?: boolean;
   /** When the last masking of the list accepted ended (`RewindMaskedSince.at`); absent, any is. */

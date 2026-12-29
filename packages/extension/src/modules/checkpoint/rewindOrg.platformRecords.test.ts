@@ -203,92 +203,92 @@ describe('a contact made again in an org with Contacts to Multiple Accounts', ()
   });
 });
 
-describe('an opportunity made again with its contact', () => {
-  /** Writes a primary role of the contact an opportunity is made with, as it is made. */
-  class RolesOrg extends RewindTestOrg {
-    private platform = 0;
+/** Writes a primary role of the contact an opportunity is made with, as it is made. */
+class RolesOrg extends RewindTestOrg {
+  private platform = 0;
 
-    constructor() {
-      super({
-        fields: {
-          ...FIELDS,
-          Opportunity: [
-            ...(FIELDS.Opportunity ?? []),
-            lookup('ContactId', 'Contact', { updateable: false }),
-          ],
-          [ROLE]: [
-            ...STAMP_FIELDS,
-            lookup('OpportunityId', 'Opportunity', { updateable: false }),
-            lookup('ContactId', 'Contact'),
-            writable('Role'),
-            writable('IsPrimary', 'boolean'),
-          ],
-        },
-        children: {
-          ...CHILDREN,
-          Opportunity: [
-            ...(CHILDREN.Opportunity ?? []),
-            { childSObject: ROLE, field: 'OpportunityId', cascadeDelete: true },
-          ],
-        },
-      });
-      this.comesBackOnlyWithParent.add(ROLE);
-    }
-
-    override async create(objectApiName: string, records: Row[]): Promise<unknown> {
-      const answers = (await super.create(objectApiName, records)) as Answers;
-      if (objectApiName !== 'Opportunity') return answers;
-      answers.forEach((answer, at) => {
-        if (answer.id === undefined || typeof records[at].ContactId !== 'string') return;
-        this.add(ROLE, {
-          Id: `00KP${String(++this.platform).padStart(11, '0')}AAA`,
-          OpportunityId: answer.id,
-          ContactId: records[at].ContactId,
-          Role: null,
-          IsPrimary: true,
-          CreatedById: MEMORY_ORG_USER,
-          LastModifiedById: MEMORY_ORG_USER,
-        });
-      });
-      return answers;
-    }
-
-    /** The read of the roles names who made the opportunity of each, which this org's rows do not nest. */
-    override async query(soql: string, options?: { scanAll?: boolean }) {
-      const asked = contactRolesOfSoql(soql);
-      if (!asked) return super.query(soql, options);
-      const made = new Map(this.all('Opportunity').map((row) => [row.Id, row]));
-      const records = this.all(ROLE)
-        .filter((row) => asked.opportunities.includes(String(row.OpportunityId)))
-        .map((row) => ({ ...row, Opportunity: made.get(String(row.OpportunityId)) }));
-      return { totalSize: records.length, done: true, records };
-    }
+  constructor() {
+    super({
+      fields: {
+        ...FIELDS,
+        Opportunity: [
+          ...(FIELDS.Opportunity ?? []),
+          lookup('ContactId', 'Contact', { updateable: false }),
+        ],
+        [ROLE]: [
+          ...STAMP_FIELDS,
+          lookup('OpportunityId', 'Opportunity', { updateable: false }),
+          lookup('ContactId', 'Contact'),
+          writable('Role'),
+          writable('IsPrimary', 'boolean'),
+        ],
+      },
+      children: {
+        ...CHILDREN,
+        Opportunity: [
+          ...(CHILDREN.Opportunity ?? []),
+          { childSObject: ROLE, field: 'OpportunityId', cascadeDelete: true },
+        ],
+      },
+    });
+    this.comesBackOnlyWithParent.add(ROLE);
   }
 
-  const withRoles = (org: RewindTestOrg): void => {
-    baseRecords(org);
-    org.add('Opportunity', {
-      Id: opportunity(2),
-      Name: 'With roles',
-      AccountId: account(1),
-      ContactId: contact(3),
+  override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+    const answers = (await super.create(objectApiName, records)) as Answers;
+    if (objectApiName !== 'Opportunity') return answers;
+    answers.forEach((answer, at) => {
+      if (answer.id === undefined || typeof records[at].ContactId !== 'string') return;
+      this.add(ROLE, {
+        Id: `00KP${String(++this.platform).padStart(11, '0')}AAA`,
+        OpportunityId: answer.id,
+        ContactId: records[at].ContactId,
+        Role: null,
+        IsPrimary: true,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      });
     });
-    org.add(ROLE, {
-      Id: role(1),
-      OpportunityId: opportunity(2),
-      ContactId: contact(3),
-      Role: 'Decision Maker',
-      IsPrimary: true,
-    });
-    org.add(ROLE, {
-      Id: role(2),
-      OpportunityId: opportunity(2),
-      ContactId: contact(1),
-      Role: 'Influencer',
-      IsPrimary: false,
-    });
-  };
+    return answers;
+  }
 
+  /** The read of the roles names who made the opportunity of each, which this org's rows do not nest. */
+  override async query(soql: string, options?: { scanAll?: boolean }) {
+    const asked = contactRolesOfSoql(soql);
+    if (!asked) return super.query(soql, options);
+    const made = new Map(this.all('Opportunity').map((row) => [row.Id, row]));
+    const records = this.all(ROLE)
+      .filter((row) => asked.opportunities.includes(String(row.OpportunityId)))
+      .map((row) => ({ ...row, Opportunity: made.get(String(row.OpportunityId)) }));
+    return { totalSize: records.length, done: true, records };
+  }
+}
+
+const withRoles = (org: RewindTestOrg): void => {
+  baseRecords(org);
+  org.add('Opportunity', {
+    Id: opportunity(2),
+    Name: 'With roles',
+    AccountId: account(1),
+    ContactId: contact(3),
+  });
+  org.add(ROLE, {
+    Id: role(1),
+    OpportunityId: opportunity(2),
+    ContactId: contact(3),
+    Role: 'Decision Maker',
+    IsPrimary: true,
+  });
+  org.add(ROLE, {
+    Id: role(2),
+    OpportunityId: opportunity(2),
+    ContactId: contact(1),
+    Role: 'Influencer',
+    IsPrimary: false,
+  });
+};
+
+describe('an opportunity made again with its contact', () => {
   it('holds each contact’s role once, the platform’s given what the checkpoint holds of it', async () => {
     const t = await taken(withRoles, new RolesOrg(), [...PICKED, ROLE]);
     clock.now = SINCE;
@@ -314,6 +314,91 @@ describe('an opportunity made again with its contact', () => {
     const undo = await undone(t, result.rewindId);
     expect(undo.status).toBe('success');
     expect(t.org.all(ROLE)).toEqual([]);
+  });
+});
+
+describe('a rewind stopped once its opportunity was made again, then taken up', () => {
+  /** The rewind stopped as its first insert, the opportunity's, answered, once it was accepted to make it again. */
+  const stoppedOnce = async (): Promise<Taken> => {
+    const t = await taken(withRoles, new RolesOrg(), [...PICKED, ROLE]);
+    clock.now = SINCE;
+    goneForGood(t, 'Opportunity', opportunity(2));
+    const diff = await previewed(t);
+    const controller = new AbortController();
+    const create = t.org.create.bind(t.org);
+    const stopping = vi.spyOn(t.org, 'create').mockImplementation(async (...asked) => {
+      const answers = await create(...asked);
+      controller.abort();
+      return answers;
+    });
+    const stopped = resultOf(
+      await rewound(t, diff.previewId, { ...RECREATE, deps: { signal: controller.signal } }),
+    );
+    expect(stopped.status).toBe('cancelled');
+    stopping.mockRestore();
+    expect(t.org.creates.map(({ objectApiName }) => objectApiName)).toEqual(['Opportunity']);
+    clock.now += 60_000;
+    return t;
+  };
+
+  it('asks again neither what was accepted as it began nor the deletion of the role the platform wrote with the opportunity', async () => {
+    const t = await stoppedOnce();
+
+    const result = resultOf(await rewound(t, (await previewed(t)).previewId));
+
+    expect(result.status).toBe('success');
+    expect(
+      t.org
+        .all(ROLE)
+        .map((row) => [row.ContactId, row.Role, row.IsPrimary])
+        .sort(),
+    ).toEqual([
+      [contact(1), 'Influencer', false],
+      [contact(3), 'Decision Maker', true],
+    ]);
+  });
+
+  it('asks before it deletes a role someone gave that opportunity since, which Undo couldn’t bring back', async () => {
+    const t = await stoppedOnce();
+    const made = t.org.all('Opportunity').find((row) => row.Name === 'With roles');
+    t.org.add(ROLE, {
+      Id: role(9),
+      OpportunityId: made?.Id,
+      ContactId: contact(2),
+      Role: 'Evaluator',
+      IsPrimary: false,
+      CreatedById: MEMORY_ORG_USER,
+      LastModifiedById: MEMORY_ORG_USER,
+    });
+
+    const outcome = await rewound(t, (await previewed(t)).previewId);
+
+    expect(outcome.rewound ? undefined : outcome.refusal.code).toBe('NO_UNDO');
+    expect(t.org.all(ROLE).map((row) => row.Id)).toContain(role(9));
+  });
+
+  it('asks before it makes again a record purged since, which nobody accepted a new Id for', async () => {
+    const t = await stoppedOnce();
+    goneForGood(t, 'Opportunity', opportunity(1));
+
+    const outcome = await rewound(t, (await previewed(t)).previewId);
+
+    expect(outcome.rewound ? undefined : outcome.refusal.code).toBe('RECREATE');
+  });
+
+  it('asks again once it went through: what was accepted was for that rewind alone', async () => {
+    const t = await stoppedOnce();
+    resultOf(await rewound(t, (await previewed(t)).previewId));
+    clock.now += 60_000;
+    goneForGood(
+      t,
+      'Opportunity',
+      String(t.org.all('Opportunity').find((row) => row.Name === 'With roles')?.Id),
+    );
+
+    const outcome = await rewound(t, (await previewed(t)).previewId);
+
+    expect(outcome.rewound ? undefined : outcome.refusal.code).toBe('RECREATE');
   });
 });
 

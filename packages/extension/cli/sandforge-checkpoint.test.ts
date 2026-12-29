@@ -10,6 +10,7 @@ import type {
 } from '@sandforge/shared';
 import {
   acceptanceRefusal,
+  answeredBeforeLines,
   changedSinceLines,
   checkpointsOf,
   defaultName,
@@ -1151,6 +1152,24 @@ describe('previewLines', () => {
         estimate,
       }),
     ).toEqual(expect.arrayContaining([left[0], '  not compared (you chose): Contact.Description']));
+  });
+
+  it('names what it does not ask again, taking up a rewind stopped part way, with the flag of each', () => {
+    expect(answeredBeforeLines({})).toEqual([]);
+    const said = answeredBeforeLines({ acceptedBefore: ['noUndo', 'automation'] });
+    expect(said).toEqual([
+      expect.stringMatching(
+        /^ {2}it takes up a rewind stopped part way, and does not ask again what was accepted when that one began: .*\(--accept-no-undo\); .*\(--accept-automation\)$/,
+      ),
+    ]);
+    expect(
+      previewLines('DEV-SB', checkpoint, {
+        diff: diffOf([object({ objectApiName: 'Lead' })], {
+          acceptedBefore: ['noUndo', 'automation'],
+        }),
+        estimate,
+      }),
+    ).toContain(said[0]);
   });
 
   it('says a field was left out by choice only when it was, not when the org lost it', () => {

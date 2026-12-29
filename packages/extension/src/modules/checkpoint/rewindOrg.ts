@@ -326,6 +326,7 @@ import {
   type OrgLock,
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
+import { AcceptedBefore } from './acceptedBefore.js';
 import {
   changedSince,
   dataChangesOf,
@@ -390,9 +391,15 @@ import {
   rewindWriters,
   snapshotRowsOf,
   type RewindPlan,
-  type RewindPlanLeft,
   type RewindPlanLeftReason,
 } from './rewindPlan.js';
+import {
+  NO_UNDO_LEFT,
+  noUndoRefusal,
+  recreateRefusal,
+  unseenOfPlan,
+  unseenRefusal,
+} from './rewindRefusals.js';
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { withUserNames } from './residualNames.js';
@@ -1094,100 +1101,6 @@ function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusa
       `${what} (process ${holder.pid} on ${holder.host}): rewind once it has ended. ` +
       'No record was read or written.',
   };
-}
-
-/** The plan's reasons for keeping a record Undo couldn't bring back, as the gate refuses them. */
-const NO_UNDO_LEFT: ReadonlySet<RewindPlanLeftReason> = new Set([
-  'noUndoNotAccepted',
-  'beforeParentNotAccepted',
-]);
-
-/** Why Undo couldn't bring back records a rewind deletes, for each reason the plan keeps them for. */
-const NO_UNDO_WHY: Readonly<Partial<Record<RewindPlanLeftReason, string>>> = {
-  noUndoNotAccepted: 'Salesforce undeletes them only with their parent, which stays',
-  beforeParentNotAccepted:
-    'deleted before a record they point at, which the rewind deletes next, Salesforce cannot ' +
-    'bring them back after that',
-};
-
-/**
- * The refusal of a rewind that would delete records Undo couldn't bring back,
- * not accepted: a sentence for each reason the plan kept them for.
- */
-function noUndoRefusal(left: readonly RewindPlanLeft[]): CheckpointRefusal {
-  const said = [...NO_UNDO_LEFT].flatMap((reason) => {
-    const entries = left.filter((entry) => entry.reason === reason);
-    if (entries.length === 0) return [];
-    const count = entries.reduce((sum, entry) => sum + entry.count, 0);
-    const objects = [...new Set(entries.map((entry) => entry.objectApiName))].join(', ');
-    return [
-      `Undo couldn't bring back ${count} ${objects} record(s) this rewind deletes: ` +
-        `${NO_UNDO_WHY[reason] ?? ''}.`,
-    ];
-  });
-  return {
-    code: 'NO_UNDO',
-    message:
-      `${said.join(' ')} Rewind refused; accept that Undo couldn't bring them back to rewind ` +
-      `all the same. ${NOTHING_WRITTEN}`,
-  };
-}
-
-/**
- * The refusal of a rewind that would make records again with new Ids, not
- * accepted: how many, of which objects, and what a new Id breaks.
- */
-function recreateRefusal(left: readonly RewindPlanLeft[]): CheckpointRefusal {
-  const count = left.reduce((sum, entry) => sum + entry.count, 0);
-  const objects = [...new Set(left.map((entry) => entry.objectApiName))].join(', ');
-  return {
-    code: 'RECREATE',
-    message:
-      `${count} ${objects} record(s) deleted since are no longer in the recycle bin, or ` +
-      'Salesforce keeps them there for good: this rewind makes them again from the ' +
-      'checkpoint, with new Ids. Anything outside Salesforce that names their old Ids — an ' +
-      'integration, a link, a report filter — no longer finds them. Rewind refused; accept ' +
-      `that they get new Ids to rewind all the same. ${NOTHING_WRITTEN}`,
-  };
-}
-
-/**
- * The refusal of a rewind whose deletions take along records of objects its
- * user is not proven to see whole, not accepted: for each object, how many
- * records it deletes and the objects of what goes with them out of sight.
- */
-function unseenRefusal(
-  username: string,
-  unseen: ReadonlyArray<{ objectApiName: string; children: readonly string[]; records: number }>,
-): CheckpointRefusal {
-  const said = unseen.map(
-    ({ objectApiName, children, records }) =>
-      `Deleting ${records} ${objectApiName} record(s) created since also deletes what ` +
-      `${username} can't see under them in ${children.join(', ')}: Rewind can't count those.`,
-  );
-  return {
-    code: 'UNSEEN',
-    message:
-      `${said.join(' ')} Rewind refused; accept that it deletes what ${username} can't see ` +
-      `to rewind all the same. ${NOTHING_WRITTEN}`,
-  };
-}
-
-/**
- * Of what a pass deletes, per object, its records whose delete takes along
- * records the user is not proven to see (`RewindDiff.unseen`), counted as
- * the plan deletes them: those it hands the removal, and those that go with
- * a parent it deletes.
- */
-function unseenOfPlan(
-  diff: Pick<RewindDiff, 'unseen'>,
-  plan: Pick<RewindPlan, 'objects'>,
-): Array<{ objectApiName: string; children: string[]; records: number }> {
-  return (diff.unseen ?? []).flatMap((entry) => {
-    const planned = plan.objects.find((object) => object.objectApiName === entry.objectApiName);
-    const records = (planned?.deleted ?? 0) + (planned?.withParentDeleted ?? 0);
-    return records > 0 ? [{ ...entry, records }] : [];
-  });
 }
 
 /**
@@ -1941,10 +1854,13 @@ export function counted(
  *   or the journal could not be read or written: the journal stays open, and
  *   the next rewind of the checkpoint takes it up.
  */
-export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise<RewindOutcome> {
-  const marks = await dataChangesOf(asked.folder);
-  const changed = changedSince(marks, asked.checkpoint);
-  const { checkpoint, orgName } = asked;
+export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promise<RewindOutcome> {
+  const { checkpoint, orgName, folder } = request;
+  const marks = await dataChangesOf(folder);
+  const changed = changedSince(marks, checkpoint);
+  // What the rewind it takes up was accepted, if any, is not asked again.
+  const accepted = await AcceptedBefore.of(deps.store, folder, checkpoint);
+  const asked = accepted.withSince(request, marks, changed, checkpoint);
   if (asked.reusesPreview && asked.reusesPreview.previewId !== asked.previewId) {
     throw new Error('A rewind acts on the preview it names: the one given is another.');
   }
@@ -1971,7 +1887,7 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
       refusal: erasedSinceRefusal(orgName, changed.erasedSince, NOTHING_WRITTEN),
     };
   }
-  const remasked = maskedAfterListRefusal(orgName, marks, asked.checkpoint, asked, NOTHING_WRITTEN);
+  const remasked = maskedAfterListRefusal(orgName, marks, checkpoint, asked, NOTHING_WRITTEN);
   if (remasked) return { rewound: false, refusal: remasked };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
@@ -1993,6 +1909,7 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
       guard.queryAllFiles,
       { grants: guard.grants, ...(userId !== undefined ? { userId } : {}) },
       maskedAsideOf(masked, unmask),
+      accepted,
     );
     return await rewind.go();
   } catch (err: unknown) {
@@ -2106,7 +2023,7 @@ class Rewind {
 
   constructor(
     private readonly deps: RewindDeps,
-    private readonly request: RewindRequest,
+    private request: RewindRequest,
     private readonly count: ReturnType<typeof counted>,
     private readonly lock: OrgLock,
     /** Whether its user has Query All Files, as its guard read it: what its reads see of files. */
@@ -2119,6 +2036,8 @@ class Rewind {
      * have reached. None when it gives them back.
      */
     private readonly maskedAside: MaskedAside | undefined,
+    /** What the rewind it takes up was accepted, and what of this one its journal keeps. */
+    private readonly accepted: AcceptedBefore,
   ) {
     this.org = this.clock.watched(count.org);
     this.signal = deps.signal;
@@ -2273,7 +2192,13 @@ class Rewind {
       if (!reused) {
         this.early = await changedSinceShown(this.request, fresh.dir, ACTED);
       }
-      first = await this.plan(1, shownDir, fresh, tr);
+      const asked = this.request;
+      const planned = await this.accepted.withPlan(asked, fresh, (accepts) => {
+        this.request = { ...asked, ...accepts };
+        return this.plan(1, shownDir, fresh, tr);
+      });
+      this.request = { ...asked, ...planned.accepts };
+      first = planned.made;
       const { deletes, goesAlong } = first.plan;
       this.confirmedSets = await confirmedDuplicateSets(
         previewDirOf(folder, this.request.previewId),
@@ -2352,7 +2277,12 @@ class Rewind {
     if (muteRefused) refusals.push(muteRefused.refusal);
     if (muting.automation) automation = muting.automation;
     const plan = muteRefused ? muteRefused.plan : runMute?.plan;
-    const acceptEmails = this.request.acceptEmails === true;
+    const acceptEmails = await this.accepted.acceptsEmails(
+      this.request.acceptEmails === true,
+      writing ? read : undefined,
+      steps,
+      plan,
+    );
     // Whether the org delivers the emails of what still runs once the mute's
     // plan holds, read only when something may send one: as the user it
     // writes as, through the connection it counts, before anything is asked.
@@ -2428,9 +2358,16 @@ class Rewind {
       : undefined;
     if (writing && overEmails) refusals.push(overEmails);
     const uncounted = automation ? checkpointEmailsUncounted(written, automation) : undefined;
+    const acceptAutomation =
+      automation !== undefined &&
+      (await this.accepted.acceptsRuns(this.request.acceptAutomation, {
+        automation,
+        steps,
+        ...(uncounted !== undefined ? { uncounted } : {}),
+      }));
     if (
       automation &&
-      !this.request.acceptAutomation &&
+      !acceptAutomation &&
       (firedOnRemovalStepsOf(automation, steps).length > 0 ||
         blindedBy(automation.unread) ||
         uncounted !== undefined)
@@ -2444,7 +2381,7 @@ class Rewind {
     const [refused, ...also] = refusals;
     if (refused) return refusedFor(refused, also);
     if (automation) {
-      this.asked = { automation, steps, accepted: this.request.acceptAutomation };
+      this.asked = { automation, steps, accepted: acceptAutomation };
       this.emailsCounted = { written: [...written], limits: budget.emails };
     }
     if (this.stopped()) throw new RewindStopped();
@@ -2476,6 +2413,7 @@ class Rewind {
       ...(other !== undefined ? { otherRewindId: other } : {}),
       now: this.now,
     });
+    const accepts = { ...this.request, acceptAutomation, acceptEmails };
     let muted: MutedAutomation | undefined;
     try {
       const outcome = await heldWhile(
@@ -2500,6 +2438,7 @@ class Rewind {
               : undefined;
           if (relit) return { rewound: false, refusal: relit };
           const kept = { limitedTo: this.picked, now: this.now() };
+          await this.accepted.keep(journal.rewindId, accepts);
           await markRewindBegun(folder, journal.rewindId, checkpoint, kept);
           return this.passes(journal, tr, fresh, first, budget.remaining);
         },
@@ -4245,10 +4184,11 @@ class Rewind {
       // Made again only where what runs as it is made was asked about: what
       // its question never named stays, said, for a rewind after it to ask.
       const named = [objectApiName, ...along.map((child) => child.objectApiName)];
-      const unasked = remake
+      const accepted = remake && this.accepted.remakes([id, ...along.map((child) => child.id)]);
+      const unasked = accepted
         ? (this.remakeUnaskedWords(named) ?? this.remakeEmailsWords(named))
         : undefined;
-      if (remake && unasked === undefined) {
+      if (remake && accepted && unasked === undefined) {
         await remake.add(objectApiName, id);
         for (const child of along) await remake.add(child.objectApiName, child.id);
         moved.add(keyOf(id));

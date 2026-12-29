@@ -85,6 +85,7 @@ import {
 } from './checkpointScope.js';
 import { checkpointDescribeSchema, insertFieldsFrom, setAsideFields } from './checkpointFields.js';
 import { compositeReader, type CompositeReader } from './compositeQueries.js';
+import { AcceptedBefore } from './acceptedBefore.js';
 import {
   changedSince,
   dataChangesOf,
@@ -136,8 +137,8 @@ import type { TakeOrg } from './takeCheckpoint.js';
 export interface PreviewDeps {
   /** The org, as a take reads it: queries and describes, its global describe and its clock. */
   org: TakeOrg;
-  /** The store the checkpoint is kept in: who holds the org's lock now. */
-  store: Pick<OrgCheckpointStore, 'heldBy'>;
+  /** The store the checkpoint is kept in: who holds the org's lock now, and its other rewinds. */
+  store: Pick<OrgCheckpointStore, 'heldBy' | 'checkpointsOf'>;
   /**
    * What the org runs as records of `objects` are updated, deleted or
    * brought back. Not given, nothing of it is read.
@@ -406,15 +407,19 @@ function keepingDescribes(
  */
 export async function previewCheckpoint(
   deps: PreviewDeps,
-  request: PreviewRequest,
+  given: PreviewRequest,
 ): Promise<PreviewOutcome> {
   const { org, signal } = deps;
-  const { orgName } = request;
+  const { orgName } = given;
   // What DataOps masked and erased since: the fields masked set aside unless
   // the rewind is to give them back, as the rewind itself sets them aside. A
   // yes said to a list a masking ended after is not one to the list it names.
-  const marks = await dataChangesOf(request.folder);
-  const changed = changedSince(marks, request.checkpoint);
+  const marks = await dataChangesOf(given.folder);
+  const changed = changedSince(marks, given.checkpoint);
+  // What the rewind this one would take up was accepted, if any, is not asked
+  // again, and is said.
+  const accepted = await AcceptedBefore.of(deps.store, given.folder, given.checkpoint);
+  const request = accepted.withSince(given, marks, changed, given.checkpoint);
   const unmask =
     request.acceptUnmask === true &&
     maskedAfterList(marks, request.checkpoint, request) === undefined;
@@ -538,6 +543,7 @@ export async function previewCheckpoint(
   // them to be accepted, and the rewind reads it again before it writes.
   let deliverability: RunDeliverability | undefined;
   let deliverabilityRequests = 0;
+  let asksEmails = false;
   const acted = plan ? selectionDiff(diff, plan) : selected;
   const steps = rewindStepsOf(acted);
   const muted =
@@ -573,6 +579,7 @@ export async function previewCheckpoint(
       read: () => readEmailDeliverability(org),
     });
     deliverability = emails.gate.deliverability;
+    asksEmails = emails.refusal !== undefined;
     deliverabilityRequests = emails.ofRun.read?.requests ?? 0;
   }
 
@@ -709,6 +716,29 @@ export async function previewCheckpoint(
           budget.emails,
         )
       : undefined;
+
+  const answered = await accepted.ofPreview({
+    checkpoint,
+    previewDir: previewDirOf(request.folder, previewId),
+    diff,
+    readAt,
+    // Not told, the page asks for both rewinds: one that deletes more is asked about more.
+    acceptOutside: request.acceptOutside !== false,
+    ...(picked !== undefined ? { objects: picked } : {}),
+    heldRows: snapshotRowsOf(checkpoint, request.folder),
+    ...(automation
+      ? {
+          runs: {
+            automation: running ?? automation,
+            steps,
+            ...(emailsUncounted !== undefined ? { uncounted: emailsUncounted } : {}),
+            asksEmails,
+          },
+        }
+      : {}),
+    ...(signal ? { signal } : {}),
+  });
+  if (answered.length > 0) diff.acceptedBefore = answered;
 
   const holder = deps.store.heldBy(checkpoint.org.organizationId);
   const writing = holder === undefined ? await deps.runWriting?.(guard.org.id) : undefined;

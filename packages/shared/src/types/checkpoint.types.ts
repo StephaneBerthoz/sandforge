@@ -1776,7 +1776,28 @@ export interface RewindDiff {
   maskedSince?: RewindMaskedSince;
   /** What DataOps erased in the org since the checkpoint was taken: see {@link RewindErasedSince}. */
   erasedSince?: RewindErasedSince;
+  /**
+   * Of the questions this rewind asks, those answered when the rewind it takes
+   * up began, each for all it asks about now: it does not ask them again.
+   * Absent when there is none, and when it takes up no rewind.
+   */
+  acceptedBefore?: RewindQuestion[];
 }
+
+/**
+ * A question a rewind asks before it writes: records Undo couldn't bring back,
+ * records made again with new Ids, what its deletions take along out of the
+ * user's sight, what runs as it writes, the emails that sends, the values from
+ * before a masking, a person erased since.
+ */
+export type RewindQuestion =
+  | 'noUndo'
+  | 'recreate'
+  | 'unseen'
+  | 'automation'
+  | 'emails'
+  | 'unmask'
+  | 'erased';
 
 /**
  * Fields of the checkpoint a masking run of DataOps on this machine wrote

@@ -137,7 +137,9 @@ export interface CheckpointPreviewRequest extends BaseMessage {
      * Whether the rewind is to give back the fields a masking of DataOps
      * wrote over since the checkpoint (`RewindDiff.maskedSince`), as
      * `checkpoint:rewind`'s `acceptUnmask`: said, the preview compares them
-     * and counts what giving them back writes. Absent, they are set aside.
+     * and counts what giving them back writes. False, they are set aside;
+     * absent too, unless it takes up a rewind asked to give them back, by the
+     * same list (`RewindDiff.acceptedBefore`).
      */
     acceptUnmask?: boolean;
     /**
@@ -211,8 +213,9 @@ export interface CheckpointRewindRequest extends BaseMessage {
     acceptUnseen: boolean;
     /**
      * Give back the fields a masking of DataOps wrote over since the
-     * checkpoint (`RewindDiff.maskedSince`), unmasking the org. Absent, they
-     * are set aside: neither compared nor written back.
+     * checkpoint (`RewindDiff.maskedSince`), unmasking the org. False, they
+     * are set aside: neither compared nor written back; absent too, unless it
+     * takes up a rewind asked to give them back, by the same list.
      */
     acceptUnmask?: boolean;
     /**

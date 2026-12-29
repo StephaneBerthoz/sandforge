@@ -10251,6 +10251,7 @@
         "alertsCounted": "{{org}} compte ses alertes par e-mail parmi ses e-mails individuels, comme une Developer Edition : elles en font partie.",
         "uncounted": "Ce que {{org}} exécute quand le retour arrière écrit n'a pas pu être lu en entier ({{reason}}) : les e-mails envoyés n'ont pas été comptés dans ses limites quotidiennes."
       },
+      "answeredBefore": "Ce retour arrière en reprend un arrêté en cours de route : ce qui avait été accepté à son début est déjà coché.",
       "cost": "Environ {{time}} · environ {{requests}} requêtes d'API sur les {{left}} qu'il reste aujourd'hui",
       "journal": "Avant d'écrire, le retour arrière garde ce qu'il change : vous pourrez l'annuler jusqu'au {{date}}, plus tôt si la corbeille se remplit.",
       "meanwhile": "Ce que quelqu'un modifie dans {{org}} pendant que ce retour arrière rend des valeurs reste tel quel : chaque enregistrement est vérifié de nouveau juste avant d'être écrit. Une modification faite dans la seconde qui sépare les deux est écrasée, et signalée seulement là où {{org}} garde l'historique du champ.",

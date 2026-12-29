@@ -673,6 +673,38 @@ describe('RewindPreview', () => {
     );
   });
 
+  it('starts with the boxes accepted when the rewind it takes up began ticked, says so, and holds Rewind for the others alone', () => {
+    const { onRewind } = renderPreview();
+    const undoCannot = [{ objectApiName: 'OpportunityLineItem', count: 3 }];
+    answerPreview({
+      diff: previewDiff({ undoCannot, acceptedBefore: ['noUndo', 'automation'] }),
+      automation: AUTOMATION,
+    });
+    expect(screen.getByTestId('checkpoint-preview-answered-before').textContent).toBe(
+      'This rewind takes up one that stopped part way: what was accepted when that one began is ticked already.',
+    );
+    const rewind = screen.getByTestId('checkpoint-preview-rewind');
+    expect(screen.getByTestId('checkpoint-preview-accept-no-undo')).toBeChecked();
+    expect(rewind).toBeEnabled();
+
+    // The person may still say no.
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-no-undo'));
+    expect(rewind).toBeDisabled();
+    fireEvent.click(screen.getByTestId('checkpoint-preview-accept-no-undo'));
+    fireEvent.click(rewind);
+    confirmRewind();
+    expect(onRewind).toHaveBeenCalledWith(
+      expect.objectContaining({ acceptNoUndo: true, acceptAutomation: true }),
+      expect.anything(),
+    );
+
+    cleanup();
+    renderPreview();
+    answerPreview({ diff: previewDiff({ undoCannot }), automation: AUTOMATION });
+    expect(screen.queryByTestId('checkpoint-preview-answered-before')).toBeNull();
+    expect(screen.getByTestId('checkpoint-preview-accept-no-undo')).not.toBeChecked();
+  });
+
   it('says under a Rewind still off which boxes it waits for, each taking the keyboard to its box', () => {
     // The button stayed off until up to four boxes were ticked, with nothing
     // near it to say which.
@@ -2360,6 +2392,26 @@ describe('RewindPreview, limited to some objects', () => {
       expect.objectContaining({ acceptNoUndo: true, objects: ['Contact'] }),
       expect.anything(),
     );
+  });
+
+  it('asks for its boxes afresh once an object is unticked: what the rewind it takes up was accepted was of every object', () => {
+    renderPreview();
+    const { diff } = threeObjects();
+    answerPreview({
+      diff: {
+        ...diff,
+        undoCannot: [{ objectApiName: 'Contact', count: 1 }],
+        acceptedBefore: ['noUndo'],
+      },
+    });
+    expect(screen.getByTestId('checkpoint-preview-accept-no-undo')).toBeChecked();
+    pick('Account');
+    pick('Case');
+    settle();
+    answerPlan(contactPlan({ undoCannot: [{ objectApiName: 'Contact', count: 1 }] }));
+    expect(screen.getByTestId('checkpoint-preview-accept-no-undo')).not.toBeChecked();
+    expect(screen.queryByTestId('checkpoint-preview-answered-before')).toBeNull();
+    expect(screen.getByTestId('checkpoint-preview-rewind')).toBeDisabled();
   });
 
   it('asks again with deleting accepted what an object not ticked hangs from a record it deletes, and rewinds with it accepted', () => {

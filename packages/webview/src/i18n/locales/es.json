@@ -10251,6 +10251,7 @@
         "alertsCounted": "{{org}} cuenta sus alertas por correo electrónico entre sus correos individuales, como una Developer Edition: están entre ellos.",
         "uncounted": "No se pudo leer todo lo que {{org}} ejecuta cuando el retroceso escribe ({{reason}}): los correos que envía no se contaron en sus límites diarios."
       },
+      "answeredBefore": "Este retroceso continúa uno detenido a medias: lo que se aceptó cuando aquel empezó ya está marcado.",
       "cost": "Alrededor de {{time}} · alrededor de {{requests}} solicitudes de API de las {{left}} que quedan hoy",
       "journal": "Antes de escribir, el retroceso guarda lo que cambia: podrá deshacerlo hasta el {{date}}, antes si la papelera se llena.",
       "meanwhile": "Lo que alguien modifica en {{org}} mientras este retroceso devuelve valores se queda como está: cada registro se comprueba de nuevo justo antes de escribirlo. Un cambio hecho en el segundo entre ambos se sobrescribe, y solo se indica donde {{org}} conserva el historial del campo.",

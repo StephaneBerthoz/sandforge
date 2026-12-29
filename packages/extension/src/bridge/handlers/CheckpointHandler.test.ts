@@ -4036,6 +4036,39 @@ describe('CheckpointHandler — a pipeline’s Rewind step', () => {
     expect(h.posted.filter((message) => message.type === 'checkpoint:rewind:response')).toEqual([]);
   });
 
+  it('leaves masked what a rewind of the panel stopped part way was giving back, though it takes that one up', async () => {
+    const h = harness();
+    noAutomation(h);
+    const checkpointId = await taken(h);
+    changedSince(h);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Account.Name'] },
+      { root: h.store.root, now: new Date(T0 + 60_000) },
+    );
+    await h.send('wv-preview-1', 'checkpoint:preview', { checkpointId, acceptUnmask: true });
+    const { diff } = answerOf(h, 'wv-preview-1').payload as { diff: { previewId: string } };
+    h.org.ticking = true;
+    h.org.beforeDelete = () => {
+      h.org.beforeDelete = undefined;
+      h.registry.abort('wv-rewind-1');
+    };
+    await h.send(
+      'wv-rewind-1',
+      'checkpoint:rewind',
+      rewindOf(checkpointId, diff.previewId, { acceptUnmask: true }),
+    );
+    const stopped = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+    expect(stopped.status).toBe('cancelled');
+    const name = (): unknown => h.org.all('Account').find((row) => row.Id === id('001', 1))?.Name;
+    h.org.edit('Account', id('001', 1), { Name: 'Masked' });
+
+    const { result } = await h.handler.rewindForPipeline(rewindStep(checkpointId));
+
+    expect(result.rewindId).toBe(stopped.rewindId);
+    expect(name()).toBe('Masked');
+  });
+
   it('lists a rewind the org refused part of as partial in Live Operations, never completed', async () => {
     const h = harness();
     noAutomation(h);

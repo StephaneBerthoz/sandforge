@@ -10251,6 +10251,7 @@
         "alertsCounted": "{{org}} conta seus alertas por e-mail entre seus e-mails individuais, como uma Developer Edition: eles estão entre eles.",
         "uncounted": "Não foi possível ler tudo o que {{org}} executa quando o retrocesso grava ({{reason}}): os e-mails enviados não foram contados em seus limites diários."
       },
+      "answeredBefore": "Este retrocesso continua um interrompido no meio: o que foi aceito quando aquele começou já está marcado.",
       "cost": "Cerca de {{time}} · cerca de {{requests}} solicitações de API das {{left}} que restam hoje",
       "journal": "Antes de gravar, o retrocesso guarda o que muda: você pode desfazê-lo até {{date}}, antes se a lixeira encher.",
       "meanwhile": "O que alguém altera em {{org}} enquanto este retrocesso devolve valores fica como está: cada registro é verificado de novo logo antes de ser gravado. Uma alteração feita no segundo entre os dois é sobrescrita, e só é indicada onde {{org}} guarda o histórico do campo.",

@@ -10251,6 +10251,7 @@
         "alertsCounted": "{{org}} zählt ihre E-Mail-Benachrichtigungen zu ihren Einzel-E-Mails, wie eine Developer Edition: Sie sind darunter.",
         "uncounted": "Was {{org}} ausführt, wenn das Zurücksetzen schreibt, konnte nicht vollständig gelesen werden ({{reason}}): Die E-Mails, die dabei gesendet werden, wurden nicht auf die Tageslimits angerechnet."
       },
+      "answeredBefore": "Dieses Zurücksetzen setzt eines fort, das mittendrin gestoppt wurde: Was bei dessen Beginn erlaubt wurde, ist bereits angehakt.",
       "cost": "Etwa {{time}} · etwa {{requests}} API-Anfragen von den {{left}}, die heute noch bleiben",
       "journal": "Bevor es schreibt, bewahrt das Zurücksetzen auf, was es ändert: Sie können es bis {{date}} rückgängig machen, früher, wenn sich der Papierkorb füllt.",
       "meanwhile": "Was jemand in {{org}} ändert, während dieses Zurücksetzen Werte zurückgibt, bleibt, wie es ist: Jeder Datensatz wird direkt vor dem Schreiben noch einmal geprüft. Eine Änderung in der Sekunde dazwischen wird überschrieben und nur dort genannt, wo {{org}} den Feldverlauf des Felds aufbewahrt.",

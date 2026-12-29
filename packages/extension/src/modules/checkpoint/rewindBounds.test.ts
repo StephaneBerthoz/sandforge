@@ -221,6 +221,22 @@ describe('boundsRefusal — the acceptances and the emails', () => {
     ).toBeUndefined();
   });
 
+  it('asks nothing again that was accepted when the rewind it takes up began, and still asks the rest', async () => {
+    const remade = diffOf([object({ objectApiName: 'Contact', toRecreate: 2 })], {
+      undoCannot: [{ objectApiName: 'Contact', count: 1 }],
+    });
+    const bounds = { maxRecords: 5, refuseWhenActive: false };
+
+    const rest = await boundsRefusal(
+      check({ ...remade, acceptedBefore: ['recreate', 'unseen'] }, bounds),
+    );
+    expect(rest?.code).toBe('NO_UNDO');
+    expect(rest?.message).not.toContain('acceptRecreate');
+    expect(
+      await boundsRefusal(check({ ...remade, acceptedBefore: ['noUndo', 'recreate'] }, bounds)),
+    ).toBeUndefined();
+  });
+
   it('refuses a rewind whose writes fire automation it does not accept, and one whose automation could not all be read', async () => {
     const fired: ForgeTargetAutomation = {
       ...NO_AUTOMATION,

@@ -680,7 +680,7 @@ export const MASKINGS_OF_A_REWIND = 'Rewind';
 function sinceAcceptedOf(asked: SinceAccepted): SinceAccepted {
   const { acceptUnmask, maskedShownAt, acceptErased, erasedShownAt } = asked;
   return {
-    ...(acceptUnmask === true ? { acceptUnmask } : {}),
+    ...(acceptUnmask !== undefined ? { acceptUnmask } : {}),
     ...(maskedShownAt !== undefined ? { maskedShownAt } : {}),
     ...(acceptErased === true ? { acceptErased } : {}),
     ...(erasedShownAt !== undefined ? { erasedShownAt } : {}),
@@ -1548,6 +1548,9 @@ export class CheckpointHandler implements DomainHandler {
             // those of a rewind that deletes the records outside the
             // checkpoint, and of some objects those of one that keeps them.
             acceptOutside: config.acceptOutside,
+            // Its configuration has no box for it: never given back, though
+            // the rewind it takes up was asked to.
+            acceptUnmask: false,
           },
         );
       } catch (err: unknown) {
@@ -1660,6 +1663,7 @@ export class CheckpointHandler implements DomainHandler {
               acceptRecreate: config.acceptRecreate,
               acceptOutside: config.acceptOutside,
               acceptUnseen: config.acceptUnseen,
+              acceptUnmask: false,
             },
           );
           if (outcome.rewound) {

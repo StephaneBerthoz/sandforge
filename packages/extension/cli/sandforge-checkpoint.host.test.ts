@@ -2669,6 +2669,40 @@ describe('sandforge-checkpoint rewind', () => {
     expect(stateOf(h.org).live).toEqual(atCheckpoint.live);
   });
 
+  it('takes up a rewind stopped part way without the flags it began with, saying what it does not ask again: exit 0; the next rewind of the checkpoint asks for them', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    const atCheckpoint = stateOf(h.org);
+    demo(h);
+    h.org.beforeDelete = () => {
+      h.org.beforeDelete = undefined;
+      process.emit('SIGINT');
+    };
+    const line = ['rewind', '--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes', '--json'];
+
+    const stopped = await h.run(...line, '--accept-automation');
+    expect(stopped.code).toBe(130);
+    // Something is left for the org's automation to run on.
+    h.org.edit('Account', id('001', 1), { Name: 'Renamed again' }, COLLEAGUE);
+
+    const dry = await h.run(...line.filter((flag) => flag !== '--yes'), '--dry-run');
+    expect(dry.code, dry.stderr).toBe(0);
+    expect(JSON.parse(dry.stdout)).not.toHaveProperty('wouldBeRefusedCodes');
+
+    const again = await h.run(...line);
+    expect(again.code, again.stderr).toBe(0);
+    expect(again.stderr).toContain(
+      'does not ask again what was accepted when that one began: the automation that runs as it ' +
+        'writes (--accept-automation)',
+    );
+    expect(stateOf(h.org).live).toEqual(atCheckpoint.live);
+
+    h.org.edit('Account', id('001', 1), { Name: 'Renamed once more' }, COLLEAGUE);
+    const next = await h.run(...line);
+    expect(next.code).toBe(1);
+    expect(JSON.parse(next.stdout)).toMatchObject({ refusal: { code: 'AUTOMATION' } });
+  });
+
   it('says a rewind stopped before it wrote anything in the words of one stopped before its first write, exit 130', async () => {
     // Stopped as it read the org again, it said "The rewind was stopped
     // before it wrote anything to the org.", and stopped before its

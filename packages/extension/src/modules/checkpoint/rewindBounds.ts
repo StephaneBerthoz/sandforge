@@ -47,6 +47,7 @@ import {
   type ForgeTargetAutomation,
   type RewindBounds,
   type RewindDiff,
+  type RewindQuestion,
   type RewindDiffObject,
   type RewindSelectionPlan,
   type RewindUndoCannot,
@@ -369,6 +370,24 @@ export interface RewindAccepted {
   acceptUnseen?: boolean;
 }
 
+/**
+ * What a rewind is accepted once what was answered when the rewind it takes up
+ * began stands for it (`RewindDiff.acceptedBefore`).
+ */
+export function withAnsweredBefore(
+  accepted: RewindAccepted,
+  { acceptedBefore = [] }: Pick<RewindDiff, 'acceptedBefore'>,
+): RewindAccepted {
+  const before = new Set<RewindQuestion>(acceptedBefore);
+  return {
+    acceptAutomation: accepted.acceptAutomation || before.has('automation'),
+    acceptEmails: accepted.acceptEmails === true || before.has('emails'),
+    acceptNoUndo: accepted.acceptNoUndo || before.has('noUndo'),
+    acceptRecreate: accepted.acceptRecreate || before.has('recreate'),
+    acceptUnseen: accepted.acceptUnseen === true || before.has('unseen'),
+  };
+}
+
 /** What a rewind's preview answered: what it reads the acceptances and the bounds from. */
 export interface BoundedPreview {
   /** The diff the rewind acts on: of a rewind of some objects, {@link selectionDiff}. */
@@ -535,12 +554,13 @@ export function acceptanceRefusal(
 function acceptanceRefusals(
   orgName: string,
   answer: Pick<BoundedPreview, 'diff' | 'automation' | 'emailsUncounted' | 'deliverability'>,
-  accepted: RewindAccepted,
+  asked: RewindAccepted,
   lift: BoundWords['lift'],
   user = 'the user SandForge connects as',
   mutes = false,
 ): CheckpointRefusal[] {
   const refusals: CheckpointRefusal[] = [];
+  const accepted = withAnsweredBefore(asked, answer.diff);
   const { diff, automation } = answer;
   if (diff.undoCannot.length > 0 && !accepted.acceptNoUndo) {
     const said = UNDO_CANNOT_WORDS.flatMap(({ reason, words }) => {

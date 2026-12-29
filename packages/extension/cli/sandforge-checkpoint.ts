@@ -74,6 +74,7 @@ import {
   type ForgeTargetAutomation,
   type OrgCheckpoint,
   type RewindDiff,
+  type RewindQuestion,
   type RewindDiffObject,
   type RewindResidual,
   type RewindResult,
@@ -130,6 +131,7 @@ import {
   remakeUnasked,
   rewindStepsOf,
   selectionDiff,
+  withAnsweredBefore,
   type BoundWords,
   type RewindAccepted,
 } from '../src/modules/checkpoint/rewindBounds.js';
@@ -533,8 +535,10 @@ of them changes after the preview read the org is left and said the same way.
 Ctrl-C stops a take between two reads, and nothing of it is kept; a second Ctrl-C ends it at once,
 and leaves a checkpoint listed as never taken, which delete removes. Ctrl-C stops a rewind or an
 undo before its next call to the org, and leaves its journal: rewind again takes up from what still
-differs, and undo still returns the org to how it was before the rewind. A rewind stopped before
-it sent anything leaves none, and the undo of the rewind before it stays offered.
+differs, and undo still returns the org to how it was before the rewind. What the stopped rewind was
+accepted, of the records and the automation it was asked about, is not asked again: it needs none of
+those flags, and its preview names them. --accept-outside is always yours to give. A rewind stopped
+before it sent anything leaves none, and the undo of the rewind before it stays offered.
 
 A record someone changes while rewind or undo gives values back is left as they made it too: right
 before each update, of 200 records at most, the org is asked again who last changed them, and
@@ -2395,6 +2399,29 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
   return lines;
 }
 
+/** What each question answered when the rewind it takes up began is about, as a preview says it. */
+const ANSWERED_BEFORE_WORDS: Readonly<Record<RewindQuestion, string>> = {
+  noUndo: "deleting what undo couldn't bring back (--accept-no-undo)",
+  recreate: 'making records again with new Ids (--accept-recreate)',
+  unseen: "deleting what its user can't see (--accept-unseen)",
+  automation: 'the automation that runs as it writes (--accept-automation)',
+  emails: 'the emails that sends (--accept-emails)',
+  unmask: 'giving back the values from before a masking (--accept-unmask)',
+  erased: 'bringing back a person erased since (--accept-erased)',
+};
+
+/** The line a preview says of what it does not ask again: none when it asks everything. */
+export function answeredBeforeLines({
+  acceptedBefore = [],
+}: Pick<RewindDiff, 'acceptedBefore'>): string[] {
+  return acceptedBefore.length === 0
+    ? []
+    : [
+        '  it takes up a rewind stopped part way, and does not ask again what was accepted when ' +
+          `that one began: ${acceptedBefore.map((each) => ANSWERED_BEFORE_WORDS[each]).join('; ')}`,
+      ];
+}
+
 /**
  * The lines `preview` prints.
  *
@@ -2423,6 +2450,7 @@ export function previewLines(
       (refusedRemakes > 0 ? `, ${count(refusedRemakes)} of them Salesforce will refuse` : ''),
     ...(keptOutside ? [keptForOutsideLine(keptOutside)] : []),
     ...changedSinceLines(diff),
+    ...answeredBeforeLines(diff),
   ];
   // What records outside the checkpoint hang from differs, though a rewind
   // that keeps it writes nothing there; so does what records outside the
@@ -4963,7 +4991,7 @@ async function rewind(
     checkpoint,
     preview,
     org.username,
-    args.acceptAutomation,
+    withAnsweredBefore(args, preview.diff).acceptAutomation,
     keptOutside,
   )) {
     say(line);
@@ -4987,11 +5015,15 @@ async function rewind(
     words: COMMAND_LINE_WORDS,
     user: org.username,
   });
+  // Answered when the rewind it takes up began, neither is asked again.
+  const { maskedSince, erasedSince, acceptedBefore = [] } = preview.diff;
+  const acceptErased = args.acceptErased || acceptedBefore.includes('erased');
+  const unmasks = args.acceptUnmask || maskedSince?.givenBack === true;
   // Every refusal a rewind with these flags meets, the preview's own first,
   // which its lines say; an erasure since among them, which the preview says
   // only once nothing else refuses it.
   const erased =
-    preview.diff.erasedSince !== undefined && !args.acceptErased
+    preview.diff.erasedSince !== undefined && !acceptErased
       ? [erasedSinceRefusal(args.org, preview.diff.erasedSince, 'No record was written.')]
       : [];
   const refused = refusalsOf(preview.refusal, [...gates, ...erased]);
@@ -5069,8 +5101,15 @@ async function rewind(
           acceptRecreate: args.acceptRecreate,
           acceptOutside: args.acceptOutside,
           acceptUnseen: args.acceptUnseen,
-          ...(args.acceptUnmask ? { acceptUnmask: true } : {}),
-          ...(args.acceptErased ? { acceptErased: true } : {}),
+          ...(unmasks ? { acceptUnmask: true } : {}),
+          ...(acceptErased ? { acceptErased: true } : {}),
+          // On that word alone, up to the list it was said to.
+          ...(unmasks && !args.acceptUnmask && maskedSince
+            ? { maskedShownAt: maskedSince.at }
+            : {}),
+          ...(acceptErased && !args.acceptErased && erasedSince
+            ? { erasedShownAt: erasedSince.at }
+            : {}),
         },
         timeoutMs: WRITE_TIMEOUT_MS,
       }),

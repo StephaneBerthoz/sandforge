@@ -106,6 +106,33 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     );
   });
 
+  it('starts ticked when the rewind it takes up was giving them back, and says no once unticked', () => {
+    const { onRewind } = renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        maskedSince: { ...MASKED, givenBack: true },
+        acceptedBefore: ['unmask'],
+      }),
+    });
+    const box = screen.getByTestId('checkpoint-preview-accept-unmask');
+    expect(box).toBeChecked();
+    confirmRewind();
+    expect(onRewind.mock.calls[0]?.[0]).toMatchObject({
+      acceptUnmask: true,
+      maskedShownAt: MASKED.at,
+    });
+
+    fireEvent.click(box);
+    expect(host.current?.lastPayload('checkpoint:preview')).toEqual({
+      checkpointId: ID,
+      acceptUnmask: false,
+    });
+    answerPreview({ diff: previewDiff({ previewId: 'pv-2', maskedSince: MASKED }) });
+    expect(screen.getByTestId('checkpoint-preview-accept-unmask')).not.toBeChecked();
+    confirmRewind();
+    expect(onRewind.mock.calls[1]?.[0]).toMatchObject({ previewId: 'pv-2', acceptUnmask: false });
+  });
+
   it('unticks the box when the preview it asks for lists a masking ended since, and asks again under that list', () => {
     const { onRewind } = renderPreview();
     answerPreview({ diff: previewDiff({ maskedSince: MASKED }) });

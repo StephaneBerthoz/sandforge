@@ -10251,6 +10251,7 @@
         "alertsCounted": "{{org}} counts its email alerts against its single emails, as a Developer Edition does: they are among them.",
         "uncounted": "What {{org}} runs as the rewind writes could not all be read ({{reason}}), so the emails it sends were not counted against its daily limits."
       },
+      "answeredBefore": "This rewind takes up one that stopped part way: what was accepted when that one began is ticked already.",
       "cost": "About {{time}} · about {{requests}} API requests of the {{left}} left today",
       "journal": "Before it writes, Rewind keeps what it changes, so you can undo it until {{date}}, sooner if the recycle bin fills.",
       "meanwhile": "What someone changes in {{org}} while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where {{org}} keeps the field history of the field.",
