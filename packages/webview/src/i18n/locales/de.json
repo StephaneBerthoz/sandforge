@@ -9017,7 +9017,7 @@
       "undeletedTitle": "Was dieser Lauf in {{org}} gelöscht hat",
       "undeleted": "{{object}}: {{undeleted}} von {{planned}} aus dem Papierkorb wiederhergestellt",
       "undeletedAlreadyBack": "bereits wieder in {{org}}: {{n}}",
-      "undeletedGone": "nicht mehr im Papierkorb, endgültig weg: {{n}}",
+      "undeletedGone": "endgültig weg, nicht mehr im Papierkorb oder nie daraus wiederhergestellt: {{n}}",
       "undeletedUnderway": "werden in {{org}} noch gelöscht, der nächsten Entfernung überlassen: {{n}}",
       "undeletedUnderwayUntil": "werden in {{org}} noch gelöscht, von einer Entfernung ab {{date}} wiederherzustellen: {{n}}",
       "restoredUnderway": "werden vom Lauf in {{org}} möglicherweise noch geschrieben, der nächsten Entfernung überlassen: {{n}}",

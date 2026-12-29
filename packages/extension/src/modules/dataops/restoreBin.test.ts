@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Connection } from 'jsforce';
 import { emptyCounts } from '../audit/auditTrail.js';
+import { NOT_UNDELETABLE_WORDS } from '../../core/removal/recycleBin.js';
 import { BackFromTheBin, PartsBroughtBack, parentsAmong } from './restoreBin.js';
 
 /** A record in a recycle bin; `along`, the record it was deleted with, which its lookup names. */
@@ -134,6 +135,33 @@ describe('PartsBroughtBack', () => {
     ]);
     await new PartsBroughtBack(conn, parts, parents, binOf()).before(parts[0]);
     expect(undelete.mock.calls).toEqual([[['a1']], [['p1']]]);
+  });
+
+  it('says why a record of an object Salesforce never restores on its own stays deleted', async () => {
+    const RELATION = 'AccountContactRelation';
+    const parts = [part(RELATION, ['r1', 'r2'])];
+    const { conn, undelete } = orgOf([
+      { object: RELATION, id: 'r1' },
+      { object: RELATION, id: 'r2' },
+    ]);
+    undelete.mockImplementation(async (ids) =>
+      ids.map((id) => ({
+        id,
+        success: false,
+        errors: [
+          {
+            statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+            message: 'Entity type is not undeletable',
+          },
+        ],
+      })),
+    );
+    const bin = binOf();
+    await new PartsBroughtBack(conn, parts, new Map(), bin).before(parts[0]);
+    expect(bin.back).not.toHaveBeenCalled();
+    expect(bin.log.mock.calls).toEqual([
+      [`[WARN] Rollback on ${RELATION}: 2 record(s) stay deleted — ${NOT_UNDELETABLE_WORDS}`],
+    ]);
   });
 
   it('asks for the deleted records alone, and tells those the bin gave back', async () => {

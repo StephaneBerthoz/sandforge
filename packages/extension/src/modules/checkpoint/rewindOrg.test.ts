@@ -57,6 +57,7 @@ import { latestRewindOf, rewindDirOf } from './OrgCheckpointStore.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { readRewindJournal } from './rewindJournal.js';
 import {
+  NOT_REMADE_ALONE_WORDS,
   NOT_REMADE_WORDS,
   REWIND_RESIDUAL_IDS,
   RewindStopped,
@@ -1985,6 +1986,52 @@ describe('rewindOrg: records emptied from the recycle bin that Salesforce still 
     expect(result.recreated).toBeUndefined();
     // The rest went through: the colleague's rename is taken back.
     expect(t.org.all('Account').find((row) => row.Id === K)?.Name).toBe('K');
+  });
+
+  it('settles the same way a record of an object the org answers it never restores on its own: left with what makes it again, made again once accepted', async () => {
+    const undeleteOf =
+      (t: Taken) =>
+      async (ids: string[]): Promise<unknown> =>
+        ((await t.org.undelete(ids)) as Array<{ id: string }>).map((answer) =>
+          answer.id === BOSS
+            ? {
+                id: BOSS,
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+                    message: 'Entity type is not undeletable',
+                  },
+                ],
+              }
+            : answer,
+        );
+    const left = await emptiedButListed();
+    const kept = resultOf(
+      await rewound(left, (await previewed(left)).previewId, {
+        deps: { undelete: undeleteOf(left) },
+      }),
+    );
+    expect(kept.status).toBe('partial');
+    expect(
+      kept.undeleted.find(({ objectApiName }) => objectApiName === 'Contact')?.reasons,
+    ).toEqual([NOT_REMADE_ALONE_WORDS]);
+    expect(kept.residual).toContainEqual(
+      expect.objectContaining({ objectApiName: 'Contact', reason: 'notInBin', count: 3 }),
+    );
+
+    const made = await emptiedButListed();
+    const result = resultOf(
+      await rewound(made, (await previewed(made)).previewId, {
+        request: { acceptRecreate: true },
+        deps: { undelete: undeleteOf(made) },
+      }),
+    );
+    expect(result.status).toBe('success');
+    expect(result.recreated).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', created: 2 }),
+      expect.objectContaining({ objectApiName: 'Contact', created: 3 }),
+    ]);
   });
 
   it('stopped once its first insert answered, then rewound again on a fresh preview, makes none of them twice', async () => {

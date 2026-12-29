@@ -12,9 +12,11 @@
  * emptied from the bin reads deleted as one still in it until the org forgets
  * it, a day later: only the answer to its undelete tells, "Entity is not in
  * the recycle bin", and the removal settles it once every undelete is through
- * ({@link SyncUndeleteInput.settleNotInBin}). And one still in the org whose
- * delete the org may still be running is not back: it is left for the next
- * removal ({@link SyncUndeleteInput.stillRunning}).
+ * ({@link SyncUndeleteInput.settleNotInBin}). So it does a record of an object
+ * Salesforce never brings back on its own, "Entity type is not undeletable":
+ * the relation of a contact came back with its contact, or never will. And one
+ * still in the org whose delete the org may still be running is not back: it is
+ * left for the next removal ({@link SyncUndeleteInput.stillRunning}).
  *
  * The removal of the run makes it before anything else it writes
  * (`SyncRunRemoval`): a record the run wrote over may name one of them.
@@ -24,7 +26,7 @@ import type { SyncUndeleteObjectResult } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
-import { KEPT_IN_BIN_WORDS, NOT_IN_BIN } from '../../core/removal/recycleBin.js';
+import { NEVER_BY_ITS_OWN_UNDELETE } from '../../core/removal/recycleBin.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
@@ -49,8 +51,9 @@ export interface SyncUndeleteInput {
   stampsFor?: (id: string) => boolean;
   /**
    * Whether the records the org answered are not in the recycle bin, though a
-   * read had just found them there, are settled once every undelete is
-   * through ({@link settleAnswered}): as the removal of a run asks it. A
+   * read had just found them there, or of an object it never brings back on
+   * its own, are settled once every undelete is through
+   * ({@link settleAnswered}): as the removal of a run asks it. A
    * rewind and its undo settle theirs themselves, with what they can make
    * again of them, and find them refused here.
    */
@@ -112,20 +115,27 @@ function reasonOf(answer: UndeleteAnswer): string {
   return code && message ? `${code}: ${message}` : code || message || 'The org gave no reason.';
 }
 
-/** The records of an object the org answered are not in the recycle bin, counted refused in its result. */
-interface AnsweredNotInBin {
+/**
+ * The records of an object the org gave one same answer that their own
+ * undelete never changes ({@link NEVER_BY_ITS_OWN_UNDELETE}), counted refused
+ * in its result.
+ */
+interface AnsweredNever {
   result: SyncUndeleteObjectResult;
   ids: string[];
+  answer: RegExp;
+  words: string;
 }
 
 /**
- * Settle the records the org answered are not in the recycle bin, once every
- * undelete is through, and answer the ids no longer left to bring back, with
- * those of them back in the org and those gone for good:
+ * Settle the records the org answered are not in the recycle bin, or of an
+ * object it never brings back on its own, once every undelete is through, and
+ * answer the ids no longer left to bring back, with those of them back in the
+ * org and those gone for good:
  * - One live now came back with a record it hangs from, sent after it: back
  *   in the org already.
  * - Any other is gone for good, emptied from the bin or kept there for good,
- *   in words that say so ({@link KEPT_IN_BIN_WORDS}). The org answers the
+ *   in words that say so. The org answers the
  *   same for one deleted with a record still in the bin, which comes back
  *   with that record: while any other record of the plan is still to bring
  *   back, it stays refused, for the next removal to try again.
@@ -134,14 +144,15 @@ interface AnsweredNotInBin {
  */
 async function settleAnswered(
   org: Pick<RemovalOrg, 'query'>,
-  answered: readonly AnsweredNotInBin[],
+  answered: readonly AnsweredNever[],
   otherLeft: boolean,
-): Promise<{ back: AnsweredNotInBin[]; gone: string[] }> {
-  const back: AnsweredNotInBin[] = [];
+): Promise<{ back: AnsweredNever[]; gone: string[] }> {
+  const back: AnsweredNever[] = [];
   const gone: string[] = [];
-  const stay: AnsweredNotInBin[] = [];
+  const stay: AnsweredNever[] = [];
   let unread = false;
-  for (const { result, ids } of answered) {
+  for (const each of answered) {
+    const { result, ids } = each;
     const object = assertSoqlIdentifier(result.objectApiName);
     let present: Set<string>;
     try {
@@ -158,13 +169,12 @@ async function settleAnswered(
     if (live.length > 0) {
       result.refused -= live.length;
       result.alreadyBack += live.length;
-      back.push({ result, ids: live });
+      back.push({ ...each, ids: live });
     }
     const others = ids.filter((id) => !present.has(recordKey(id)));
-    const words = result.reasons.findIndex((reason) => NOT_IN_BIN.test(reason));
-    if (words >= 0)
-      result.reasons.splice(words, 1, ...(others.length > 0 ? [KEPT_IN_BIN_WORDS] : []));
-    if (others.length > 0) stay.push({ result, ids: others });
+    const said = result.reasons.findIndex((reason) => each.answer.test(reason));
+    if (said >= 0) result.reasons.splice(said, 1, ...(others.length > 0 ? [each.words] : []));
+    if (others.length > 0) stay.push({ ...each, ids: others });
   }
   // One not read may still be in the bin, and one of these come back with it.
   if (otherLeft || unread) return { back, gone };
@@ -198,8 +208,8 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
   const stamps: Record<string, string> = {};
   let wrote = false;
   let cancelled = false;
-  /** What the org answered is not in the recycle bin, per object of the plan. */
-  const answered: AnsweredNotInBin[] = [];
+  /** What the org answered its own undelete never brings back, per object of the plan and answer. */
+  const answered: AnsweredNever[] = [];
   const stampsFor = input.stampsFor;
   const writerOf = writerOnce(input.org);
   const serverTime = input.org.serverTime?.bind(input.org);
@@ -239,7 +249,7 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       else ids.push(id);
     }
     const object = assertSoqlIdentifier(objectApiName);
-    const notInBin: string[] = [];
+    const never = NEVER_BY_ITS_OWN_UNDELETE.map((each) => ({ ...each, ids: [] as string[] }));
     for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
       const batch = ids.slice(at, at + RECORDS_PER_CALL);
       if (cancelled || input.signal?.aborted) {
@@ -311,13 +321,13 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         result.refused++;
         reason(why);
         left.push(back[place]);
-        if (NOT_IN_BIN.test(why)) notInBin.push(back[place]);
+        never.find(({ answer: said }) => said.test(why))?.ids.push(back[place]);
       });
       if (brought.length > 0 && Number.isFinite(from)) {
         Object.assign(stamps, await stampsWritten(input.org, object, brought, from, writerOf));
       }
     }
-    if (notInBin.length > 0) answered.push({ result, ids: notInBin });
+    for (const each of never) if (each.ids.length > 0) answered.push({ result, ...each });
   }
   const count = answered.reduce((sum, { ids }) => sum + ids.length, 0);
   if (!input.settleNotInBin || count === 0 || cancelled || input.signal?.aborted) {

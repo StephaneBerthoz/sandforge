@@ -1778,8 +1778,8 @@ describe('SyncRunRemoval', () => {
 
       expect(screen.queryByTestId('forge-removal-result')).toBeNull();
       expect(screen.getByTestId('sync-removal-undeleted-Contact').textContent).toBe(
-        'Contact: 1 of 2 brought back from the recycle bin · no longer in the recycle bin, ' +
-          'gone for good: 1',
+        'Contact: 1 of 2 brought back from the recycle bin · gone for good, no longer in the ' +
+          'recycle bin or never restored from it: 1',
       );
     });
   });
@@ -1859,7 +1859,8 @@ describe('SyncRunRemoval', () => {
     ).toBeTruthy();
     expect(screen.getByTestId('sync-removal-undeleted-Contact').textContent).toBe(
       'Contact: 1,000 of 1,234 brought back from the recycle bin · back in DEV-SANDBOX already: 1' +
-        ' · no longer in the recycle bin, gone for good: 2 · refused by DEV-SANDBOX: 3' +
+        ' · gone for good, no longer in the recycle bin or never restored from it: 2' +
+        ' · refused by DEV-SANDBOX: 3' +
         ' · not reached before the stop: 4' +
         'DUPLICATE_VALUE: a contact holds this external id',
     );

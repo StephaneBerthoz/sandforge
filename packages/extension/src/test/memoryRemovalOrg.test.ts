@@ -1052,9 +1052,8 @@ describe('MemoryRemovalOrg', () => {
           success: false,
           errors: [
             {
-              statusCode: 'UNDELETE_FAILED',
-              message:
-                'OpportunityLineItem records come back from the recycle bin with their parent only',
+              statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+              message: 'Entity type is not undeletable',
             },
           ],
         },

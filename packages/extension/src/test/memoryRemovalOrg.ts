@@ -489,6 +489,13 @@ const PERSON_CONTACT_REFUSAL = {
  */
 const NOT_IN_BIN = 'Entity is not in the recycle bin';
 
+/**
+ * What the org answers an undelete of a record of an object it never brings
+ * back on its own: as it answered the relations of contacts to accounts, and
+ * the links of a file.
+ */
+const NOT_UNDELETABLE = 'Entity type is not undeletable';
+
 /** See the module's comment. */
 export class MemoryRemovalOrg implements RemovalOrg {
   /** The API version, as `conn.version` gives it. */
@@ -522,9 +529,10 @@ export class MemoryRemovalOrg implements RemovalOrg {
   /**
    * Objects whose describe says a record does not come back from the recycle
    * bin on its own (`undeletable: false`): an opportunity's products, a
-   * campaign's members. They come back with their parent only.
+   * campaign's members, the relations of contacts to accounts. They come back
+   * with their parent only.
    */
-  readonly comesBackOnlyWithParent = new Set<string>();
+  readonly comesBackOnlyWithParent = new Set<string>(['AccountContactRelation']);
   /** Objects the org refuses to read, with its answer: one it will not read whole. */
   readonly refuseRead = new Map<string, { errorCode: string; message: string }>();
   /**
@@ -1461,7 +1469,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
       return PERSON_CONTACT_REFUSAL.message;
     }
     if (this.comesBackOnlyWithParent.has(held.objectApiName)) {
-      return `${held.objectApiName} records come back from the recycle bin with their parent only`;
+      return NOT_UNDELETABLE;
     }
     if (held.stuck) return NOT_IN_BIN;
     if (
@@ -1587,7 +1595,10 @@ export class MemoryRemovalOrg implements RemovalOrg {
           success: false,
           errors: [
             {
-              statusCode: 'UNDELETE_FAILED',
+              statusCode:
+                refusal === NOT_UNDELETABLE
+                  ? 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY'
+                  : 'UNDELETE_FAILED',
               message: refusal ?? NOT_IN_BIN,
             },
           ],

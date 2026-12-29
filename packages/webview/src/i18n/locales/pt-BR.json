@@ -9017,7 +9017,7 @@
       "undeletedTitle": "O que esta execução excluiu em {{org}}",
       "undeleted": "{{object}}: {{undeleted}} de {{planned}} recuperados da lixeira",
       "undeletedAlreadyBack": "já de volta em {{org}}: {{n}}",
-      "undeletedGone": "não estão mais na lixeira, perdidos de vez: {{n}}",
+      "undeletedGone": "perdidos de vez, não estão mais na lixeira ou nunca são restaurados dela: {{n}}",
       "undeletedUnderway": "ainda sendo excluídos em {{org}}, deixados para a próxima remoção: {{n}}",
       "undeletedUnderwayUntil": "ainda sendo excluídos em {{org}}, a recuperar por uma remoção a partir de {{date}}: {{n}}",
       "restoredUnderway": "talvez ainda sendo gravados pela execução em {{org}}, deixados para a próxima remoção: {{n}}",

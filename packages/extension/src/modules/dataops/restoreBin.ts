@@ -16,6 +16,7 @@ import { sanitizeSoqlObjectName, type AuditObjectCounts } from '@sandforge/share
 import type { Connection } from 'jsforce';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { insertionGroups } from '../../core/common/insertionOrder.js';
+import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import type { BackupRecord } from './BackupRecordStore.js';
 import { LeftOutInBin, type LeftOutOfSet, type RecordsOf } from './leftOutInBin.js';
@@ -72,7 +73,8 @@ export interface BinOfRestore<Part> {
  * the recycle bin cannot come back with its Id; the write that follows reports
  * it as refused, which is what it is. An object whose rows cannot be read with
  * the deleted ones, or a record the bin will not give back, is likewise left to
- * that write and its report.
+ * that write and its report — which says "entity is deleted" and no more: why
+ * the bin never gives one back is said in the log.
  */
 export class PartsBroughtBack<Part extends { objectApiName: string }> {
   private readonly done = new Set<Part>();
@@ -130,6 +132,8 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
       ...along.flatMap((child) => this.inBin.get(child) ?? []),
     ]);
     const back = new Set<string>();
+    /** How many the org will never bring back by their own undelete, by why. */
+    const never = new Map<string, number>();
     try {
       for (let at = 0; at < deleted.length && !this.bin.stopped(); at += RECORDS_PER_CALL) {
         const call = deleted.slice(at, at + RECORDS_PER_CALL);
@@ -137,7 +141,11 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
         if (untold.length > 0) await this.bin.before(objectApiName, untold);
         const answers = await this.conn.soap.undelete(call);
         // One answer a record, in the order they were asked for.
-        for (const [i, id] of call.entries()) if (answers[i]?.success) back.add(id);
+        for (const [i, id] of call.entries()) {
+          if (answers[i]?.success) back.add(id);
+          const why = neverByItsOwnUndelete(answers[i]?.errors?.[0]?.message ?? '');
+          if (why !== undefined) never.set(why, (never.get(why) ?? 0) + 1);
+        }
       }
     } finally {
       this.inBin.set(
@@ -145,6 +153,11 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
         deleted.filter((id) => !back.has(id)),
       );
       if (back.size > 0) this.bin.back(objectApiName, [...back]);
+      for (const [why, count] of never) {
+        this.bin.log(
+          `[WARN] Rollback on ${objectApiName}: ${count} record(s) stay deleted — ${why}`,
+        );
+      }
     }
     if (back.size === 0) return;
     for (const child of along) {

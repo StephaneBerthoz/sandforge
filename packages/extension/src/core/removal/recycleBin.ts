@@ -26,6 +26,34 @@ export const KEPT_IN_BIN_WORDS =
   "(the org answers 'UNDELETE_FAILED: Entity is not in the recycle bin')";
 
 /**
+ * What the org answers an undelete of a record of an object it never brings
+ * back on its own, in its words: the relation of a contact to an account
+ * (`AccountContactRelation`), the link of a file.
+ */
+export const NOT_UNDELETABLE = /Entity type is not undeletable/;
+
+/** Why such a record that is not back once every undelete is through never will be. */
+export const NOT_UNDELETABLE_WORDS =
+  'Salesforce never restores a record of this object on its own: one comes back only with the ' +
+  'record its delete went with, and one deleted before that record does not ' +
+  "(the org answers 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Entity type is not undeletable')";
+
+/**
+ * The org's answers to an undelete that no other undelete of the same record
+ * changes, each with the words that say so: such a record is back with
+ * another one, or never.
+ */
+export const NEVER_BY_ITS_OWN_UNDELETE: ReadonlyArray<{ answer: RegExp; words: string }> = [
+  { answer: NOT_IN_BIN, words: KEPT_IN_BIN_WORDS },
+  { answer: NOT_UNDELETABLE, words: NOT_UNDELETABLE_WORDS },
+];
+
+/** The words for such an answer; undefined for any other: the next undelete may well bring it back. */
+export function neverByItsOwnUndelete(reason: string): string | undefined {
+  return NEVER_BY_ITS_OWN_UNDELETE.find(({ answer }) => answer.test(reason))?.words;
+}
+
+/**
  * What a read of the recycle bin found of some records: those it reads
  * deleted, by key, and whether that says they are in the bin.
  *

@@ -9017,7 +9017,7 @@
       "undeletedTitle": "Lo que esta ejecución eliminó en {{org}}",
       "undeleted": "{{object}}: {{undeleted}} de {{planned}} recuperados de la papelera",
       "undeletedAlreadyBack": "ya de vuelta en {{org}}: {{n}}",
-      "undeletedGone": "ya no están en la papelera, perdidos para siempre: {{n}}",
+      "undeletedGone": "perdidos para siempre, ya no están en la papelera o nunca se restauran desde ella: {{n}}",
       "undeletedUnderway": "aún se están eliminando en {{org}}, dejados para la próxima retirada: {{n}}",
       "undeletedUnderwayUntil": "aún se están eliminando en {{org}}, para recuperar con una retirada a partir de {{date}}: {{n}}",
       "restoredUnderway": "quizá la ejecución aún los está escribiendo en {{org}}, dejados para la próxima retirada: {{n}}",

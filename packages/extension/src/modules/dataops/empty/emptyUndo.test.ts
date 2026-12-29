@@ -4,13 +4,14 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MemoryEmptyOrg, SALES, emptySalesSpecs } from '../../../test/memoryEmptyOrg.js';
+import { MemoryEmptyOrg, SALES, emptySalesSpecs, fakeId } from '../../../test/memoryEmptyOrg.js';
 import {
   EmptyJournalStore,
   JOURNAL_FILE,
   newEmptyRunId,
   type EmptyJournal,
 } from './emptyJournal.js';
+import { NOT_UNDELETABLE_WORDS } from '../../../core/removal/recycleBin.js';
 import { emptyPasses } from './emptyRun.js';
 import { undoAddsOf, undoCallsOf, undoEmpty, undoWritesOf } from './emptyUndo.js';
 
@@ -105,6 +106,59 @@ describe('undoEmpty', () => {
     expect(contacts).toMatchObject({ undeleted: 0, alreadyBack: 1, notInBin: 0 });
     expect(outcome.status).toBe('success');
     expect(org.live('Contact')).toContain(SALES.contact1);
+  });
+
+  it('counts back a relation its contact took back, and says of one Salesforce never restores on its own why it stays', async () => {
+    const RELATION = 'AccountContactRelation';
+    const [direct, other] = [1, 2].map((n) => fakeId('07k', n));
+    const under = (
+      field: string,
+    ): { childSObject: string; field: string; cascadeDelete: true } => ({
+      childSObject: RELATION,
+      field,
+      cascadeDelete: true,
+    });
+    const org = new MemoryEmptyOrg([
+      { name: 'Account', children: [under('AccountId')], rows: [{ Id: SALES.account2 }] },
+      {
+        name: 'Contact',
+        children: [under('ContactId')],
+        rows: [{ Id: SALES.contact1 }],
+      },
+      {
+        name: RELATION,
+        rows: [
+          { Id: direct, ContactId: SALES.contact1 },
+          { Id: other, ContactId: SALES.contact1, AccountId: SALES.account2 },
+        ],
+      },
+    ]);
+    // Taken back in the reverse of this order: the relations sent first.
+    const journal = await journalOf(org, [
+      { objectApiName: 'Contact', records: 1 },
+      { objectApiName: RELATION, records: 2 },
+    ]);
+    // The one to another account went first, on its own; the contact then took
+    // the other along, and the passes name both, as they had read them.
+    org.memory.trash(RELATION, other);
+    org.memory.trash('Contact', SALES.contact1);
+    await journal.attempt(false, new Date());
+    await journal.settled(RELATION, [direct, other], []);
+    await journal.settled('Contact', [SALES.contact1], []);
+    await journal.ended('success', [], new Date());
+
+    const outcome = await undoEmpty({ org, undelete: (ids) => org.undelete(ids), journal });
+
+    expect(outcome.objects.find((o) => o.objectApiName === RELATION)).toMatchObject({
+      undeleted: 0,
+      alreadyBack: 1,
+      notInBin: 0,
+      refused: 1,
+      reasons: [NOT_UNDELETABLE_WORDS],
+    });
+    expect(outcome.status).toBe('partial');
+    expect(outcome.notes).toEqual([]);
+    expect(org.live(RELATION)).toEqual([direct]);
   });
 
   it('counts what it is about to bring back: what was deleted, and of an attempt that was killed, what it had read', async () => {

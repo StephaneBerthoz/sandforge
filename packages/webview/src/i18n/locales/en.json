@@ -9017,7 +9017,7 @@
       "undeletedTitle": "What this run deleted in {{org}}",
       "undeleted": "{{object}}: {{undeleted}} of {{planned}} brought back from the recycle bin",
       "undeletedAlreadyBack": "back in {{org}} already: {{n}}",
-      "undeletedGone": "no longer in the recycle bin, gone for good: {{n}}",
+      "undeletedGone": "gone for good, no longer in the recycle bin or never restored from it: {{n}}",
       "undeletedUnderway": "still being deleted in {{org}}, left for the next removal: {{n}}",
       "undeletedUnderwayUntil": "still being deleted in {{org}}, for a removal from {{date}} to bring back: {{n}}",
       "restoredUnderway": "may still be written by the run in {{org}}, left for the next removal: {{n}}",

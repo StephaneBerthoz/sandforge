@@ -18,7 +18,7 @@ describe('undeletedLines', () => {
       ]),
     ).toEqual([
       '  Contact: 2 of 4 the run deleted brought back from the recycle bin; 1 back in the org ' +
-        'already, 1 no longer in the recycle bin, gone for good',
+        'already, 1 gone for good, no longer in the recycle bin or never restored from it',
     ]);
   });
 

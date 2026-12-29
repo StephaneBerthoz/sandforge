@@ -19,6 +19,9 @@
  *   the undelete's answer tells, so each is sent, and one answered so that a
  *   parent brought back later took back with it is read again at the end and
  *   counted back;
+ * - of an object Salesforce never restores on its own ("Entity type is not
+ *   undeletable"), the relation of a contact to an account: read again at the
+ *   end too, and counted back when its contact took it back;
  * - deleted by another user, whose deletions only Modify All Data brings back
  *   (P-B3, `INSUFFICIENT_ACCESS_OR_READONLY`): an undo by another user than
  *   the one who emptied;
@@ -70,6 +73,11 @@ import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
 import { STATUS_LIFECYCLES, statusCategories } from '../../../core/common/platformRecords.js';
 import { queryOf, type DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import {
+  NOT_IN_BIN,
+  NOT_UNDELETABLE,
+  NOT_UNDELETABLE_WORDS,
+} from '../../../core/removal/recycleBin.js';
+import {
   namedDraftNote,
   putBackStatuses,
   setBackToDraftOf,
@@ -104,9 +112,6 @@ export interface EmptyUndoOutcome {
   previewedLost?: DataOpsEmptyUndoLost[];
 }
 
-/** What the org answers an undelete of a record not in the recycle bin, in its words. */
-const NOT_IN_BIN = /Entity is not in the recycle bin/;
-
 /** What the org answers an undelete of another user's deletion, without Modify All Data. */
 const OTHERS_DELETION = /INSUFFICIENT_ACCESS/;
 
@@ -114,11 +119,24 @@ const OTHERS_DELETION = /INSUFFICIENT_ACCESS/;
 const REASONS_KEPT = 5;
 
 /**
- * Records answered "not in the recycle bin" read again at the end, at most:
- * past them, those a parent brought back later took along are not told
- * apart, and the result says so.
+ * Records answered "not in the recycle bin", or of an object Salesforce never
+ * restores on its own, read again at the end, at most: past them, those a
+ * parent brought back later took along are not told apart, and the result says
+ * so.
  */
 const NOT_IN_BIN_READ_AGAIN = 50_000;
+
+/** Why a record the org answered is not in the recycle bin, though a read finds it there, stays. */
+const KEPT_WORDS =
+  'Salesforce still lists it as deleted but will not bring it back: emptied from the ' +
+  'recycle bin, or kept there for good — deleted on its own before a record it ' +
+  "hangs from was deleted after it (the org answers 'Entity is not in the recycle bin')";
+
+/** What the notes call the records of each of the two answers read again at the end. */
+const READ_AGAIN = [
+  { counted: 'notInBin', called: 'were not in the recycle bin' },
+  { counted: 'refused', called: 'are never restored on their own' },
+] as const;
 
 /** Records in Draft named by their id, per object, of a run whose journal kept no status. */
 const DRAFTS_NAMED = 50;
@@ -546,6 +564,8 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
 
   const objects: DataOpsEmptyUndoObject[] = [];
   const notInBin = new Map<string, string[]>();
+  /** Those of an object Salesforce never restores on its own, counted refused. */
+  const neverAlone = new Map<string, string[]>();
   let cancelled = false;
   const passes = [...head.passes].reverse();
   for (const [at, { objectApiName }] of passes.entries()) {
@@ -615,12 +635,13 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
             const kept = notInBin.get(objectApiName) ?? [];
             if (kept.length < NOT_IN_BIN_READ_AGAIN) kept.push(back[place]);
             notInBin.set(objectApiName, kept);
-            addReason(
-              tally,
-              'Salesforce still lists it as deleted but will not bring it back: emptied from the ' +
-                'recycle bin, or kept there for good — deleted on its own before a record it ' +
-                "hangs from was deleted after it (the org answers 'Entity is not in the recycle bin')",
-            );
+            addReason(tally, KEPT_WORDS);
+          } else if (NOT_UNDELETABLE.test(reason)) {
+            tally.refused++;
+            const kept = neverAlone.get(objectApiName) ?? [];
+            if (kept.length < NOT_IN_BIN_READ_AGAIN) kept.push(back[place]);
+            neverAlone.set(objectApiName, kept);
+            addReason(tally, NOT_UNDELETABLE_WORDS);
           } else if (OTHERS_DELETION.test(reason)) {
             tally.othersDeletion++;
             addReason(
@@ -641,16 +662,22 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
     }
   }
 
-  // Those answered not in the bin that a parent brought back after them took
-  // back with it: in the org now.
+  // Those answered not in the bin, or never restored on their own, that a
+  // parent brought back after them took back with it: in the org now.
   if (!cancelled) {
-    for (const tally of objects) {
-      const ids = notInBin.get(tally.objectApiName) ?? [];
+    const again = objects.flatMap((tally) =>
+      READ_AGAIN.map((each) => ({
+        ...each,
+        tally,
+        ids: (each.counted === 'refused' ? neverAlone : notInBin).get(tally.objectApiName) ?? [],
+      })),
+    );
+    for (const { tally, ids, counted, called } of again) {
       if (ids.length === 0) continue;
-      if (tally.notInBin > ids.length) {
+      if (ids.length >= NOT_IN_BIN_READ_AGAIN && tally[counted] > ids.length) {
         notes.push(
           `${tally.objectApiName}: past ${NOT_IN_BIN_READ_AGAIN.toLocaleString('en-US')} records ` +
-            'answered not in the recycle bin, whether a parent brought back later returned them ' +
+            `the org answered ${called}, whether a parent brought back later returned them ` +
             'was not read: they are counted as not back.',
         );
       }
@@ -661,13 +688,17 @@ export async function undoEmpty(deps: EmptyUndoDeps): Promise<EmptyUndoOutcome> 
           const answer = await org.query(`SELECT Id FROM ${object} WHERE Id IN (${list})`);
           live += keysOf(answer.records).size;
         }
-        const taken = Math.min(live, tally.notInBin);
-        tally.notInBin -= taken;
+        const taken = Math.min(live, tally[counted]);
+        tally[counted] -= taken;
         tally.alreadyBack += taken;
+        if (taken === ids.length) {
+          const said = counted === 'refused' ? NOT_UNDELETABLE_WORDS : KEPT_WORDS;
+          tally.reasons = tally.reasons.filter((reason) => reason !== said);
+        }
       } catch (err: unknown) {
         notes.push(
-          `Whether the ${tally.objectApiName} records the org answered were not in the recycle ` +
-            `bin came back with their parent could not be read (${extractErrorMessage(err)}): ` +
+          `Whether the ${tally.objectApiName} records the org answered ${called} ` +
+            `came back with their parent could not be read (${extractErrorMessage(err)}): ` +
             'they are counted as not back.',
         );
       }

@@ -334,7 +334,8 @@ describe('UndeletedResult', () => {
 
     expect(screen.getByTestId('results-undeleted-Contact').textContent).toBe(
       'Contact: 1,000 of 1,234 brought back from the recycle bin' +
-        ' · no longer in the recycle bin, gone for good: 2 · refused by DEV-SB: 1',
+        ' · gone for good, no longer in the recycle bin or never restored from it: 2' +
+        ' · refused by DEV-SB: 1',
     );
   });
 

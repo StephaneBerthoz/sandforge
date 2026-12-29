@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RewindSelectionPlan } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { NOT_UNDELETABLE_WORDS } from '../../core/removal/recycleBin.js';
 import {
   CHILDREN,
   COLLEAGUE,
@@ -940,6 +941,10 @@ describe('the contacts of the accounts a rewind deletes, related to other accoun
       expect(liveIdsOf(t, 'Account')).toHaveLength(4);
       expect(liveIdsOf(t, RELATION)).toEqual([1, 4, 5, 6].map(relation));
       expect(undo.status).toBe('partial');
+      expect(undo.undeleted.find(({ objectApiName }) => objectApiName === RELATION)).toMatchObject({
+        refused: 2,
+        reasons: [NOT_UNDELETABLE_WORDS],
+      });
     });
 
     it('does the same of accounts related in a chain, and of accounts whose contacts are related to each other', async () => {

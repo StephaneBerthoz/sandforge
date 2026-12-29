@@ -10,7 +10,9 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
   return undeleted.flatMap((o) => {
     const left = [
       o.alreadyBack > 0 ? `${o.alreadyBack} back in the org already` : '',
-      o.goneForGood > 0 ? `${o.goneForGood} no longer in the recycle bin, gone for good` : '',
+      o.goneForGood > 0
+        ? `${o.goneForGood} gone for good, no longer in the recycle bin or never restored from it`
+        : '',
       o.refused > 0 ? `${o.refused} refused` : '',
       deletesUnderwayWords(o),
       (o.notReached ?? 0) > 0 ? `${o.notReached} not reached` : '',

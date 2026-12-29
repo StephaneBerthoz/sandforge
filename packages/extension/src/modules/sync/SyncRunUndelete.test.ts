@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undeleteLeftOver, undeleteRunDeletions } from './SyncRunUndelete';
-import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin';
+import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from '../../core/removal/recycleBin';
 import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 
@@ -230,6 +230,77 @@ describe('undeleteRunDeletions', () => {
       expect(outcome).toMatchObject({ left: [], gone: [] });
       // Dated anew by the undelete, as the account is.
       expect(Object.keys(outcome.stamps).sort()).toEqual([A1, C1]);
+    });
+
+    it('ends on relations of contacts Salesforce never restores on their own: back with their contact, or gone for good', async () => {
+      const relation = (n: number): string => fakeId('07k', n);
+      const account = (n: number): string => fakeId('001', n);
+      const contact = (n: number): string => fakeId('003', n);
+      const CASES = [1, 2].map((n) => fakeId('500', n));
+      const org = new MemoryRemovalOrg({
+        Account: [
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+        ],
+        Contact: [
+          { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+        ],
+      });
+      for (let n = 1; n <= 5; n++) org.add('Account', { Id: account(n) });
+      for (let n = 1; n <= 9; n++) {
+        const own = account(((n - 1) % 5) + 1);
+        org.add('Contact', { Id: contact(n), LastName: `Held ${n}`, AccountId: own });
+        org.add('AccountContactRelation', {
+          Id: relation(n),
+          ContactId: contact(n),
+          AccountId: own,
+        });
+      }
+      // The tenth names another account than its contact's, and Salesforce
+      // deletes neither while it stands: a run deletes it first, on its own.
+      org.add('AccountContactRelation', {
+        Id: relation(10),
+        ContactId: contact(1),
+        AccountId: account(2),
+      });
+      for (const id of CASES) org.add('Case', { Id: id, AccountId: account(1) });
+      for (const id of CASES) org.trash('Case', id);
+      org.trash('AccountContactRelation', relation(10));
+      for (let n = 1; n <= 5; n++) org.trash('Account', account(n));
+
+      const many = (ids: (n: number) => string, count: number): string[] =>
+        Array.from({ length: count }, (_, at) => ids(at + 1));
+      const plan = [
+        { objectApiName: 'AccountContactRelation', ids: many(relation, 10) },
+        { objectApiName: 'Case', ids: CASES },
+        { objectApiName: 'Contact', ids: many(contact, 9) },
+        { objectApiName: 'Account', ids: many(account, 5) },
+      ];
+      const outcome = await undeleteRunDeletions({
+        org,
+        plan,
+        undelete: (ids) => org.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      expect(outcome.objects).toEqual([
+        {
+          objectApiName: 'AccountContactRelation',
+          planned: 10,
+          undeleted: 0,
+          alreadyBack: 9,
+          goneForGood: 1,
+          refused: 0,
+          reasons: [NOT_UNDELETABLE_WORDS],
+        },
+        expect.objectContaining({ goneForGood: 2, refused: 0, reasons: [KEPT_IN_BIN_WORDS] }),
+        expect.objectContaining({ alreadyBack: 9, goneForGood: 0, refused: 0, reasons: [] }),
+        expect.objectContaining({ undeleted: 5, refused: 0 }),
+      ]);
+      // Nothing left: the next removal has none to try again.
+      expect(outcome.left).toEqual([]);
+      expect([...(outcome.gone ?? [])].sort()).toEqual([relation(10), ...CASES].sort());
     });
 
     it('keeps it for the next removal while another record is still to bring back: it may come back with it', async () => {

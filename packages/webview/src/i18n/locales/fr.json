@@ -9017,7 +9017,7 @@
       "undeletedTitle": "Ce que cette exécution a supprimé dans {{org}}",
       "undeleted": "{{object}} : {{undeleted}} sur {{planned}} rétablis depuis la corbeille",
       "undeletedAlreadyBack": "déjà de retour dans {{org}} : {{n}}",
-      "undeletedGone": "plus dans la corbeille, perdus définitivement : {{n}}",
+      "undeletedGone": "perdus définitivement, plus dans la corbeille ou jamais rendus par elle : {{n}}",
       "undeletedUnderway": "encore en cours de suppression dans {{org}}, laissés au prochain retrait : {{n}}",
       "undeletedUnderwayUntil": "encore en cours de suppression dans {{org}}, à rétablir par un retrait à partir de {{date}} : {{n}}",
       "restoredUnderway": "peut-être encore en cours d'écriture par l'exécution dans {{org}}, laissés au prochain retrait : {{n}}",

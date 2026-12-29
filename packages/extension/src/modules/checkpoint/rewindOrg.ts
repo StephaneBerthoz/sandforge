@@ -434,6 +434,11 @@ import {
   withDuplicateSets,
 } from './rewindDuplicateSets.js';
 import { takeOrgOf, type TakeOrg } from './takeCheckpoint.js';
+import {
+  neverByItsOwnUndelete,
+  NOT_UNDELETABLE,
+  NOT_UNDELETABLE_WORDS,
+} from '../../core/removal/recycleBin.js';
 import { settleNotInBin } from './undoRewind.js';
 import { keptPointing } from './dependentsPointing.js';
 
@@ -592,8 +597,10 @@ function keptForWords({ heldBy, heldUnread = 0 }: ForgeUndoObjectResult): string
 /** What the verify says of a record it cannot tell a reason for. */
 const STILL_DIFFERS = 'It still differs from the checkpoint once the org was read again.';
 
-/** What the org answers an undelete of a record it will not bring back, in its words. */
-const NOT_IN_BIN = /Entity is not in the recycle bin/;
+/** What makes again a record the org will not bring back. */
+const MAKE_AGAIN_WORDS =
+  'Make them again, with new Ids, or --accept-recreate on the command line, makes it again ' +
+  'with a new Id.';
 
 /**
  * Why a rewind left a record the org answered is no longer in the recycle
@@ -603,8 +610,10 @@ const NOT_IN_BIN = /Entity is not in the recycle bin/;
 export const NOT_REMADE_WORDS =
   'Salesforce still lists it as deleted but will not bring it back: emptied from the recycle ' +
   "bin, or kept there for good (the org answers 'UNDELETE_FAILED: Entity is not in the " +
-  "recycle bin'). Make them again, with new Ids, or --accept-recreate on the command line, " +
-  'makes it again with a new Id.';
+  `recycle bin'). ${MAKE_AGAIN_WORDS}`;
+
+/** {@link NOT_REMADE_WORDS}, of an object Salesforce never restores on its own. */
+export const NOT_REMADE_ALONE_WORDS = `${NOT_UNDELETABLE_WORDS}. ${MAKE_AGAIN_WORDS}`;
 
 /** What a refusal before the first write did not do. */
 const NOTHING_WRITTEN = 'No record was written.';
@@ -710,7 +719,7 @@ function answeredNotInBin(answer: unknown, batch: readonly string[]): string[] {
           : typeof error === 'object' && error !== null
             ? String((error as { message?: unknown }).message ?? '')
             : '';
-      return NOT_IN_BIN.test(words);
+      return neverByItsOwnUndelete(words) !== undefined;
     });
   });
 }
@@ -4256,18 +4265,22 @@ class Rewind {
         if (object.objectApiName !== objectApiName) return object;
         const reasons =
           stays === 0
-            ? object.reasons.filter((reason) => !NOT_IN_BIN.test(reason))
+            ? object.reasons.filter((reason) => !neverByItsOwnUndelete(reason))
             : notRemade > 0
               ? object.reasons.map((reason) =>
-                  NOT_IN_BIN.test(reason) ? NOT_REMADE_WORDS : reason,
+                  NOT_UNDELETABLE.test(reason)
+                    ? NOT_REMADE_ALONE_WORDS
+                    : neverByItsOwnUndelete(reason)
+                      ? NOT_REMADE_WORDS
+                      : reason,
                 )
               : notAsked !== undefined
                 ? object.reasons.map((reason) =>
-                    NOT_IN_BIN.test(reason) ? (notAsked ?? reason) : reason,
+                    neverByItsOwnUndelete(reason) ? (notAsked ?? reason) : reason,
                   )
                 : outOfReach > 0
                   ? object.reasons.map((reason) =>
-                      NOT_IN_BIN.test(reason) ? OUT_OF_REACH_WORDS : reason,
+                      neverByItsOwnUndelete(reason) ? OUT_OF_REACH_WORDS : reason,
                     )
                   : object.reasons;
         return {

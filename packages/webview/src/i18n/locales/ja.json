@@ -8274,7 +8274,7 @@
       "undeletedTitle": "この実行が {{org}} で削除したもの",
       "undeleted": "{{object}}: {{planned}} 件中 {{undeleted}} 件をごみ箱から復元",
       "undeletedAlreadyBack": "すでに {{org}} に戻っているもの: {{n}} 件",
-      "undeletedGone": "ごみ箱にもうなく、完全に失われたもの: {{n}} 件",
+      "undeletedGone": "ごみ箱にもうないか、ごみ箱から復元されることがなく、完全に失われたもの: {{n}} 件",
       "undeletedUnderway": "{{org}} でまだ削除中のため、次回の削除に残したもの: {{n}} 件",
       "undeletedUnderwayUntil": "{{org}} でまだ削除中のため、{{date}} 以降の削除で復元するもの: {{n}} 件",
       "restoredUnderway": "{{org}} で実行がまだ書き込み中の可能性があるため、次回の削除に残したもの: {{n}} 件",

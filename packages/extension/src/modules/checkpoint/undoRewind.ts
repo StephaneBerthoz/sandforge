@@ -87,7 +87,7 @@ import { valuesRefusedOf } from '../../core/common/fieldsRefused.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
-import { KEPT_IN_BIN_WORDS, NOT_IN_BIN } from '../../core/removal/recycleBin.js';
+import { neverByItsOwnUndelete } from '../../core/removal/recycleBin.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   CLOCK_LEEWAY_MS,
@@ -498,12 +498,12 @@ function mergedRestore(
 }
 
 /**
- * `outcome` once what the undelete refused as not in the recycle bin is
- * settled, the bring back through: of those records — read in the bin just
- * before they were sent — one live now came back with a record it hangs from,
- * brought back after it, and is counted back already (`alreadyBack`), never
- * refused; one still in the bin is named with words that say why
- * ({@link KEPT_IN_BIN_WORDS}).
+ * `outcome` once what the undelete refused as not in the recycle bin, or as
+ * of an object never restored on its own, is settled, the bring back through:
+ * of those records — read in the bin just before they were sent — one live now
+ * came back with a record it hangs from, brought back after it, and is counted
+ * back already (`alreadyBack`), never refused; one still in the bin is named
+ * with words that say why ({@link neverByItsOwnUndelete}).
  *
  * Seen live: an undo brought back contacts before the accounts their delete
  * had gone with, as the order of the objects had it. The org answered each
@@ -526,8 +526,7 @@ export async function settleNotInBin(
   const back = new Set<string>();
   const settled: SyncUndeleteObjectResult[] = [];
   for (const object of outcome.objects) {
-    const words = object.reasons.find((reason) => NOT_IN_BIN.test(reason));
-    if (words === undefined || object.refused === 0) {
+    if (object.refused === 0 || !object.reasons.some(neverByItsOwnUndelete)) {
       settled.push(object);
       continue;
     }
@@ -547,7 +546,7 @@ export async function settleNotInBin(
       }
     } catch (err: unknown) {
       notes.push(
-        `Whether the ${object.objectApiName} records the org answered were not in the recycle bin ` +
+        `Whether the ${object.objectApiName} records the org would not bring back on their own ` +
           `came back with their parent could not be read (${extractErrorMessage(err)}): they are ` +
           'counted refused.',
       );
@@ -562,8 +561,8 @@ export async function settleNotInBin(
       alreadyBack: object.alreadyBack + taken,
       reasons:
         refused === 0
-          ? object.reasons.filter((reason) => reason !== words)
-          : object.reasons.map((reason) => (reason === words ? KEPT_IN_BIN_WORDS : reason)),
+          ? object.reasons.filter((reason) => neverByItsOwnUndelete(reason) === undefined)
+          : object.reasons.map((reason) => neverByItsOwnUndelete(reason) ?? reason),
     });
   }
   return {
