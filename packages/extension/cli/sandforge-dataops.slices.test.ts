@@ -550,7 +550,19 @@ describe('sandforge-dataops in slices', () => {
       expect(stdout + stderr).toContain(
         'Resume it (the same line with --resume), or give it up (--abandon)',
       );
+      expect(stderr).toMatch(/^refused \(SLICE_RUN_OPEN\): A masking run of this template/m);
       expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
+
+      // Under `refused`, as a refusal before the question is: its code was in `posted` alone.
+      stdout = '';
+      stderr = '';
+      expect(await run(org, ...line('--slices', '--yes', '--json'))).toBe(1);
+      const refusal = (JSON.parse(stdout) as { refused?: { code: string; message: string } })
+        .refused;
+      expect(refusal?.code).toBe('SLICE_RUN_OPEN');
+      expect(refusal?.message).toContain('is still open');
+      expect(stderr).toMatch(/^refused \(SLICE_RUN_OPEN\): /m);
+      expect(stderr.match(/is still open/g)).toHaveLength(1);
 
       // A dry run says it too, and exits 1.
       expect(await run(org, ...line('--slices', '--dry-run'))).toBe(1);

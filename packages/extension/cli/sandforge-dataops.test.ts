@@ -981,8 +981,10 @@ describe('sandforge-dataops', () => {
       expect(code).toBe(1);
       expect(update).not.toHaveBeenCalled();
       expect(rows).toEqual(before);
-      expect(stdout).toContain('masks Contact.Nickname__c, which the org does not show');
-      expect(stdout).toContain('take the field out of the template. Nothing was masked.');
+      expect(stderr).toMatch(
+        /^refused \([A-Z_]+\): .*masks Contact\.Nickname__c, which the org does not show/m,
+      );
+      expect(stderr).toContain('take the field out of the template. Nothing was masked.');
       expect(stdout).not.toContain('snapshot ');
     });
 
@@ -2462,7 +2464,9 @@ describe('sandforge-dataops', () => {
       expect(stdout).toContain(missingFieldLine('Account', 'PersonBirthdate'));
 
       expect(await run(...line, '--yes')).toBe(1);
-      expect(stdout).toContain('masks Account.PersonBirthdate, which the org does not show');
+      expect(stderr).toMatch(
+        /^refused \([A-Z_]+\): .*masks Account\.PersonBirthdate, which the org does not show/m,
+      );
       expect(update).not.toHaveBeenCalled();
     });
 

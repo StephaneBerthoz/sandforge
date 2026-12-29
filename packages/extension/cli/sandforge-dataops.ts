@@ -162,6 +162,7 @@ import {
   HISTORY_SETUP_WAY,
   historyNotDeletableMessage,
 } from '../src/modules/dataops/maskingHistory.js';
+import { refusalsAnswered } from './dataopsRefused.js';
 import { outOf, verifyAndSay, verifyMain } from './dataopsVerify.js';
 import { DataOpsVerifyHandler } from '../src/bridge/handlers/DataOpsVerifyHandler.js';
 import { gapLines, parseTemplatesArgs, runTemplates } from './dataopsTemplates.js';
@@ -1976,6 +1977,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   };
   const failed = (answer: Posted): boolean => answer.type === 'dataops:error';
   const reason = (answer: Posted): string => String(answer.payload?.message ?? answer.type);
+  /** End on why the handler refused, under its code when it names a reason, or on what failed. */
+  const failOn = (answer: Posted): void => {
+    const refusals = lostSessionFirst(refusalsAnswered(answer));
+    if (refusals.length === 0) fail(reason(answer));
+    for (const refusal of refusals) fail(refusedLine(refusal));
+  };
   const restoreLine = (snapshotId: string): string =>
     `${commandOf('dataops')} anonymize --org ${args.org} ` +
     `--restore ${snapshotId} --store ${typedWord(args.storeDir)}`;
@@ -1996,7 +2003,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       ...args.accord,
     });
     if (failed(answer)) {
-      fail(reason(answer));
+      failOn(answer);
       return undefined;
     }
     const read = answer.payload as unknown as DataOpsAutomationAnswer;
@@ -2130,9 +2137,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       ...(args.acceptErased ? { acceptErased: true } : {}),
       ...args.accord,
     });
-    emit('restore');
+    emit('restore', restoreInterrupted ? {} : refusedJson(refusalsAnswered(answer)));
     if (failed(answer)) {
-      fail(reason(answer));
+      failOn(answer);
       if (args.yes && answer.payload?.code === 'ORG_REPLACED_SINCE_BACKUP') {
         // The question --yes answers is this command's own; this one, the
         // org's, it answers no. A CI step was told the restore "was not
@@ -2254,9 +2261,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       templateId: open?.templateId ?? templateId,
       abandon: true,
     });
-    emit('abandon');
-    for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
-    if (failed(answer)) process.exitCode = FAILED_EXIT;
+    emit('abandon', refusedJson(refusalsAnswered(answer)));
+    if (failed(answer)) failOn(answer);
+    else for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
     return;
   }
 
@@ -2331,7 +2338,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
           templateId: same.id,
         });
         if (failed(deleted)) {
-          fail(reason(deleted));
+          failOn(deleted);
           return;
         }
       }
@@ -2340,7 +2347,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
         rules: fileRules.rules,
       });
       if (failed(saved)) {
-        fail(reason(saved));
+        failOn(saved);
         return;
       }
       template = saved.payload?.template as Listed;
@@ -2387,7 +2394,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     ...(args.resume || args.mode === 'resume' ? { resume: true } : {}),
   });
   if (failed(coverage)) {
-    fail(reason(coverage));
+    failOn(coverage);
     return;
   }
   const counted = (coverage.payload?.objects as CoveredObject[] | undefined) ?? [];
@@ -2653,9 +2660,19 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     ...(args.purgeHistory ? { purgeHistory: true } : {}),
     ...args.accord,
   });
+  // Refused as it began, nothing written: under its code, as a refusal before
+  // the question is. A stop asked for is said as one, below.
+  const refusedAnswer = interrupted ? [] : lostSessionFirst(refusalsAnswered(answer));
   // With --verify, what the panel would receive is said once the verification is in, with it.
-  if (!args.verify) emit(args.mode);
-  for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
+  if (!args.verify) emit(args.mode, refusedJson(refusedAnswer));
+  for (const refusal of refusedAnswer) fail(refusedLine(refusal));
+  const { message: said, ...rest } = answer.payload ?? {};
+  for (const line of resultLines(
+    refusedAnswer.length > 0 ? rest : { ...rest, message: said },
+    restoreLine,
+  )) {
+    log(line);
+  }
   const set = answer.payload?.slices as SliceSetResult | undefined;
   // A stop that came once the masking had looked at every record, those
   // created while it went among them, cut none of it: the run ends as it is.
@@ -2679,7 +2696,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   }
   if (interrupted) process.stderr.write(`${saidLine(stopCutNothingLine('the masking'))}\n`);
   if (failed(answer)) {
-    if (args.verify) emit(args.mode);
+    if (args.verify) emit(args.mode, refusedJson(refusedAnswer));
     process.exitCode = FAILED_EXIT;
     return;
   }

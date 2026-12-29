@@ -1,5 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,7 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { main } from './sandforge-dataops';
 
@@ -178,6 +179,52 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(kept()).toHaveLength(1);
     org.refuse.clear();
   }
+
+  /** The note another program of this machine leaves as its masking of the org begins. */
+  function otherBegins(): void {
+    mkdirSync(storageWrittenDirOf(), { recursive: true });
+    const begun = {
+      at: new Date().toISOString(),
+      begunMB: 0,
+      run: 'run-other',
+      pid: process.ppid,
+      host: hostname(),
+      action: 'anonymize_execute',
+      side: 'terminal',
+    };
+    appendFileSync(
+      join(storageWrittenDirOf(), '00D000000000001.ndjson'),
+      `${JSON.stringify(begun)}\n`,
+    );
+  }
+
+  it.each([
+    ['--json', '--yes'],
+    ['--json', '--yes', '--verify'],
+  ])(
+    'gives the code of the masking that lost, of two started together, where a script reads it: %s %s %s',
+    async (...line) => {
+      rmSync(storageWrittenDirOf(), { recursive: true, force: true });
+      let reads = 0;
+      // Past what the command and its run looked at before the question.
+      meanwhile.happens = () => {
+        reads += 1;
+        if (reads === 2) otherBegins();
+      };
+      try {
+        expect(await run(...line)).toBe(1);
+      } finally {
+        rmSync(storageWrittenDirOf(), { recursive: true, force: true });
+      }
+
+      const answer = JSON.parse(stdout) as Printed;
+      expect(answer.refused?.code).toBe('MASKING_UNDER_WAY');
+      expect(answer.refused?.message).toContain('run run-other');
+      expect(stderr).toMatch(/^refused \(MASKING_UNDER_WAY\): .*run run-other/m);
+      expect(stderr.match(/run run-other/g)).toHaveLength(1);
+      expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(0);
+    },
+  );
 
   it('says before a resume the fields personal in the org since, which it leaves, and masks them without --resume', async () => {
     await stopped();
