@@ -21,6 +21,7 @@ import { LiveStats } from './LiveStats';
 import { NodeDetail } from './NodeDetail';
 import { AnonymizationPreview } from './AnonymizationPreview';
 import { ComplianceStatus } from './ComplianceStatus';
+import { RunRelationsPart } from './RunRelationsPart';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
@@ -28,8 +29,6 @@ import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
-import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
-import { LinkedWithoutLines } from '../../../components/ui/LinkedWithoutLines';
 import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
@@ -366,12 +365,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
       {/* Linked rather than written, and given what they lacked: what the
           target refused of it is on no node, their records being in. */}
-      <ForgeDirectRelations said={directRelations} />
-      {linkedWithout.length > 0 && (
-        <div className="px-4 py-2 border-b border-(--sf-border)">
-          <LinkedWithoutLines left={linkedWithout} />
-        </div>
-      )}
+      <RunRelationsPart directRelations={directRelations} linkedWithout={linkedWithout} />
 
       {/* Written, but at a cost: the calls a limit of the target refused. */}
       {smallerCalls.length > 0 && (

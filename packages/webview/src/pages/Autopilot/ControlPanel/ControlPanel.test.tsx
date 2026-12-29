@@ -544,20 +544,20 @@ describe('ControlPanel', () => {
       without: { records: 1, fields: ['IsActive'], refusal: 'a direct relation stays active' },
     };
 
-    it('are said with what they were given and the field the target refused, the run partial for them alone', () => {
+    it('are said with what they were given and the field the target refused, the run partial for them alone', async () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="partial" directRelations={said} />);
 
       expect(screen.getByTestId('control-run-status').textContent).toBe(
         en.autopilot.control.runPartialRelations,
       );
-      const lines = screen.getByTestId('forge-results-direct-relations').textContent;
+      const lines = (await screen.findByTestId('forge-results-direct-relations')).textContent;
       expect(lines).toContain('3 relations linked');
       expect(lines).toContain('IsActive');
       expect(lines).toContain('a direct relation stays active');
     });
 
-    it('of an event went without its invitation: said, the run partial for that alone', () => {
+    it('of an event went without its invitation: said, the run partial for that alone', async () => {
       mockStoreState.executionStatus = 'completed';
       render(
         <ControlPanel
@@ -571,7 +571,7 @@ describe('ControlPanel', () => {
       expect(screen.getByTestId('control-run-status').textContent).toBe(
         en.autopilot.control.runPartialInvitations,
       );
-      expect(screen.getByTestId('linked-without').textContent).toContain(
+      expect((await screen.findByTestId('linked-without')).textContent).toContain(
         'linked without IsInvitee, which the target org does not let be updated',
       );
     });
@@ -585,9 +585,18 @@ describe('ControlPanel', () => {
       );
     });
 
-    it('say nothing of a run that had none to give', () => {
+    it('say nothing of a run that had none to give', async () => {
       mockStoreState.executionStatus = 'completed';
-      render(<ControlPanel runStatus="success" directRelations={{ records: 3, given: 0 }} />);
+      render(
+        <ControlPanel
+          runStatus="partial"
+          directRelations={{ records: 3, given: 0 }}
+          linkedWithout={[
+            { objectApiName: 'EventRelation', field: 'IsInvitee', records: 1, why: 'fixed' },
+          ]}
+        />,
+      );
+      await screen.findByTestId('linked-without');
       expect(screen.queryByTestId('forge-results-direct-relations')).toBeNull();
     });
   });

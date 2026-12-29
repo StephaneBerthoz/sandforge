@@ -1,0 +1,27 @@
+import React from 'react';
+import { withEnglish } from '../../../i18n/englishNamespaces';
+import { lazyPart } from '../../../utils/loadOnce';
+import { PartBoundary } from '../../../components/ui/PartBoundary';
+import { PartSuspense } from '../../../components/ui/PartSuspense';
+import type { RunRelationsProps } from './RunRelations';
+
+/*
+ * What a run linked, loaded once a run has linked something: the page's first
+ * screen, held to the files it may fetch, draws none of it. Its words are the
+ * page's.
+ */
+const LoadedRunRelations = lazyPart(() =>
+  withEnglish(() => import('./RunRelations'), [])().then((module) => ({
+    default: module.RunRelations,
+  })),
+);
+
+/** The records a run linked rather than wrote; nothing, and nothing fetched, for a run that linked none. */
+export const RunRelationsPart: React.FC<RunRelationsProps> = (props) =>
+  props.directRelations === undefined && props.linkedWithout.length === 0 ? null : (
+    <PartBoundary>
+      <PartSuspense fallback={null}>
+        <LoadedRunRelations {...props} />
+      </PartSuspense>
+    </PartBoundary>
+  );
