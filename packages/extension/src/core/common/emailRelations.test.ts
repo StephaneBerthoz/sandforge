@@ -244,18 +244,35 @@ describe('settleEmailRelations', () => {
 describe('refusedForWantOfAnAddress', () => {
   const refusal =
     'INVALID_EMAIL_ADDRESS: Lee does not have an accessible email address. [ToAddress]';
+  const isOne = (error: string): boolean =>
+    refusedForWantOfAnAddress('EmailMessageRelation', [error]);
 
-  it('is a relation of an email refused with that code, whatever its words', () => {
-    expect(refusedForWantOfAnAddress('EmailMessageRelation', [refusal])).toBe(true);
-    expect(
-      refusedForWantOfAnAddress('EmailMessageRelation', ['INVALID_EMAIL_ADDRESS: Adresse absente']),
-    ).toBe(true);
-    expect(refusedForWantOfAnAddress('EmailMessageRelation', ['INVALID_OPERATION: no'])).toBe(
-      false,
-    );
-    expect(refusedForWantOfAnAddress('EmailMessageRelation', [])).toBe(false);
+  it.each([
+    refusal,
+    'INVALID_EMAIL_ADDRESS: Adresse absente',
+    'INVALID_OPERATION: operation is not allowed',
+    'INVALID_OPERATION:operation is not allowed:--',
+    'INSUFFICIENT_ACCESS_OR_READONLY: Can only be updated in the draft state [ToAddress]',
+    'INSUFFICIENT_ACCESS_OR_READONLY:Can only be updated in the draft state:CcAddress --',
+    'INSUFFICIENT_ACCESS_OR_READONLY: Can only be updated in the draft state',
+    'INSUFFICIENT_ACCESS_OR_READONLY: Modifiable seulement en brouillon [BccAddress]',
+  ])('is a relation of an email refused so: %s', (error) => {
+    expect(isOne(error)).toBe(true);
     // A contact refused so holds the address refused itself.
-    expect(refusedForWantOfAnAddress('Contact', [refusal])).toBe(false);
+    expect(refusedForWantOfAnAddress('Contact', [error])).toBe(false);
+  });
+
+  it.each([
+    // What it answers of a record the user may not write.
+    'INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights on object id [EmailMessageId]',
+    'INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights on object id [RelationAddress]',
+    'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id [RelationId]',
+  ])('is none refused for anything else: %s', (error) => {
+    expect(isOne(error)).toBe(false);
+  });
+
+  it('is none the target took', () => {
+    expect(refusedForWantOfAnAddress('EmailMessageRelation', [])).toBe(false);
   });
 });
 

@@ -39,4 +39,20 @@ describe('saveAnswersOf', () => {
     ]);
     expect(saveAnswersOf([{ success: false, errors: [{}] }])).toEqual([{ success: false }]);
   });
+
+  it('keeps the fields the org named, and the words of one whose fields are none', () => {
+    const refusal = { statusCode: 'INVALID_OPERATION', message: 'no' };
+    const answered = (fields: unknown) => ({ success: false, errors: [{ ...refusal, fields }] });
+
+    expect(
+      saveAnswersOf([['ToAddress', 'CcAddress'], [], null, 'ToAddress'].map(answered)),
+    ).toEqual([
+      {
+        success: false,
+        error: 'INVALID_OPERATION: no',
+        named: ['ToAddress', 'CcAddress'],
+      },
+      ...Array.from({ length: 3 }, () => ({ success: false, error: 'INVALID_OPERATION: no' })),
+    ]);
+  });
 });

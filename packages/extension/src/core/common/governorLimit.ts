@@ -48,7 +48,7 @@
  *
  * Nor is a limit all a call is refused for whole. An org answers every
  * relation of emails of a call the refusal of the one that names a record
- * without an address. Rows refused for another's sake
+ * without an address, or an address its email does not hold. Rows refused for another's sake
  * (`SplitRun.refusedWithOthers`) go again in two calls, and so on down to that
  * one, out of the same allowance: found among 200 in some sixteen calls. No
  * size is kept for it, the next calls having nothing to do with that row.

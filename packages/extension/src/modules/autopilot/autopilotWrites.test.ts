@@ -120,6 +120,29 @@ describe('autopilotWrites', () => {
 });
 
 describe('AutopilotCalls', () => {
+  it('sends the relations refused for the address of one again without it, which alone stays refused', async () => {
+    const refusal = 'INVALID_OPERATION: operation is not allowed';
+    const send = vi.fn(async (_object: string, records: Record<string, unknown>[]) =>
+      records.map(({ Id: id }): SaveOutcome =>
+        records.some((record) => record['Id'] === '0CZ3')
+          ? { id: '', success: false, errors: [refusal] }
+          : { id: String(id), success: true, errors: [] },
+      ),
+    );
+
+    const outcomes = await new AutopilotCalls().send({
+      op: 'insert',
+      objectApiName: 'EmailMessageRelation',
+      records: [1, 2, 3, 4].map((n) => ({ Id: `0CZ${n}` })),
+      maxSize: 200,
+      send,
+      stopped: async () => false,
+    });
+
+    expect(send.mock.calls.map(([, records]) => records.length)).toEqual([4, 2, 2, 1, 1]);
+    expect(outcomes.map(({ errors }) => errors)).toEqual([[], [], [refusal], []]);
+  });
+
   it('keeps the refusal of the relations a stop kept from going again apart from the one at fault', async () => {
     const refusal = 'INVALID_EMAIL_ADDRESS: Lee does not have an accessible email address.';
     const send = vi.fn(async (_object: string, records: Record<string, unknown>[]) =>

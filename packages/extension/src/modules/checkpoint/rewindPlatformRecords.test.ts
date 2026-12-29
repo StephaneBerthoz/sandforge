@@ -359,52 +359,54 @@ describe('the relations of an email made again', () => {
     ]);
   });
 
-  it('sends the relations refused for one of them again without it, which alone is refused', async () => {
-    // The email lists each address: the org alone knows which it does not take.
-    const org = emailOrg([], ['desk@example.com']);
-    const relations = [1, 2, 3, 4].map((n) =>
-      by({ RelationId: contact(n), RelationAddress: 'desk@example.com' }),
-    );
-    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
-    const refusal = {
-      success: false,
-      errors: [
-        {
-          statusCode: 'INVALID_EMAIL_ADDRESS',
-          message: 'Example does not have an accessible email address: [ToAddress]',
-        },
-      ],
-    };
-    const writer = {
-      create: vi.fn(async (_object: string, records: Array<Record<string, unknown>>) =>
-        records.some(({ RelationId }) => RelationId === contact(3))
-          ? records.map(() => refusal)
-          : records.map(({ RelationId }) => ({ success: true, id: `made ${String(RelationId)}` })),
-      ),
-      update: vi.fn(),
-    };
-    const wrote = vi.fn(async () => undefined);
+  it.each([
+    ['INVALID_EMAIL_ADDRESS', 'Example does not have an accessible email address', ['ToAddress']],
+    ['INVALID_OPERATION', 'operation is not allowed', []],
+    ['INSUFFICIENT_ACCESS_OR_READONLY', 'Modifiable seulement en brouillon', ['ToAddress']],
+  ])(
+    'sends the relations refused for one of them again without it, which alone is refused: %s',
+    async (statusCode, message, fields) => {
+      // The email lists each address: the org alone knows which it does not take.
+      const org = emailOrg([], ['desk@example.com']);
+      const relations = [1, 2, 3, 4].map((n) =>
+        by({ RelationId: contact(n), RelationAddress: 'desk@example.com' }),
+      );
+      const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
+      const refusal = { success: false, errors: [{ statusCode, message, fields }] };
+      const writer = {
+        create: vi.fn(async (_object: string, records: Array<Record<string, unknown>>) =>
+          records.some(({ RelationId }) => RelationId === contact(3))
+            ? records.map(() => refusal)
+            : records.map(({ RelationId }) => ({
+                success: true,
+                id: `made ${String(RelationId)}`,
+              })),
+        ),
+        update: vi.fn(),
+      };
+      const wrote = vi.fn(async () => undefined);
 
-    const answers = await theirs.create(
-      writer,
-      relations.map((_, at) => relationId(at + 1)),
-      { recreating: async () => undefined, wrote },
-    );
+      const answers = await theirs.create(
+        writer,
+        relations.map((_, at) => relationId(at + 1)),
+        { recreating: async () => undefined, wrote },
+      );
 
-    // Told over by none of its calls: what they made is named after them.
-    expect(wrote).not.toHaveBeenCalled();
+      // Told over by none of its calls: what they made is named after them.
+      expect(wrote).not.toHaveBeenCalled();
 
-    expect(answers.map((answer) => answer?.id)).toEqual([
-      `made ${contact(1)}`,
-      `made ${contact(2)}`,
-      undefined,
-      `made ${contact(4)}`,
-    ]);
-    expect(answers[2]).toMatchObject({
-      success: false,
-      error: expect.stringContaining('INVALID_EMAIL_ADDRESS'),
-    });
-  });
+      expect(answers.map((answer) => answer?.id)).toEqual([
+        `made ${contact(1)}`,
+        `made ${contact(2)}`,
+        undefined,
+        `made ${contact(4)}`,
+      ]);
+      expect(answers[2]).toMatchObject({
+        success: false,
+        error: `${statusCode}: ${message}`,
+      });
+    },
+  );
 
   it.each([
     ['never reached the org', 'ECONNREFUSED'],

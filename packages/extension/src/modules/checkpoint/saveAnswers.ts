@@ -13,6 +13,8 @@ export interface SaveAnswer {
   id?: string;
   /** The org's words, `CODE: message`, for a record it refused. */
   error?: string;
+  /** The fields it named with them, when it named one. */
+  named?: string[];
 }
 
 const saveAnswerSchema = z
@@ -23,7 +25,13 @@ const saveAnswerSchema = z
       .array(
         z.union([
           z.string(),
-          z.object({ statusCode: z.string().optional(), message: z.string().optional() }).loose(),
+          z
+            .object({
+              statusCode: z.string().optional(),
+              message: z.string().optional(),
+              fields: z.array(z.string()).nullish().catch(undefined),
+            })
+            .loose(),
         ]),
       )
       .optional(),
@@ -49,10 +57,14 @@ export function saveAnswersOf(answer: unknown): SaveAnswer[] {
         ),
       )
       .filter((word) => word !== '');
+    const named = (errors ?? []).flatMap((error) =>
+      typeof error === 'string' ? [] : (error.fields ?? []),
+    );
     return {
       success,
       ...(typeof id === 'string' ? { id } : {}),
       ...(words.length > 0 ? { error: words.join('; ') } : {}),
+      ...(named.length > 0 ? { named } : {}),
     };
   });
 }

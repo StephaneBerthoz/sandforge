@@ -366,10 +366,17 @@ export async function settleEmailRelations(
   return settled;
 }
 
+/** A field of an email that holds addresses, named by a refusal in any language. */
+const NAMES_AN_ADDRESS = new RegExp(`\\b(?:${RECIPIENTS.join('|')})\\b`);
+
 /**
- * Whether the target refused a relation of an email for want of an address,
- * which it answers every relation of a call for one of them: the others go in
- * sent without it.
+ * Whether the target refused a relation of an email for an address, which it
+ * answers every relation of a call for one of them: the others go in sent
+ * without it. It says so of a record without an address, and, in two ways, of
+ * one the email already saved does not hold: that the operation is not
+ * allowed, or that the address can only be updated in the draft state. The
+ * code of the second is that of a record the user may not write too, so its
+ * field tells, or its words where no field comes with them.
  *
  * @param errors - What it answered of the row, its codes among them.
  */
@@ -379,6 +386,12 @@ export function refusedForWantOfAnAddress(
 ): boolean {
   return (
     objectApiName === EMAIL_RELATION &&
-    errors.some((error) => error.includes('INVALID_EMAIL_ADDRESS'))
+    errors.some(
+      (error) =>
+        error.includes('INVALID_EMAIL_ADDRESS') ||
+        error.includes('INVALID_OPERATION') ||
+        (error.includes('INSUFFICIENT_ACCESS_OR_READONLY') &&
+          (NAMES_AN_ADDRESS.test(error) || error.includes('draft state'))),
+    )
   );
 }

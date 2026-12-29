@@ -1181,12 +1181,19 @@ describe('BulkDataWriter', () => {
     });
   });
 
-  describe('the relations of emails a call refused for one of them without an address', () => {
-    const REFUSAL = {
+  describe.each([
+    {
       statusCode: 'INVALID_EMAIL_ADDRESS',
       message: 'Lee does not have an accessible email address.',
       fields: ['ToAddress'],
-    };
+    },
+    { statusCode: 'INVALID_OPERATION', message: 'operation is not allowed', fields: [] },
+    {
+      statusCode: 'INSUFFICIENT_ACCESS_OR_READONLY',
+      message: 'Can only be updated in the draft state',
+      fields: ['ToAddress'],
+    },
+  ])('the relations of emails a call refused for the address of one: $statusCode', (REFUSAL) => {
     /** A target that refuses every row of a call with `faulty` in it, as the platform does. */
     const refusing = (h: Harness, faulty: string) =>
       h.sobject.create.mockImplementation(async (batch: Array<Record<string, unknown>>) =>
@@ -1209,7 +1216,7 @@ describe('BulkDataWriter', () => {
       );
 
       expect(refused(outcomes)).toEqual([5]);
-      expect(outcomes[5].errors[0]).toContain('INVALID_EMAIL_ADDRESS');
+      expect(outcomes[5].errors[0]).toContain(REFUSAL.statusCode);
       expect(outcomes[6].id).toBe('0CZ Acme 6');
       expect(h.sobject.create.mock.calls.length).toBeLessThanOrEqual(1 + 2 * 8);
     });
@@ -1222,7 +1229,7 @@ describe('BulkDataWriter', () => {
           ...[1, 2, 3].map((recordIndex) => ({
             recordIndex,
             success: false,
-            error: `INVALID_EMAIL_ADDRESS:${REFUSAL.message}:ToAddress --`,
+            error: `${REFUSAL.statusCode}:${REFUSAL.message}:${REFUSAL.fields.join(' ')} --`,
           })),
         ],
       });
@@ -1236,7 +1243,7 @@ describe('BulkDataWriter', () => {
       ]);
       expect(h.deps.log).toHaveBeenCalledWith(
         expect.stringContaining(
-          '3 row(s) the Bulk API job refused for one of them without an address went again ' +
+          '3 row(s) the Bulk API job refused for the address of one of them went again ' +
             'through REST: 2 saved',
         ),
       );

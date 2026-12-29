@@ -351,6 +351,41 @@ describe('the relations of an email a clone writes', () => {
     });
   });
 
+  it.each([
+    ['operation', 'INVALID_OPERATION: operation is not allowed'],
+    [
+      'draft',
+      'INSUFFICIENT_ACCESS_OR_READONLY: Can only be updated in the draft state [CcAddress]',
+    ],
+  ] as const)(
+    'loses the one Salesforce refuses for its address alone, and no other of its call: %s',
+    async (refusesWith, refusal) => {
+      /** Holds no relation of an address in copy, which its email lists. */
+      class WithoutCopies extends EmailTarget {
+        override query(soql: string): FakeRow[] {
+          const relations = this.tables['EmailMessageRelation'];
+          const at = relations.findIndex((row) => row['RelationType'] === 'CcAddress');
+          if (at >= 0) relations.splice(at, 1);
+          return super.query(soql);
+        }
+      }
+      const target = new WithoutCopies();
+      target.refusesWith = refusesWith;
+      const tables = source();
+      tables['EmailMessage'][0]['CcAddress'] = 'lee@example.com';
+
+      const { summary, line } = await run({ tables, target });
+
+      const [kim] = target.tables['Contact'].map((row) => row['Id']);
+      expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+      // Together, then each on its own.
+      expect(target.sent['EmailMessageRelation']).toHaveLength(2 + 1 + 1);
+      expect(line).toContain('1 succeeded, 1 failed');
+      expect(summary.callsSentAgain).toEqual([{ why: 'address', calls: 2 }]);
+      expect(JSON.stringify(summary.errors)).toContain(refusal);
+    },
+  );
+
   it('ties two contacts of one address, each by a relation of its own', async () => {
     const tables = source();
     tables['Contact'][1]['Email'] = 'kim@example.com';

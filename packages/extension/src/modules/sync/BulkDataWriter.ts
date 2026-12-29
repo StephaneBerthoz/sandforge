@@ -1410,8 +1410,9 @@ export class BulkDataWriter {
    * of the same rows saved.
    *
    * So go the relations of emails a job refused for one of its chunk that names
-   * a record without an address: the org answers the whole chunk that one's
-   * refusal, and through REST they are told apart.
+   * a record without an address, or an address its email does not hold: the org
+   * answers the whole chunk that one's refusal, and through REST they are told
+   * apart.
    *
    * A cancel that came meanwhile sends nothing more: the rows not sent again
    * keep the job's answer.
@@ -1457,7 +1458,7 @@ export class BulkDataWriter {
     this.deps.log(
       `[INFO] ${operation} ${objectName}: ${at.length} row(s) ` +
         (forAnAddress(outcomes[at[0]])
-          ? 'the Bulk API job refused for one of them without an address went again through REST'
+          ? 'the Bulk API job refused for the address of one of them went again through REST'
           : 'a duplicate rule refused in the Bulk API job, which cannot carry the header that ' +
             "lets a rule's matches be saved, went again through REST with it") +
         `: ${saved} saved` +

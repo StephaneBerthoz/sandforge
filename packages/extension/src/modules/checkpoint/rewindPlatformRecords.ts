@@ -144,7 +144,10 @@ export class PlatformRecords {
         limited: () => undefined,
         refusedWithOthers: (answer) =>
           answer?.lost === undefined &&
-          refusedForWantOfAnAddress(this.objectApiName, answer?.error ? [answer.error] : []),
+          refusedForWantOfAnAddress(
+            this.objectApiName,
+            answer?.error ? [[answer.error, ...(answer.named ?? [])].join(' ')] : [],
+          ),
         settle: (part, given, again) => {
           part.forEach((place, at) => {
             const answer = given[at];
