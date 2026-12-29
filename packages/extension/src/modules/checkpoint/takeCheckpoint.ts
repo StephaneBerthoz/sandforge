@@ -589,7 +589,7 @@ function clipped(text: string): string {
 }
 
 /** The refusal of a take while another one, a rewind or an undo of the org holds its lock. */
-function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
+export function takeLockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
   const what =
     holder.operation === 'take'
       ? `A checkpoint of ${orgName} is being taken`
@@ -1494,7 +1494,7 @@ export async function scopeCheckpoint(deps: TakeDeps, request: TakeRequest): Pro
     };
     const refusal =
       holder !== undefined
-        ? lockedRefusal(request.orgName, holder)
+        ? takeLockedRefusal(request.orgName, holder)
         : writing !== undefined
           ? { code: 'RUN_WRITING' as const, message: writing }
           : (held.refusal ?? plan.refusal);
@@ -1832,7 +1832,7 @@ export async function takeCheckpoint(deps: TakeDeps, request: TakeRequest): Prom
   const checkpointId = newFolderId('ck', now());
   const locked = store.lock(organizationId, 'take', checkpointId);
   if ('busy' in locked) {
-    return { taken: false, refusal: lockedRefusal(request.orgName, locked.busy) };
+    return { taken: false, refusal: takeLockedRefusal(request.orgName, locked.busy) };
   }
   let folder: CheckpointFolder | undefined;
   let taking: OrgCheckpoint | undefined;

@@ -277,7 +277,7 @@ export type PreviewOutcome =
 const NOTHING_WRITTEN = 'No record would be read or written.';
 
 /** The refusal a rewind would meet while a take, another rewind or an undo of the org holds its lock. */
-function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
+export function previewLockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
   const what =
     holder.operation === 'take'
       ? `A checkpoint of ${orgName} is being taken`
@@ -761,7 +761,7 @@ export async function previewCheckpoint(
   // page's box beside the erasure lifts the one left.
   const refusal =
     holder !== undefined
-      ? lockedRefusal(orgName, holder)
+      ? previewLockedRefusal(orgName, holder)
       : writing !== undefined
         ? ({ code: 'RUN_WRITING', message: writing } satisfies CheckpointRefusal)
         : (remaking ??

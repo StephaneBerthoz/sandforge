@@ -26,7 +26,12 @@
 import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 import type { MutedAutomation } from '../utils/automation-mute.js';
 import type { OrgFieldClassification } from './dataops.types.js';
-import type { ForgeEmailLimit, ForgeUndoObjectResult } from './forge.types.js';
+import type {
+  EmailDeliverability,
+  EmailSender,
+  ForgeEmailLimit,
+  ForgeUndoObjectResult,
+} from './forge.types.js';
 import type { ISODateString } from './common.types.js';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from './sync.types.js';
 import type { FrozenLoadRecordsInfo } from './frozen.types.js';
@@ -1315,12 +1320,31 @@ export interface CheckpointRefusalReason {
   afterList?: true;
 }
 
+/** The emails a rewind or an undo is refused for: who may send some, and whether the org delivers them. */
+export interface CheckpointRefusedEmails {
+  /** What still runs as the act writes and may send some. */
+  senders: EmailSender[];
+  /** Whether the org delivers them; absent when it was not asked. */
+  reading?: EmailDeliverability;
+  /** Why what may send some could not all be listed. */
+  sendersUnread?: string;
+  /** Refused once the mute was assigned, for what it was to keep quiet and does not. */
+  muteNotHeld?: true;
+}
+
 /** A refusal said before anything runs, with the words a person reads. */
 export interface CheckpointRefusal {
   code: CheckpointRefusalCode;
   message: string;
   /** Of `REWIND_PREDATES_ERASURE`: what `message` says, for a page to word. */
   reasons?: CheckpointRefusalReason[];
+  /** Of `EMAILS_DELIVERED`: what `message` says, for a page to word. */
+  emails?: CheckpointRefusedEmails;
+  /**
+   * The words of this refusal alone, where `message` says beside them what
+   * else refused the act, as it does for a page.
+   */
+  alone?: string;
   /**
    * Of a take past its limit (`TOO_MANY_RECORDS`), the least limit the same
    * take is not refused at: the records of what it keeps there, the objects

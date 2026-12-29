@@ -11951,6 +11951,225 @@
       "maskedAfterPreview": "DataOps on this machine masked {{fields}} after the preview was read (last on {{at}}): the preview does not say what the rewind would leave of them.",
       "maskedUnticked": "This box was unticked: what DataOps masked has changed since you ticked it. Read the list again, then tick it if you still accept it.",
       "erasedUnticked": "This box was unticked: what DataOps erased has changed since you ticked it. Read the list again, then tick it if you still accept it."
+    },
+    "refused": {
+      "nothing": {
+        "done": "No record was read or written.",
+        "written": "No record was written.",
+        "would": "No record would be read or written.",
+        "read": "No record was read.",
+        "imported": "Nothing was imported."
+      },
+      "production": {
+        "unrecorded": "{{org}} is a production org, or cannot be told from one: SandForge has no record of what kind of org it is.",
+        "registered": "{{org}} is a production org, or cannot be told from one: SandForge has it registered as a production org.",
+        "unsaid": "{{org}} is a production org, or cannot be told from one: it did not say what org it is ({{why}}).",
+        "edition": "{{org}} is a production org, or cannot be told from one: its Organization record says IsSandbox false, edition {{edition}}.",
+        "noEdition": "{{org}} is a production org, or cannot be told from one: its Organization record says IsSandbox false, and no edition.",
+        "never": "Checkpoints are for sandboxes, scratch orgs and Developer Edition orgs: SandForge never takes a checkpoint of, or rewinds, a production org."
+      },
+      "untyped": {
+        "session": "{{org}} refused the session SandForge holds for it ({{why}}): reconnect it on the Organizations page, then try again.",
+        "noAnswer": "{{org}} did not answer ({{why}}): try again once it answers.",
+        "recordRefused": "{{org}} would not show its Organization record ({{why}}): reading it takes the View Setup and Configuration permission, which the user SandForge connects as lacks. Give it to them, or connect as a user who has it.",
+        "unreached": "{{org}} could not be reached ({{why}}). Check the network of this machine, then try again. Where it goes out through a proxy, HTTPS_PROXY names it.",
+        "proxy": "{{org}} was not reached: the proxy this machine goes through stopped the call ({{why}}). Check its address, its user and its password, or ask whoever runs it to allow *.salesforce.com on port 443, then try again.",
+        "proxySilent": "{{org}} was not reached: the proxy this machine goes through hung up without an answer. Check its address, or empty HTTPS_PROXY where this machine needs no proxy, then try again.",
+        "proxyUnreadable": "{{org}} was not reached: the user or the password in the address of the proxy holds a special character written as it is, and the address cannot be read. Write each one as its %XX code (%23 for #, %2F for /, %3F for ?), then try again.",
+        "never": "SandForge takes a checkpoint of no org it cannot tell from a production one."
+      },
+      "otherOrg": {
+        "changed": "{{org}} is another org than the one this checkpoint was taken of: its Organization Id has changed, as a sandbox's does when it is refreshed. This checkpoint is of the org before it, and no longer rewinds.",
+        "refreshed": "This sandbox was refreshed on {{date}}: {{org}} is another org now, and this checkpoint is of the org before it, which it no longer rewinds.",
+        "expired": "{{org}} is a scratch org that has expired: its checkpoints no longer rewind it.",
+        "replay": "A checkpoint returns the org it was taken of to a moment; replayed in another org, it sets its records up there again, with new Ids, without its own org.",
+        "import": "{{org}} is another org than the one this file holds a checkpoint of: it is imported for the org it was taken of alone, under any alias of it.",
+        "replayFile": "Replay the file in {{org}} instead.",
+        "importRefreshed": "The sandbox this file's checkpoint was taken of was refreshed on {{date}}: {{org}} is another org now, and the checkpoint can no longer be rewound to."
+      },
+      "needs": {
+        "take": "A checkpoint needs a user with View All Data and Modify All Data: a rewind to it must see and put back what everyone changed.",
+        "preview": "A preview needs a user with View All Data and Modify All Data: a record the user cannot see would read as deleted since, and the rewind it shows must see and put back what everyone changed.",
+        "rewind": "Rewind needs a user with View All Data and Modify All Data: it must see and put back what everyone changed.",
+        "undo": "Undo needs a user with View All Data and Modify All Data: it must see and put back what everyone changed.",
+        "import": "An import needs a user with View All Data and Modify All Data: SandForge never keeps on this machine records its user could not see in the org, and a rewind to it must see and put back what everyone changed."
+      },
+      "needsEach": {
+        "take": "A checkpoint needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it holds: a rewind to it must see and put back what everyone changed there.",
+        "preview": "A preview needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it reads: a record the user cannot see would read as deleted since.",
+        "rewind": "Rewind needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it puts back: it must see and put back what everyone changed there.",
+        "undo": "Undo needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it takes back: it must see and put back what everyone changed there."
+      },
+      "lacks": {
+        "both": "{{user}} doesn't have them.",
+        "viewAll": "{{user}} doesn't have View All Data.",
+        "modifyAll": "{{user}} doesn't have Modify All Data."
+      },
+      "permissions": {
+        "unread": "SandForge could not read whether {{user}} has them ({{why}}), and takes an org that will not say for a user who has neither.",
+        "eachUnread": "SandForge could not read which objects they have View All and Modify All on ({{why}}). View Setup and Configuration lets a user read their own permissions; with View All Data and Modify All Data, nothing needs reading.",
+        "eachNone": "They have View All and Modify All on no object either. Give the user View All and Modify All on the objects to hold, or View All Data and Modify All Data.",
+        "nothingToHold": "{{user}} doesn't have View All Data and Modify All Data, nor View All and Modify All on any object this checkpoint would hold: without them, a checkpoint holds only the objects its user sees and puts back whole. Give the user View All and Modify All on the objects to hold, or View All Data and Modify All Data.",
+        "askedByName": "{{user}} doesn't have View All Data and Modify All Data, and the checkpoint can't hold {{asked}}, asked for by name. Leave these objects out, or give the user View All Data and Modify All Data.",
+        "customize": "{{user}} needs Customize Application to keep and rewind custom settings, and doesn't have it: View All Custom Settings lets a user read them, never write them.",
+        "customizeTake": "Leave the custom settings out of the checkpoint, or give the user Customize Application.",
+        "customizeHeld": "This checkpoint holds custom settings: give the user Customize Application.",
+        "changedAll": "The preview read {{org}} with permissions its user no longer has (View All Data and Modify All Data). Preview the rewind again: it reads the org as the user can now.",
+        "changed": "The preview read {{org}} with permissions its user no longer has ({{objects}}). Preview the rewind again: it reads the org as the user can now.",
+        "otherUser": "This rewind was made as another user than {{user}}: what it deleted is that user's deletion in the recycle bin, which Salesforce brings back only for a user with View All Data and Modify All Data. Undo it as the user it was made as, or as a user with View All Data and Modify All Data.",
+        "notWhole": "Undo takes back what the rewind did to objects {{user}} no longer holds whole ({{objects}}), and is not begun to be left part way. Undo it once the user has View All and Modify All on them again, or as a user with View All Data and Modify All Data."
+      },
+      "notHeld": {
+        "object": "{{object}}: {{user}} doesn't have View All and Modify All on it",
+        "parent": "{{object}}: {{user}} doesn't have View All and Modify All on every record it hangs from{{why}}",
+        "activities": "{{object}}: {{user}} doesn't have View All Data and Modify All Data, which tasks and events need, as Salesforce has no View All for activities",
+        "catalog": "{{object}}: {{user}} doesn't have View All Data and Modify All Data, which products and price books need, as Salesforce has no View All or Modify All for them",
+        "files": "{{object}}: {{user}} doesn't have View All Data and Modify All Data, which files need, as nothing else proves who sees every file",
+        "settings": "{{object}}: {{user}} doesn't have View All Data and Modify All Data, which custom settings need, as no permission on an object proves who sees and writes every row"
+      },
+      "writing": {
+        "take": "A checkpoint of {{org}} is being taken (process {{pid}} on {{host}}).",
+        "rewind": "A rewind is writing to {{org}} (process {{pid}} on {{host}}).",
+        "undo": "An undo is writing to {{org}} (process {{pid}} on {{host}}).",
+        "empty": "An emptying of its objects is writing to {{org}} (process {{pid}} on {{host}}).",
+        "delete": "SandForge is deleting checkpoints of {{org}} (process {{pid}} on {{host}}).",
+        "run": "A SandForge run is writing to {{org}}."
+      },
+      "then": {
+        "take": "Take the checkpoint once that has ended.",
+        "rewind": "Rewind once that has ended.",
+        "undo": "Undo the rewind once that has ended.",
+        "delete": "Delete it once that has ended.",
+        "change": "Change it once that has ended."
+      },
+      "notDeleted": "The checkpoint was not deleted.",
+      "notChanged": "The checkpoint was not changed.",
+      "automation": {
+        "rewind_one": "{{org}}: {{formatted}} flow, trigger or rule of {{objects}} runs as the rewind brings records back, gives them their values back or deletes them.",
+        "rewind_other": "{{org}}: {{formatted}} flows, triggers or rules of {{objects}} run as the rewind brings records back, gives them their values back or deletes them.",
+        "rewindRecreates_one": "{{org}}: {{formatted}} flow, trigger or rule of {{objects}} runs as the rewind brings records back, makes them again, gives them their values back or deletes them.",
+        "rewindRecreates_other": "{{org}}: {{formatted}} flows, triggers or rules of {{objects}} run as the rewind brings records back, makes them again, gives them their values back or deletes them.",
+        "undo_one": "{{org}}: {{formatted}} flow, trigger or rule of {{objects}} runs as the undo brings records back, gives them their values back or sends them back to the recycle bin.",
+        "undo_other": "{{org}}: {{formatted}} flows, triggers or rules of {{objects}} run as the undo brings records back, gives them their values back or sends them back to the recycle bin.",
+        "undoDrafts_one": "{{org}}: {{formatted}} flow, trigger or rule of {{objects}} runs as the undo brings records back, gives them their values back, sets an order back to Draft or sends them back to the recycle bin.",
+        "undoDrafts_other": "{{org}}: {{formatted}} flows, triggers or rules of {{objects}} run as the undo brings records back, gives them their values back, sets an order back to Draft or sends them back to the recycle bin.",
+        "unread": {
+          "rewind": "{{org}}: what runs as the rewind writes could not all be read, so automation may run.",
+          "undo": "{{org}}: what runs as the undo writes could not all be read, so automation may run."
+        },
+        "emailsUncounted": {
+          "rewind": "The emails it sends as the rewind writes were not counted against its daily limits, as what sends them was not read ({{why}}).",
+          "undo": "The emails it sends as the undo writes were not counted against its daily limits, as what sends them was not read ({{why}})."
+        }
+      },
+      "accept": {
+        "automationRewind": "Rewind refused; accept that it runs to rewind all the same.",
+        "automationUndo": "Undo refused; accept that it runs to undo the rewind all the same.",
+        "noUndo": "Rewind refused; accept that Undo couldn't bring them back to rewind all the same.",
+        "recreate": "Rewind refused; accept that they get new Ids to rewind all the same.",
+        "unseen": "Rewind refused; accept that it deletes what {{user}} can't see to rewind all the same."
+      },
+      "noUndo": {
+        "withParent_one": "Undo couldn't bring back {{formatted}} {{objects}} record this rewind deletes: Salesforce undeletes it only with its parent, which stays.",
+        "withParent_other": "Undo couldn't bring back {{formatted}} {{objects}} records this rewind deletes: Salesforce undeletes them only with their parent, which stays.",
+        "beforeParent_one": "Undo couldn't bring back {{formatted}} {{objects}} record this rewind deletes: deleted before a record it points at, which the rewind deletes next, Salesforce cannot bring it back after that.",
+        "beforeParent_other": "Undo couldn't bring back {{formatted}} {{objects}} records this rewind deletes: deleted before a record they point at, which the rewind deletes next, Salesforce cannot bring them back after that."
+      },
+      "recreate_one": "{{formatted}} {{objects}} record deleted since is no longer in the recycle bin, or Salesforce keeps it there for good: this rewind makes it again from the checkpoint, with a new Id. Anything outside Salesforce that names their old Ids — an integration, a link, a report filter — no longer finds them.",
+      "recreate_other": "{{formatted}} {{objects}} records deleted since are no longer in the recycle bin, or Salesforce keeps them there for good: this rewind makes them again from the checkpoint, with new Ids. Anything outside Salesforce that names their old Ids — an integration, a link, a report filter — no longer finds them.",
+      "emails": {
+        "rewind": "This rewind would make {{org}} send {{sent}}.",
+        "undo": "This undo would make {{org}} send {{sent}}.",
+        "past": "Past the limit, each record whose flow fails in the save is refused (CANNOT_EXECUTE_FLOW_TRIGGER), and the org's own emails stop for the rest of the day.",
+        "then": {
+          "rewind": "Turn off what sends them, or assign the user a bypass that keeps it quiet, then rewind again.",
+          "undo": "Turn off what sends them, or assign the user a bypass that keeps it quiet, then undo the rewind again."
+        },
+        "single_one": "about {{formatted}} single email, {{back}} of {{max}} left today",
+        "single_other": "about {{formatted}} single emails, {{back}} of {{max}} left today",
+        "singleWithAlerts_one": "about {{formatted}} single email (its email alerts among them, as a Developer Edition counts them), {{back}} of {{max}} left today",
+        "singleWithAlerts_other": "about {{formatted}} single emails (its email alerts among them, as a Developer Edition counts them), {{back}} of {{max}} left today",
+        "workflow_one": "about {{formatted}} workflow email, {{back}} of {{max}} left today",
+        "workflow_other": "about {{formatted}} workflow emails, {{back}} of {{max}} left today"
+      },
+      "budget": {
+        "take": "This checkpoint takes about {{number}} API requests; {{org}} has {{back}} of its {{max}} left today.",
+        "rewind": "This rewind takes about {{number}} API requests; {{org}} has {{back}} of its {{max}} left today.",
+        "undo": "This undo takes about {{number}} API requests; {{org}} has {{back}} of its {{max}} left today.",
+        "part": {
+          "mute": "{{muting}} of them assign and take back the permission sets that mute {{org}}'s automation.",
+          "delivers": "{{asking}} of them read whether {{org}} delivers its emails."
+        },
+        "then": {
+          "take": "Take it once the org has requests to spare — the limit is counted over the last 24 hours — or pick fewer objects.",
+          "rewind": "Rewind once the org has requests to spare — the limit is counted over the last 24 hours — or rewind fewer of its objects at a time, ticked in the preview, which sends only theirs.",
+          "undo": "Undo the rewind once the org has requests to spare — the limit is counted over the last 24 hours — while the recycle bin still holds what it brings back."
+        },
+        "unread": "{{org}} did not say how many API requests it has left today: {{why}}"
+      },
+      "files": {
+        "rewind_one": "Bringing back {{formatted}} file takes {{size}} MB of file storage; {{org}} has {{number}} MB left. Free file storage, then rewind again.",
+        "rewind_other": "Bringing back {{formatted}} files takes {{size}} MB of file storage; {{org}} has {{number}} MB left. Free file storage, then rewind again.",
+        "undo_one": "Bringing back {{formatted}} file takes {{size}} MB of file storage; {{org}} has {{number}} MB left. Free file storage, then undo the rewind again while the recycle bin still holds them.",
+        "undo_other": "Bringing back {{formatted}} files takes {{size}} MB of file storage; {{org}} has {{number}} MB left. Free file storage, then undo the rewind again while the recycle bin still holds them."
+      },
+      "notConnected": "{{org}} is not connected in SandForge: connect it on the Organizations page, then try again.",
+      "orgUnknown": "SandForge no longer has this org connected: connect it on the Organizations page first.",
+      "previewGone": "The preview this rewind was confirmed on is no longer kept on this machine: preview the rewind to “{{name}}” again, then rewind.",
+      "planGone": "The preview to plan this selection from is no longer kept on this machine: preview the rewind to “{{name}}” again.",
+      "taking": "The checkpoint “{{name}}” is being taken, or its take never ended: it can be used once taken, or deleted.",
+      "failed": "The take of checkpoint “{{name}}” failed: it can only be deleted.",
+      "notFound": "This checkpoint is no longer kept on this machine ({{id}}).",
+      "damaged": "The file of this checkpoint cannot be read ({{id}}): it can only be deleted.",
+      "notHeldObjects": "The checkpoint “{{name}}” does not hold {{asked}}: a rewind is limited to objects it holds.",
+      "store": {
+        "file": "The checkpoints cannot be kept in {{path}}: it is a file, not a folder.",
+        "otherOwner": "The checkpoints cannot be kept in {{path}}: another user of this machine owns it, and could read and replace the checkpoints in it.",
+        "notMade": "The checkpoints cannot be kept in {{path}}: it could not be made{{why}}."
+      },
+      "undoClosed": {
+        "notLast": "This rewind can no longer be undone: it is not the last rewind to “{{name}}”.",
+        "undone": "This rewind can no longer be undone: it was undone on {{date}}, and what anyone changed since the rewind stays as it is.",
+        "over": "This rewind can no longer be undone: its 15 days ended on {{date}}, and what it deleted may have left the recycle bin.",
+        "only": "This rewind can no longer be undone: Undo is offered for the last rewind of an org only, while its journal is kept on this machine."
+      },
+      "emailsDelivered": {
+        "all": "{{org}} delivers every email its automation sends (Setup > Deliverability: All email), and what still runs as it writes may send some: {{senders}}.",
+        "unread": "Whether {{org}} delivers the emails its automation sends could not be read ({{why}}), and what still runs as it writes may send some: {{senders}}.",
+        "notMuted": "Muting did not hold every permission set it was to assign, and what they were to keep quiet still runs and may send emails: {{senders}}.",
+        "liftRewind": "Tick “{{box}}” in the preview to rewind all the same.",
+        "liftMute": "Untick the mute of the automation to be asked about them, and rewind all the same.",
+        "liftUndo": "Tick the box for these emails in the undo's confirmation to undo all the same."
+      },
+      "unseen_one": "Deleting {{formatted}} {{object}} record created since also deletes what {{user}} can't see under it in {{objects}}: Rewind can't count those.",
+      "unseen_other": "Deleting {{formatted}} {{object}} records created since also deletes what {{user}} can't see under them in {{objects}}: Rewind can't count those.",
+      "tooMany": "The objects this checkpoint would keep hold {{number}} records in {{org}}, past its limit of {{limit}}: pick fewer objects.",
+      "file": {
+        "missing": "This is not a checkpoint file SandForge exported: there is no such file.",
+        "unreadable": "This is not a checkpoint file SandForge exported: it cannot be read.",
+        "foreign": "This is not a checkpoint file SandForge exported: it does not start with a checkpoint file’s header.",
+        "newer": "This file was made by SandForge {{name}}, with checkpoint format {{number}} in file format {{of}}, which this SandForge does not read: update SandForge, then import it.",
+        "changed": "This checkpoint file was changed or damaged after it was exported: ask for it again, or export it again.",
+        "gone": "This window no longer knows the file to import: choose it again with Import…."
+      },
+      "key": {
+        "wrong": "This key is not the one the file was exported with.",
+        "malformed": "That is not a key SandForge draws: 52 letters and digits, in groups of four as the export showed it."
+      },
+      "disk": "The checkpoint takes about {{size}} MB on this machine, and its disk has {{room}} MB free: make room, then import it.",
+      "kept": {
+        "otherOrg": "A checkpoint {{id}} is kept on this machine already, of another org: delete it first to import this file.",
+        "damaged": "A checkpoint {{id}} is kept on this machine already, damaged: delete it first to import this file.",
+        "differs": "A checkpoint {{id}} is kept on this machine already, and differs from this one: delete it first to import this file."
+      },
+      "noDialog": {
+        "export": "This window has no dialog to ask where the file goes: export the checkpoint with npx sandforge checkpoint export. Nothing was written.",
+        "import": "This window has no dialog to ask which file to read: import it with npx sandforge checkpoint import."
+      },
+      "exported": {
+        "there": "{{path}} is there already: name another file, or move that one away first.",
+        "moved": "A file of the checkpoint changed while it was exported: export it again."
+      }
     }
   },
   "recovery": {

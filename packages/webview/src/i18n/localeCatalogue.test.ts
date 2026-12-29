@@ -1461,7 +1461,7 @@ describe('Checkpoint & Rewind names each thing with one word, in each language',
     'pt-BR': /pontos?(?:\(s\))? de verificação/iu,
   };
   /** The English word, but in a command or file name such as sandforge-checkpoint. */
-  const ENGLISH_WORD = /(?<![\p{L}-])checkpoints?(?!\p{L})/iu;
+  const ENGLISH_WORD = /(?<![\p{L}-]|npx sandforge )checkpoints?(?!\p{L})/iu;
 
   /*
    * The panels said "Points de contrôle", "Prüfpunkt" and チェックポイント, and
@@ -1487,6 +1487,7 @@ describe('Checkpoint & Rewind names each thing with one word, in each language',
     expect(ENGLISH_WORD.test('SandForge : Ouvrir Checkpoints')).toBe(true);
     expect(ENGLISH_WORD.test('Ses {0} checkpoint(s) gardés sur cette machine')).toBe(true);
     expect(ENGLISH_WORD.test('pnpm exec tsx cli/sandforge-checkpoint.ts')).toBe(false);
+    expect(ENGLISH_WORD.test('npx sandforge checkpoint import')).toBe(false);
   });
 
   /*

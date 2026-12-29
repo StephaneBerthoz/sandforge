@@ -271,26 +271,34 @@ describe('ImportCheckpoint', () => {
   });
 
   it.each([
-    ['IMPORT_KEY', 'This key is not the one the file was exported with. Nothing was imported.'],
+    [
+      'IMPORT_KEY',
+      'This key is not the one the file was exported with. Nothing was imported.',
+      'This key is not the one the file was exported with. Nothing was imported.',
+    ],
     [
       'IMPORT_DAMAGED',
-      'This checkpoint file holds a block that does not decrypt: it was changed or damaged after it was exported. Nothing was imported.',
+      'This checkpoint file holds a block, the 1st of 3, that does not decrypt: it was changed or damaged after it was exported. Nothing was imported.',
+      'This checkpoint file was changed or damaged after it was exported: ask for it again, or export it again. Nothing was imported.',
     ],
     [
       'PERMISSIONS',
-      'An import needs a user with View All Data and Modify All Data in DEV-SB. Nothing was imported.',
+      "An import needs a user with View All Data and Modify All Data: SandForge never keeps on this machine records its user could not see in the org, and a rewind to it must see and put back what everyone changed. dev@example.com doesn't have View All Data. No record was read or written.",
+      "An import needs a user with View All Data and Modify All Data: SandForge never keeps on this machine records its user could not see in the org, and a rewind to it must see and put back what everyone changed. dev@example.com doesn't have View All Data. No record was read or written.",
     ],
     [
       'IMPORT_KEPT_OTHER',
-      'A checkpoint ck-20261020-140512-a1b2 is kept on this machine already, another one: delete it first to import this file. Nothing was imported.',
+      'A checkpoint ck-20261020-140512-a1b2 is kept on this machine already, and differs from this one: delete it first to import this file. Nothing was imported.',
+      'A checkpoint ck-20261020-140512-a1b2 is kept on this machine already, and differs from this one: delete it first to import this file. Nothing was imported.',
     ],
+    ['IMPORT_ERROR', 'EIO: i/o error, read', 'EIO: i/o error, read'],
   ])(
-    'says the refusal %s in the extension’s words, and lets the key be typed again',
-    (code, message) => {
+    'says why an import was refused (%s), and lets the key be typed again',
+    (code, message, said) => {
       const { onImported } = renderImport();
       importWith(SHOWN_KEY);
       act(() => host.current?.fail('checkpoint:import', { code, message }));
-      expect(screen.getByTestId('checkpoint-import-error')).toHaveTextContent(message);
+      expect(screen.getByTestId('checkpoint-import-error')).toHaveTextContent(said);
       expect(screen.getByLabelText('Key the file was exported with')).toBeInTheDocument();
       expect(onImported).not.toHaveBeenCalled();
     },

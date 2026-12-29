@@ -791,7 +791,7 @@ describe('docs/modules/checkpoint.md', () => {
     expect(PREVIEW).toContain('checkpointEmailsUncounted(records, running)');
     for (const act of [REWIND, UNDO]) {
       expect(act).toContain('uncounted !== undefined)');
-      expect(act).toContain('automationRefusal(orgName, automation, steps, uncounted)');
+      expect(act).toContain('AutomationRefusal(orgName, automation, steps, uncounted)');
     }
     expect(label('checkpoint.preview.emails.uncounted')).toContain('were not counted');
 

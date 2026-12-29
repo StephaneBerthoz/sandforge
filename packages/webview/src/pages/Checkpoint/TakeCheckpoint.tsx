@@ -47,6 +47,7 @@ import {
   takeKeepOf,
   takeLimitOf,
 } from './checkpointFacts';
+import { checkpointErrorText, checkpointRefusalText } from './checkpointRefusal';
 import { CheckpointsLink } from './CheckpointsLink';
 import { CHECKPOINT_OBJECT_ROWS_MAX } from '../../utils/checkpointLimits';
 import { orgDisplayName } from '@sandforge/shared';
@@ -321,7 +322,7 @@ export const TakeCheckpoint: React.FC<TakeCheckpointProps> = ({
               </p>
             ) : (
               <ErrorBanner
-                message={take.error}
+                message={checkpointErrorText(t, take.error, take.errorCode, { orgName })}
                 code={take.errorCode}
                 data-testid="checkpoint-take-error"
               />
@@ -970,7 +971,11 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
   if (error && !reading) {
     body = (
       <div className="flex flex-col items-start gap-2">
-        <ErrorBanner message={error} code={errorCode} data-testid="checkpoint-scope-error" />
+        <ErrorBanner
+          message={checkpointErrorText(t, error, errorCode, { orgName })}
+          code={errorCode}
+          data-testid="checkpoint-scope-error"
+        />
         <Button
           variant="secondary"
           size="sm"
@@ -1002,7 +1007,7 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
         className="text-xs font-medium text-text-primary"
         data-testid="checkpoint-refusal"
       >
-        {answer.refusal.message}
+        {checkpointRefusalText(t, answer.refusal, { orgName }) ?? answer.refusal.message}
       </p>
     );
   } else {
@@ -1027,7 +1032,8 @@ const BeforeItRuns: React.FC<BeforeItRunsProps> = ({
               most: formatNumber(CHECKPOINT_OBJECT_ROWS_MAX),
             },
           )
-        : answer.refusal?.message;
+        : answer.refusal &&
+          (checkpointRefusalText(t, answer.refusal, { orgName }) ?? answer.refusal.message);
     body = (
       <div className="flex flex-col gap-1.5 text-xs text-text-primary">
         {refusal !== undefined && (

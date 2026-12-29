@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import {
   diffObject,
   fakeHost,
@@ -63,7 +64,7 @@ function renderRun(state: RunState = RUNNING, run: RunShown = REWIND) {
         {...spies}
       />,
     );
-  return { ...spies, rerender };
+  return { ...spies, rerender, unmount: view.unmount };
 }
 
 describe('RewindRun', () => {
@@ -217,16 +218,71 @@ describe('RewindRun', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('says a rewind the extension refused, in its words', () => {
-    renderRun({
+  it('says a rewind the extension refused, in words of its own when it has some', () => {
+    const refused = (error: string, errorCode: string): RunState => ({
       ...RUNNING,
       loading: false,
-      error: 'A SandForge run is writing to DEV-SB: rewind once it has ended.',
-      errorCode: 'RUN_WRITING',
+      error,
+      errorCode,
     });
-    expect(screen.getByTestId('checkpoint-run-error')).toHaveTextContent(
-      'A SandForge run is writing to DEV-SB: rewind once it has ended.',
+    const { unmount } = renderRun(
+      refused('A SandForge run is writing to DEV-SB: rewind once it has ended.', 'RUN_WRITING'),
     );
+    expect(screen.getByTestId('checkpoint-run-error')).toHaveTextContent(
+      'A SandForge run is writing to DEV-SB. Rewind once that has ended.',
+    );
+    unmount();
+    renderRun(refused('UNABLE_TO_LOCK_ROW: try later', 'CHECKPOINT_REWIND_ERROR'));
+    expect(screen.getByTestId('checkpoint-run-error')).toHaveTextContent(
+      'UNABLE_TO_LOCK_ROW: try later',
+    );
+  });
+
+  describe('in French', () => {
+    beforeEach(async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+    });
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+
+    it('says each reason a rewind was refused for, the emails with who sends them and the box', () => {
+      const automation =
+        'DEV-SB: 2 flow(s), trigger(s) or rule(s) of Case run as the rewind brings records back, ' +
+        'gives them their values back or deletes them. Rewind refused; accept that it runs to ' +
+        'rewind all the same. Nothing was written.';
+      const delivered = 'DEV-SB delivers every email its automation sends.';
+      renderRun({
+        ...RUNNING,
+        loading: false,
+        error: `${automation} ${delivered}`,
+        errorCode: 'AUTOMATION',
+        errorPayload: {
+          code: 'AUTOMATION',
+          message: `${automation} ${delivered}`,
+          alone: automation,
+          alsoRefused: [
+            {
+              code: 'EMAILS_DELIVERED',
+              message: delivered,
+              emails: {
+                senders: [
+                  { kind: 'flow', name: 'Case touch', objectApiName: 'Case', why: 'email' },
+                ],
+                reading: { level: 'all' },
+              },
+            },
+          ],
+        },
+      });
+      const said = screen.getByTestId('checkpoint-run-error').textContent;
+      expect(said).toContain('2 Flows, triggers ou règles de Case');
+      expect(said).toContain('Flow « Case touch » sur Case');
+      expect(said).toContain('Laisser DEV-SB envoyer ces e-mails');
+      expect(said).not.toContain('Rewind refused');
+      expect(said).not.toContain('delivers every email');
+    });
   });
 
   it('offers to say a job a rewind or an undo was refused for has ended, when the org would not let it be read', () => {

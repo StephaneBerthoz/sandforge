@@ -1,5 +1,3 @@
-import type { TFunction } from 'i18next';
-
 /**
  * Words joined as the interface language lists them — "a", "a and b",
  * "a, b and c" — with the language's own separators (`common.list.separator`
@@ -26,7 +24,7 @@ export function listWords(items: readonly string[], t: (key: string) => string):
  * @param hiddenByPackage - The package, by its namespace; absent for one no package hides.
  */
 export function withItsPackage(
-  t: TFunction,
+  t: (key: string, options?: Record<string, unknown>) => string,
   name: string,
   hiddenByPackage: string | undefined,
 ): string {

@@ -11951,6 +11951,225 @@
       "maskedAfterPreview": "DataOps enmascaró en este equipo {{fields}} después de leer la vista previa (la última vez el {{at}}): la vista previa no dice qué dejaría de ellos el retroceso.",
       "maskedUnticked": "Esta casilla se desmarcó: lo que DataOps enmascaró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta.",
       "erasedUnticked": "Esta casilla se desmarcó: lo que DataOps borró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta."
+    },
+    "refused": {
+      "nothing": {
+        "done": "No se leyó ni se escribió ningún registro.",
+        "written": "No se escribió ningún registro.",
+        "would": "No se leería ni se escribiría ningún registro.",
+        "read": "No se leyó ningún registro.",
+        "imported": "No se importó nada."
+      },
+      "production": {
+        "unrecorded": "{{org}} es una org de producción, o nada la distingue de una: SandForge no tiene registrado qué tipo de org es.",
+        "registered": "{{org}} es una org de producción, o nada la distingue de una: SandForge la tiene registrada como org de producción.",
+        "unsaid": "{{org}} es una org de producción, o nada la distingue de una: no dijo qué org es ({{why}}).",
+        "edition": "{{org}} es una org de producción, o nada la distingue de una: su registro Organization indica IsSandbox false, edición {{edition}}.",
+        "noEdition": "{{org}} es una org de producción, o nada la distingue de una: su registro Organization indica IsSandbox false, sin edición.",
+        "never": "Los puntos de control son para sandboxes, scratch orgs y orgs Developer Edition: SandForge nunca crea un punto de control de una org de producción ni la retrocede."
+      },
+      "untyped": {
+        "session": "{{org}} rechazó la sesión que SandForge guarda para ella ({{why}}): vuelva a conectarla en la página Organizaciones y vuelva a intentarlo.",
+        "noAnswer": "{{org}} no respondió ({{why}}): vuelva a intentarlo cuando responda.",
+        "recordRefused": "{{org}} no mostró su registro Organization ({{why}}): leerlo requiere el permiso View Setup and Configuration, que le falta al usuario con el que se conecta SandForge. Déselo, o conéctese con un usuario que lo tenga.",
+        "unreached": "No se pudo llegar a {{org}} ({{why}}). Compruebe la red de este equipo y vuelva a intentarlo. Si sale por un proxy, HTTPS_PROXY lo nombra.",
+        "proxy": "No se llegó a {{org}}: el proxy por el que sale este equipo detuvo la llamada ({{why}}). Compruebe su dirección, su usuario y su contraseña, o pida a quien lo administra que permita *.salesforce.com en el puerto 443, y vuelva a intentarlo.",
+        "proxySilent": "No se llegó a {{org}}: el proxy por el que sale este equipo cortó sin responder. Compruebe su dirección, o vacíe HTTPS_PROXY si este equipo no necesita proxy, y vuelva a intentarlo.",
+        "proxyUnreadable": "No se llegó a {{org}}: el usuario o la contraseña en la dirección del proxy contiene un carácter especial escrito tal cual, y la dirección no se puede leer. Escriba cada uno con su código %XX (%23 para #, %2F para /, %3F para ?) y vuelva a intentarlo.",
+        "never": "SandForge no crea puntos de control de ninguna org que no pueda distinguir de una de producción."
+      },
+      "otherOrg": {
+        "changed": "{{org}} es otra org que aquella de la que se creó este punto de control: su Id de organización cambió, como el de un sandbox al actualizarlo. Este punto de control es de la org anterior, y ya no la retrocede.",
+        "refreshed": "Este sandbox se actualizó el {{date}}: {{org}} es ahora otra org, y este punto de control es de la org anterior, que ya no retrocede.",
+        "expired": "{{org}} es una scratch org que caducó: sus puntos de control ya no la retroceden.",
+        "replay": "Un punto de control devuelve a un momento la org de la que se creó; reproducido en otra org, vuelve a crear allí sus registros, con Id nuevos, sin su propia org.",
+        "import": "{{org}} es otra org que aquella de la que este archivo contiene un punto de control: solo se importa para la org de la que se creó, con cualquiera de sus alias.",
+        "replayFile": "Reproduzca mejor el archivo en {{org}}.",
+        "importRefreshed": "El sandbox del que se creó el punto de control de este archivo se actualizó el {{date}}: {{org}} es ahora otra org, y ya no se puede retroceder a ese punto de control."
+      },
+      "needs": {
+        "take": "Un punto de control requiere un usuario con View All Data y Modify All Data: un retroceso a él debe ver y restituir lo que cambió cada persona.",
+        "preview": "Una vista previa requiere un usuario con View All Data y Modify All Data: un registro que el usuario no ve parecería eliminado desde entonces, y el retroceso que muestra debe ver y restituir lo que cambió cada persona.",
+        "rewind": "El retroceso requiere un usuario con View All Data y Modify All Data: debe ver y restituir lo que cambió cada persona.",
+        "undo": "Deshacer requiere un usuario con View All Data y Modify All Data: debe ver y restituir lo que cambió cada persona.",
+        "import": "Una importación requiere un usuario con View All Data y Modify All Data: SandForge nunca conserva en esta máquina registros que su usuario no podría ver en la org, y un retroceso a él debe ver y restituir lo que cambió cada persona."
+      },
+      "needsEach": {
+        "take": "Un punto de control requiere un usuario con View All Data y Modify All Data, o con View All y Modify All en cada objeto que guarda: un retroceso a él debe ver y restituir lo que cambió cada persona en ellos.",
+        "preview": "Una vista previa requiere un usuario con View All Data y Modify All Data, o con View All y Modify All en cada objeto que lee: un registro que el usuario no ve parecería eliminado desde entonces.",
+        "rewind": "El retroceso requiere un usuario con View All Data y Modify All Data, o con View All y Modify All en cada objeto que restituye: debe ver y restituir lo que cambió cada persona en ellos.",
+        "undo": "Deshacer requiere un usuario con View All Data y Modify All Data, o con View All y Modify All en cada objeto que revierte: debe ver y restituir lo que cambió cada persona en ellos."
+      },
+      "lacks": {
+        "both": "{{user}} no los tiene.",
+        "viewAll": "{{user}} no tiene View All Data.",
+        "modifyAll": "{{user}} no tiene Modify All Data."
+      },
+      "permissions": {
+        "unread": "SandForge no pudo leer si {{user}} los tiene ({{why}}), y si la org no lo dice, da por hecho que el usuario no tiene ninguno.",
+        "eachUnread": "SandForge no pudo leer sobre qué objetos tiene View All y Modify All ese usuario ({{why}}). View Setup and Configuration permite a un usuario leer sus propios permisos; con View All Data y Modify All Data, no hay nada que leer.",
+        "eachNone": "Ese usuario tampoco tiene View All y Modify All en ningún objeto. Déle View All y Modify All en los objetos que se guardarán, o View All Data y Modify All Data.",
+        "nothingToHold": "{{user}} no tiene View All Data y Modify All Data, ni View All y Modify All en ningún objeto que este punto de control guardaría: sin ellos, un punto de control solo guarda los objetos que su usuario ve y restituye enteros. Dé al usuario View All y Modify All en los objetos que se guardarán, o View All Data y Modify All Data.",
+        "askedByName": "{{user}} no tiene View All Data y Modify All Data, y el punto de control no puede guardar lo pedido por su nombre: {{asked}}. Deje fuera esos objetos, o dé al usuario View All Data y Modify All Data.",
+        "customize": "{{user}} necesita Customize Application para guardar y retroceder configuraciones personalizadas, y no lo tiene: View All Custom Settings permite leerlas, nunca escribirlas.",
+        "customizeTake": "Deje las configuraciones personalizadas fuera del punto de control, o dé al usuario Customize Application.",
+        "customizeHeld": "Este punto de control guarda configuraciones personalizadas: dé al usuario Customize Application.",
+        "changedAll": "La vista previa leyó {{org}} con permisos que su usuario ya no tiene (View All Data y Modify All Data). Vuelva a abrir la vista previa del retroceso: lee la org como el usuario puede ahora.",
+        "changed": "La vista previa leyó {{org}} con permisos que su usuario ya no tiene ({{objects}}). Vuelva a abrir la vista previa del retroceso: lee la org como el usuario puede ahora.",
+        "otherUser": "Este retroceso lo hizo otro usuario que {{user}}: lo que eliminó es, en la papelera, la eliminación de ese usuario, que Salesforce solo recupera para un usuario con View All Data y Modify All Data. Deshágalo con el usuario que lo hizo, o con un usuario con View All Data y Modify All Data.",
+        "notWhole": "Deshacer revierte lo que el retroceso hizo en objetos que {{user}} ya no tiene enteros ({{objects}}), y no se empieza para quedarse a medias. Deshágalo cuando el usuario vuelva a tener View All y Modify All en ellos, o con un usuario con View All Data y Modify All Data."
+      },
+      "notHeld": {
+        "object": "{{object}}: {{user}} no tiene View All y Modify All en él",
+        "parent": "{{object}}: {{user}} no tiene View All y Modify All en cada registro del que depende{{why}}",
+        "activities": "{{object}}: {{user}} no tiene View All Data y Modify All Data, necesario para tareas y eventos, porque Salesforce no tiene View All para actividades",
+        "catalog": "{{object}}: {{user}} no tiene View All Data y Modify All Data, necesario para productos y listas de precios, porque Salesforce no tiene View All ni Modify All para ellos",
+        "files": "{{object}}: {{user}} no tiene View All Data y Modify All Data, necesario para los archivos, porque nada más prueba quién ve cada archivo",
+        "settings": "{{object}}: {{user}} no tiene View All Data y Modify All Data, necesario para las configuraciones personalizadas, porque ningún permiso sobre un objeto prueba quién ve y escribe cada fila"
+      },
+      "writing": {
+        "take": "Se está creando un punto de control de {{org}} (proceso {{pid}} en {{host}}).",
+        "rewind": "Un retroceso está escribiendo en {{org}} (proceso {{pid}} en {{host}}).",
+        "undo": "Se está deshaciendo un retroceso en {{org}} (proceso {{pid}} en {{host}}).",
+        "empty": "Un vaciado de objetos está escribiendo en {{org}} (proceso {{pid}} en {{host}}).",
+        "delete": "SandForge está eliminando puntos de control de {{org}} (proceso {{pid}} en {{host}}).",
+        "run": "Una ejecución de SandForge está escribiendo en {{org}}."
+      },
+      "then": {
+        "take": "Cree el punto de control cuando eso haya terminado.",
+        "rewind": "Retroceda cuando eso haya terminado.",
+        "undo": "Deshaga el retroceso cuando eso haya terminado.",
+        "delete": "Elimínelo cuando eso haya terminado.",
+        "change": "Cámbielo cuando eso haya terminado."
+      },
+      "notDeleted": "El punto de control no se eliminó.",
+      "notChanged": "El punto de control no se cambió.",
+      "automation": {
+        "rewind_one": "{{org}}: {{formatted}} flujo, trigger o regla de {{objects}} se ejecuta cuando el retroceso recupera registros, les devuelve sus valores o los elimina.",
+        "rewind_other": "{{org}}: {{formatted}} flujos, triggers o reglas de {{objects}} se ejecutan cuando el retroceso recupera registros, les devuelve sus valores o los elimina.",
+        "rewindRecreates_one": "{{org}}: {{formatted}} flujo, trigger o regla de {{objects}} se ejecuta cuando el retroceso recupera registros, los vuelve a crear, les devuelve sus valores o los elimina.",
+        "rewindRecreates_other": "{{org}}: {{formatted}} flujos, triggers o reglas de {{objects}} se ejecutan cuando el retroceso recupera registros, los vuelve a crear, les devuelve sus valores o los elimina.",
+        "undo_one": "{{org}}: {{formatted}} flujo, trigger o regla de {{objects}} se ejecuta cuando el deshacer recupera registros, les devuelve sus valores o los envía de nuevo a la papelera.",
+        "undo_other": "{{org}}: {{formatted}} flujos, triggers o reglas de {{objects}} se ejecutan cuando el deshacer recupera registros, les devuelve sus valores o los envía de nuevo a la papelera.",
+        "undoDrafts_one": "{{org}}: {{formatted}} flujo, trigger o regla de {{objects}} se ejecuta cuando el deshacer recupera registros, les devuelve sus valores, devuelve un pedido a Draft o los envía de nuevo a la papelera.",
+        "undoDrafts_other": "{{org}}: {{formatted}} flujos, triggers o reglas de {{objects}} se ejecutan cuando el deshacer recupera registros, les devuelve sus valores, devuelve un pedido a Draft o los envía de nuevo a la papelera.",
+        "unread": {
+          "rewind": "{{org}}: no se pudo leer todo lo que se ejecuta cuando el retroceso escribe, así que pueden ejecutarse automatizaciones.",
+          "undo": "{{org}}: no se pudo leer todo lo que se ejecuta cuando el deshacer escribe, así que pueden ejecutarse automatizaciones."
+        },
+        "emailsUncounted": {
+          "rewind": "Los correos que envía cuando el retroceso escribe no se contaron en sus límites diarios, porque no se leyó qué los envía ({{why}}).",
+          "undo": "Los correos que envía cuando el deshacer escribe no se contaron en sus límites diarios, porque no se leyó qué los envía ({{why}})."
+        }
+      },
+      "accept": {
+        "automationRewind": "Retroceso rechazado; acepte que se ejecute para retroceder de todos modos.",
+        "automationUndo": "Deshacer rechazado; acepte que se ejecute para deshacer el retroceso de todos modos.",
+        "noUndo": "Retroceso rechazado; acepte que Deshacer no podría recuperarlos para retroceder de todos modos.",
+        "recreate": "Retroceso rechazado; acepte los Id nuevos para retroceder de todos modos.",
+        "unseen": "Retroceso rechazado; acepte que elimine lo que {{user}} no puede ver para retroceder de todos modos."
+      },
+      "noUndo": {
+        "withParent_one": "Deshacer no podría recuperar {{formatted}} registro de {{objects}} que este retroceso elimina: Salesforce solo lo recupera con su registro principal, que se queda.",
+        "withParent_other": "Deshacer no podría recuperar {{formatted}} registros de {{objects}} que este retroceso elimina: Salesforce solo los recupera con su registro principal, que se queda.",
+        "beforeParent_one": "Deshacer no podría recuperar {{formatted}} registro de {{objects}} que este retroceso elimina: eliminado antes que un registro al que apunta, que el retroceso elimina después, Salesforce ya no puede recuperarlo.",
+        "beforeParent_other": "Deshacer no podría recuperar {{formatted}} registros de {{objects}} que este retroceso elimina: eliminados antes que un registro al que apuntan, que el retroceso elimina después, Salesforce ya no puede recuperarlos."
+      },
+      "recreate_one": "{{formatted}} registro de {{objects}} eliminado desde entonces ya no está en la papelera, o Salesforce lo retiene allí para siempre: este retroceso lo vuelve a crear desde el punto de control, con un Id nuevo. Lo que fuera de Salesforce nombra sus Id antiguos — una integración, un enlace, un filtro de informe — ya no los encuentra.",
+      "recreate_other": "{{formatted}} registros de {{objects}} eliminados desde entonces ya no están en la papelera, o Salesforce los retiene allí para siempre: este retroceso los vuelve a crear desde el punto de control, con Id nuevos. Lo que fuera de Salesforce nombra sus Id antiguos — una integración, un enlace, un filtro de informe — ya no los encuentra.",
+      "emails": {
+        "rewind": "Este retroceso haría que {{org}} enviara {{sent}}.",
+        "undo": "Este deshacer haría que {{org}} enviara {{sent}}.",
+        "past": "Pasado el límite, se rechaza cada registro cuyo flujo falla al guardar (CANNOT_EXECUTE_FLOW_TRIGGER), y los propios correos de la org se detienen el resto del día.",
+        "then": {
+          "rewind": "Desactive lo que los envía, o asigne al usuario una omisión que lo silencie, y vuelva a retroceder.",
+          "undo": "Desactive lo que los envía, o asigne al usuario una omisión que lo silencie, y vuelva a deshacer el retroceso."
+        },
+        "single_one": "alrededor de {{formatted}} correo individual, quedan {{back}} de {{max}} hoy",
+        "single_other": "alrededor de {{formatted}} correos individuales, quedan {{back}} de {{max}} hoy",
+        "singleWithAlerts_one": "alrededor de {{formatted}} correo individual (incluidas sus alertas por correo, como las cuenta una Developer Edition), quedan {{back}} de {{max}} hoy",
+        "singleWithAlerts_other": "alrededor de {{formatted}} correos individuales (incluidas sus alertas por correo, como las cuenta una Developer Edition), quedan {{back}} de {{max}} hoy",
+        "workflow_one": "alrededor de {{formatted}} correo de flujo de trabajo, quedan {{back}} de {{max}} hoy",
+        "workflow_other": "alrededor de {{formatted}} correos de flujo de trabajo, quedan {{back}} de {{max}} hoy"
+      },
+      "budget": {
+        "take": "Este punto de control necesita unas {{number}} solicitudes de API; a {{org}} le quedan hoy {{back}} de {{max}}.",
+        "rewind": "Este retroceso necesita unas {{number}} solicitudes de API; a {{org}} le quedan hoy {{back}} de {{max}}.",
+        "undo": "Este deshacer necesita unas {{number}} solicitudes de API; a {{org}} le quedan hoy {{back}} de {{max}}.",
+        "part": {
+          "mute": "{{muting}} de ellas asignan y retiran los conjuntos de permisos que silencian las automatizaciones de {{org}}.",
+          "delivers": "{{asking}} de ellas leen si {{org}} entrega sus correos."
+        },
+        "then": {
+          "take": "Créelo cuando la org tenga solicitudes disponibles — el límite se cuenta sobre las últimas 24 horas —, o elija menos objetos.",
+          "rewind": "Retroceda cuando la org tenga solicitudes disponibles — el límite se cuenta sobre las últimas 24 horas —, o retroceda menos objetos a la vez, marcados en la vista previa: solo se envían las suyas.",
+          "undo": "Deshaga el retroceso cuando la org tenga solicitudes disponibles — el límite se cuenta sobre las últimas 24 horas — y mientras la papelera aún contenga lo que hay que recuperar."
+        },
+        "unread": "{{org}} no dijo cuántas solicitudes de API le quedan hoy: {{why}}"
+      },
+      "files": {
+        "rewind_one": "Recuperar {{formatted}} archivo ocupa {{size}} MB de almacenamiento de archivos; a {{org}} le quedan {{number}} MB. Libere almacenamiento de archivos y vuelva a retroceder.",
+        "rewind_other": "Recuperar {{formatted}} archivos ocupa {{size}} MB de almacenamiento de archivos; a {{org}} le quedan {{number}} MB. Libere almacenamiento de archivos y vuelva a retroceder.",
+        "undo_one": "Recuperar {{formatted}} archivo ocupa {{size}} MB de almacenamiento de archivos; a {{org}} le quedan {{number}} MB. Libere almacenamiento de archivos y vuelva a deshacer el retroceso mientras aún estén en la papelera.",
+        "undo_other": "Recuperar {{formatted}} archivos ocupa {{size}} MB de almacenamiento de archivos; a {{org}} le quedan {{number}} MB. Libere almacenamiento de archivos y vuelva a deshacer el retroceso mientras aún estén en la papelera."
+      },
+      "notConnected": "{{org}} no está conectada en SandForge: conéctela en la página Organizaciones y vuelva a intentarlo.",
+      "orgUnknown": "SandForge ya no tiene conectada esta org: conéctela primero en la página Organizaciones.",
+      "previewGone": "La vista previa con la que se confirmó este retroceso ya no se guarda en este equipo: vuelva a abrir la vista previa del retroceso a «{{name}}» y retroceda.",
+      "planGone": "La vista previa de la que parte esta selección ya no se guarda en este equipo: vuelva a abrir la vista previa del retroceso a «{{name}}».",
+      "taking": "El punto de control «{{name}}» se está creando, o su creación nunca terminó: podrá usarse cuando esté creado, o eliminarse.",
+      "failed": "La creación del punto de control «{{name}}» falló: solo se puede eliminar.",
+      "notFound": "Este punto de control ya no se guarda en este equipo ({{id}}).",
+      "damaged": "El archivo de este punto de control no se puede leer ({{id}}): solo se puede eliminar.",
+      "notHeldObjects": "El punto de control «{{name}}» no guarda {{asked}}: un retroceso se limita a los objetos que guarda.",
+      "store": {
+        "file": "Los puntos de control no se pueden guardar en {{path}}: es un archivo, no una carpeta.",
+        "otherOwner": "Los puntos de control no se pueden guardar en {{path}}: pertenece a otro usuario de este equipo, que podría leer y reemplazar los puntos de control que contiene.",
+        "notMade": "Los puntos de control no se pueden guardar en {{path}}: no se pudo crear{{why}}."
+      },
+      "undoClosed": {
+        "notLast": "Este retroceso ya no se puede deshacer: no es el último retroceso a «{{name}}».",
+        "undone": "Este retroceso ya no se puede deshacer: se deshizo el {{date}}, y lo que alguien cambió desde el retroceso queda como está.",
+        "over": "Este retroceso ya no se puede deshacer: sus 15 días terminaron el {{date}}, y lo que eliminó puede haber salido de la papelera.",
+        "only": "Este retroceso ya no se puede deshacer: deshacer solo se ofrece para el último retroceso de una org, mientras su diario se guarde en este equipo."
+      },
+      "emailsDelivered": {
+        "all": "{{org}} entrega todos los correos que envían sus automatizaciones (Configuración > Capacidad de entrega: Todos los emails), y lo que aún se ejecuta durante la escritura puede enviar algunos: {{senders}}.",
+        "unread": "No se pudo leer si {{org}} entrega los correos que envían sus automatizaciones ({{why}}), y lo que aún se ejecuta durante la escritura puede enviar algunos: {{senders}}.",
+        "notMuted": "El silenciado no mantiene todos los conjuntos de permisos que debía asignar, y lo que debían silenciar sigue ejecutándose y puede enviar correos: {{senders}}.",
+        "liftRewind": "Marque «{{box}}» en la vista previa para retroceder de todos modos.",
+        "liftMute": "Desmarque el silenciado de las automatizaciones para que se le pregunte por ellos y retroceder de todos modos.",
+        "liftUndo": "Marque la casilla de estos correos en la confirmación de deshacer para deshacer de todos modos."
+      },
+      "unseen_one": "Eliminar {{formatted}} registro de {{object}} creado desde entonces también elimina lo que {{user}} no puede ver bajo él en {{objects}}: el retroceso no puede contarlo.",
+      "unseen_other": "Eliminar {{formatted}} registros de {{object}} creados desde entonces también elimina lo que {{user}} no puede ver bajo ellos en {{objects}}: el retroceso no puede contarlo.",
+      "tooMany": "Los objetos que guardaría este punto de control contienen {{number}} registros en {{org}}, por encima de su límite de {{limit}}: elija menos objetos.",
+      "file": {
+        "missing": "Este no es un archivo de punto de control exportado por SandForge: no existe.",
+        "unreadable": "Este no es un archivo de punto de control exportado por SandForge: no se puede leer.",
+        "foreign": "Este no es un archivo de punto de control exportado por SandForge: no empieza por el encabezado de un archivo de ese tipo.",
+        "newer": "Este archivo lo hizo SandForge {{name}}, con formato de punto de control {{number}} y formato de archivo {{of}}, que este SandForge no lee: actualice SandForge y después impórtelo.",
+        "changed": "Este archivo de punto de control se modificó o se dañó después de exportarse: pídalo de nuevo, o vuelva a exportarlo.",
+        "gone": "Esta ventana ya no conoce el archivo que se va a importar: elíjalo de nuevo con Importar…."
+      },
+      "key": {
+        "wrong": "Esta clave no es aquella con la que se exportó el archivo.",
+        "malformed": "Esa no es una clave como las que genera SandForge: 52 letras y dígitos, en grupos de cuatro, como la mostró la exportación."
+      },
+      "disk": "El punto de control ocupa unos {{size}} MB en esta máquina, y su disco tiene {{room}} MB libres: haga sitio y después impórtelo.",
+      "kept": {
+        "otherOrg": "Ya se conserva en esta máquina un punto de control {{id}}, de otra org: elimínelo primero para importar este archivo.",
+        "damaged": "Ya se conserva en esta máquina un punto de control {{id}}, dañado: elimínelo primero para importar este archivo.",
+        "differs": "Ya se conserva en esta máquina un punto de control {{id}}, distinto de este: elimínelo primero para importar este archivo."
+      },
+      "noDialog": {
+        "export": "Esta ventana no tiene un cuadro de diálogo para preguntar dónde va el archivo: exporte el punto de control con npx sandforge checkpoint export. No se escribió nada.",
+        "import": "Esta ventana no tiene un cuadro de diálogo para preguntar qué archivo leer: impórtelo con npx sandforge checkpoint import."
+      },
+      "exported": {
+        "there": "{{path}} ya existe: indique otro archivo, o mueva ese primero.",
+        "moved": "Un archivo del punto de control cambió durante la exportación: vuelva a exportarlo."
+      }
     }
   },
   "recovery": {

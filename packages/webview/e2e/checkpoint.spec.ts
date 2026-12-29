@@ -1451,7 +1451,7 @@ for (const theme of THEMES) {
       );
       await expectReadable(page, theme, '[data-testid="checkpoint-run"]');
 
-      // Refused before it wrote, in the extension's words.
+      // Refused before it wrote, in the page's words for the refusal's code.
       await page.getByTestId('checkpoint-run-rewind-again').click();
       await rewindFromPreview(page, host, checkpoint, 'pv-5');
       await host.refuse(
@@ -1460,7 +1460,7 @@ for (const theme of THEMES) {
         `A SandForge run is writing to ${ORG}: rewind once it has ended.`,
       );
       await expect(page.getByTestId('checkpoint-run-error')).toContainText(
-        `A SandForge run is writing to ${ORG}: rewind once it has ended.`,
+        `A SandForge run is writing to ${ORG}. Rewind once that has ended.`,
       );
       await expectReadable(page, theme, '[data-testid="checkpoint-run"]');
       await page.getByTestId('checkpoint-run-done').click();

@@ -7,6 +7,7 @@ import type {
   CheckpointLeftOutObject,
   CheckpointRefusal,
   CheckpointRefusalReason,
+  CheckpointRefusedEmails,
   CheckpointRewindListed,
   CheckpointScopeCustomSetting,
   CheckpointScopeFiles,
@@ -665,5 +666,9 @@ export interface CheckpointErrorResponse extends BaseMessage {
     unreadJobs?: string[];
     /** What DataOps did since that refuses it, for a page to word (`CheckpointRefusal.reasons`). */
     reasons?: CheckpointRefusalReason[];
+    /** Who sends the emails that refuse it, for a page to word (`CheckpointRefusal.emails`). */
+    emails?: CheckpointRefusedEmails;
+    /** What `code` alone was refused for, where `message` says `alsoRefused` too (`CheckpointRefusal.alone`). */
+    alone?: string;
   };
 }

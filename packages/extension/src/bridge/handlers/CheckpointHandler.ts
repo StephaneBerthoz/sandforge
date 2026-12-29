@@ -285,7 +285,11 @@ function refusedOutcome(
   if (!fromPage) return { done: false, refusal: first, alsoRefused: also };
   return {
     done: false,
-    refusal: { ...first, message: saidAtOnce([first, ...also]) },
+    refusal: {
+      ...first,
+      message: saidAtOnce([first, ...also]),
+      ...(also.length > 0 ? { alone: first.message } : {}),
+    },
     alsoRefused: also,
   };
 }
@@ -2482,7 +2486,7 @@ export class CheckpointHandler implements DomainHandler {
   /** Answer `msg` with a failure: a refusal under its code, anything else under `code`. */
   private fail(msg: InboundRequest, err: unknown, code: string, retryable = true): void {
     if (err instanceof Refused) {
-      const { holdingLimit, retryAt, unreadJobs, reasons } = err.refusal ?? {};
+      const { holdingLimit, retryAt, unreadJobs, reasons, emails, alone } = err.refusal ?? {};
       const extraPayload = {
         // Each refusal beside the first, so a caller told of one is not
         // refused next for another it could have been told of at once.
@@ -2495,6 +2499,8 @@ export class CheckpointHandler implements DomainHandler {
         ...(unreadJobs !== undefined ? { unreadJobs } : {}),
         // What the page says in its own language, where `message` is English.
         ...(reasons !== undefined ? { reasons } : {}),
+        ...(emails !== undefined ? { emails } : {}),
+        ...(alone !== undefined ? { alone } : {}),
       };
       sendHandlerError(this.deps, msg.type, 'checkpoint:error', msg, err, {
         code: err.code,

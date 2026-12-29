@@ -66,18 +66,14 @@ describe('a rewind or its undo refused for what DataOps did since, in the interf
     expect(said).not.toContain('--accept');
   });
 
-  it('says nothing of a list when none was accepted, and keeps what else refused the act', () => {
+  it('says nothing of a list when none was accepted', () => {
     const said = sinceRefusalWords(
       'rewind',
-      {
-        ...refusal({ code: 'erasedSince', names: ['Contact'], at: AT }),
-        alsoRefused: [{ code: 'AUTOMATION', message: 'A flow runs on update.' }],
-      },
+      refusal({ code: 'erasedSince', names: ['Contact'], at: AT }),
       t,
     );
     expect(said).toContain('the rewind would bring them back from the recycle bin');
     expect(said).not.toContain('the list you accepted');
-    expect(said).toMatch(/A flow runs on update\.$/);
   });
 
   it('leaves any other refusal, or one of a reason it does not know, as the extension said it', () => {

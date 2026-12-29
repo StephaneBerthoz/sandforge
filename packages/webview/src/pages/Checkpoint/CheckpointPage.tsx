@@ -45,6 +45,7 @@ import {
   TakeCheckpoint,
 } from './checkpointParts';
 import { undoCannotReasonOf, usableCheckpoints } from './checkpointFacts';
+import { checkpointErrorText } from './checkpointRefusal';
 import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
 import type { ChangedSince } from './ChangedSinceBoxes';
 import { UndoChangedSince } from './UndoChangedSince';
@@ -345,7 +346,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
   );
   const changeError = failed ? (
     <ErrorBanner
-      message={failed.error ?? ''}
+      message={checkpointErrorText(t, failed.error ?? '', failed.errorCode, { orgName })}
       code={failed.errorCode}
       onDismiss={failed.reset}
       data-testid="checkpoint-change-error"
@@ -588,7 +589,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
     return (
       <div className="flex flex-col items-start gap-2">
         <ErrorBanner
-          message={listQuery.error}
+          message={checkpointErrorText(t, listQuery.error, listQuery.errorCode, { orgName })}
           code={listQuery.errorCode}
           data-testid="checkpoint-list-error"
         />

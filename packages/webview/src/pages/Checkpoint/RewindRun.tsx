@@ -10,9 +10,9 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
 import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../utils/formatters';
+import { checkpointRefusalText, refusedOf } from './checkpointRefusal';
 import { RewindResult, type RunKind } from './RewindResult';
 import { rewindPhases, type RewindPhase } from './rewindPreviewFacts';
-import { sinceRefusalWords } from './sinceRefusalWords';
 
 /** What each phase of a rewind that writes says it does, with the records it acts on. */
 const PHASE_KEYS: Readonly<Record<Exclude<RewindPhase, 'check'>, string>> = {
@@ -163,7 +163,14 @@ export const RewindRun: React.FC<RewindRunProps> = ({
           </p>
         ) : (
           <ErrorBanner
-            message={sinceRefusalWords(kind, state.errorPayload ?? null, t) ?? state.error ?? ''}
+            message={
+              checkpointRefusalText(t, refusedOf(state.errorPayload, state.error), {
+                orgName,
+                kind,
+              }) ??
+              state.error ??
+              ''
+            }
             code={state.errorCode}
             data-testid="checkpoint-run-error"
           />

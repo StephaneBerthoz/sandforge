@@ -11951,6 +11951,225 @@
       "maskedAfterPreview": "DataOps a masqué sur cette machine {{fields}} après la lecture de l'aperçu (dernière fois le {{at}}) : l'aperçu ne dit pas ce que le retour arrière en laisserait.",
       "maskedUnticked": "Cette case a été décochée : ce que DataOps a masqué a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours.",
       "erasedUnticked": "Cette case a été décochée : ce que DataOps a effacé a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours."
+    },
+    "refused": {
+      "nothing": {
+        "done": "Aucun enregistrement n'a été lu ni écrit.",
+        "written": "Aucun enregistrement n'a été écrit.",
+        "would": "Aucun enregistrement ne serait lu ni écrit.",
+        "read": "Aucun enregistrement n'a été lu.",
+        "imported": "Rien n'a été importé."
+      },
+      "production": {
+        "unrecorded": "{{org}} est une org de production, ou rien ne l'en distingue : SandForge n'a pas gardé de quel type d'org il s'agit.",
+        "registered": "{{org}} est une org de production, ou rien ne l'en distingue : SandForge la connaît comme une org de production.",
+        "unsaid": "{{org}} est une org de production, ou rien ne l'en distingue : elle n'a pas dit quelle org elle est ({{why}}).",
+        "edition": "{{org}} est une org de production, ou rien ne l'en distingue : son enregistrement Organization indique IsSandbox false, édition {{edition}}.",
+        "noEdition": "{{org}} est une org de production, ou rien ne l'en distingue : son enregistrement Organization indique IsSandbox false, sans édition.",
+        "never": "Les points de contrôle sont faits pour les sandbox, les scratch orgs et les orgs Developer Edition : SandForge ne prend jamais de point de contrôle d'une org de production, et ne la fait jamais revenir en arrière."
+      },
+      "untyped": {
+        "session": "{{org}} a refusé la session que SandForge garde pour elle ({{why}}) : reconnectez-la sur la page Organisations, puis réessayez.",
+        "noAnswer": "{{org}} n'a pas répondu ({{why}}) : réessayez une fois qu'elle répond.",
+        "recordRefused": "{{org}} n'a pas montré son enregistrement Organization ({{why}}) : le lire demande l'autorisation View Setup and Configuration, que l'utilisateur avec lequel SandForge se connecte n'a pas. Donnez-la-lui, ou connectez-vous avec un utilisateur qui l'a.",
+        "unreached": "{{org}} n'a pas pu être jointe ({{why}}). Vérifiez le réseau de cette machine, puis réessayez. Si elle sort par un proxy, HTTPS_PROXY le nomme.",
+        "proxy": "{{org}} n'a pas été jointe : le proxy par lequel passe cette machine a arrêté l'appel ({{why}}). Vérifiez son adresse, son utilisateur et son mot de passe, ou demandez à qui le gère d'autoriser *.salesforce.com sur le port 443, puis réessayez.",
+        "proxySilent": "{{org}} n'a pas été jointe : le proxy par lequel passe cette machine a raccroché sans répondre. Vérifiez son adresse, ou videz HTTPS_PROXY si cette machine n'a pas besoin de proxy, puis réessayez.",
+        "proxyUnreadable": "{{org}} n'a pas été jointe : l'utilisateur ou le mot de passe dans l'adresse du proxy contient un caractère spécial écrit tel quel, et l'adresse ne peut pas être lue. Écrivez chacun par son code %XX (%23 pour #, %2F pour /, %3F pour ?), puis réessayez.",
+        "never": "SandForge ne prend de point de contrôle d'aucune org qu'il ne peut distinguer d'une org de production."
+      },
+      "otherOrg": {
+        "changed": "{{org}} n'est plus l'org dont ce point de contrôle a été pris : son Id d'organisation a changé, comme celui d'une sandbox qu'on rafraîchit. Ce point de contrôle est celui de l'org d'avant, et ne la fait plus revenir en arrière.",
+        "refreshed": "Cette sandbox a été rafraîchie le {{date}} : {{org}} est maintenant une autre org, et ce point de contrôle est celui de l'org d'avant, qu'il ne fait plus revenir en arrière.",
+        "expired": "{{org}} est une scratch org expirée : ses points de contrôle ne la font plus revenir en arrière.",
+        "replay": "Un point de contrôle ramène à un instant l'org dont il a été pris ; rejoué dans une autre org, il y remet ses enregistrements en place, avec de nouveaux Id, sans sa propre org.",
+        "import": "{{org}} est une autre org que celle dont ce fichier contient un point de contrôle : il ne s'importe que pour l'org dont il a été pris, sous n'importe lequel de ses alias.",
+        "replayFile": "Rejouez plutôt le fichier dans {{org}}.",
+        "importRefreshed": "La sandbox dont le point de contrôle de ce fichier a été pris a été rafraîchie le {{date}} : {{org}} est maintenant une autre org, et un retour arrière à ce point n'est plus possible."
+      },
+      "needs": {
+        "take": "Un point de contrôle demande un utilisateur qui a View All Data et Modify All Data : un retour arrière à ce point doit voir et remettre en place ce que chacun a modifié.",
+        "preview": "Un aperçu demande un utilisateur qui a View All Data et Modify All Data : un enregistrement que l'utilisateur ne voit pas passerait pour supprimé depuis, et le retour arrière qu'il montre doit voir et remettre en place ce que chacun a modifié.",
+        "rewind": "Le retour arrière demande un utilisateur qui a View All Data et Modify All Data : il doit voir et remettre en place ce que chacun a modifié.",
+        "undo": "L'annulation demande un utilisateur qui a View All Data et Modify All Data : elle doit voir et remettre en place ce que chacun a modifié.",
+        "import": "Un import demande un utilisateur qui a View All Data et Modify All Data : SandForge ne garde jamais sur cette machine des enregistrements que son utilisateur ne pourrait pas voir dans l'org, et un retour arrière à ce point doit voir et remettre en place ce que chacun a modifié."
+      },
+      "needsEach": {
+        "take": "Un point de contrôle demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il garde : un retour arrière à ce point doit y voir et remettre en place ce que chacun a modifié.",
+        "preview": "Un aperçu demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il lit : un enregistrement que l'utilisateur ne voit pas passerait pour supprimé depuis.",
+        "rewind": "Le retour arrière demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il remet en place : il doit y voir et remettre en place ce que chacun a modifié.",
+        "undo": "L'annulation demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'elle reprend : elle doit y voir et remettre en place ce que chacun a modifié."
+      },
+      "lacks": {
+        "both": "{{user}} ne les a pas.",
+        "viewAll": "{{user}} n'a pas View All Data.",
+        "modifyAll": "{{user}} n'a pas Modify All Data."
+      },
+      "permissions": {
+        "unread": "SandForge n'a pas pu lire si {{user}} les a ({{why}}), et considère qu'un utilisateur dont l'org ne le dit pas n'a ni l'une ni l'autre.",
+        "eachUnread": "SandForge n'a pas pu lire sur quels objets cet utilisateur a View All et Modify All ({{why}}). View Setup and Configuration permet à un utilisateur de lire ses propres autorisations ; avec View All Data et Modify All Data, il n'y a rien à lire.",
+        "eachNone": "Cet utilisateur n'a View All et Modify All sur aucun objet non plus. Donnez-lui View All et Modify All sur les objets à garder, ou View All Data et Modify All Data.",
+        "nothingToHold": "{{user}} n'a pas View All Data et Modify All Data, ni View All et Modify All sur aucun objet que ce point de contrôle garderait : sans elles, un point de contrôle ne garde que les objets que son utilisateur voit et remet en place en entier. Donnez à cet utilisateur View All et Modify All sur les objets à garder, ou View All Data et Modify All Data.",
+        "askedByName": "{{user}} n'a pas View All Data et Modify All Data, et le point de contrôle ne peut pas garder {{asked}}, demandé par son nom. Laissez de côté ce qu'il ne peut pas garder, ou donnez à l'utilisateur View All Data et Modify All Data.",
+        "customize": "{{user}} a besoin de Customize Application pour garder les paramètres personnalisés et les faire revenir en arrière, et ne l'a pas : View All Custom Settings permet de les lire, jamais de les écrire.",
+        "customizeTake": "Laissez les paramètres personnalisés hors du point de contrôle, ou donnez Customize Application à l'utilisateur.",
+        "customizeHeld": "Ce point de contrôle garde des paramètres personnalisés : donnez Customize Application à l'utilisateur.",
+        "changedAll": "L'aperçu a lu {{org}} avec des autorisations que son utilisateur n'a plus (View All Data et Modify All Data). Refaites l'aperçu du retour arrière : il lit l'org comme l'utilisateur le peut maintenant.",
+        "changed": "L'aperçu a lu {{org}} avec des autorisations que son utilisateur n'a plus ({{objects}}). Refaites l'aperçu du retour arrière : il lit l'org comme l'utilisateur le peut maintenant.",
+        "otherUser": "Ce retour arrière a été fait par un autre utilisateur que {{user}} : ce qu'il a supprimé est, dans la corbeille, la suppression de cet utilisateur, que Salesforce ne rétablit que pour un utilisateur qui a View All Data et Modify All Data. Annulez-le avec l'utilisateur qui l'a fait, ou avec un utilisateur qui a View All Data et Modify All Data.",
+        "notWhole": "L'annulation reprend ce que le retour arrière a fait à des objets que {{user}} ne détient plus en entier ({{objects}}), et n'est pas commencée pour s'arrêter en route. Annulez-le une fois que l'utilisateur y a de nouveau View All et Modify All, ou avec un utilisateur qui a View All Data et Modify All Data."
+      },
+      "notHeld": {
+        "object": "{{object}} : {{user}} n'y a pas View All et Modify All",
+        "parent": "{{object}} : {{user}} n'a pas View All et Modify All sur chaque enregistrement dont il dépend{{why}}",
+        "activities": "{{object}} : {{user}} n'a pas View All Data et Modify All Data, qu'il faut pour les tâches et événements, Salesforce n'ayant pas de View All pour les activités",
+        "catalog": "{{object}} : {{user}} n'a pas View All Data et Modify All Data, qu'il faut pour les produits et catalogues de prix, Salesforce n'ayant ni View All ni Modify All pour eux",
+        "files": "{{object}} : {{user}} n'a pas View All Data et Modify All Data, qu'il faut pour les fichiers, rien d'autre ne prouvant qui voit chaque fichier",
+        "settings": "{{object}} : {{user}} n'a pas View All Data et Modify All Data, qu'il faut pour les paramètres personnalisés, aucune autorisation sur un objet ne prouvant qui voit et écrit chaque ligne"
+      },
+      "writing": {
+        "take": "Un point de contrôle de {{org}} est en cours de création (processus {{pid}} sur {{host}}).",
+        "rewind": "Un retour arrière écrit dans {{org}} (processus {{pid}} sur {{host}}).",
+        "undo": "L'annulation d'un retour arrière écrit dans {{org}} (processus {{pid}} sur {{host}}).",
+        "empty": "Un vidage d'objets écrit dans {{org}} (processus {{pid}} sur {{host}}).",
+        "delete": "SandForge supprime des points de contrôle de {{org}} (processus {{pid}} sur {{host}}).",
+        "run": "Une exécution de SandForge écrit dans {{org}}."
+      },
+      "then": {
+        "take": "Prenez le point de contrôle une fois que ce sera terminé.",
+        "rewind": "Faites le retour arrière une fois que ce sera terminé.",
+        "undo": "Annulez le retour arrière une fois que ce sera terminé.",
+        "delete": "Supprimez-le une fois que ce sera terminé.",
+        "change": "Modifiez-le une fois que ce sera terminé."
+      },
+      "notDeleted": "Le point de contrôle n'a pas été supprimé.",
+      "notChanged": "Le point de contrôle n'a pas été modifié.",
+      "automation": {
+        "rewind_one": "{{org}} : {{formatted}} Flow, trigger ou règle de {{objects}} s'exécute quand le retour arrière rétablit des enregistrements, leur rend leurs valeurs ou les supprime.",
+        "rewind_other": "{{org}} : {{formatted}} Flows, triggers ou règles de {{objects}} s'exécutent quand le retour arrière rétablit des enregistrements, leur rend leurs valeurs ou les supprime.",
+        "rewindRecreates_one": "{{org}} : {{formatted}} Flow, trigger ou règle de {{objects}} s'exécute quand le retour arrière rétablit des enregistrements, les recrée, leur rend leurs valeurs ou les supprime.",
+        "rewindRecreates_other": "{{org}} : {{formatted}} Flows, triggers ou règles de {{objects}} s'exécutent quand le retour arrière rétablit des enregistrements, les recrée, leur rend leurs valeurs ou les supprime.",
+        "undo_one": "{{org}} : {{formatted}} Flow, trigger ou règle de {{objects}} s'exécute quand l'annulation rétablit des enregistrements, leur rend leurs valeurs ou les renvoie à la corbeille.",
+        "undo_other": "{{org}} : {{formatted}} Flows, triggers ou règles de {{objects}} s'exécutent quand l'annulation rétablit des enregistrements, leur rend leurs valeurs ou les renvoie à la corbeille.",
+        "undoDrafts_one": "{{org}} : {{formatted}} Flow, trigger ou règle de {{objects}} s'exécute quand l'annulation rétablit des enregistrements, leur rend leurs valeurs, remet une commande à l'état Draft ou les renvoie à la corbeille.",
+        "undoDrafts_other": "{{org}} : {{formatted}} Flows, triggers ou règles de {{objects}} s'exécutent quand l'annulation rétablit des enregistrements, leur rend leurs valeurs, remet une commande à l'état Draft ou les renvoie à la corbeille.",
+        "unread": {
+          "rewind": "{{org}} : ce qui s'exécute quand le retour arrière écrit n'a pas pu être lu en entier, des automatisations peuvent donc s'exécuter.",
+          "undo": "{{org}} : ce qui s'exécute quand l'annulation écrit n'a pas pu être lu en entier, des automatisations peuvent donc s'exécuter."
+        },
+        "emailsUncounted": {
+          "rewind": "Les e-mails qu'elle envoie quand le retour arrière écrit n'ont pas été comptés dans ses limites quotidiennes : ce qui les envoie n'a pas été lu ({{why}}).",
+          "undo": "Les e-mails qu'elle envoie quand l'annulation écrit n'ont pas été comptés dans ses limites quotidiennes : ce qui les envoie n'a pas été lu ({{why}})."
+        }
+      },
+      "accept": {
+        "automationRewind": "Retour arrière refusé ; acceptez que ces automatisations s'exécutent pour le faire quand même.",
+        "automationUndo": "Annulation refusée ; acceptez que ces automatisations s'exécutent pour annuler quand même le retour arrière.",
+        "noUndo": "Retour arrière refusé ; acceptez que l'annulation ne puisse pas les rétablir pour le faire quand même.",
+        "recreate": "Retour arrière refusé ; acceptez les nouveaux Id pour le faire quand même.",
+        "unseen": "Retour arrière refusé ; acceptez que soit supprimé ce que {{user}} ne peut pas voir pour le faire quand même."
+      },
+      "noUndo": {
+        "withParent_one": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrement {{objects}} que ce retour arrière supprime : Salesforce ne le rétablit qu'avec son parent, qui reste.",
+        "withParent_other": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrements {{objects}} que ce retour arrière supprime : Salesforce ne les rétablit qu'avec leur parent, qui reste.",
+        "beforeParent_one": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrement {{objects}} que ce retour arrière supprime : supprimé avant un enregistrement qu'il désigne, que le retour arrière supprime ensuite, Salesforce ne peut plus le rétablir.",
+        "beforeParent_other": "L'annulation ne pourrait pas rétablir {{formatted}} enregistrements {{objects}} que ce retour arrière supprime : supprimés avant un enregistrement qu'ils désignent, que le retour arrière supprime ensuite, Salesforce ne peut plus les rétablir."
+      },
+      "recreate_one": "{{formatted}} enregistrement {{objects}} supprimé depuis n'est plus dans la corbeille, ou Salesforce l'y garde pour de bon : ce retour arrière le recrée depuis le point de contrôle, avec un nouvel Id. Ce qui, hors de Salesforce, nomme leurs anciens Id — une intégration, un lien, un filtre de rapport — ne les trouve plus.",
+      "recreate_other": "{{formatted}} enregistrements {{objects}} supprimés depuis ne sont plus dans la corbeille, ou Salesforce les y garde pour de bon : ce retour arrière les recrée depuis le point de contrôle, avec de nouveaux Id. Ce qui, hors de Salesforce, nomme leurs anciens Id — une intégration, un lien, un filtre de rapport — ne les trouve plus.",
+      "emails": {
+        "rewind": "Ce retour arrière ferait envoyer par {{org}} {{sent}}.",
+        "undo": "Cette annulation ferait envoyer par {{org}} {{sent}}.",
+        "past": "Au-delà de la limite, chaque enregistrement dont le Flow échoue à la sauvegarde est refusé (CANNOT_EXECUTE_FLOW_TRIGGER), et les e-mails de l'org elle-même s'arrêtent pour le reste de la journée.",
+        "then": {
+          "rewind": "Désactivez ce qui les envoie, ou attribuez à l'utilisateur un contournement qui le rend muet, puis refaites le retour arrière.",
+          "undo": "Désactivez ce qui les envoie, ou attribuez à l'utilisateur un contournement qui le rend muet, puis annulez de nouveau le retour arrière."
+        },
+        "single_one": "environ {{formatted}} e-mail individuel, {{back}} sur {{max}} restants aujourd'hui",
+        "single_other": "environ {{formatted}} e-mails individuels, {{back}} sur {{max}} restants aujourd'hui",
+        "singleWithAlerts_one": "environ {{formatted}} e-mail individuel (ses alertes par e-mail comprises, comme les compte une Developer Edition), {{back}} sur {{max}} restants aujourd'hui",
+        "singleWithAlerts_other": "environ {{formatted}} e-mails individuels (ses alertes par e-mail comprises, comme les compte une Developer Edition), {{back}} sur {{max}} restants aujourd'hui",
+        "workflow_one": "environ {{formatted}} e-mail de workflow, {{back}} sur {{max}} restants aujourd'hui",
+        "workflow_other": "environ {{formatted}} e-mails de workflow, {{back}} sur {{max}} restants aujourd'hui"
+      },
+      "budget": {
+        "take": "Ce point de contrôle demande environ {{number}} requêtes API ; il en reste {{back}} sur {{max}} à {{org}} aujourd'hui.",
+        "rewind": "Ce retour arrière demande environ {{number}} requêtes API ; il en reste {{back}} sur {{max}} à {{org}} aujourd'hui.",
+        "undo": "Cette annulation demande environ {{number}} requêtes API ; il en reste {{back}} sur {{max}} à {{org}} aujourd'hui.",
+        "part": {
+          "mute": "{{muting}} d'entre elles attribuent et retirent les ensembles d'autorisations qui rendent muettes les automatisations de {{org}}.",
+          "delivers": "{{asking}} d'entre elles lisent si {{org}} délivre ses e-mails."
+        },
+        "then": {
+          "take": "Prenez-le une fois que l'org aura des requêtes disponibles — la limite se compte sur les dernières 24 heures —, ou choisissez moins d'objets.",
+          "rewind": "Faites le retour arrière une fois que l'org aura des requêtes disponibles — la limite se compte sur les dernières 24 heures —, ou faites-le pour moins d'objets à la fois, cochés dans l'aperçu : seules leurs requêtes partent.",
+          "undo": "Annulez le retour arrière une fois que l'org aura des requêtes disponibles — la limite se compte sur les dernières 24 heures — et tant que la corbeille contient encore ce qu'il faut rétablir."
+        },
+        "unread": "{{org}} n'a pas dit combien de requêtes API il lui reste aujourd'hui : {{why}}"
+      },
+      "files": {
+        "rewind_one": "Rétablir {{formatted}} fichier demande {{size}} Mo de stockage de fichiers ; il en reste {{number}} Mo à {{org}}. Libérez du stockage de fichiers, puis refaites le retour arrière.",
+        "rewind_other": "Rétablir {{formatted}} fichiers demande {{size}} Mo de stockage de fichiers ; il en reste {{number}} Mo à {{org}}. Libérez du stockage de fichiers, puis refaites le retour arrière.",
+        "undo_one": "Rétablir {{formatted}} fichier demande {{size}} Mo de stockage de fichiers ; il en reste {{number}} Mo à {{org}}. Libérez du stockage de fichiers, puis annulez de nouveau le retour arrière tant qu'ils sont encore dans la corbeille.",
+        "undo_other": "Rétablir {{formatted}} fichiers demande {{size}} Mo de stockage de fichiers ; il en reste {{number}} Mo à {{org}}. Libérez du stockage de fichiers, puis annulez de nouveau le retour arrière tant qu'ils sont encore dans la corbeille."
+      },
+      "notConnected": "{{org}} n'est pas connectée dans SandForge : connectez-la sur la page Organisations, puis réessayez.",
+      "orgUnknown": "SandForge n'a plus cette org parmi ses connexions : connectez-la d'abord sur la page Organisations.",
+      "previewGone": "L'aperçu sur lequel ce retour arrière a été confirmé n'est plus gardé sur cette machine : refaites l'aperçu du retour à « {{name}} », puis le retour arrière.",
+      "planGone": "L'aperçu dont cette sélection part n'est plus gardé sur cette machine : refaites l'aperçu du retour à « {{name}} ».",
+      "taking": "Le point de contrôle « {{name}} » est en cours de création, ou sa création ne s'est jamais terminée : il pourra servir une fois créé, ou être supprimé.",
+      "failed": "La création du point de contrôle « {{name}} » a échoué : il ne peut être que supprimé.",
+      "notFound": "Ce point de contrôle n'est plus gardé sur cette machine ({{id}}).",
+      "damaged": "Le fichier de ce point de contrôle ne peut pas être lu ({{id}}) : il ne peut être que supprimé.",
+      "notHeldObjects": "Le point de contrôle « {{name}} » ne garde pas {{asked}} : un retour arrière se limite aux objets qu'il garde.",
+      "store": {
+        "file": "Les points de contrôle ne peuvent pas être gardés dans {{path}} : c'est un fichier, pas un dossier.",
+        "otherOwner": "Les points de contrôle ne peuvent pas être gardés dans {{path}} : il appartient à un autre utilisateur de cette machine, qui pourrait lire et remplacer les points de contrôle qu'il contient.",
+        "notMade": "Les points de contrôle ne peuvent pas être gardés dans {{path}} : il n'a pas pu être créé{{why}}."
+      },
+      "undoClosed": {
+        "notLast": "Ce retour arrière ne peut plus être annulé : ce n'est pas le dernier retour à « {{name}} ».",
+        "undone": "Ce retour arrière ne peut plus être annulé : il a été annulé le {{date}}, et ce que chacun a modifié depuis reste tel quel.",
+        "over": "Ce retour arrière ne peut plus être annulé : ses 15 jours se sont terminés le {{date}}, et ce qu'il a supprimé a pu quitter la corbeille.",
+        "only": "Ce retour arrière ne peut plus être annulé : l'annulation n'est proposée que pour le dernier retour arrière d'une org, tant que son journal est gardé sur cette machine."
+      },
+      "emailsDelivered": {
+        "all": "{{org}} délivre tous les e-mails que ses automatisations envoient (Configuration > Délivrabilité : Tous les e-mails), et ce qui s'exécute encore pendant l'écriture peut en envoyer : {{senders}}.",
+        "unread": "Impossible de lire si {{org}} délivre les e-mails que ses automatisations envoient ({{why}}), et ce qui s'exécute encore pendant l'écriture peut en envoyer : {{senders}}.",
+        "notMuted": "La mise en sourdine ne tient pas tous les ensembles d'autorisations qu'elle devait attribuer, et ce qu'ils devaient rendre muet s'exécute encore et peut envoyer des e-mails : {{senders}}.",
+        "liftRewind": "Cochez « {{box}} » dans l'aperçu pour faire quand même le retour arrière.",
+        "liftMute": "Décochez la mise en sourdine des automatisations pour que la question soit posée, et faire quand même le retour arrière.",
+        "liftUndo": "Cochez la case de ces e-mails dans la confirmation de l'annulation pour annuler quand même."
+      },
+      "unseen_one": "Supprimer {{formatted}} enregistrement {{object}} créé depuis supprime aussi ce que {{user}} ne peut pas voir sous lui dans {{objects}} : le retour arrière ne peut pas le compter.",
+      "unseen_other": "Supprimer {{formatted}} enregistrements {{object}} créés depuis supprime aussi ce que {{user}} ne peut pas voir sous eux dans {{objects}} : le retour arrière ne peut pas le compter.",
+      "tooMany": "Les objets que ce point de contrôle garderait contiennent {{number}} enregistrements dans {{org}}, au-delà de sa limite de {{limit}} : choisissez moins d'objets.",
+      "file": {
+        "missing": "Ce n'est pas un fichier de point de contrôle exporté par SandForge : il est introuvable.",
+        "unreadable": "Ce n'est pas un fichier de point de contrôle exporté par SandForge : il ne peut pas être lu.",
+        "foreign": "Ce n'est pas un fichier de point de contrôle exporté par SandForge : il ne commence pas par l'en-tête d'un tel fichier.",
+        "newer": "Ce fichier a été produit par SandForge {{name}}, au format de point de contrôle {{number}} et au format de fichier {{of}}, que ce SandForge ne lit pas : mettez SandForge à jour, puis importez-le.",
+        "changed": "Ce fichier de point de contrôle a été modifié ou abîmé après son export : redemandez-le, ou exportez-le de nouveau.",
+        "gone": "Cette fenêtre ne connaît plus le fichier à importer : choisissez-le de nouveau avec Importer…."
+      },
+      "key": {
+        "wrong": "Cette clé n'est pas celle avec laquelle le fichier a été exporté.",
+        "malformed": "Ce n'est pas une clé que SandForge tire : 52 lettres et chiffres, par groupes de quatre, comme l'export l'a affichée."
+      },
+      "disk": "Le point de contrôle demande environ {{size}} Mo sur cette machine, et son disque en a {{room}} de libres : faites de la place, puis importez-le.",
+      "kept": {
+        "otherOrg": "Un point de contrôle {{id}} est déjà conservé sur cette machine, d'une autre org : supprimez-le d'abord pour importer ce fichier.",
+        "damaged": "Un point de contrôle {{id}} est déjà conservé sur cette machine, abîmé : supprimez-le d'abord pour importer ce fichier.",
+        "differs": "Un point de contrôle {{id}} est déjà conservé sur cette machine, et diffère de celui-ci : supprimez-le d'abord pour importer ce fichier."
+      },
+      "noDialog": {
+        "export": "Cette fenêtre n'a pas de boîte de dialogue pour demander où va le fichier : exportez le point de contrôle avec npx sandforge checkpoint export. Rien n'a été écrit.",
+        "import": "Cette fenêtre n'a pas de boîte de dialogue pour demander quel fichier lire : importez-le avec npx sandforge checkpoint import."
+      },
+      "exported": {
+        "there": "{{path}} existe déjà : nommez un autre fichier, ou déplacez d'abord celui-là.",
+        "moved": "Un fichier du point de contrôle a changé pendant l'export : exportez-le de nouveau."
+      }
     }
   },
   "recovery": {

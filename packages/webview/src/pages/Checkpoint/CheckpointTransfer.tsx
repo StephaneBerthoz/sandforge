@@ -17,6 +17,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { formatDate, formatFileSize, formatNumber, formatStoredDate } from '../../utils/formatters';
 import { CHECKPOINT_KEEP_DAYS } from './checkpointFacts';
+import { checkpointErrorText } from './checkpointRefusal';
 import { orgDisplayName } from '@sandforge/shared';
 
 /** A checkpoint saved to a file: what `checkpoint:export` answered, with the key it shows once. */
@@ -382,7 +383,7 @@ export const ImportCheckpoint: React.FC<ImportCheckpointProps> = ({
         )}
         {importing.error && (
           <ErrorBanner
-            message={importing.error}
+            message={checkpointErrorText(t, importing.error, importing.errorCode, { orgName })}
             code={importing.errorCode}
             data-testid="checkpoint-import-error"
           />

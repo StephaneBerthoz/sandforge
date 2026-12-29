@@ -1086,7 +1086,7 @@ function refusedFor(
 }
 
 /** The refusal of a rewind while a take, another rewind or an undo of the org holds its lock. */
-function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
+export function rewindHeldRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
   const what =
     holder.operation === 'take'
       ? `A checkpoint of ${orgName} is being taken`
@@ -1123,12 +1123,12 @@ function accessChangedSince(preview: RewindDiff, access: ActAccess): string[] {
  * The refusal of a rewind whose user can no longer read what its preview
  * read: the preview is read again, as the user can read it now.
  */
-function accessChangedRefusal(orgName: string, changed: readonly string[]): CheckpointRefusal {
+export function accessChangedRefusal(orgName: string, lost: readonly string[]): CheckpointRefusal {
   return {
     code: 'PERMISSIONS',
     message:
       `The preview read ${orgName} with permissions its user no longer has ` +
-      `(${changed.join('; ')}). Preview the rewind again: it reads the org as the user can ` +
+      `(${lost.join('; ')}). Preview the rewind again: it reads the org as the user can ` +
       `now. ${NOTHING_WRITTEN}`,
   };
 }
@@ -1144,7 +1144,7 @@ export const REWIND_AUTOMATION_LIFTED_BY = 'accept that it runs to rewind all th
  * accepted, and what of it sends emails that were not counted: there is no
  * preview of the rewind to have said it.
  */
-function automationRefusal(
+export function rewindAutomationRefusal(
   orgName: string,
   automation: ForgeTargetAutomation,
   steps: ForgeRemovalSteps,
@@ -1898,7 +1898,7 @@ export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promi
   );
   if (predates) return { rewound: false, refusal: predates };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
-  if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
+  if ('busy' in locked) return { rewound: false, refusal: rewindHeldRefusal(orgName, locked.busy) };
   let rewind: Rewind | undefined;
   try {
     const writing = await deps.runWriting?.(guard.org.id);
@@ -2390,7 +2390,7 @@ class Rewind {
         blindedBy(automation.unread) ||
         uncounted !== undefined)
     ) {
-      refusals.push(automationRefusal(orgName, automation, steps, uncounted));
+      refusals.push(rewindAutomationRefusal(orgName, automation, steps, uncounted));
     }
     // The emails of what still runs, where the org delivers them all or would
     // not say: written only once they were accepted, which the acceptance of

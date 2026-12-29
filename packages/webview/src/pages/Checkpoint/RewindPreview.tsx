@@ -52,6 +52,7 @@ import {
   type RemovalAutomationWords,
 } from '../Forge/ForgeRemovalAutomation';
 import { roughSeconds, undoCannotReasonOf } from './checkpointFacts';
+import { checkpointErrorText, checkpointRefusalText } from './checkpointRefusal';
 import { CheckpointsLink } from './CheckpointsLink';
 import { DataChangedSince } from './DataChangedSince';
 import { RemadeRequired } from './RemadeRequired';
@@ -478,12 +479,13 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
       dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format(d),
     ) ?? t('common.dateUnknown');
 
+  const refusedAct = { orgName, kind: 'rewind' } as const;
   let body: React.ReactNode;
   if (preview.data === null && preview.error) {
     body = (
       <div className="flex flex-col items-start gap-2">
         <ErrorBanner
-          message={preview.error}
+          message={checkpointErrorText(t, preview.error, preview.errorCode, refusedAct)}
           code={preview.errorCode}
           data-testid="checkpoint-preview-error"
         />
@@ -553,7 +555,7 @@ export const RewindPreview: React.FC<RewindPreviewProps> = ({
       {preview.data !== null && preview.error && (
         <div className="flex flex-col items-start gap-2">
           <ErrorBanner
-            message={preview.error}
+            message={checkpointErrorText(t, preview.error, preview.errorCode, refusedAct)}
             code={preview.errorCode}
             data-testid="checkpoint-preview-error"
           />
@@ -871,6 +873,10 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           .reduce((sum, entry) => sum + entry.count, 0)
       : 0;
 
+  const refusedAct = { orgName, kind: 'rewind' } as const;
+  const refusalSaid = refusal
+    ? (checkpointRefusalText(t, refusal, refusedAct) ?? refusal.message)
+    : null;
   const lifted = refusal ? LIFTED_BY[refusal.code] : undefined;
   const refused = refusal !== undefined && (lifted === undefined || !ticked[lifted]);
   const canRewind =
@@ -925,7 +931,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     ) : !writes ? (
       t('checkpoint.preview.nothingToWrite')
     ) : refused && lifted === undefined ? (
-      (refusal?.message ?? null)
+      refusalSaid
     ) : untickedBoxes.length > 0 ? (
       <>
         <span>{t('checkpoint.preview.rewindNeeds.tick')}</span>
@@ -947,7 +953,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
     ) : (
       // A refusal a box lifts, its box not offered for what is ticked: said
       // as the org said it.
-      (refusal?.message ?? null)
+      refusalSaid
     );
 
   const rewind = (): void => {
@@ -994,7 +1000,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
       )}
       {refusal && (
         <p role="alert" className="text-sm font-medium" data-testid="checkpoint-preview-refusal">
-          {refusal.message}
+          {refusalSaid}
         </p>
       )}
       {!readingAgain && (
@@ -1044,7 +1050,11 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
               rows={limitedTo ? [] : rowNames}
               plan={plan}
               planning={picks.length > 0 && plan === null && !planError}
-              error={planError ? planning.error : null}
+              error={
+                planning.error !== null && planError
+                  ? checkpointErrorText(t, planning.error, planning.errorCode, refusedAct)
+                  : null
+              }
               errorCode={planError ? planning.errorCode : null}
               onRetry={() => askPlan(JSON.parse(sentKey) as Record<string, unknown>)}
               onAdd={(name) => pickRow(name, true)}

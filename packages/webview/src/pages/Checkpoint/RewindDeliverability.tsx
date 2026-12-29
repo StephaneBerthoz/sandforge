@@ -123,6 +123,42 @@ export function rewindEmailsAskOf(input: {
   };
 }
 
+/**
+ * Who sends emails, one name each, up to {@link SENDERS_NAMED} of them, then
+ * how many more there are, and what could not be read, which may send some.
+ */
+export function sendersNamed(
+  senders: readonly EmailSender[],
+  unlisted: boolean,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string[] {
+  const shown = senders.slice(0, SENDERS_NAMED);
+  const more = senders.length - shown.length;
+  return [
+    ...shown.map((sender) => {
+      const named = t(SENDER_KEYS[sender.kind], {
+        name: sender.name,
+        object: sender.objectApiName,
+      });
+      if (sender.hiddenByPackage !== undefined) {
+        return withItsPackage(t, named, sender.hiddenByPackage);
+      }
+      return sender.why === 'notRead'
+        ? t('checkpoint.preview.deliverability.notRead', { sender: named })
+        : named;
+    }),
+    ...(more > 0
+      ? [
+          t('checkpoint.preview.deliverability.moreSenders', {
+            count: more,
+            formatted: formatNumber(more),
+          }),
+        ]
+      : []),
+    ...(unlisted ? [t('checkpoint.preview.deliverability.unlisted')] : []),
+  ];
+}
+
 /** Props for {@link RewindDeliverability}. */
 export interface RewindDeliverabilityProps {
   ask: RewindEmailsAsk;
@@ -163,31 +199,7 @@ export const RewindDeliverability: React.FC<RewindDeliverabilityProps> = ({
       </p>
     );
   }
-  const shown = ask.senders.slice(0, SENDERS_NAMED);
-  const more = ask.senders.length - shown.length;
-  const names = [
-    ...shown.map((sender) => {
-      const named = t(SENDER_KEYS[sender.kind], {
-        name: sender.name,
-        object: sender.objectApiName,
-      });
-      if (sender.hiddenByPackage !== undefined) {
-        return withItsPackage(t, named, sender.hiddenByPackage);
-      }
-      return sender.why === 'notRead'
-        ? t('checkpoint.preview.deliverability.notRead', { sender: named })
-        : named;
-    }),
-    ...(more > 0
-      ? [
-          t('checkpoint.preview.deliverability.moreSenders', {
-            count: more,
-            formatted: formatNumber(more),
-          }),
-        ]
-      : []),
-    ...(ask.unlisted ? [t('checkpoint.preview.deliverability.unlisted')] : []),
-  ];
+  const names = sendersNamed(ask.senders, ask.unlisted, t);
   const senders = listWords(names, t);
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>

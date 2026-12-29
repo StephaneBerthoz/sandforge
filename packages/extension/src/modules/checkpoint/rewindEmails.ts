@@ -544,9 +544,20 @@ export function actEmailsGate(
     muteQuiets: quiets,
     keepsAddresses: true,
   });
-  return gate.stop
-    ? { gate, refusal: { code: 'EMAILS_DELIVERED', message: gate.stop.message } }
-    : { gate };
+  if (!gate.stop) return { gate };
+  const { senders, sendersUnread, reading } = input;
+  return {
+    gate,
+    refusal: {
+      code: 'EMAILS_DELIVERED',
+      message: gate.stop.message,
+      emails: {
+        senders: [...senders],
+        ...(reading !== undefined ? { reading } : {}),
+        ...(sendersUnread !== undefined ? { sendersUnread } : {}),
+      },
+    },
+  };
 }
 
 /**
@@ -611,7 +622,16 @@ export function afterLeaseEmailsRefusal(
     target: input.orgName,
     run: input.act,
   });
-  return stop ? { code: 'EMAILS_DELIVERED', message: stop.message } : undefined;
+  if (!stop) return undefined;
+  return {
+    code: 'EMAILS_DELIVERED',
+    message: stop.message,
+    emails: {
+      senders: stop.relit,
+      ...(input.reading !== undefined ? { reading: input.reading } : {}),
+      muteNotHeld: true,
+    },
+  };
 }
 
 // ─── What the page says of it ────────────────────────────────────────────────

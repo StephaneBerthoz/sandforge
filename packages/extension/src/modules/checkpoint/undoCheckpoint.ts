@@ -262,7 +262,7 @@ function guardConnectionOf(org: RewindOrg): CheckpointGuardConnection {
  * a rewind did to objects its user no longer holds whole, or a rewind made as
  * another user: nothing when it may go. See the module's comment.
  */
-function perObjectRefusal(
+export function undoAccessRefusal(
   access: ActAccess,
   rewound: { users: readonly string[]; objects: readonly string[] },
   username: string,
@@ -300,7 +300,7 @@ function refusedWith(code: CheckpointRefusalCode, message: string): UndoCheckpoi
 }
 
 /** The refusal of an undo while a take, a rewind or another undo of the org holds its lock. */
-function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
+export function undoLockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusal {
   const what =
     holder.operation === 'take'
       ? `A checkpoint of ${orgName} is being taken`
@@ -322,7 +322,7 @@ function lockedRefusal(orgName: string, holder: OrgLockHolder): CheckpointRefusa
  * accepted, and what of it sends emails that were not counted: an undo has
  * no preview to have said it.
  */
-function automationRefusal(
+export function undoAutomationRefusal(
   orgName: string,
   automation: ForgeTargetAutomation,
   steps: ForgeRemovalSteps,
@@ -480,7 +480,7 @@ export async function undoCheckpoint(
   );
   if (!guard.allowed) return { undone: false, refusal: guard.refusal };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'undo', checkpoint.checkpointId);
-  if ('busy' in locked) return { undone: false, refusal: lockedRefusal(orgName, locked.busy) };
+  if ('busy' in locked) return { undone: false, refusal: undoLockedRefusal(orgName, locked.busy) };
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
@@ -599,7 +599,7 @@ export async function undoCheckpoint(
     const rewindUsers = async (): Promise<string[]> =>
       (await readRewindJournal(folder, rewindId)).passes.map((pass) => pass.userId);
     if (access.kind === 'perObject') {
-      const refusal = perObjectRefusal(
+      const refusal = undoAccessRefusal(
         access,
         { users: await rewindUsers(), objects },
         request.username,
@@ -674,7 +674,7 @@ export async function undoCheckpoint(
         blindedBy(automation.unread) ||
         uncounted !== undefined)
     ) {
-      refusals.push(automationRefusal(orgName, automation, steps, uncounted));
+      refusals.push(undoAutomationRefusal(orgName, automation, steps, uncounted));
     }
     const cost = undoEstimate({
       objects: checkpoint.objects,

@@ -1,6 +1,10 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CheckpointIgnoreFieldsResponse, OrgCheckpoint } from '@sandforge/shared';
+import {
+  orgDisplayName,
+  type CheckpointIgnoreFieldsResponse,
+  type OrgCheckpoint,
+} from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { Button } from '../../components/ui/Button';
@@ -8,6 +12,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Input } from '../../components/ui/Input';
 import { formatNumber } from '../../utils/formatters';
+import { checkpointErrorText } from './checkpointRefusal';
 import { comparableFields, ignoredAfter, isIgnored } from './rewindPreviewFacts';
 
 /** Fields listed at once; the filter reaches the others. */
@@ -124,7 +129,9 @@ export const StopComparingFields: React.FC<StopComparingFieldsProps> = ({
       <div className="flex flex-col gap-2 text-xs text-text-primary">
         {saving.error && (
           <ErrorBanner
-            message={saving.error}
+            message={checkpointErrorText(t, saving.error, saving.errorCode, {
+              orgName: orgDisplayName(checkpoint.org),
+            })}
             code={saving.errorCode}
             data-testid="checkpoint-stop-comparing-error"
           />

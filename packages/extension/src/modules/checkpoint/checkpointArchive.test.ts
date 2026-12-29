@@ -13,7 +13,12 @@ import { join, relative } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CheckpointArchiveHeader, OrgCheckpoint, RewindDiff } from '@sandforge/shared';
+import {
+  checkpointRefusalWords,
+  type CheckpointArchiveHeader,
+  type OrgCheckpoint,
+  type RewindDiff,
+} from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { MemoryFileOrg, fileId } from '../../test/memoryFileOrg.js';
@@ -306,14 +311,18 @@ async function headerOf(file: string): Promise<ArchiveRead> {
   return read.read;
 }
 
-/** The file imported into `store`, as a teammate's machine imports it. */
+/** The refusal's first sentence, by the key the page says it under; its words when it has none. */
+const saidUnder = (refusal: { message: string }): string =>
+  checkpointRefusalWords(refusal.message)?.[0]?.key ?? refusal.message;
+
+/** The file imported into `store`, as a teammate's machine imports it: what refuses it is one the page says. */
 async function imported(
   store: OrgCheckpointStore,
   file: string,
   key: Buffer,
   extra: { freeBytes?: (dir: string) => Promise<number | undefined>; read?: ArchiveRead } = {},
 ): Promise<ArchiveImported> {
-  return importCheckpointArchive({
+  const done = await importCheckpointArchive({
     store,
     file,
     read: extra.read ?? (await headerOf(file)),
@@ -324,6 +333,8 @@ async function imported(
     now: new Date(PREVIEWED),
     ...(extra.freeBytes ? { freeBytes: extra.freeBytes } : {}),
   });
+  if (!done.imported) expect(saidUnder(done.refusal)).toMatch(/^checkpoint\.refused\./);
+  return done;
 }
 
 /** Every file under a folder, by its path in it. */
@@ -681,7 +692,10 @@ describe('a .sfcheckpoint file', () => {
         key: newArchiveKey(),
         sandforgeVersion: '1.70.0',
       }),
-    ).rejects.toMatchObject({ code: 'EXPORT_EXISTS' });
+    ).rejects.toSatisfy(
+      (err: Error & { code?: string }) =>
+        err.code === 'EXPORT_EXISTS' && saidUnder(err) === 'checkpoint.refused.exported.there',
+    );
     expect(readFileSync(file).equals(before)).toBe(true);
     expect(readdirSync(t.dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
@@ -856,7 +870,8 @@ describe('an import refused, nothing kept', () => {
           cipher: 'xchacha20',
         })}\nrest`,
       );
-      expect(await readArchiveHeader(file)).toEqual({
+      const newer = await readArchiveHeader(file);
+      expect(newer).toEqual({
         refusal: {
           code: 'IMPORT_VERSION',
           message:
@@ -865,11 +880,30 @@ describe('an import refused, nothing kept', () => {
             'SandForge does not read: update SandForge, then import it. Nothing was imported.',
         },
       });
+      expect(checkpointRefusalWords('refusal' in newer ? newer.refusal.message : '')).toEqual([
+        {
+          key: 'checkpoint.refused.file.newer',
+          params: {
+            name: '1.90.0',
+            number: formats.checkpointFormat,
+            of: formats.formatVersion,
+          },
+        },
+        { key: 'checkpoint.refused.nothing.imported', params: {} },
+      ]);
     }
     writeFileSync(file, 'PK\u0003\u0004 a zip, not a checkpoint');
-    expect(await readArchiveHeader(file)).toMatchObject({
-      refusal: { code: 'IMPORT_NOT_ARCHIVE' },
-    });
+    for (const [path, said] of [
+      [file, 'foreign'],
+      [t.dir, 'unreadable'],
+      [join(t.dir, 'gone'), 'missing'],
+    ]) {
+      const read = await readArchiveHeader(path);
+      expect(read).toMatchObject({ refusal: { code: 'IMPORT_NOT_ARCHIVE' } });
+      expect(saidUnder('refusal' in read ? read.refusal : { message: '' })).toBe(
+        `checkpoint.refused.file.${said}`,
+      );
+    }
   });
 
   it('refuses an entry that names a path outside the checkpoint’s folder, an absolute one, or a file no checkpoint holds', async () => {
@@ -952,6 +986,10 @@ describe('an import refused, nothing kept', () => {
     expect(done).toMatchObject({
       imported: false,
       refusal: { code: 'IMPORT_DISK', message: expect.stringContaining('make room') },
+    });
+    expect(checkpointRefusalWords(done.imported ? '' : done.refusal.message)?.[0]).toEqual({
+      key: 'checkpoint.refused.disk',
+      params: { size: expect.any(Number), room: 0 },
     });
     await nothingKept(there);
   });

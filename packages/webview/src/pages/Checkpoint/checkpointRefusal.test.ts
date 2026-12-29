@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { checkpointRefusalKeys } from '@sandforge/shared';
+import i18n from '../../i18n';
+import de from '../../i18n/locales/de.json';
+import en from '../../i18n/locales/en.json';
+import es from '../../i18n/locales/es.json';
+import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
+import { checkpointErrorText, checkpointRefusalText, refusedOf } from './checkpointRefusal';
+
+const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options ?? {});
+const ORG = 'DEV-SB';
+
+const AUTOMATION = {
+  code: 'AUTOMATION',
+  message:
+    'DEV-SB: 1200 flow(s), trigger(s) or rule(s) of Case, Order run as the rewind brings ' +
+    'records back, gives them their values back or deletes them. Rewind refused; accept that it ' +
+    'runs to rewind all the same. Nothing was written.',
+};
+const RECREATE = {
+  code: 'RECREATE',
+  message:
+    '1 Case record(s) deleted since are no longer in the recycle bin, or Salesforce keeps them ' +
+    'there for good: this rewind makes them again from the checkpoint, with new Ids. Anything ' +
+    'outside Salesforce that names their old Ids — an integration, a link, a report filter — no ' +
+    'longer finds them. Rewind refused; accept that they get new Ids to rewind all the same. ' +
+    'Nothing was written.',
+};
+const EMAILS = {
+  code: 'EMAILS_DELIVERED',
+  message: 'host words, --accept-emails',
+  emails: {
+    senders: [
+      { kind: 'flow' as const, name: 'Case_touch', objectApiName: 'Case', why: 'email' as const },
+      {
+        kind: 'workflowRule' as const,
+        name: 'Tell the owner',
+        objectApiName: 'Order',
+        why: 'email' as const,
+      },
+    ],
+    reading: { level: 'all' as const },
+  },
+};
+
+const inFrench = async (): Promise<void> => {
+  i18n.addResourceBundle('fr', 'translation', fr, true, true);
+  await i18n.changeLanguage('fr');
+};
+const inEnglish = async (): Promise<void> => {
+  await i18n.changeLanguage('en');
+};
+
+describe('a refusal of a checkpoint, on a page in French', () => {
+  beforeEach(inFrench);
+  afterEach(inEnglish);
+
+  it('says what the org runs as the rewind writes, its count and its objects as the page writes them', () => {
+    const said = checkpointRefusalText(t, AUTOMATION, { orgName: ORG, kind: 'rewind' });
+    expect(said).toMatch(
+      /^DEV-SB : 1\s200 Flows, triggers ou règles de Case et Order s'exécutent quand le retour arrière/,
+    );
+    expect(said).toMatch(/Aucun enregistrement n'a été écrit\.$/);
+    expect(said).not.toContain('refused');
+  });
+
+  it('says each reason in turn, and once that nothing was written', () => {
+    const said = checkpointRefusalText(
+      t,
+      {
+        ...AUTOMATION,
+        message: `${AUTOMATION.message} ${EMAILS.message}`,
+        alone: AUTOMATION.message,
+        alsoRefused: [RECREATE, EMAILS],
+      },
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(said).toContain('1 enregistrement Case supprimé depuis');
+    expect(said).toContain(
+      'peut en envoyer : Flow « Case_touch » sur Case et Règle de workflow « Tell the owner » sur Order.',
+    );
+    // The box is named as the preview draws it.
+    expect(said).toContain('Cochez « Laisser DEV-SB envoyer ces e-mails » dans l');
+    expect(said?.match(/Aucun enregistrement n'a été écrit/g)).toHaveLength(1);
+    expect(said).toMatch(/Aucun enregistrement n'a été écrit\.$/);
+    expect(said).not.toContain('--accept');
+  });
+
+  it('names the way past the emails that the act refused offers', () => {
+    const of = (kind: 'rewind' | 'undo', emails: object): string | undefined =>
+      checkpointRefusalText(
+        t,
+        { ...EMAILS, emails: { ...EMAILS.emails, ...emails } },
+        { orgName: ORG, kind },
+      );
+    expect(of('undo', {})).toContain("dans la confirmation de l'annulation");
+    expect(of('rewind', { muteNotHeld: true })).toContain('Décochez la mise en sourdine');
+    const unread = of('rewind', { reading: { unread: 'INVALID_TYPE' }, sendersUnread: 'x' });
+    expect(unread).toContain('Impossible de lire si DEV-SB délivre');
+    expect(unread).toContain('(INVALID_TYPE)');
+    expect(unread).toContain("ce qui n'a pas pu être lu de ses automatisations");
+  });
+
+  it('says beside a masking since what else refused the rewind, the masking’s words last on nothing written', () => {
+    const at = '2026-12-29T12:55:00.000Z';
+    const said = checkpointRefusalText(
+      t,
+      {
+        code: 'REWIND_PREDATES_ERASURE',
+        message: 'both, in English',
+        alone: 'the first, in English',
+        reasons: [{ code: 'maskedSince', names: ['Account.Fax'], at }],
+        alsoRefused: [AUTOMATION],
+      },
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(said).toContain('Account.Fax');
+    expect(said).toContain("s'exécutent quand le retour arrière");
+    expect(said).not.toContain('in English');
+    expect(said?.match(/n'a été écrit/g)).toHaveLength(1);
+  });
+
+  it('says a mute that failed as the other pages do', () => {
+    const said = checkpointErrorText(t, 'the set could not be read back', 'MUTE', { orgName: ORG });
+    expect(said).toContain('the set could not be read back');
+    expect(said).not.toBe('the set could not be read back');
+  });
+
+  it('names what holds the org, its process as a number that is no count', () => {
+    expect(
+      checkpointErrorText(
+        t,
+        'A checkpoint of DEV-SB is being taken (process 14242 on desk.example): rewind once it ' +
+          'has ended. No record was read or written.',
+        'LOCKED',
+        { orgName: ORG },
+      ),
+    ).toBe(
+      'Un point de contrôle de DEV-SB est en cours de création (processus 14242 sur ' +
+        "desk.example). Faites le retour arrière une fois que ce sera terminé. Aucun enregistrement n'a été lu ni écrit.",
+    );
+  });
+
+  it('says why a file cannot be imported, a size with its decimals as the language writes them', () => {
+    const said = (message: string): string =>
+      checkpointErrorText(t, message, 'IMPORT_DISK', { orgName: ORG });
+    expect(
+      said(
+        'The checkpoint takes about 1536.5 MB on this machine, and its disk has 12.0 MB free: ' +
+          'make room, then import it. Nothing was imported.',
+      ),
+    ).toMatch(
+      /^Le point de contrôle demande environ 1\s536,5 Mo sur cette machine, et son disque en a 12 de libres : .* Rien n'a été importé\.$/,
+    );
+    expect(
+      said(
+        'This window no longer knows the file to import: choose it again with Import…. Nothing ' +
+          'was imported.',
+      ),
+    ).toContain(t('checkpoint.transfer.import'));
+  });
+
+  it('writes a day as the page does, whatever this machine’s clock', () => {
+    expect(
+      checkpointErrorText(
+        t,
+        'This rewind can no longer be undone: its 15 days ended on 2026-12-14, and what it ' +
+          'deleted may have left the recycle bin.',
+        'UNDO_CLOSED',
+        { orgName: ORG },
+      ),
+    ).toContain('terminés le 14 déc. 2026,');
+  });
+
+  it('keeps a reason it has no words for as it came, beside the ones it has', () => {
+    const later = { code: 'LATER', message: 'Something of a later version.' };
+    const said = checkpointRefusalText(
+      t,
+      { ...AUTOMATION, alone: AUTOMATION.message, alsoRefused: [later] },
+      { orgName: ORG, kind: 'rewind' },
+    );
+    expect(said).toContain('Something of a later version.');
+    expect(said).toContain('Flows, triggers ou règles');
+    expect(checkpointRefusalText(t, later, { orgName: ORG })).toBeUndefined();
+    expect(checkpointErrorText(t, later.message, later.code, { orgName: ORG })).toBe(later.message);
+  });
+});
+
+describe('a refusal of a checkpoint, read off its answer', () => {
+  it('takes what the answer holds, and the banner’s words where it holds none', () => {
+    expect(refusedOf(null, 'offline', 'BRIDGE_TIMEOUT')).toEqual({
+      code: 'BRIDGE_TIMEOUT',
+      message: 'offline',
+    });
+    expect(refusedOf({ ...EMAILS, alone: 'x' }, 'other')).toEqual({ ...EMAILS, alone: 'x' });
+  });
+
+  it('is said in English too, as the page writes its numbers and names its box', () => {
+    const said = checkpointRefusalText(
+      t,
+      { ...AUTOMATION, alsoRefused: [EMAILS] },
+      {
+        orgName: ORG,
+        kind: 'rewind',
+      },
+    );
+    expect(said).toContain('1,200 flows, triggers or rules of Case and Order');
+    expect(said).not.toContain('(s)');
+  });
+});
+
+/** Each text of a locale under its whole key. */
+function textsOf(tree: object, at = ''): Map<string, string> {
+  return new Map(
+    Object.entries(tree).flatMap(([name, value]) =>
+      typeof value === 'string'
+        ? [[at + name, value] as const]
+        : [...textsOf(value as object, `${at}${name}.`)],
+    ),
+  );
+}
+
+describe('the words of the refusals of a checkpoint', () => {
+  it.each(Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja }))(
+    'hold every one of them in %s',
+    (_language, locale) => {
+      const texts = textsOf(locale);
+      const missing = checkpointRefusalKeys().filter(
+        (key) => !texts.has(key) && !texts.has(`${key}_other`),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
+});

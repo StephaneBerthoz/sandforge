@@ -32,9 +32,8 @@ function reasonsOf(payload: Record<string, unknown> | null): CheckpointRefusalRe
  * the interface's language: what it was and when, whether it came after the
  * list that was accepted, that nothing was written, and where the new list
  * is. The extension's own sentence is English, and says the way out of a
- * command line. Undefined of any other refusal, shown as it came.
- *
- * What else refused it goes beside, as the extension says it (`alsoRefused`).
+ * command line. Undefined of any other refusal: what else refused it is said
+ * beside it (`checkpointRefusalText`).
  */
 export function sinceRefusalWords(
   kind: RunKind,
@@ -64,10 +63,6 @@ export function sinceRefusalWords(
         : 'checkpoint.changedSince.undoAgain',
     ),
   );
-  const also = Array.isArray(payload.alsoRefused)
-    ? (payload.alsoRefused as Array<{ message?: unknown }>)
-    : [];
-  for (const { message } of also) if (typeof message === 'string') said.push(message);
   return said.join(' ');
 }
 

@@ -1965,7 +1965,7 @@ describe('RewindPreview', () => {
       }),
     );
     expect(screen.getByTestId('checkpoint-preview-error')).toHaveTextContent(
-      'A SandForge run is writing to DEV-SB: rewind once it has ended.',
+      'A SandForge run is writing to DEV-SB. Rewind once that has ended.',
     );
     fireEvent.click(screen.getByTestId('checkpoint-preview-retry'));
     expect(host.current?.sent('checkpoint:preview')).toHaveLength(2);

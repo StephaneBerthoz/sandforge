@@ -22,6 +22,7 @@ import type {
   UUID,
 } from '@sandforge/shared';
 import {
+  checkpointRefusalWords,
   OrgSafetyTier,
   pipelineCheckpointStepConfigSchema,
   pipelineRewindStepConfigSchema,
@@ -302,15 +303,62 @@ interface Harness {
 
 const dirs: string[] = [];
 const trackers: LiveOperationTracker[] = [];
+/** What each harness of the test under way posted. */
+const postedByEach: Posted[][] = [];
+
+/**
+ * Codes the page words by more than the sentence: what they carry beside it,
+ * the words every page has for them, or a Stop the person asked for. A
+ * payload the page never sends, and what the disk answered, have none.
+ */
+const WORDED_ELSEWHERE: ReadonlySet<string> = new Set([
+  'EMAILS_DELIVERED',
+  'REWIND_PREDATES_ERASURE',
+  'MUTE',
+  'GUARD_DECLINED',
+  'CANCELLED',
+  // Why the disk refused the file, and its name.
+  'SAVE_REFUSED',
+  'INVALID_PAYLOAD',
+  'EXPORT_ERROR',
+]);
+
+/** The refusals of `posted` the page would show in the words of the extension, each as its code and them. */
+function unworded(posted: readonly Posted[]): string[] {
+  return posted
+    .filter(({ type }) => type === 'checkpoint:error')
+    .flatMap(({ payload }) => {
+      const {
+        code,
+        message,
+        alone,
+        alsoRefused = [],
+      } = payload as {
+        code: string;
+        message: string;
+        alone?: string;
+        alsoRefused?: Array<{ code: string; message: string }>;
+      };
+      return [{ code, message: alone ?? message }, ...alsoRefused];
+    })
+    .filter(
+      ({ code, message }) =>
+        !WORDED_ELSEWHERE.has(code) && checkpointRefusalWords(message) === undefined,
+    )
+    .map(({ code, message }) => `${code}: ${message}`);
+}
 
 beforeEach(() => {
   clock = T0;
 });
 
 afterEach(() => {
+  const posted = postedByEach.splice(0).flat();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   for (const tracker of trackers.splice(0)) tracker.dispose();
   vi.mocked(getJsforceConnection).mockReset();
+  // Each refusal the page is answered is one it says in its own language.
+  expect(unworded(posted)).toEqual([]);
 });
 
 function harness(
@@ -346,6 +394,7 @@ function harness(
     hasOverride: vi.fn(() => true),
   };
   const posted: Posted[] = [];
+  postedByEach.push(posted);
   const logs: string[] = [];
   let ids = 0;
   const deps = {
@@ -2578,10 +2627,14 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     const said = page.payload as {
       code: string;
       message: string;
-      alsoRefused?: Array<{ code: string; message: string }>;
+      alone?: string;
+      alsoRefused?: Array<{ code: string; message: string; emails?: { senders: unknown[] } }>;
     };
     expect(said.code).toBe('RECREATE');
     expect(said.alsoRefused?.map(({ code }) => code)).toEqual(['AUTOMATION', 'EMAILS_DELIVERED']);
+    // The first refusal alone, and who sends the emails, for the page to say each in its language.
+    expect(said.alone).toMatch(/^1 Case record\(s\)[^]*new Ids to rewind all the same\.[^:]*$/);
+    expect(said.alsoRefused?.[1]?.emails?.senders).not.toEqual([]);
     // Each in turn, the page's box for the emails named, no flag.
     expect(said.message).toMatch(
       /^1 Case record\(s\) deleted since are no longer in the recycle bin[^]*accept that they get new Ids to rewind all the same\. No record was written\. DEV-SB: [^]*accept that it runs to rewind all the same\. DEV-SB delivers every email[^]*Tick "Let DEV-SB send these emails" in the preview to rewind all the same/,
@@ -2607,14 +2660,15 @@ describe('CheckpointHandler — the rewind and its undo', () => {
 
     const line = answerOf(h, 'wv-rewind-2').payload as typeof said;
     expect(line.code).toBe('RECREATE');
+    expect(line).not.toHaveProperty('alone');
     expect(line.message).toMatch(/to rewind all the same\. No record was written\.$/);
     expect(line.message).not.toContain('DEV-SB delivers every email');
     expect(line.alsoRefused).toEqual([
       { code: 'AUTOMATION', message: expect.stringMatching(/^DEV-SB: /) as unknown },
-      {
+      expect.objectContaining({
         code: 'EMAILS_DELIVERED',
         message: expect.stringContaining('Add --accept-emails to rewind all the same') as unknown,
-      },
+      }),
     ]);
     expect(stateOf(h.org)).toEqual(before);
   });

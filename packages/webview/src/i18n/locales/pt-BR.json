@@ -11951,6 +11951,225 @@
       "maskedAfterPreview": "O DataOps mascarou nesta máquina {{fields}} depois que a prévia foi lida (a última vez em {{at}}): a prévia não diz o que o retrocesso deixaria deles.",
       "maskedUnticked": "Esta caixa foi desmarcada: o que o DataOps mascarou mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita.",
       "erasedUnticked": "Esta caixa foi desmarcada: o que o DataOps excluiu mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita."
+    },
+    "refused": {
+      "nothing": {
+        "done": "Nenhum registro foi lido nem gravado.",
+        "written": "Nenhum registro foi gravado.",
+        "would": "Nenhum registro seria lido nem gravado.",
+        "read": "Nenhum registro foi lido.",
+        "imported": "Nada foi importado."
+      },
+      "production": {
+        "unrecorded": "{{org}} é uma org de produção, ou nada a distingue de uma: o SandForge não tem registrado que tipo de org ela é.",
+        "registered": "{{org}} é uma org de produção, ou nada a distingue de uma: o SandForge a tem registrada como org de produção.",
+        "unsaid": "{{org}} é uma org de produção, ou nada a distingue de uma: ela não disse que org é ({{why}}).",
+        "edition": "{{org}} é uma org de produção, ou nada a distingue de uma: o registro Organization dela indica IsSandbox false, edição {{edition}}.",
+        "noEdition": "{{org}} é uma org de produção, ou nada a distingue de uma: o registro Organization dela indica IsSandbox false, sem edição.",
+        "never": "Os pontos de verificação são para sandboxes, scratch orgs e orgs Developer Edition: o SandForge nunca cria um ponto de verificação de uma org de produção nem a retrocede."
+      },
+      "untyped": {
+        "session": "{{org}} recusou a sessão que o SandForge mantém para ela ({{why}}): reconecte-a na página Organizações e tente novamente.",
+        "noAnswer": "{{org}} não respondeu ({{why}}): tente novamente quando ela responder.",
+        "recordRefused": "{{org}} não mostrou o registro Organization dela ({{why}}): lê-lo exige a permissão View Setup and Configuration, que falta ao usuário com o qual o SandForge se conecta. Conceda-a a ele, ou conecte-se com um usuário que a tenha.",
+        "unreached": "Não foi possível alcançar {{org}} ({{why}}). Verifique a rede desta máquina e tente novamente. Se ela sai por um proxy, HTTPS_PROXY o indica.",
+        "proxy": "{{org}} não foi alcançada: o proxy por onde esta máquina passa interrompeu a chamada ({{why}}). Verifique o endereço, o usuário e a senha dele, ou peça a quem o administra que permita *.salesforce.com na porta 443, e tente novamente.",
+        "proxySilent": "{{org}} não foi alcançada: o proxy por onde esta máquina passa desligou sem responder. Verifique o endereço dele, ou esvazie HTTPS_PROXY se esta máquina não precisa de proxy, e tente novamente.",
+        "proxyUnreadable": "{{org}} não foi alcançada: o usuário ou a senha no endereço do proxy contém um caractere especial escrito como é, e o endereço não pode ser lido. Escreva cada um com o código %XX (%23 para #, %2F para /, %3F para ?) e tente novamente.",
+        "never": "O SandForge não cria ponto de verificação de nenhuma org que não possa distinguir de uma de produção."
+      },
+      "otherOrg": {
+        "changed": "{{org}} é outra org, não aquela da qual este ponto de verificação foi criado: o Id de organização dela mudou, como o de uma sandbox quando é atualizada. Este ponto de verificação é da org anterior, e já não a retrocede.",
+        "refreshed": "Esta sandbox foi atualizada em {{date}}: {{org}} agora é outra org, e este ponto de verificação é da org anterior, que ele já não retrocede.",
+        "expired": "{{org}} é uma scratch org que expirou: os pontos de verificação dela já não a retrocedem.",
+        "replay": "Um ponto de verificação devolve a um momento a org da qual foi criado; reproduzido em outra org, ele recria lá os registros, com Ids novos, sem a própria org.",
+        "import": "{{org}} é outra org, não aquela da qual este arquivo contém um ponto de verificação: ele só é importado para a org da qual foi criado, com qualquer alias dela.",
+        "replayFile": "Em vez disso, reproduza o arquivo em {{org}}.",
+        "importRefreshed": "A sandbox da qual o ponto de verificação deste arquivo foi criado foi atualizada em {{date}}: {{org}} agora é outra org, e já não é possível retroceder até esse ponto de verificação."
+      },
+      "needs": {
+        "take": "Um ponto de verificação requer um usuário com View All Data e Modify All Data: um retrocesso até ele precisa ver e restituir o que cada pessoa alterou.",
+        "preview": "Uma prévia requer um usuário com View All Data e Modify All Data: um registro que o usuário não vê pareceria excluído desde então, e o retrocesso que ela mostra precisa ver e restituir o que cada pessoa alterou.",
+        "rewind": "O retrocesso requer um usuário com View All Data e Modify All Data: ele precisa ver e restituir o que cada pessoa alterou.",
+        "undo": "Desfazer requer um usuário com View All Data e Modify All Data: é preciso ver e restituir o que cada pessoa alterou.",
+        "import": "Uma importação requer um usuário com View All Data e Modify All Data: o SandForge nunca guarda nesta máquina registros que o usuário dele não poderia ver na org, e um retrocesso até ele precisa ver e restituir o que cada pessoa alterou."
+      },
+      "needsEach": {
+        "take": "Um ponto de verificação requer um usuário com View All Data e Modify All Data, ou com View All e Modify All em cada objeto que ele guarda: um retrocesso até ele precisa ver e restituir o que cada pessoa alterou neles.",
+        "preview": "Uma prévia requer um usuário com View All Data e Modify All Data, ou com View All e Modify All em cada objeto que ela lê: um registro que o usuário não vê pareceria excluído desde então.",
+        "rewind": "O retrocesso requer um usuário com View All Data e Modify All Data, ou com View All e Modify All em cada objeto que ele restitui: ele precisa ver e restituir o que cada pessoa alterou neles.",
+        "undo": "Desfazer requer um usuário com View All Data e Modify All Data, ou com View All e Modify All em cada objeto que é revertido: é preciso ver e restituir o que cada pessoa alterou neles."
+      },
+      "lacks": {
+        "both": "{{user}} não as tem.",
+        "viewAll": "{{user}} não tem View All Data.",
+        "modifyAll": "{{user}} não tem Modify All Data."
+      },
+      "permissions": {
+        "unread": "O SandForge não conseguiu ler se {{user}} as tem ({{why}}) e, quando a org não diz, considera que o usuário não tem nenhuma.",
+        "eachUnread": "O SandForge não conseguiu ler em quais objetos esse usuário tem View All e Modify All ({{why}}). View Setup and Configuration permite que um usuário leia as próprias permissões; com View All Data e Modify All Data, não há nada a ler.",
+        "eachNone": "Esse usuário também não tem View All e Modify All em nenhum objeto. Conceda a ele View All e Modify All nos objetos a guardar, ou View All Data e Modify All Data.",
+        "nothingToHold": "{{user}} não tem View All Data e Modify All Data, nem View All e Modify All em nenhum objeto que este ponto de verificação guardaria: sem elas, um ponto de verificação só guarda os objetos que o usuário vê e restitui inteiros. Conceda ao usuário View All e Modify All nos objetos a guardar, ou View All Data e Modify All Data.",
+        "askedByName": "{{user}} não tem View All Data e Modify All Data, e o ponto de verificação não pode guardar o que foi pedido pelo nome: {{asked}}. Deixe esses objetos de fora, ou conceda ao usuário View All Data e Modify All Data.",
+        "customize": "{{user}} precisa de Customize Application para guardar e retroceder configurações personalizadas, e não a tem: View All Custom Settings permite lê-las, nunca gravá-las.",
+        "customizeTake": "Deixe as configurações personalizadas fora do ponto de verificação, ou conceda ao usuário Customize Application.",
+        "customizeHeld": "Este ponto de verificação guarda configurações personalizadas: conceda ao usuário Customize Application.",
+        "changedAll": "A prévia leu {{org}} com permissões que o usuário dela já não tem (View All Data e Modify All Data). Abra a prévia do retrocesso de novo: ela lê a org como o usuário pode agora.",
+        "changed": "A prévia leu {{org}} com permissões que o usuário dela já não tem ({{objects}}). Abra a prévia do retrocesso de novo: ela lê a org como o usuário pode agora.",
+        "otherUser": "Este retrocesso foi feito por outro usuário, não {{user}}: o que ele excluiu é, na lixeira, a exclusão desse usuário, que o Salesforce só recupera para um usuário com View All Data e Modify All Data. Desfaça-o com o usuário que o fez, ou com um usuário com View All Data e Modify All Data.",
+        "notWhole": "Desfazer reverte o que o retrocesso fez em objetos que {{user}} já não tem inteiros ({{objects}}), e não é iniciado para parar no meio. Desfaça-o quando o usuário voltar a ter View All e Modify All neles, ou com um usuário com View All Data e Modify All Data."
+      },
+      "notHeld": {
+        "object": "{{object}}: {{user}} não tem View All e Modify All nele",
+        "parent": "{{object}}: {{user}} não tem View All e Modify All em cada registro de que ele depende{{why}}",
+        "activities": "{{object}}: {{user}} não tem View All Data e Modify All Data, necessário para tarefas e eventos, pois o Salesforce não tem View All para atividades",
+        "catalog": "{{object}}: {{user}} não tem View All Data e Modify All Data, necessário para produtos e catálogos de preços, pois o Salesforce não tem View All nem Modify All para eles",
+        "files": "{{object}}: {{user}} não tem View All Data e Modify All Data, necessário para os arquivos, pois nada mais prova quem vê cada arquivo",
+        "settings": "{{object}}: {{user}} não tem View All Data e Modify All Data, necessário para as configurações personalizadas, pois nenhuma permissão em um objeto prova quem vê e grava cada linha"
+      },
+      "writing": {
+        "take": "Um ponto de verificação de {{org}} está sendo criado (processo {{pid}} em {{host}}).",
+        "rewind": "Um retrocesso está gravando em {{org}} (processo {{pid}} em {{host}}).",
+        "undo": "Um retrocesso está sendo desfeito em {{org}} (processo {{pid}} em {{host}}).",
+        "empty": "Um esvaziamento de objetos está gravando em {{org}} (processo {{pid}} em {{host}}).",
+        "delete": "O SandForge está excluindo pontos de verificação de {{org}} (processo {{pid}} em {{host}}).",
+        "run": "Uma execução do SandForge está gravando em {{org}}."
+      },
+      "then": {
+        "take": "Crie o ponto de verificação quando isso terminar.",
+        "rewind": "Retroceda quando isso terminar.",
+        "undo": "Desfaça o retrocesso quando isso terminar.",
+        "delete": "Exclua-o quando isso terminar.",
+        "change": "Altere-o quando isso terminar."
+      },
+      "notDeleted": "O ponto de verificação não foi excluído.",
+      "notChanged": "O ponto de verificação não foi alterado.",
+      "automation": {
+        "rewind_one": "{{org}}: {{formatted}} fluxo, trigger ou regra de {{objects}} é executado quando o retrocesso recupera registros, devolve os valores deles ou os exclui.",
+        "rewind_other": "{{org}}: {{formatted}} fluxos, triggers ou regras de {{objects}} são executados quando o retrocesso recupera registros, devolve os valores deles ou os exclui.",
+        "rewindRecreates_one": "{{org}}: {{formatted}} fluxo, trigger ou regra de {{objects}} é executado quando o retrocesso recupera registros, os recria, devolve os valores deles ou os exclui.",
+        "rewindRecreates_other": "{{org}}: {{formatted}} fluxos, triggers ou regras de {{objects}} são executados quando o retrocesso recupera registros, os recria, devolve os valores deles ou os exclui.",
+        "undo_one": "{{org}}: {{formatted}} fluxo, trigger ou regra de {{objects}} é executado quando o desfazer recupera registros, devolve os valores deles ou os envia de volta para a lixeira.",
+        "undo_other": "{{org}}: {{formatted}} fluxos, triggers ou regras de {{objects}} são executados quando o desfazer recupera registros, devolve os valores deles ou os envia de volta para a lixeira.",
+        "undoDrafts_one": "{{org}}: {{formatted}} fluxo, trigger ou regra de {{objects}} é executado quando o desfazer recupera registros, devolve os valores deles, devolve um pedido a Draft ou os envia de volta para a lixeira.",
+        "undoDrafts_other": "{{org}}: {{formatted}} fluxos, triggers ou regras de {{objects}} são executados quando o desfazer recupera registros, devolve os valores deles, devolve um pedido a Draft ou os envia de volta para a lixeira.",
+        "unread": {
+          "rewind": "{{org}}: não foi possível ler tudo o que é executado quando o retrocesso grava, portanto automações podem ser executadas.",
+          "undo": "{{org}}: não foi possível ler tudo o que é executado quando o desfazer grava, portanto automações podem ser executadas."
+        },
+        "emailsUncounted": {
+          "rewind": "Os e-mails que ela envia quando o retrocesso grava não foram contados nos limites diários dela, pois não foi lido o que os envia ({{why}}).",
+          "undo": "Os e-mails que ela envia quando o desfazer grava não foram contados nos limites diários dela, pois não foi lido o que os envia ({{why}})."
+        }
+      },
+      "accept": {
+        "automationRewind": "Retrocesso recusado; aceite que ela seja executada para retroceder mesmo assim.",
+        "automationUndo": "Desfazer recusado; aceite que ela seja executada para desfazer o retrocesso mesmo assim.",
+        "noUndo": "Retrocesso recusado; aceite que Desfazer não poderia recuperá-los para retroceder mesmo assim.",
+        "recreate": "Retrocesso recusado; aceite os Ids novos para retroceder mesmo assim.",
+        "unseen": "Retrocesso recusado; aceite que ele exclua o que {{user}} não pode ver para retroceder mesmo assim."
+      },
+      "noUndo": {
+        "withParent_one": "Desfazer não poderia recuperar {{formatted}} registro de {{objects}} que este retrocesso exclui: o Salesforce só o recupera com o registro pai, que fica.",
+        "withParent_other": "Desfazer não poderia recuperar {{formatted}} registros de {{objects}} que este retrocesso exclui: o Salesforce só os recupera com o registro pai, que fica.",
+        "beforeParent_one": "Desfazer não poderia recuperar {{formatted}} registro de {{objects}} que este retrocesso exclui: excluído antes de um registro para o qual aponta, que o retrocesso exclui em seguida, o Salesforce já não pode recuperá-lo.",
+        "beforeParent_other": "Desfazer não poderia recuperar {{formatted}} registros de {{objects}} que este retrocesso exclui: excluídos antes de um registro para o qual apontam, que o retrocesso exclui em seguida, o Salesforce já não pode recuperá-los."
+      },
+      "recreate_one": "{{formatted}} registro de {{objects}} excluído desde então já não está na lixeira, ou o Salesforce o mantém lá em definitivo: este retrocesso o recria a partir do ponto de verificação, com um Id novo. O que fora do Salesforce usa os Ids antigos — uma integração, um link, um filtro de relatório — já não os encontra.",
+      "recreate_other": "{{formatted}} registros de {{objects}} excluídos desde então já não estão na lixeira, ou o Salesforce os mantém lá em definitivo: este retrocesso os recria a partir do ponto de verificação, com Ids novos. O que fora do Salesforce usa os Ids antigos — uma integração, um link, um filtro de relatório — já não os encontra.",
+      "emails": {
+        "rewind": "Este retrocesso faria {{org}} enviar {{sent}}.",
+        "undo": "Este desfazer faria {{org}} enviar {{sent}}.",
+        "past": "Passado o limite, cada registro cujo fluxo falha ao salvar é recusado (CANNOT_EXECUTE_FLOW_TRIGGER), e os próprios e-mails da org param pelo resto do dia.",
+        "then": {
+          "rewind": "Desative o que os envia, ou atribua ao usuário um desvio que o silencie, e retroceda de novo.",
+          "undo": "Desative o que os envia, ou atribua ao usuário um desvio que o silencie, e desfaça o retrocesso de novo."
+        },
+        "single_one": "cerca de {{formatted}} e-mail individual, restam {{back}} de {{max}} hoje",
+        "single_other": "cerca de {{formatted}} e-mails individuais, restam {{back}} de {{max}} hoje",
+        "singleWithAlerts_one": "cerca de {{formatted}} e-mail individual (incluindo os alertas por e-mail dela, como uma Developer Edition os conta), restam {{back}} de {{max}} hoje",
+        "singleWithAlerts_other": "cerca de {{formatted}} e-mails individuais (incluindo os alertas por e-mail dela, como uma Developer Edition os conta), restam {{back}} de {{max}} hoje",
+        "workflow_one": "cerca de {{formatted}} e-mail de fluxo de trabalho, restam {{back}} de {{max}} hoje",
+        "workflow_other": "cerca de {{formatted}} e-mails de fluxo de trabalho, restam {{back}} de {{max}} hoje"
+      },
+      "budget": {
+        "take": "Este ponto de verificação precisa de cerca de {{number}} solicitações de API; restam hoje a {{org}} {{back}} de {{max}}.",
+        "rewind": "Este retrocesso precisa de cerca de {{number}} solicitações de API; restam hoje a {{org}} {{back}} de {{max}}.",
+        "undo": "Este desfazer precisa de cerca de {{number}} solicitações de API; restam hoje a {{org}} {{back}} de {{max}}.",
+        "part": {
+          "mute": "{{muting}} delas atribuem e retiram os conjuntos de permissões que silenciam as automações de {{org}}.",
+          "delivers": "{{asking}} delas leem se {{org}} entrega os e-mails dela."
+        },
+        "then": {
+          "take": "Crie-o quando a org tiver solicitações disponíveis — o limite é contado nas últimas 24 horas —, ou escolha menos objetos.",
+          "rewind": "Retroceda quando a org tiver solicitações disponíveis — o limite é contado nas últimas 24 horas —, ou retroceda menos objetos por vez, marcados na prévia: só as deles são enviadas.",
+          "undo": "Desfaça o retrocesso quando a org tiver solicitações disponíveis — o limite é contado nas últimas 24 horas — e enquanto a lixeira ainda contém o que há para recuperar."
+        },
+        "unread": "{{org}} não disse quantas solicitações de API ainda tem hoje: {{why}}"
+      },
+      "files": {
+        "rewind_one": "Recuperar {{formatted}} arquivo ocupa {{size}} MB de armazenamento de arquivos; restam {{number}} MB a {{org}}. Libere armazenamento de arquivos e retroceda de novo.",
+        "rewind_other": "Recuperar {{formatted}} arquivos ocupa {{size}} MB de armazenamento de arquivos; restam {{number}} MB a {{org}}. Libere armazenamento de arquivos e retroceda de novo.",
+        "undo_one": "Recuperar {{formatted}} arquivo ocupa {{size}} MB de armazenamento de arquivos; restam {{number}} MB a {{org}}. Libere armazenamento de arquivos e desfaça o retrocesso de novo enquanto eles ainda estão na lixeira.",
+        "undo_other": "Recuperar {{formatted}} arquivos ocupa {{size}} MB de armazenamento de arquivos; restam {{number}} MB a {{org}}. Libere armazenamento de arquivos e desfaça o retrocesso de novo enquanto eles ainda estão na lixeira."
+      },
+      "notConnected": "{{org}} não está conectada no SandForge: conecte-a na página Organizações e tente novamente.",
+      "orgUnknown": "O SandForge já não tem esta org conectada: conecte-a primeiro na página Organizações.",
+      "previewGone": "A prévia em que este retrocesso foi confirmado já não está guardada nesta máquina: abra de novo a prévia do retrocesso para “{{name}}” e retroceda.",
+      "planGone": "A prévia da qual esta seleção parte já não está guardada nesta máquina: abra de novo a prévia do retrocesso para “{{name}}”.",
+      "taking": "O ponto de verificação “{{name}}” está sendo criado, ou a criação dele nunca terminou: ele poderá ser usado quando estiver criado, ou excluído.",
+      "failed": "A criação do ponto de verificação “{{name}}” falhou: ele só pode ser excluído.",
+      "notFound": "Este ponto de verificação já não está guardado nesta máquina ({{id}}).",
+      "damaged": "O arquivo deste ponto de verificação não pode ser lido ({{id}}): ele só pode ser excluído.",
+      "notHeldObjects": "O ponto de verificação “{{name}}” não guarda {{asked}}: um retrocesso se limita aos objetos que ele guarda.",
+      "store": {
+        "file": "Os pontos de verificação não podem ser guardados em {{path}}: é um arquivo, não uma pasta.",
+        "otherOwner": "Os pontos de verificação não podem ser guardados em {{path}}: pertence a outro usuário desta máquina, que poderia ler e substituir os pontos de verificação que ela contém.",
+        "notMade": "Os pontos de verificação não podem ser guardados em {{path}}: não foi possível criá-la{{why}}."
+      },
+      "undoClosed": {
+        "notLast": "Este retrocesso já não pode ser desfeito: não é o último retrocesso para “{{name}}”.",
+        "undone": "Este retrocesso já não pode ser desfeito: ele foi desfeito em {{date}}, e o que alguém alterou desde o retrocesso fica como está.",
+        "over": "Este retrocesso já não pode ser desfeito: os 15 dias dele terminaram em {{date}}, e o que ele excluiu pode ter saído da lixeira.",
+        "only": "Este retrocesso já não pode ser desfeito: desfazer só é oferecido para o último retrocesso de uma org, enquanto o diário dele estiver guardado nesta máquina."
+      },
+      "emailsDelivered": {
+        "all": "{{org}} entrega todos os e-mails que as automações dela enviam (Configuração > Capacidade de entrega: Todos os emails), e o que ainda é executado durante a gravação pode enviar alguns: {{senders}}.",
+        "unread": "Não foi possível ler se {{org}} entrega os e-mails que as automações dela enviam ({{why}}), e o que ainda é executado durante a gravação pode enviar alguns: {{senders}}.",
+        "notMuted": "O silenciamento não mantém todos os conjuntos de permissões que deveria atribuir, e o que eles deveriam silenciar ainda é executado e pode enviar e-mails: {{senders}}.",
+        "liftRewind": "Marque “{{box}}” na prévia para retroceder mesmo assim.",
+        "liftMute": "Desmarque o silenciamento das automações para que a pergunta seja feita e retroceder mesmo assim.",
+        "liftUndo": "Marque a caixa destes e-mails na confirmação de desfazer para desfazer mesmo assim."
+      },
+      "unseen_one": "Excluir {{formatted}} registro de {{object}} criado desde então também exclui o que {{user}} não consegue ver sob ele em {{objects}}: o retrocesso não consegue contar isso.",
+      "unseen_other": "Excluir {{formatted}} registros de {{object}} criados desde então também exclui o que {{user}} não consegue ver sob eles em {{objects}}: o retrocesso não consegue contar isso.",
+      "tooMany": "Os objetos que este ponto de verificação guardaria contêm {{number}} registros em {{org}}, acima do limite dele, de {{limit}}: escolha menos objetos.",
+      "file": {
+        "missing": "Este não é um arquivo de ponto de verificação exportado pelo SandForge: ele não existe.",
+        "unreadable": "Este não é um arquivo de ponto de verificação exportado pelo SandForge: ele não pode ser lido.",
+        "foreign": "Este não é um arquivo de ponto de verificação exportado pelo SandForge: ele não começa com o cabeçalho de um arquivo desses.",
+        "newer": "Este arquivo foi feito pelo SandForge {{name}}, com formato de ponto de verificação {{number}} e formato de arquivo {{of}}, que este SandForge não lê: atualize o SandForge e depois importe-o.",
+        "changed": "Este arquivo de ponto de verificação foi alterado ou danificado depois de exportado: peça-o de novo, ou exporte-o novamente.",
+        "gone": "Esta janela já não conhece o arquivo a importar: escolha-o de novo com Importar…."
+      },
+      "key": {
+        "wrong": "Esta chave não é aquela com que o arquivo foi exportado.",
+        "malformed": "Essa não é uma chave como as que o SandForge gera: 52 letras e dígitos, em grupos de quatro, como a exportação a mostrou."
+      },
+      "disk": "O ponto de verificação ocupa cerca de {{size}} MB nesta máquina, e o disco dela tem {{room}} MB livres: libere espaço e depois importe-o.",
+      "kept": {
+        "otherOrg": "Um ponto de verificação {{id}} já está guardado nesta máquina, de outra org: exclua-o primeiro para importar este arquivo.",
+        "damaged": "Um ponto de verificação {{id}} já está guardado nesta máquina, danificado: exclua-o primeiro para importar este arquivo.",
+        "differs": "Um ponto de verificação {{id}} já está guardado nesta máquina, diferente deste: exclua-o primeiro para importar este arquivo."
+      },
+      "noDialog": {
+        "export": "Esta janela não tem uma caixa de diálogo para perguntar onde vai o arquivo: exporte o ponto de verificação com npx sandforge checkpoint export. Nada foi gravado.",
+        "import": "Esta janela não tem uma caixa de diálogo para perguntar qual arquivo ler: importe-o com npx sandforge checkpoint import."
+      },
+      "exported": {
+        "there": "{{path}} já existe: indique outro arquivo, ou mova esse primeiro.",
+        "moved": "Um arquivo do ponto de verificação mudou durante a exportação: exporte-o novamente."
+      }
     }
   },
   "recovery": {

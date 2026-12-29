@@ -65,6 +65,8 @@ export const NUMBERS: ReadonlySet<string> = new Set([
   'at',
   'of',
   'failed',
+  'muting',
+  'asking',
 ]);
 /** A count a run wrote, its thousands apart or not. */
 export const countOf = (text: string): number => Number(text.replaceAll(',', ''));
@@ -72,6 +74,13 @@ export const countOf = (text: string): number => Number(text.replaceAll(',', '')
 const API_NAME = 'apiName';
 /** What holds the API names of one or several objects, set apart by commas, and no other word. */
 const API_NAMES = 'apiNames';
+
+/**
+ * What holds the name of one org or of one user. Neither runs past the end of
+ * a sentence: a sentence that opens on one is never told from the middle of
+ * another before it.
+ */
+const ONE_NAME: ReadonlySet<string> = new Set(['org', 'user']);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -91,6 +100,7 @@ function patternOf(said: string, lists: WordingLists, named: boolean): string {
     if (list !== undefined) what = listPattern(lists[list], lists);
     else if (bracketed) what = '(?: \\(.+?\\))?';
     else if (NUMBERS.has(name)) what = '\\d+(?:,\\d{3})*';
+    else if (ONE_NAME.has(name)) what = '(?:(?![.:;](?:\\s|$)).)+?';
     else if (name === API_NAME) what = '\\w+';
     else if (name === API_NAMES) what = '\\w+(?:, \\w+)*';
     pattern += named && name !== '_' ? `(?<${name}>${what})` : what;

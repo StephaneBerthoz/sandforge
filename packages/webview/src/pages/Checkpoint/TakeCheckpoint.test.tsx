@@ -635,7 +635,7 @@ describe('TakeCheckpoint', () => {
     expect(screen.getByTestId('checkpoint-take-start')).toBeEnabled();
   });
 
-  it('says a refused take in the extension’s words', () => {
+  it('says why a take was refused', () => {
     renderTake();
     answerScope();
     fireEvent.click(screen.getByTestId('checkpoint-take-start'));
@@ -646,7 +646,7 @@ describe('TakeCheckpoint', () => {
       }),
     );
     expect(screen.getByTestId('checkpoint-take-error')).toHaveTextContent(
-      'A SandForge run is writing to DEV-SB: take the checkpoint once it has ended.',
+      'A SandForge run is writing to DEV-SB. Take the checkpoint once that has ended.',
     );
     expect(screen.queryByTestId('checkpoint-take-stopped')).toBeNull();
   });
@@ -1077,7 +1077,10 @@ describe('TakeCheckpoint — View All and Modify All per object', () => {
     answerScope(
       perObjectScope({ customSettings: offered, refusal: { code: 'PERMISSIONS', message } }),
     );
-    expect(screen.getByTestId('checkpoint-refusal').textContent).toBe(message);
+    // Why no permission holds a custom setting is under the box, said above.
+    expect(screen.getByTestId('checkpoint-refusal').textContent).toBe(
+      "admin@example.com doesn't have View All Data and Modify All Data, and the checkpoint can't hold Endpoints__c, asked for by name. Leave these objects out, or give the user View All Data and Modify All Data. No record was read.",
+    );
     expect(screen.getByTestId('checkpoint-take-start')).toBeDisabled();
     expect(host.current?.sent('checkpoint:take')).toEqual([]);
   });

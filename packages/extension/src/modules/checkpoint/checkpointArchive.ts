@@ -758,7 +758,7 @@ export async function importCheckpointArchive(
     if (err instanceof CheckpointStoreError && err.code === 'damaged') {
       return {
         imported: false,
-        refusal: { code: 'IMPORT_DAMAGED', message: `${err.message} ${NOTHING_IMPORTED}` },
+        refusal: { code: 'IMPORT_DAMAGED', message: `${err.message}. ${NOTHING_IMPORTED}` },
       };
     }
     throw err;

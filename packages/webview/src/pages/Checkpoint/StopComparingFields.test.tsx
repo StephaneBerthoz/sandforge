@@ -140,17 +140,18 @@ describe('StopComparingFields', () => {
     );
   });
 
-  it('says a change the extension refused, and keeps the choice', () => {
+  it('says why a change was refused, and keeps the choice', () => {
     const { onSaved } = renderDialog();
     fireEvent.click(screen.getByTestId('checkpoint-stop-comparing-save'));
     act(() =>
       host.current?.fail('checkpoint:ignore-fields', {
-        message: 'The checkpoint was not changed: a rewind is writing.',
+        message:
+          'The checkpoint was not changed: a rewind is writing (process 42 on desk). Change it once that has ended.',
         code: 'RUN_WRITING',
       }),
     );
     expect(screen.getByTestId('checkpoint-stop-comparing-error')).toHaveTextContent(
-      'The checkpoint was not changed: a rewind is writing.',
+      'The checkpoint was not changed. A rewind is writing to DEV-SB (process 42 on desk). Change it once that has ended.',
     );
     expect(onSaved).not.toHaveBeenCalled();
     expect(screen.getByTestId('checkpoint-stop-comparing-Contact.LastName')).toBeChecked();

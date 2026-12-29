@@ -11951,6 +11951,225 @@
       "maskedAfterPreview": "DataOps hat auf diesem Rechner {{fields}} maskiert, nachdem die Vorschau gelesen wurde (zuletzt am {{at}}): Die Vorschau sagt nicht, was das Zurücksetzen davon belassen würde.",
       "maskedUnticked": "Dieses Häkchen wurde entfernt: Was DataOps maskiert hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren.",
       "erasedUnticked": "Dieses Häkchen wurde entfernt: Was DataOps gelöscht hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren."
+    },
+    "refused": {
+      "nothing": {
+        "done": "Kein Datensatz wurde gelesen oder geschrieben.",
+        "written": "Kein Datensatz wurde geschrieben.",
+        "would": "Kein Datensatz würde gelesen oder geschrieben.",
+        "read": "Kein Datensatz wurde gelesen.",
+        "imported": "Es wurde nichts importiert."
+      },
+      "production": {
+        "unrecorded": "{{org}} ist eine Produktions-Org oder lässt sich nicht davon unterscheiden: SandForge hat nicht festgehalten, welche Art von Org sie ist.",
+        "registered": "{{org}} ist eine Produktions-Org oder lässt sich nicht davon unterscheiden: SandForge führt sie als Produktions-Org.",
+        "unsaid": "{{org}} ist eine Produktions-Org oder lässt sich nicht davon unterscheiden: sie hat nicht gesagt, welche Org sie ist ({{why}}).",
+        "edition": "{{org}} ist eine Produktions-Org oder lässt sich nicht davon unterscheiden: ihr Organization-Datensatz sagt IsSandbox false, Edition {{edition}}.",
+        "noEdition": "{{org}} ist eine Produktions-Org oder lässt sich nicht davon unterscheiden: ihr Organization-Datensatz sagt IsSandbox false und nennt keine Edition.",
+        "never": "Prüfpunkte sind für Sandboxes, Scratch-Orgs und Developer-Edition-Orgs da: SandForge erstellt nie einen Prüfpunkt einer Produktions-Org und setzt nie eine zurück."
+      },
+      "untyped": {
+        "session": "{{org}} hat die Sitzung abgelehnt, die SandForge für sie hält ({{why}}): Verbinden Sie sie auf der Seite „Organisationen“ neu und versuchen Sie es dann erneut.",
+        "noAnswer": "{{org}} hat nicht geantwortet ({{why}}): Versuchen Sie es erneut, sobald sie antwortet.",
+        "recordRefused": "{{org}} hat ihren Organization-Datensatz nicht gezeigt ({{why}}): Ihn zu lesen erfordert die Berechtigung View Setup and Configuration, die dem Benutzer fehlt, mit dem SandForge sich verbindet. Geben Sie sie ihm, oder verbinden Sie sich als ein Benutzer, der sie hat.",
+        "unreached": "{{org}} war nicht erreichbar ({{why}}). Prüfen Sie das Netzwerk dieses Rechners und versuchen Sie es dann erneut. Geht er über einen Proxy hinaus, nennt HTTPS_PROXY ihn.",
+        "proxy": "{{org}} wurde nicht erreicht: Der Proxy, über den dieser Rechner geht, hat den Aufruf angehalten ({{why}}). Prüfen Sie seine Adresse, seinen Benutzer und sein Passwort, oder bitten Sie den Betreiber, *.salesforce.com auf Port 443 zuzulassen, und versuchen Sie es dann erneut.",
+        "proxySilent": "{{org}} wurde nicht erreicht: Der Proxy, über den dieser Rechner geht, hat ohne Antwort aufgelegt. Prüfen Sie seine Adresse, oder leeren Sie HTTPS_PROXY, wenn dieser Rechner keinen Proxy braucht, und versuchen Sie es dann erneut.",
+        "proxyUnreadable": "{{org}} wurde nicht erreicht: Der Benutzer oder das Passwort in der Adresse des Proxys enthält ein Sonderzeichen im Klartext, und die Adresse lässt sich nicht lesen. Schreiben Sie jedes als seinen %XX-Code (%23 für #, %2F für /, %3F für ?), und versuchen Sie es dann erneut.",
+        "never": "SandForge erstellt keinen Prüfpunkt einer Org, die es nicht von einer Produktions-Org unterscheiden kann."
+      },
+      "otherOrg": {
+        "changed": "{{org}} ist eine andere Org als die, von der dieser Prüfpunkt erstellt wurde: Ihre Organisations-Id hat sich geändert, wie bei einer aktualisierten Sandbox. Dieser Prüfpunkt gehört zur Org davor und setzt nicht mehr zurück.",
+        "refreshed": "Diese Sandbox wurde am {{date}} aktualisiert: {{org}} ist jetzt eine andere Org, und dieser Prüfpunkt gehört zur Org davor, die er nicht mehr zurücksetzt.",
+        "expired": "{{org}} ist eine abgelaufene Scratch-Org: Ihre Prüfpunkte setzen sie nicht mehr zurück.",
+        "replay": "Ein Prüfpunkt bringt die Org, von der er erstellt wurde, zu einem Zeitpunkt zurück; in einer anderen Org wiedergegeben, legt er dort seine Datensätze mit neuen Ids wieder an, ohne die eigene Org.",
+        "import": "{{org}} ist eine andere Org als die, deren Prüfpunkt diese Datei enthält: Er wird nur für die Org importiert, von der er erstellt wurde, unter jedem ihrer Aliasse.",
+        "replayFile": "Geben Sie die Datei stattdessen in {{org}} wieder.",
+        "importRefreshed": "Die Sandbox, von der der Prüfpunkt dieser Datei erstellt wurde, wurde am {{date}} aktualisiert: {{org}} ist jetzt eine andere Org, und auf den Prüfpunkt kann nicht mehr zurückgesetzt werden."
+      },
+      "needs": {
+        "take": "Ein Prüfpunkt braucht einen Benutzer mit View All Data und Modify All Data: Ein Zurücksetzen darauf muss sehen und zurückgeben, was alle geändert haben.",
+        "preview": "Eine Vorschau braucht einen Benutzer mit View All Data und Modify All Data: Ein Datensatz, den der Benutzer nicht sieht, würde als seitdem gelöscht gelten, und das gezeigte Zurücksetzen muss sehen und zurückgeben, was alle geändert haben.",
+        "rewind": "Das Zurücksetzen braucht einen Benutzer mit View All Data und Modify All Data: Es muss sehen und zurückgeben, was alle geändert haben.",
+        "undo": "Das Rückgängigmachen braucht einen Benutzer mit View All Data und Modify All Data: Es muss sehen und zurückgeben, was alle geändert haben.",
+        "import": "Ein Import braucht einen Benutzer mit View All Data und Modify All Data: SandForge bewahrt auf diesem Rechner nie Datensätze auf, die sein Benutzer in der Org nicht sehen könnte, und ein Zurücksetzen darauf muss sehen und zurückgeben, was alle geändert haben."
+      },
+      "needsEach": {
+        "take": "Ein Prüfpunkt braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das er hält: Ein Zurücksetzen darauf muss dort sehen und zurückgeben, was alle geändert haben.",
+        "preview": "Eine Vorschau braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das sie liest: Ein Datensatz, den der Benutzer nicht sieht, würde als seitdem gelöscht gelten.",
+        "rewind": "Das Zurücksetzen braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das es zurücksetzt: Es muss dort sehen und zurückgeben, was alle geändert haben.",
+        "undo": "Das Rückgängigmachen braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das es zurücknimmt: Es muss dort sehen und zurückgeben, was alle geändert haben."
+      },
+      "lacks": {
+        "both": "{{user}} hat sie nicht.",
+        "viewAll": "{{user}} hat View All Data nicht.",
+        "modifyAll": "{{user}} hat Modify All Data nicht."
+      },
+      "permissions": {
+        "unread": "SandForge konnte nicht lesen, ob {{user}} sie hat ({{why}}), und nimmt bei einer Org, die es nicht sagt, an, dass der Benutzer keine von beiden hat.",
+        "eachUnread": "SandForge konnte nicht lesen, auf welchen Objekten dieser Benutzer View All und Modify All hat ({{why}}). View Setup and Configuration lässt einen Benutzer seine eigenen Berechtigungen lesen; mit View All Data und Modify All Data muss nichts gelesen werden.",
+        "eachNone": "Dieser Benutzer hat View All und Modify All auch auf keinem Objekt. Geben Sie ihm View All und Modify All auf den Objekten, die gehalten werden sollen, oder View All Data und Modify All Data.",
+        "nothingToHold": "{{user}} hat weder View All Data und Modify All Data noch View All und Modify All auf einem Objekt, das dieser Prüfpunkt halten würde: Ohne sie hält ein Prüfpunkt nur die Objekte, die sein Benutzer ganz sieht und zurückgibt. Geben Sie dem Benutzer View All und Modify All auf den zu haltenden Objekten, oder View All Data und Modify All Data.",
+        "askedByName": "{{user}} hat View All Data und Modify All Data nicht, und der Prüfpunkt kann das namentlich Verlangte nicht halten: {{asked}}. Lassen Sie diese Objekte aus, oder geben Sie dem Benutzer View All Data und Modify All Data.",
+        "customize": "{{user}} braucht Customize Application, um benutzerdefinierte Einstellungen zu halten und zurückzusetzen, und hat es nicht: View All Custom Settings lässt sie lesen, nie schreiben.",
+        "customizeTake": "Lassen Sie die benutzerdefinierten Einstellungen aus dem Prüfpunkt aus, oder geben Sie dem Benutzer Customize Application.",
+        "customizeHeld": "Dieser Prüfpunkt hält benutzerdefinierte Einstellungen: Geben Sie dem Benutzer Customize Application.",
+        "changedAll": "Die Vorschau hat {{org}} mit Berechtigungen gelesen, die ihr Benutzer nicht mehr hat (View All Data und Modify All Data). Öffnen Sie die Vorschau des Zurücksetzens erneut: Sie liest die Org so, wie der Benutzer es jetzt kann.",
+        "changed": "Die Vorschau hat {{org}} mit Berechtigungen gelesen, die ihr Benutzer nicht mehr hat ({{objects}}). Öffnen Sie die Vorschau des Zurücksetzens erneut: Sie liest die Org so, wie der Benutzer es jetzt kann.",
+        "otherUser": "Dieses Zurücksetzen wurde von einem anderen Benutzer als {{user}} ausgeführt: Was es gelöscht hat, ist im Papierkorb die Löschung dieses Benutzers, die Salesforce nur für einen Benutzer mit View All Data und Modify All Data zurückholt. Machen Sie es als der Benutzer rückgängig, der es ausgeführt hat, oder als ein Benutzer mit View All Data und Modify All Data.",
+        "notWhole": "Das Rückgängigmachen nimmt zurück, was das Zurücksetzen an Objekten getan hat, die {{user}} nicht mehr ganz hält ({{objects}}), und wird nicht begonnen, um auf halbem Weg stehen zu bleiben. Machen Sie es rückgängig, sobald der Benutzer dort wieder View All und Modify All hat, oder als ein Benutzer mit View All Data und Modify All Data."
+      },
+      "notHeld": {
+        "object": "{{object}}: {{user}} hat dort View All und Modify All nicht",
+        "parent": "{{object}}: {{user}} hat View All und Modify All nicht auf jedem Datensatz, an dem es hängt{{why}}",
+        "activities": "{{object}}: {{user}} hat View All Data und Modify All Data nicht, was Aufgaben und Ereignisse brauchen, da Salesforce kein View All für Aktivitäten hat",
+        "catalog": "{{object}}: {{user}} hat View All Data und Modify All Data nicht, was Produkte und Preisbücher brauchen, da Salesforce dafür weder View All noch Modify All hat",
+        "files": "{{object}}: {{user}} hat View All Data und Modify All Data nicht, was Dateien brauchen, da nichts anderes belegt, wer jede Datei sieht",
+        "settings": "{{object}}: {{user}} hat View All Data und Modify All Data nicht, was benutzerdefinierte Einstellungen brauchen, da keine Berechtigung auf einem Objekt belegt, wer jede Zeile sieht und schreibt"
+      },
+      "writing": {
+        "take": "Ein Prüfpunkt von {{org}} wird gerade erstellt (Prozess {{pid}} auf {{host}}).",
+        "rewind": "Ein Zurücksetzen schreibt in {{org}} (Prozess {{pid}} auf {{host}}).",
+        "undo": "Das Rückgängigmachen eines Zurücksetzens schreibt in {{org}} (Prozess {{pid}} auf {{host}}).",
+        "empty": "Ein Leeren von Objekten schreibt in {{org}} (Prozess {{pid}} auf {{host}}).",
+        "delete": "SandForge löscht gerade Prüfpunkte von {{org}} (Prozess {{pid}} auf {{host}}).",
+        "run": "Ein SandForge-Lauf schreibt in {{org}}."
+      },
+      "then": {
+        "take": "Erstellen Sie den Prüfpunkt, sobald das beendet ist.",
+        "rewind": "Setzen Sie zurück, sobald das beendet ist.",
+        "undo": "Machen Sie das Zurücksetzen rückgängig, sobald das beendet ist.",
+        "delete": "Löschen Sie ihn, sobald das beendet ist.",
+        "change": "Ändern Sie ihn, sobald das beendet ist."
+      },
+      "notDeleted": "Der Prüfpunkt wurde nicht gelöscht.",
+      "notChanged": "Der Prüfpunkt wurde nicht geändert.",
+      "automation": {
+        "rewind_one": "{{org}}: {{formatted}} Flow, Trigger oder Regel von {{objects}} läuft, wenn das Zurücksetzen Datensätze zurückholt, ihnen ihre Werte zurückgibt oder sie löscht.",
+        "rewind_other": "{{org}}: {{formatted}} Flows, Trigger oder Regeln von {{objects}} laufen, wenn das Zurücksetzen Datensätze zurückholt, ihnen ihre Werte zurückgibt oder sie löscht.",
+        "rewindRecreates_one": "{{org}}: {{formatted}} Flow, Trigger oder Regel von {{objects}} läuft, wenn das Zurücksetzen Datensätze zurückholt, sie neu anlegt, ihnen ihre Werte zurückgibt oder sie löscht.",
+        "rewindRecreates_other": "{{org}}: {{formatted}} Flows, Trigger oder Regeln von {{objects}} laufen, wenn das Zurücksetzen Datensätze zurückholt, sie neu anlegt, ihnen ihre Werte zurückgibt oder sie löscht.",
+        "undo_one": "{{org}}: {{formatted}} Flow, Trigger oder Regel von {{objects}} läuft, wenn das Rückgängigmachen Datensätze zurückholt, ihnen ihre Werte zurückgibt oder sie wieder in den Papierkorb legt.",
+        "undo_other": "{{org}}: {{formatted}} Flows, Trigger oder Regeln von {{objects}} laufen, wenn das Rückgängigmachen Datensätze zurückholt, ihnen ihre Werte zurückgibt oder sie wieder in den Papierkorb legt.",
+        "undoDrafts_one": "{{org}}: {{formatted}} Flow, Trigger oder Regel von {{objects}} läuft, wenn das Rückgängigmachen Datensätze zurückholt, ihnen ihre Werte zurückgibt, einen Auftrag auf Draft zurücksetzt oder sie wieder in den Papierkorb legt.",
+        "undoDrafts_other": "{{org}}: {{formatted}} Flows, Trigger oder Regeln von {{objects}} laufen, wenn das Rückgängigmachen Datensätze zurückholt, ihnen ihre Werte zurückgibt, einen Auftrag auf Draft zurücksetzt oder sie wieder in den Papierkorb legt.",
+        "unread": {
+          "rewind": "{{org}}: Was beim Schreiben des Zurücksetzens läuft, konnte nicht vollständig gelesen werden, daher können Automatisierungen laufen.",
+          "undo": "{{org}}: Was beim Schreiben des Rückgängigmachens läuft, konnte nicht vollständig gelesen werden, daher können Automatisierungen laufen."
+        },
+        "emailsUncounted": {
+          "rewind": "Die E-Mails, die sie beim Schreiben des Zurücksetzens sendet, wurden nicht gegen ihre Tageslimits gezählt, da nicht gelesen wurde, was sie sendet ({{why}}).",
+          "undo": "Die E-Mails, die sie beim Schreiben des Rückgängigmachens sendet, wurden nicht gegen ihre Tageslimits gezählt, da nicht gelesen wurde, was sie sendet ({{why}})."
+        }
+      },
+      "accept": {
+        "automationRewind": "Zurücksetzen abgelehnt; akzeptieren Sie, dass die Automatisierung läuft, um trotzdem zurückzusetzen.",
+        "automationUndo": "Rückgängigmachen abgelehnt; akzeptieren Sie, dass die Automatisierung läuft, um das Zurücksetzen trotzdem rückgängig zu machen.",
+        "noUndo": "Zurücksetzen abgelehnt; akzeptieren Sie, dass das Rückgängigmachen sie nicht zurückholen könnte, um trotzdem zurückzusetzen.",
+        "recreate": "Zurücksetzen abgelehnt; akzeptieren Sie die neuen Ids, um trotzdem zurückzusetzen.",
+        "unseen": "Zurücksetzen abgelehnt; akzeptieren Sie, dass gelöscht wird, was {{user}} nicht sehen kann, um trotzdem zurückzusetzen."
+      },
+      "noUndo": {
+        "withParent_one": "Das Rückgängigmachen könnte {{formatted}} Datensatz von {{objects}} nicht zurückholen, den dieses Zurücksetzen löscht: Salesforce stellt ihn nur mit seinem übergeordneten Datensatz wieder her, der bleibt.",
+        "withParent_other": "Das Rückgängigmachen könnte {{formatted}} Datensätze von {{objects}} nicht zurückholen, die dieses Zurücksetzen löscht: Salesforce stellt sie nur mit ihrem übergeordneten Datensatz wieder her, der bleibt.",
+        "beforeParent_one": "Das Rückgängigmachen könnte {{formatted}} Datensatz von {{objects}} nicht zurückholen, den dieses Zurücksetzen löscht: Vor einem Datensatz gelöscht, auf den er verweist und den das Zurücksetzen danach löscht, kann Salesforce ihn nicht mehr zurückholen.",
+        "beforeParent_other": "Das Rückgängigmachen könnte {{formatted}} Datensätze von {{objects}} nicht zurückholen, die dieses Zurücksetzen löscht: Vor einem Datensatz gelöscht, auf den sie verweisen und den das Zurücksetzen danach löscht, kann Salesforce sie nicht mehr zurückholen."
+      },
+      "recreate_one": "{{formatted}} seitdem gelöschter Datensatz von {{objects}} ist nicht mehr im Papierkorb, oder Salesforce behält ihn dort endgültig: Dieses Zurücksetzen legt ihn aus dem Prüfpunkt mit einer neuen Id neu an. Was außerhalb von Salesforce ihre alten Ids nennt — eine Integration, ein Link, ein Berichtsfilter —, findet sie nicht mehr.",
+      "recreate_other": "{{formatted}} seitdem gelöschte Datensätze von {{objects}} sind nicht mehr im Papierkorb, oder Salesforce behält sie dort endgültig: Dieses Zurücksetzen legt sie aus dem Prüfpunkt mit neuen Ids neu an. Was außerhalb von Salesforce ihre alten Ids nennt — eine Integration, ein Link, ein Berichtsfilter —, findet sie nicht mehr.",
+      "emails": {
+        "rewind": "Dieses Zurücksetzen würde {{org}} senden lassen: {{sent}}.",
+        "undo": "Dieses Rückgängigmachen würde {{org}} senden lassen: {{sent}}.",
+        "past": "Über dem Limit wird jeder Datensatz abgelehnt, dessen Flow beim Speichern fehlschlägt (CANNOT_EXECUTE_FLOW_TRIGGER), und die eigenen E-Mails der Org bleiben für den Rest des Tages aus.",
+        "then": {
+          "rewind": "Schalten Sie ab, was sie sendet, oder weisen Sie dem Benutzer eine Umgehung zu, die es stumm hält, und setzen Sie dann erneut zurück.",
+          "undo": "Schalten Sie ab, was sie sendet, oder weisen Sie dem Benutzer eine Umgehung zu, die es stumm hält, und machen Sie das Zurücksetzen dann erneut rückgängig."
+        },
+        "single_one": "etwa {{formatted}} einzelne E-Mail, heute noch {{back}} von {{max}} übrig",
+        "single_other": "etwa {{formatted}} einzelne E-Mails, heute noch {{back}} von {{max}} übrig",
+        "singleWithAlerts_one": "etwa {{formatted}} einzelne E-Mail (ihre E-Mail-Benachrichtigungen eingeschlossen, wie eine Developer Edition sie zählt), heute noch {{back}} von {{max}} übrig",
+        "singleWithAlerts_other": "etwa {{formatted}} einzelne E-Mails (ihre E-Mail-Benachrichtigungen eingeschlossen, wie eine Developer Edition sie zählt), heute noch {{back}} von {{max}} übrig",
+        "workflow_one": "etwa {{formatted}} Workflow-E-Mail, heute noch {{back}} von {{max}} übrig",
+        "workflow_other": "etwa {{formatted}} Workflow-E-Mails, heute noch {{back}} von {{max}} übrig"
+      },
+      "budget": {
+        "take": "Dieser Prüfpunkt braucht etwa {{number}} API-Anfragen; {{org}} hat heute noch {{back}} von {{max}} übrig.",
+        "rewind": "Dieses Zurücksetzen braucht etwa {{number}} API-Anfragen; {{org}} hat heute noch {{back}} von {{max}} übrig.",
+        "undo": "Dieses Rückgängigmachen braucht etwa {{number}} API-Anfragen; {{org}} hat heute noch {{back}} von {{max}} übrig.",
+        "part": {
+          "mute": "{{muting}} davon weisen die Berechtigungssätze zu, die die Automatisierung von {{org}} stumm schalten, und nehmen sie zurück.",
+          "delivers": "{{asking}} davon lesen, ob {{org}} ihre E-Mails zustellt."
+        },
+        "then": {
+          "take": "Erstellen Sie ihn, sobald die Org Anfragen übrig hat — das Limit wird über die letzten 24 Stunden gezählt —, oder wählen Sie weniger Objekte.",
+          "rewind": "Setzen Sie zurück, sobald die Org Anfragen übrig hat — das Limit wird über die letzten 24 Stunden gezählt —, oder setzen Sie weniger Objekte auf einmal zurück, in der Vorschau angehakt: Nur deren Anfragen werden gesendet.",
+          "undo": "Machen Sie das Zurücksetzen rückgängig, sobald die Org Anfragen übrig hat — das Limit wird über die letzten 24 Stunden gezählt — und solange der Papierkorb noch enthält, was zurückzuholen ist."
+        },
+        "unread": "{{org}} hat nicht gesagt, wie viele API-Anfragen ihr heute noch bleiben: {{why}}"
+      },
+      "files": {
+        "rewind_one": "{{formatted}} Datei zurückzuholen braucht {{size}} MB Dateispeicher; {{org}} hat noch {{number}} MB übrig. Geben Sie Dateispeicher frei und setzen Sie dann erneut zurück.",
+        "rewind_other": "{{formatted}} Dateien zurückzuholen braucht {{size}} MB Dateispeicher; {{org}} hat noch {{number}} MB übrig. Geben Sie Dateispeicher frei und setzen Sie dann erneut zurück.",
+        "undo_one": "{{formatted}} Datei zurückzuholen braucht {{size}} MB Dateispeicher; {{org}} hat noch {{number}} MB übrig. Geben Sie Dateispeicher frei und machen Sie das Zurücksetzen dann erneut rückgängig, solange der Papierkorb sie noch enthält.",
+        "undo_other": "{{formatted}} Dateien zurückzuholen braucht {{size}} MB Dateispeicher; {{org}} hat noch {{number}} MB übrig. Geben Sie Dateispeicher frei und machen Sie das Zurücksetzen dann erneut rückgängig, solange der Papierkorb sie noch enthält."
+      },
+      "notConnected": "{{org}} ist in SandForge nicht verbunden: Verbinden Sie sie auf der Seite „Organisationen“ und versuchen Sie es dann erneut.",
+      "orgUnknown": "SandForge hat diese Org nicht mehr verbunden: Verbinden Sie sie zuerst auf der Seite „Organisationen“.",
+      "previewGone": "Die Vorschau, auf der dieses Zurücksetzen bestätigt wurde, liegt nicht mehr auf diesem Rechner: Öffnen Sie die Vorschau des Zurücksetzens auf „{{name}}“ erneut und setzen Sie dann zurück.",
+      "planGone": "Die Vorschau, von der diese Auswahl ausgeht, liegt nicht mehr auf diesem Rechner: Öffnen Sie die Vorschau des Zurücksetzens auf „{{name}}“ erneut.",
+      "taking": "Der Prüfpunkt „{{name}}“ wird gerade erstellt, oder seine Erstellung endete nie: Er kann verwendet werden, sobald er erstellt ist, oder gelöscht werden.",
+      "failed": "Die Erstellung des Prüfpunkts „{{name}}“ ist fehlgeschlagen: Er kann nur gelöscht werden.",
+      "notFound": "Dieser Prüfpunkt liegt nicht mehr auf diesem Rechner ({{id}}).",
+      "damaged": "Die Datei dieses Prüfpunkts lässt sich nicht lesen ({{id}}): Er kann nur gelöscht werden.",
+      "notHeldObjects": "Der Prüfpunkt „{{name}}“ hält {{asked}} nicht: Ein Zurücksetzen beschränkt sich auf Objekte, die er hält.",
+      "store": {
+        "file": "Die Prüfpunkte können nicht in {{path}} abgelegt werden: Das ist eine Datei, kein Ordner.",
+        "otherOwner": "Die Prüfpunkte können nicht in {{path}} abgelegt werden: Er gehört einem anderen Benutzer dieses Rechners, der die Prüfpunkte darin lesen und ersetzen könnte.",
+        "notMade": "Die Prüfpunkte können nicht in {{path}} abgelegt werden: Er konnte nicht angelegt werden{{why}}."
+      },
+      "undoClosed": {
+        "notLast": "Dieses Zurücksetzen kann nicht mehr rückgängig gemacht werden: Es ist nicht das letzte Zurücksetzen auf „{{name}}“.",
+        "undone": "Dieses Zurücksetzen kann nicht mehr rückgängig gemacht werden: Es wurde am {{date}} rückgängig gemacht, und was seitdem jemand geändert hat, bleibt, wie es ist.",
+        "over": "Dieses Zurücksetzen kann nicht mehr rückgängig gemacht werden: Seine 15 Tage endeten am {{date}}, und was es gelöscht hat, kann den Papierkorb verlassen haben.",
+        "only": "Dieses Zurücksetzen kann nicht mehr rückgängig gemacht werden: Das Rückgängigmachen wird nur für das letzte Zurücksetzen einer Org angeboten, solange dessen Journal auf diesem Rechner liegt."
+      },
+      "emailsDelivered": {
+        "all": "{{org}} stellt jede E-Mail zu, die ihre Automatisierungen senden (Setup > Zustellbarkeit: Alle E-Mails), und was beim Schreiben noch läuft, kann welche senden: {{senders}}.",
+        "unread": "Ob {{org}} die E-Mails zustellt, die ihre Automatisierungen senden, konnte nicht gelesen werden ({{why}}), und was beim Schreiben noch läuft, kann welche senden: {{senders}}.",
+        "notMuted": "Das Stummschalten hält nicht alle Berechtigungssätze, die es zuweisen sollte, und was sie stumm halten sollten, läuft noch und kann E-Mails senden: {{senders}}.",
+        "liftRewind": "Haken Sie in der Vorschau „{{box}}“ an, um trotzdem zurückzusetzen.",
+        "liftMute": "Haken Sie das Stummschalten der Automatisierung ab, um nach ihnen gefragt zu werden und trotzdem zurückzusetzen.",
+        "liftUndo": "Haken Sie in der Bestätigung des Rückgängigmachens das Kästchen für diese E-Mails an, um es trotzdem rückgängig zu machen."
+      },
+      "unseen_one": "Das Löschen von {{formatted}} seitdem erstellten Datensatz von {{object}} löscht auch, was {{user}} darunter in {{objects}} nicht sehen kann: Das Zurücksetzen kann das nicht zählen.",
+      "unseen_other": "Das Löschen von {{formatted}} seitdem erstellten {{object}}-Datensätzen löscht auch, was {{user}} darunter in {{objects}} nicht sehen kann: Das Zurücksetzen kann das nicht zählen.",
+      "tooMany": "Die Objekte, die dieser Prüfpunkt behalten würde, enthalten {{number}} Datensätze in {{org}}, über seiner Grenze von {{limit}}: Wählen Sie weniger Objekte.",
+      "file": {
+        "missing": "Das ist keine Prüfpunktdatei, die SandForge exportiert hat: Es gibt sie nicht.",
+        "unreadable": "Das ist keine Prüfpunktdatei, die SandForge exportiert hat: Sie lässt sich nicht lesen.",
+        "foreign": "Das ist keine Prüfpunktdatei, die SandForge exportiert hat: Sie beginnt nicht mit dem Kopf einer solchen Datei.",
+        "newer": "Diese Datei wurde mit SandForge {{name}} erstellt, im Prüfpunktformat {{number}} und Dateiformat {{of}}, die dieses SandForge nicht liest: Aktualisieren Sie SandForge, und importieren Sie sie dann.",
+        "changed": "Diese Prüfpunktdatei wurde nach ihrem Export geändert oder beschädigt: Lassen Sie sie sich erneut geben, oder exportieren Sie sie erneut.",
+        "gone": "Dieses Fenster kennt die zu importierende Datei nicht mehr: Wählen Sie sie erneut mit Importieren…."
+      },
+      "key": {
+        "wrong": "Dieser Schlüssel ist nicht der, mit dem die Datei exportiert wurde.",
+        "malformed": "Das ist kein Schlüssel, wie SandForge ihn zieht: 52 Buchstaben und Ziffern in Vierergruppen, wie der Export ihn angezeigt hat."
+      },
+      "disk": "Der Prüfpunkt braucht auf diesem Rechner etwa {{size}} MB, und auf der Festplatte sind {{room}} MB frei: Schaffen Sie Platz, und importieren Sie ihn dann.",
+      "kept": {
+        "otherOrg": "Ein Prüfpunkt {{id}} ist auf diesem Rechner bereits gespeichert, von einer anderen Org: Löschen Sie ihn zuerst, um diese Datei zu importieren.",
+        "damaged": "Ein Prüfpunkt {{id}} ist auf diesem Rechner bereits gespeichert, beschädigt: Löschen Sie ihn zuerst, um diese Datei zu importieren.",
+        "differs": "Ein Prüfpunkt {{id}} ist auf diesem Rechner bereits gespeichert und unterscheidet sich von diesem: Löschen Sie ihn zuerst, um diese Datei zu importieren."
+      },
+      "noDialog": {
+        "export": "Dieses Fenster hat keinen Dialog, der fragt, wohin die Datei soll: Exportieren Sie den Prüfpunkt mit npx sandforge checkpoint export. Es wurde nichts geschrieben.",
+        "import": "Dieses Fenster hat keinen Dialog, der fragt, welche Datei gelesen werden soll: Importieren Sie sie mit npx sandforge checkpoint import."
+      },
+      "exported": {
+        "there": "{{path}} gibt es bereits: Nennen Sie eine andere Datei, oder verschieben Sie diese zuerst.",
+        "moved": "Eine Datei des Prüfpunkts hat sich während des Exports geändert: Exportieren Sie ihn erneut."
+      }
     }
   },
   "recovery": {

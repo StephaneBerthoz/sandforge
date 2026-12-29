@@ -1103,14 +1103,16 @@ describe('CheckpointPage', () => {
       expect(screen.getByTestId(`checkpoint-export-${ID}`)).not.toHaveAttribute('aria-busy');
     });
 
-    it('says an export refused in the extension’s words', () => {
+    it('says why an export was refused', () => {
       render(<CheckpointPage />);
       answerList();
       fireEvent.click(screen.getByTestId(`checkpoint-export-${ID}`));
       const said =
         "The checkpoint 'Before UAT' is being taken, or its take never ended: it can be exported once taken, or deleted.";
       act(() => host.current?.fail('checkpoint:export', { code: 'TAKING', message: said }));
-      expect(screen.getByTestId('checkpoint-change-error')).toHaveTextContent(said);
+      expect(screen.getByTestId('checkpoint-change-error')).toHaveTextContent(
+        'The checkpoint “Before UAT” is being taken, or its take never ended: it can be used once taken, or deleted.',
+      );
       expect(screen.queryByTestId('checkpoint-export-key')).toBeNull();
     });
 

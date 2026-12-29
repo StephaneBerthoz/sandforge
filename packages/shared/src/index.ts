@@ -568,6 +568,13 @@ export {
   resumeRefusalWords,
   type ResumeRefusalWords,
 } from './utils/resume-refusals.js';
+export {
+  CHECKPOINT_NOTHING_KEYS,
+  checkpointRefusalKeys,
+  checkpointRefusalWords,
+  type CheckpointRefusalValue,
+  type CheckpointRefusalWords,
+} from './utils/checkpoint-refusals.js';
 export { rowNoteKeys, rowNoteWords, type RowNoteWords } from './utils/row-notes.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
