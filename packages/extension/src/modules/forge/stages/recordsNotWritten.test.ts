@@ -78,6 +78,31 @@ describe('RecordsNotWritten', () => {
     );
   });
 
+  it('gives a record that goes in with another the reason that one did not, or its own when none is known', () => {
+    const [refused, unknown, gone] = ['1', '2', '3'].map((n) => `00100000000000${n}AAA`);
+    const notWritten = new RecordsNotWritten(false);
+    notWritten.noteOne(refused, REFUSED);
+    notWritten.noteOne(unknown);
+    const why = 'its account did not go in';
+    const reasonFor = (other: { objectApiName: string; id: unknown } | undefined) => {
+      notWritten.noteWith(PRICE, other, why);
+      const held = new Map([[0, { field: 'ContactId', parentObject: 'Contact' }]]);
+      return notWritten.explain([{ Id: LINE, ContactId: PRICE }], held).get(0)?.parentRefused;
+    };
+
+    expect(reasonFor({ objectApiName: 'Account', id: refused })).toBe(
+      `Contact ${PRICE}: Account ${refused}: ${REFUSED}`,
+    );
+    for (const other of [
+      { objectApiName: 'Account', id: unknown },
+      { objectApiName: 'Account', id: gone },
+      { objectApiName: 'Account', id: null },
+      undefined,
+    ]) {
+      expect(reasonFor(other)).toBe(`Contact ${PRICE}: ${why}`);
+    }
+  });
+
   it('leaves its own reason to a row held back for another than a record of the run', () => {
     const notWritten = new RecordsNotWritten(false);
     notWritten.noteOne(PRODUCT, REFUSED);

@@ -63,6 +63,25 @@ export class RecordsNotWritten {
     if (kept !== undefined || !this.reasonsOnly) this.why.set(sourceId, kept);
   }
 
+  /**
+   * Note a record that goes in with another alone, which did not go in: for
+   * what kept that one out, when it is known, and for `otherwise` when not.
+   *
+   * @param other - The record it goes in with; undefined when that one went in.
+   */
+  noteWith(
+    sourceId: string,
+    other: { objectApiName: string; id: unknown } | undefined,
+    otherwise: string,
+  ): void {
+    const { objectApiName = '', id } = other ?? {};
+    const why = typeof id === 'string' ? this.whyOf(objectApiName, id) : undefined;
+    this.noteOne(
+      sourceId,
+      why === undefined ? otherwise : `${objectApiName} ${String(id)}: ${why}`,
+    );
+  }
+
   /** Note rows the run was told not to write. */
   note(rows: Iterable<Row>): void {
     for (const row of rows) {

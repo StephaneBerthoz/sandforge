@@ -440,6 +440,123 @@ describe('ForgeExecutor, person accounts', () => {
     );
   });
 
+  describe('a relation between another account and the contact of a person account that is not in the target', () => {
+    const RELATION = fakeId('07k', 1);
+    const required = (name: string, target: string): FieldInfo => ({
+      ...lookup(name, target),
+      nillable: false,
+    });
+    const RULE = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no person is taken here';
+    /** The run's three objects, the relation tying the business account to the person. */
+    const related = (
+      refuse?: (object: string, row: Record<string, unknown>) => string | undefined,
+    ) =>
+      orgsWithPersonAccounts(
+        (object, row) => {
+          const missing =
+            object === 'AccountContactRelation' && row['ContactId'] == null
+              ? 'REQUIRED_FIELD_MISSING: Required fields are missing: [ContactId]'
+              : refuse?.(object, row);
+          return missing === undefined ? undefined : { id: '', success: false, errors: [missing] };
+        },
+        {
+          ...SOURCE,
+          AccountContactRelation: [
+            { Id: RELATION, Roles: 'Adviser', AccountId: BUSINESS, ContactId: PERSON_CONTACT },
+            {
+              Id: fakeId('07k', 2),
+              Roles: 'Buyer',
+              AccountId: BUSINESS,
+              ContactId: CONTACT,
+            },
+          ],
+        },
+        {
+          fields: {
+            ...FIELDS,
+            AccountContactRelation: [
+              idField,
+              text('Roles'),
+              required('AccountId', 'Account'),
+              required('ContactId', 'Contact'),
+            ],
+          },
+        },
+      );
+    const GRAPH = graphOf(
+      [node('Account', 0), node('Contact', 1), node('AccountContactRelation', 2)],
+      [
+        edge('Account', 'Contact', 'Contacts'),
+        edge('Account', 'AccountContactRelation', 'Account', { required: true }),
+        edge('Contact', 'AccountContactRelation', 'Contact', { required: true }),
+      ],
+    );
+    /** The relations sent, by their role, and what the run says of those it held back. */
+    const played = async (orgs: ReturnType<typeof related>) => {
+      const summary = await orgs.executor.execute(GRAPH, 'src', 'tgt', () => undefined);
+      return {
+        roles: orgs.inserted
+          .filter(({ object }) => object === 'AccountContactRelation')
+          .flatMap(({ rows }) => rows.map((row) => row['Roles'])),
+        errors: summary.errors.filter((e) => e.objectApiName === 'AccountContactRelation'),
+        failed: summary.failedCount,
+      };
+    };
+    const heldBack = (why: string) => [
+      {
+        objectApiName: 'AccountContactRelation',
+        stage: 'scope',
+        failedCount: 1,
+        attemptedCount: 0,
+        samples: [
+          {
+            recordSummary: 'ContactId → Contact (1 record)',
+            messages: [
+              'Not written: ContactId may not be left empty, and the Contact it points at was not ' +
+                'written by this run.',
+              `Contact ${PERSON_CONTACT}: ${why}`,
+            ],
+          },
+        ],
+      },
+    ];
+
+    it('is held back when the target refused the account, and gives that refusal', async () => {
+      const { roles, errors, failed } = await played(
+        related((object, row) =>
+          object === 'Account' && row['LastName'] === 'Doe' ? RULE : undefined,
+        ),
+      );
+
+      expect(roles).toEqual(['Buyer']);
+      expect(errors).toEqual(heldBack(`Account ${PERSON}: ${RULE}`));
+      // The account, its contact and the relation.
+      expect(failed).toBe(3);
+    });
+
+    it('is held back when the contact written with the account was not found, and says so', async () => {
+      const orgs = related();
+      const answer = orgs.deps.queryRecords.getMockImplementation();
+      orgs.deps.queryRecords.mockImplementation(async (org, soql) => {
+        if (org === 'tgt' && soql.startsWith('SELECT Id, PersonContactId')) {
+          throw new Error('UNABLE_TO_LOCK_ROW');
+        }
+        return (await answer?.(org, soql)) ?? [];
+      });
+
+      const { roles, errors, failed } = await played(orgs);
+
+      expect(roles).toEqual(['Buyer']);
+      expect(errors).toEqual(
+        heldBack(
+          "a person account's contact goes in with its account, and the one the platform wrote " +
+            'was not found',
+        ),
+      );
+      expect(failed).toBe(2);
+    });
+  });
+
   it('holds the contact node back whole when every row is the contact of a person account the target does not have', async () => {
     // Nothing of the contacts is in the target: what cannot be written
     // without one is skipped, as behind a parent that failed.

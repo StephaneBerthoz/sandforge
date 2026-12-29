@@ -16074,8 +16074,13 @@ export class ForgeExecutor {
         continue;
       }
       const account = row['AccountId'];
-      if (typeof account === 'string' && state.remapper.get(account)) contactNotFound++;
+      const wentIn = typeof account === 'string' && state.remapper.get(account) !== undefined;
+      if (wentIn) contactNotFound++;
       else accountNotWritten++;
+      // What cannot be written without the contact is held back with it.
+      const why = PERSON_CONTACT_NOT_SENT[wentIn ? 'contactNotFound' : 'accountNotWritten'];
+      const itsAccount = wentIn ? undefined : { objectApiName: ACCOUNT, id: account };
+      state.notWritten.noteWith(id, itsAccount, why.replace(/^not sent: /, ''));
     }
     if (linked > 0) state.linkedCount += linked;
     countWrittenByThePlatform(state, CONTACT, withTheirAccount);
