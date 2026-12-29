@@ -1128,8 +1128,26 @@ describe('ForgeExecutor, a retry of a run whose opportunity went in without its 
     expect(finishedRunStatus(retried)).toBe('success');
   });
 
-  it('says in a simulation that no retry fills it in', async () => {
-    const { deps, writtenBefore } = leftShort();
+  it('says it in a simulation as the retry does, and once', async () => {
+    const said = async (dryRun: boolean) => {
+      const { deps, writtenBefore } = leftShort();
+      return reports(
+        await new ForgeExecutor(deps).execute(withoutRoles(), 'src', 'tgt', () => undefined, {
+          ...ROOTED_AT_THE_DEAL,
+          writtenBefore,
+          dryRun,
+        }),
+      );
+    };
+
+    const simulated = await said(true);
+
+    expect(simulated).toHaveLength(1);
+    expect(simulated).toEqual(await said(false));
+  });
+
+  it('names no contact by an id only the simulation knows, one the retry would write', async () => {
+    const { deps, writtenBefore } = leftShort({ contactWritten: false });
 
     const simulated = await new ForgeExecutor(deps).execute(
       withoutRoles(),
@@ -1141,15 +1159,26 @@ describe('ForgeExecutor, a retry of a run whose opportunity went in without its 
 
     expect(reports(simulated)).toEqual([
       {
-        objectApiName: 'Opportunity',
-        failedCount: 0,
-        said: [
-          'Left empty by the run retried on records it wrote, and only an insert sets them: a ' +
-            "retry leaves them empty. The platform fills in an opportunity's contact from its " +
-            'primary contact role.',
-        ],
+        objectApiName: '__pass2__',
+        failedCount: 1,
+        said: [expect.stringContaining(`add contact <source ${BUYER}> to the Contact Roles`)],
       },
     ]);
+    expect(JSON.stringify(simulated.errors)).not.toContain('SIM0');
+  });
+
+  it('says nothing of it in the simulation of a retry that writes its primary contact role', async () => {
+    const { deps, writtenBefore } = leftShort();
+
+    const simulated = await new ForgeExecutor(deps).execute(
+      dealGraph(),
+      'src',
+      'tgt',
+      () => undefined,
+      { ...ROOTED_AT_THE_DEAL, writtenBefore, dryRun: true },
+    );
+
+    expect(reports(simulated)).toEqual([]);
   });
 });
 

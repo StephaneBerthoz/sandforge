@@ -57,6 +57,9 @@ const owes = (
   ...more,
 });
 
+/** A run none of whose lookups owed names a record outside the clone. */
+const everyOne = (owed: readonly PendingFkUpdate[]): PendingFkUpdate[] => [...owed];
+
 /** A pass over the rules of the target, and the run it tells. */
 function aPass(read: () => Promise<SecondPassRules>, pendingFkUpdates: PendingFkUpdate[]) {
   const written = new Map([['boss', '003SIM000000000009']]);
@@ -95,7 +98,7 @@ describe('the second pass of a dry run', () => {
     );
     await rows(['c1', { LastName: 'A' }], ['c2', { LastName: 'B', Title: 'Buyer' }]);
 
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(errors).toEqual([
       expect.objectContaining({
@@ -139,7 +142,7 @@ describe('the second pass of a dry run', () => {
     );
     await rows(['c1', {}]);
 
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(errors).toEqual([expect.objectContaining({ failedCount: 1, attemptedCount: 2 })]);
     expect(pass.leavesEmpty('c1', 'ReportsToId')).toBe(true);
@@ -153,7 +156,7 @@ describe('the second pass of a dry run', () => {
     );
     await rows(['c1', { Title: 'Buyer' }]);
 
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(errors).toEqual([]);
     expect(gaps.map(({ value, detail }) => [value, detail?.['secondPassUnknown']])).toEqual([
@@ -173,7 +176,7 @@ describe('the second pass of a dry run', () => {
     await pass.settle(run);
     expect(pass.leavesEmpty('c1', 'ReportsToId')).toBe(false);
     written.set('late', '003SIM000000000010');
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(pass.leavesEmpty('c1', 'ReportsToId')).toBe(true);
     expect(errors).toEqual([expect.objectContaining({ failedCount: 1 })]);
@@ -194,7 +197,7 @@ describe('the second pass of a dry run', () => {
     owed.push(owes('c2', 'ReportsToId', 'boss'));
     await pass.settle(run);
     expect(pass.leavesEmpty('c1', 'ReportsToId')).toBe(true);
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(errors).toEqual([expect.objectContaining({ failedCount: 2, attemptedCount: 2 })]);
     expect(gaps).toEqual([expect.objectContaining({ rows: 2 })]);
@@ -224,6 +227,40 @@ describe('the second pass of a dry run', () => {
     ]);
   });
 
+  it('names the records it made ids up for by the source, and those of the target by theirs', async () => {
+    const madeUp = new Set(['003SIM000000000001', '003SIM000000000009']);
+    const pass = new SimulatedSecondPass(
+      'tgt',
+      { secondPassRules: async () => ({ rules: [TITLE_FIRST] }) },
+      false,
+      madeUp,
+    );
+    const errors: ExecutionObjectError[] = [];
+    await pass.readFor('Contact', [{ cleaned: [{ nullifiedFks: [1] }] }], FIELDS, undefined);
+    pass.keep('Contact', '003SIM000000000001', {});
+    await pass.end(
+      {
+        pendingFkUpdates: [
+          owes('003SIM000000000001', 'ReportsToId', '003SRC000000000009AAA', {
+            sourceId: '003SRC000000000001AAA',
+          }),
+          owes('003TGT000000000002', 'Backup__c', '003SRC000000000009AAA', { insertOnly: true }),
+        ],
+        remapper: { get: () => '003SIM000000000009' },
+        errors,
+        gaps: null,
+      },
+      () => undefined,
+      everyOne,
+    );
+
+    expect(errors[0].samples.map(({ recordSummary }) => recordSummary)).toEqual([
+      expect.stringContaining('<source 003SRC000000000001AAA>'),
+      expect.stringContaining('target=003TGT000000000002'),
+    ]);
+    expect(JSON.stringify(errors)).not.toContain('SIM');
+  });
+
   it('says the rules could not be read, and refuses nothing', async () => {
     const { pass, run, rows, errors, gaps, said, tell } = aPass(
       async () => Promise.reject(new Error('INSUFFICIENT_ACCESS: no Tooling API')),
@@ -231,7 +268,7 @@ describe('the second pass of a dry run', () => {
     );
     await rows(['c1', {}]);
 
-    await pass.end(run, tell);
+    await pass.end(run, tell, everyOne);
 
     expect(errors).toEqual([]);
     expect(gaps).toEqual([]);
@@ -299,6 +336,7 @@ describe('the second pass of a dry run', () => {
           gaps: { add: (gap) => gaps.push(gap) },
         },
         () => undefined,
+        everyOne,
       );
       return gaps.map(({ detail }) => detail?.['secondPassRefused'] ?? 'unknown');
     };

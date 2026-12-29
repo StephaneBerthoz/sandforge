@@ -18,6 +18,7 @@
  */
 
 import type {
+  ExecutionErrorSample,
   ExecutionObjectError,
   FieldInfo,
   ForgeProgressEvent,
@@ -25,6 +26,11 @@ import type {
 } from '../ForgeExecutor.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import {
+  isPrimaryContact,
+  isPrimaryRole,
+  OPPORTUNITY_CONTACT_ROLE,
+} from '../../../core/common/platformRecords.js';
 import type { RecordTypeAvailability } from '../../../core/metadata/recordTypeAvailability.js';
 import { logger } from '../../../logger.js';
 import { fieldsReadBy } from '../validationRuleFormula.js';
@@ -107,6 +113,9 @@ interface DescribedObject {
 
 const NO_FIELDS: ReadonlyMap<string, RuledField> = new Map();
 
+/** A record id, as a sample of an error names it. */
+const RECORD_ID = /\b[A-Za-z0-9]{18}\b/g;
+
 /** Judges the updates a dry run's second pass would send. See the module's header. */
 export class SimulatedSecondPass {
   private readonly objects = new Map<string, JudgedObject>();
@@ -121,16 +130,21 @@ export class SimulatedSecondPass {
   private input: Omit<CycleFkPatchInput, 'pendingFkUpdates'> | undefined;
   /** The objects whose rules could not be read, and what the target said. */
   private readonly unread = new Map<string, string>();
+  /** The opportunities a primary contact role is written for, which gives each its contact. */
+  private readonly givenTheirContact = new Set<string>();
 
   /**
    * @param deps - What reads the target's rules.
    * @param mutes - Whether the run takes a mute, which may lend its user a
    *   bypass the user does not hold: a rule it would lift is then not known.
+   * @param madeUp - The ids the simulation gives the records it would write:
+   *   they are in no org, and no error names a record by one.
    */
   constructor(
     private readonly targetOrgId: string,
     private readonly deps: JudgesTheSecondPass,
     private readonly mutes = false,
+    private readonly madeUp: { has(id: string): boolean } = new Set<string>(),
   ) {}
 
   /**
@@ -198,6 +212,12 @@ export class SimulatedSecondPass {
     });
   }
 
+  /** Note a row the run would insert: a primary contact role gives its opportunity its contact. */
+  wrote(objectApiName: string, payload: Readonly<Record<string, unknown>>): void {
+    if (objectApiName !== OPPORTUNITY_CONTACT_ROLE || !isPrimaryRole(payload)) return;
+    this.givenTheirContact.add(String(payload['OpportunityId']));
+  }
+
   /**
    * Judge the updates of the lookups owed whose record is written by now, as
    * the run sends them after each object: what a row written next needs of
@@ -237,18 +257,24 @@ export class SimulatedSecondPass {
    *
    * @param inTheClone - Of the lookups whose record is not written, those the
    *   run counts as left empty: one at a record outside the clone is said
-   *   apart, and counted by neither.
+   *   apart, and counted by neither. An opportunity's contact its primary
+   *   contact role gives it is not, as a run finds it filled in
+   *   (`InsertOnlyLookups.ts`).
    */
   async end(
     run: SimulatedRun,
     onProgress: (event: ForgeProgressEvent) => void,
-    inTheClone: (owed: readonly PendingFkUpdate[]) => PendingFkUpdate[] = () => [],
+    inTheClone: (owed: readonly PendingFkUpdate[]) => PendingFkUpdate[],
   ): Promise<void> {
     await this.settle(run);
     if (this.input) this.input.deferUnresolved = false;
-    await this.pass?.patch(inTheClone(this.stillPending));
+    const left = inTheClone(this.stillPending).filter(
+      ({ objectApiName, fieldName, newId }) =>
+        !isPrimaryContact(objectApiName, fieldName) || !this.givenTheirContact.has(newId),
+    );
+    await this.pass?.patch(left);
     const error = this.pass?.finish();
-    if (error) run.errors.push(error);
+    if (error) run.errors.push({ ...error, samples: this.namedByTheSource(error.samples, run) });
     for (const [objectApiName, { rules }] of this.objects) {
       for (const judged of rules) this.tell(objectApiName, judged, run);
     }
@@ -268,6 +294,28 @@ export class SimulatedSecondPass {
       const message = `[dry-run] second pass: ${words}`;
       onProgress({ objectName: '__pass2__', status: 'running', progress: 100, message });
     }
+  }
+
+  /** `samples`, each record that has only an id the simulation made up named by its source's. */
+  private namedByTheSource(
+    samples: readonly ExecutionErrorSample[],
+    { pendingFkUpdates, remapper }: SimulatedRun,
+  ): ExecutionErrorSample[] {
+    const sourceOf = (id: string): string | undefined => {
+      for (const { newId, sourceId, sourceRefId } of pendingFkUpdates) {
+        if (newId === id) return sourceId;
+        if (remapper.get(sourceRefId) === id) return sourceRefId;
+      }
+      return undefined;
+    };
+    const named = (text: string): string =>
+      text.replace(RECORD_ID, (id) =>
+        this.madeUp.has(id) ? `<source ${sourceOf(id) ?? '?'}>` : id,
+      );
+    return samples.map(({ recordSummary, messages }) => ({
+      recordSummary: named(recordSummary),
+      messages: messages.map(named),
+    }));
   }
 
   /** What the target would answer to one update, by the rules read of its object. */

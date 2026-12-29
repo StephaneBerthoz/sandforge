@@ -6,7 +6,6 @@ import type { ForgeGraph } from '@sandforge/shared';
 import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
-import { lookupsNoRetryFillsIn } from './InsertOnlyLookups.js';
 import { ownValueReplaced } from './mappedNames.js';
 import { updatableInTarget, type CleanNodeRecordsInput } from './RecordCleaner.js';
 import { lookupsStillEmpty, lookupsToFillInNote, sayLookupsOfARunGone } from './RetriedRows.js';
@@ -131,9 +130,10 @@ export async function oweLookupsOfRowsWrittenBefore({
   owed.forEach(owe);
   if (unread) errors.push(unread);
   if (!config.dryRun) return;
-  const empty = owed.filter(({ sourceRefId }) => config.writtenBefore.has(sourceRefId));
-  const forGood = empty.filter(({ insertOnly }) => insertOnly);
-  const toFillIn = empty.length - forGood.length;
+  // Those only an insert sets are said by the simulated second pass, as the
+  // retry says them: left empty, unless another record of it sets them.
+  const toFillIn = owed.filter(
+    ({ sourceRefId, insertOnly }) => !insertOnly && config.writtenBefore.has(sourceRefId),
+  ).length;
   if (toFillIn > 0) errors.push(lookupsToFillInNote(objectApiName, toFillIn));
-  if (forGood.length > 0) errors.push(lookupsNoRetryFillsIn(objectApiName, forGood));
 }

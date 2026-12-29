@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { lookupsNoRetryFillsIn, withoutThoseFilledInSince } from './InsertOnlyLookups.js';
+import { withoutThoseFilledInSince } from './InsertOnlyLookups.js';
 
 const owed = (n: number, more: Partial<PendingFkUpdate> = {}): PendingFkUpdate => ({
   objectApiName: 'Opportunity',
@@ -52,24 +52,5 @@ describe('withoutThoseFilledInSince', () => {
     expect(
       await withoutThoseFilledInSince({ queryRecords, targetOrgId: 'tgt' }, updates, () => true),
     ).toEqual(updates);
-  });
-});
-
-describe('lookupsNoRetryFillsIn', () => {
-  it('says how many a retry leaves empty, and what fills in an opportunity’s contact', () => {
-    expect(lookupsNoRetryFillsIn('Opportunity', [owed(1), owed(2)])).toMatchObject({
-      objectApiName: 'Opportunity',
-      failedCount: 0,
-      samples: [
-        {
-          recordSummary: 'ContactId (2 empty in the target)',
-          messages: [expect.stringContaining('primary contact role')],
-        },
-      ],
-    });
-    const [other] = lookupsNoRetryFillsIn('Note__c', [
-      owed(1, { objectApiName: 'Note__c', fieldName: 'Ticket__c' }),
-    ]).samples;
-    expect(other.messages[0]).not.toContain('contact role');
   });
 });

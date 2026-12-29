@@ -6103,7 +6103,8 @@ export class ForgeExecutor {
       readUnder: new Map<string, Set<string>>(),
       simulated,
       gaps: config.dryRun ? new SimulationGaps() : null,
-      secondPass: simulated && new SimulatedSecondPass(targetOrgId, this.deps, options?.mutes),
+      secondPass:
+        simulated && new SimulatedSecondPass(targetOrgId, this.deps, options?.mutes, simulated),
       decisionsApplied: new DecisionTally(),
       mayHaveBeenWritten: new Map<string, string[]>(),
       cutShort: new Set<string>(),
@@ -18645,6 +18646,7 @@ export class ForgeExecutor {
         createdWithoutType(built);
       }
       if (sourceId !== undefined) state.remapper.add(sourceId, id, objectApiName);
+      state.secondPass?.wrote(objectApiName, payload);
       if (built.nullifiedFks.length > 0) state.secondPass?.keep(objectApiName, id, payload);
       for (const nf of built.nullifiedFks) {
         tally.pendingFkUpdates.push({

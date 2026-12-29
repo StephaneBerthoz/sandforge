@@ -5,8 +5,7 @@
  * which are empty still before any is said to be lost; and one it fills in so
  * is said with what does.
  */
-import { isPrimaryContact } from '../../../core/common/platformRecords.js';
-import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import { heldInTheTarget } from './RetriedRows.js';
 
@@ -46,30 +45,4 @@ export async function withoutThoseFilledInSince(
     }
   }
   return updates.filter((update) => !filledIn.has(update));
-}
-
-/** What a dry run says of the lookups a retry finds empty and no update of it fills in. */
-export function lookupsNoRetryFillsIn(
-  objectApiName: string,
-  owed: readonly PendingFkUpdate[],
-): ExecutionObjectError {
-  const fields = [...new Set(owed.map(({ fieldName }) => fieldName))];
-  return {
-    objectApiName,
-    stage: 'scope',
-    failedCount: 0,
-    attemptedCount: 0,
-    samples: [
-      {
-        recordSummary: `${fields.join(', ')} (${owed.length} empty in the target)`,
-        messages: [
-          'Left empty by the run retried on records it wrote, and only an insert sets them: a ' +
-            'retry leaves them empty.' +
-            (fields.some((field) => isPrimaryContact(objectApiName, field))
-              ? " The platform fills in an opportunity's contact from its primary contact role."
-              : ''),
-        ],
-      },
-    ],
-  };
 }
