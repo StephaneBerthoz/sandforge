@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   forgeRunCountsLeft,
+  forgeRunHasLeft,
   type ForgeExecutionResult,
   type ForgeGraph,
   type ForgeRemovalPlan,
@@ -87,6 +88,35 @@ describe('interruptedRunOf', () => {
       { objectApiName: 'Case', count: HISTORY_IDS_BOUND },
       { objectApiName: 'Account', count: 1 },
     ]);
+  });
+});
+
+describe('interruptedRunOf, of a run that filled relations of contacts the target held', () => {
+  const relationsFilled = [{ id: '07k000000000001AAA', fields: ['Roles'] }];
+
+  it('names them for its removal, though the run created no record', () => {
+    const read = {
+      ...journalRead(0),
+      created: [],
+      remap: { table: {}, createdByObject: [], linked: [] },
+      relationsFilled,
+    };
+
+    const entry = interruptedRunOf(read, GRAPH);
+
+    expect(entry.directRelations).toEqual({
+      records: 1,
+      given: 0,
+      filled: { records: 1, relations: relationsFilled },
+    });
+    expect(forgeRunHasLeft(entry)).toBe(true);
+    expect(interruptedRunOf(journalRead(0), GRAPH)).not.toHaveProperty('directRelations');
+  });
+
+  it('counts them, and leaves their ids to the journal, once its records are left there', () => {
+    const entry = interruptedRunOf({ ...journalRead(HISTORY_IDS_BOUND), relationsFilled }, GRAPH);
+
+    expect(entry.directRelations?.filled).toEqual({ records: 1, relations: [] });
   });
 });
 

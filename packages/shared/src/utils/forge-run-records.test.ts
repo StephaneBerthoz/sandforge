@@ -3,15 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { ForgeExecutionResult } from '../types/forge.types.js';
 import {
   forgeRemovalPlanCountsLeft,
+  forgeRemovalPlanHasLeft,
   forgeRemovalPlanLeft,
   forgeRemovalPlanOf,
   forgeRunCountsCreated,
   forgeRunCountsLeft,
   forgeRunCreatedRecords,
   forgeRunCreatedSome,
+  forgeRunHasLeft,
   forgeRunLinkedKept,
   forgeRunLinkedKeptCount,
   forgeRunRecordsLeft,
+  forgeRunRelationsLeft,
+  relationsLeftOf,
   removalTookAll,
 } from './forge-run-records.js';
 
@@ -284,6 +288,78 @@ describe('removalTookAll', () => {
 
   it('says there is more to take while the last one could not see some of the records', () => {
     expect(removalTookAll({ ...mark(0), notVisible: 1 })).toBe(false);
+  });
+});
+
+describe('the relations a run filled of contacts the target held', () => {
+  const filled = {
+    records: 2,
+    relations: [
+      { id: '07k999999999991AAA', fields: ['Roles'] },
+      { id: '07k999999999992AAA', fields: ['Roles', 'StartDate'] },
+    ],
+  };
+  const directRelations = { records: 3, given: 3, filled };
+
+  it('are left until a removal gave them back, whatever it took of the records', () => {
+    expect(forgeRunRelationsLeft({ directRelations })).toBe(2);
+    expect(forgeRunRelationsLeft({ relationsFilled: filled })).toBe(2);
+    expect(forgeRunRelationsLeft({ directRelations, undo: mark(0) })).toBe(2);
+    expect(forgeRunRelationsLeft({ directRelations, undo: { ...mark(0), relationsLeft: 1 } })).toBe(
+      1,
+    );
+    expect(forgeRunRelationsLeft({ directRelations: { records: 3, given: 3 } })).toBe(0);
+  });
+
+  it('are given back no more once the journal that alone names them is gone', () => {
+    const inJournal = { ...directRelations, filled: { records: 2, relations: [] } };
+    expect(forgeRunRelationsLeft({ directRelations: inJournal })).toBe(2);
+    expect(forgeRunRelationsLeft({ directRelations: inJournal, journalGone: true })).toBe(0);
+    expect(forgeRunRelationsLeft({ directRelations, journalGone: true })).toBe(2);
+  });
+
+  it('leave a run something to take back, though it created no record', () => {
+    const linked: Entry = { idRemapTable: {}, idRemapExisting: [], idRemapCreated: [] };
+    expect(forgeRunHasLeft({ ...linked, directRelations })).toBe(true);
+    expect(
+      forgeRunHasLeft({ ...linked, directRelations, undo: { ...mark(0), relationsLeft: 0 } }),
+    ).toBe(false);
+    expect(forgeRunHasLeft({ ...accountsThenContacts() })).toBe(true);
+    const plan = forgeRemovalPlanOf({
+      ...linked,
+      directRelations,
+      forgeId: 'forge-7',
+      targetOrgId: 'org-target',
+      status: 'success',
+      graph: {
+        nodes: [],
+        edges: [],
+        totalRecords: 0,
+        estimatedSizeMB: 0,
+        estimatedDurationSeconds: 0,
+      },
+      duration: 1,
+      timestamp: '2026-12-29T10:00:00.000Z',
+      idRemapCount: 0,
+    });
+    expect(plan).toMatchObject({ objects: [], relationsFilled: filled });
+    expect(plan && forgeRemovalPlanHasLeft(plan)).toBe(true);
+    expect(
+      plan && forgeRemovalPlanHasLeft({ ...plan, undo: { ...mark(0), relationsLeft: 0 } }),
+    ).toBe(false);
+  });
+
+  it('are counted among what a removal left when kept, refused or not reached', () => {
+    const said = {
+      planned: 6,
+      givenBack: 1,
+      alreadyEmpty: 1,
+      keptChanged: 1,
+      refused: 1,
+      notReached: 2,
+      reasons: [],
+    };
+    expect(relationsLeftOf(said)).toBe(4);
   });
 });
 

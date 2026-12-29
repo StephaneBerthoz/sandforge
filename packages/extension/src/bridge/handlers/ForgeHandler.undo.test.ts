@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BaseMessage,
@@ -14,6 +18,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { muteOrgOf } from '../../modules/forge/AutomationMuteLease.js';
 import { ForgeAbortedError } from '../../modules/forge/ForgeExecutor.js';
 import { ForgeRemovalPlanStore } from '../../modules/forge/ForgeRemovalPlanStore.js';
 import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
@@ -21,6 +26,7 @@ import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js
 import { keepPartialSummary } from '../../modules/forge/interruptedRun.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { windowJournalLocks, type WindowJournalLocks } from '../../test/windowJournalLocks.js';
 
@@ -417,6 +423,167 @@ describe('forge:undo', () => {
 
     expect(org.deletes).toEqual([]);
     expect(errors().map((e) => e.payload.code)).toEqual(['ALREADY_REMOVED']);
+  });
+
+  describe('the fields it filled of relations of contacts the target held', () => {
+    const RELATIONS = [id('07k', 1), id('07k', 2)];
+    const FILLED = RELATIONS.map((relation) => ({ id: relation, fields: ['Roles'] }));
+    const directRelations = {
+      records: 3,
+      given: 2,
+      filled: { records: 2, relations: FILLED },
+    };
+    /** The relations as the run left them, the second written to when `second` says. */
+    function holding(second = DURING_RUN): void {
+      org.rows.set(
+        'AccountContactRelation',
+        RELATIONS.map((Id, at) => ({
+          Id,
+          Roles: 'Decision Maker',
+          LastModifiedDate: at === 1 ? second : DURING_RUN,
+          LastModifiedById: USER,
+        })),
+      );
+    }
+    const roles = (): unknown[] =>
+      (org.rows.get('AccountContactRelation') ?? []).map((row) => row['Roles']);
+    /** A run whose records were all there, linked, and which filled two relations. */
+    const onlyFilled = () =>
+      runEntry({
+        idRemapExisting: Object.keys(runEntry().idRemapTable ?? {}),
+        idRemapCreated: [],
+        directRelations,
+      });
+
+    it('empties them again, deletes none, and says so in its result, its audit entry and its mark', async () => {
+      holding();
+      store.set('forge:history', [runEntry({ directRelations })], 'forge');
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(roles()).toEqual([null, null]);
+      expect(org.deletes.map(({ object }) => object)).toEqual(['Contact', 'Account']);
+      expect(answer()).toMatchObject({
+        status: 'success',
+        relations: { planned: 2, givenBack: 2, keptChanged: 0, refused: 0 },
+      });
+      expect(trail()[0]?.objects).toContainEqual({
+        objectApiName: 'AccountContactRelation',
+        created: 0,
+        updated: 2,
+        deleted: 0,
+        failed: 0,
+      });
+      expect(history()[0].undo).toMatchObject({ deleted: 3, relationsLeft: 0 });
+
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+      expect(errors().map((e) => e.payload.code)).toEqual(['ALREADY_REMOVED']);
+    });
+
+    it('ends partial over one changed since, and takes it when asked again with what changed', async () => {
+      holding(AFTER_RUN);
+      store.set('forge:history', [runEntry({ directRelations })], 'forge');
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(roles()).toEqual([null, 'Decision Maker']);
+      expect(answer()).toMatchObject({
+        status: 'partial',
+        relations: { givenBack: 1, keptChanged: 1 },
+      });
+      expect(history()[0].undo).toMatchObject({ deleted: 3, relationsLeft: 1 });
+
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', includeChanged: true }));
+
+      expect(roles()).toEqual([null, null]);
+      expect(answer()).toMatchObject({
+        status: 'success',
+        objects: [],
+        relations: { givenBack: 1, alreadyEmpty: 1 },
+      });
+      expect(history()[0].undo).toMatchObject({ deleted: 3, relationsLeft: 0 });
+    });
+
+    it('takes back a run that created nothing and filled some, Production Guard asked for the update', async () => {
+      holding();
+      store.set('forge:history', [onlyFilled()], 'forge');
+      const asked = vi.spyOn(deps.infraServices?.productionGuard as ProductionGuard, 'check');
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      expect(errors()).toEqual([]);
+      expect(asked.mock.calls[0]?.[0]).toMatchObject({
+        operation: 'update',
+        objectName: 'AccountContactRelation',
+        recordCount: 2,
+      });
+      expect(roles()).toEqual([null, null]);
+      expect(org.deletes).toEqual([]);
+      expect(history()[0].undo).toMatchObject({ deleted: 0, relationsLeft: 0 });
+    });
+
+    it('reads for its question what the target runs as they are updated, and mutes it', async () => {
+      holding();
+      store.set('forge:history', [runEntry({ directRelations })], 'forge');
+      const read = vi.fn(async (_orgId: string, objects: readonly string[]) => ({
+        objectsRead: [...objects],
+        objects: [
+          {
+            objectApiName: 'AccountContactRelation',
+            flows: [
+              {
+                apiName: 'Relation_Changed',
+                label: 'Relation changed',
+                timing: 'afterSave' as const,
+                startsOn: 'update' as const,
+                condition: 'read' as const,
+                permissions: [{ name: 'Load_Data', bypass: true }],
+              },
+            ],
+            triggers: [],
+          },
+        ],
+        bypassGrants: [
+          {
+            permission: 'Load_Data',
+            permissionSets: [{ name: 'Data_Load', label: 'Data load', grants: 1 }],
+          },
+        ],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 25,
+        requests: 5,
+      }));
+      const dir = mkdtempSync(path.join(tmpdir(), 'forge-mute-'));
+      const permissions = memoryPermissionOrg({ sets: [{ id: id('0PS', 1), name: 'Data_Load' }] });
+      handler.setForgeOrchestrator({ on: vi.fn() } as unknown as ForgeOrchestrator, {
+        targetAutomation: { read } as never,
+        muteOrg: async () => muteOrgOf(permissions.connection),
+        muteLeases: { dir, renewEveryMs: 0 },
+      });
+
+      await handler.handle(buildMsg('forge:undo-automation:request', { forgeId: 'forge-1' }));
+
+      expect(read.mock.calls[0]?.[1]).toContain('AccountContactRelation');
+      expect(
+        posted<BaseMessage & { payload: unknown }>('forge:undo-automation:response')[0]?.payload,
+      ).toMatchObject({
+        steps: { giveBack: ['AccountContactRelation'], delete: ['Contact', 'Account'] },
+      });
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', muteAutomation: true }));
+
+      expect(read.mock.calls[1]?.[1]).toContain('AccountContactRelation');
+      // The flow runs on an update alone: a mute of the deletes had nothing to do.
+      expect(answer()).toMatchObject({
+        status: 'success',
+        relations: { givenBack: 2 },
+        mutedAutomation: { state: 'muted', assigned: ['Data_Load'], released: true },
+      });
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   describe('what a removal left in the org', () => {
@@ -1926,6 +2093,38 @@ describe('forge:undo', () => {
       expect(answer()).toMatchObject({ forgeId: 'forge-1', status: 'success' });
       expect(trail()[0]).toMatchObject({ action: 'cleanup_delete', outcome: 'success' });
       expect(await plans.list()).toEqual([]);
+      expect(await olderRuns()).toBeUndefined();
+    });
+
+    it('offers and takes back from its kept plan a run that only filled relations the target held', async () => {
+      withPlans();
+      const relation = { id: id('07k', 1), fields: ['Roles'] };
+      org.rows.set('AccountContactRelation', [
+        {
+          Id: relation.id,
+          Roles: 'Influencer',
+          LastModifiedDate: AFTER_RUN,
+          LastModifiedById: USER,
+        },
+      ]);
+      const filling = runEntry({
+        idRemapCreated: [],
+        directRelations: { records: 1, given: 1, filled: { records: 1, relations: [relation] } },
+      });
+      await plans.put(forgeRemovalPlanOf(filling)!);
+      store.set('forge:history', [], 'forge');
+      expect((await olderRuns())?.map((plan) => plan.forgeId)).toEqual(['forge-1']);
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1' }));
+
+      // Kept, changed since the run, and the run offered for it still.
+      expect(answer()).toMatchObject({ status: 'partial', relations: { keptChanged: 1 } });
+      expect((await olderRuns())?.map((plan) => plan.forgeId)).toEqual(['forge-1']);
+
+      await handler.handle(buildMsg('forge:undo', { forgeId: 'forge-1', includeChanged: true }));
+
+      expect((org.rows.get('AccountContactRelation') ?? [])[0]).toMatchObject({ Roles: null });
+      expect(org.deletes).toEqual([]);
       expect(await olderRuns()).toBeUndefined();
     });
 

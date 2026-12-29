@@ -295,6 +295,62 @@ describe('removalMark', () => {
     }
   });
 
+  describe('of a run that filled relations it did not make', () => {
+    const at = '2026-12-29T10:00:00.000Z';
+    const relations = (given: number, keptChanged: number, alreadyEmpty = 0) => ({
+      planned: given + keptChanged + alreadyEmpty,
+      givenBack: given,
+      alreadyEmpty,
+      keptChanged,
+      refused: 0,
+      reasons: [],
+    });
+    const none = { deleted: 0, alreadyGone: 0, kept: 0, refused: 0 };
+
+    it('says how many are left with what the run filled, and marks a run that had no record to take', () => {
+      expect(
+        removalMark(
+          { status: 'partial', finishedAt: at, objects: [], relations: relations(1, 1) },
+          0,
+        ),
+      ).toEqual({ removedAt: at, ...none, relationsLeft: 1 });
+      expect(
+        removalMark(
+          { status: 'success', finishedAt: at, objects: [], relations: relations(0, 0, 2) },
+          0,
+        ),
+      ).toEqual({ removedAt: at, ...none, relationsLeft: 0 });
+    });
+
+    it('leaves no mark for a removal that kept them all and took no record', () => {
+      expect(
+        removalMark(
+          { status: 'partial', finishedAt: at, objects: [], relations: relations(0, 2) },
+          0,
+        ),
+      ).toBeUndefined();
+    });
+
+    it('keeps what the last removal left of them when one read none, taken along or settled', () => {
+      const earlier = { removedAt: at, ...none, kept: 2, relationsLeft: 3 };
+
+      expect(
+        removalMark(
+          { status: 'success', finishedAt: at, objects: [object({ deleted: 2 })] },
+          2,
+          earlier,
+        ),
+      ).toMatchObject({ kept: 0, relationsLeft: 3 });
+      expect(removalMarkSettled({ finishedAt: at, objects: [] }, earlier)).toMatchObject({
+        relationsLeft: 3,
+      });
+      expect(removalMarkTakenAlong(earlier, 2, 0, at)).toMatchObject({
+        deleted: 2,
+        relationsLeft: 3,
+      });
+    });
+  });
+
   describe('of a removal that took every record the run created again', () => {
     /** The removal before it found the run's three records gone: a rewind had deleted them. */
     const earlier = {

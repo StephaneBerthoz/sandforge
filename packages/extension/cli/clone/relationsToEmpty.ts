@@ -10,7 +10,6 @@ import {
   removalStepsWrites,
   type ForgeAutomationWrite,
   type ForgeRelationFilled,
-  type ForgeRemovalSteps,
   type ForgeTargetAutomation,
 } from '@sandforge/shared';
 import { ACCOUNT_CONTACT_RELATION } from '../../src/core/common/platformRecords.js';
@@ -23,6 +22,7 @@ import {
   removalStepsAutomationRefusal,
 } from '../../src/modules/forge/ForgeRunGate.js';
 import type { RelationsFilled } from '../../src/modules/forge/relationsGivenBack.js';
+import { removalStepsOf } from '../../src/modules/forge/relationsOfRemoval.js';
 import type { RunSummary } from '../removal/sweepCli.js';
 
 /**
@@ -112,11 +112,7 @@ export function removalAutomationOf({
         }),
     };
   }
-  const steps: ForgeRemovalSteps = {
-    giveBack: [ACCOUNT_CONTACT_RELATION],
-    setToDraft: drafted,
-    delete: removed,
-  };
+  const steps = removalStepsOf(removed, drafted, true);
   return {
     reads: [...new Set([...removed, ACCOUNT_CONTACT_RELATION])],
     writes: removalStepsWrites(steps),

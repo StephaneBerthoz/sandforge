@@ -128,6 +128,26 @@ describe('ForgeRemovalPlanStore', () => {
     expect(damaged.sweep).toEqual(swept);
   });
 
+  it('keeps with a plan the relations its run filled of contacts the target held, and how many are left', async () => {
+    const store = new ForgeRemovalPlanStore(memoryDisk().deps);
+    const filling = plan('forge-1', 0, {
+      objects: [],
+      relationsFilled: { records: 1, relations: [{ id: id('07k', 1), fields: ['Roles'] }] },
+      undo: {
+        removedAt: '2026-09-21T10:00:00.000Z',
+        deleted: 0,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+        relationsLeft: 1,
+      },
+    });
+
+    await store.put(filling);
+
+    expect(await store.list()).toEqual([filling]);
+  });
+
   it('keeps plans newest first, one per run, in a file of the extension storage', async () => {
     const disk = memoryDisk();
     const store = new ForgeRemovalPlanStore(disk.deps);

@@ -25,6 +25,7 @@ import {
 } from './ForgeRunJournal.js';
 import { createdTogether, unattributedTogether } from './idsTogether.js';
 import { writtenByThePlatformOf } from './runResult.js';
+import { directRelationsKept } from './stages/DirectRelations.js';
 
 /** What a search of the target for a run's lost calls put in its journal as the run's. */
 type RowsFound = Pick<InFlightReconciliation, 'found' | 'newlyUnattributed'>;
@@ -107,6 +108,21 @@ export function interruptedRunOf(
           ...(read.unattributed ? { unattributed: read.unattributed } : {}),
           ...(withTheirRecord.length > 0 ? { idRemapWithTheirRecord: withTheirRecord } : {}),
         };
+  // The relations of contacts the target held whose empty fields the part
+  // filled, for its removal to empty again. How many it linked in all, its
+  // journal does not say.
+  const filled = read.relationsFilled ?? [];
+  const directRelations =
+    filled.length > 0
+      ? directRelationsKept({
+          directRelations: {
+            records: filled.length,
+            given: 0,
+            filled: { records: filled.length, relations: filled },
+          },
+          ...('remapInJournal' in ids ? { remapInJournal: true as const } : {}),
+        })
+      : {};
   return {
     forgeId: read.parts > 1 ? `${read.journalId}-${read.parts - 1}` : read.journalId,
     status: 'partial',
@@ -124,6 +140,7 @@ export function interruptedRunOf(
     // counted them: Results said them with the records the target held,
     // where the entry of a run that ended has a card of its own for them.
     ...writtenByThePlatformOf(read),
+    ...directRelations,
     journalId: read.journalId,
     journalPart: Math.max(0, read.parts - 1),
     ...(read.endBefore

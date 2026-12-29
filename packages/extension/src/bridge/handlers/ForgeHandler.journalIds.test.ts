@@ -1182,6 +1182,26 @@ describe('a run whose ids are in its journal', () => {
       return entry;
     }
 
+    it('keeps a run its window closed on that had only filled relations the target held, for its removal to empty', async () => {
+      const relation = { id: sourceOf('07k', 1), fields: ['Roles'] };
+      execute.mockImplementation(async (_graph: ForgeGraph, _config: ForgeConfig, options) => {
+        const store = (options as ExecuteOptions | undefined)?.stream?.store;
+        store?.filled([relation]);
+        return new Promise<ForgeExecutionResult>(() => {});
+      });
+      void send('wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+      await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+      handler = windowOpened();
+
+      const { history } = await listed();
+
+      expect(history[0]).toMatchObject({
+        interrupted: true,
+        createdCount: 0,
+        directRelations: { filled: { records: 1, relations: [relation] } },
+      });
+    });
+
     it('removes with the run the record the target holds of the call, which its journal did not name', async () => {
       const entry = await closedDuringTheCall(3);
       expect(entry.remapInJournal).toBeUndefined();

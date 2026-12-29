@@ -1,5 +1,6 @@
 import type {
   ForgeExecutionResult,
+  ForgeRelationsGivenBack,
   ForgeRemovalLeftCount,
   ForgeRemovalPlan,
   ForgeUndoMark,
@@ -196,6 +197,26 @@ export function forgeRunRelationsLeft(
   const filled = run.relationsFilled ?? run.directRelations?.filled;
   if (!filled || (run.journalGone && filled.relations.length < filled.records)) return 0;
   return run.undo?.relationsLeft ?? filled.records;
+}
+
+/** The relations a removal left with what the run filled: what the next one sets out to empty. */
+export function relationsLeftOf(said: ForgeRelationsGivenBack): number {
+  return said.keptChanged + said.refused + (said.notReached ?? 0);
+}
+
+/**
+ * Whether a run of the history has something a removal takes back now:
+ * records it created, or fields it filled of relations it did not make.
+ */
+export function forgeRunHasLeft(
+  entry: ForgeRunCounted & Pick<ForgeExecutionResult, 'directRelations'>,
+): boolean {
+  return forgeRunCountsLeft(entry).length > 0 || forgeRunRelationsLeft(entry) > 0;
+}
+
+/** {@link forgeRunHasLeft}, of a run the history dropped, from the plan kept of it. */
+export function forgeRemovalPlanHasLeft(plan: ForgeRemovalPlan): boolean {
+  return forgeRemovalPlanCountsLeft(plan).length > 0 || forgeRunRelationsLeft(plan) > 0;
 }
 
 /**

@@ -6,12 +6,13 @@
  */
 
 import * as z from 'zod';
-import type { EnvStepObject, ForgeRelationsGivenBack } from '@sandforge/shared';
-import { ACCOUNT_CONTACT_RELATION } from '../../../src/core/common/platformRecords.js';
 import {
-  relationsGivenBackWords,
   relationsLeftOf,
-} from '../../../src/modules/forge/relationsGivenBack.js';
+  type EnvStepObject,
+  type ForgeRelationsGivenBack,
+} from '@sandforge/shared';
+import { ACCOUNT_CONTACT_RELATION } from '../../../src/core/common/platformRecords.js';
+import { relationsGivenBackWords } from '../../../src/modules/forge/relationsGivenBack.js';
 import { countSchema } from './common.js';
 
 /** The `relations` of a removal's result, and of a preview: absent from one that had none to empty. */

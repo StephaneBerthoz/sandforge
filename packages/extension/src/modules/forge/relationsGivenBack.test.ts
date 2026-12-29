@@ -1,13 +1,10 @@
+import { relationsLeftOf } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import { removeRunRecords, type RunRemovalOptions } from './ForgeRunRemoval.js';
-import {
-  relationsGivenBackWords,
-  relationsLeftOf,
-  removalStatusWithRelations,
-} from './relationsGivenBack.js';
+import { relationsGivenBackWords, removalStatusWithRelations } from './relationsGivenBack.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },

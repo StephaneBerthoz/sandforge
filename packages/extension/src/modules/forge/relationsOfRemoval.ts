@@ -1,0 +1,70 @@
+/**
+ * What the panel's removal of a run takes of the relations of contacts the
+ * target held whose empty fields the run filled: which they are, from the
+ * run's history entry, the plan kept of it or its journal, and what the
+ * target runs as they are emptied again (`relationsGivenBack.ts`).
+ */
+
+import type {
+  ForgeExecutionResult,
+  ForgeRelationFilled,
+  ForgeRemovalPlan,
+  ForgeRemovalSteps,
+} from '@sandforge/shared';
+import { forgeRunRelationsLeft } from '@sandforge/shared';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import type { ForgeRunJournal } from './ForgeRunJournal.js';
+
+/** What a run keeps of the relations it filled: its history entry, or the plan kept of it. */
+export type RunThatFilled = Partial<
+  Pick<ForgeExecutionResult, 'directRelations' | 'undo' | 'journalId' | 'journalPart'> &
+    Pick<ForgeRemovalPlan, 'relationsFilled'> & {
+      inJournal: { journalId: string; part: number };
+    }
+>;
+
+/**
+ * Whether a removal of the run empties relations again: those its removals
+ * left, or, `again`, every one it filled.
+ */
+export function givesRelationsBack(run: RunThatFilled, again: boolean): boolean {
+  return forgeRunRelationsLeft(again ? { ...run, undo: undefined } : run) > 0;
+}
+
+/**
+ * The relations a removal of the run sets out to empty again: every one the
+ * run filled, those empty already told apart as they are read; none once a
+ * removal gave them all back, unless `again`. A run whose entry names none of
+ * them, or the first of them alone, has them read from its journal; undefined
+ * when that is gone.
+ */
+export async function relationsToEmptyOf(
+  run: RunThatFilled,
+  journal: Pick<ForgeRunJournal, 'relationsFilledOf'> | undefined,
+  again: boolean,
+): Promise<readonly ForgeRelationFilled[] | undefined> {
+  if (!givesRelationsBack(run, again)) return [];
+  const filled = run.relationsFilled ?? run.directRelations?.filled;
+  if (!filled || filled.relations.length >= filled.records) return filled?.relations ?? [];
+  const journalId = run.inJournal?.journalId ?? run.journalId;
+  const part = run.inJournal?.part ?? run.journalPart;
+  if (journalId === undefined || part === undefined) return undefined;
+  return await journal?.relationsFilledOf(journalId, part).catch(() => undefined);
+}
+
+/**
+ * The writes of a removal, step by step, for what the target runs as it
+ * makes them: the relations it empties again, what it sets back to Draft,
+ * what it deletes.
+ */
+export function removalStepsOf(
+  removed: readonly string[],
+  drafted: readonly string[],
+  givesBack: boolean,
+): ForgeRemovalSteps {
+  return {
+    ...(givesBack ? { giveBack: [ACCOUNT_CONTACT_RELATION] } : {}),
+    setToDraft: drafted,
+    delete: removed,
+  };
+}

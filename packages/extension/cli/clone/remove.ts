@@ -47,6 +47,7 @@ import type {
 import {
   forgeRemovalPlanLeft,
   forgeRunLinkedKept,
+  relationsLeftOf,
   sweepTakenObjects,
   isDeveloperEdition,
 } from '@sandforge/shared';
@@ -134,7 +135,6 @@ import {
 import {
   relationsAuditObjects,
   relationsGivenBackWords,
-  relationsLeftOf,
   removalStatusWithRelations,
 } from '../../src/modules/forge/relationsGivenBack.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';

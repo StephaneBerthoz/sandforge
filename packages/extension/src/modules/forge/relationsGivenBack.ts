@@ -11,11 +11,12 @@
  * nothing: a removal played again writes nothing twice.
  */
 
-import type {
-  AuditObjectCounts,
-  ForgeRelationFilled,
-  ForgeRelationsGivenBack,
-  ForgeUndoStatus,
+import {
+  relationsLeftOf,
+  type AuditObjectCounts,
+  type ForgeRelationFilled,
+  type ForgeRelationsGivenBack,
+  type ForgeUndoStatus,
 } from '@sandforge/shared';
 import { isFilled } from '../../core/common/directRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -166,11 +167,6 @@ export async function relationsToGiveBack(
       }
     },
   };
-}
-
-/** The relations a removal left with what the run filled: what the next one sets out to empty. */
-export function relationsLeftOf(said: ForgeRelationsGivenBack): number {
-  return said.keptChanged + said.refused + (said.notReached ?? 0);
 }
 
 /** How a removal ended once they are counted: one that left some is no success. */

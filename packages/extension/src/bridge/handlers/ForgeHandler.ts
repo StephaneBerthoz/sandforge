@@ -21,6 +21,7 @@ import type {
   ForgeTargetAutomation,
   ForgeRehearsal,
   ForgeRehearsalProgress,
+  ForgeRelationFilled,
   ForgeWrittenBetween,
   ForgeWholeOrgDryRun,
   ForgeResumedChoices,
@@ -50,6 +51,7 @@ import {
   forgeFileCopyOptionSchema,
   forgeGraphSchema,
   forgeRemovalPlanCountsLeft,
+  forgeRemovalPlanHasLeft,
   forgeRemovalPlanLeft,
   forgeRemovalPlanOf,
   forgeRunCountsCreated,
@@ -63,6 +65,7 @@ import {
   type IdMapRow,
   isRecordScoped,
   leftOutByTheUser,
+  removalStepsWrites,
   removalTookAll,
   guardTierOf,
   stillRunningOf,
@@ -283,6 +286,7 @@ import {
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
   inSweepWindow,
@@ -425,6 +429,16 @@ import {
   interruptedRunOf,
   planWithRowsFound,
 } from '../../modules/forge/journalEntry.js';
+import {
+  relationsAuditObjects,
+  removalStatusWithRelations,
+} from '../../modules/forge/relationsGivenBack.js';
+import {
+  givesRelationsBack,
+  relationsToEmptyOf,
+  removalStepsOf,
+  type RunThatFilled,
+} from '../../modules/forge/relationsOfRemoval.js';
 import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
@@ -1449,7 +1463,8 @@ type RunToRemove = Pick<
   ForgeRemovalPlan,
   'forgeId' | 'targetOrgId' | 'timestamp' | 'duration' | 'writtenBetween'
 > &
-  RemovalState & {
+  RemovalState &
+  RunThatFilled & {
     /** Rows a call of the run may have written under ids it never learned. */
     unreachable: number;
     /** Why some were never looked for in the target: see `ForgeUndoResult.notLookedFor`. */
@@ -4859,7 +4874,8 @@ export class ForgeHandler implements DomainHandler {
    * cut and taken up, `otherParts` are the objects its other parts left: the
    * opportunity whose quote this part synced may be among them. Of a run that
    * kept its user (`userKept`), the sets its duplicate rules made of the
-   * run's records, which the removal takes.
+   * run's records, which the removal takes. A removal that empties relations
+   * again (`givesBack`) updates them, and deletes none for it.
    */
   private async removalMute(
     targetOrgId: string,
@@ -4867,18 +4883,19 @@ export class ForgeHandler implements DomainHandler {
     swept: readonly string[],
     otherParts: readonly string[] = [],
     userKept = false,
+    givesBack = false,
   ): Promise<RunMute> {
     const removed = [
       ...new Set([...objectsRemovedOf(objects, otherParts, { userKept }), ...swept]),
     ];
-    const read = await this.automationOn(targetOrgId, removed).catch((err: unknown) => ({
+    const steps = removalStepsOf(removed, setBackToDraftOf(objects), givesBack);
+    const written = [...new Set([...removed, ...(steps.giveBack ?? [])])];
+    const read = await this.automationOn(targetOrgId, written).catch((err: unknown) => ({
       unread: extractErrorMessage(err),
     }));
-    const drafted = new Set(setBackToDraftOf(objects));
     return muteForRun(() => this.muteOrg(targetOrgId), read, {
       ...this.muteLeases,
-      writes: (objectApiName, write) =>
-        write === 'delete' || (write === 'update' && drafted.has(objectApiName)),
+      writes: removalStepsWrites(steps),
     });
   }
 
@@ -6229,7 +6246,7 @@ export class ForgeHandler implements DomainHandler {
     // apart, as older runs, from the plans kept of them.
     const listed = new Set(history.map((entry) => entry.forgeId));
     const olderRuns = plans
-      .filter((plan) => !listed.has(plan.forgeId) && forgeRemovalPlanCountsLeft(plan).length > 0)
+      .filter((plan) => !listed.has(plan.forgeId) && forgeRemovalPlanHasLeft(plan))
       .map((plan) =>
         plan.inJournal && !present.has(plan.inJournal.journalId)
           ? { ...plan, journalGone: true as const }
@@ -6473,6 +6490,12 @@ export class ForgeHandler implements DomainHandler {
     }
     try {
       const total = recordsIn(plan);
+      // What the run filled of relations it did not make, emptied again.
+      const relations = await relationsToEmptyOf(run, this.runJournal, again);
+      if (!relations) {
+        refuse(JOURNAL_GONE_MESSAGE, JOURNAL_GONE);
+        return;
+      }
       // A sweep asked of a run whose records went already runs alone.
       const sweepAlone = sweep && run.undo !== undefined;
       // What a removal kept that no plan names: the sets the target's
@@ -6483,7 +6506,7 @@ export class ForgeHandler implements DomainHandler {
       // stayed in the org, empty, and a second removal was refused as done.
       const setsKept = total === 0 && setsMayBeLeft(run);
       const setsAgain = setsKept && includeChanged;
-      if (total === 0 && !sweepAlone && !setsAgain) {
+      if (total === 0 && relations.length === 0 && !sweepAlone && !setsAgain) {
         if (run.undo) {
           refuse(
             `The records this run created were already removed, on ${run.undo.removedAt}.` +
@@ -6520,6 +6543,7 @@ export class ForgeHandler implements DomainHandler {
             muteAutomation,
             sweepLate,
             sweepUntied,
+            relations,
             ...(setsAgain ? { setsAgain: true as const } : {}),
             // The sweep of a clone of the whole org looks at 300 objects at
             // most, over a window as long as the run, hours of it: it goes
@@ -6946,7 +6970,11 @@ export class ForgeHandler implements DomainHandler {
         // A window closed during the run's first insert call left no record
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.
-        const named = read.created.length + (read.unattributed ?? []).length > 0;
+        const named =
+          read.created.length +
+            (read.unattributed ?? []).length +
+            (read.relationsFilled ?? []).length >
+          0;
         if (named || journal.callsInFlight(read.journalId) > 0) {
           // A part that took the run up may link to what an earlier part
           // created: the journal read whole says which.
@@ -7282,9 +7310,7 @@ export class ForgeHandler implements DomainHandler {
       ...(plan ? [store.put(plan)] : []),
       ...dropped.flatMap((old) => {
         const oldPlan = forgeRemovalPlanOf(old);
-        return oldPlan && forgeRemovalPlanCountsLeft(oldPlan).length > 0
-          ? [store.putIfAbsent(oldPlan)]
-          : [];
+        return oldPlan && forgeRemovalPlanHasLeft(oldPlan) ? [store.putIfAbsent(oldPlan)] : [];
       }),
     ];
     void Promise.all(keeping).catch((err: unknown) => {
@@ -7893,15 +7919,19 @@ export class ForgeHandler implements DomainHandler {
        * the run (see `handleUndo`).
        */
       setsAgain?: true;
+      /** The relations of contacts the target held whose empty fields the run filled, to empty again. */
+      relations: readonly ForgeRelationFilled[];
     },
     sweepOf?: ForgeExecutionResult,
     pending?: PendingStart,
   ): Promise<void> {
-    const { includeChanged, again } = asked;
+    const { includeChanged, again, relations } = asked;
     const { forgeId, targetOrgId } = entry;
     const total = recordsIn(plan);
-    /** Whether the removal reads and deletes anything of the run's: its records, or its sets read again. */
-    const takesRecords = total > 0 || asked.setsAgain === true;
+    /** Whether it deletes anything of the run's: its records, or its sets read again. */
+    const deletes = total > 0 || asked.setsAgain === true;
+    /** Whether it reads and writes anything of the run's: those, or the relations it filled. */
+    const takesRecords = deletes || relations.length > 0;
     const refuse = (message: string, code: string): void => this.refuseUndo(msg, message, code);
 
     // Production Guard judges the delete before anything is read, as on every
@@ -7925,14 +7955,23 @@ export class ForgeHandler implements DomainHandler {
     const orgTier = guardTierOf(targetOrg);
     // A sweep alone deletes none of the run's records: Production Guard
     // judges its deletes once it has found them. The sets read again are
-    // judged before they are read, their number unknown.
+    // judged before they are read, their number unknown. A removal that only
+    // empties relations the run filled is judged on that update.
     const { check, decision } = takesRecords
       ? await consultProductionGuard(guard, {
           orgId: targetOrgId,
           orgTier,
-          operation: 'delete',
-          objectName: total > 0 ? objectsIn(plan).join(', ') : DUPLICATE_SET_OBJECT,
-          recordCount: total > 0 ? total : 'unknown',
+          ...(deletes
+            ? {
+                operation: 'delete',
+                objectName: total > 0 ? objectsIn(plan).join(', ') : DUPLICATE_SET_OBJECT,
+                recordCount: total > 0 ? total : 'unknown',
+              }
+            : {
+                operation: 'update',
+                objectName: ACCOUNT_CONTACT_RELATION,
+                recordCount: relations.length,
+              }),
           module: 'forge',
         })
       : { check: undefined, decision: 'allowed' as const };
@@ -7996,11 +8035,13 @@ export class ForgeHandler implements DomainHandler {
         ? `Removing ${total} record(s) a Forge run created`
         : asked.setsAgain
           ? 'Removing the duplicate record sets a Forge run’s records went in'
-          : 'Sweeping what the target’s automation created during a Forge run';
+          : takesRecords
+            ? `Emptying again what a Forge run filled of ${relations.length} relation(s)`
+            : 'Sweeping what the target’s automation created during a Forge run';
     const stop = new AbortController();
     sendOperationStarted(this.deps, operationId, 'forge', description);
     const releaseRun = this.trackRun(operationId, description, stop);
-    this.liveTracker?.register(operationId, 'forge', description, total);
+    this.liveTracker?.register(operationId, 'forge', description, total || relations.length);
     /** What the removal failed on, so the registry lists it as failed. */
     let runError: unknown;
     /** The run's other parts, read as the removal begins; let go once it is through. */
@@ -8102,6 +8143,7 @@ export class ForgeHandler implements DomainHandler {
               // Nothing of the run left, the removal takes no set: the sets
               // a sweep that goes alone takes are among what it names.
               entry.runUserId !== undefined && total > 0,
+              relations.length > 0,
             )
           : undefined;
       // The lease, taken right before the first delete, once every question
@@ -8142,6 +8184,9 @@ export class ForgeHandler implements DomainHandler {
                   }
                 : {}),
               ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
+              ...(relations.length > 0
+                ? { relationsFilled: { relations, recordedAt: new Date(entry.timestamp) } }
+                : {}),
               sayTakenUnderKept: true,
               readWhoChanged: true,
               ofPart: { part: forgeId, ...(entry.created ? { created: entry.created } : {}) },
@@ -8192,9 +8237,13 @@ export class ForgeHandler implements DomainHandler {
       });
       const removed: ForgeUndoResult = {
         forgeId,
-        status: removalStatus(outcome.objects, outcome.cancelled),
+        status: removalStatusWithRelations(
+          removalStatus(outcome.objects, outcome.cancelled),
+          outcome.relations,
+        ),
         includeChanged,
         objects: outcome.objects,
+        ...(outcome.relations ? { relations: outcome.relations } : {}),
         finishedAt: new Date().toISOString(),
         ...(leftBy ? { leftBy } : {}),
         ...(unreachable > 0 ? { mayHaveBeenWritten: unreachable } : {}),
@@ -8213,7 +8262,10 @@ export class ForgeHandler implements DomainHandler {
           orgId: targetOrgId,
           outcome: removalAuditOutcome(removed),
           guard: decision,
-          objects: removalAuditObjects(removed.objects),
+          objects: [
+            ...removalAuditObjects(removed.objects),
+            ...relationsAuditObjects(removed.relations),
+          ],
           ...(leftBy ? { leftBy } : {}),
           ...(mutedAutomation ? { muted: auditMutedOf(mutedAutomation) } : {}),
         });
@@ -8644,7 +8696,7 @@ export class ForgeHandler implements DomainHandler {
             ? { inJournal: { ...kept.inJournal, left: leftCounts } }
             : {}),
         };
-        return forgeRemovalPlanCountsLeft(next).length > 0 ? next : undefined;
+        return forgeRemovalPlanHasLeft(next) ? next : undefined;
       })
       .catch((err: unknown) => {
         logger.warn(`Forge removal plan not updated: ${extractErrorMessage(err)}`);
@@ -9897,15 +9949,20 @@ export class ForgeHandler implements DomainHandler {
           ...(parsed.sweptObjects ?? []),
         ]),
       ];
+      // The relations it empties again are updated: their object is read too,
+      // and the page told of each write, as a relation's delete is another's.
+      const drafted = setBackToDraftOf(objects);
+      const steps = removalStepsOf(read, drafted, givesRelationsBack(run, parsed.again === true));
       const automation = await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
         'forge:undo-automation',
-        () => reader.read(targetOrgId, read),
+        () => reader.read(targetOrgId, [...new Set([...read, ...(steps.giveBack ?? [])])]),
       );
       this.deps.broker.postToWebview(
         buildResponse(this.deps, msg, 'forge:undo-automation:response', {
           forgeId: parsed.forgeId,
           automation,
-          drafted: setBackToDraftOf(objects),
+          drafted,
+          ...(steps.giveBack ? { steps } : {}),
         }),
       );
     } catch (error: unknown) {

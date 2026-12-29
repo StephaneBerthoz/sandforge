@@ -4,15 +4,16 @@
  * Frozen load — so the page and the audit trail say the same of both.
  */
 
-import type {
-  AuditObjectCounts,
-  AuditOutcome,
-  ForgeRemovalSpan,
-  ForgeUndoMark,
-  ForgeSweepResult,
-  ForgeUndoObjectResult,
-  ForgeUndoResult,
-  ForgeUndoStatus,
+import {
+  relationsLeftOf,
+  type AuditObjectCounts,
+  type AuditOutcome,
+  type ForgeRemovalSpan,
+  type ForgeUndoMark,
+  type ForgeSweepResult,
+  type ForgeUndoObjectResult,
+  type ForgeUndoResult,
+  type ForgeUndoStatus,
 } from '@sandforge/shared';
 
 import { emptyCounts } from '../audit/auditTrail.js';
@@ -112,14 +113,19 @@ export function removalAuditObjects(
  * the run's own, and counted with them; `planned`, the run's records, does
  * not hold them, and what a cancel kept it from reaching is told against both.
  *
+ * The relations the run filled and did not make are counted in none of those:
+ * the mark says how many a removal left with what the run filled
+ * (`relationsLeft`), and a removal that emptied some marks the run though it
+ * took no record.
+ *
  * @param planned - How many records the removal set out to take.
  * @param earlier - The mark the removals before this one left on the run.
  * @param again - Whether it set out to take every record the run created.
- * @returns Nothing when the removal took no record: it leaves the run, and
- *   its mark, as it found them.
+ * @returns Nothing when the removal took nothing: it leaves the run, and its
+ *   mark, as it found them.
  */
 export function removalMark(
-  result: Pick<ForgeUndoResult, 'status' | 'objects' | 'finishedAt'>,
+  result: Pick<ForgeUndoResult, 'status' | 'objects' | 'finishedAt' | 'relations'>,
   planned: number,
   earlier?: ForgeUndoMark,
   again = false,
@@ -132,7 +138,9 @@ export function removalMark(
   const refused = sum((o) => o.refused);
   // Not seen is not gone: the run stays offered for them, to a user who sees them.
   const notVisible = sum((o) => o.notVisible ?? 0);
-  if (deleted + alreadyGone === 0) {
+  const relationsSettled =
+    (result.relations?.givenBack ?? 0) + (result.relations?.alreadyEmpty ?? 0);
+  if (deleted + alreadyGone + relationsSettled === 0) {
     if (!again || result.status === 'cancelled' || kept + refused + notVisible === 0) {
       return undefined;
     }
@@ -153,7 +161,17 @@ export function removalMark(
     refused,
     ...(notReached > 0 ? { notReached } : {}),
     ...(notVisible > 0 ? { notVisible } : {}),
+    ...relationsStillLeft(result, before),
   };
+}
+
+/** What a mark says of the relations: what this removal left of them, else what the last one did. */
+function relationsStillLeft(
+  result: Pick<ForgeUndoResult, 'relations'>,
+  earlier: ForgeUndoMark | undefined,
+): Pick<ForgeUndoMark, 'relationsLeft'> {
+  const left = result.relations ? relationsLeftOf(result.relations) : earlier?.relationsLeft;
+  return left === undefined ? {} : { relationsLeft: left };
 }
 
 /**
@@ -167,7 +185,7 @@ export function removalMark(
  * @param earlier - The mark the removals before this one left on the run.
  */
 export function removalMarkSettled(
-  result: Pick<ForgeUndoResult, 'objects' | 'finishedAt'>,
+  result: Pick<ForgeUndoResult, 'objects' | 'finishedAt' | 'relations'>,
   earlier: ForgeUndoMark,
 ): ForgeUndoMark {
   const sum = (count: (o: ForgeUndoObjectResult) => number): number =>
@@ -180,6 +198,7 @@ export function removalMarkSettled(
     kept: sum((o) => o.keptChanged + o.keptDependents),
     refused: sum((o) => o.refused),
     ...(notVisible > 0 ? { notVisible } : {}),
+    ...relationsStillLeft(result, earlier),
   };
 }
 
@@ -223,6 +242,8 @@ export function removalMarkTakenAlong(
     refused,
     ...(notReached > 0 ? { notReached } : {}),
     ...(notVisible > 0 ? { notVisible } : {}),
+    // Records of it went, none of the relations it filled: they are left as they were.
+    ...relationsStillLeft({}, earlier),
   };
 }
 

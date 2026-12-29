@@ -28,6 +28,7 @@ import type { AnonymizationMethod, ReadAs } from '../common.types.js';
 import type { RunCheckpointRequest } from '../checkpoint.types.js';
 import type { ComplianceReport } from '../compliance.types.js';
 import type { MaskingVerification } from '../maskingVerification.types.js';
+import type { ForgeRemovalSteps } from '../../utils/forge-target-automation.js';
 import type { ForgeRunGateStop } from '../../utils/forge-run-gate.js';
 
 /** `forge:preview`. WebView -> Extension. Preview records for a single source record. */
@@ -1031,10 +1032,17 @@ export interface ForgeAutomationResponse extends BaseMessage {
  * `forge:undo-automation:response`. Extension -> WebView. What the target runs
  * on the objects the removal deletes records of, and those whose records past
  * Draft it sets back to Draft before deleting them, whose updates fire too.
+ * Of a run that filled relations of contacts the target held, `steps` names
+ * each write: the removal updates those, and deletes none of them.
  */
 export interface ForgeUndoAutomationResponse extends BaseMessage {
   type: 'forge:undo-automation:response';
-  payload: { forgeId: string; automation: ForgeTargetAutomation; drafted: string[] };
+  payload: {
+    forgeId: string;
+    automation: ForgeTargetAutomation;
+    drafted: string[];
+    steps?: ForgeRemovalSteps;
+  };
 }
 
 /**

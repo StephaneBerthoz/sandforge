@@ -102,6 +102,20 @@ const planSchema = z.object({
       refused: z.number().int().nonnegative(),
       notReached: z.number().int().nonnegative().optional(),
       notVisible: z.number().int().nonnegative().optional(),
+      relationsLeft: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+  // The relations of contacts the target held whose empty fields the run
+  // filled: ids and field names, both of which end up in a query and an update.
+  relationsFilled: z
+    .object({
+      records: z.number().int().nonnegative(),
+      relations: z.array(
+        z.object({
+          id: idSchema,
+          fields: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/)),
+        }),
+      ),
     })
     .optional(),
   removalStamps: z.record(idSchema, dateSchema).optional(),
