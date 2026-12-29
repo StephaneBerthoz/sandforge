@@ -167,9 +167,11 @@ export const DIRECT_RELATION_LEFT: LeftToThePlatform = {
  *   another name;
  * - `insertOnly`: the target lets the user the run writes as set it on a new
  *   contact only, and the account came after the contact;
- * - `notSettable`: the target lets that user set it on no contact.
+ * - `notSettable`: the target lets that user set it on no contact;
+ * - `refused`: a validation rule of the target refuses the update that gives
+ *   it, as a simulation evaluates it (`SimulatedSecondPass`).
  */
-export type NeverGiven = 'notWritten' | 'insertOnly' | 'notSettable';
+export type NeverGiven = 'notWritten' | 'insertOnly' | 'notSettable' | 'refused';
 
 /** What a reason says of each, and the way to have the relation written. */
 const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
@@ -186,6 +188,12 @@ const NEVER_GIVEN: Record<NeverGiven, { why: string; toWriteIt: string }> = {
   notSettable: {
     why: "the target does not let the user this run writes as set Contact's AccountId",
     toWriteIt: "Let that user edit Contact's AccountId in the target",
+  },
+  refused: {
+    why:
+      'a validation rule of the target refuses the update that gives the contact its account, ' +
+      'once both are written',
+    toWriteIt: 'Turn off in the target, while the run writes, the rule the gaps name',
   },
 };
 
@@ -478,7 +486,8 @@ export class PrivateContacts {
    * @param run - What the run wrote (`remapper`) and read (`idsRead`), whether
    *   it simulates (`simulated`), whether it reads every object before it
    *   writes one (`readsEverythingFirst`), where a simulation counts what the
-   *   target would refuse (`gaps`, none for a run), the journal of a run
+   *   target would refuse (`gaps`, none for a run) and what it judged the
+   *   second pass to leave empty (`secondPass`), the journal of a run
    *   that keeps one (`store`), which says what its earlier parts owe, the
    *   fields it leaves out or renames (`config`), and where its notes go
    *   (`errors`).
@@ -492,6 +501,7 @@ export class PrivateContacts {
       simulated: unknown;
       readsEverythingFirst: boolean;
       gaps: { add(found: FoundGap): void } | null;
+      secondPass?: { leavesEmpty(id: string, field: string): boolean } | null;
       store?: OwedInTheJournal;
       errors?: ExecutionObjectError[];
       config?: {
@@ -514,6 +524,12 @@ export class PrivateContacts {
       notWritten: new Map(),
       insertOnly: new Map(),
       notSettable: new Map(),
+      refused: new Map(),
+    };
+    /** Whether a simulation has the target refuse the update that gives a contact its account. */
+    const refused = ({ contact }: SentWithout): boolean => {
+      const copy = remapper.get(contact);
+      return copy !== undefined && run.secondPass?.leavesEmpty(copy, ACCOUNT_OF_A_CONTACT) === true;
     };
     /** Whether the run writes `AccountId` under its own name, as it was asked to. */
     const writesTheAccount =
@@ -525,11 +541,13 @@ export class PrivateContacts {
     const withoutIt = new Set<number>();
     /** Of the rows asked about, those whose contact the simulation counted created without one. */
     const created = new Map<number, SentWithout>();
-    const ofItsAccount = (index: number, { account, owed, insertOnly }: SentWithout): void => {
+    const ofItsAccount = (index: number, sent: SentWithout): void => {
+      const { account, owed, insertOnly } = sent;
       if (remapper.get(account) === undefined) {
         if (run.idsRead.has(account)) unwritten.set(index, account);
         else outside.set(index, account);
-      } else if (owed) afterTheRelations.set(index, account);
+      } else if (owed && refused(sent)) neverGiven.refused.set(index, account);
+      else if (owed) afterTheRelations.set(index, account);
       else if (!writesTheAccount) neverGiven.notWritten.set(index, account);
       else neverGiven[insertOnly ? 'insertOnly' : 'notSettable'].set(index, account);
     };
@@ -540,8 +558,11 @@ export class PrivateContacts {
      * writes one. One that writes each object as it reads it gives it once
      * every object is written; one that owes none never gives it.
      */
-    const givenFirst = ({ account, owed }: SentWithout): boolean =>
-      owed && run.readsEverythingFirst && remapper.get(account) !== undefined;
+    const givenFirst = (sent: SentWithout): boolean =>
+      sent.owed &&
+      run.readsEverythingFirst &&
+      remapper.get(sent.account) !== undefined &&
+      !refused(sent);
     rows.forEach((row, index) => {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string' || contact === '') return;
@@ -620,7 +641,7 @@ export class PrivateContacts {
       if (typeof account === 'string' && account !== '') ofTheRelations.add(account);
     }
     this.holdFor(held, afterTheRelations, () => afterTheRelationsReason(ofTheRelations));
-    for (const cause of ['notWritten', 'insertOnly', 'notSettable'] as const) {
+    for (const cause of ['notWritten', 'insertOnly', 'notSettable', 'refused'] as const) {
       this.holdFor(held, neverGiven[cause], (accounts) => neverGivenReason(accounts, cause));
     }
     this.holdFor(held, withoutAccount, heldWithoutAccountReason);

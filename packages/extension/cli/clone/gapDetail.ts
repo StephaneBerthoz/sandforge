@@ -23,6 +23,27 @@ function notLinkedClause(
 }
 
 /**
+ * What a validation rule does of the lookups the run fills in once every
+ * record is written, as the dry run judged it: the records it refuses then,
+ * and those it may, its formula being one only the target evaluates.
+ */
+function ofTheSecondPass(detail: NonNullable<ForgeGap['detail']>): string[] {
+  const lookups = detail['secondPassLookups'];
+  if (!Array.isArray(lookups)) return [];
+  const when = `as the run fills in ${lookups.join(', ')} once every record is written`;
+  const refused = detail['secondPassRefused'];
+  const unknown = detail['secondPassUnknown'];
+  return [
+    ...(typeof refused === 'number'
+      ? [`refuses ${refused} record(s) ${when}, which stay without what the rule refused`]
+      : []),
+    ...(typeof unknown === 'number'
+      ? [`may refuse ${unknown} record(s) ${when}: its formula cannot be evaluated before the run`]
+      : []),
+  ];
+}
+
+/**
  * What a gap's detail says on its line: a length, digits, the value written
  * instead, the values the target holds already and whether a real run links
  * the rows holding them, where to map.
@@ -69,6 +90,7 @@ export function gapDetail(gap: ForgeGap): string {
   if (notLinked !== undefined) parts.push(notLinked);
   const mapTo = detail['mapTo'];
   if (Array.isArray(mapTo) && mapTo.length > 0) parts.push(`may map to ${mapTo.join(', ')}`);
+  parts.push(...ofTheSecondPass(detail));
   if (detail['ignored'] === true) parts.push('ignored');
   return parts.length > 0 ? ` (${parts.join('; ')})` : '';
 }

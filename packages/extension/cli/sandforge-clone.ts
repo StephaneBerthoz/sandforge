@@ -539,6 +539,7 @@ import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
 import { gapDetail } from './clone/gapDetail.js';
 import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
+import { secondPassRulesOf } from './clone/secondPassRules.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { sayTargetRowCounts } from './clone/preflight.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
@@ -6556,22 +6557,18 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // What the target holds against the rows, read from its metadata before a
   // row is read, on a dry run too: its rules, the fields only it requires,
   // its lookup filters, its budget. It stops nothing.
-  const targetGaps = await targetGapReader(conns, describe, described).read(
-    args.source,
-    args.target,
-    graph,
-    {
-      inputMode: config.inputMode,
-      recordId: config.recordId,
-      maxRecordsPerObject: args.maxRecordsPerObject,
-      fieldExclusions: args.fieldExclusions,
-      fieldMappings: args.fieldMappings,
-      excludedObjects: objectsLeftOut,
-      // Whether the run makes the emails and phone numbers unreachable: a
-      // rule that reads one is named with what the run does if it refuses.
-      ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
-    },
-  );
+  const gapReader = targetGapReader(conns, describe, described);
+  const targetGaps = await gapReader.read(args.source, args.target, graph, {
+    inputMode: config.inputMode,
+    recordId: config.recordId,
+    maxRecordsPerObject: args.maxRecordsPerObject,
+    fieldExclusions: args.fieldExclusions,
+    fieldMappings: args.fieldMappings,
+    excludedObjects: objectsLeftOut,
+    // Whether the run makes the emails and phone numbers unreachable: a
+    // rule that reads one is named with what the run does if it refuses.
+    ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
+  });
   const mayBlock = objectsARuleMayBlock(targetGaps.gaps);
   // A gap a decision of the run answers — a default from --config given to
   // a field only the target requires — is said answered, as Review shows it
@@ -6832,6 +6829,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       )
     : undefined;
   const executorDeps: ForgeExecutorDeps = {
+    secondPassRules: secondPassRulesOf(gapReader, () => liftedByMute),
     // A clone of the whole org writes a large object as Bulk API jobs; any
     // other run writes by REST alone, as it always did.
     ...(wholeOrg ? wholeOrgWriteDeps(conns, args, lostJobs, () => (wroteToTarget = true)) : {}),

@@ -160,6 +160,7 @@ import {
 } from './stages/SyncedQuoteLines.js';
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
+import { SimulatedSecondPass, type JudgesTheSecondPass } from './stages/SimulatedSecondPass.js';
 import { simulatedWrites } from './stages/SimulatedWrites.js';
 import { ShortOfRows } from './stages/ShortOfRows.js';
 import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
@@ -669,6 +670,8 @@ export interface ExecuteOptions {
    * target: no insert, update or file, and no id of its own in the summary.
    */
   dryRun?: boolean;
+  /** Of a simulation, whether its run takes a mute: a bypass it may lend its user is not known. */
+  mutes?: boolean;
   /**
    * How the run writes its rows: `'rest'`, the default, by REST calls of 200,
    * as every run always did; `'auto'` sends each write of
@@ -1438,7 +1441,7 @@ export interface ForgeLookupLeftEmpty {
 }
 
 /** Dependencies for ForgeExecutor, injected at construction time. */
-export interface ForgeExecutorDeps extends InsertsAlone {
+export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
   /**
    * Query records from a Salesforce org.
    *
@@ -3133,6 +3136,8 @@ interface ExecutionState {
   readonly simulated: SimulatedIds | null;
   /** What a simulation finds the target would refuse or change; `null` on a real run. */
   readonly gaps: SimulationGaps | null;
+  /** The updates of the second pass as a simulation judges them; `null` on a real run. */
+  readonly secondPass: SimulatedSecondPass | null;
   /** The rows each of the user's decisions changed. */
   readonly decisionsApplied: DecisionTally;
   /** Per object, the rows of calls whose answer never came back, by source id. */
@@ -6131,6 +6136,7 @@ export class ForgeExecutor {
       readUnder: new Map<string, Set<string>>(),
       simulated,
       gaps: config.dryRun ? new SimulationGaps() : null,
+      secondPass: simulated && new SimulatedSecondPass(targetOrgId, this.deps, options?.mutes),
       decisionsApplied: new DecisionTally(),
       mayHaveBeenWritten: new Map<string, string[]>(),
       cutShort: new Set<string>(),
@@ -7017,6 +7023,7 @@ export class ForgeExecutor {
         if (node.objectApiName === TASK) await this.writeEmailsAfterTheirTask(state);
         if (node.objectApiName === ACCOUNT) await this.mapContactsOfPersonAccounts(state);
         state.pendingFkUpdates.push(...this.owedNowWritten(state));
+        await state.secondPass?.settle(state);
 
         // Settle what this node's write has just made resolvable, before the
         // next one reads it. An opportunity's price book is nullified at
@@ -7059,6 +7066,7 @@ export class ForgeExecutor {
     // at a record outside the clone are said, never owed: see
     // `sayLookupsOutsideTheClone`.
     state.pendingFkUpdates.push(...this.owedNowWritten(state));
+    await state.secondPass?.end(state, onProgress);
     const pass2Error = state.secondPassInStore
       ? await this.secondPassFromTheJournal(state)
       : await patchCycleFkUpdates({
@@ -18639,6 +18647,7 @@ export class ForgeExecutor {
         createdWithoutType(built);
       }
       if (sourceId !== undefined) state.remapper.add(sourceId, id, objectApiName);
+      if (built.nullifiedFks.length > 0) state.secondPass?.keep(objectApiName, id, payload);
       for (const nf of built.nullifiedFks) {
         tally.pendingFkUpdates.push({
           objectApiName,
@@ -20095,6 +20104,7 @@ export class ForgeExecutor {
       writeResult.successCount += fromTheSync.taken;
       /** The cancel that stopped the node at the checkpoint before one of its calls, if one did. */
       let stoppedBy: ForgeAbortedError | undefined;
+      await state.secondPass?.readFor(node.objectApiName, rounds, targetFields, targetObject);
       try {
         for (const round of rounds) {
           if (state.simulated) {

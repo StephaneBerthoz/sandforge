@@ -804,6 +804,9 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
             countExecutorRequest(orgId);
             return objectsUnderDuplicateRules(conn);
           },
+          // The rules a simulation judges the updates of its second pass by.
+          secondPassRules: (orgId, objectApiName) =>
+            targetGaps.secondPassRules(orgId, objectApiName),
           // No `anonymize`: what a run anonymizes comes with the run — the
           // fields selected on each node, the methods Review holds — and the
           // executor keys an anonymizer of its own to each run. The one wired

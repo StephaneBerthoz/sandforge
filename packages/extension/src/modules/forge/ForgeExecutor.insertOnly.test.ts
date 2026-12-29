@@ -233,6 +233,66 @@ describe('ForgeExecutor, a lookup only an insert sets', () => {
   });
 });
 
+describe('ForgeExecutor, the second pass of a dry run', () => {
+  const dryRunOf = async (
+    fields: Record<string, FieldInfo[]>,
+    secondPassRules?: ForgeExecutorDeps['secondPassRules'],
+  ) => {
+    const { deps, inserted, updated } = orgs(fields);
+    const summary = await new ForgeExecutor({
+      ...deps,
+      ...(secondPassRules ? { secondPassRules } : {}),
+    }).execute(graphOf(), 'src', 'tgt', () => undefined, { ...ROOTED_AT_THE_TICKET, dryRun: true });
+    expect([inserted, updated]).toEqual([[], []]);
+    return summary;
+  };
+
+  it('says the lookup of a cycle of them that stays empty, as its run does', async () => {
+    const summary = await dryRunOf({
+      ...FIELDS,
+      Ticket__c: [
+        field('Id'),
+        field('Name'),
+        lookup('First_Note__c', 'Note__c', { updateable: false }),
+      ],
+    });
+
+    expect(summary.errors).toEqual([
+      expect.objectContaining({ objectApiName: '__pass2__', failedCount: 1 }),
+    ]);
+  });
+
+  it('judges the update that fills in a lookup by the rules of the target, on the record as it leaves it', async () => {
+    const typed: Record<string, FieldInfo[]> = {
+      ...FIELDS,
+      Ticket__c: [
+        field('Id', { type: 'id' }),
+        field('Name', { type: 'string' }),
+        lookup('First_Note__c', 'Note__c', { type: 'reference', updateable: true }),
+      ],
+    };
+    const ruled = (formula: string) =>
+      dryRunOf(typed, async (_org, object) => ({
+        rules:
+          object === 'Ticket__c'
+            ? [{ name: 'No_Note', message: 'Not on this ticket.', formula }]
+            : [],
+      }));
+
+    const refused = await ruled('AND(NOT(ISBLANK(First_Note__c)), Name = "T-1")');
+    expect(refused.errors).toEqual([
+      expect.objectContaining({ objectApiName: '__pass2__', failedCount: 1 }),
+    ]);
+    expect(refused.gaps).toEqual([
+      expect.objectContaining({ kind: 'validation_rule', value: 'No_Note', rows: 1 }),
+    ]);
+
+    const passed = await ruled('AND(NOT(ISBLANK(First_Note__c)), Name = "T-2")');
+    expect(passed.errors).toEqual([]);
+    expect(passed.gaps).toEqual([]);
+  });
+});
+
 describe('ForgeExecutor, a lookup the source user may not set and the target user may', () => {
   it("is filled in by the second pass, as the target's describe allows", async () => {
     // Read from the source's describe, no write could set it, and it was

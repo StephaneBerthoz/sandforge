@@ -18,7 +18,7 @@
  */
 
 /** A part of a formula as the reading takes it. */
-type FormulaNode =
+export type FormulaNode =
   | { kind: 'call'; name: string; args: FormulaNode[] }
   | { kind: 'binary'; op: string; left: FormulaNode; right: FormulaNode }
   | { kind: 'not'; arg: FormulaNode }
@@ -30,7 +30,7 @@ type FormulaNode =
 type OnInsert = 'true' | 'false' | 'unknown';
 
 /** A formula the reading cannot take apart. */
-class UnreadableFormula extends Error {}
+export class UnreadableFormula extends Error {}
 
 /** The tokens of a formula: literals, names, operators and punctuation. */
 function tokensOf(formula: string): string[] {
@@ -83,7 +83,7 @@ const PRECEDENCE: ReadonlyArray<ReadonlySet<string>> = [
 ];
 
 /** A formula taken apart, or {@link UnreadableFormula} when it cannot be. */
-function parse(formula: string): FormulaNode {
+export function parse(formula: string): FormulaNode {
   const tokens = tokensOf(formula);
   let at = 0;
   const peek = (): string | undefined => tokens[at];

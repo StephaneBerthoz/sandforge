@@ -254,6 +254,22 @@ describe('PrivateContacts', () => {
     expect(held.size).toBe(0);
   });
 
+  it('holds back, of a simulation, the relation of a contact a rule of the target refuses its account to', async () => {
+    const kept = new PrivateContacts(WITH_RELATIONS, target(), 'tgt');
+    const { cleaned, payloads } = contacts({ id: FAR, account: ACCOUNT_OUT });
+    kept.note(CONTACT, cleaned, payloads);
+
+    const held = await kept.held('AccountContactRelation', [{ ContactId: FAR }], {
+      ...aSimulation(written({ [FAR]: simulatedId(1), [ACCOUNT_OUT]: '001T9' })),
+      secondPass: {
+        leavesEmpty: (id, field) => id === simulatedId(1) && field === 'AccountId',
+      },
+    });
+
+    expect(held.get(0)?.reason).toBe(neverGivenReason(one(ACCOUNT_OUT), 'refused'));
+    expect(held.get(0)?.reason).toContain('a validation rule of the target refuses the update');
+  });
+
   it.each([
     ['a run', aRun],
     ['a simulation', aSimulation],

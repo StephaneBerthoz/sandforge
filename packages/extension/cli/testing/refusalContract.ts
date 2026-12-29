@@ -167,6 +167,8 @@ export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   FrozenLoadFailedError: 'a load that failed once it wrote',
   CoverageSelectionError:
     'a fault in what the source answered a Frozen selection’s axis query, which writes nothing',
+  UnreadableFormula:
+    'a validation rule’s formula that cannot be taken apart: each of its readers goes on without it',
 };
 
 /** One of the four ways a row is played. */

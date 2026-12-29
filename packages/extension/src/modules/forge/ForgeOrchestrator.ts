@@ -367,7 +367,7 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
  */
 export type ForgeRunOptions = Pick<
   ExecuteOptions,
-  'recordTypeMappings' | 'writtenBefore' | 'retried' | 'beforeWrite' | 'stream'
+  'recordTypeMappings' | 'writtenBefore' | 'retried' | 'beforeWrite' | 'stream' | 'mutes'
 > & {
   /**
    * Of a clone from records (`isRecordScoped`), what its caller hands over

@@ -132,6 +132,28 @@ describe('gapDetail', () => {
   });
 });
 
+describe('a validation rule of the lookups the run fills in last', () => {
+  it('says the records it refuses then, and those it may', () => {
+    const rule = found({
+      kind: 'validation_rule',
+      severity: 'warning',
+      objectApiName: 'Contact',
+      field: 'ReportsToId',
+      value: 'Title_First',
+      rows: 5,
+      detail: { secondPassLookups: ['ReportsToId'], secondPassRefused: 3, secondPassUnknown: 2 },
+      decisions: ['ignore'],
+    });
+
+    expect(simulationGapLines([rule])[1]).toBe(
+      '  [warning] Contact.ReportsToId  validation_rule "Title_First": 5 record(s) (refuses 3 ' +
+        'record(s) as the run fills in ReportsToId once every record is written, which stay ' +
+        'without what the rule refused; may refuse 2 record(s) as the run fills in ReportsToId ' +
+        'once every record is written: its formula cannot be evaluated before the run)',
+    );
+  });
+});
+
 describe('the line of a dry run that says the gap', () => {
   it('names the rows a real run will not link, and why', () => {
     const gap = found(

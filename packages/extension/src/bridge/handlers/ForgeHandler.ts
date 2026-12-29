@@ -4008,6 +4008,7 @@ export class ForgeHandler implements DomainHandler {
           },
           ...(runUserId ? { runUserId } : {}),
           ...(roots ? { roots } : {}),
+          ...(muteAutomation === true ? { mutes: true } : {}),
           // The lease the gate took is handed to the executor, which gives it
           // back once its last write is through, before it reads back the
           // record types the target gave: the bypass is held no longer than

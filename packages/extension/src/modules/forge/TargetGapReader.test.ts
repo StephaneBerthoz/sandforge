@@ -1087,6 +1087,51 @@ describe('TargetGapReader — validation rules', () => {
   });
 });
 
+describe('TargetGapReader — the rules a dry run judges its second pass by', () => {
+  const CONDITION = 'AND(NOT($Permission.Data_Load), ISCHANGED(ReportsToId))';
+  const orgs: FakeOrgs = {
+    rules: [
+      rule(ruleId(1), 'Boss_Fixed', 'Contact', 'ReportsToId'),
+      rule(ruleId(2), 'Other', 'Lead'),
+    ],
+    formulas: { [ruleId(1)]: CONDITION, [ruleId(2)]: 'ISBLANK(Email)' },
+    held: [{ DeveloperName: 'Data_Load', NamespacePrefix: null }],
+    targetFields: { Contact: [field('LastName'), field('ReportsToId')], Lead: [field('Email')] },
+    composites: 'retrieve',
+  };
+  const bossFixed = {
+    rules: [
+      {
+        name: 'Boss_Fixed',
+        message: 'Boss_Fixed message',
+        field: 'ReportsToId',
+        formula: CONDITION,
+      },
+    ],
+    permissions: new Set(['data_load']),
+  };
+
+  it('gives those the read of the gaps found, with their formulas, asking the target nothing more', async () => {
+    const fake = fakeDeps(orgs);
+    const reader = new TargetGapReader(fake.deps);
+    await reader.read(SOURCE, TARGET, graphOf([node('Contact')]));
+    const asked = fake.asked.length;
+
+    expect(await reader.secondPassRules(TARGET, 'Contact')).toEqual(bossFixed);
+    expect(fake.asked).toHaveLength(asked);
+  });
+
+  it('reads them of an object no read of the gaps covered', async () => {
+    const reader = new TargetGapReader(fakeDeps(orgs).deps);
+
+    expect(await reader.secondPassRules(TARGET, 'Contact')).toEqual(bossFixed);
+    // No formula of it names a permission: none is asked.
+    expect(await reader.secondPassRules(TARGET, 'Lead')).toEqual({
+      rules: [{ name: 'Other', message: 'Other message', formula: 'ISBLANK(Email)' }],
+    });
+  });
+});
+
 describe('TargetGapReader — duplicate rules', () => {
   it('reads what each active rule does on insert: one that blocks refuses rows, one that allows saves them', async () => {
     const read = await readGaps([node('Account'), node('Contact')], {

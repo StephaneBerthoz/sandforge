@@ -102,6 +102,7 @@ import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { contactPointRuleWords } from './stages/contactPointForms.js';
 import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import { objectsARuleMayBlock } from './ruledRows.js';
+import type { SecondPassRule, SecondPassRules } from './stages/SimulatedSecondPass.js';
 import { gapsHeldToPersonAccounts } from './personAccountGaps.js';
 import { ACCOUNT, accountKindRequiring } from '../../core/common/platformRecords.js';
 
@@ -377,6 +378,27 @@ interface ReadRule {
   permissions: string[];
   /** The fields of the record its formula reads (`fieldsReadBy`), once read. */
   reads?: string[];
+  /** Its formula, once read. */
+  condition?: string;
+}
+
+/** A rule as a dry run evaluates it on the updates of its second pass. */
+function ruleToJudge(
+  rule: Pick<ActiveValidationRule, 'name' | 'message' | 'field' | 'condition'>,
+): SecondPassRule {
+  return {
+    name: rule.name,
+    message: rule.message,
+    ...fieldKey(rule.field),
+    ...(rule.condition !== undefined ? { formula: rule.condition } : {}),
+  };
+}
+
+/** The custom permissions the rows of {@link USER_PERMISSIONS_SOQL} say the user holds. */
+function permissionsHeld(rows: readonly Row[]): Set<string> {
+  return new Set(
+    rows.map((row) => permissionKey(text(row.NamespacePrefix), text(row.DeveloperName))),
+  );
 }
 
 /**
@@ -509,6 +531,8 @@ export interface ActiveValidationRule {
    * not read, or reads no field of the record.
    */
   reads?: string[];
+  /** The rule's formula, for a reader that evaluates it: see {@link ActiveRulesOptions}. */
+  condition?: string;
 }
 
 /** What a read of the active validation rules keeps beside them. */
@@ -526,6 +550,11 @@ export interface ActiveRulesOptions {
    * writes unreachable.
    */
   reads?: boolean;
+  /**
+   * Keep the formula of each rule read (`ActiveValidationRule.condition`): a
+   * dry run evaluates it on the updates of its second pass.
+   */
+  condition?: boolean;
 }
 
 /**
@@ -603,6 +632,7 @@ async function markChangeOnlyRules(
             if (typeof formula !== 'string') return;
             if (holdsOnlyOnChange(formula)) rule.onChangeOnly = true;
             if (options.liftedBy) rule.liftedBy = bypassesOf(formula).permissions;
+            if (options.condition) rule.condition = formula;
             const reads = options.reads ? fieldsReadBy(formula) : undefined;
             if (reads && reads.length > 0) rule.reads = reads;
           },
@@ -874,6 +904,11 @@ export class TargetGapReader {
   private readonly deps: TargetGapDeps;
   /** Of each target read last, the objects a duplicate rule may refuse a record of. */
   private readonly ruled = new Map<string, ReadonlySet<string>>();
+  /** Of each target read last, its validation rules, with the objects they were read of. */
+  private readonly validation = new Map<
+    string,
+    { objects: ReadonlySet<string>; rules: readonly ReadRule[]; permissions?: ReadonlySet<string> }
+  >();
 
   constructor(deps: TargetGapDeps) {
     this.deps = deps;
@@ -886,6 +921,40 @@ export class TargetGapReader {
    */
   mayBlock(targetOrgId: string): ReadonlySet<string> | undefined {
     return this.ruled.get(targetOrgId);
+  }
+
+  /**
+   * The active validation rules of an object of the target, with the formulas
+   * a dry run evaluates on the updates of its second pass
+   * (`SimulatedSecondPass`): those the last read of the target found, or read
+   * here for an object it did not cover.
+   */
+  async secondPassRules(targetOrgId: string, objectApiName: string): Promise<SecondPassRules> {
+    const known = this.validation.get(targetOrgId);
+    if (known?.objects.has(objectApiName)) {
+      return {
+        rules: known.rules.filter((rule) => rule.objectApiName === objectApiName).map(ruleToJudge),
+        ...(known.permissions ? { permissions: known.permissions } : {}),
+      };
+    }
+    const { query, toolingQuery, toolingQueries, toolingRetrieves, describeFields } = this.deps;
+    const rules = await readActiveValidationRules(
+      async (soql) => (await toolingQuery(targetOrgId, soql)).records,
+      [objectApiName],
+      async (name) => (await describeFields(targetOrgId, name)).fields,
+      toolingQueries ? (soqls) => toolingQueries(targetOrgId, soqls) : undefined,
+      toolingRetrieves ? (reads) => toolingRetrieves(targetOrgId, reads) : undefined,
+      { condition: true },
+    );
+    const asksPermissions = rules.some(({ condition }) => /\$permission\./i.test(condition ?? ''));
+    return {
+      rules: rules.map(ruleToJudge),
+      ...(asksPermissions
+        ? {
+            permissions: permissionsHeld((await query(targetOrgId, USER_PERMISSIONS_SOQL)).records),
+          }
+        : {}),
+    };
   }
 
   /**
@@ -925,6 +994,7 @@ export class TargetGapReader {
     const queryable = objects.filter((name) => API_NAME_RE.test(name));
 
     let ruleRows: Row[] = [];
+    let rulesListed = false;
     let duplicateRows: Row[] = [];
     let limits: unknown;
     let limitsRefusal: string | undefined;
@@ -967,6 +1037,7 @@ export class TargetGapReader {
                 () => this.deps.toolingQuery(targetOrgId, validationRulesSoql(queryable)),
                 (rows) => {
                   ruleRows = rows;
+                  rulesListed = true;
                 },
               ),
             ]
@@ -1060,6 +1131,7 @@ export class TargetGapReader {
         return;
       }
       rule.formula = 'read';
+      rule.condition = formula;
       Object.assign(rule, bypassesOf(formula));
       const reads = fieldsReadBy(formula);
       if (reads && reads.length > 0) rule.reads = reads;
@@ -1172,7 +1244,7 @@ export class TargetGapReader {
 
     // Whether the user the run writes as holds the permissions a formula
     // requires not held: one request, sent only when a formula names one.
-    const held = new Set<string>();
+    let held: ReadonlySet<string> = new Set<string>();
     let heldKnown = false;
     if (rules.some((rule) => rule.permissions.length > 0)) {
       await ask(
@@ -1180,9 +1252,7 @@ export class TargetGapReader {
         () => this.deps.query(targetOrgId, USER_PERMISSIONS_SOQL),
         (rows) => {
           heldKnown = true;
-          for (const row of rows) {
-            held.add(permissionKey(text(row.NamespacePrefix), text(row.DeveloperName)));
-          }
+          held = permissionsHeld(rows);
         },
       )();
     }
@@ -1274,6 +1344,13 @@ export class TargetGapReader {
       }),
     ];
     this.ruled.set(targetOrgId, objectsARuleMayBlock(gaps));
+    if (rulesListed) {
+      this.validation.set(targetOrgId, {
+        objects: new Set(queryable),
+        rules,
+        ...(heldKnown ? { permissions: held } : {}),
+      });
+    } else this.validation.delete(targetOrgId);
     // An answer without the daily requests is no more an answer than a refusal.
     const parsed = dailyApiRequestsSchema.safeParse(limits);
     const budget =

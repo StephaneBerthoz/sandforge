@@ -22,6 +22,7 @@ const READERS = [
   'uniquePersonalFields.ts',
   'personAccountGaps.ts',
   join('stages', 'SimulationGaps.ts'),
+  join('stages', 'SimulatedSecondPass.ts'),
   join('rehearsal', 'rehearsalGaps.ts'),
 ];
 
