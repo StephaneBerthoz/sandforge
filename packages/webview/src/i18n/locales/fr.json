@@ -4929,6 +4929,13 @@
       "title": "Session expirée",
       "message": "La session avec {{org}} a expiré. Reconnectez-la pour continuer.",
       "reconnect": "Reconnecter"
+    },
+    "away": {
+      "label": "Page de cet onglet",
+      "back": "Retour à {{page}}",
+      "opened": "L'onglet {{page}} montre {{shown}}.",
+      "keptTitle": "{{shown}} reste ouvert",
+      "keptMessage": "Une exécution y est en cours, ou vous y avez changé quelque chose qui serait perdu en quittant la page. Quand vous avez fini, cliquez sur « {{back}} »."
     }
   },
   "onboarding": {

@@ -4929,6 +4929,13 @@
       "title": "Sesión caducada",
       "message": "La sesión con {{org}} ha caducado. Vuelva a conectarla para continuar.",
       "reconnect": "Reconectar"
+    },
+    "away": {
+      "label": "Página de esta pestaña",
+      "back": "Volver a {{page}}",
+      "opened": "La pestaña {{page}} muestra {{shown}}.",
+      "keptTitle": "{{shown}} sigue abierto",
+      "keptMessage": "Hay una ejecución en curso allí, o cambió algo que se perdería al salir de la página. Cuando termine, haga clic en «{{back}}»."
     }
   },
   "onboarding": {

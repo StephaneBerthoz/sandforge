@@ -389,6 +389,32 @@ test.describe('Back into service', () => {
     await expect(page.getByTestId('checkpoint-page')).toBeVisible();
   });
 
+  test('leads back from the page a step opened, which fits the panel under the way back', async ({
+    page,
+  }) => {
+    await openRecovery(page, 'Dark 2026');
+    await expect(page.getByTestId('panel-away')).toHaveCount(0);
+    await page.getByTestId('recovery-open-masking').click();
+    await expect(page.getByTestId('dataops-page')).toBeVisible();
+    await expect(page.getByTestId('panel-away')).toContainText(
+      'The Back into service tab shows DataOps.',
+    );
+    // The page under it keeps one scroll: the window itself has none.
+    expect(
+      await page.evaluate(() => ({
+        window: document.documentElement.scrollHeight - window.innerHeight,
+        panel:
+          (
+            document.querySelector('[data-testid="panel-app"]') as HTMLElement
+          ).getBoundingClientRect().bottom - window.innerHeight,
+      })),
+    ).toEqual({ window: 0, panel: 0 });
+
+    await page.getByRole('button', { name: 'Back to Back into service' }).click();
+    await expect(page.getByTestId('recovery-page')).toBeVisible();
+    await expect(page.getByTestId('panel-away')).toHaveCount(0);
+  });
+
   for (const theme of THEMES) {
     test.describe(`reads on ${theme}`, () => {
       test.describe.configure({ timeout: 60_000 });

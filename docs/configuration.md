@@ -42,6 +42,8 @@ Every SandForge setting lives under **SandForge** in the VS Code Settings UI. Th
 
 In-app, press `Ctrl+K` for the command palette and `G` + a letter to jump between modules (see the Help page for the full map). On macOS, use `Cmd` instead of `Ctrl`.
 
+A tab can go on to another page than its own: a step of **Back into service** opens Checkpoints in the same tab. Its title then names both, `SandForge: Back into service › Checkpoints`, and the top of the page offers **Back to Back into service**. The command of the tab's module, and its entry in the launcher, bring it back too, unless the page shown has a run under way or holds something you changed: it then stays, and a notice says so. The tab always comes back from Settings and Organizations.
+
 After you confirm a removal, an emptying, a cleanup, a rewind or a masking, the keyboard goes to the line that says how it went, or to the error, unless you have moved it meanwhile. Cancel and `Escape` give it back to the button that asked.
 
 ## Languages

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { forwardRef, useImperativeHandle } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PanelApp } from './PanelApp';
+import { backToOwnPage } from './bridge/backToOwnPage';
 import { useAppStore } from './stores/useAppStore';
 import { useNotificationStore } from './stores/useNotificationStore';
 
@@ -41,7 +42,12 @@ vi.mock('./PanelRouter', () => ({
     if (moduleId === 'crashing') {
       throw new Error('page render failed');
     }
-    return <div data-testid="panel-router">{moduleId}</div>;
+    return (
+      <>
+        <div data-testid="panel-router">{moduleId}</div>
+        <input type="checkbox" aria-label="box" data-testid="panel-router-box" />
+      </>
+    );
   },
 }));
 
@@ -203,6 +209,38 @@ describe('PanelApp', () => {
       fireEvent.click(await screen.findByTestId('welcome-page-stub'));
       expect(routesSent().at(-1)).toEqual({ moduleId: 'help', route: 'help', overlay: false });
     });
+  });
+
+  it('offers the way back over any page the panel goes on to, and none on its own', () => {
+    // A step of Back into service opened Checkpoints in the same tab, and
+    // nothing on it led back.
+    render(<PanelApp moduleId="recovery" />);
+    expect(screen.queryByTestId('panel-away')).toBeNull();
+
+    act(() => {
+      useAppStore.getState().navigate('checkpoint', { takeCheckpoint: true });
+    });
+    expect(screen.getByTestId('panel-router').textContent).toBe('checkpoint');
+
+    fireEvent.click(screen.getByTestId('panel-away-back'));
+    expect(screen.getByTestId('panel-router').textContent).toBe('recovery');
+    expect(screen.queryByTestId('panel-away')).toBeNull();
+  });
+
+  it('keeps a page a box was ticked on when its command asks it back, and a page left holds nothing', () => {
+    render(<PanelApp moduleId="recovery" />);
+    act(() => {
+      useAppStore.getState().navigate('checkpoint');
+    });
+    fireEvent.click(screen.getByTestId('panel-router-box'));
+    act(() => backToOwnPage('recovery'));
+    expect(screen.getByTestId('panel-router').textContent).toBe('checkpoint');
+
+    act(() => {
+      useAppStore.getState().navigate('dataops');
+    });
+    act(() => backToOwnPage('recovery'));
+    expect(screen.getByTestId('panel-router').textContent).toBe('recovery');
   });
 
   it('should not render the whats-new overlay by default', () => {

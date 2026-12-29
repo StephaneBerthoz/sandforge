@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BaseMessage } from '@sandforge/shared';
 import { MessageBroker } from '../bridge/MessageBroker';
+import { MODULE_COMMANDS } from '../composition/moduleCommands';
 import { WebviewPanelManager } from './WebviewPanelManager';
 import type { WebviewPanelFactory, PanelConfig, UriJoinPath } from './WebviewPanelManager';
 
@@ -312,7 +313,59 @@ describe('WebviewPanelManager', () => {
         moduleId: 'compare',
       });
       await vi.waitFor(() => expect(titleOfPanel(panel)).toBe('SandForge: Comparaison'));
-      expect(titleOf).toHaveBeenCalledWith('compare');
+      expect(titleOf).toHaveBeenLastCalledWith('compare', undefined);
+    });
+
+    it('names the page the panel went on to after its own, and its own alone once back', async () => {
+      const titleOf = vi.fn((moduleId: string, shown?: string) =>
+        Promise.resolve(shown === undefined ? moduleId : `${moduleId} › ${shown}`),
+      );
+      manager.setTitleOf(titleOf);
+      const pageShows = (route: string): void =>
+        manager.notePageShown({
+          id: 'r',
+          type: 'panel:route',
+          timestamp: 1,
+          payload: { moduleId: 'recovery', route, overlay: false },
+        } as BaseMessage);
+
+      manager.openPanel({ viewType: 'sandforge.recovery', title: 'Back', moduleId: 'recovery' });
+      const panel = lastCreatedPanel;
+      pageShows('recovery');
+      await vi.waitFor(() => expect(titleOfPanel(panel)).toBe('recovery'));
+      // Its own page, said as it opens, is no page to name again.
+      expect(titleOf).toHaveBeenCalledTimes(1);
+
+      pageShows('checkpoint');
+      await vi.waitFor(() => expect(titleOfPanel(panel)).toBe('recovery › checkpoint'));
+      pageShows('recovery');
+      await vi.waitFor(() => expect(titleOfPanel(panel)).toBe('recovery'));
+    });
+
+    it('drops a title read for a page the panel has left meanwhile', async () => {
+      const answers = new Map<string | undefined, (title: string) => void>();
+      manager.setTitleOf(
+        (_moduleId, shown) => new Promise<string>((resolve) => answers.set(shown, resolve)),
+      );
+      const pageShows = (route: string): void =>
+        manager.notePageShown({
+          id: 'r',
+          type: 'panel:route',
+          timestamp: 1,
+          payload: { moduleId: 'home', route, overlay: false },
+        } as BaseMessage);
+      manager.openPanel({ viewType: 'sandforge.home', title: 'Home', moduleId: 'home' });
+      const panel = lastCreatedPanel;
+      pageShows('seed');
+      pageShows('sync');
+
+      answers.get('sync')?.('SandForge: Home › Sync');
+      await vi.waitFor(() => expect(titleOfPanel(panel)).toBe('SandForge: Home › Sync'));
+      answers.get('seed')?.('SandForge: Home › Seed');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(titleOfPanel(panel)).toBe('SandForge: Home › Sync');
     });
 
     it('keeps the title it opened with when none is read, and titles no panel without a module', async () => {
@@ -600,33 +653,34 @@ describe('WebviewPanelManager', () => {
       expect(help.webview.html).not.toContain('<script');
     });
 
-    it('says a panel left for Settings or Organizations, and is back once its page is', () => {
-      released.openPanel({ viewType: 'sandforge.ai', title: 'AI Assistant', moduleId: 'ai' });
-      expect(released.isAwayToSetUp('ai')).toBe(false);
+    it('says a panel away on any other page than its own, and back once its page is', () => {
+      // A step of Back into service opens Checkpoints in the same tab: the
+      // command brought the tab forward, still on Checkpoints.
+      released.openPanel({
+        viewType: 'sandforge.recovery',
+        title: 'Back into service',
+        moduleId: 'recovery',
+      });
+      expect(released.isAway('recovery')).toBe(false);
 
-      for (const route of ['settings', 'orgs']) {
-        pageShows({ moduleId: 'ai', route, overlay: false });
-        expect(released.isAwayToSetUp('ai'), route).toBe(true);
-        expect(released.isAwayToSetUp('sync'), route).toBe(false);
+      const others = MODULE_COMMANDS.map(({ moduleId }) => moduleId).filter(
+        (moduleId) => moduleId !== 'recovery',
+      );
+      for (const route of others) {
+        pageShows({ moduleId: 'recovery', route, overlay: false });
+        expect(released.isAway('recovery'), route).toBe(true);
+        expect(released.isAway('sync'), route).toBe(false);
       }
 
-      pageShows({ moduleId: 'ai', route: 'ai', overlay: false });
-      expect(released.isAwayToSetUp('ai')).toBe(false);
+      pageShows({ moduleId: 'recovery', route: 'recovery', overlay: false });
+      expect(released.isAway('recovery')).toBe(false);
     });
 
-    it('does not take Settings and Organizations for away in their own panels', () => {
-      for (const moduleId of ['settings', 'orgs']) {
+    it('takes no panel for away on its own page', () => {
+      for (const { moduleId } of MODULE_COMMANDS) {
         released.openPanel({ viewType: `sandforge.${moduleId}`, title: moduleId, moduleId });
         pageShows({ moduleId, route: moduleId, overlay: false });
-        expect(released.isAwayToSetUp(moduleId), moduleId).toBe(false);
-      }
-    });
-
-    it('leaves a panel on any other page it went on to: it could hold the Stop of a run', () => {
-      released.openPanel({ viewType: 'sandforge.home', title: 'Home', moduleId: 'home' });
-      for (const route of ['sync', 'seed', 'forge', 'dataops', 'autopilot', 'automation']) {
-        pageShows({ moduleId: 'home', route, overlay: false });
-        expect(released.isAwayToSetUp('home'), route).toBe(false);
+        expect(released.isAway(moduleId), moduleId).toBe(false);
       }
     });
 

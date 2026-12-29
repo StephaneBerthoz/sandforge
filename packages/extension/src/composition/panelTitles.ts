@@ -18,12 +18,19 @@ export function panelTitle(moduleName: string): string {
  * when it is not the editor's.
  *
  * @param localesDir - The packaged `webview-dist/locales` directory.
+ * @param shown - The page the panel shows, when it went on to another one:
+ *   named after the module's, so the tab of Back into service that shows
+ *   Checkpoints says both.
  */
 export async function panelTitleOf(
   localesDir: string,
   locale: SupportedLocaleCode,
   moduleId: string,
+  shown?: string,
 ): Promise<string | undefined> {
   const label = await catalogueTextOf(localesDir, locale, `nav.${moduleId}`);
-  return label === undefined ? undefined : panelTitle(label);
+  if (label === undefined) return undefined;
+  const page =
+    shown === undefined ? undefined : await catalogueTextOf(localesDir, locale, `nav.${shown}`);
+  return panelTitle(page === undefined ? label : `${label} › ${page}`);
 }

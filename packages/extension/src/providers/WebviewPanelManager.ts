@@ -15,13 +15,6 @@ const RELEASED_HTML =
   '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" ' +
   'content="default-src \'none\';"></head><body></body></html>';
 
-/**
- * The pages a module sends its user to before it can serve, inside its own
- * panel: Settings for the AI key, Organizations for an org. No run is started
- * from either.
- */
-const SET_UP_PAGES: ReadonlySet<string> = new Set(['settings', 'orgs']);
-
 /** What a panel's page last said it shows (`panel:route`). */
 interface PageShown {
   route: string;
@@ -90,7 +83,7 @@ export class WebviewPanelManager {
    */
   private panelSubscriptions = new Map<string, vscode.Disposable[]>();
   /** Reads a module panel's title in the panels' language: see {@link setTitleOf}. */
-  private titleOf?: (moduleId: string) => Promise<string | undefined>;
+  private titleOf?: (moduleId: string, shown?: string) => Promise<string | undefined>;
   /** Reads a file of the extension's own: see {@link setFileReader}. */
   private readFile?: (uri: unknown) => string | undefined;
   /** The files each page needs before it paints, read once from the build. */
@@ -127,14 +120,15 @@ export class WebviewPanelManager {
   }
 
   /**
-   * Whether the page of `moduleId`'s panel left for one of the pages that set
-   * SandForge up ({@link SET_UP_PAGES}). The command that opens the module
-   * brings it back from there. Any other page it went on to is kept: it could
-   * be holding the Stop of a run, or a form half filled.
+   * Whether `moduleId`'s panel shows another page than its own: Settings for
+   * the AI key, Checkpoints a step of Back into service opened, any module
+   * from Home. The command that opens the module asks its page to come back.
+   * The page decides: only it knows whether it holds the Stop of a run, or a
+   * form half filled.
    */
-  isAwayToSetUp(moduleId: string): boolean {
+  isAway(moduleId: string): boolean {
     const shown = this.pagesShown.get(moduleId)?.route;
-    return shown !== undefined && shown !== moduleId && SET_UP_PAGES.has(shown);
+    return shown !== undefined && shown !== moduleId;
   }
 
   /**
@@ -235,9 +229,10 @@ export class WebviewPanelManager {
    * Name each module's panel as the panels' navigation does, in their
    * language (`panelTitleOf`): a panel opens under the English title it is
    * given, and takes this one once it is read. Reopening a panel reads it
-   * again, after the panels' language changed.
+   * again, after the panels' language changed, and so does its page going on
+   * to another one, `shown`, which the title then names after the module's.
    */
-  setTitleOf(titleOf: (moduleId: string) => Promise<string | undefined>): void {
+  setTitleOf(titleOf: (moduleId: string, shown?: string) => Promise<string | undefined>): void {
     this.titleOf = titleOf;
   }
 
@@ -287,13 +282,22 @@ export class WebviewPanelManager {
     return this.pagePreload.get(moduleId) ?? [];
   }
 
-  /** Give a module's panel its title in the panels' language, while it is still the one open. */
-  private retitle(config: PanelConfig, panel: vscode.WebviewPanel): void {
-    const { moduleId } = config;
+  /**
+   * Give a module's panel its title in the panels' language, while it is
+   * still the one open and shows the page the title was read for.
+   */
+  private retitle(
+    { viewType, moduleId }: Pick<PanelConfig, 'viewType' | 'moduleId'>,
+    panel: vscode.WebviewPanel,
+  ): void {
     if (moduleId === undefined || !this.titleOf) return;
-    this.titleOf(moduleId).then(
+    const awayAt = (): string | undefined =>
+      this.isAway(moduleId) ? this.pagesShown.get(moduleId)?.route : undefined;
+    const shown = awayAt();
+    this.titleOf(moduleId, shown).then(
       (title) => {
-        if (title !== undefined && this.panels.get(config.viewType) === panel) panel.title = title;
+        if (title === undefined || this.panels.get(viewType) !== panel) return;
+        if (awayAt() === shown) panel.title = title;
       },
       // Unread, the panel keeps the title it opened with.
       () => undefined,
@@ -355,14 +359,21 @@ export class WebviewPanelManager {
 
   /**
    * Keep what a panel's page says it shows (`panel:route`, routed here by
-   * `ExtensionHandlers`), for {@link releaseIfAtRest}. A payload of another
-   * shape is ignored.
+   * `ExtensionHandlers`), for {@link releaseIfAtRest} and {@link isAway}, and
+   * name the page in the panel's title when it is another one. A payload of
+   * another shape is ignored.
    */
   notePageShown(message: BaseMessage): void {
     const parsed = panelRoutePayloadSchema.safeParse((message as { payload?: unknown }).payload);
     if (!parsed.success) return;
     const { moduleId, route, overlay } = parsed.data;
+    const before = this.pagesShown.get(moduleId)?.route ?? moduleId;
     this.pagesShown.set(moduleId, { route, overlay });
+    if (route === before) return;
+    for (const [viewType, panelModule] of this.modules) {
+      const panel = this.panels.get(viewType);
+      if (panelModule === moduleId && panel) this.retitle({ viewType, moduleId }, panel);
+    }
   }
 
   /**
@@ -384,6 +395,8 @@ export class WebviewPanelManager {
       this.released.delete(viewType);
       this.pagesShown.delete(moduleId);
       panel.webview.html = this.buildHtml(panel.webview, moduleId);
+      // The new document opens on the panel's own page: its title is that one's.
+      this.retitle({ viewType, moduleId }, panel);
       return;
     }
   }

@@ -65,13 +65,13 @@ export function registerModuleCommands(deps: ModuleCommandsDeps): void {
         });
 
         // What the page was asked to start, by the launcher's first card.
-        // Asked to start nothing, a panel that went to Settings for the AI key,
-        // or to Organizations for an org, goes back to its own page: it stayed
-        // there, under the module's title, until its tab was closed.
+        // Asked to start nothing, a panel that went on to another page is asked
+        // back to its own: it stayed there, under the module's title, until its
+        // tab was closed. The page stays while it holds a run or an edit.
         const intentId = `intent-${Date.now()}`;
         const intent =
           intentMessageFor(moduleId, argument, intentId) ??
-          (isReveal && panelManager.isAwayToSetUp(moduleId)
+          (isReveal && panelManager.isAway(moduleId)
             ? backToPageMessage(moduleId, intentId)
             : undefined);
 

@@ -55,6 +55,15 @@ describe('panelTitleOf', () => {
     },
   );
 
+  it('names the page a panel went on to after its own, and the module alone for one with no name', async () => {
+    expect(await panelTitleOf(localesDir, 'fr', 'recovery', 'checkpoint')).toBe(
+      'SandForge: Remise en service › Points de contrôle',
+    );
+    expect(await panelTitleOf(localesDir, 'fr', 'recovery', 'welcome')).toBe(
+      'SandForge: Remise en service',
+    );
+  });
+
   it('opens each panel under its English navigation label until its language is read', () => {
     const nav = navOf('en');
     expect(

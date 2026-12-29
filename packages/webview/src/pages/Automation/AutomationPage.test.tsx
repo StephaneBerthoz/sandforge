@@ -124,6 +124,9 @@ const mockNavigate = vi.fn();
 const mockClearIntent = vi.fn();
 /** Where the last navigation asked the page to land, as the app store keeps it. */
 let mockIntent: Record<string, unknown> | null = null;
+const mockHoldsPage = vi.hoisted(() => vi.fn());
+vi.mock('../../bridge/backToOwnPage', () => ({ useHoldsPage: mockHoldsPage }));
+
 vi.mock('../../stores/useAppStore', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
@@ -934,6 +937,15 @@ describe('AutomationPage', () => {
         id: 'p-1',
         config: expect.objectContaining({ id: 'p-1', name: 'Nightly refresh' }),
       });
+    });
+
+    it('keeps the panel on the page while its pipeline holds unsaved changes', () => {
+      render(<AutomationPage />);
+      fireEvent.click(screen.getByTestId('saved-pipeline-p-1'));
+      expect(mockHoldsPage).toHaveBeenLastCalledWith(false);
+
+      fireEvent.change(nameField(), { target: { value: 'Nightly refresh' } });
+      expect(mockHoldsPage).toHaveBeenLastCalledWith(true);
     });
 
     it('asks before New drops unsaved changes, and keeps them on Keep editing', async () => {

@@ -530,7 +530,7 @@ export function activate(context: vscode.ExtensionContext): void {
   panelManager.setLinkBase(editorLinkBase(vscode.env.uriScheme, context.extension.id));
   // Each panel's tab is titled as the navigation names its module, in the
   // panels' language.
-  panelManager.setTitleOf((moduleId) =>
+  panelManager.setTitleOf((moduleId, shown) =>
     panelTitleOf(
       localesDir,
       uiLocaleOf(
@@ -538,6 +538,7 @@ export function activate(context: vscode.ExtensionContext): void {
         vscode.env.language,
       ),
       moduleId,
+      shown,
     ),
   );
 

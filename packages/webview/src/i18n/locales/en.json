@@ -4929,6 +4929,13 @@
       "title": "Session expired",
       "message": "The session with {{org}} has expired. Reconnect it to go on.",
       "reconnect": "Reconnect"
+    },
+    "away": {
+      "label": "Page of this tab",
+      "back": "Back to {{page}}",
+      "opened": "The {{page}} tab shows {{shown}}.",
+      "keptTitle": "{{shown}} stays open",
+      "keptMessage": "A run is under way there, or you changed something that leaving would lose. When you are done with it, click “{{back}}”."
     }
   },
   "onboarding": {

@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OrgCheckpoint, PipelineDefinition } from '@sandforge/shared';
 import { useTranslation } from 'react-i18next';
+import { useHoldsPage } from '../../bridge/backToOwnPage';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { m } from 'framer-motion';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -152,6 +153,9 @@ export const AutomationPage: React.FC = () => {
     handleGeneratePipeline,
     handleGenSubmit,
   } = useAutomationPageData();
+
+  // A pipeline built with buttons alone is an edit like any other.
+  useHoldsPage(unsavedChanges);
 
   // The step confirmed is the one saved: its preview closes once the
   // extension kept the confirmation, and with the step or its org gone.

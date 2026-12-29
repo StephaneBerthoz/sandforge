@@ -4929,6 +4929,13 @@
       "title": "Sitzung abgelaufen",
       "message": "Die Sitzung mit {{org}} ist abgelaufen. Verbinden Sie sie erneut, um fortzufahren.",
       "reconnect": "Erneut verbinden"
+    },
+    "away": {
+      "label": "Seite dieses Tabs",
+      "back": "Zurück zu {{page}}",
+      "opened": "Der Tab {{page}} zeigt {{shown}}.",
+      "keptTitle": "{{shown}} bleibt geöffnet",
+      "keptMessage": "Dort läuft gerade etwas, oder Sie haben etwas geändert, das beim Verlassen der Seite verloren ginge. Wenn Sie damit fertig sind, klicken Sie auf „{{back}}“."
     }
   },
   "onboarding": {

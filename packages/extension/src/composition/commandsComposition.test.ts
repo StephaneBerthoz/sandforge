@@ -52,8 +52,8 @@ function createDeps(options: {
   panelAlreadyOpen: boolean;
   /** The open panel's page was released while hidden (Help, Reports). */
   released?: boolean;
-  /** The open panel's page went to Settings or Organizations. */
-  awayToSetUp?: boolean;
+  /** The open panel shows another page than its own. */
+  away?: boolean;
   /** No version recorded yet: the extension has never run in this profile. */
   firstLaunch?: boolean;
   shouldShowWhatsNew?: boolean;
@@ -65,7 +65,7 @@ function createDeps(options: {
   const panelManager = {
     hasPanel: vi.fn(() => options.panelAlreadyOpen),
     isLive: vi.fn(() => options.panelAlreadyOpen && options.released !== true),
-    isAwayToSetUp: vi.fn(() => options.awayToSetUp ?? false),
+    isAway: vi.fn(() => options.away ?? false),
     openPanel: vi.fn(() => panel),
     postToAllPanels: vi.fn(),
   };
@@ -353,15 +353,15 @@ describe("commandsComposition What's New delivery", () => {
     expect(posted).toEqual(['login-web', 'import-cli']);
   });
 
-  it('brings an open panel back from Settings or Organizations, with nothing to start', () => {
+  it('asks an open panel that went on to another page back to its own, with nothing to start', () => {
     // The assistant's "Open AI settings" shows Settings in its own tab: once
     // the key was saved there, neither the command nor the launcher led back.
-    const { deps, panel, panelManager } = createDeps({ panelAlreadyOpen: true, awayToSetUp: true });
+    const { deps, panel, panelManager } = createDeps({ panelAlreadyOpen: true, away: true });
     registerModuleCommands(deps);
 
     registeredCommands.get('sandforge.openAI')?.();
 
-    expect(panelManager.isAwayToSetUp).toHaveBeenCalledWith('ai');
+    expect(panelManager.isAway).toHaveBeenCalledWith('ai');
     expect(panel.webview.postMessage).toHaveBeenCalledTimes(1);
     expect(panel.webview.postMessage.mock.calls[0][0]).toMatchObject({
       type: 'navigation:intent',
@@ -373,7 +373,7 @@ describe("commandsComposition What's New delivery", () => {
   });
 
   it('a start named with the command takes the place of the way back', () => {
-    const { deps, panel } = createDeps({ panelAlreadyOpen: true, awayToSetUp: true });
+    const { deps, panel } = createDeps({ panelAlreadyOpen: true, away: true });
     registerModuleCommands(deps);
 
     registeredCommands.get('sandforge.openSeed')?.({ seedSection: 'scenario' });
@@ -385,7 +385,7 @@ describe("commandsComposition What's New delivery", () => {
   });
 
   it('sends a panel being built nowhere: it opens on its own page', () => {
-    const { deps, panel } = createDeps({ panelAlreadyOpen: false, awayToSetUp: true });
+    const { deps, panel } = createDeps({ panelAlreadyOpen: false, away: true });
     registerModuleCommands(deps);
 
     registeredCommands.get('sandforge.openAI')?.();

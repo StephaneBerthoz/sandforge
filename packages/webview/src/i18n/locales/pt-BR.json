@@ -4929,6 +4929,13 @@
       "title": "Sessão expirada",
       "message": "A sessão com {{org}} expirou. Reconecte-a para continuar.",
       "reconnect": "Reconectar"
+    },
+    "away": {
+      "label": "Página desta aba",
+      "back": "Voltar para {{page}}",
+      "opened": "A aba {{page}} mostra {{shown}}.",
+      "keptTitle": "{{shown}} continua aberto",
+      "keptMessage": "Há uma execução em andamento ali, ou você mudou algo que se perderia ao sair da página. Quando terminar, clique em “{{back}}”."
     }
   },
   "onboarding": {

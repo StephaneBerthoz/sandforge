@@ -2,6 +2,7 @@ import { useCallback, useRef, useEffect, useMemo, useState } from 'react';
 
 import { useSendMessage } from './useMessageBus';
 import { useMessageResponse } from './useMessageResponse';
+import { useHoldsPage } from '../bridge/backToOwnPage';
 import { buildMessage } from '../bridge/messageHelpers';
 
 /** Default timeout for bridge mutations (30 seconds). */
@@ -91,6 +92,9 @@ export function useBridgeMutation<T>(
     errorType,
     runOutlivesWait: options?.runOutlivesWait ?? false,
   });
+
+  // The page that waits for a write keeps its panel: its Stop and its answer are there.
+  useHoldsPage(loading);
 
   const [requestId, setRequestId] = useState<string | null>(null);
 

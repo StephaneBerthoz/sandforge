@@ -7,6 +7,7 @@ import { MotionProvider } from './motion/MotionProvider';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { FloatingToasts } from './components/ui/FloatingToasts';
 import { SkipLink } from './components/ui/SkipLink';
+import { BackToOwnPage } from './components/BackToOwnPage';
 import { ProtocolMismatchBanner } from './components/ProtocolMismatchBanner';
 import { CommandPalette } from './components/CommandPalette/CommandPalette';
 import type { WelcomePageHandle } from './pages/Welcome/WelcomePage';
@@ -19,6 +20,7 @@ import { useSendMessage } from './hooks/useMessageBus';
 import { buildMessage } from './bridge/messageHelpers';
 import { useAppStore, type ModuleRoute } from './stores/useAppStore';
 import { useNotificationStore } from './stores/useNotificationStore';
+import { notePageChanged, notePageLeft } from './bridge/backToOwnPage';
 import { reloadPanel } from './bridge/reloadPanel';
 import { sendBridgeMessage } from './bridge/sendBridgeMessage';
 import { PartSuspense } from './components/ui/PartSuspense';
@@ -170,6 +172,9 @@ const PanelInner: React.FC<PanelAppProps> = ({ moduleId }) => {
     });
   }, [moduleId]);
 
+  // What was changed by hand goes with the page it was changed on.
+  useEffect(() => notePageLeft, [route]);
+
   // A page change remounts the page and drops the focus with the control that
   // navigated: the new page's heading takes it, and the title names the page.
   useRouteFocus(route);
@@ -285,32 +290,37 @@ const PanelInner: React.FC<PanelAppProps> = ({ moduleId }) => {
     <>
       <SkipLink />
       <ProtocolMismatchBanner />
-      {/*
-       * The panel body is the page's single `main` landmark: screen readers
-       * jump straight here, and `tabIndex={-1}` makes it a valid target for
-       * SkipLink's programmatic focus (a `main` is not focusable otherwise).
-       * Positioned, so what a page places absolutely — the `sr-only` texts
-       * among it — is placed within it and scrolls with it: placed against
-       * the window, an `sr-only` text far down a long page stretched the
-       * document under the panel, which then scrolled twice (Forge Review by
-       * 249 pixels more than its content).
-       */}
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="relative h-screen w-full overflow-auto bg-(--sf-bg-primary) text-(--sf-text-primary)"
-        data-testid="panel-app"
-      >
+      <div className="flex h-screen flex-col">
+        <BackToOwnPage moduleId={moduleId} route={route} />
         {/*
-         * A page crash is caught here rather than at the root, so the palette,
-         * the shortcuts and the overlays stay mounted and the user can still
-         * navigate away. Keying on the route gives the next page a fresh
-         * boundary instead of the fallback the last one left behind.
+         * The panel body is the page's single `main` landmark: screen readers
+         * jump straight here, and `tabIndex={-1}` makes it a valid target for
+         * SkipLink's programmatic focus (a `main` is not focusable otherwise).
+         * Positioned, so what a page places absolutely — the `sr-only` texts
+         * among it — is placed within it and scrolls with it: placed against
+         * the window, an `sr-only` text far down a long page stretched the
+         * document under the panel, which then scrolled twice (Forge Review by
+         * 249 pixels more than its content). As high as the window, it gives
+         * the way back the height it takes while the panel shows another page.
          */}
-        <ErrorBoundary key={route}>
-          <PanelRouter moduleId={route} />
-        </ErrorBoundary>
-      </main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          onChangeCapture={notePageChanged}
+          className="relative h-screen w-full overflow-auto bg-(--sf-bg-primary) text-(--sf-text-primary)"
+          data-testid="panel-app"
+        >
+          {/*
+           * A page crash is caught here rather than at the root, so the palette,
+           * the shortcuts and the overlays stay mounted and the user can still
+           * navigate away. Keying on the route gives the next page a fresh
+           * boundary instead of the fallback the last one left behind.
+           */}
+          <ErrorBoundary key={route}>
+            <PanelRouter moduleId={route} />
+          </ErrorBoundary>
+        </main>
+      </div>
       <CommandPalette />
       {showWelcome && (
         <OverlayBoundary onFailed={handleWelcomeComplete}>
