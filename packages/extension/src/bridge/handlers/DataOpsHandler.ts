@@ -6754,8 +6754,9 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       held = holding.held;
-      // A delete for each set it assigned, and a read of one whose answer was lost.
-      room.mute = held ? (gated.answer.mutePlan?.assign.length ?? 0) + 1 : 0;
+      // A delete for each set it assigned: what the number a run is held to counts of it
+      // (`muteLeaseRequests`). One more kept, that number masked nothing.
+      room.mute = held ? (gated.answer.mutePlan?.assign.length ?? 0) : 0;
       counted = true;
 
       // A run in slices holds the org's backups and restores from its first

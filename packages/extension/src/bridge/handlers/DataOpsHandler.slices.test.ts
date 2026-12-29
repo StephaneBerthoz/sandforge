@@ -4,7 +4,12 @@ import * as path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BaseMessage, ForgeTargetAutomation, MaskingVerification } from '@sandforge/shared';
+import type {
+  BaseMessage,
+  ForgeTargetAutomation,
+  MaskingVerification,
+  SliceSetResult,
+} from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import { DataOpsVerifyHandler } from './DataOpsVerifyHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
@@ -22,6 +27,7 @@ import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -587,6 +593,111 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
     expect(new Set(updated()).size).toBe(2500);
     expect(new BackupSetStore(config).get('run-1')?.state).toBe('done');
+  });
+
+  describe('a run that mutes, held to a number of requests', () => {
+    const MUTED = { ...MASK, acceptAutomation: true, muteAutomation: true };
+    let dir: string;
+
+    beforeEach(async () => {
+      dir = await mkdtemp(path.join(tmpdir(), 'sandforge-slices-mute-'));
+      handler.setMuteLeases({ dir, renewEveryMs: 0 });
+      const flow = {
+        apiName: 'Notify_Owner',
+        label: 'Notify Owner',
+        timing: 'afterSave' as const,
+        startsOn: 'update' as const,
+        condition: 'read' as const,
+        permissions: [{ name: 'Skip_Flows', bypass: true }],
+      };
+      const permissionSets = [{ name: 'Flow_Bypass', label: 'Flow Bypass', grants: 1 }];
+      handler.setTargetAutomation({
+        read: async () => ({
+          ...automation(),
+          objects: [{ objectApiName: 'Contact', triggers: [], flows: [flow] }],
+          bypassGrants: [{ permission: 'Skip_Flows', permissionSets }],
+        }),
+      });
+    });
+
+    afterEach(() => rm(dir, { recursive: true, force: true }));
+
+    /** An org of 900 contacts, one of them refused, whose flow a permission set of it turns off. */
+    function orgThatMutes(): SlicedOrg {
+      const org = new SlicedOrg(contactsOf(900), { fields: FIELDS });
+      org.refuse.set(idOf(7), 'Ask the owner.');
+      const { connection } = memoryPermissionOrg({
+        sets: [{ id: '0PSxx0000000001AAA', name: 'Flow_Bypass' }],
+      });
+      type Calls = Record<string, (...args: unknown[]) => Promise<unknown>>;
+      const conn = org.connection as Calls;
+      const lease = connection as unknown as Calls;
+      const { query } = conn;
+      const sobjectOf = conn.sobject as unknown as (name: string) => Calls;
+      const assignments = (lease.sobject as unknown as typeof sobjectOf)('PermissionSetAssignment');
+      // Each call of the lease is one the org counts, as any other of the run.
+      const counted =
+        (answer: (...args: unknown[]) => unknown) =>
+        async (...args: unknown[]) => {
+          await conn.request('/services/data/v62.0/limits');
+          return answer(...args);
+        };
+      Object.assign(conn, {
+        identity: counted(() => lease.identity()),
+        query: (soql: string, options?: unknown) =>
+          / FROM (Organization|UserPermissionAccess|PermissionSet\w*)\b/.test(soql)
+            ? counted(() => lease.query(soql))()
+            : query(soql, options),
+        sobject: (name: string) =>
+          name === 'PermissionSetAssignment'
+            ? { create: counted(assignments.create), destroy: counted(assignments.destroy) }
+            : sobjectOf(name),
+      });
+      vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+      return org;
+    }
+
+    /** What the org counts of a run held to `maxRequests`, or to nothing, and what it answers. */
+    async function mask(org: SlicedOrg, asked: Record<string, unknown>, id: string) {
+      const from = org.received.length;
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await send('dataops:anonymize', { ...MUTED, ...asked }, id);
+      return {
+        sent: org.received.length - from,
+        answer: last('dataops:anonymize:response')?.payload,
+        needed: Number(last('dataops:error')?.payload.requestsNeeded),
+      };
+    }
+
+    it('masks its first slice on the number its refusal names, the mute it takes and gives back among it', async () => {
+      const org = orgThatMutes();
+      const { needed } = await mask(org, { maxRequests: 10 }, 'refused');
+      expect(needed).toBeGreaterThan(10);
+
+      const { sent, answer } = await mask(org, { maxRequests: needed }, 'run-1');
+
+      expect(answer?.recordsProcessed).toBe(899);
+      expect(sent).toBeLessThanOrEqual(needed);
+    });
+
+    it('makes its last check on the number it says that takes, the mute it takes for the refused among it', async () => {
+      const whole = await mask(orgThatMutes(), {}, 'whole');
+      expect(whole.answer?.slices).toMatchObject({ slicesLeft: false });
+      config.delete('backupSet:whole');
+      const org = orgThatMutes();
+      const short = await mask(org, { maxRequests: whole.sent - 1 }, 'run-1');
+      const { requests } = (short.answer!.slices as SliceSetResult).lastCheckLeft!;
+
+      const asked = { snapshot: undefined, resumeFrom: await checkpointId() };
+      const low = await mask(org, { ...asked, maxRequests: requests - 1 }, 'low');
+      expect(low.needed).toBe(requests);
+      const { sent, answer } = await mask(org, { ...asked, maxRequests: requests }, 'run-2');
+
+      const set = answer!.slices as SliceSetResult;
+      expect(set.lastCheckLeft).toBeUndefined();
+      expect(set.lateNotCounted).toBeUndefined();
+      expect(sent).toBeLessThanOrEqual(requests);
+    });
   });
 
   describe('the verification of a set stopped between two slices', () => {
