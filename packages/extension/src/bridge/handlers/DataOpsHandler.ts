@@ -162,6 +162,13 @@ import {
   tellingRestore,
   type RestoreTelling,
 } from '../../modules/dataops/restoreAlong.js';
+import {
+  BackupCancelledError,
+  BackupNotWholeError,
+  BackupWriteError,
+  endedBeforeDone,
+  pastTheCap,
+} from '../../modules/dataops/backupErrors.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
 import {
   keepRecognizedSince,
@@ -545,54 +552,6 @@ function sameOrg(a: string, b: string): boolean {
 
 /** The code of a restore refused because the org is no longer the one the backup was taken from. */
 const ORG_REPLACED_SINCE_BACKUP = 'ORG_REPLACED_SINCE_BACKUP';
-
-/** Why a snapshot a cancel stopped was not taken. */
-const BACKUP_CANCELLED =
-  'Backup was cancelled before it finished. Nothing was saved — run it again to take a complete snapshot.';
-
-/**
- * What a snapshot throws where it stops at a cancel, told apart from the
- * errors it can fail on while one is pending.
- */
-class BackupCancelledError extends Error {
-  constructor() {
-    super(BACKUP_CANCELLED);
-    this.name = 'BackupCancelledError';
-  }
-}
-
-/**
- * What a snapshot throws where it could not write a page to disk. The file
- * may hold part of that page, so nothing of the snapshot is kept: a restore
- * must not read it as what the org held.
- */
-class BackupWriteError extends Error {
-  constructor(cause: unknown) {
-    super(`The backup could not be written to disk: ${extractErrorMessage(cause)}`);
-    this.name = 'BackupWriteError';
-  }
-}
-
-/**
- * What a snapshot that must hold every row of its objects throws where it
- * would hold fewer: an object past the cap of rows, or a read the org stopped
- * answering before it said it was done. Nothing of the snapshot is kept. A
- * checkpoint holding part of an object would have its rewind delete the
- * rest, as records created since.
- */
-class BackupNotWholeError extends Error {
-  /**
-   * @param retryable - Whether reading again may hold every row: not for an
-   *   object past the cap, which holds as many rows the next time.
-   */
-  constructor(
-    message: string,
-    readonly retryable: boolean,
-  ) {
-    super(message);
-    this.name = 'BackupNotWholeError';
-  }
-}
 
 /**
  * The column every group of a checkpoint's wide read carries, which every
@@ -1067,28 +1026,6 @@ function selectsOf(fields: ReadonlyMap<string, readonly string[]>): Map<string, 
   return selects;
 }
 
-/** Why a snapshot holding every row or none fails on an object past the cap. */
-function pastTheCap(
-  objectApiName: string,
-  orgCount: number | undefined,
-  cap: number,
-): BackupNotWholeError {
-  const held = orgCount === undefined ? 'more records' : `${orgCount} records`;
-  return new BackupNotWholeError(
-    `${objectApiName} holds ${held}, past the ${cap} a snapshot reads of one object: no ` +
-      'snapshot was kept, as one holding part of the object would be taken for all of it.',
-    false,
-  );
-}
-
-/** Why a snapshot holding every row or none fails on a read the org stopped answering. */
-function endedBeforeDone(objectApiName: string, rows: number): string {
-  return (
-    `The org stopped answering the read of ${objectApiName} after ${rows} record(s), before it ` +
-    'said the read was done: no snapshot was kept.'
-  );
-}
-
 /**
  * Every row `soql` selects, page after page, through the recycle bin when
  * `scanAll` says so.
@@ -1113,7 +1050,7 @@ async function everyRow(
   const rows = [...page.records];
   while (!page.done) {
     if (!page.nextRecordsUrl) {
-      throw new BackupNotWholeError(endedBeforeDone(objectApiName, rows.length), true);
+      throw endedBeforeDone(objectApiName, rows.length);
     }
     page = await conn.queryMore<BackupRecord>(page.nextRecordsUrl, options);
     rows.push(...page.records);
@@ -3051,10 +2988,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       const next = !page.done ? page.nextRecordsUrl : undefined;
       if (limits.whole === true && !page.done && next === undefined) {
-        throw new BackupNotWholeError(
-          endedBeforeDone(safeObj, read.recordCount + rows.length),
-          true,
-        );
+        throw endedBeforeDone(safeObj, read.recordCount + rows.length);
       }
       const truncated = cut || (next !== undefined && read.recordCount + rows.length >= limits.cap);
       if (slice) {
@@ -7162,12 +7096,7 @@ export class DataOpsHandler implements DomainHandler {
           if (noRoomFor(estimate)) return 'stopped';
           if (!slice) {
             if (!behind && regular.length >= MAX_SLICES_PER_SET) {
-              sliceStop = {
-                code: SLICE_REFUSAL.tooMany,
-                message:
-                  `${safeObj} holds more rows than ${MAX_SLICES_PER_SET} slices of ${sizeNow} ` +
-                  'do, as it grew during the run: the run stopped between two slices.',
-              };
+              sliceStop = this.words.grown(safeObj, sizeNow);
               return 'stopped';
             }
             const index = nextSliceIndex(set);
@@ -7204,10 +7133,7 @@ export class DataOpsHandler implements DomainHandler {
             if (free !== undefined && needed > free) {
               entry.slices = entry.slices.filter((s) => s !== slice);
               keepSlicePosition();
-              sliceStop = {
-                code: SLICE_REFUSAL.diskShort,
-                message: this.words.diskShort(needed, free),
-              };
+              sliceStop = this.words.noDisk(needed, free);
               return 'stopped';
             }
             const bounds: SliceBounds = behind
@@ -7258,7 +7184,7 @@ export class DataOpsHandler implements DomainHandler {
               }
               // A slice read again halved, or grown since its count, past the bound.
               if (outOfRoom(1, false)) return 'stopped';
-              sliceStop = { code: taken.code, message: this.words.notTaken(safeObj, taken) };
+              sliceStop = this.words.stoppedAt(safeObj, taken);
               return 'stopped';
             }
             if (taken.lastId === undefined || (behind && taken.rows === 0)) {
@@ -7948,8 +7874,7 @@ export class DataOpsHandler implements DomainHandler {
           ? {
               slices: sliceSetResultOf(sliceSet, {
                 requestsSpent: requests.sent(),
-                stoppedOnBudget: sliceStop?.budget !== undefined,
-                lastCheck: sliceStop?.lastCheck,
+                stopped: sliceStop,
               }),
             }
           : {}),

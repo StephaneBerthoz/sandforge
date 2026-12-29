@@ -105,6 +105,35 @@ describe('SliceWords', () => {
     );
   });
 
+  it('gives each stop between two slices its code, and what the panel words it with', () => {
+    expect(panel.noDisk(2048, 1024)).toEqual({
+      code: 'SLICE_DISK_SHORT',
+      message: panel.diskShort(2048, 1024),
+      params: { needed: 2048, free: 1024 },
+    });
+    expect(panel.grown('Task', 100)).toMatchObject({
+      code: 'SLICES_EXCEEDED',
+      params: { object: 'Task', most: MAX_SLICES_PER_SET, size: 100 },
+    });
+    const taken = { failed: new Error('ENOSPC'), code: 'SNAPSHOT_NOT_TAKEN' };
+    expect(panel.stoppedAt('Contact', taken)).toEqual({
+      code: 'SNAPSHOT_NOT_TAKEN',
+      message: panel.notTaken('Contact', taken),
+      params: { object: 'Contact', halved: SLICE_HALVINGS, why: 'ENOSPC' },
+    });
+  });
+
+  it('offers no resume of a set that holds as many slices as it may, which would stop there again', () => {
+    const ended = (words: SliceWords): string =>
+      words.ended(openSet(), words.grown('Contact', 100), undefined, true);
+
+    expect(ended(commandLine)).toMatch(
+      /give the set up \(--abandon\), then mask again with a higher --max-records\.$/,
+    );
+    expect(ended(panel)).toMatch(/with sandforge\.backup\.maxRecordsPerObject raised\.$/);
+    expect(ended(commandLine)).not.toContain('masks the rest');
+  });
+
   it('refuses a run while a set of its template is open, and a resume whose key is gone, each with its way out', () => {
     expect(commandLine.runOpen(openSet())).toContain(
       'still open on UAT (set set-1, 1 of 1 slice(s) gone through: 100 record(s) masked, last ' +

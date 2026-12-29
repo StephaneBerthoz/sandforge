@@ -27,8 +27,16 @@ export const NOTIFICATION_CODE_KEYS: Readonly<
     message: 'common.backupToasts.tooHeavy',
     title: 'common.backupToasts.title',
   },
+  BACKUP_SLICE_CUT_SHORT: {
+    message: 'common.backupToasts.cutShort',
+    title: 'common.backupToasts.title',
+  },
   BACKUP_SLICE_NOT_TAKEN: {
     message: 'common.backupToasts.notTaken',
+    title: 'common.backupToasts.title',
+  },
+  BACKUP_SLICE_NOT_WRITTEN: {
+    message: 'common.backupToasts.notWritten',
     title: 'common.backupToasts.title',
   },
   BACKUP_TOO_MANY_ROWS: {

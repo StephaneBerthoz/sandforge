@@ -9,6 +9,7 @@ import type {
 } from './common.types.js';
 import type { SuggestedMaskingRule } from './maskingTemplates.types.js';
 import type { RewindErasedSince } from './checkpoint.types.js';
+import type { RunNotice } from './restoreEnded.types.js';
 
 /** Backup status */
 export type BackupStatus = 'pending' | 'running' | 'completed' | 'failed' | 'expired';
@@ -881,6 +882,12 @@ export interface SliceSetResult {
    * refused, which it sends again before the check, among them.
    */
   lastCheckLeft?: { requests: number };
+  /**
+   * Set when something else stopped a masking between two slices: a disk with
+   * no room for the next, an object grown past the slices a set holds, a slice
+   * the org would not read in time or whose backup was not taken.
+   */
+  stoppedFor?: RunNotice;
   /** Whether rows are left that no slice holds yet: the run stopped before its last slice. */
   slicesLeft: boolean;
   /**

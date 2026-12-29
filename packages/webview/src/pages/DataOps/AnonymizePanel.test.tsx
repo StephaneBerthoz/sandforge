@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import '../../i18n';
 import { AnonymizePanel } from './AnonymizePanel';
-import type { ListedAnonymizationTemplate } from '@sandforge/shared';
+import type { ListedAnonymizationTemplate, RunNotice } from '@sandforge/shared';
 
 /** Templates the way `dataops:anonymization-templates:response` carries them. */
 const templates: ListedAnonymizationTemplate[] = [
@@ -1638,6 +1638,51 @@ describe('AnonymizePanel', () => {
       expect(screen.getByTestId('anonymize-slices-left')).toBeDefined();
       fireEvent.click(screen.getByTestId('anonymize-open-set'));
       expect(onOpenSet).toHaveBeenCalledWith('set-1');
+    });
+
+    it('says what stopped a run between two slices, and offers Resume but where it would stop there again', () => {
+      const shown = (stoppedFor: RunNotice): React.ReactElement => (
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          sliceRun={{
+            result: {
+              setId: 'set-1',
+              size: 1_000,
+              state: 'open',
+              objects: [{ objectApiName: 'Contact', slices: [] }],
+              lateRecords: 0,
+              requestsSpent: 40,
+              stoppedFor,
+              slicesLeft: true,
+            },
+          }}
+        />
+      );
+      const { rerender } = render(
+        shown({
+          code: 'SLICE_DISK_SHORT',
+          params: { needed: 4 * 1024 ** 3, free: 1024 ** 3 },
+          message: 'host words',
+        }),
+      );
+      expect(screen.getByTestId('anonymize-slices-stopped').textContent).toContain(
+        'takes about 4 GB, and the disk has 1 GB free',
+      );
+      expect(screen.getByTestId('anonymize-slices-left')).toBeDefined();
+
+      rerender(
+        shown({
+          code: 'SLICES_EXCEEDED',
+          params: { object: 'Contact', most: 2_000, size: 1_000 },
+          message: 'host words',
+        }),
+      );
+      expect(screen.getByTestId('anonymize-slices-stopped').textContent).toContain(
+        'Contact grew while it ran, and holds more rows than 2,000 slices of 1,000 do',
+      );
+      expect(screen.queryByTestId('anonymize-slices-left')).toBeNull();
     });
 
     it('says that what came during a run was not counted, and that Resume counts and masks it', () => {

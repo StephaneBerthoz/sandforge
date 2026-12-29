@@ -19,6 +19,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { SlicePlan, slicedObjects } from './SlicePlan';
 import { SliceTable } from './SliceSetRow';
 import { sliceProgressOf } from './sliceProgress';
+import { resumeStopsAgain, sliceStopWords } from './sliceStop';
 import { maskingGapWords, type MaskingGaps } from '../../utils/maskingRefusal';
 import { operationText } from '../../utils/operationWords';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
@@ -669,6 +670,11 @@ const SliceRunResult: React.FC<{
           })}
         </p>
       )}
+      {!run.abandoned && result.stoppedFor && (
+        <p className="text-xs text-text-primary" data-testid="anonymize-slices-stopped">
+          {sliceStopWords(result.stoppedFor, t)}
+        </p>
+      )}
       {result.lateRecords > 0 && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-late">
           {t('dataops.slices.result.late', {
@@ -684,11 +690,14 @@ const SliceRunResult: React.FC<{
           })}
         </p>
       )}
-      {!run.abandoned && result.state === 'open' && result.slicesLeft && (
-        <p className="text-xs text-text-primary" data-testid="anonymize-slices-left">
-          {t('dataops.slices.result.left')}
-        </p>
-      )}
+      {!run.abandoned &&
+        result.state === 'open' &&
+        result.slicesLeft &&
+        !resumeStopsAgain(result.stoppedFor) && (
+          <p className="text-xs text-text-primary" data-testid="anonymize-slices-left">
+            {t('dataops.slices.result.left')}
+          </p>
+        )}
       {onOpenSet && slices.some((s) => s.state !== 'pending') && (
         <div>
           <Button

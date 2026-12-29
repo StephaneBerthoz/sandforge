@@ -33,6 +33,8 @@ export const RULES_READS = 2;
 export interface SliceStop {
   code?: string;
   message: string;
+  /** What the panel's words of its code hold. */
+  params?: Record<string, string | number>;
   /** Set when its bound, or the org's day, stopped it: what it used of it, in words. */
   budget?: string;
   /**

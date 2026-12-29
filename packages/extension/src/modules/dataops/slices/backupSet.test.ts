@@ -19,6 +19,9 @@ import {
   type BackupSlice,
 } from './backupSet.js';
 
+/** What a run that used up its bound of requests stops with. */
+const OUT_OF_REQUESTS = { message: 'Stopped between slices.', budget: 'the run sent 39 of 40' };
+
 /** The `n`-th contact id. */
 function contactId(n: number): string {
   return `003${String(n).padStart(12, '0')}AAA`;
@@ -210,18 +213,34 @@ describe('backupSet', () => {
   it('says a set whose slices went through left with its last check, and no slice', () => {
     const set = setOf();
 
-    const said = sliceSetResultOf(set, { requestsSpent: 39, stoppedOnBudget: true, lastCheck: 23 });
+    const said = sliceSetResultOf(set, {
+      requestsSpent: 39,
+      stopped: { ...OUT_OF_REQUESTS, lastCheck: 23 },
+    });
 
     expect(said).toMatchObject({ lastCheckLeft: { requests: 23 }, slicesLeft: false });
-    expect(sliceSetResultOf(set, { requestsSpent: 39, stoppedOnBudget: true })).toMatchObject({
+    expect(sliceSetResultOf(set, { requestsSpent: 39, stopped: OUT_OF_REQUESTS })).toMatchObject({
       slicesLeft: true,
     });
+  });
+
+  it('says what else stopped the run, with a code and what the panel words it with', () => {
+    const stopped = {
+      code: 'SLICE_DISK_SHORT',
+      message: 'The run stopped between two slices.',
+      params: { needed: 2048, free: 1024 },
+    };
+
+    const said = sliceSetResultOf(setOf(), { requestsSpent: 12, stopped });
+
+    expect(said.stoppedFor).toEqual(stopped);
+    expect(said).not.toHaveProperty('stoppedOnBudget');
   });
 
   it('says a set as a run ends, as the listing gives it, and as a coverage names it open', () => {
     const set = setOf();
 
-    expect(sliceSetResultOf(set, { requestsSpent: 12, stoppedOnBudget: true })).toEqual({
+    expect(sliceSetResultOf(set, { requestsSpent: 12, stopped: OUT_OF_REQUESTS })).toEqual({
       setId: 'set-1',
       size: 1000,
       state: 'open',

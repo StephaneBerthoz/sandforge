@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SLICE_REFUSAL } from '@sandforge/shared';
 
+import { BackupWriteError, endedBeforeDone } from '../backupErrors.js';
 import { backupStopNotified, backupStopAt, type BackupStop } from './backupStopped.js';
 import { SLICE_HALVINGS } from './sliceWords.js';
 
@@ -40,13 +41,38 @@ describe('why a backup in slices ended before it held every record', () => {
       },
     ],
     [
-      { why: 'notTaken', object: 'Task', error: new Error('ENOSPC: no space left on device') },
+      { why: 'notTaken', object: 'Task', error: new Error('INVALID_FIELD: no such column') },
       {
         message:
-          'The next slice of Task was not taken (ENOSPC: no space left on device): the backup ' +
+          'The next slice of Task was not taken (INVALID_FIELD: no such column): the backup ' +
           'stopped there.',
         code: 'BACKUP_SLICE_NOT_TAKEN',
+        params: { object: 'Task', said: 'INVALID_FIELD: no such column', ...HELD },
+      },
+    ],
+    [
+      {
+        why: 'notTaken',
+        object: 'Task',
+        error: new BackupWriteError(new Error('ENOSPC: no space left on device')),
+      },
+      {
+        message:
+          'The next slice of Task was not taken (The backup could not be written to disk: ' +
+          'ENOSPC: no space left on device): the backup stopped there.',
+        code: 'BACKUP_SLICE_NOT_WRITTEN',
         params: { object: 'Task', said: 'ENOSPC: no space left on device', ...HELD },
+      },
+    ],
+    [
+      { why: 'notTaken', object: 'Task', error: endedBeforeDone('Task', 400) },
+      {
+        message:
+          'The next slice of Task was not taken (The org stopped answering the read of Task ' +
+          'after 400 record(s), before it said the read was done: no snapshot was kept.): the ' +
+          'backup stopped there.',
+        code: 'BACKUP_SLICE_CUT_SHORT',
+        params: { object: 'Task', ...HELD },
       },
     ],
   ])('says it with a code and what its words hold: %o', (stop, { message, code, params }) => {

@@ -7,6 +7,7 @@
 import { SLICE_REFUSAL } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import { BackupNotWholeError, BackupWriteError } from '../backupErrors.js';
 import { SLICE_HALVINGS } from './sliceWords.js';
 
 /** Why a backup in slices ended before it held every record. */
@@ -33,12 +34,21 @@ export interface NotifiedByCode {
   params: Record<string, string | number>;
 }
 
-const CODES: Readonly<Record<BackupStop['why'], string>> = {
-  cancelled: 'BACKUP_CANCELLED',
-  tooManyRows: 'BACKUP_TOO_MANY_ROWS',
-  tooHeavy: 'BACKUP_READ_TOO_HEAVY',
-  notTaken: 'BACKUP_SLICE_NOT_TAKEN',
-};
+/** The code of each reason; of a slice not taken, whose doing it was. */
+function codeOf(stop: BackupStop): string {
+  switch (stop.why) {
+    case 'cancelled':
+      return 'BACKUP_CANCELLED';
+    case 'tooManyRows':
+      return 'BACKUP_TOO_MANY_ROWS';
+    case 'tooHeavy':
+      return 'BACKUP_READ_TOO_HEAVY';
+    case 'notTaken':
+      if (stop.error instanceof BackupWriteError) return 'BACKUP_SLICE_NOT_WRITTEN';
+      if (stop.error instanceof BackupNotWholeError) return 'BACKUP_SLICE_CUT_SHORT';
+      return 'BACKUP_SLICE_NOT_TAKEN';
+  }
+}
 
 /** Why it ended at a slice of `object` that was not taken. */
 export function backupStopAt(
@@ -89,8 +99,13 @@ function paramsOf(stop: BackupStop): Record<string, string | number> {
         halved: stop.halved,
         said: withoutFullStop(extractErrorMessage(stop.error)),
       };
-    case 'notTaken':
-      return { object: stop.object, said: withoutFullStop(extractErrorMessage(stop.error)) };
+    case 'notTaken': {
+      // In the panel's words of its code, a cut read needs no reason, and a
+      // page not written the disk's own alone.
+      if (stop.error instanceof BackupNotWholeError) return { object: stop.object };
+      const reason = stop.error instanceof BackupWriteError ? stop.error.cause : stop.error;
+      return { object: stop.object, said: withoutFullStop(extractErrorMessage(reason)) };
+    }
   }
 }
 
@@ -104,7 +119,7 @@ export function backupStopNotified(stop: BackupStop, kept: BackupKept): Notified
     message:
       `${backupStopSentence(stop)}. Set ${setId} holds ${records} record(s) in ${slices} ` +
       'slice(s), listed as partial.',
-    code: CODES[stop.why],
+    code: codeOf(stop),
     params: { ...paramsOf(stop), count: records, formatted: records, slices },
   };
 }

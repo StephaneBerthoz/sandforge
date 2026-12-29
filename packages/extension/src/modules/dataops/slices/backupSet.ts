@@ -27,6 +27,7 @@ import type {
 
 import type { ConfigStore } from '../../../core/storage/ConfigStore.js';
 import { notedObjects } from '../backupNotes.js';
+import type { SliceStop } from './requestRoom.js';
 import { shortOfSet } from './setReach.js';
 import { slicesReachedOf, type SlicesReached } from './slicesReached.js';
 
@@ -325,12 +326,17 @@ export function maskedWhole(set: Pick<BackupSet, 'objects'>): boolean {
   );
 }
 
-/** A set as a run's end says it. */
+/**
+ * A set as a run's end says it.
+ *
+ * @param run.stopped - Why the run stopped before its last slice, when it did.
+ */
 export function sliceSetResultOf(
   set: BackupSet,
-  run: { requestsSpent: number; stoppedOnBudget?: boolean; lastCheck?: number },
+  run: { requestsSpent: number; stopped?: SliceStop },
 ): SliceSetResult {
   const { lateNotCounted } = shortOfSet(set);
+  const { code, params, message, budget, lastCheck } = run.stopped ?? {};
   return {
     setId: set.setId,
     size: set.size,
@@ -341,10 +347,13 @@ export function sliceSetResultOf(
     })),
     lateRecords: lateRowsOf(set),
     requestsSpent: run.requestsSpent,
-    ...(run.stoppedOnBudget ? { stoppedOnBudget: true as const } : {}),
-    ...(run.lastCheck !== undefined ? { lastCheckLeft: { requests: run.lastCheck } } : {}),
+    ...(budget !== undefined ? { stoppedOnBudget: true as const } : {}),
+    ...(lastCheck !== undefined ? { lastCheckLeft: { requests: lastCheck } } : {}),
+    ...(code !== undefined && message !== undefined
+      ? { stoppedFor: { code, message, ...(params ? { params } : {}) } }
+      : {}),
     slicesLeft:
-      run.lastCheck === undefined &&
+      lastCheck === undefined &&
       set.objects.some((o) => !o.done || o.slices.some((s) => !sliceDone(s))),
     ...(lateNotCounted ? { lateNotCounted } : {}),
   };

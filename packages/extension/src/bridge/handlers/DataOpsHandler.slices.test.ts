@@ -1752,6 +1752,29 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(new BackupSetStore(config).list()).toEqual([]);
   });
 
+  it('says what stopped a run between two slices with a code, when its disk filled up', async () => {
+    let free = 1e12;
+    handler.setFreeBytes(async () => free);
+    orgOf(contactsOf(2500), {
+      afterUpdate: () => {
+        free = 1000;
+      },
+    });
+
+    await send('dataops:anonymize', MASK);
+
+    const { slices } = last('dataops:anonymize:response')?.payload as {
+      slices: { stoppedFor?: { code: string; message: string; params: Record<string, number> } };
+    };
+    expect(slices).toMatchObject({
+      state: 'open',
+      slicesLeft: true,
+      stoppedFor: { code: 'SLICE_DISK_SHORT', params: { free: 1000 } },
+    });
+    expect(slices.stoppedFor?.params.needed).toBeGreaterThan(1000);
+    expect(slices.stoppedFor?.message).toContain('The run stopped between two slices');
+  });
+
   it('holds the org backups and restores for the whole run, naming the run and how to go on', async () => {
     let asked: Promise<void> | undefined;
     orgOf(contactsOf(2500), {

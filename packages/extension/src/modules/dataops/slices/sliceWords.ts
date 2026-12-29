@@ -107,6 +107,35 @@ export class SliceWords {
     );
   }
 
+  /** A run stopped as the disk has no room for its next slice. */
+  noDisk(needed: number, free: number): SliceStop {
+    return {
+      code: SLICE_REFUSAL.diskShort,
+      message: this.diskShort(needed, free),
+      params: { needed, free },
+    };
+  }
+
+  /** A run stopped as an object grew past the slices a set holds. */
+  grown(object: string, size: number): SliceStop {
+    return {
+      code: SLICE_REFUSAL.tooMany,
+      message:
+        `${object} holds more rows than ${MAX_SLICES_PER_SET} slices of ${size} ` +
+        'do, as it grew during the run: the run stopped between two slices.',
+      params: { object, most: MAX_SLICES_PER_SET, size },
+    };
+  }
+
+  /** A run stopped as the snapshot of its next slice was not taken. */
+  stoppedAt(object: string, taken: { failed: unknown; code: string }): SliceStop {
+    return {
+      code: taken.code,
+      message: this.notTaken(object, taken),
+      params: { object, halved: SLICE_HALVINGS, why: extractErrorMessage(taken.failed) },
+    };
+  }
+
   /** Why the snapshot of a slice was not taken, and the run stopped there. */
   notTaken(objectApiName: string, taken: { failed: unknown; code: string }): string {
     if (taken.code === SLICE_REFUSAL.readTooHeavy) {
@@ -166,7 +195,7 @@ export class SliceWords {
    */
   ended(
     set: BackupSet,
-    stopped: Pick<SliceStop, 'message' | 'lastCheck'> | undefined,
+    stopped: Pick<SliceStop, 'code' | 'message' | 'lastCheck'> | undefined,
     voice: DataOpsVoice | undefined,
     left: boolean,
     lateUnread: readonly string[] = [],
@@ -187,10 +216,14 @@ export class SliceWords {
       ...(stopped?.lastCheck !== undefined ? [] : lateUnreadSentence(set, lateUnread)),
       ...(set.state === 'open' && stopped?.lastCheck === undefined
         ? [
-            `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
-              (left
-                ? 'masks the rest, each slice backed up first.'
-                : 'counts them again, and masks those it finds.'),
+            stopped?.code === SLICE_REFUSAL.tooMany
+              ? // Full, the set would stop a resume at the same place.
+                `To mask the rest, give the set up (${ways.abandon}), then mask again with ` +
+                `${this.at.onCommandLine ? 'a higher --max-records' : 'sandforge.backup.maxRecordsPerObject raised'}.`
+              : `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
+                (left
+                  ? 'masks the rest, each slice backed up first.'
+                  : 'counts them again, and masks those it finds.'),
           ]
         : []),
     ].join(' ');
