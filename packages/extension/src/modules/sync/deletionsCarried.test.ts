@@ -3,6 +3,7 @@ import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { DeletionsCarried, type DeletionsCarriedDeps } from './deletionsCarried.js';
+import { foreseeNeverBack } from './deletionTies.js';
 import type { OperationOutcome } from './DataSync.js';
 import { undeleteRunDeletions } from './SyncRunUndelete.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -18,6 +19,8 @@ const CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
     { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
     { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+    { childSObject: 'Opportunity', field: 'AccountId', cascadeDelete: true },
+    { childSObject: 'Entitlement', field: 'AccountId', cascadeDelete: true },
   ],
   Contact: [
     { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
@@ -30,6 +33,8 @@ const [C1, C2, C3] = [fakeId('003', 1), fakeId('003', 2), fakeId('003', 3)];
 const N1 = fakeId('a00', 1);
 const K1 = fakeId('500', 1);
 const R1 = fakeId('07k', 1);
+const [W1, O1] = [fakeId('006', 1), fakeId('006', 2)];
+const E1 = fakeId('550', 1);
 
 /** Two accounts, a contact under each and a third under none, and a note under the first contact. */
 function target(): MemoryRemovalOrg {
@@ -40,6 +45,30 @@ function target(): MemoryRemovalOrg {
   org.add('Contact', { Id: C3, LastName: 'Three', AccountId: null });
   org.add('Note__c', { Id: N1, Contact__c: C1 });
   return org;
+}
+
+/** What the describe of an opportunity names of its fields. */
+const OPPORTUNITY_FIELDS = ['Id', 'AccountId', 'IsWon'].map((name) => ({
+  name,
+  queryable: true,
+  createable: name === 'AccountId',
+  isReference: name === 'AccountId',
+  ...(name === 'AccountId' ? { referenceTo: ['Account'] } : {}),
+}));
+
+/** What the target's describe of an object says of the lookups at it. */
+async function describeTarget(name: string) {
+  const at = (marked: 'cascadeDelete' | 'restrictedDelete') =>
+    new Set(
+      (CHILDREN[name] ?? [])
+        .filter((child) => child[marked])
+        .map(({ childSObject, field }) => `${childSObject}.${field}`),
+    );
+  return {
+    deletedWith: at('cascadeDelete'),
+    heldBy: at('restrictedDelete'),
+    ...(name === 'Opportunity' ? { fields: OPPORTUNITY_FIELDS } : {}),
+  };
 }
 
 type Named = ReadonlyArray<readonly [objectApiName: string, ids: readonly string[]]>;
@@ -56,19 +85,9 @@ async function carry(org: MemoryRemovalOrg, named: Named, { kept = [], deps }: G
   /** The lines the run's file takes, in order. */
   const lines: string[] = [];
   const deleted = new Map<string, string[]>();
-  const idsOf = new Map(named);
   const carried = new DeletionsCarried({
-    order: named.map(([name]) => name),
-    named: async (name) => idsOf.get(name) ?? [],
-    describe: async (name) => ({
-      creatable: new Set<string>(),
-      references: new Set<string>(),
-      deletedWith: new Set(
-        (CHILDREN[name] ?? [])
-          .filter(({ cascadeDelete }) => cascadeDelete)
-          .map(({ childSObject, field }) => `${childSObject}.${field}`),
-      ),
-    }),
+    objects: named.map(([name]) => name),
+    describe: describeTarget,
     query: async (soql) => (await org.query(soql)).records,
     stamps: async (_name, ids) => ids.map((id) => ({ id, at: '2026-10-13T09:00:00.000Z' })),
     write: async (name, ids) => {
@@ -90,6 +109,7 @@ async function carry(org: MemoryRemovalOrg, named: Named, { kept = [], deps }: G
       deleting: async (name, ids) => void lines.push(`deleting ${name} ${ids.length}`),
       deleteAnswered: (name, notDeleted) =>
         void lines.push(`answered ${name} ${notDeleted.length}`),
+      notComingBack: (name, ids) => void lines.push(`lost ${name} ${ids.length}`),
     },
     onDeleted: (name, ids) => {
       deleted.set(name, [...(deleted.get(name) ?? []), ...ids]);
@@ -99,12 +119,12 @@ async function carry(org: MemoryRemovalOrg, named: Named, { kept = [], deps }: G
   let stopped: unknown;
   try {
     for (const [name, ids] of named) {
-      await carried.carry(
+      await carried.take(
         name,
         ids.filter((id) => !kept.includes(id)),
       );
     }
-    await carried.rest();
+    await carried.send();
   } catch (err: unknown) {
     if (!(err instanceof WriteCancelledError)) throw err;
     stopped = err;
@@ -120,6 +140,15 @@ const sent = (org: MemoryRemovalOrg): string[] =>
 const successes = (outcomes: readonly OperationOutcome[]): boolean[] =>
   outcomes.map(({ success }) => success);
 
+/** Bring back what a run named deleted, as its removal does: what the bin does not give back is `left`. */
+const bringBack = (org: MemoryRemovalOrg, named: Named) =>
+  undeleteRunDeletions({
+    org,
+    plan: named.map(([objectApiName, ids]) => ({ objectApiName, ids })),
+    undelete: (ids) => org.undelete(ids),
+    settleNotInBin: true,
+  });
+
 describe('the deletions a delta run carries', () => {
   it('leave a contact to go with its account, and the removal of the run brings both back', async () => {
     const org = target();
@@ -132,20 +161,15 @@ describe('the deletions a delta run carries', () => {
     const { carried, deleted } = await carry(org, named);
 
     // The contact under no account goes on its own, the others with theirs.
-    expect(sent(org)).toEqual(['Contact 1', 'Account 2']);
+    expect(sent(org)).toEqual(['Account 2', 'Contact 1']);
     expect(held(org, 'Contact')).toEqual([]);
     for (const [name, ids] of named) {
       expect(successes(carried.answered(name).outcomes)).toEqual(ids.map(() => true));
-      expect(carried.answered(name).unanswered).toBe(false);
+      expect(carried.answered(name)).toMatchObject({ unanswered: false, notComingBack: 0 });
       expect([...(deleted.get(name) ?? [])].sort()).toEqual([...ids].sort());
     }
 
-    const back = await undeleteRunDeletions({
-      org,
-      plan: named.map(([objectApiName, ids]) => ({ objectApiName, ids })),
-      undelete: (ids) => org.undelete(ids),
-      settleNotInBin: true,
-    });
+    const back = await bringBack(org, named);
 
     expect(back.left).toEqual([]);
     expect(back.gone ?? []).toEqual([]);
@@ -238,17 +262,101 @@ describe('the deletions a delta run carries', () => {
         'first, as Salesforce asks before it deletes an account: the removal of the run cannot ' +
         'bring those relations back.',
     ]);
-    const { left } = await undeleteRunDeletions({
-      org,
-      plan: [
-        { objectApiName: 'Contact', ids: [C1] },
-        { objectApiName: 'Account', ids: [A1] },
-      ],
-      undelete: (ids) => org.undelete(ids),
-      settleNotInBin: true,
-    });
+    const { left } = await bringBack(org, [
+      ['Contact', [C1]],
+      ['Account', [A1]],
+    ]);
     expect(left).toEqual([]);
     expect(held(org, 'Contact')).toContain(C1);
+  });
+
+  it('send first the won opportunity the org refuses an account for, then the account, whose contacts go and come back with it', async () => {
+    const org = target();
+    org.add('Contact', { Id: fakeId('003', 4), LastName: 'Four', AccountId: A1 });
+    org.add('Opportunity', { Id: W1, AccountId: A1, IsWon: true });
+    org.add('Opportunity', { Id: O1, AccountId: A1, IsWon: false });
+    const named: Named = [
+      ['Opportunity', [W1, O1]],
+      ['Contact', [C1, fakeId('003', 4)]],
+      ['Account', [A1]],
+    ];
+
+    const { carried, lines } = await carry(org, named);
+
+    expect(sent(org)).toEqual(['Account 1', 'Opportunity 1', 'Account 1']);
+    expect(org.deletes[1].ids).toEqual([W1]);
+    for (const [name] of named) {
+      expect(successes(carried.answered(name).outcomes)).not.toContain(false);
+    }
+    // The run says of the one gone before its account that it is gone for good.
+    expect(carried.answered('Opportunity')).toMatchObject({
+      notComingBack: 1,
+      notes: [
+        '1 record(s) of Opportunity were deleted before a record they hang from or name, which ' +
+          'the run deleted too: Salesforce restores none of those from the recycle bin, so the ' +
+          'removal of the run cannot bring them back.',
+      ],
+    });
+    expect(carried.answered('Contact')).toMatchObject({ notComingBack: 0, notes: [] });
+    expect(lines.filter((line) => line.startsWith('lost'))).toEqual(['lost Opportunity 1']);
+
+    await bringBack(org, named);
+    expect(held(org, 'Account')).toContain(A1);
+    expect(held(org, 'Contact').sort()).toEqual([C1, C2, C3, fakeId('003', 4)]);
+    expect(held(org, 'Opportunity')).toEqual([O1]);
+  });
+
+  it.each([
+    ['a case', 'Case', K1],
+    ['an entitlement', 'Entitlement', E1],
+  ])(
+    'send %s, which keeps its account, before it, and say that it never comes back',
+    async (_said, name, id) => {
+      const org = target();
+      org.add(name, { Id: id, AccountId: A1 });
+      const named: Named = [
+        ['Contact', [C1]],
+        ['Account', [A1]],
+        [name, [id]],
+      ];
+
+      const { carried } = await carry(org, named);
+
+      expect(sent(org)).toEqual([`${name} 1`, 'Account 1']);
+      expect(carried.answered(name).notComingBack).toBe(1);
+      expect(carried.answered(name).notes).toEqual([
+        `1 record(s) of ${name} were deleted before a record they hang from or name, which the ` +
+          'run deleted too: Salesforce restores none of those from the recycle bin, so the ' +
+          'removal of the run cannot bring them back.',
+      ]);
+      await bringBack(org, named);
+      expect(held(org, name)).toEqual([]);
+      expect(held(org, 'Contact')).toContain(C1);
+    },
+  );
+
+  it('send the other records under an account on their own only when it stays refused, and count none lost', async () => {
+    const org = target();
+    org.add('Opportunity', { Id: W1, AccountId: A1, IsWon: true });
+    org.refuse.set(A1, 'a trigger of the target keeps it');
+
+    const { carried } = await carry(org, [
+      ['Opportunity', [W1]],
+      ['Contact', [C1]],
+      ['Account', [A1]],
+    ]);
+
+    expect(sent(org)).toEqual([
+      'Account 1',
+      'Opportunity 1',
+      'Account 1',
+      'Contact 1',
+      'Account 1',
+    ]);
+    expect(successes(carried.answered('Account').outcomes)).toEqual([false]);
+    // Their account stays in the target: each comes back on its own.
+    expect(carried.answered('Contact')).toMatchObject({ notComingBack: 0, notes: [] });
+    expect(carried.answered('Opportunity')).toMatchObject({ notComingBack: 0, notes: [] });
   });
 
   it('send each record on its own, and say why, when the org does not say what it hangs from', async () => {
@@ -376,11 +484,7 @@ describe('the deletions a delta run carries', () => {
 
     const { carried } = await carry(org, [['Ring__c', [X, Y]]], {
       deps: {
-        describe: async () => ({
-          creatable: new Set<string>(),
-          references: new Set<string>(),
-          deletedWith: new Set(['Ring__c.Next__c']),
-        }),
+        describe: async () => ({ deletedWith: new Set(['Ring__c.Next__c']) }),
         write: async (_name, ids) => ({
           outcomes: ids.map(() => ({ success: true, errors: [] })),
           notes: [],
@@ -389,5 +493,73 @@ describe('the deletions a delta run carries', () => {
     });
 
     expect(successes(carried.answered('Ring__c').outcomes)).toEqual([true, true]);
+  });
+});
+
+/** A source of numbers that gives the same ones for the same seed. */
+function numbers(seed: number): (below: number) => number {
+  let state = seed + 1;
+  return (below) => {
+    state = (state * 48271) % 2147483647;
+    return state % below;
+  };
+}
+
+describe('what the bin gives back of the deletions of a run', () => {
+  it('is all of them but those the run said, and its dry run before it, whatever hangs from what', async () => {
+    let told = 0;
+    for (let seed = 0; seed < 60; seed++) {
+      const next = numbers(seed);
+      const org = new MemoryRemovalOrg(CHILDREN);
+      const accounts = [1, 2, 3].map((n) => fakeId('001', n));
+      const contacts = [1, 2, 3, 4].map((n) => fakeId('003', n));
+      const under = (ids: readonly string[]): string | null => ids[next(ids.length + 1)] ?? null;
+      for (const Id of accounts) org.add('Account', { Id, Name: Id });
+      for (const Id of contacts)
+        org.add('Contact', { Id, LastName: Id, AccountId: under(accounts) });
+      const others: Array<readonly [string, string, Record<string, unknown>]> = [
+        ...[1, 2].map(
+          (n) => ['Note__c', fakeId('a00', n), { Contact__c: under(contacts) }] as const,
+        ),
+        ...[1, 2].map((n) => ['Case', fakeId('500', n), { AccountId: under(accounts) }] as const),
+        ['Entitlement', E1, { AccountId: under(accounts) }],
+        ...[1, 2, 3].map(
+          (n) =>
+            [
+              'Opportunity',
+              fakeId('006', n),
+              { AccountId: under(accounts), IsWon: next(2) === 0 },
+            ] as const,
+        ),
+      ];
+      for (const [name, Id, row] of others) org.add(name, { Id, ...row });
+      const named: Named = [
+        ...['Note__c', 'Case', 'Entitlement', 'Opportunity'].map(
+          (name) => [name, others.filter(([of]) => of === name).map(([, id]) => id)] as const,
+        ),
+        ['Contact', contacts],
+        ['Account', accounts],
+      ];
+
+      const foreseen = await foreseeNeverBack({
+        deletes: new Map(named),
+        written: named.map(([name]) => name).reverse(),
+        describe: describeTarget,
+        query: async (soql) => (await org.query(soql)).records,
+      });
+      const { carried } = await carry(org, named);
+      const lost = new Map(named.map(([name]) => [name, carried.answered(name).notComingBack]));
+      for (const [name] of named) {
+        expect(successes(carried.answered(name).outcomes), `${name}, ${seed}`).not.toContain(false);
+      }
+      await bringBack(org, named);
+
+      for (const [name, ids] of named) {
+        expect(ids.length - held(org, name).length, `${name}, ${seed}`).toBe(lost.get(name));
+        expect(foreseen.get(name) ?? 0, `${name}, ${seed}`).toBe(lost.get(name));
+        told += lost.get(name) ?? 0;
+      }
+    }
+    expect(told).toBeGreaterThan(60);
   });
 });

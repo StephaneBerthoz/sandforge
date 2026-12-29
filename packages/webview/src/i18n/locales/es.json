@@ -2855,6 +2855,8 @@
       "relationsDeletedFirst_other": "{{count}} relaciones con otras cuentas de los contactos que se van con estas cuentas se eliminaron primero, como pide Salesforce antes de eliminar una cuenta: quitar la ejecución no puede recuperarlas.",
       "goneWithTheirsUnknown_one": "No se sabe si {{count}} registro de {{object}} se fue con el registro de {{parent}} del que cuelga, porque se perdió la respuesta a esa eliminación: la próxima ejecución lo busca.",
       "goneWithTheirsUnknown_other": "No se sabe si {{count}} registros de {{object}} se fueron con los registros de {{parent}} de los que cuelgan, porque se perdió la respuesta a esa eliminación: la próxima ejecución los busca.",
+      "notComingBack_one": "{{count}} registro de {{object}} se eliminó antes que un registro del que cuelga o al que hace referencia, que la ejecución también eliminó: Salesforce no lo restaura desde la papelera de reciclaje, así que quitar la ejecución no puede recuperarlo.",
+      "notComingBack_other": "{{count}} registros de {{object}} se eliminaron antes que un registro del que cuelgan o al que hacen referencia, que la ejecución también eliminó: Salesforce no restaura ninguno desde la papelera de reciclaje, así que quitar la ejecución no puede recuperarlos.",
       "filesUnplanned_one": "{{count}} registro escrito no estaba en el origen cuando se buscaron los archivos: la próxima ejecución copia sus archivos.",
       "filesUnplanned_other": "{{count}} registros escritos no estaban en el origen cuando se buscaron los archivos: la próxima ejecución copia sus archivos.",
       "filesHeldUnrecorded": "No se pudieron anotar los archivos que el destino ya tenía ({{why}}): la próxima ejecución los busca de nuevo.",

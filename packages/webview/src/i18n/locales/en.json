@@ -2855,6 +2855,8 @@
       "relationsDeletedFirst_other": "{{count}} relations to other accounts of the contacts that go with these accounts were deleted first, as Salesforce asks before it deletes an account: the removal of the run cannot bring them back.",
       "goneWithTheirsUnknown_one": "Whether {{count}} record of {{object}} went with the record of {{parent}} it hangs from is not known, the answer to that delete being lost: the next run looks for it.",
       "goneWithTheirsUnknown_other": "Whether {{count}} records of {{object}} went with the records of {{parent}} they hang from is not known, the answer to that delete being lost: the next run looks for them.",
+      "notComingBack_one": "{{count}} record of {{object}} was deleted before a record it hangs from or names, which the run deleted too: Salesforce does not restore it from the recycle bin, so the removal of the run cannot bring it back.",
+      "notComingBack_other": "{{count}} records of {{object}} were deleted before a record they hang from or name, which the run deleted too: Salesforce restores none of those from the recycle bin, so the removal of the run cannot bring them back.",
       "filesUnplanned_one": "{{count}} record written was not in the source when the files were looked up: the next run copies its files.",
       "filesUnplanned_other": "{{count}} records written were not in the source when the files were looked up: the next run copies their files.",
       "filesHeldUnrecorded": "The files the target already held could not be recorded ({{why}}): the next run looks them up again.",

@@ -2855,6 +2855,8 @@
       "relationsDeletedFirst_other": "{{count}} relações com outras contas dos contatos que vão com estas contas foram excluídas primeiro, como o Salesforce pede antes de excluir uma conta: remover a execução não consegue recuperá-las.",
       "goneWithTheirsUnknown_one": "Não se sabe se {{count}} registro de {{object}} foi com o registro de {{parent}} ao qual está ligado, pois a resposta a essa exclusão se perdeu: a próxima execução o procura.",
       "goneWithTheirsUnknown_other": "Não se sabe se {{count}} registros de {{object}} foram com os registros de {{parent}} aos quais estão ligados, pois a resposta a essa exclusão se perdeu: a próxima execução os procura.",
+      "notComingBack_one": "{{count}} registro de {{object}} foi excluído antes de um registro ao qual está ligado ou que referencia, que a execução também excluiu: o Salesforce não o restaura da lixeira, então remover a execução não consegue recuperá-lo.",
+      "notComingBack_other": "{{count}} registros de {{object}} foram excluídos antes de um registro ao qual estão ligados ou que referenciam, que a execução também excluiu: o Salesforce não restaura nenhum deles da lixeira, então remover a execução não consegue recuperá-los.",
       "filesUnplanned_one": "{{count}} registro gravado não estava na origem quando os arquivos foram procurados: a próxima execução copia seus arquivos.",
       "filesUnplanned_other": "{{count}} registros gravados não estavam na origem quando os arquivos foram procurados: a próxima execução copia seus arquivos.",
       "filesHeldUnrecorded": "Não foi possível anotar os arquivos que o destino já tinha ({{why}}): a próxima execução os procura de novo.",

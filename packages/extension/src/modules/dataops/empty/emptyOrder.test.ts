@@ -155,6 +155,30 @@ describe('emptyOrderOf, the whole sales org', () => {
 });
 
 describe('emptyOrderOf, objects picked', () => {
+  it('keeps the order it is given where nothing else says, the names’ order otherwise', async () => {
+    const org = salesOrg();
+    const picked = ['Lead', 'Contact', 'Campaign', 'Account'];
+    const { affected } = await orderOf(org, picked, picked);
+    const namesOf = (order: EmptyOrder): string[] => order.passes.map((p) => p.objectApiName);
+
+    // The contacts go with their account: after it, wherever they are given.
+    const relations = [
+      { child: 'Contact', field: 'AccountId', parent: 'Account', kind: 'cascade' as const },
+    ];
+    expect(namesOf(emptyOrderOf(affected, relations, picked))).toEqual([
+      'Lead',
+      'Campaign',
+      'Account',
+      'Contact',
+    ]);
+    expect(namesOf(emptyOrderOf(affected, relations))).toEqual([
+      'Account',
+      'Campaign',
+      'Contact',
+      'Lead',
+    ]);
+  });
+
   it('sets orders back to Draft when they only go along with their account', async () => {
     const { order } = await orderOf(salesOrg(), ['Account'], WHOLE_ORG);
 

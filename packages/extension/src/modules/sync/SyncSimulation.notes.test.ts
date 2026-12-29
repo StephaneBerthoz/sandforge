@@ -796,6 +796,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         RUN_NOTES.hangingFromUnread('Contact', why),
         RUN_NOTES.relationsDeletedFirst(1),
         RUN_NOTES.goneWithTheirsUnknown(3, 'Contact', 'Account'),
+        RUN_NOTES.notComingBack(2, 'Case'),
         FILE_NOTES.unplanned(4),
         FILE_NOTES.answersLost(5),
         FILE_NOTES.earlierCopiesLeft(['00P1', '00P2'], 'ENTITY_IS_LOCKED; DELETE_FAILED'),
@@ -806,6 +807,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['hangingFromUnread', { object: 'Contact', why }],
       ['relationsDeletedFirst', { count: 1 }],
       ['goneWithTheirsUnknown', { count: 3, object: 'Contact', parent: 'Account' }],
+      ['notComingBack', { count: 2, object: 'Case' }],
       ['filesUnplanned', { count: 4 }],
       ['filesAnswersLost', { count: 5 }],
       [

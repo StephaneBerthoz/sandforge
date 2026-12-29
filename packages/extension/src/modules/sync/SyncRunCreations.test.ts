@@ -1406,6 +1406,36 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     expect(run?.firstWrittenAt).toBeDefined();
   });
 
+  it('keeps which of them the org brings back no more, whatever a line holds, and none where it was not told', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const many = Array.from({ length: IDS_PER_LINE + 10 }, (_, n) => fakeId('003', 1_000 + n));
+
+    recorder.toDelete?.('Contact', many);
+    await recorder.deleting?.('Contact', many);
+    recorder.deleteAnswered?.('Contact', []);
+    recorder.notComingBack?.('Contact', many);
+    recorder.toDelete?.('Account', [G1]);
+    await recorder.deleting?.('Account', [G1]);
+    recorder.deleteAnswered?.('Account', []);
+    await recorder.flush();
+
+    const run = await store.get('run-1');
+    expect(run?.notComingBack).toEqual([{ objectApiName: 'Contact', ids: many }]);
+    // They stay among those it deleted, whose removal asks the org for each.
+    expect(run?.deleted).toEqual([
+      { objectApiName: 'Contact', ids: many },
+      { objectApiName: 'Account', ids: [G1] },
+    ]);
+
+    const other = store.recorder(start('run-2'));
+    other.toDelete?.('Account', [G2]);
+    await other.deleting?.('Account', [G2]);
+    await other.flush();
+    expect(await store.get('run-2')).not.toHaveProperty('notComingBack');
+  });
+
   it('keeps named the records of a call it never read the answer of, killed or broken once out', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

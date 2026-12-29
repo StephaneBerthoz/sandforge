@@ -620,7 +620,7 @@ const unkeptSchema = z.object({
 
 /**
  * A line before a call that deletes records of the target — a delta run's
- * carrying of what the source deleted (`SyncOrchestrator.carryDeletions`) —
+ * carrying of what the source deleted (`DeletionsCarried`) —
  * naming them, and when: ids alone, written, and on disk, before the call
  * goes. The records can be ones the target held before any run, tied by the
  * write's key; they go to its recycle bin, and the run's removal brings them
@@ -660,6 +660,18 @@ const deletedSchema = z.object({
     object: objectSchema,
     ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
     held: heldSchema,
+    at: dateSchema,
+  }),
+});
+
+/**
+ * A line once the org deleted a record that some deleted earlier hang from or
+ * name: those, which it brings back no more (`DeletionsCarried`).
+ */
+const notComingBackSchema = z.object({
+  notComingBack: z.object({
+    object: objectSchema,
+    ids: z.array(idSchema).min(1).max(IDS_PER_LINE),
     at: dateSchema,
   }),
 });
@@ -1035,6 +1047,12 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   deleted?: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * Of {@link deleted}, those gone before a record they hang from or name that
+   * it deleted too, per object: Salesforce brings none of them back. Absent
+   * when none, and from a run kept before 1.96.0, which did not tell.
+   */
+  notComingBack?: Array<{ objectApiName: string; ids: string[] }>;
+  /**
    * The encrypted fields it wrote to records the target held whose values
    * from before were not kept, read masked: per object, each field once.
    * Absent when none.
@@ -1179,6 +1197,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const overwrites = new OverwritesRead();
   /** What it deleted, named before each call and answered after, as what it wrote over is. */
   const deletions = new OverwritesRead();
+  /** Of those, the ones the org brings back no more, per object. */
+  const notComingBack = new Map<string, string[]>();
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
@@ -1276,6 +1296,12 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       wrote(at, false);
       times.answered(`delete ${object}`, at);
       deletions.answer(object, notDeleted);
+      continue;
+    }
+    const gone = notComingBackSchema.safeParse(value);
+    if (gone.success) {
+      const { object, ids } = gone.data.notComingBack;
+      notComingBack.set(object, [...(notComingBack.get(object) ?? []), ...ids]);
       continue;
     }
     const sending = sendingSchema.safeParse(value);
@@ -1434,6 +1460,11 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
         }
       : {}),
     ...(deleted.length > 0 ? { deleted } : {}),
+    ...(notComingBack.size > 0
+      ? {
+          notComingBack: [...notComingBack].map(([objectApiName, ids]) => ({ objectApiName, ids })),
+        }
+      : {}),
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
@@ -1869,6 +1900,11 @@ export interface SyncCreationRecorder {
    *   before the call: see {@link overwriting}.
    */
   deleted?(objectApiName: string, ids: readonly string[], held?: readonly HeldStamp[]): void;
+  /**
+   * Of the records the run deleted of `objectApiName`, some the org brings
+   * back no more, a record they hang from or name being deleted after them.
+   */
+  notComingBack?(objectApiName: string, ids: readonly string[]): void;
   /**
    * A write of an insert or an upsert of `objectApiName` answered: of the
    * records it wrote, created or found, each source record's id and its
@@ -2360,6 +2396,20 @@ export class SyncRunCreations {
         for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
           const lineIds = valid.slice(from, from + IDS_PER_LINE);
           append({ deleted: { object: objectApiName, ids: lineIds, ...heldOf(lineIds), at } });
+        }
+      },
+      notComingBack: (objectApiName, ids) => {
+        if (!objectSchema.safeParse(objectApiName).success) return;
+        const valid = ids.filter((id) => idSchema.safeParse(id).success);
+        const at = new Date().toISOString();
+        for (let from = 0; from < valid.length; from += IDS_PER_LINE) {
+          append({
+            notComingBack: {
+              object: objectApiName,
+              ids: valid.slice(from, from + IDS_PER_LINE),
+              at,
+            },
+          });
         }
       },
       copies: (objectApiName, pairs) => {

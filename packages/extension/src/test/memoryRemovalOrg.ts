@@ -52,6 +52,10 @@
  *   "associated with the following entitlements"), though the account's
  *   describe flags the lookup as one its delete takes along: seen live, an
  *   emptying of a scratch org, 13/11.
+ * - An account an opportunity closed won names (`IsWon`) is refused its delete
+ *   (`DELETE_FAILED`, "some opportunities of this account were closed won"),
+ *   though its describe flags that lookup too as one its delete takes along:
+ *   seen live, a removal of a clone. The opportunity itself goes on its own.
  * - An account whose own contact holds a relation to another account
  *   (`AccountContactRelation`, in an org with Contacts to Multiple Accounts)
  *   is refused its delete (`DELETE_FAILED`, "one or more of its direct
@@ -1241,6 +1245,17 @@ export class MemoryRemovalOrg implements RemovalOrg {
         message:
           `Your attempt to delete ${id} could not be completed because it is associated ` +
           `with the following entitlements.: ${String(entitled.row.Id)}`,
+      };
+    }
+    const won = taken.some(
+      (held) => held.objectApiName === 'Opportunity' && held.row.IsWon === true,
+    );
+    if (won && objectApiName === 'Account') {
+      return {
+        statusCode: 'DELETE_FAILED',
+        message:
+          `Your attempt to delete ${id} could not be completed because some opportunities of ` +
+          'this account were closed won.',
       };
     }
     const related = objectApiName === 'Account' ? this.relatedElsewhere(id) : [];

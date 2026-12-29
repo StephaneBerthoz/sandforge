@@ -34,13 +34,18 @@ const field = (name: string, type = 'string', more: object = {}) => ({
   ...more,
 });
 const KEY = field('Ext_Id__c', 'string', { externalId: true, idLookup: true });
+/** What an account's describe lists at it: its contacts go with it, a case keeps it. */
+const UNDER_AN_ACCOUNT = [
+  { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+  { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+];
 const DESCRIBES = {
   Account: targetWriteFieldsOf({
     name: 'Account',
     createable: true,
     updateable: true,
     fields: [field('Id', 'id'), KEY, field('Name')],
-    childRelationships: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    childRelationships: UNDER_AN_ACCOUNT,
   }),
   Contact: targetWriteFieldsOf({
     name: 'Contact',
@@ -52,6 +57,12 @@ const DESCRIBES = {
       field('LastName'),
       field('AccountId', 'reference', { referenceTo: ['Account'] }),
     ],
+  }),
+  Case: targetWriteFieldsOf({
+    name: 'Case',
+    createable: true,
+    updateable: true,
+    fields: [field('Id', 'id'), KEY, field('AccountId', 'reference', { referenceTo: ['Account'] })],
   }),
 };
 type Name = keyof typeof DESCRIBES;
@@ -68,12 +79,13 @@ const IN_A_CYCLE = {
       field('Name'),
       field('Key_Contact__c', 'reference', { referenceTo: ['Contact'] }),
     ],
-    childRelationships: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
+    childRelationships: UNDER_AN_ACCOUNT,
   }),
 };
 
 const [A, B, C] = [fakeId('001', 1), fakeId('001', 2), fakeId('003', 1)];
 const [AT, BT, CT] = [fakeId('001', 901), fakeId('001', 902), fakeId('003', 901)];
+const [K, KT] = [fakeId('500', 1), fakeId('500', 901)];
 const FIRST = '2026-10-13T09:00:00.000Z';
 const LATEST = '2026-10-13T12:00:00.000Z';
 
@@ -146,10 +158,12 @@ function orgs(
   const source: Record<Name, Row[]> = {
     Account: [{ Id: B, Ext_Id__c: given.keyless ? null : 'B', Name: 'B' }],
     Contact: [{ Id: C, Ext_Id__c: 'C', LastName: 'C', AccountId: B }],
+    Case: [],
   };
   const deleted: Record<Name, Row[]> = {
     Account: [{ Id: A, Ext_Id__c: 'A', Name: 'A' }],
     Contact: [],
+    Case: [],
   };
   const target = new Map<string, Row & { type: Name }>([
     [AT, { Id: AT, Ext_Id__c: 'A', Name: 'A', type: 'Account' }],
@@ -238,6 +252,9 @@ function orgs(
           return { success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: No'] };
         }
         if (!target.has(id)) return { success: false, errors: ['ENTITY_IS_DELETED: gone'] };
+        if (held('Case', 'AccountId', id).length > 0) {
+          return { success: false, errors: ['DELETE_FAILED: associated with the following cases'] };
+        }
         target.delete(id);
         // The platform deletes an account's contacts with it.
         for (const [child, row] of target) if (row.AccountId === id) target.delete(child);
@@ -334,6 +351,34 @@ describe('the deletions of a delta run', () => {
     expect(result.status).toBe('success');
     expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
     expect(pair.marks.get('Contact')?.watermark).toBe(LATEST);
+  });
+
+  it('delete a case before its account, which it keeps, and count it as one the removal of the run cannot bring back', async () => {
+    const pair = orgs({
+      run: { objects: [object('Account', 0), object('Contact', 1), object('Case', 2)] },
+    });
+    pair.source.Contact = [];
+    pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+    pair.deleted.Case = [{ Id: K, Ext_Id__c: 'K' }];
+    pair.target.set(KT, { Id: KT, Ext_Id__c: 'K', AccountId: AT, type: 'Case' });
+
+    const result = await pair.run();
+
+    expect(pair.writes()).toEqual(['upsert Account', 'delete Case', 'delete Account']);
+    expect(result.status).toBe('success');
+    const [accounts, contacts, cases] = result.objectResults;
+    expect(cases.delta).toMatchObject({ deleted: 1, notComingBack: 1, recorded: LATEST });
+    expect(cases.errors).toEqual([
+      '1 record(s) of Case were deleted before a record they hang from or name, which the run ' +
+        'deleted too: Salesforce restores none of those from the recycle bin, so the removal of ' +
+        'the run cannot bring them back.',
+    ]);
+    // The contact went with its account: it comes back with it, and nothing is said of either.
+    for (const { delta, errors } of [accounts, contacts]) {
+      expect(delta).toMatchObject({ deleted: 1 });
+      expect(delta).not.toHaveProperty('notComingBack');
+      expect(errors).toEqual([]);
+    }
   });
 
   it('take the contacts of an account the target refuses to delete, and the account once more', async () => {

@@ -45,4 +45,8 @@ export const RUN_NOTES = {
     `Whether ${records} record(s) of ${objectApiName} went with the record(s) of ${parent} ` +
     'they hang from is not known, the answer to that delete being lost: the next run looks ' +
     'for them.',
+  notComingBack: (records: number, objectApiName: string): string =>
+    `${records} record(s) of ${objectApiName} were deleted before a record they hang from or ` +
+    'name, which the run deleted too: Salesforce restores none of those from the recycle bin, ' +
+    'so the removal of the run cannot bring them back.',
 } as const;

@@ -84,6 +84,12 @@ export interface TargetWriteFields {
    * account. Absent when the describe did not say.
    */
   deletedWith?: ReadonlySet<string>;
+  /**
+   * The lookups at the object, each `Child.Field`, whose record keeps the
+   * platform from deleting the one it names (`restrictedDelete`): a case, its
+   * account. Absent when the describe did not say.
+   */
+  heldBy?: ReadonlySet<string>;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -163,6 +169,7 @@ export function targetWriteFieldsOf(described: {
     childSObject: string;
     field: string;
     cascadeDelete?: boolean;
+    restrictedDelete?: boolean;
   }>;
 }): TargetWriteFields {
   const writable = described.fields.filter((f) => f.createable === true);
@@ -170,6 +177,12 @@ export function targetWriteFieldsOf(described: {
   const saysKeys = described.fields.some((f) => typeof f.idLookup === 'boolean');
   const saysEdits = described.fields.some((f) => typeof f.updateable === 'boolean');
   const saysFilters = described.fields.some((f) => typeof f.filterable === 'boolean');
+  const lookupsThat = (flag: 'cascadeDelete' | 'restrictedDelete'): Set<string> =>
+    new Set(
+      (described.childRelationships ?? [])
+        .filter((child) => child[flag] === true)
+        .map((child) => `${child.childSObject}.${child.field}`),
+    );
   return {
     creatable: new Set(writable.map((f) => f.name)),
     references: new Set(writable.filter((f) => f.type === 'reference').map((f) => f.name)),
@@ -203,13 +216,7 @@ export function targetWriteFieldsOf(described: {
       ? { filterable: new Set(described.fields.filter((f) => f.filterable).map((f) => f.name)) }
       : {}),
     ...(described.childRelationships
-      ? {
-          deletedWith: new Set(
-            described.childRelationships
-              .filter((child) => child.cascadeDelete === true)
-              .map((child) => `${child.childSObject}.${child.field}`),
-          ),
-        }
+      ? { deletedWith: lookupsThat('cascadeDelete'), heldBy: lookupsThat('restrictedDelete') }
       : {}),
   };
 }

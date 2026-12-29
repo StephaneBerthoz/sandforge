@@ -413,6 +413,13 @@ export interface SyncDeltaOutcome {
   deleted: number;
   /** Target deletes the org refused. */
   deleteFailed: number;
+  /**
+   * Of `deleted`, the records Salesforce brings back no more, a record they
+   * hang from or name being deleted after them: the removal of the run cannot
+   * bring them back. In a simulation, those a run may lose so, at most.
+   * Absent when none.
+   */
+  notComingBack?: number;
   /** Why the deletions could not be carried, when they could not. */
   deletionError?: string;
   /**

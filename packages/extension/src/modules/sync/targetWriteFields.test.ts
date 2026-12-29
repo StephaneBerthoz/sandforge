@@ -44,6 +44,21 @@ describe('targetWriteFieldsOf', () => {
     ).toEqual([]);
   });
 
+  it('reads what the platform deletes with a record of the object, and what keeps it from being deleted', () => {
+    const described = { name: 'Account', fields: [{ name: 'Id', type: 'id' }] };
+    const read = targetWriteFieldsOf({
+      ...described,
+      childRelationships: [
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+        { childSObject: 'Lead', field: 'ConvertedAccountId', cascadeDelete: false },
+      ],
+    });
+    expect([...(read.deletedWith ?? [])]).toEqual(['Contact.AccountId']);
+    expect([...(read.heldBy ?? [])]).toEqual(['Case.AccountId']);
+    expect(targetWriteFieldsOf(described)).not.toHaveProperty('heldBy');
+  });
+
   it('says of the account whether the target has person accounts, and of no other object', () => {
     const withPersons = targetWriteFieldsOf({
       name: 'Account',

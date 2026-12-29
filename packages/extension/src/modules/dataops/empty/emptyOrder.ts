@@ -188,10 +188,16 @@ function isOrderReason(field: string): field is OrderReason {
  *
  * @param relations - The lookups the emptied objects' describes and those of
  *   the objects going along list.
+ * @param given - The emptied objects in the order that decides where no
+ *   constraint does; their names' order when absent.
  */
-export function emptyOrderOf(affected: Affected, relations: readonly Relation[]): EmptyOrder {
+export function emptyOrderOf(
+  affected: Affected,
+  relations: readonly Relation[],
+  given?: readonly string[],
+): EmptyOrder {
   const { constraints, beforeParent } = orderConstraintsOf(affected, relations);
-  const names = [...affected.emptied].sort();
+  const names = given ? [...given] : [...affected.emptied].sort();
   // Each constraint stands as a tie that places its two objects so — a
   // parent first for records that go along, a child first otherwise — the
   // reason in the tie's field, which nothing else reads.

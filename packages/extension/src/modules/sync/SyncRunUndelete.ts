@@ -1,8 +1,7 @@
 /**
  * Bringing back what a Sync run deleted: the records of the target a delta
- * run deleted because the source had deleted them
- * (`SyncOrchestrator.carryDeletions`), as the run named them in its file,
- * taken out of the target's recycle bin by their ids — `undelete`, as a
+ * run deleted because the source had deleted them (`DeletionsCarried`), as
+ * the run named them in its file, taken out of the target's recycle bin by their ids — `undelete`, as a
  * DataOps restore brings back the records deleted since its snapshot.
  *
  * Tied by the write's key, they can be records the target held before any

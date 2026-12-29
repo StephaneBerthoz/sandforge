@@ -929,6 +929,8 @@ interface CarriedDeletions {
   notes: string[];
   /** Whether the pass read every deleted row it asked for, and kept none back. */
   complete: boolean;
+  /** Of `deleted`, those the removal of the run cannot bring back. */
+  notComingBack: number;
 }
 
 /** What a run is to delete of an object, before it does. */
@@ -972,7 +974,7 @@ function deleteConfigOf(objectApiName: string, of?: SyncObjectConfig): SyncObjec
 function deletionsOf(
   objectApiName: string,
   { error, notes, complete }: DeletionsPlanned,
-  { outcomes, notes: said, unanswered, failure }: DeletionsAnswered,
+  { outcomes, notes: said, unanswered, failure, notComingBack }: DeletionsAnswered,
 ): CarriedDeletions {
   const written = buildObjectResult(objectApiName, 'delete', outcomes, said);
   const failed =
@@ -987,6 +989,7 @@ function deletionsOf(
     ...(why !== undefined ? { error: why } : {}),
     notes: [...(failed !== undefined ? [failed] : []), ...written.errors, ...notes],
     complete: complete && !unanswered,
+    notComingBack,
   };
 }
 
@@ -2371,30 +2374,17 @@ export class SyncOrchestrator {
       }
     };
     /**
-     * Carry the deletions waiting, those of the objects whose records hang
-     * from another's first (`deletionOrder`), a record deleted with the one it
-     * hangs from left to go with it (`DeletionsCarried`). Answers whether a
-     * cancel cut them short: the run ends there (`stopHere`).
+     * Carry the deletions waiting: what each object keeps is told of those
+     * whose records hang from another's first (`deletionOrder`), then all go
+     * in the order that leaves the bin the most to give back
+     * (`DeletionsCarried`). Answers whether a cancel cut them short: the run
+     * ends there (`stopHere`).
      */
     const carryWaitingDeletions = async (): Promise<boolean> => {
       const { describeTargetFields, queryTargetRows, creations, pauseGate, signal } = this.deps;
       const waited = new Map(deletionsWaiting);
-      const tallies = new Map<string, ReturnType<SyncOrchestrator['tallyObjectDeletions']>>();
-      const tallyOf = ({ objectConfig, changedSince }: WaitingDeletions) => {
-        const name = objectConfig.objectApiName;
-        const asked =
-          tallies.get(name) ?? this.tallyObjectDeletions(objectConfig, changedSince, links);
-        tallies.set(name, asked);
-        return asked;
-      };
-      const order = await deletionOrder([...waited.keys()], describeTargetFields);
       const carried = new DeletionsCarried({
-        order,
-        named: async (name) => {
-          const waiting = waited.get(name);
-          const tallied = waiting && (await tallyOf(waiting));
-          return tallied && 'tally' in tallied ? tallied.tally.ids : [];
-        },
+        objects: [...waited.keys()].reverse(),
         ...(describeTargetFields ? { describe: describeTargetFields } : {}),
         ...(queryTargetRows ? { query: queryTargetRows } : {}),
         stamps: async (name, ids) =>
@@ -2407,6 +2397,7 @@ export class SyncOrchestrator {
             ids.map((Id) => ({ Id })),
           ),
         ...(creations ? { creations } : {}),
+        ...(pauseGate ? { whilePaused: () => pauseGate.whilePaused(signal) } : {}),
         onDeleted: noteDeleted,
         ...(signal ? { signal } : {}),
       });
@@ -2424,7 +2415,7 @@ export class SyncOrchestrator {
         }
       };
       try {
-        for (const name of order) {
+        for (const name of await deletionOrder([...waited.keys()], describeTargetFields)) {
           const waiting = waited.get(name);
           if (!waiting) continue;
           await pauseGate?.whilePaused(signal);
@@ -2434,7 +2425,7 @@ export class SyncOrchestrator {
           }
           const plan = await this.planDeletions(
             waiting.objectConfig,
-            await tallyOf(waiting),
+            await this.tallyObjectDeletions(waiting.objectConfig, waiting.changedSince, links),
             await this.leftHangingUnder(name, objectResults, notReadWhole),
             {
               objects: sortedObjects,
@@ -2450,9 +2441,9 @@ export class SyncOrchestrator {
           );
           planned.set(name, plan);
           deletionsWaiting.delete(name);
-          await carried.carry(name, plan.ids);
+          await carried.take(name, plan.ids);
         }
-        await carried.rest();
+        await carried.send();
       } catch (err: unknown) {
         // Stopped between two batches of deletes: those sent are done, the
         // rest are read again by the next run, from the same watermark.
@@ -5594,7 +5585,7 @@ export class SyncOrchestrator {
 
   /**
    * Take out of what each object would delete the records the run keeps for
-   * what hangs from them, as {@link carryDeletions} keeps them and in the
+   * what hangs from them, as {@link planDeletions} keeps them and in the
    * same order, and say why.
    */
   private async simulateKept(

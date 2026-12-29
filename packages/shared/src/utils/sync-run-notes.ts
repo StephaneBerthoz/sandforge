@@ -94,6 +94,12 @@ export const RUN_SENTENCES: readonly Wording[] = [
     'Whether {{count}} record(s) of {{object}} went with the record(s) of {{parent}} they hang ' +
       'from is not known, the answer to that delete being lost: the next run looks for them.',
   ),
+  wording(
+    'syncNotes.run.notComingBack',
+    '{{count}} record(s) of {{object}} were deleted before a record they hang from or name, ' +
+      'which the run deleted too: Salesforce restores none of those from the recycle bin, so ' +
+      'the removal of the run cannot bring them back.',
+  ),
 
   // Files.
   wording(
