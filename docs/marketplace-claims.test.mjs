@@ -1654,7 +1654,7 @@ test('anchor: the first SandForge view of a window refreshes expired org session
   );
   assert.match(
     read(...EXT, 'src', 'core', 'connection', 'startupValidation.ts'),
-    /getJsforceConnection\(org\.id, orgRegistry, orgManager\)/,
+    /getJsforceConnection\(org\.id, orgRegistry, orgManager, \{ unasked: true \}\)/,
     'the startup sweep no longer goes through the connection path that refreshes a token',
   );
   const helper = read(...EXT, 'src', 'core', 'connection', 'ConnectionHelper.ts');
