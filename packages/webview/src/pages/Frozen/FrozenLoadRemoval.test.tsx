@@ -1233,6 +1233,30 @@ describe('FrozenLoadRemoval', () => {
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
+    it('opens the removal that leaves the records changed since from the first way out, unticked, and sends it so', () => {
+      const onDismiss = vi.fn();
+      render(
+        <FrozenLoadRemoval
+          records={LOADED}
+          onAnswered={vi.fn()}
+          reloadRefusal={refusal(onDismiss)}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+      expect(
+        (screen.getByTestId('frozen-removal-include-changed') as HTMLInputElement).checked,
+      ).toBe(false);
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(sent('frozen:remove')?.payload).toEqual({
+        targetOrgId: 'org-dev',
+        loadedAt: LOADED.loadedAt,
+      });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps the records changed since out of a removal asked from its own button', () => {
       render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} reloadRefusal={refusal()} />);
 

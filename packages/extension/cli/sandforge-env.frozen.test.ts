@@ -875,6 +875,10 @@ describe('plan and apply a frozen resource', () => {
     const applied = await apply();
     expect(applied.code).toBe(1);
     expect(world.org.all('Contact').map((row) => row['Id'])).toContain('003000000000990AAA');
+    // Its first way out, played below: under another name, beside what stays.
+    expect(claims?.refusal).toContain(
+      "To delete nothing of anyone's, give the resource another name in the file",
+    );
   });
 
   it('creates a resource under another name beside what the one it was leaves, a contact made by hand under its account', async () => {

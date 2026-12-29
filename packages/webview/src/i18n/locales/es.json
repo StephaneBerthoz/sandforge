@@ -8369,9 +8369,10 @@
     },
     "reloadRefused": {
       "title": "Recarga rechazada: no se escribió nada en {{org}}",
-      "wayOut": "Quite primero la carga: sus registros van a la papelera de {{org}}, incluidos los modificados desde entonces y lo que se añadió bajo ellos desde entonces — en un sandbox compartido, el trabajo de otra persona —, una vez escrito el nombre de la org. Después cargue de nuevo el dataset. O cancele: nada cambia.",
+      "wayOut": "Para no eliminar nada que sea de otra persona, elimine los registros de la carga salvo estos: se quedan en {{org}}, con lo que se modificó y se añadió desde entonces. Después desmarque «{{reload}}» y cargue el dataset: queda junto a ellos. O elimínelos con el resto de la carga: sus registros van a la papelera de {{org}}, incluidos los modificados desde entonces y lo que se añadió bajo ellos desde entonces — en un sandbox compartido, el trabajo de otra persona. Después cargue de nuevo el dataset. En ambos casos, no se elimina nada hasta que escriba el nombre de la org. O cancele: nada cambia.",
       "noWayOut": "Esta carga no se puede quitar desde aquí, como dice la tarjeta más abajo: la recarga no puede reemplazarla, y no se eliminó nada.",
-      "takeBack": "Quitar primero la carga…"
+      "takeBackLeaving": "Eliminar los registros de la carga salvo estos…",
+      "takeBack": "Eliminar los registros de la carga con estos…"
     },
     "coverage": {
       "truncated": "El descubrimiento se detuvo en {{objects}} objetos (límite {{maxNodes}}): los objetos más alejados de la raíz no se leyeron, así que a este dataset pueden faltarle algunos. Aumente maxNodes en la configuración avanzada y vuelva a ejecutarlo.",

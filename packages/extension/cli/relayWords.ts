@@ -7,6 +7,7 @@
  * apply's removals said "--sweep takes them first", which only a destroy takes.
  */
 
+import { commandOf } from './invocation.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 
 /** The command that relays this script's lines to whoever reads them, when one does. */
@@ -42,6 +43,26 @@ export function startedByTheServer(): boolean {
  */
 export function envWords(option: string, words: string): string {
   return relayedByAnEnvironment() ? words : option;
+}
+
+/**
+ * The ways past a reload refused for the records it would leave
+ * (`REPLACE_LEAVES_RECORDS`), for the reader of an environment, who runs
+ * neither the removal nor the load the refusal names: under another name, the
+ * resource is created beside what the one before leaves; a destroy told to
+ * include what changed takes that too.
+ */
+export function environmentWaysOut(): { leaveThem: string; takeThem: string } {
+  return {
+    leaveThem:
+      "To delete nothing of anyone's, give the resource another name in the file, wherever the " +
+      'file names it, then apply: what it wrote is deleted but for these records, which stay ' +
+      'with what was changed and added since, and it is created beside them.',
+    takeThem:
+      `Or delete what the environment created first (${commandOf('env')} destroy ` +
+      '--include-changed deletes too what was changed since, and what was added under it since, ' +
+      'whoever changed or made it), then apply.',
+  };
 }
 
 /**

@@ -315,7 +315,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       );
       expect(refusal?.message).toContain('Nothing was written.');
       expect(refusal?.message).toContain(
-        'those changed since, and what was added under them since, are deleted too when the removal is told to include them',
+        'those changed since, and what was added under them since, are deleted too when the removal is told to include them, whoever changed or made them',
       );
       // Nothing here is deactivated: no other way out is offered.
       expect(refusal?.message).not.toContain('deactivate');
@@ -360,6 +360,41 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(errors('frozen:load:preview:error')[0]?.code).not.toBe('REPLACE_LEAVES_RECORDS');
       expect(errors()[0]?.code).toBe('REPLACE_LEAVES_RECORDS');
       expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
+    });
+
+    it('names first the way that deletes nothing of anyone’s, which works: the contact and its account stay', async () => {
+      // It named one way alone, a removal told to include what was added
+      // since, which deletes the contact.
+      const remove = (payload: Record<string, unknown> = {}) =>
+        handler.handle(
+          buildMsg('frozen:remove', {
+            targetOrgId: TARGET_ORG,
+            loadedAt: LAST_WRITE,
+            ...payload,
+          }),
+        );
+      await reload();
+      const message = errors()[0]?.message ?? '';
+      const first = message.indexOf(
+        "To delete nothing of anyone's, delete the records of the load with a removal",
+      );
+      vi.mocked(deps.broker.postToWebview).mockClear();
+
+      await remove();
+      const left = { accounts: tied.ids('Account'), contacts: tied.ids('Contact') };
+      await handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG }));
+
+      expect(first).toBeGreaterThan(0);
+      expect(first).toBeLessThan(
+        message.indexOf('Or delete the records of the load first with these'),
+      );
+      expect(left).toEqual({ accounts: [ACCOUNT], contacts: [BY_HAND] });
+      expect(errors()).toEqual([]);
+      expect(loaderLoad).toHaveBeenCalledTimes(1);
+
+      // And what it says the other way takes.
+      await remove({ includeChanged: true });
+      expect(tied.ids('Contact')).toEqual([]);
     });
 
     it('goes on once that contact no longer hangs from the account', async () => {
@@ -594,6 +629,124 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
       expect(loaderLoad).toHaveBeenCalledTimes(1);
     });
 
+    describe('in an org that writes a relation to its account with each contact', () => {
+      /** The relation the org wrote with the contact made by hand. */
+      const ITS_RELATION = id('07k', 2);
+      /** A relation of `contact` to `account`, made at `at`. */
+      const relation = (recordId: string, contact: string, at: string, isDirect = true) =>
+        made(recordId, 'Relation', at, {
+          ContactId: contact,
+          AccountId: ACCOUNT,
+          IsDirect: isDirect,
+        });
+
+      beforeEach(() => {
+        const cascade = (childSObject: string, field: string) => ({
+          childSObject,
+          field,
+          cascadeDelete: true,
+        });
+        tied.shape('Account', {
+          children: [
+            cascade('Contact', 'AccountId'),
+            cascade('AccountContactRelation', 'AccountId'),
+          ],
+        });
+        tied.shape('Contact', { children: [cascade('AccountContactRelation', 'ContactId')] });
+        tied.shape('AccountContactRelation', {
+          fields: [...TIED_DEFAULT_FIELDS, 'IsDirect'],
+          references: { ContactId: ['Contact'], AccountId: ['Account'] },
+        });
+        tied.add('AccountContactRelation', relation(id('07k', 1), CONTACT, CONTACT_MADE));
+      });
+
+      /** A contact someone made by hand under the load's account, as the org keeps it. */
+      const madeByHand = (active: boolean, at = SINCE): void => {
+        tied.add(
+          'Contact',
+          made(BY_HAND, 'Made by hand', at, { AccountId: ACCOUNT, IsActive__c: active }),
+        );
+        tied.add('AccountContactRelation', relation(ITS_RELATION, BY_HAND, at));
+      };
+
+      it('goes on over an inactive contact made by hand under its account, which stays with its relation', async () => {
+        // Run for real, that relation alone held the account: the reload was
+        // refused for it, and the removal its refusal named deletes the
+        // contact.
+        madeByHand(false);
+
+        await reload();
+
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+        expect(tied.deletes.flatMap(({ ids }) => ids)).not.toContain(BY_HAND);
+      });
+
+      it('is let by the same way in its dry run', async () => {
+        madeByHand(false);
+
+        await handler.handle(
+          buildMsg('frozen:load:preview', { targetOrgId: TARGET_ORG, reload: true }),
+        );
+
+        expect(errors('frozen:load:preview:error').map(({ message }) => message)).toEqual([
+          'planned past the gate',
+        ]);
+      });
+
+      it('is refused still over an active one, naming the contact and what frees the account, never its relation', async () => {
+        madeByHand(true);
+
+        await reload();
+        const [refusal] = errors();
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        tied.row('Contact', BY_HAND)!.IsActive__c = false;
+        await reload();
+
+        expect(refusal?.code).toBe('REPLACE_LEAVES_RECORDS');
+        expect(refusal?.message).toContain(
+          'Account (1: 1 kept for records that stay under them (Contact))',
+        );
+        expect(refusal?.message).toContain('(Contact, by IsActive__c)');
+        // What it names, played: the reload goes on.
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+      });
+
+      it('says of an active one made within a minute that a reload that sweeps leaves it in place, which it does', async () => {
+        // Said to be taken first by a sweep, it was one the sweep leaves.
+        madeByHand(true, '2026-11-03T10:00:22.000+0000');
+
+        await reload();
+        const [refusal] = errors();
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await reload({ sweep: true });
+
+        expect(refusal?.message).toContain(
+          "(Contact), 1 of them for what the target's automation likely made for the load, " +
+            'which a reload that sweeps leaves in place, and them with it)',
+        );
+        expect(errors()).toEqual([]);
+        expect(loaderLoad).toHaveBeenCalledTimes(1);
+      });
+
+      it('is refused still over a relation someone made to its account, for a contact of another', async () => {
+        tied.add('Account', made(id('001', 9), 'Of someone', SINCE));
+        tied.add(
+          'Contact',
+          made(BY_HAND, 'Of someone', SINCE, { AccountId: id('001', 9), IsActive__c: false }),
+        );
+        tied.add('AccountContactRelation', relation(ITS_RELATION, BY_HAND, SINCE, false));
+
+        await reload();
+
+        expect(loaderLoad).not.toHaveBeenCalled();
+        expect(errors()[0]?.message).toContain(
+          'Account (1: 1 kept for records that stay under them (AccountContactRelation))',
+        );
+      });
+    });
+
     describe.each([
       ['take along', { cascadeDelete: true }],
       ['be refused over', { cascadeDelete: false, restrictedDelete: true }],
@@ -789,7 +942,7 @@ describe('a reload, whose purge deletes what the loads before it created', () =>
           'Account (1: 1 kept for records that stay under them (Contact, CampaignMember))',
       );
       expect(refusal?.message).toContain(
-        'those changed since, and what was added under them since, are deleted too when the removal is told to include them',
+        'those changed since, and what was added under them since, are deleted too when the removal is told to include them, whoever changed or made them',
       );
     });
 

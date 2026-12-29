@@ -11,6 +11,7 @@ const WHY =
   'dataset would stand beside them. Nothing was written.';
 
 function refused(over: Partial<Parameters<typeof FrozenReloadRefused>[0]> = {}) {
+  const onTakeBackLeaving = vi.fn();
   const onTakeBack = vi.fn();
   const onCancel = vi.fn();
   render(
@@ -18,12 +19,13 @@ function refused(over: Partial<Parameters<typeof FrozenReloadRefused>[0]> = {}) 
       message={WHY}
       org="DEV-SANDBOX"
       canTakeBack
+      onTakeBackLeaving={onTakeBackLeaving}
       onTakeBack={onTakeBack}
       onCancel={onCancel}
       {...over}
     />,
   );
-  return { onTakeBack, onCancel };
+  return { onTakeBackLeaving, onTakeBack, onCancel };
 }
 
 describe('FrozenReloadRefused', () => {
@@ -43,14 +45,22 @@ describe('FrozenReloadRefused', () => {
     expect(screen.getByRole('region', { name: /Reload refused/ })).toBeTruthy();
   });
 
-  it('offers to take the load back first, the records changed since and what was added under them included, or to cancel', () => {
-    const { onTakeBack, onCancel } = refused();
+  it('offers first to take the load back leaving those records, then with them and what was added under them, or to cancel', () => {
+    const { onTakeBackLeaving, onTakeBack, onCancel } = refused();
 
     // A reload is refused too for a contact made by hand under one of the
-    // load's accounts, which the removal the button opens takes along.
+    // load's accounts: the second removal takes it along, the first leaves it.
     expect(screen.getByTestId('frozen-reload-refused-way-out').textContent).toBe(
-      "Delete the load's records first: they go to the recycle bin of DEV-SANDBOX, the ones changed since, and what was added under them since, included — on a shared sandbox, someone else's work — once you have typed the org's name. Then load the dataset again. Or cancel, and nothing changes.",
+      "To delete nothing of anyone's, delete the load's records but these: they stay in DEV-SANDBOX, with what was changed and added since. Then untick “Reload without refresh” and load the dataset: it stands beside them. Or delete them with the rest of the load: its records go to the recycle bin of DEV-SANDBOX, the ones changed since, and what was added under them since, included — on a shared sandbox, someone else's work. Then load the dataset again. Either way, nothing is deleted until you type the org's name. Or cancel, and nothing changes.",
     );
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      "Delete the load's records but these…",
+      "Delete the load's records with these…",
+      'Cancel',
+    ]);
+    fireEvent.click(screen.getByTestId('frozen-reload-take-back-leaving'));
+    expect(onTakeBackLeaving).toHaveBeenCalledTimes(1);
+    expect(onTakeBack).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('frozen-reload-take-back'));
     expect(onTakeBack).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();
@@ -62,6 +72,7 @@ describe('FrozenReloadRefused', () => {
     refused({ canTakeBack: false });
 
     expect(screen.queryByTestId('frozen-reload-take-back')).toBeNull();
+    expect(screen.queryByTestId('frozen-reload-take-back-leaving')).toBeNull();
     expect(screen.getByTestId('frozen-reload-refused-way-out').textContent).toContain(
       'cannot be deleted from here',
     );
@@ -77,7 +88,7 @@ describe('FrozenReloadRefused', () => {
       "Rechargement refusé : rien n'a été écrit dans DEV-SANDBOX",
     );
     expect(screen.getByTestId('frozen-reload-take-back').textContent).toBe(
-      "Retirer d'abord le chargement…",
+      'Supprimer les enregistrements du chargement avec ceux-ci…',
     );
     expect(screen.getByTestId('frozen-reload-refused-why').textContent).toBe(WHY);
   });

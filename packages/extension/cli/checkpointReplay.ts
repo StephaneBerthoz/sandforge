@@ -85,7 +85,7 @@ import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
 import { hidden } from './prompt.js';
 import { withoutRecordIds } from './relayedLines.js';
-import { relayedBy, relayedByAnEnvironment } from './relayWords.js';
+import { environmentWaysOut, relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import type { RunRefusal } from './runRefused.js';
 import { SWEEP_CLASS_FLAGS, sweepClassArgsOf } from './sandforge-clone.js';
 import {
@@ -1003,16 +1003,22 @@ export function replayWords(
         message,
       );
       if (left) {
+        const { leaveThem, takeThem } = relayedByAnEnvironment()
+          ? environmentWaysOut()
+          : {
+              leaveThem:
+                "To delete nothing of anyone's, delete the records of the replay but these " +
+                '(--remove), which leaves them with what was changed and added since, then ' +
+                "replay without --again: the checkpoint's records stand beside them.",
+              takeThem:
+                'Or delete them with the others first (--remove --include-changed deletes too ' +
+                'what was changed since, and what was added under it since, whoever changed or ' +
+                'made it), then replay it again.',
+            };
         return (
           `Deleting what the replays before created in ${target} would leave ${left[1]} of their ` +
           `records there — ${left[2]}: replayed again, the checkpoint's records would stand ` +
-          'beside them. Nothing was written. ' +
-          (relayedByAnEnvironment()
-            ? `Delete what the environment created first (${commandOf('env')} destroy ` +
-              '--include-changed deletes too what was changed since, and what was added under it ' +
-              'since), then apply.'
-            : 'Delete the records of the replay first (--remove; --include-changed deletes too ' +
-              'what was changed since, and what was added under it since), then replay it again.')
+          `beside them. Nothing was written. ${leaveThem} ${takeThem}`
         );
       }
       break;

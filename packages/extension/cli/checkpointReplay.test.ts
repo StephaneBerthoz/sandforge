@@ -93,6 +93,7 @@ import {
 } from './mcpReplayValues.js';
 import { runsDirOf, stampedId, summaryPathOf } from './mcpRuns.js';
 import { loadRecordsRefusal } from '../src/modules/frozendataset/FrozenDatasetLoader.js';
+import { RELOAD_WAYS_OUT } from '../src/modules/frozendataset/undeletableHold.js';
 import { answeringDeliverability } from '../src/test/deliverabilityOrg.js';
 import { HIDDEN_FLOW_LABEL, readHiddenFlowOn } from '../src/test/hiddenFlowOrg.js';
 import {
@@ -721,7 +722,9 @@ describe('sandforge checkpoint replay --dry-run', () => {
       error?: unknown;
     };
     expect(answer.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
-    expect(answer.refused?.message).toContain('Delete the records of the replay first (--remove;');
+    expect(answer.refused?.message).toContain(
+      "To delete nothing of anyone's, delete the records of the replay but these (--remove)",
+    );
     expect(answer.refusals).toEqual([answer.refused?.message]);
     expect(answer.refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
     expect(answer).not.toHaveProperty('error');
@@ -736,7 +739,19 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect((JSON.parse(stdout) as typeof answer).refused?.code).toBe('REPLACE_LEAVES_RECORDS');
     expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
 
-    // The way out it names: taken back with what was changed, then replayed.
+    // The way out it names first: deleted but for what was changed, then
+    // replayed beside it.
+    const changed = () =>
+      world.target.org.all('Contact').filter((row) => row.LastName === 'Changed since').length;
+    expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(3);
+    expect(held(world).contacts).toBe(1);
+    expect(changed()).toBe(1);
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    expect(held(world).contacts).toBe(7);
+    expect(changed()).toBe(1);
+
+    // And the other: each replay taken back with what was changed, then replayed.
+    expect(await run(world, ...of(world, '--remove', '--include-changed', '--yes'))).toBe(0);
     expect(await run(world, ...of(world, '--remove', '--include-changed', '--yes'))).toBe(0);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
     expect(await run(world, ...of(world, '--yes'))).toBe(0);
@@ -2035,16 +2050,18 @@ describe('replayWords', () => {
         'A removal of the loads this reload replaces would leave 3 of their records in the ' +
           'org — Contact (3: changed since): loaded again, the dataset would stand beside ' +
           'them, and the reload would delete what was changed since, and what stays under ' +
-          'them along with them. Nothing was written. Delete the records of the load ' +
-          'first — those changed since, and what was added under them since, are deleted too ' +
-          'when the removal is told to include them — then load the dataset again.',
+          `them along with them. Nothing was written. ${RELOAD_WAYS_OUT.leaveThem} ` +
+          RELOAD_WAYS_OUT.takeThem,
       ),
     ).toBe(
       'Deleting what the replays before created in DEV2 would leave 3 of their records there — ' +
         "Contact (3: changed since): replayed again, the checkpoint's records would stand beside " +
-        'them. Nothing was written. Delete the records of the replay first (--remove; ' +
-        '--include-changed deletes too what was changed since, and what was added under it ' +
-        'since), then replay it again.',
+        "them. Nothing was written. To delete nothing of anyone's, delete the records of the " +
+        'replay but these (--remove), which leaves them with what was changed and added since, ' +
+        "then replay without --again: the checkpoint's records stand beside them. Or delete " +
+        'them with the others first (--remove --include-changed deletes too what was changed ' +
+        'since, and what was added under it since, whoever changed or made it), then replay it ' +
+        'again.',
     );
     // An environment's line takes none of the replay's flags.
     vi.stubEnv('SANDFORGE_RELAYED_BY', 'sandforge env plan');
@@ -2055,8 +2072,12 @@ describe('replayWords', () => {
           'org — Contact (3: changed since): loaded again, the dataset would stand beside them.',
       ),
     ).toContain(
-      `Delete what the environment created first (${commandOf('env')} destroy --include-changed ` +
-        'deletes too what was changed since, and what was added under it since), then apply.',
+      "Nothing was written. To delete nothing of anyone's, give the resource another name in " +
+        'the file, wherever the file names it, then apply: what it wrote is deleted but for ' +
+        'these records, which stay with what was changed and added since, and it is created ' +
+        `beside them. Or delete what the environment created first (${commandOf('env')} destroy ` +
+        '--include-changed deletes too what was changed since, and what was added under it ' +
+        'since, whoever changed or made it), then apply.',
     );
     vi.unstubAllEnvs();
     expect(

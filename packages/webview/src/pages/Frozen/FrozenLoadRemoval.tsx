@@ -1066,6 +1066,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
               message={reloadRefusal.message}
               org={org ?? records.orgId}
               canTakeBack={removable && !removal.loading && !busy}
+              onTakeBackLeaving={() => askRemoval(false)}
               onTakeBack={() => askRemoval(true)}
               onCancel={reloadRefusal.onDismiss}
             />

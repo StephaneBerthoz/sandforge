@@ -6,6 +6,7 @@
  */
 
 import { heldUnreadOf } from '@sandforge/shared';
+import { ACCOUNT_CONTACT_RELATION, CONTACT, EMAIL_MESSAGE, TASK, contactRolesOf, madeWithItsOpportunity, tasksWrittenWithEmails } from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
@@ -33,6 +34,18 @@ function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: s
   return Object.prototype.hasOwnProperty.call(declared, objectApiName);
 }
 
+/** What a reload asked to sweep does of what the target's automation likely made, of `holders`. */
+function sweptWords(
+  holders: readonly string[],
+  declared: Readonly<Record<string, string>>,
+): string {
+  const left = holders.filter((holder) => isDeclared(declared, holder)).join(', ');
+  if (left === '') return 'which a sweep deletes first';
+  return left === holders.join(', ')
+    ? 'which a reload that sweeps leaves in place, and them with it'
+    : `which a sweep deletes first, but for ${left}, left in place with what it hangs from`;
+}
+
 /**
  * What a removal of the loads a reload replaces would leave in the org, per
  * object, from the preview of each: the records it keeps as changed since,
@@ -42,7 +55,9 @@ function isDeclared(declared: Readonly<Record<string, string>>, objectApiName: s
  *
  * A record held by nothing but what the target's automation likely made for
  * the load is left too, unless the reload is asked to sweep, which takes
- * those first, as it takes them before a removal's deletes.
+ * those first, as it takes them before a removal's deletes — but the records
+ * of a declared object, which its sweep leaves (`leftByReloadSweeps`), and
+ * its purge with them what they hang from.
  *
  * Of an object the configuration deactivates (`declared`), the records the
  * user may not delete leave nothing: the purge deactivates them, and those
@@ -72,7 +87,7 @@ export function leftByRemovalOf(
           ? `${held} kept for records that stay under them (${(object.heldBy ?? []).join(', ')})` +
             (!swept && byAutomation > 0
               ? `, ${byAutomation} of them for what the target's automation likely made for ` +
-                'the load, which a sweep deletes first'
+                `the load, ${sweptWords(object.heldBy ?? [], declared)}`
               : '')
           : '',
         unread > 0 ? `${unread} kept as what hangs from them could not be read` : '',
@@ -127,6 +142,51 @@ export function deactivateWhatHoldsThem(
   return (
     ` Or, for ${parents}, deactivate what stays under them and is still active (${holders}): the ` +
     'reload then keeps each in place with what it hangs from, beside the one it writes.'
+  );
+}
+
+/**
+ * The ways past a refusal of {@link leavesRecordsRefusal}, the one that takes
+ * nothing of anyone's first. Read by what relays the refusal to a reader who
+ * runs neither a removal nor a load by hand, and has other ways to the same.
+ */
+export const RELOAD_WAYS_OUT = {
+  /** Every record it names stays, and what someone made or changed with it. */
+  leaveThem:
+    "To delete nothing of anyone's, delete the records of the load with a removal that is not told " +
+    'to include these: it leaves them, with what was changed and added since. Then load the ' +
+    'dataset without reloading: it stands beside them.',
+  /** What someone changed or made since goes too. */
+  takeThem:
+    'Or delete the records of the load first with these — those changed since, and what was added ' +
+    'under them since, are deleted too when the removal is told to include them, whoever changed ' +
+    'or made them — then load the dataset again.',
+} as const;
+
+/**
+ * Why a reload is refused, nothing written, over what a removal of the loads
+ * it replaces would leave ({@link leftByRemovalOf}), and the ways past it.
+ * Undefined when that removal would take them all.
+ *
+ * It named one way alone, a removal told to include what was added since:
+ * run for real over a contact made by hand, that one deletes the contact.
+ */
+export function leavesRecordsRefusal(
+  previews: ReadonlyArray<{ objects: readonly PreviewedObject[] }>,
+  swept: boolean,
+  declared: Readonly<Record<string, string>>,
+  stillActive: ReadonlySet<string>,
+): string | undefined {
+  const left = leftByRemovalOf(previews, swept, declared);
+  if (left.length === 0) return undefined;
+  const total = left.reduce((sum, object) => sum + object.left, 0);
+  const each = left.map((o) => `${o.objectApiName} (${o.left}: ${o.why.join(', ')})`).join('; ');
+  return (
+    `A removal of the loads this reload replaces would leave ${total} of their records in ` +
+    `the org — ${each}: loaded again, the dataset would stand beside them, and the reload ` +
+    'would delete what was changed since, and what stays under them along with them. Nothing ' +
+    `was written. ${RELOAD_WAYS_OUT.leaveThem}` +
+    `${deactivateWhatHoldsThem(previews, declared, stillActive)} ${RELOAD_WAYS_OUT.takeThem}`
   );
 }
 
@@ -248,6 +308,12 @@ export function deleteTies(
   return ties;
 }
 
+/** A record of a declared object read under one it hangs from, with its Id as the target gave it. */
+interface ReadUnder {
+  readonly id: string;
+  readonly record: DeclaredRecord;
+}
+
 /**
  * The records of declared objects hanging from each of `ids`, records of
  * `parent`, through a relationship the target deletes along, or refuses the
@@ -264,8 +330,8 @@ async function declaredUnder(
   parent: string,
   ids: readonly string[],
   declared: Readonly<Record<string, string>>,
-): Promise<Map<string, DeclaredRecord[]> | 'unread'> {
-  const under = new Map<string, DeclaredRecord[]>();
+): Promise<Map<string, ReadUnder[]> | 'unread'> {
+  const under = new Map<string, ReadUnder[]>();
   try {
     for (const { childSObject, field } of tiesOf(await reads.describe(parent))) {
       if (!isDeclared(declared, childSObject)) continue;
@@ -277,10 +343,13 @@ async function declaredUnder(
         if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
         const held = under.get(recordKey(points)) ?? [];
         held.push({
-          objectApiName: childSObject,
-          key: recordKey(row.Id),
-          active: row[flag] !== false,
-          ...(itsParents && row[itsParents] === true ? { ofItsParent: true as const } : {}),
+          id: row.Id,
+          record: {
+            objectApiName: childSObject,
+            key: recordKey(row.Id),
+            active: row[flag] !== false,
+            ...(itsParents && row[itsParents] === true ? { ofItsParent: true as const } : {}),
+          },
         });
         under.set(recordKey(points), held);
       }
@@ -332,7 +401,9 @@ export async function keptUnderDeactivated(
     if (isDeclared(declared, parent) || ids.length === 0) continue;
     const under = await declaredUnder(reads, parent, ids, declared);
     const held = keep(parent, under === 'unread' ? under : new Set(under.keys()));
-    if (under !== 'unread') for (const records of under.values()) records.forEach(see);
+    if (under !== 'unread') {
+      for (const read of under.values()) read.forEach(({ record }) => see(record));
+    }
     if (held.length > 0) justKept.set(parent, held);
   }
   while (justKept.size > 0) {
@@ -374,6 +445,74 @@ async function parentsOf(
   return parents;
 }
 
+/** A row the platform wrote with a record, and the others it hangs from, by their keys. */
+interface WrittenWithIt {
+  readonly key: string;
+  readonly under: readonly string[];
+}
+
+/** `row` as one the platform wrote with a record, hanging from what `lookups` name too. */
+function writtenWithIt(
+  row: Readonly<Record<string, unknown>>,
+  ...lookups: readonly string[]
+): WrittenWithIt[] {
+  if (typeof row.Id !== 'string') return [];
+  const under = lookups.flatMap((lookup) => {
+    const names = row[lookup];
+    return typeof names === 'string' && names !== '' ? [recordKey(names)] : [];
+  });
+  return [{ key: recordKey(row.Id), under }];
+}
+
+/**
+ * The rows the platform wrote with each of `ids`, records of `objectApiName`,
+ * and that hang from another record as well: a contact's direct relation to
+ * its account, the contact role of an opportunity sent with its contact, the
+ * task of an email. Nobody made them, and none says more of that other record
+ * than the one it came with. Run for real, the relation of a contact made by
+ * hand, which its account keeps in place, held that account all the same.
+ *
+ * What else the platform writes with a record hangs from no other: the
+ * contact of a person account, the post that says it was created, its shares.
+ *
+ * @returns None when they could not be read: they then hold as any row.
+ */
+async function writtenWithRecords(
+  reads: DeactivatedHoldReads,
+  objectApiName: string,
+  ids: readonly string[],
+): Promise<WrittenWithIt[]> {
+  const query = (soql: string): Promise<Array<Record<string, unknown>>> => reads.query(soql);
+  try {
+    switch (objectApiName) {
+      case CONTACT: {
+        const direct = await writtenWithParentField(reads, CONTACT, ACCOUNT_CONTACT_RELATION);
+        if (direct === undefined) return [];
+        const rows = await rowsBy(reads, ACCOUNT_CONTACT_RELATION, 'ContactId', ids, [
+          'AccountId',
+          direct,
+        ]);
+        return rows
+          .filter((row) => row[direct] === true)
+          .flatMap((row) => writtenWithIt(row, 'AccountId'));
+      }
+      case 'Opportunity':
+        return (await contactRolesOf(query, ids))
+          .filter(madeWithItsOpportunity)
+          .flatMap((row) => writtenWithIt(row, 'ContactId'));
+      case EMAIL_MESSAGE: {
+        const tasks = [...(await tasksWrittenWithEmails(query, ids)).values()];
+        const rows = await rowsBy(reads, TASK, 'Id', tasks, ['WhatId', 'WhoId']);
+        return rows.flatMap((row) => writtenWithIt(row, 'WhatId', 'WhoId'));
+      }
+      default:
+        return [];
+    }
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The keys of the records of declared objects a reload's purge leaves
  * deactivated in place: the loads' own, which it deactivates, and those that
@@ -383,6 +522,12 @@ async function parentsOf(
  * still active by its field — made by hand since, or brought back — holds the
  * record it hangs from, as it holds it from a removal: the objects of those
  * records are said apart (`stillActive`).
+ *
+ * Counted with them, the rows the platform wrote with a record of a declared
+ * object that hangs from the loads' own, active or not
+ * ({@link writtenWithRecords}): an active one holds by itself, and is what a
+ * refusal names. Not one that hangs from a record of the loads the purge
+ * deletes: it would go with that record.
  *
  * Of an object whose records could not be described or read, only the loads'
  * own are told: what else hangs from them holds them.
@@ -411,13 +556,28 @@ export async function deactivatedInPlace(
     }
     byObject.set(objectApiName, byKey);
   }
+  /** The loads' records the purge leaves: its own of a declared object, and what one hangs from. */
+  const staying = new Set(inPlace);
+  /** Of none of the loads, the Ids of the records that hang from one of them, per object. */
+  const others = new Map<string, Set<string>>();
   for (const [parent, byKey] of byObject) {
     const under = await declaredUnder(reads, parent, [...byKey.values()], declared);
     if (under === 'unread') continue;
-    for (const { key, active } of [...under.values()].flat()) {
-      if (goneFirst.has(key) || loads.has(key)) continue;
-      if (active) stillActive.add(parent);
-      else inPlace.add(key);
+    for (const [holder, read] of under) {
+      for (const { id, record } of read) {
+        if (goneFirst.has(record.key)) continue;
+        staying.add(holder);
+        if (loads.has(record.key)) continue;
+        others.set(record.objectApiName, (others.get(record.objectApiName) ?? new Set()).add(id));
+        if (!record.active) inPlace.add(record.key);
+        // A person account's own contact is that account's, held by nobody.
+        else if (record.ofItsParent !== true) stillActive.add(parent);
+      }
+    }
+  }
+  for (const [objectApiName, ids] of others) {
+    for (const { key, under } of await writtenWithRecords(reads, objectApiName, [...ids])) {
+      if (under.every((one) => !loads.has(one) || staying.has(one))) inPlace.add(key);
     }
   }
   return { inPlace, stillActive };

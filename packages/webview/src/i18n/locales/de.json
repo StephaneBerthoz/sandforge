@@ -8369,9 +8369,10 @@
     },
     "reloadRefused": {
       "title": "Neuladen abgelehnt: In {{org}} wurde nichts geschrieben",
-      "wayOut": "Nehmen Sie zuerst den Ladevorgang zurück: Seine Datensätze kommen in den Papierkorb von {{org}}, auch die seitdem geänderten und was seitdem unter ihnen hinzugefügt wurde – auf einer gemeinsam genutzten Sandbox die Arbeit anderer –, sobald Sie den Namen der Org eingegeben haben. Laden Sie dann das Dataset erneut. Oder brechen Sie ab: Nichts ändert sich.",
+      "wayOut": "Um nichts zu löschen, was jemand anderem gehört, löschen Sie die Datensätze des Ladevorgangs außer diesen: Sie bleiben in {{org}}, mit allem, was seitdem geändert und hinzugefügt wurde. Deaktivieren Sie dann „{{reload}}“ und laden Sie das Dataset: Es steht neben ihnen. Oder löschen Sie sie mit den übrigen: Die Datensätze des Ladevorgangs kommen in den Papierkorb von {{org}}, auch die seitdem geänderten und was seitdem unter ihnen hinzugefügt wurde – auf einer gemeinsam genutzten Sandbox die Arbeit anderer. Laden Sie dann das Dataset erneut. In beiden Fällen wird nichts gelöscht, bevor Sie den Namen der Org eingegeben haben. Oder brechen Sie ab: Nichts ändert sich.",
       "noWayOut": "Dieser Ladevorgang lässt sich hier nicht zurücknehmen, wie die Karte weiter unten sagt: Das Neuladen kann ihn nicht ersetzen, und nichts wurde gelöscht.",
-      "takeBack": "Zuerst den Ladevorgang zurücknehmen…"
+      "takeBackLeaving": "Datensätze des Ladevorgangs außer diesen löschen…",
+      "takeBack": "Datensätze des Ladevorgangs mit diesen löschen…"
     },
     "coverage": {
       "truncated": "Die Erkennung endete bei {{objects}} Objekten (Grenze {{maxNodes}}): Objekte weiter von der Wurzel entfernt wurden nicht gelesen, dieses Dataset kann also unvollständig sein. Erhöhen Sie maxNodes in der erweiterten Konfiguration und starten Sie erneut.",

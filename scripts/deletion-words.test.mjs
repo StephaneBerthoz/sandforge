@@ -73,6 +73,7 @@ const PANEL_ACTS = [
   'frozen.replay.removal.removeLeft',
   'frozen.replay.removal.removeTitle',
   'frozen.replay.removal.sweepAloneTitle',
+  'frozen.reloadRefused.takeBackLeaving',
   'frozen.reloadRefused.takeBack',
   'runRemoval.removeTitle',
   'runRemoval.confirmRemove_one',

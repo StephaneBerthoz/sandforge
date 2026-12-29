@@ -6,8 +6,10 @@ import {
   deactivatedInPlace,
   deleteTies,
   keptUnderDeactivated,
+  leavesRecordsRefusal,
   leftByReloadSweeps,
   leftByRemovalOf,
+  RELOAD_WAYS_OUT,
   type DeactivatedHoldReads,
 } from './undeletableHold.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
@@ -58,11 +60,22 @@ function target(contacts: Array<Record<string, unknown>>, unreadable = false) {
 function tiedTarget(
   ties: Record<string, Pick<TargetObjectDescribe, 'cascadeChildren' | 'restrictingChildren'>>,
   rows: Record<string, Array<Record<string, unknown>>>,
+  fields: Record<string, string[]> = {},
 ): DeactivatedHoldReads {
   return {
-    describe: async (name) => ({ name, fields: [], ...ties[name] }),
+    describe: async (name) => ({
+      name,
+      fields: (fields[name] ?? []).map((field) => ({
+        name: field,
+        type: 'boolean',
+        createable: false,
+        nillable: false,
+        defaultedOnCreate: true,
+      })),
+      ...ties[name],
+    }),
     query: async (soql) => {
-      const [, object, by, named] = /FROM (\w+) WHERE (\w+) IN \((.*)\)$/.exec(soql) ?? [];
+      const [, object, by, named] = /FROM (\w+) WHERE (\w+) IN \((.*?)\)/.exec(soql) ?? [];
       return (rows[object] ?? []).filter((row) => named.includes(String(row[by])));
     },
   };
@@ -157,6 +170,53 @@ describe('leftByRemovalOf', () => {
 
     expect(leftByRemovalOf(automation)[0].left).toBe(3);
     expect(leftByRemovalOf(automation, true)[0].left).toBe(1);
+  });
+});
+
+describe('leavesRecordsRefusal', () => {
+  const held = (heldBy: string[], more = {}) => [
+    { objects: [previewed('Account', { keptDependents: 1, heldBy, ...more })] },
+  ];
+
+  it('says nothing when a removal would take them all', () => {
+    expect(
+      leavesRecordsRefusal([{ objects: [previewed('Account')] }], false, {}, new Set()),
+    ).toBeUndefined();
+  });
+
+  it('names what stays and why, then the way that takes nothing of anyone’s before the one that takes it all', () => {
+    expect(leavesRecordsRefusal(held(['Contact']), false, {}, new Set())).toBe(
+      'A removal of the loads this reload replaces would leave 1 of their records in the org — ' +
+        'Account (1: 1 kept for records that stay under them (Contact)): loaded again, the ' +
+        'dataset would stand beside them, and the reload would delete what was changed since, ' +
+        'and what stays under them along with them. Nothing was written. ' +
+        `${RELOAD_WAYS_OUT.leaveThem} ${RELOAD_WAYS_OUT.takeThem}`,
+    );
+  });
+
+  it('names the deactivation of what is still active between the two', () => {
+    const said = leavesRecordsRefusal(held(['Contact']), false, DECLARED, new Set(['Account']));
+
+    expect(said).toContain(
+      `${RELOAD_WAYS_OUT.leaveThem} Or, for Account, deactivate what stays under them`,
+    );
+    expect(said?.endsWith(` ${RELOAD_WAYS_OUT.takeThem}`)).toBe(true);
+  });
+
+  it.each([
+    [['Task'], 'which a sweep deletes first)'],
+    [['Contact'], 'which a reload that sweeps leaves in place, and them with it)'],
+    [
+      ['Contact', 'Task'],
+      'which a sweep deletes first, but for Contact, left in place with what it hangs from)',
+    ],
+  ])('says what a sweep does of what the automation made, of %j', (heldBy, words) => {
+    const previews = held(heldBy, { heldByAutomation: 1 });
+
+    expect(leavesRecordsRefusal(previews, false, DECLARED, new Set())).toContain(
+      `1 of them for what the target's automation likely made for the load, ${words}`,
+    );
+    expect(leavesRecordsRefusal(previews, true, DECLARED, new Set())).toBeUndefined();
   });
 });
 
@@ -529,6 +589,138 @@ describe('deactivatedInPlace', () => {
     expect(
       await deactivatedInPlace(reads, records, DECLARED, new Set([key(DEACTIVATED), key(BY_HAND)])),
     ).toEqual({ inPlace: new Set([key(CONTACT)]), stillActive: new Set() });
+  });
+
+  describe('of the rows the platform wrote with a record of a declared object', () => {
+    const RELATION = '07k000000000001AAA';
+    const under = (childSObject: string, field: string) => ({
+      cascadeChildren: [{ childSObject, field }],
+    });
+    /** What a target of one contact, under the first account, holds of its relations. */
+    const related = (relations: Array<Record<string, unknown>>, contact = {}) =>
+      tiedTarget(
+        { Account: under('Contact', 'AccountId') },
+        {
+          Contact: [{ Id: BY_HAND, AccountId: ACCOUNT_1, IsActive__c: false, ...contact }],
+          AccountContactRelation: relations.map((relation) => ({
+            ContactId: BY_HAND,
+            AccountId: ACCOUNT_1,
+            ...relation,
+          })),
+        },
+        { AccountContactRelation: ['Id', 'IsDirect'] },
+      );
+    const loaded = [{ objectApiName: 'Account', ids: [ACCOUNT_1, ACCOUNT_2] }];
+
+    it('counts a contact’s direct relation to its account with it, and never one someone made', async () => {
+      const direct = { Id: RELATION, IsDirect: true };
+      const someones = { Id: '07k000000000002AAA', IsDirect: false, AccountId: ACCOUNT_2 };
+
+      expect(
+        await deactivatedInPlace(related([direct, someones]), loaded, DECLARED, new Set()),
+      ).toEqual({ inPlace: new Set([key(BY_HAND), key(RELATION)]), stillActive: new Set() });
+    });
+
+    it('counts it of a contact still active too, which holds the account by itself', async () => {
+      const reads = related([{ Id: RELATION, IsDirect: true }], { IsActive__c: true });
+
+      expect(await deactivatedInPlace(reads, loaded, DECLARED, new Set())).toEqual({
+        inPlace: new Set([key(RELATION)]),
+        stillActive: new Set(['Account']),
+      });
+    });
+
+    it('counts none in a target without that relation, or that refused its read', async () => {
+      const reads = related([{ Id: RELATION, IsDirect: true }]);
+      const refused = async (soql: string) => {
+        if (soql.includes('AccountContactRelation')) throw new Error('REQUEST_LIMIT_EXCEEDED');
+        return reads.query(soql);
+      };
+      const lacking = async (name: string) => {
+        if (name === 'AccountContactRelation') throw new Error('NOT_FOUND');
+        return reads.describe(name);
+      };
+      const alone = { inPlace: new Set([key(BY_HAND)]), stillActive: new Set() };
+
+      for (const over of [{ query: refused }, { describe: lacking }]) {
+        expect(
+          await deactivatedInPlace({ ...reads, ...over }, loaded, DECLARED, new Set()),
+        ).toEqual(alone);
+      }
+    });
+
+    it('counts the role an opportunity was given with its contact when that contact stays, and not when the purge deletes it', async () => {
+      // Deleted with the contact, the role would leave someone's opportunity
+      // without its primary contact.
+      const OPPORTUNITY = '006000000000001AAA';
+      const ROLE = '00K000000000001AAA';
+      const LATER = '00K000000000002AAA';
+      const by = { CreatedById: '005000000000001AAA' };
+      const made = { ...by, CreatedDate: '2026-11-03T10:07:31.000+0000' };
+      const role = { OpportunityId: OPPORTUNITY, ContactId: CONTACT, Opportunity: made, ...made };
+      const reads = tiedTarget(
+        { Account: under('Opportunity', 'AccountId') },
+        {
+          Opportunity: [{ Id: OPPORTUNITY, AccountId: ACCOUNT_1, Live__c: false }],
+          OpportunityContactRole: [
+            { ...role, Id: ROLE },
+            { ...role, Id: LATER, CreatedDate: '2026-11-03T10:09:00.000+0000' },
+          ],
+        },
+      );
+      const opportunities = { Opportunity: 'Live__c' };
+      const withContact = [...loaded, { objectApiName: 'Contact', ids: [CONTACT] }];
+
+      const deleted = await deactivatedInPlace(reads, withContact, opportunities, new Set());
+      const deactivated = await deactivatedInPlace(
+        reads,
+        withContact,
+        { ...opportunities, ...DECLARED },
+        new Set(),
+      );
+
+      expect(deleted.inPlace).toEqual(new Set([key(OPPORTUNITY)]));
+      expect(deactivated.inPlace).toEqual(new Set([key(CONTACT), key(OPPORTUNITY), key(ROLE)]));
+    });
+
+    it('counts the task of an email on a case that stays with it', async () => {
+      const CASE = '500000000000001AAA';
+      const EMAIL = '02s000000000001AAA';
+      const ITS_TASK = '00T000000000001AAA';
+      const reads = tiedTarget(
+        { Case: under('EmailMessage', 'ParentId') },
+        {
+          EmailMessage: [{ Id: EMAIL, ParentId: CASE, Live__c: false, ActivityId: ITS_TASK }],
+          Task: [{ Id: ITS_TASK, WhatId: CASE, WhoId: null }],
+        },
+      );
+
+      const { inPlace } = await deactivatedInPlace(
+        reads,
+        [{ objectApiName: 'Case', ids: [CASE] }],
+        { EmailMessage: 'Live__c' },
+        new Set(),
+      );
+
+      expect(inPlace).toEqual(new Set([key(EMAIL), key(ITS_TASK)]));
+    });
+
+    it('counts a person account’s own contact as holding nothing, active or not', async () => {
+      const reads = tiedTarget(
+        { Account: under('Contact', 'AccountId') },
+        {
+          Contact: [
+            { Id: BY_HAND, AccountId: ACCOUNT_1, IsActive__c: true, IsPersonAccount: true },
+          ],
+        },
+        { Contact: ['Id', 'IsPersonAccount'] },
+      );
+
+      expect(await deactivatedInPlace(reads, loaded, DECLARED, new Set())).toEqual({
+        inPlace: new Set(),
+        stillActive: new Set(),
+      });
+    });
   });
 
   it('asks nothing of the target when the configuration deactivates no object', async () => {

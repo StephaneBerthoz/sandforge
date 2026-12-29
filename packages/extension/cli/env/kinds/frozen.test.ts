@@ -26,6 +26,8 @@ vi.mock('../../../src/core/connection/ConnectionHelper.js', async (original) => 
 }));
 
 import { frozenDatasetDigest } from '../../../src/modules/frozendataset/datasetDigest.js';
+import { RELOAD_WAYS_OUT } from '../../../src/modules/frozendataset/undeletableHold.js';
+import { environmentWaysOut } from '../../relayWords.js';
 import { parseArgs as parseFrozenArgs } from '../../sandforge-frozen.js';
 import { EnvWorld } from '../../testing/envWorld.js';
 import { freezeDataset } from '../../testing/frozenDataset.js';
@@ -570,6 +572,23 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
       'A removal of the loads this reload replaces would leave 1 of their records in the org',
     );
     expect(frozenDryRunCount(refused).refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
+    // The removal and the load its ways out name are not an environment's to run.
+    const withWaysOut = answer({
+      objects: undefined,
+      posted: [
+        {
+          type: 'frozen:load:preview:error',
+          payload: {
+            message: `Nothing was written. ${RELOAD_WAYS_OUT.leaveThem} ${RELOAD_WAYS_OUT.takeThem}`,
+            code: 'REPLACE_LEAVES_RECORDS',
+          },
+        },
+      ],
+    });
+    const { leaveThem, takeThem } = environmentWaysOut();
+    expect(frozenDryRunCount(withWaysOut).refusal).toBe(
+      `Nothing was written. ${leaveThem} ${takeThem}`,
+    );
     expect(
       frozenDryRunCount(
         answer({

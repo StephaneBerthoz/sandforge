@@ -89,9 +89,8 @@ import {
 import {
   deactivatedHoldReads,
   deactivatedInPlace,
-  deactivateWhatHoldsThem,
+  leavesRecordsRefusal,
   leftByReloadSweeps,
-  leftByRemovalOf,
 } from '../../modules/frozendataset/undeletableHold.js';
 import {
   listSweeps,
@@ -6504,18 +6503,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             };
           }
         }
-        const left = leftByRemovalOf(previews, request.sweep === true, declared);
-        if (left.length > 0) {
-          const total = left.reduce((sum, object) => sum + object.left, 0);
-          refusal =
-            `A removal of the loads this reload replaces would leave ${total} of their records in ` +
-            `the org — ${left.map((o) => `${o.objectApiName} (${o.left}: ${o.why.join(', ')})`).join('; ')}: ` +
-            'loaded again, the dataset would stand beside them, and the reload would delete what ' +
-            'was changed since, and what stays under them along with them. Nothing was written. ' +
-            'Delete the records of the load first — those changed since, and what was added under ' +
-            'them since, are deleted too when the removal is told to include them — then load the ' +
-            `dataset again.${deactivateWhatHoldsThem(previews, declared, stillActive)}`;
-        }
+        refusal = leavesRecordsRefusal(previews, request.sweep === true, declared, stillActive);
       }
     } catch (err: unknown) {
       return { error: err, code: this.errorCodeFor(err, 'LOAD_ERROR'), retryable: true };

@@ -51,6 +51,8 @@ import {
 import { frozenProjectConfigPayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
 import { frozenDatasetDigest } from '../../../src/modules/frozendataset/datasetDigest.js';
+import { RELOAD_WAYS_OUT } from '../../../src/modules/frozendataset/undeletableHold.js';
+import { environmentWaysOut } from '../../relayWords.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
   codesSaidIn,
@@ -458,13 +460,20 @@ function postedOf(
   return posted.filter((message) => message.type === type).at(-1)?.payload;
 }
 
-/** The refusal the handler posted, in its own words, or undefined. */
+/**
+ * The refusal the handler posted, in its own words, or undefined; the ways
+ * past a reload refused for what it would leave as an environment has them,
+ * whose reader runs neither the removal nor the load they name.
+ */
 function postedError(
   posted: ReadonlyArray<z.infer<typeof postedSchema>>,
 ): { message: string; code?: string } | undefined {
   const error = posted.find((message) => message.type.endsWith(':error'))?.payload;
   if (error === undefined) return undefined;
-  const message = typeof error['message'] === 'string' ? error['message'] : 'refused';
+  const { leaveThem, takeThem } = environmentWaysOut();
+  const message = (typeof error['message'] === 'string' ? error['message'] : 'refused')
+    .replace(RELOAD_WAYS_OUT.leaveThem, () => leaveThem)
+    .replace(RELOAD_WAYS_OUT.takeThem, () => takeThem);
   const code = typeof error['code'] === 'string' ? error['code'] : undefined;
   return { message, ...(code !== undefined ? { code } : {}) };
 }
