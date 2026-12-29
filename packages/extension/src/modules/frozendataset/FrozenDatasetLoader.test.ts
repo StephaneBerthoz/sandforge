@@ -8234,8 +8234,11 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
         objectApiName: 'Contact',
         records: [{ referenceId: ref('Contact'), fields: { LastName: 'Kim' } }],
       });
-      const relations = dataset.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
-      Object.assign(relations?.records[1].fields ?? {}, {
+      const of = (name: string) => dataset.objects.find((o) => o.objectApiName === name);
+      Object.assign(of('EmailMessage')?.records[0].fields ?? {}, {
+        ToAddress: 'someone@example.com',
+      });
+      Object.assign(of('EmailMessageRelation')?.records[1].fields ?? {}, {
         RelationId: ref('Contact'),
         RelationAddress: 'someone@example.com',
         ...withFields,
