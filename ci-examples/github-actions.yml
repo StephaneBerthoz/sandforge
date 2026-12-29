@@ -152,8 +152,8 @@ jobs:
 
       # Your tests against ci-env go here.
 
-      # Takes the environment back whatever the tests came to, the last
-      # resource first, into the recycle bin; exit 3 when it left records,
+      # Deletes what the environment created, whatever the tests came to, the
+      # last resource first, into the recycle bin; exit 3 when it left records,
       # the state kept for the next destroy. A destroy that deleted
       # everything keeps the state too, every resource in it destroyed: the next
       # apply to this org creates them again, with no --accept-no-state.

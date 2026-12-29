@@ -425,7 +425,7 @@ run's user — 484 feed items, 66 assets a Case flow created for each case, 35
 tasks — which no remap held: some went in cascade with their parents, the
 assets stayed. A removal asked with a sweep (`ForgeRunSweep`) first looks,
 before the run's own records are deleted, for what the run's user created in the run's
-window that the run's id map does not hold — swept after, a task an
+window that the run's id map does not hold — with the sweep after them, a task an
 asynchronous path opened under a cloned contact after the run's last write
 kept the contact back as a record that stays: the window is `writtenBetween`,
 from a second before its first date (the org dates a record to the second) to

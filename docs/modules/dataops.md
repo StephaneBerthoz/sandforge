@@ -713,7 +713,7 @@ mask:
   write, a run of whole objects notes, beside the checkpoints, that it writes
   the org, and what it is of: its objects, the template's rules by a digest,
   whether it keeps the values first. Its end, or the reading of its journal,
-  takes the note back. While the note is there, no resume carries on a
+  removes the note. While the note is there, no resume carries on a
   checkpoint kept before it as if nothing had been written since. Each run
   keeps a note of its own, and the last run that said where it got is kept by
   name, with the runs it took the place of -- never by a date, which a clock
@@ -722,8 +722,8 @@ mask:
   never taken for where the org stands, and is removed. A run of every record
   of its objects, no resume, takes at its first write the place of the runs
   already dead: once it says where it got, or its journal does, their notes
-  go, whether it read to its end or stopped short. Read to its end, it takes
-  back the note of a run that died even when it had nothing left to write.
+  go, whether it read to its end or stopped short. Read to its end, it
+  removes the note of a run that died even when it had nothing left to write.
   The note of a run another process is still writing stays: the run dates it
   again every hour it writes, and is taken for dead a day after the last. A
   run that sent no write leaves where the run before it stopped as it was. A

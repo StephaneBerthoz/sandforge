@@ -8,7 +8,7 @@
  * languages took them for one, and the translations said so on buttons that
  * delete.
  *
- * Three rules, over the English texts, which every other language starts from:
+ * Four rules, over the English texts, which every other language starts from:
  *
  *  - RULE 1, what comes before a deletion. Each text named below is a button, a
  *    title, a box to tick or a question whose yes deletes records of an org, or
@@ -32,6 +32,11 @@
  *    of a thousand lines, and the one mention of a mute it holds would let
  *    everything else of it through. A piece that names a permission set, an
  *    assignment or a mute speaks of those, unless it says it of records.
+ *
+ *  - RULE 4, the same of the guides: the pages of `docs/`, the READMEs, what the
+ *    npm packages ship and the pipelines to copy. Left out: the ADRs and the
+ *    changelog, which say what was decided or shipped then, and the sections of
+ *    `docs/upgrading.md` under its first, on versions already out.
  *
  * A flag (`--sweep`, `--remove`), a code or a JSON key is not a text, and keeps
  * its name. A comment is not one either.
@@ -213,6 +218,17 @@ const CODE_TAKES_BACK_SOMETHING_ELSE = new Map([
   ['; … not taken back', 'its count'],
 ]);
 
+/** What RULE 4 reads of the guides, by the piece that holds these words: they delete no record. */
+const GUIDES_TAKE_BACK_SOMETHING_ELSE = new Map([
+  ['assign or take back anything for another user', 'the assignments of a mute'],
+  ['takes back only what it created, and none another run', 'the same'],
+  ['One the org refused to take back', 'the same'],
+  ['taken back by the org with what the run deleted', "the audit trail's words of a license"],
+  ['one Salesforce took back itself with the last set', 'the same license'],
+  ['A record the org took back itself', 'the same license'],
+  ['**A script that looks for `take back`', 'the words a command printed before'],
+]);
+
 /** The files RULE 3 reads: every source that is neither a test nor a test's help. */
 function sourceFiles(dir) {
   return readdirSync(join(repoRoot, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -270,6 +286,37 @@ function leaves(node, path = [], acc = []) {
   else for (const [key, value] of Object.entries(node)) leaves(value, [...path, key], acc);
   return acc;
 }
+
+/** The files RULE 4 reads, and the text of each: a page, or the comments and lines of a pipeline. */
+function guides() {
+  const pages = (dir, kept = () => true) =>
+    readdirSync(join(repoRoot, dir), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:md|ya?ml)$/.test(entry.name) && kept(entry.name))
+      .map((entry) => (dir === '.' ? entry.name : `${dir}/${entry.name}`));
+  const files = [
+    ...pages('.', (name) => name === 'README.md'),
+    ...pages('docs'),
+    ...pages('docs/modules'),
+    ...pages('ci-examples'),
+    ...pages('packages/cli'),
+    ...pages('packages/cli/skills/sandforge'),
+    ...pages('packages/extension', (name) => name === 'README.md'),
+    ...pages('packages/extension/walkthrough', (name) => !name.includes('.nls.')),
+  ];
+  return files.map((file) => {
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    if (file === 'docs/upgrading.md') return [file, nextVersion(text)];
+    // A comment cut over several lines of a pipeline is one sentence.
+    return [file, /\.ya?ml$/.test(file) ? text.replace(/\n[ \t]*#[ \t]/g, '\n') : text];
+  });
+}
+
+/** The upgrade page down to the version being prepared, its first section. */
+const nextVersion = (text) =>
+  text
+    .split(/\n(?=## To )/)
+    .slice(0, 2)
+    .join('\n');
 
 /**
  * The pieces `text` is read by: each paragraph, option, item and table cell,
@@ -398,6 +445,27 @@ test('RULE 3: nor does a sentence of the command line, of the MCP server or of t
     [...ACCESS_FILES.keys(), ...CODE_TAKES_BACK_SOMETHING_ELSE.keys()].filter(
       (name) => !used.has(name),
     ),
+    [],
+  );
+});
+
+test('RULE 4: nor does a guide, a README or a pipeline to copy', () => {
+  const pages = guides();
+  assert.ok(pages.length > 40, `only ${pages.length} guides read`);
+  const used = new Set();
+  const beside = pages.flatMap(([file, text]) =>
+    refusedIn(text).flatMap(({ piece, words }) => {
+      const excused = [...GUIDES_TAKE_BACK_SOMETHING_ELSE.keys()].find((said) =>
+        piece.includes(said),
+      );
+      if (excused === undefined) return [told(file, words, piece)];
+      used.add(excused);
+      return [];
+    }),
+  );
+  assert.deepEqual(beside, []);
+  assert.deepEqual(
+    [...GUIDES_TAKE_BACK_SOMETHING_ELSE.keys()].filter((said) => !used.has(said)),
     [],
   );
 });
