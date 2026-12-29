@@ -142,6 +142,65 @@ describe('the progress of an Autopilot run', () => {
     expect(currentWave()).toBe(2);
   });
 
+  /** The run of five waves of an object each, but the first, of two; each object announced. */
+  function announceFiveWaves(): void {
+    const waves = [['Account', 'Campaign'], ['Contact'], ['EmailMessage'], ['Task'], ['Order']];
+    const store = useAutopilotStore.getState();
+    store.setPlan({
+      waves: waves.map((objects, order) => ({ order, objects, dependsOn: [] })),
+    } as unknown as ExecutionPlan);
+    store.setGraph({
+      nodes: waves.flat().map((objectApiName) => ({ objectApiName, status: 'pending' })),
+      edges: [],
+    } as unknown as AutopilotGraph);
+    waves.forEach((objects, wave) =>
+      objects.forEach((objectName) => progress(objectName, 'processing', wave)),
+    );
+  }
+
+  it.each([
+    ['in the order of the plan', ['Campaign', 'Contact', 'EmailMessage', 'Task', 'Order']],
+    ['in any other', ['Order', 'Task', 'EmailMessage', 'Contact', 'Campaign']],
+  ])('stands at the wave a stop came in, its objects settled %s', (_order, stopped) => {
+    announceFiveWaves();
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    expect(currentWave()).toBe(1);
+
+    // The end of a stopped run settles every object, those it never reached too.
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    for (const objectName of stopped) progress(objectName, 'stopped', 0, { recordCount: 0 });
+    expect(currentWave()).toBe(1);
+  });
+
+  it('is done with an object the user skipped, and not with one the stop cut short', () => {
+    announceFiveWaves();
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    // Skipped from the panel, which draws it so at once.
+    useAutopilotStore.getState().updateNodeStatus('Campaign', 'skipped');
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    expect(currentWave()).toBe(2);
+
+    progress('Campaign', 'skipped', 0, { recordCount: 0 });
+    progress('Contact', 'stopped', 1, { recordCount: 1, notSent: 1 });
+    progress('EmailMessage', 'stopped', 2, { recordCount: 0 });
+    expect(currentWave()).toBe(2);
+  });
+
+  it('stands at the wave of the tasks a stop came in, not at the emails it had written and held some of', () => {
+    announceFiveWaves();
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    progress('Campaign', 'completed', 0, { recordCount: 1 });
+    progress('Contact', 'completed', 1, { recordCount: 3 });
+    progress('EmailMessage', 'completed', 2, { recordCount: 2 });
+    expect(currentWave()).toBe(4);
+
+    // Some of its emails waited for their task: the stop ends it as stopped.
+    progress('EmailMessage', 'stopped', 2, { recordCount: 2, notSent: 1 });
+    progress('Task', 'stopped', 3, { recordCount: 0, notSent: 5 });
+    progress('Order', 'stopped', 4, { recordCount: 0, notSent: 5 });
+    expect(currentWave()).toBe(4);
+  });
+
   it('keeps how long each object took, which the end of the run does not say again', () => {
     progress('Account', 'completed', 0, { recordCount: 4, elapsedMs: 5200 });
     progress('Account', 'completed', 0, { recordCount: 4 });

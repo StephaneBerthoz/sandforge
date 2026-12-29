@@ -130,15 +130,31 @@ const SETTLED: ReadonlySet<AutopilotNodeStatus> = new Set(['completed', 'failed'
  * not done with, and the last once it is done with them all. A message says
  * its own object's wave, counted from 0: shown as it came, the first wave read
  * "0 / 2", and a run of two waves ended on "1 / 2".
+ *
+ * An object a stop cut short is drawn as skipped, and the run is not done with
+ * it: taken for one, a run stopped in its first wave of five ended on "5 / 5".
  */
 function waveUnderWay(): number {
-  const { plan, graph } = useAutopilotStore.getState();
+  const { plan, graph, run } = useAutopilotStore.getState();
   const waves = plan?.waves ?? [];
-  const left = new Set(
-    graph?.nodes.filter((node) => !SETTLED.has(node.status)).map((node) => node.objectApiName),
-  );
+  const left = new Set<string>(run?.cutShort);
+  for (const node of graph?.nodes ?? []) {
+    if (!SETTLED.has(node.status)) left.add(node.objectApiName);
+  }
   const at = waves.findIndex((wave) => wave.objects.some((name) => left.has(name)));
   return at === -1 ? waves.length : at + 1;
+}
+
+/**
+ * Keep that the stop cut an object short, or came before it. One the run was
+ * done with already is not: the emails that wait for their task are said
+ * stopped once their own wave is written.
+ */
+function noteCutShort(objectName: string): void {
+  const { graph, run, setRun } = useAutopilotStore.getState();
+  const node = graph?.nodes.find(({ objectApiName }) => objectApiName === objectName);
+  if (!run || !node || SETTLED.has(node.status)) return;
+  setRun({ ...run, cutShort: [...(run.cutShort ?? []), objectName] });
 }
 
 /** Where a node of the run got to, on the graph and in the run's figures. */
@@ -149,6 +165,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
   if (store.run && store.run.startedAt === undefined) {
     store.setRun({ ...store.run, startedAt: Date.now() });
   }
+  if (msg.payload.status === 'stopped') noteCutShort(msg.payload.objectName);
   store.updateNodeStatus(msg.payload.objectName, mappedStatus);
   // When the node settled, as the host stamped the message: what the
   // compliance report's timeline says, and nothing else.
