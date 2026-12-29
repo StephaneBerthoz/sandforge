@@ -29,6 +29,7 @@ import { makeConn } from './sfSession.js';
 import { main, parseArgs } from './sandforge-seed.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ORG_REACTION_MOST, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
+import { SyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { tiedTargetOrg } from '../src/test/tiedTargetOrg.js';
 
 const RUN_USER = '005000000000001AAA';
@@ -260,6 +261,34 @@ describe('sandforge seed, what the target did after the run', () => {
     expect(said).not.toContain(CANARY);
     expect(JSON.stringify(read)).not.toMatch(RECORD_ID);
     expect(stderr.join('').split('after the run')[1] ?? '').not.toMatch(RECORD_ID);
+  });
+
+  it('never says hand work of a record of its own that its file, cut short, does not hold', async () => {
+    fakeOrg();
+    // A disk that filled up before the answer of the last call: the run
+    // created three accounts, and its file names two.
+    const get = SyncRunCreations.prototype.get;
+    vi.spyOn(SyncRunCreations.prototype, 'get').mockImplementation(async function (
+      this: SyncRunCreations,
+      runId: string,
+    ) {
+      const kept = await get.call(this, runId);
+      return (
+        kept && {
+          ...kept,
+          created: kept.created.map((object) => ({ ...object, ids: object.ids.slice(0, 2) })),
+        }
+      );
+    });
+
+    await main(argv('--json'));
+
+    const read = summary()['orgReaction'] as Record<string, unknown>;
+    expect(read).toMatchObject({
+      made: [{ objectApiName: 'Task', count: 3 }],
+      handWork: [],
+    });
+    expect(stderr.join('')).not.toContain('hand work in the window');
   });
 
   it('reads nothing after a dry run, and prices the read as its observe part', async () => {

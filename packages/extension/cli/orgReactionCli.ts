@@ -155,6 +155,33 @@ function automationOrError(
 }
 
 /**
+ * A seed as its read after the run takes it: its file's, and every record the
+ * run saw the target create that the file does not hold. A file the disk cut
+ * short names the records of the calls whose answer it took, and those of the
+ * last one were counted as hand work.
+ *
+ * @param kept - The run as its file keeps it; undefined when it kept none.
+ */
+export function seedRunForReaction(
+  kept: SyncRunKept | undefined,
+  known: {
+    runId: string;
+    startedAt: string;
+    objectResults: ReadonlyArray<{ objectApiName: string; createdIds: readonly string[] }>;
+  },
+): RunKeptForReaction {
+  const created = (kept?.created ?? []).map((object) => ({ ...object, ids: [...object.ids] }));
+  const held = new Set(created.flatMap((object) => object.ids));
+  for (const { objectApiName, createdIds } of known.objectResults) {
+    const missing = createdIds.filter((id) => !held.has(id));
+    const object = created.find((each) => each.objectApiName === objectApiName);
+    if (object) object.ids = [...object.ids, ...missing];
+    else if (missing.length > 0) created.push({ objectApiName, ids: missing });
+  }
+  return { ...(kept ?? { runId: known.runId, startedAt: known.startedAt }), created };
+}
+
+/**
  * The read after a real seed: its window from its file, the automation its
  * gate read, the user it wrote as as the run's own read of it said
  * (`keepRunUser`), and its gate's verdict. A target that has not said who the

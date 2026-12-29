@@ -220,6 +220,7 @@ import {
   orgReactionJson,
   orgReactionSaid,
   seedOrgReaction,
+  seedRunForReaction,
 } from './orgReactionCli.js';
 import { auditOrgReactionOf, orgReactionHelp } from '../src/modules/audit/orgReaction.js';
 import {
@@ -3017,14 +3018,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           conn,
           target: args.target,
           organizationId: targetOrgId,
-          run: (await runs?.get(runId).catch(() => undefined)) ?? {
+          run: seedRunForReaction(await runs?.get(runId).catch(() => undefined), {
             runId,
             startedAt,
-            created: result.objectResults.map(({ objectApiName, createdIds }) => ({
-              objectApiName,
-              ids: createdIds,
-            })),
-          },
+            objectResults: result.objectResults,
+          }),
           automation: read,
           runUserId: runUserSaid,
           ...(mutedAutomation ? { muted: mutedAutomation } : {}),

@@ -9,6 +9,7 @@ import {
   orgReactionSaid,
   overBudgetOf,
   readOrgReaction,
+  seedRunForReaction,
   sweepListLater,
 } from './orgReactionCli.js';
 
@@ -34,6 +35,44 @@ describe('overBudgetOf', () => {
     });
     expect(overBudgetOf({ verdict: 'fits', remaining: 9_000 })).toEqual({});
     expect(overBudgetOf({ verdict: 'unread' })).toEqual({});
+  });
+});
+
+describe('seedRunForReaction', () => {
+  const known = {
+    runId: 'seed-1',
+    startedAt: '2026-11-20T08:00:00.000Z',
+    objectResults: [
+      { objectApiName: 'Account', createdIds: ['a1', 'a2', 'a3'] },
+      { objectApiName: 'Contact', createdIds: ['c1'] },
+      { objectApiName: 'Case', createdIds: [] },
+    ],
+  };
+
+  it('adds to what the file holds each record the run saw created that the file does not', () => {
+    const kept = {
+      runId: 'seed-1',
+      startedAt: '2026-11-20T08:00:00.000Z',
+      created: [{ objectApiName: 'Account', ids: ['a1', 'a2'] }],
+      firstWrittenAt: '2026-11-20T08:00:01.000Z',
+    } as never;
+
+    expect(seedRunForReaction(kept, known)).toEqual({
+      runId: 'seed-1',
+      startedAt: '2026-11-20T08:00:00.000Z',
+      created: [
+        { objectApiName: 'Account', ids: ['a1', 'a2', 'a3'] },
+        { objectApiName: 'Contact', ids: ['c1'] },
+      ],
+      firstWrittenAt: '2026-11-20T08:00:01.000Z',
+    });
+  });
+
+  it('goes by what the run saw created when it kept no file', () => {
+    expect(seedRunForReaction(undefined, known).created).toEqual([
+      { objectApiName: 'Account', ids: ['a1', 'a2', 'a3'] },
+      { objectApiName: 'Contact', ids: ['c1'] },
+    ]);
   });
 });
 
