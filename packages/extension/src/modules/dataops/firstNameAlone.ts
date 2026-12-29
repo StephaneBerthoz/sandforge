@@ -43,6 +43,7 @@ import {
   isBeforeAVerb,
   isKnownByBoth,
   saysTheThing,
+  staysAWord,
 } from './commonWordNames.js';
 
 const CAPITAL = /^\p{Lu}/u;
@@ -299,4 +300,36 @@ export function namesThemAlone(text: string, start: number, end: number): boolea
   if (NUMBER_AFTER.test(after) || saysTheThing(first, previous, next)) return false;
   if (APART_BEFORE.test(before) && WORD_NEXT.test(after)) return SOMEONE_AFTER.test(after);
   return isSomeone(before, after);
+}
+
+/** Another word once its accents are read: "il est marié", "un rosé". */
+const ANOTHER_WORD = /^(?:marié|rosé)$/iu;
+
+/** "Elle se marie": the verb of any "marie". */
+const A_VERB_OF_ONESELF = /(?<![\p{L}\p{M}])se\s+$/iu;
+
+/** "To be frank", "20 miles": before a first name that is a word, what says the word. */
+const THE_WORD_AFTER = /(?:(?<![\p{L}\p{M}])(?:be|most|more|very)\s+|\d\s*)$/iu;
+
+/**
+ * Whether a first name names its person again in a text that has just named
+ * them: "Spoke with Rémi. Close the rémi file." As {@link namesThemAlone}
+ * tells it, and in lower case wherever nothing says it is a word.
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ */
+export function namesThemAgain(text: string, start: number, end: number): boolean {
+  if (namesThemAlone(text, start, end)) return true;
+  const name = text.slice(start, end);
+  if (CAPITAL.test(name) || ANOTHER_WORD.test(name.normalize('NFC'))) return false;
+  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
+  const after = text.slice(end, end + BESIDE_REACH);
+  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
+  if (SAINT.test(before) || STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
+  if (A_VERB_OF_ONESELF.test(before)) return false;
+  const first = folded(name);
+  const aWord = isAWordInLowerCase(first) || isAThingAsWell(first);
+  if (aWord && (NUMBER_AFTER.test(after) || THE_WORD_AFTER.test(before))) return false;
+  const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
+  return !staysAWord(first, wordBefore(before), next) && !saysTheWord(text, start, end);
 }

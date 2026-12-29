@@ -59,7 +59,7 @@
 
 import { cardNumbersIn, isNamedAnIban } from './cardNumbersInText.js';
 import { shortNamesIn } from './companyShortNames.js';
-import { namesThemAlone } from './firstNameAlone.js';
+import { namesThemAgain, namesThemAlone } from './firstNameAlone.js';
 import { isFirstNameField, isMiddleNameField } from './firstNameFields.js';
 import { nationalPhonesIn } from './nationalPhones.js';
 import { wordsOfAFirstName } from './runNames.js';
@@ -381,17 +381,21 @@ function provenSpans(
     const beside = others.flatMap((other) =>
       other.given && other.name.toLowerCase() === own ? [] : other.found,
     );
-    for (const [start, end] of stretchesOf(wordsIn(value))) {
-      if (
+    const stretches = stretchesOf(wordsIn(value));
+    const theirs = stretches.filter(
+      ([start, end]) =>
         // A field that holds the name alone, a nickname or a name in use: the
         // person's, whatever the word.
         (isBare(text.slice(0, start)) && isBare(text.slice(end))) ||
         beside.some(([from, to]) => besideName(text, start, end, from, to)) ||
-        (readAlone && namesThemAlone(text, start, end))
-      ) {
-        add(start, end - start);
-      }
+        (readAlone && namesThemAlone(text, start, end)),
+    );
+    // Named once, they are named again in lower case: "Rémi: the rémi file".
+    const again = theirs.length > 0 && readAlone ? stretches : [];
+    for (const [start, end] of again) {
+      if (namesThemAgain(text, start, end)) add(start, end - start);
     }
+    for (const [start, end] of theirs) add(start, end - start);
   }
   for (const company of known) {
     for (const [start, end] of company.short ? shortNamesIn(text, company.short) : []) {

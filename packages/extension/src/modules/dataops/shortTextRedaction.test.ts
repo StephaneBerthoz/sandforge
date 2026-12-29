@@ -681,6 +681,19 @@ describe('redactShortText', () => {
     expect(alone('FirstName', 'Al', 'Prix Al dente')).toBe('Prix Al dente');
   });
 
+  it('follows the record’s first name through a text that has named them, in lower case too', () => {
+    const read = (first: string, text: string): string =>
+      redactShortText(text, {
+        known: [{ original: first, masked: 'Alex', field: 'FirstName' }],
+        digest: () => 'a'.repeat(64),
+      });
+    expect(read('Rémi', 'Spoke with Rémi. Close the rémi file.')).toBe(
+      'Spoke with Alex. Close the Alex file.',
+    );
+    expect(read('Rémi', 'Close the rémi file.')).toBe('Close the rémi file.');
+    expect(read('Mark', 'Call Mark. Please mark as done.')).toBe('Call Alex. Please mark as done.');
+  });
+
   it('takes a compound name under each way of writing it, and neither of its halves', () => {
     const known: KnownValue[] = [
       { original: 'Jean-Pierre', masked: 'Avery', field: 'FirstName' },

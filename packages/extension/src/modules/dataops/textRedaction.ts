@@ -136,6 +136,12 @@ export interface NameFound {
   alone?: string;
 }
 
+/** Someone a text has named, by the first name it gives them: its words, folded, and what is written for it. */
+export interface NamedInText {
+  words: readonly string[];
+  written: string | null;
+}
+
 /**
  * What the run copies besides the record a text is of (`RunNames`), read for
  * that record: the people of the run, and the companies the record is tied to.
@@ -148,8 +154,14 @@ export interface NamesAround {
    * the first name alone of those the record is about.
    *
    * @param apart - What no name is looked for in, start and end: an address, a link.
+   * @param named - Whom the other parts of the text name, whose first name it
+   *   is read for again; those this part names are put among them.
    */
-  foundIn: (text: string, apart: ReadonlyArray<readonly [number, number]>) => NameFound[];
+  foundIn: (
+    text: string,
+    apart: ReadonlyArray<readonly [number, number]>,
+    named?: NamedInText[],
+  ) => NameFound[];
 }
 
 /** What redact needs besides the text. */
@@ -431,6 +443,8 @@ interface Known {
   words: Array<{ words: WordsAsWritten; replacement: string; first: boolean }>;
   /** The names of the run's other records. */
   names?: NamesAround;
+  /** Whom the text names, one part of a rich text after another. */
+  named: NamedInText[];
   /** The companies among them that a text may name without their legal form. */
   shorts: Array<{ short: string; replacement: string }>;
   /** What the record holds in the fields the run empties, its web addresses among it. */
@@ -727,6 +741,7 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
     phones: new Map(),
     words: [],
     addresses,
+    named: [],
     shorts: (names?.companies ?? []).flatMap((company) =>
       company.short === undefined
         ? []
@@ -1203,7 +1218,8 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     const addresses = found
       .filter(({ rank }) => rank === 0)
       .map(({ start, end }): [number, number] => [start, end]);
-    for (const { start, end, replacement } of known.names.foundIn(text, [...addresses, ...links])) {
+    const names = known.names.foundIn(text, [...addresses, ...links], known.named);
+    for (const { start, end, replacement } of names) {
       add(start, end - start, 1, replacement);
     }
   }
@@ -1298,15 +1314,21 @@ function redactTag(tag: string, known: Known, digest: (input: string) => string)
  */
 export function redactText(text: string, options: RedactionOptions): string {
   const known = knownOf(options);
-  let redacted = '';
-  let at = 0;
-  for (const { index, found: tag } of matchesOf(MARKUP, text)) {
-    redacted +=
-      redactPlain(text.slice(at, index), known, options.digest) +
-      redactTag(tag, known, options.digest);
-    at = index + tag.length;
-  }
-  redacted += redactPlain(text.slice(at), known, options.digest);
+  const tags = [...matchesOf(MARKUP, text)];
+  const read = (): string => {
+    let written = '';
+    let at = 0;
+    for (const { index, found: tag } of tags) {
+      written +=
+        redactPlain(text.slice(at, index), known, options.digest) +
+        redactTag(tag, known, options.digest);
+      at = index + tag.length;
+    }
+    return written + redactPlain(text.slice(at), known, options.digest);
+  };
+  let redacted = read();
+  // Whom one paragraph names, another names again by their first name.
+  if (tags.length > 0 && known.named.length > 0) redacted = read();
   const held = withinLength(redacted, options.length);
   return held === text ? text : held;
 }

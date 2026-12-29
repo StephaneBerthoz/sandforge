@@ -150,7 +150,7 @@ describe('RunNames, the people of a run in a text', () => {
         names: names.around({}),
         digest,
       }),
-    ).toBe('<p title="Alex Ashbury">Alex Ashbury &amp; Sean</p>');
+    ).toBe('<p title="Alex Ashbury">Alex Ashbury &amp; Alex</p>');
   });
 
   it('leaves an address that holds the name whole, replaced as an address', () => {
@@ -277,6 +277,66 @@ describe('RunNames, the people of a run in a text', () => {
     // What a first name field holds for want of one.
     expect(read(naming('Service Client', 'Dupont'), 'Service Client fermé', task)).toBe(
       'Service Client fermé',
+    );
+  });
+
+  it('follows a first name through a text that has named its person, in lower case too', () => {
+    const task = { Id: '00T000000000001AAA', WhoId: CONTACT };
+    const remi = naming('Rémi', 'Lefèvre');
+    expect(read(remi, 'Spoke with Rémi. Close the rémi file.', task)).toBe(
+      'Spoke with Alex. Close the Alex file.',
+    );
+    expect(read(remi, 'Dossier rémi : vu avec Rémi, remi rappelle', task)).toBe(
+      'Dossier Alex : vu avec Alex, Alex rappelle',
+    );
+    expect(read(remi, 'rémi 06, Rémi Lefèvre', task)).toBe('Alex 06, Alex Ashbury');
+    // Named in full, by a text about someone else too; not named, no one there.
+    expect(read(remi, 'Rémi Lefèvre called. Rémi said: close the rémi file.')).toBe(
+      'Alex Ashbury called. Alex said: close the Alex file.',
+    );
+    expect(read(remi, 'Close the rémi file.', task)).toBe('Close the rémi file.');
+    expect(read(naming('Rose', 'Dupont'), 'Spoke with Rose. Close the rose file.', task)).toBe(
+      'Spoke with Alex. Close the Alex file.',
+    );
+    expect(read(naming('Sam', 'Dupont'), 'Sam called. Close the sam file.', task)).toBe(
+      'Alex called. Close the Alex file.',
+    );
+  });
+
+  it('follows it from one paragraph of a rich text to another', () => {
+    const names = naming('Rémi', 'Lefèvre').around({ WhoId: CONTACT });
+    expect(
+      redactText('<p>Close the rémi file.</p><p>Spoke with <b>Rémi</b>.</p>', { names, digest }),
+    ).toBe('<p>Close the Alex file.</p><p>Spoke with <b>Alex</b>.</p>');
+  });
+
+  it.each([
+    ['Marie', 'Vu avec Marie. Elle se marie demain, il est marié, anne-marie, sainte-marie.'],
+    ['Claire', 'Appel de Claire. La situation est claire.'],
+    ['Aimé', 'Aimé a appelé. Il aime le produit.'],
+    ['Rose', 'Spoke with Rose. She waters the rose garden, un rosé, la rose blanche.'],
+    ['Pierre', 'Vu avec Pierre. Pose de la pierre, une pierre blanche.'],
+    ['Will', 'Will called. The order will ship Monday, she will call.'],
+    ['Mark', 'Call Mark. Please mark as done, then mark the case.'],
+    ['Grant', 'Grant called. The grant request is pending.'],
+    ['May', 'May called. It may be late.'],
+    ['Frank', 'Call Frank. To be frank, 3 frank units.'],
+    ['Miles', 'Miles called. 20 miles away.'],
+    ['Max', 'Max called. max 3 users, max power.'],
+    ['June', 'June called. Due in june.'],
+    ['Page', 'Page called. See page 3 and the page.'],
+    ['Clara', 'Clara llamó. La respuesta es clara.'],
+    ['Juste', 'Appeler Juste. Il est juste en retard.'],
+  ])('leaves the word a first name also is, once the text has named %s', (first, text) => {
+    const written = read(naming(first, 'Lefèvre'), text, { WhoId: CONTACT });
+    expect(written).toBe(text.replace(first, 'Alex'));
+  });
+
+  it('follows no word of a tool a message was signed with', () => {
+    const names = new RunNames();
+    names.addSender([CASE], 'Microsoft Teams', () => 'fake_1', 'noreply@teams.example');
+    expect(read(names, 'Microsoft Teams beside Microsoft Office', { Id: CASE })).toBe(
+      'fake_1 beside Microsoft Office',
     );
   });
 

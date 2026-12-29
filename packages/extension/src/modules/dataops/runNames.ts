@@ -52,13 +52,19 @@ import {
   maySayTheVerb,
 } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
-import { hasItsSubject, isSomeoneBeside, namesThemAlone } from './firstNameAlone.js';
+import {
+  hasItsSubject,
+  isSomeoneBeside,
+  namesThemAgain,
+  namesThemAlone,
+} from './firstNameAlone.js';
 import { isNamedByTheirAddress } from './senderNames.js';
 import {
   isPlaceholder,
   withPlainSeparators,
   REDACTED_VALUE_TOKEN,
   type KnownValue,
+  type NamedInText,
   type NameFound,
   type NamesAround,
 } from './textRedaction.js';
@@ -170,10 +176,7 @@ interface Kept {
 }
 
 /** A first name looked for alone in the texts about its person, and what is written for it. */
-interface Called {
-  /** Its words, folded. */
-  words: readonly string[];
-  written: string | null;
+interface Called extends NamedInText {
   /** Another first name of the same person. */
   next?: Called;
 }
@@ -208,6 +211,8 @@ interface Match {
   replacement: string;
   /** Of a first name alone, its words, folded. */
   alone?: string;
+  /** The first name found, alone or within a full name: whom the text named. */
+  called?: NamedInText;
 }
 
 /** What the words of a match are: someone's name, words of the sentence, or one of the two. */
@@ -616,7 +621,7 @@ export class RunNames {
     }
     return {
       companies: [...new Set([...direct, ...through])],
-      foundIn: (text, apart) => this.foundIn(text, apart, about),
+      foundIn: (text, apart, named) => this.foundIn(text, apart, about, named),
     };
   }
 
@@ -630,41 +635,71 @@ export class RunNames {
    * @param about - The records the text's record points at, and itself, by
    *   the first fifteen characters of their ids: of two people of one name,
    *   the one among them.
+   * @param named - Whom the rest of the text names; those it names here are
+   *   put among them.
    */
   foundIn(
     text: string,
     apart: ReadonlyArray<readonly [number, number]> = [],
     about: ReadonlySet<string> = new Set(),
+    named: NamedInText[] = [],
   ): NameFound[] {
     const found: NameFound[] = [];
     if (this.kept === 0) return found;
     const read = new WordsOfText(text);
     const wrote = this.sendersOf(about);
     const called = this.calledAbout(about);
+    const take = (at: number, match: Match | undefined): number => {
+      if (!match) return at;
+      const start = read.starts[at];
+      const end = read.ends[match.end - 1];
+      if (apart.some(([from, to]) => from < end && start < to)) return at;
+      if (match.replacement === text.slice(start, end)) return at;
+      const { alone } = match;
+      found.push({ start, end, replacement: match.replacement, ...(alone ? { alone } : {}) });
+      const { called: whom } = match;
+      if (whom && !named.some(({ words }) => words.join(' ') === whom.words.join(' '))) {
+        named.push(whom);
+      }
+      return match.end - 1;
+    };
     for (let at = 0; at < read.count; at++) {
       // Someone the run holds a record of, before whoever gave the same name;
       // a full name, before a first name alone.
-      const match: Match | undefined =
+      at = take(
+        at,
         this.matchAt(this.everywhere, read, at, about) ??
-        (wrote && this.matchAt(wrote, read, at, about)) ??
-        read.calledAt(at, called);
-      if (!match) continue;
-      const start = read.starts[at];
-      const end = read.ends[match.end - 1];
-      if (apart.some(([from, to]) => from < end && start < to)) continue;
-      if (match.replacement === text.slice(start, end)) continue;
-      found.push({
-        start,
-        end,
-        replacement: match.replacement,
-        ...(match.alone ? { alone: match.alone } : {}),
-      });
-      at = match.end - 1;
+          (wrote && this.matchAt(wrote, read, at, about)) ??
+          read.calledAt(at, called, namesThemAlone),
+      );
     }
+    if (named.length > 0) this.takeAgain(read, named, found, take);
     if (found.length > 0) return found;
     const whole = this.wholeText(read, text, about);
     if (!whole || whole.replacement === text.slice(whole.start, whole.end)) return found;
     return apart.some(([from, to]) => from < whole.end && whole.start < to) ? found : [whole];
+  }
+
+  /**
+   * The first names of those a text has named, where it names them again: in
+   * lower case too, "Spoke with Rémi. Close the rémi file."
+   *
+   * @param found - What was found already, first to last; those are put among it.
+   */
+  private takeAgain(
+    read: WordsOfText,
+    named: readonly NamedInText[],
+    found: NameFound[],
+    take: (at: number, match: Match | undefined) => number,
+  ): void {
+    const held = [...found];
+    let next = 0;
+    for (let at = 0; at < read.count; at++) {
+      while (next < held.length && held[next].end <= read.starts[at]) next++;
+      if (next < held.length && held[next].start < read.ends[at]) continue;
+      at = take(at, read.calledAt(at, named, namesThemAgain));
+    }
+    if (found.length > held.length) found.sort((a, b) => a.start - b.start);
   }
 
   /**
@@ -714,9 +749,15 @@ export class RunNames {
     // Whoever wrote in is looked for apart in the texts about their message.
     const isAbout = ({ id }: Kept): boolean =>
       looked !== this.everywhere || (id !== '' && about.has(idKey(id)));
-    const take = (end: number, replacement: () => string): void => {
+    const take = (end: number, kept: Kept, first: string, replacement: () => string): void => {
       if (read.joinAfter(end - 1) === 'hyphen') return;
-      if (best === undefined || end > best.end) best = { end, replacement: replacement() };
+      if (best !== undefined && end <= best.end) return;
+      best = { end, replacement: replacement() };
+      // The first word of what an address does not say is someone's may be a tool's.
+      if (looked !== this.everywhere || first.length < ALONE_FEWEST) return;
+      const { whole } = kept;
+      const written = whole === undefined ? kept.first : firstOfWhole(whole);
+      best.called = { words: first.split(' '), written };
     };
     for (let length = 1; length <= FIRST_WORDS; length++) {
       if ((bits & (1 << (length - 1))) === 0) continue;
@@ -737,7 +778,7 @@ export class RunNames {
         eachLast(looked, read, last, (name, end) => {
           const kept = person(looked, `${first}|${name}`, about, between);
           if (!kept || read.reads(at, length, at, end, isAbout(kept)) !== 'name') return;
-          take(end, () => composed(kept.first, read.between(last - 1), kept.last, kept));
+          take(end, kept, first, () => composed(kept.first, read.between(last - 1), kept.last, kept));
         });
       }
     }
@@ -761,7 +802,7 @@ export class RunNames {
         ) {
           end += middle.length;
         }
-        take(end, () => composed(kept.last, read.between(from - 1), kept.first, kept));
+        take(end, kept, first ?? '', () => composed(kept.last, read.between(from - 1), kept.first, kept));
       }
     });
     return best;
@@ -873,16 +914,27 @@ class WordsOfText {
     return this.words.slice(at, at + length).join(' ');
   }
 
-  /** The longest first name that stands alone at a word, of those a text is read for so. */
-  calledAt(at: number, called: readonly Called[]): Match | undefined {
+  /**
+   * The longest first name that stands alone at a word, of those a text is read for so.
+   *
+   * @param namesThem - Whether it names its person where it stands.
+   */
+  calledAt(
+    at: number,
+    called: readonly NamedInText[],
+    namesThem: (text: string, start: number, end: number) => boolean,
+  ): Match | undefined {
     let best: Match | undefined;
-    for (const { words, written } of called) {
+    for (const one of called) {
+      const { words, written } = one;
       if (words[0] !== this.words[at] || (best && at + words.length <= best.end)) continue;
       const alone = words.join(' ');
       const end = at + words.length;
       if (this.name(at, words.length) !== alone) continue;
-      if (!namesThemAlone(this.plain, this.starts[at], this.ends[end - 1])) continue;
-      best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone };
+      // Copied as read, it is written as the text has it.
+      if (written && wordsOfName(written).join(' ') === alone) continue;
+      if (!namesThem(this.plain, this.starts[at], this.ends[end - 1])) continue;
+      best = { end, replacement: written || REDACTED_VALUE_TOKEN, alone, called: one };
     }
     return best;
   }
