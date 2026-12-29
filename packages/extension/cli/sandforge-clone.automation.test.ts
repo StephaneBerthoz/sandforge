@@ -158,6 +158,8 @@ function fakeOrg({
   ],
   validationRules = [],
   ruleFormula = 'AND(NOT($Permission.Load_Data), ISBLANK(LastName))',
+  ruleFormulas = {},
+  rows = ROWS,
   alsoGranted = [],
   duplicateActions = {},
   flowActions = [],
@@ -184,6 +186,10 @@ function fakeOrg({
   deliverability?: 'all' | 'closed' | (string & {});
   /** The formula of each validation rule, as its metadata gives it. */
   ruleFormula?: string;
+  /** The formula of some of them, by id, in place of `ruleFormula`. */
+  ruleFormulas?: Record<string, string>;
+  /** The rows it answers its queries from: an account and its contact, unless told. */
+  rows?: Record<string, FakeRow[]>;
   /** The custom permissions every set of `permissionSets` grants beside `Load_Data`. */
   alsoGranted?: Array<{ id: string; name: string }>;
   /** What it describes of each object: the objects both orgs have, unless told. */
@@ -291,9 +297,9 @@ function fakeOrg({
         );
       }
       const counted = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
-      if (counted) return { totalSize: (ROWS[counted[1]] ?? []).length, done: true, records: [] };
+      if (counted) return { totalSize: (rows[counted[1]] ?? []).length, done: true, records: [] };
       if (soql.includes(' FROM RecordType ')) return page([]);
-      return page(selectRows(ROWS, soql));
+      return page(selectRows(rows, soql));
     },
     queryMore: async () => page([]),
     tooling: {
@@ -328,7 +334,10 @@ function fakeOrg({
                 return {
                   referenceId: sub.referenceId,
                   httpStatusCode: 200,
-                  body: { Id: ruleId, Metadata: { errorConditionFormula: ruleFormula } },
+                  body: {
+                    Id: ruleId,
+                    Metadata: { errorConditionFormula: ruleFormulas[ruleId] ?? ruleFormula },
+                  },
                 };
               }
               // A flow version retrieved by id comes whole, its metadata with it.
@@ -2090,6 +2099,71 @@ describe('sandforge-clone target automation', () => {
       );
       expect(perms.writes).toEqual([]);
       expect(orgs.TGT.regular.some((soql) => soql.includes('GROUP BY RecordTypeId'))).toBe(false);
+    });
+
+    // Two contacts, one reporting to the other: the second is written first or
+    // the lookup waits for the second pass, which a rule of the target judges.
+    it('refuses no lookup on a dry run for a rule tested on a permission its mute may lend, and names the rule', async () => {
+      const describes = {
+        ...DESCRIBES,
+        Contact: object('Contact', '003', [
+          { name: 'LastName' },
+          { name: 'AccountId', type: 'reference', referenceTo: ['Account'], updateable: true },
+          { name: 'ReportsToId', type: 'reference', referenceTo: ['Contact'], updateable: true },
+        ]),
+      };
+      const rule = (id: string, name: string) => ({
+        Id: id,
+        ValidationName: name,
+        NamespacePrefix: null,
+        ErrorDisplayField: 'ReportsToId',
+        ErrorMessage: 'Managers are set by HR.',
+        EntityDefinition: { QualifiedApiName: 'Contact' },
+      });
+      const { target } = mutableTarget({}, describes, {
+        // One of the form whose bypass is recognized, which has the
+        // permissions of the user read; and one that tests its own otherwise.
+        validationRules: [
+          rule('03d000000000001AAA', 'Name_Required'),
+          rule('03d000000000002AAA', 'Boss_Fixed'),
+        ],
+        ruleFormulas: {
+          '03d000000000002AAA': 'IF($Permission.Load_Data, FALSE, ISCHANGED(ReportsToId))',
+        },
+      });
+      const boss = '003000000000002AAA';
+      const rows: Record<string, FakeRow[]> = {
+        ...ROWS,
+        Contact: [
+          { Id: CONTACT, LastName: 'Key', AccountId: ACCOUNT, ReportsToId: boss },
+          { Id: boss, LastName: 'Boss', AccountId: ACCOUNT, ReportsToId: CONTACT },
+        ],
+      };
+      withOrgs(target, fakeOrg({ noFlows: true, describes, rows }));
+
+      const line = ['--skip-preflight', '--dry-run', '--json', '--fail-on-partial'];
+      expect(await run(argv(...line, '--mute-automation'))).toBeUndefined();
+
+      const summary = JSON.parse(stdout) as {
+        result: { status: string; errors: unknown[]; gaps: Array<{ detail?: object }> };
+      };
+      expect(summary.result).toMatchObject({ status: 'success', errors: [] });
+      expect(
+        summary.result.gaps.filter(({ detail }) => detail && 'secondPassLookups' in detail),
+      ).toEqual([
+        expect.objectContaining({
+          value: 'Boss_Fixed',
+          detail: expect.objectContaining({
+            secondPassLookups: ['ReportsToId'],
+            secondPassUnknown: 2,
+          }) as object,
+        }),
+      ]);
+
+      // Without the mute, the user holds no such permission: the rule refuses.
+      stdout = '';
+      expect(await run(argv(...line, '--accept-automation'))).toBe(3);
+      expect((JSON.parse(stdout) as typeof summary).result.status).toBe('partial');
     });
 
     it('says on a dry run what would be muted and what still runs, and assigns nothing', async () => {

@@ -8423,6 +8423,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
                     (fields) => discovery.personalFields(fields),
                     rootsHanded,
                   )),
+            // A bypass the mute may lend is not known on a dry run: a rule that
+            // tests it refuses no lookup there.
+            mutes: muteAutomation,
             beforeWrite: leaseAtTheGate,
           },
           journalStore,
