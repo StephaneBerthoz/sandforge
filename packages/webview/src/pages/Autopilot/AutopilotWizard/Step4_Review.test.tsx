@@ -394,6 +394,25 @@ describe('Step4_Review', () => {
     expect(screen.queryByTestId('step4-scope-direct-relations')).toBeNull();
   });
 
+  it('says which prices the run links and does not write, and that the total counts them, of a plan that copies some', () => {
+    const scope = {
+      maxDepth: 5,
+      maxObjects: 50,
+      selected: ['Order'],
+      parents: [{ objectApiName: 'PricebookEntry', records: 20 }],
+      leftEmpty: [],
+      standardNeeded: [],
+    };
+    const { rerender } = render(<Step4Review {...defaultProps} scope={scope} />);
+    expect(screen.getByTestId('step4-scope-prices').textContent).toBe(
+      en.autopilot.step4.scope.prices,
+    );
+    expect(en.autopilot.step4.scope.prices).toContain('The total of records above counts it');
+
+    rerender(<Step4Review {...defaultProps} scope={{ ...scope, parents: [] }} />);
+    expect(screen.queryByTestId('step4-scope-prices')).toBeNull();
+  });
+
   it('says the currencies the target does not hold active, the one their records go in and the objects whose amounts are converted', () => {
     render(
       <Step4Review

@@ -7617,6 +7617,7 @@
         "required": "a record cannot be written without it: those records will be refused",
         "standardNeeded": "{{object}} is taken although standard objects were not asked for: {{field}} cannot be left empty.",
         "followedByDefault": "{{object}} is followed although standard objects were not asked for, as it is by default: {{fields}} reference it.",
+        "prices": "A price of a product the target org already prices in the same price book is linked to that one, which keeps its amount, and is not written. The total of records above counts it all the same: the run meets it as it writes.",
         "currencies": "Currencies the target org does not hold active: {{currencies}}. A record in one of them is written in {{writtenIn}}, its corporate currency, its amounts converted at the source org's rates ({{objects}}).",
         "cutShort": "{{object}}: the first {{copied}} of its {{total}} records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL.",
         "cutShortUncounted": "{{object}}: the first {{copied}} of its records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL."

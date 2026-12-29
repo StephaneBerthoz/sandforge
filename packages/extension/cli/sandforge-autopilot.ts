@@ -137,6 +137,7 @@ import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.j
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
 import { emailTasksPlanLines } from '../src/core/common/emailTaskLinks.js';
+import { pricesPlanLines } from '../src/modules/autopilot/autopilotPrices.js';
 import { describeSettledPrices } from '../src/modules/forge/stages/PriceCurrencies.js';
 import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
@@ -1063,6 +1064,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   for (const line of personAccountLines(scan.personAccounts)) log(line);
   for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
   for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
+  for (const line of pricesPlanLines(writePlan.objects)) log(line);
   if (mute) for (const line of muteLines(mute.muted, args.target)) log(`  ${line}`);
   // The checkpoint asked first, scoped from the objects the plan writes and
   // what still runs as it inserts and updates them — what the mute keeps
@@ -1201,6 +1203,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       for (const line of personAccountLines(scan.personAccounts)) log(line);
       for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
       for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
+      for (const line of pricesPlanLines(writePlan.objects)) log(line);
     }
   }
   const emails = await autopilotEmails({
