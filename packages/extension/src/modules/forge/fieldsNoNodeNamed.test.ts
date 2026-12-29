@@ -45,17 +45,31 @@ describe('fieldsNoNodeNamed', () => {
   });
 
   it('leaves out a field the graph named and someone unticked', () => {
-    const missed = fieldsNoNodeNamed(
-      graphOf(['Name', 'Phone', 'Description'], ['Phone']),
-      'everything',
-    );
+    const graph = graphOf(['Name', 'Phone', 'Description'], ['Phone']);
+
+    const missed = fieldsNoNodeNamed({ ...graph, leftAsChosen: true }, 'everything');
 
     expect(missed.Account?.(ACCOUNT)).toEqual([]);
   });
 
-  it('names nothing in the mode standard, or of a run that did not say its mode', () => {
-    expect(fieldsNoNodeNamed(graphOf(['Phone']), 'standard')).toEqual({});
-    expect(fieldsNoNodeNamed(graphOf(['Phone']), undefined)).toEqual({});
+  it('names a field left by a run that does not say who left it: a template or a preset of a standard one held it', () => {
+    const graph = graphOf(['Contact_Email__c', 'Name', 'Phone', 'Description'], ['Phone']);
+
+    expect(fieldsNoNodeNamed(graph, 'everything').Account?.(ACCOUNT)).toEqual([
+      'Name',
+      'Description',
+    ]);
+    // In standard, a template holds its run to what it lists.
+    expect(fieldsNoNodeNamed(graph, 'standard').Account?.(ACCOUNT)).toEqual([]);
+  });
+
+  it('names in the mode standard what a graph read of another org did not name, and nothing of a graph read for its run', () => {
+    const graph = graphOf(['Contact_Email__c', 'Region__c'], ['Region__c']);
+
+    expect(fieldsNoNodeNamed(graph, 'standard').Account?.(ACCOUNT)).toEqual(['Phone']);
+    expect(fieldsNoNodeNamed(graph, undefined).Account?.(ACCOUNT)).toEqual(['Phone']);
+    expect(fieldsNoNodeNamed({ ...graph, leftAsChosen: true }, 'standard')).toEqual({});
+    expect(fieldsNoNodeNamed({ ...graph, leftAsChosen: true }, undefined)).toEqual({});
   });
 
   it('says nothing of an object whose node knew none of its fields, which the run read itself', () => {
@@ -112,9 +126,9 @@ describe('fieldsNoNodeNamed, of a graph read with the anonymization off', () => 
       anonymizeFields: ['LastName'],
     };
 
-    expect(fieldsNoNodeNamed({ ...graph, nodes: [...graph.nodes, contact] }, 'standard')).toEqual(
-      {},
-    );
+    const missed = fieldsNoNodeNamed({ ...graph, nodes: [...graph.nodes, contact] }, 'standard');
+
+    expect(missed.Account?.(ACCOUNT)).toEqual([]);
   });
 
   it('leaves out a field the org computes, which no run writes', () => {
@@ -123,8 +137,8 @@ describe('fieldsNoNodeNamed, of a graph read with the anonymization off', () => 
     expect(fieldsNoNodeNamed(graph, 'standard').Account?.(ACCOUNT)).toEqual(['Phone']);
   });
 
-  it('says nothing in the mode standard of a graph that names no personal field', () => {
-    expect(fieldsNoNodeNamed(graphOf([]), 'standard')).toEqual({});
+  it('says nothing in the mode standard of a graph read for its run that names no personal field', () => {
+    expect(fieldsNoNodeNamed({ ...graphOf([]), leftAsChosen: true }, 'standard')).toEqual({});
   });
 });
 

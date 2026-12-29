@@ -3716,7 +3716,7 @@
         "allLeft": "Chaque valeur comparée est encore là : l'exécution n'a anonymisé aucun de ces champs.",
         "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte, ou les lui montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data).",
         "notWritten": "{{object}} : la cible ne montre pas {{fields}}, l'exécution n'en a donc écrit aucun : aucune copie n'en contient à comparer.",
-        "notAnonymized": "{{object}} : cette exécution n'a pas anonymisé {{fields}}, alors qu'elle le devait : le graphe dont elle est partie ne les sélectionnait pas. Un nouveau clone le fait. Retirez ce que cette exécution a créé avant de le lancer.",
+        "notAnonymized": "{{object}} : cette exécution n'a pas anonymisé {{fields}}, alors qu'elle le devait : le graphe dont elle est partie ne les sélectionnait pas. Sauf si vous les aviez décochés vous-même, supprimez ce que cette exécution a créé et relancez le clonage : un nouveau clone les anonymise.",
         "notRecorded": "{{object}} : non comparé. L'exécution a choisi les champs à anonymiser en l'écrivant, et elle a été enregistrée avant que SandForge garde ce choix."
       },
       "refused": {

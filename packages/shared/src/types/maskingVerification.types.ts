@@ -186,9 +186,10 @@ export interface MaskingVerifiedObject {
   fieldsNotWritten?: string[];
   /**
    * Of a clone, the personal fields its run was to anonymize and did not, and
-   * that a copy holds as its source does: in the mode `everything`, the graph
-   * it was handed did not name them; in either mode, it named them and
-   * selected none on any object. Their values are counted as left.
+   * that a copy holds as its source does: the graph it was handed did not name
+   * them, or named them and selected none on any object, or, in the mode
+   * `everything` of a version before 1.96.0, left them without saying who had.
+   * Their values are counted as left.
    */
   fieldsNotAnonymized?: string[];
   /**

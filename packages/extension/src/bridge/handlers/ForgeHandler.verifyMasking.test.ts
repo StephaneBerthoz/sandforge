@@ -3,6 +3,7 @@ import type {
   AuditLogEntry,
   BaseMessage,
   ForgeExecutionResult,
+  ForgeGraph,
   ForgeGraphNode,
   MaskingVerification,
 } from '@sandforge/shared';
@@ -733,5 +734,30 @@ describe('forge:verify-masking:request, read through the verification of the val
     expect(verification?.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
       fieldsNotAnonymized: ['FirstName'],
     });
+  });
+
+  it('names the fields a template held its run in the mode everything to leave, unless its graph says someone left them', async () => {
+    copies = orgOf({
+      [CONTACT_COPY]: { Id: CONTACT_COPY, FirstName: 'Paul', LastName: 'Hale' },
+      [CASE_COPY]: { Id: CASE_COPY, Subject: 'Refund' },
+    });
+    const held = { ...node('Contact', ['LastName']), piiFields: ['FirstName', 'LastName'] };
+    const run = recorded(
+      summaryOf({
+        anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['LastName'] }],
+        shortTexts: [],
+      }),
+      [held, node('Case', [])],
+    );
+    const contactOf = async (graph: ForgeGraph) => {
+      data.set('forge:history', [{ ...run, graph }]);
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      return (await verified()).verification?.objects.find((o) => o.objectApiName === 'Contact');
+    };
+
+    expect((await contactOf(run.graph))?.fieldsNotAnonymized).toEqual(['FirstName']);
+    expect(
+      (await contactOf({ ...run.graph, leftAsChosen: true }))?.fieldsNotAnonymized,
+    ).toBeUndefined();
   });
 });

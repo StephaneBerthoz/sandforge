@@ -309,7 +309,7 @@ export function runAnonymization(
 }
 
 /** The fields a node names personal, its selection and the org's classification among them. */
-function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
+export function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
   return [
     ...(node.piiFields ?? []),
     ...node.anonymizeFields,

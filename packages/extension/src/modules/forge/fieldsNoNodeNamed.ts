@@ -1,12 +1,16 @@
 /**
- * The personal fields a clone that anonymizes everything was never told of:
- * those the mode names in an object's describe and the object's node did not.
+ * The personal fields a clone that anonymizes copied without anyone choosing
+ * it: those its mode names in an object's describe and the object's node did
+ * not, and those the node named and nobody left.
  *
  * A clone went by the graph it was handed. One read in the mode `standard`
  * and served again to a clone in the mode `everything` names no account's
  * name and no long text: the clone copied them as the source holds them, and
  * its values, verified on the fields it anonymized alone, were found clean.
  * What someone unticked is not among them: the node named it, and they chose.
+ * A graph says so since 1.96.0 (`ForgeGraph.leftAsChosen`): before, a clone of
+ * everything could be held to the template or the preset of a standard one,
+ * and a graph taken again from another org named the fields of the first.
  *
  * Nor did anyone choose of a graph that names personal fields and selects
  * none: read for a run that did not anonymize, and taken again by one that
@@ -17,7 +21,12 @@ import type { ForgeGraph, ForgeGraphNode, RunAnonymizationMode } from '@sandforg
 
 import { personalFieldsByApiName, PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { redactText } from '../dataops/textRedaction.js';
-import { fieldsAnonymizedOn, runAnonymization, type ShortTextField } from './ForgeAnonymizer.js';
+import {
+  fieldsAnonymizedOn,
+  fieldsNamedOn,
+  runAnonymization,
+  type ShortTextField,
+} from './ForgeAnonymizer.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
 import { personalFieldsWithKeys } from './uniquePersonalFields.js';
 
@@ -45,9 +54,11 @@ function nobodyChose(nodes: readonly ForgeGraphNode[]): boolean {
 /**
  * For each object whose node knew its fields, the personal fields of its
  * describe the node did not name, as a clone of today would add them
- * ({@link fieldsAnonymizedOn}): none in the mode `standard`, which anonymizes
- * what its graph names and says so. In either mode, with them those the node
- * named, when the graph selected none on any object ({@link nobodyChose}).
+ * ({@link fieldsAnonymizedOn}): none in the mode `standard` of a graph read for
+ * its run, which anonymizes what it names and says so. With them those the
+ * node named and did not select, in either mode when the graph selected none on
+ * any object ({@link nobodyChose}), and in the mode `everything` when it does
+ * not say that someone left them.
  */
 export function fieldsNoNodeNamed(
   graph: ForgeGraph,
@@ -59,7 +70,8 @@ export function fieldsNoNodeNamed(
     .filter(knowsItsFields)
     .map((node) => ({ ...node, anonymizeFields: node.anonymizeFields ?? [] }));
   const noneChosen = nobodyChose(nodes);
-  if (mode !== 'everything' && !noneChosen) return {};
+  const unsaid = graph.leftAsChosen !== true;
+  if (mode !== 'everything' && !noneChosen && !unsaid) return {};
   const run = runAnonymization(
     true,
     { ...graph, nodes },
@@ -68,9 +80,12 @@ export function fieldsNoNodeNamed(
     mode,
   );
   if (!run) return {};
+  const leftByNobody = noneChosen || (unsaid && mode === 'everything');
   return Object.fromEntries(
-    nodes.map(({ objectApiName, piiFields, anonymizeFields }) => {
+    nodes.map((node) => {
+      const { objectApiName, piiFields, anonymizeFields } = node;
       const selected = new Set(anonymizeFields);
+      const shown = { [objectApiName]: new Set(fieldsNamedOn(node)) };
       return [
         objectApiName,
         (described: unknown) => {
@@ -78,10 +93,9 @@ export function fieldsNoNodeNamed(
           const computed = new Set(
             fields.flatMap((f) => (f.createable === false && f.updateable === false ? f.name : [])),
           );
-          const named = noneChosen ? piiFields.filter((name) => !computed.has(name)) : [];
-          return [...new Set([...named, ...fieldsAnonymizedOn(run, objectApiName, fields)])].filter(
-            (name) => !selected.has(name),
-          );
+          const named = leftByNobody ? piiFields.filter((name) => !computed.has(name)) : [];
+          const added = fieldsAnonymizedOn({ ...run, shown }, objectApiName, fields);
+          return [...new Set([...named, ...added])].filter((name) => !selected.has(name));
         },
       ];
     }),
