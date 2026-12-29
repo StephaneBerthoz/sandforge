@@ -75,8 +75,10 @@ are listed too):
   shows none while it runs
 - What each run is called and the step it is at, those of a simulation, a
   rehearsal and a removal included, in the language of the panel; the log and
-  the audit trail keep them in English. In a language other than English a step
-  is said in short: the line whole is in the log
+  the audit trail keep them in English. A step says all its line does: what was
+  written, refused and not sent, why an object was skipped, and how a load
+  ended. What an org answered, and a note rarely written, end it in English, as
+  they came
 - A Cancel control, which stops the run, scheduled syncs included. When the
   extension cannot find the run, a notification says so
 - How a run ended — succeeded, partial, failed with its error, or cancelled —

@@ -253,9 +253,10 @@ const OperationRow: React.FC<{
         <span className="font-medium">{Math.round(operation.percentage)}%</span>
       </div>
 
-      {/* The step it is at, or the last one it was at when it ended past its first */}
+      {/* The step it is at, or the last one it was at when it ended past its first:
+          in full, what it counts and why come after its name */}
       {(isActive || operation.currentStep !== operation.description) && (
-        <div className="text-[10px] text-text-secondary truncate">
+        <div className="text-[10px] text-text-secondary break-words">
           {isActive ? step : t('monitor.liveOps.lastStep', { step })}
         </div>
       )}

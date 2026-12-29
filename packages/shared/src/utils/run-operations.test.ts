@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runOperationKeys, runOperationWords } from './run-operations.js';
+import { runLineKeys, runOperationKeys, runOperationWords } from './run-operations.js';
 
 const LIVE = 'monitor.liveOps';
 
@@ -31,22 +31,48 @@ describe('runOperationWords', () => {
     expect(runOperationWords('Anonymized Lead slice 2 of about 4 (12/90)')?.key).toBe(
       `${LIVE}.dataops.step.maskedSlice`,
     );
+    expect(runOperationWords('Restored Contact (10/12, 1 unchanged)')?.key).toBe(
+      `${LIVE}.dataops.step.restored`,
+    );
     expect(runOperationWords('Checking required fields')?.key).toBe(
       `${LIVE}.frozen.phase.placeholders`,
     );
     expect(runOperationWords('Checking UAT')?.key).toBe(`${LIVE}.checkpoint.step.checking`);
   });
 
-  it('says when the words leave part of the line out', () => {
-    expect(runOperationWords('Skipped Case (parent failed): 3 failed')).toMatchObject({
+  it('says when the words leave part of the line out, and what that part says', () => {
+    expect(runOperationWords('Skipped Case (parent failed): 1,200 failed')).toEqual({
       key: `${LIVE}.forge.step.skipped`,
+      params: { apiName: 'Case' },
       partly: true,
+      parts: [
+        { key: `${LIVE}.part.parentFailed`, params: {} },
+        { key: `${LIVE}.part.failed`, params: { number: 1200 } },
+      ],
     });
-    expect(runOperationWords('Reading the mapping of earlier loads')).toMatchObject({
+    expect(runOperationWords('Error on Case: INVALID_FIELD (400)')).toEqual({
+      key: `${LIVE}.forge.step.failed`,
+      params: { apiName: 'Case' },
+      partly: true,
+      asWritten: 'INVALID_FIELD (400)',
+    });
+    expect(runOperationWords('Reading the mapping of earlier loads')).toEqual({
       key: `${LIVE}.frozen.phase.mapping`,
+      params: {},
       partly: true,
     });
     expect(runOperationWords('Cloning Case')).not.toHaveProperty('partly');
+  });
+
+  it('tells how a load ended', () => {
+    const ends = ['completed', 'completed-with-errors', 'partial', 'failed'].map(
+      (status) => runOperationWords(`Load ${status}`)?.key,
+    );
+    expect(ends).toEqual(
+      ['loaded', 'loadedWithErrors', 'loadedInPart', 'notLoaded'].map(
+        (end) => `${LIVE}.frozen.step.${end}`,
+      ),
+    );
   });
 
   it('reads the mark a line opens on, and only there', () => {
@@ -68,5 +94,14 @@ describe('runOperationKeys', () => {
     const keys = runOperationKeys();
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toContain(`${LIVE}.frozen.phase.guards`);
+  });
+});
+
+describe('runLineKeys', () => {
+  it('names the keys of the lines and those of their parts, each once', () => {
+    const keys = runLineKeys();
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(expect.arrayContaining(runOperationKeys()));
+    expect(keys).toContain(`${LIVE}.part.notSent`);
   });
 });

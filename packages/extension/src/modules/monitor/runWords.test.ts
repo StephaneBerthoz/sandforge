@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { runOperationKeys, runOperationWords } from '@sandforge/shared';
+import { runLineKeys, runOperationKeys, runOperationWords } from '@sandforge/shared';
 
 const SRC = path.join(__dirname, '..', '..');
 const HANDLERS = 'bridge/handlers';
@@ -393,7 +393,13 @@ const STEPS: readonly Line[] = [
     'Insert Account',
     'sync.inserting',
   ],
-  [LOADER, "'Safety checks passed'", 'Safety checks passed', 'frozen.phase.guards'],
+  [LOADER, "'Safety checks passed'", 'Safety checks passed', 'frozen.step.guardsPassed'],
+  [
+    'modules/frozendataset/loadTierGate.ts',
+    "'Safety checks not passed'",
+    'Safety checks not passed — the load is closed on production orgs',
+    'frozen.step.guardsNotPassed',
+  ],
   [
     'modules/frozendataset/loadTierGate.ts',
     "'Running the safety checks'",
@@ -406,19 +412,42 @@ const STEPS: readonly Line[] = [
     'Reading the mapping of earlier loads',
     'frozen.phase.mapping',
   ],
-  [LOADER, '`Mapping read: ${', 'Mapping read: 2 earlier load(s)', 'frozen.phase.mapping'],
+  [LOADER, '`Mapping read: ${', 'Mapping read: 2 earlier load(s)', 'frozen.step.mappingRead'],
+  [
+    LOADER,
+    "'Mapping not read, nothing written'",
+    'Mapping not read, nothing written — EACCES',
+    'frozen.step.mappingNotRead',
+  ],
   [LOADER, "'Selecting the root folder'", 'Selecting the root folder', 'frozen.phase.pilot'],
-  [LOADER, '`Root folder selected: ${', 'Root folder selected: 12 record(s)', 'frozen.phase.pilot'],
+  [
+    LOADER,
+    '`Root folder selected: ${',
+    'Root folder selected: 12 record(s)',
+    'frozen.step.rootSelected',
+  ],
+  [
+    LOADER,
+    "'Root folder not selected'",
+    'Root folder not selected — no folder matches',
+    'frozen.step.rootNotSelected',
+  ],
   [LOADER, "'Reusing reference data'", 'Reusing reference data', 'frozen.phase.reload'],
-  [LOADER, '`Reference data: ${', 'Reference data: 12 reused', 'frozen.phase.reload'],
+  [LOADER, '`Reference data: ${', 'Reference data: 12 reused', 'frozen.step.referenceReused'],
+  [
+    LOADER,
+    "'Reference data not reused'",
+    'Reference data not reused — QUERY_TIMEOUT',
+    'frozen.step.referenceNotReused',
+  ],
   [
     LOADER,
     "'Purging what earlier loads created'",
     'Purging what earlier loads created',
     'frozen.phase.reload',
   ],
-  [LOADER, '`Purge: ${', 'Purge: 3 deleted, 0 deactivated, 1 failed', 'frozen.phase.reload'],
-  [LOADER, '`Reload pass done${', 'Reload pass done', 'frozen.phase.reload'],
+  [LOADER, '`Purge: ${', 'Purge: 3 deleted, 0 deactivated, 1 failed', 'frozen.step.purged'],
+  [LOADER, '`Reload pass done${', 'Reload pass done', 'frozen.step.reloaded'],
   [
     LOADER,
     "'Looking up the catalog the target already holds'",
@@ -428,20 +457,38 @@ const STEPS: readonly Line[] = [
   [
     LOADER,
     '`Catalog looked up: ${',
-    'Catalog looked up: Product2 4 reused; Pricebook2 1 reused',
+    'Catalog looked up: standard price book linked; Product2: 4 linked',
     'frozen.phase.catalog',
   ],
   [LOADER, "'Resolving record types'", 'Resolving record types', 'frozen.phase.align'],
   [
     LOADER,
     '`Schema aligned${',
-    'Schema aligned — 2 field(s) left out; 1 picklist value replaced',
-    'frozen.phase.align',
+    'Schema aligned — Product2: 2 found by Code__c, as the load writes them',
+    'frozen.step.aligned',
+  ],
+  [
+    LOADER,
+    "'Schema not aligned'",
+    'Schema not aligned — INVALID_SESSION_ID',
+    'frozen.step.notAligned',
+  ],
+  [
+    LOADER,
+    "'Catalog not looked up'",
+    'Catalog not looked up — QUERY_TIMEOUT',
+    'frozen.step.catalogNotRead',
   ],
   [LOADER, "'Checking required fields'", 'Checking required fields', 'frozen.phase.placeholders'],
-  [LOADER, "'Required fields checked'", 'Required fields checked', 'frozen.phase.placeholders'],
+  [LOADER, "'Required fields checked'", 'Required fields checked', 'frozen.step.requiredChecked'],
+  [
+    LOADER,
+    "'Required fields not covered'",
+    'Required fields not covered — Contact.LastName has no default',
+    'frozen.step.requiredNotCovered',
+  ],
   [LOADER, "'Creating placeholders'", 'Creating placeholders', 'frozen.phase.placeholders'],
-  [LOADER, '`Placeholders: ${', 'Placeholders: 2 created', 'frozen.phase.placeholders'],
+  [LOADER, '`Placeholders: ${', 'Placeholders: 2 created', 'frozen.step.placeholdersCreated'],
   [LOADER, '`Inserting ${objectApiName}`', 'Inserting Contact', 'sync.inserting'],
   [
     LOADER,
@@ -456,19 +503,20 @@ const STEPS: readonly Line[] = [
     'frozen.step.inserted',
   ],
   [LOADER, "'Patching cycle FKs'", 'Patching cycle FKs', 'frozen.phase.pass2'],
-  [LOADER, '`Pass 2: ${', 'Pass 2: 1 resolved, 0 unresolved', 'frozen.phase.pass2'],
-  [LOADER, '`Statuses: ${', 'Statuses: 3 applied, 0 refused', 'frozen.phase.pass2'],
+  [LOADER, '`Pass 2: ${', 'Pass 2: 1 resolved, 0 unresolved', 'frozen.step.links'],
+  [LOADER, '`Statuses: ${', 'Statuses: 3 applied, 0 refused', 'frozen.step.statuses'],
   [
     LOADER,
     '`Person contacts: ${',
-    'Person contacts: 2 linked to the contact the platform wrote with their account, 0 not linked',
-    'frozen.phase.personcontact',
+    'Person contacts: 2 linked to the contact the platform wrote with their account, 1 sent as ' +
+      'contacts of their own, 0 not linked',
+    'frozen.step.personContacts',
   ],
   [
     LOADER,
     "person accounts' contacts not linked — ${",
     "Account: person accounts' contacts not linked — INVALID_SESSION_ID",
-    'frozen.phase.personcontact',
+    'frozen.step.personContactsNotLinked',
   ],
   [
     LOADER,
@@ -477,7 +525,19 @@ const STEPS: readonly Line[] = [
     'frozen.phase.persist',
   ],
   [LOADER, "'Sas artifacts written'", 'Sas artifacts written', 'frozen.phase.persist'],
-  [LOADER, '`Load ${report.status}`', 'Load success', 'frozen.phase.done'],
+  ...(
+    [
+      ['completed', 'loaded'],
+      ['completed-with-errors', 'loadedWithErrors'],
+      ['partial', 'loadedInPart'],
+      ['failed', 'notLoaded'],
+    ] as const
+  ).map(([status, end]): Line => [
+    LOADER,
+    '`Load ${report.status}`',
+    `Load ${status}`,
+    `frozen.step.${end}`,
+  ]),
   [
     LOADER,
     '`${EMAIL_MESSAGE} after their task: ${',
@@ -520,7 +580,7 @@ const STEPS: readonly Line[] = [
     `${STAGES}/BatchWriter.ts`,
     "'a duplicate rule refused again, each on its own, to learn the record it matched...'",
     'Sending 1 Lead record a duplicate rule refused again, each on its own, to learn the record it matched...',
-    'sync.ruledAgain',
+    'forge.step.ruledAgain',
   ],
   [
     `${STAGES}/BatchWriter.ts`,
@@ -550,7 +610,7 @@ const STEPS: readonly Line[] = [
   [
     `${FORGE}/ForgeExecutor.ts`,
     "'Simulated' : 'Completed'",
-    'Completed Account: 38 succeeded, 1 linked to a record the target holds, 0 failed',
+    'Completed Account: 38 succeeded, 1 linked to records already in the target, 0 failed',
     'forge.step.done',
   ],
   [
@@ -611,21 +671,43 @@ const STEPS: readonly Line[] = [
     `${FORGE}/ForgeExecutor.ts`,
     '`Added ${added} standard price book entr${',
     'Added 1 standard price book entry the custom prices depend on',
-    'forge.step.prices',
+    'forge.step.prices.added',
   ],
   [
     `${STAGES}/PriceCurrencies.ts`,
     '"price(s) in a currency the target does not hold active replaced by',
     "3 GBP → EUR: price(s) in a currency the target does not hold active replaced by the source's " +
       'own price in the currency written, for the same product and price book',
-    'forge.step.currencies',
+    'forge.step.prices.replaced',
   ],
   [
     `${STAGES}/PriceCurrencies.ts`,
     "'no price in the currency written in the source",
     '3 GBP → EUR: no price in the currency written in the source for the same product and price ' +
       "book, written in it at the amount converted at the source's rates",
-    'forge.step.currencies',
+    'forge.step.prices.converted',
+  ],
+  [
+    `${STAGES}/PriceCurrencies.ts`,
+    '"price(s) replaced by the source',
+    "3 GBP → EUR: price(s) replaced by the source's own price in the currency of the record their " +
+      'lines belong to, for the same product and price book',
+    'forge.step.prices.replacedForLines',
+  ],
+  [
+    `${STAGES}/PriceCurrencies.ts`,
+    "'product and price book, written in it at its amount converted'",
+    '3 GBP → EUR: no price in the currency of the record their lines belong to in the source for ' +
+      'the same product and price book, written in it at its amount converted',
+    'forge.step.prices.convertedForLines',
+  ],
+  [
+    `${STAGES}/PriceCurrencies.ts`,
+    "'product and price book, and the price goes in another currency for other lines: the '",
+    '3 GBP → EUR: no price in the currency of the record their lines belong to in the source for ' +
+      'the same product and price book, and the price goes in another currency for other lines: ' +
+      'the target refuses the lines of a record in it',
+    'forge.step.prices.leftForLines',
   ],
   [
     `${STAGES}/DraftStatuses.ts`,
@@ -697,7 +779,7 @@ const STEPS: readonly Line[] = [
     `${FORGE}/ForgeExecutor.ts`,
     '`Failed all ${node.objectApiName} records: `',
     'Failed all Contact records: 4 failed',
-    'forge.step.failed',
+    'forge.step.allFailed',
   ],
   [
     `${FORGE}/ForgeExecutor.ts`,
@@ -719,6 +801,12 @@ const STEPS: readonly Line[] = [
     'forge.step.stopped',
   ],
   [
+    `${FORGE}/ForgeExecutor.ts`,
+    '`${node.objectApiName}: ${waitingForTheirTask(waiting)}`',
+    'EmailMessage: 3 on a case waiting for their tasks',
+    'forge.step.waitingForTask',
+  ],
+  [
     `${FORGE}/unreachedCalls.ts`,
     '`[waiting] ${what}: ',
     '[waiting] Contact: a call never reached the target (UAT could not be reached). Sent again in 5 s (1 of 6).',
@@ -728,17 +816,560 @@ const STEPS: readonly Line[] = [
 
 const LINES = [...RUNS, ...STEPS];
 
+const CLONE = `${FORGE}/ForgeExecutor.ts`;
+const PLATFORM = 'core/common/platformRecords.ts';
+const PLATFORM_NOTES = `${STAGES}/platformNotes.ts`;
+const LOCKS = `${STAGES}/lockedSends.ts`;
+const REFUSERS = `${STAGES}/BatchWriter.ts`;
+const CLEANUP = `${HANDLERS}/DataOpsCleanupHandler.ts`;
+
+/** Where a part of a line is written, the words of it the source holds, a line that says it, and its keys. */
+type Said = readonly [file: string, written: string, text: string, parts: readonly string[]];
+
+const written = (said: string): string => `Completed Task: 4 succeeded, ${said}, 0 failed`;
+const failed = (said: string): string => `Completed Task: 4 succeeded, 9 failed, 2 of them ${said}`;
+const heldBack = (why: string): string => `Held back Task, nothing written, 4 failed: ${why}.`;
+
+/** What a line says after its first words. */
+const PARTS: readonly Said[] = [
+  [
+    CLONE,
+    '`${carry.succeeded} succeeded`',
+    'Task, page 2: 4 succeeded, 1 failed',
+    ['succeeded', 'failed'],
+  ],
+  [
+    `${FORGE}/upsertWords.ts`,
+    '`${rows} would be inserted`',
+    'Simulated Task: 4 would be inserted, 0 failed',
+    ['toInsert', 'failed'],
+  ],
+  [
+    CLONE,
+    'fewer would be inserted, linked to the ',
+    '[dry-run] Task: 3 fewer would be inserted, linked to the record the target holds under the ' +
+      'same Code__c, which its refusal of the row names',
+    ['fewerToInsert', 'linkedUnderKey'],
+  ],
+  [
+    CLONE,
+    'the run creates under the same ',
+    '[dry-run] Task: 3 fewer would be inserted, linked to the records the run creates under the ' +
+      'same Code__c, Ref__c, which its refusal of the row names',
+    ['fewerToInsert', 'linkedUnderOwnKey'],
+  ],
+  [
+    `${FORGE}/upsertWords.ts`,
+    "'(inserted, or updated where the target holds the value)'",
+    '[dry-run] Task: 4 record(s) would be upserted on Key__c (inserted, or updated where the ' +
+      'target holds the value)',
+    ['toUpsert'],
+  ],
+  [
+    `${FORGE}/upsertWords.ts`,
+    'updated through their external id (a field empty in the source, ',
+    written(
+      '3 updated through their external id (a field empty in the source, or that only an insert ' +
+        "sets, keeps the target's value)",
+    ),
+    ['succeeded', 'updated', 'failed'],
+  ],
+  [
+    CLONE,
+    'linked to records already in the target`',
+    written('2 linked to records already in the target'),
+    ['succeeded', 'linkedToHeld', 'failed'],
+  ],
+  [
+    CLONE,
+    "'the run created (the target refused them as copies of those)'",
+    written('2 linked to records the run created (the target refused them as copies of those)'),
+    ['succeeded', 'linkedToOwn', 'failed'],
+  ],
+  ...(
+    [
+      ['their email', 'withEmail'],
+      ['their person account', 'withAccount'],
+      ['their contact', 'withContact'],
+      ['their task', 'withTask'],
+      ['their event', 'withEvent'],
+      ['their opportunity, for its owner', 'withOwner'],
+      ['their opportunity, for its contact', 'withRole'],
+    ] as const
+  ).map(([record, key]): Said => [
+    PLATFORM,
+    `return '${record}'`,
+    written(`2 written by the platform with ${record}`),
+    ['succeeded', key, 'failed'],
+  ]),
+  [
+    PLATFORM_NOTES,
+    'of them outside the sample, with an account the run wrote',
+    written(
+      '10 written by the platform with their person account (3 of them outside the sample, with ' +
+        'an account the run wrote)',
+    ),
+    ['succeeded', 'withAccount', 'outsideTheSample', 'failed'],
+  ],
+  [
+    PLATFORM_NOTES,
+    "given the source's fields ${",
+    written(
+      "2 written by the platform with their opportunity, for its contact, 1 given the source's " +
+        'fields it lacked',
+    ),
+    ['succeeded', 'withRole', 'givenFields', 'failed'],
+  ],
+  [
+    PLATFORM_NOTES,
+    'on the team of their opportunity in the target already',
+    written('2 on the team of their opportunity in the target already'),
+    ['succeeded', 'inTheTeam', 'failed'],
+  ],
+  [
+    `${STAGES}/SyncedQuoteLines.ts`,
+    'with its opportunity: taken rather than written twice${fields}`',
+    "Completed Task: 4 succeeded (2 of them the platform's copies of their opportunity products, " +
+      'made as the quote syncs with its opportunity: taken rather than written twice, 1 given ' +
+      'the fields the copy lacked), 0 failed',
+    ['succeeded', 'platformCopies', 'givenCopyFields', 'failed'],
+  ],
+  [
+    CLONE,
+    'already in the target, written before the run stopped`',
+    written('2 already in the target, written before the run stopped'),
+    ['succeeded', 'writtenBefore', 'failed'],
+  ],
+  [
+    CLONE,
+    'already in the target from the run retried`',
+    written('2 already in the target from the run retried'),
+    ['succeeded', 'writtenByRetried', 'failed'],
+  ],
+  [
+    CLONE,
+    'already in the target without Salesforce naming the record — their children lose the link)`',
+    'Completed Task: 4 succeeded, 2 failed (1 already in the target without Salesforce naming the ' +
+      'record — their children lose the link)',
+    ['succeeded', 'failed', 'unnamed'],
+  ],
+  [
+    CLONE,
+    '`${notSent} not sent`',
+    'Stopped Task: 4 succeeded, 0 failed, 9 not sent',
+    ['succeeded', 'failed', 'notSent'],
+  ],
+  [
+    `${STAGES}/CycleFkPatcher.ts`,
+    '`; cancelled with ${',
+    'Pass 2 (cycle FK update): 3/4 resolved; cancelled with 1 not sent',
+    ['cancelledNotSent'],
+  ],
+  [
+    CLONE,
+    "'stopped after their task'",
+    'Completed EmailMessage: 1 succeeded, 0 failed, 2 on a case waiting for their tasks; stopped ' +
+      'after their task: 1 succeeded, 0 failed, 1 not sent',
+    ['succeeded', 'failed', 'waitingForTask', 'stoppedAfterTask', 'succeeded', 'failed', 'notSent'],
+  ],
+  [
+    CLONE,
+    "'after their task'",
+    'Completed EmailMessage: 1 succeeded, 0 failed, 1 on a case waiting for its task; after their ' +
+      'task: 1 succeeded, 0 failed',
+    ['succeeded', 'failed', 'waitingForTask', 'afterTask', 'succeeded', 'failed'],
+  ],
+  [
+    CLONE,
+    "'stopped: '",
+    'EmailMessage: 2 on a case waiting for their tasks; stopped: 2 not sent',
+    ['stopped', 'notSent'],
+  ],
+  [
+    CLONE,
+    "'held back for want of their parent'",
+    failed('held back for want of their parent'),
+    ['succeeded', 'failed', 'heldParent'],
+  ],
+  [
+    CLONE,
+    "'held back for a record type closed to the user the run writes as'",
+    failed('held back for a record type closed to the user the run writes as'),
+    ['succeeded', 'failed', 'heldTypeClosed'],
+  ],
+  [
+    CLONE,
+    "'held back for a record type the target has none of'",
+    failed('held back for a record type the target has none of'),
+    ['succeeded', 'failed', 'heldTypeMissing'],
+  ],
+  [
+    `${FORGE}/privateContacts.ts`,
+    "'held back, their contact without an account in the target'",
+    failed('held back, their contact without an account in the target'),
+    ['succeeded', 'failed', 'heldPrivateContact'],
+  ],
+  [
+    CLONE,
+    "', excluded from this run'",
+    failed('held back for want of Quote, Order, excluded from this run'),
+    ['succeeded', 'failed', 'heldFor', 'leftOutOfRun'],
+  ],
+  [
+    CLONE,
+    "', which the target org takes no insert of'",
+    failed(
+      'held back, named only by records held back for Quote, which the target org takes no insert of',
+    ),
+    ['succeeded', 'failed', 'heldNamedOnly', 'noInsertTaken'],
+  ],
+  [
+    CLONE,
+    '`held back for want of ${list}`',
+    '[dry-run] Task: 4 record(s) would be inserted, 2 failed, held back for want of Quote, which ' +
+      'the target org does not have',
+    ['toInsert', 'failed', 'allHeldFor', 'notHad'],
+  ],
+  [
+    CLONE,
+    '`held back, named only by records held back for ${list}`',
+    '[dry-run] Task: 4 fewer would be inserted, 2 more failed, held back, named only by records ' +
+      'held back for Quote, excluded from this run',
+    ['fewerToInsert', 'failed', 'allHeldNamedOnly', 'leftOutOfRun'],
+  ],
+  [
+    CLONE,
+    'contact goes in with its account, which this run did not write"',
+    failed(
+      "not sent: a person account's contact goes in with its account, which this run did not write",
+    ),
+    ['succeeded', 'failed', 'accountNotWritten'],
+  ],
+  [
+    CLONE,
+    'and the one the platform wrote was not found"',
+    failed(
+      "not sent: a person account's contact goes in with its account, and the one the platform " +
+        'wrote was not found',
+    ),
+    ['succeeded', 'failed', 'contactNotFound'],
+  ],
+  [
+    CLONE,
+    '`every record needs ${',
+    `${heldBack('every record needs Quote, excluded from this run')} Objects that cannot be written ` +
+      'without it will be skipped.',
+    ['failed', 'everyNeeds', 'leftOutOfRun', 'neededSkipped'],
+  ],
+  [
+    CLONE,
+    '`the only records that name its records are held back for ${',
+    heldBack(
+      'the only records that name its records are held back for Quote, excluded from this run',
+    ),
+    ['failed', 'onlyNamedByHeld', 'leftOutOfRun'],
+  ],
+  [
+    CLONE,
+    'that name the rest are held back for ${',
+    heldBack(
+      '3 of its records need Quote, and the only records that name the rest are held back for ' +
+        'Order, excluded from this run',
+    ),
+    ['failed', 'someNeed', 'restNamedByHeld', 'leftOutOfRun'],
+  ],
+  [
+    `${FORGE}/privateContacts.ts`,
+    "'points at a parent this run did not write'",
+    heldBack(
+      'every record points at a parent this run did not write, or is a relation of a contact ' +
+        'without an account in the target, which refuses it',
+    ),
+    ['failed', 'everyWithoutParent', 'everyPrivateContact'],
+  ],
+  [
+    CLONE,
+    "every record is a person account's contact, which the platform writes with ",
+    heldBack(
+      "every record is a person account's contact, which the platform writes with its account, " +
+        'and the run has none of them in the target',
+    ),
+    ['failed', 'everyWithTheirAccount'],
+  ],
+  [
+    CLONE,
+    'the records that cannot be written without one of those not written are held back',
+    '3/4 Contact records failed (>50%) — the records that cannot be written without one of those ' +
+      'not written are held back',
+    ['neededHeld'],
+  ],
+  [CLONE, '(parent failed)`', 'Skipped Task (parent failed): 3 failed', ['parentFailed', 'failed']],
+  [CLONE, "'excluded'", 'Skipped Task (excluded)', ['excluded']],
+  [
+    `${FORGE}/ScopedSoqlBuilder.ts`,
+    "'no parent in cache and not the root'",
+    'Skipped Task (out of scope: no parent in cache and not the root)',
+    ['noParentRead'],
+  ],
+  [
+    CLONE,
+    "'the clone holds none of its records)'",
+    'Skipped Task (target org rejects inserts on this entity; the clone holds none of its records)',
+    ['noInsert', 'cloneHoldsNone'],
+  ],
+  [
+    CLONE,
+    "'its records under what the run read)'",
+    'Skipped Task (not in the target org; the source holds none of its records under what the run ' +
+      'read)',
+    ['notInTarget', 'sourceHoldsNone'],
+  ],
+  [
+    CLONE,
+    'nothing the run read names ',
+    'Skipped Task (not in the target org; nothing the run read names its records)',
+    ['notInTarget', 'nothingNames'],
+  ],
+  [
+    LOADER,
+    '`Not present in target org: ${detail}. `',
+    'Skipped Task — Not present in target org: not found (404). Deploy it to the target, or give ' +
+      'the loading user Read on it, then load again; or leave it out of the configuration ' +
+      '(excludedObjects) and extract again',
+    ['notPresent'],
+  ],
+  [
+    LOADER,
+    '`Not createable in target org: ${',
+    'Skipped Task — Not createable in target org: 4 records of the dataset not loaded. Give the ' +
+      'loading user Create on it in a permission set, where the platform lets a user create it; ' +
+      'otherwise leave it out of the configuration (excludedObjects) and extract again',
+    ['notCreateable'],
+  ],
+  ...(
+    [
+      [
+        "'validation-rule': 'a validation rule'",
+        'a validation rule of the target',
+        'refusedByRule',
+      ],
+      [
+        "'restricted-picklist': 'a restricted picklist'",
+        'a restricted picklist of the target',
+        'refusedByPicklist',
+      ],
+      ["'lookup-filter': 'a lookup filter'", 'a lookup filter of the target', 'refusedByFilter'],
+      [
+        "'the target, the owner being inactive there'",
+        'the target, the owner being inactive there,',
+        'refusedForOwner',
+      ],
+    ] as const
+  ).map(([source, refuser, key]): Said => [
+    REFUSERS,
+    source,
+    `Writing 2 Task records again without the fields ${refuser} refused...`,
+    [key],
+  ]),
+  [
+    REFUSERS,
+    "', or with another form of an address or a number that reaches no one...'",
+    'Writing 2 Task records again without the fields a validation rule of the target refused, or ' +
+      'with another form of an address or a number that reaches no one...',
+    ['refusedByRule', 'otherForm'],
+  ],
+  [
+    CLONE,
+    "'sent on their own: the target wrote none with their account'",
+    "Completed Contact: 4 succeeded, 0 failed, 1 person account's contact sent on their own: the " +
+      'target wrote none with their account',
+    ['succeeded', 'failed', 'sentOnTheirOwn'],
+  ],
+  [
+    CLONE,
+    'read by id for the ${',
+    'Completed Task: 4 succeeded, 0 failed, 2 read by id for the Quote, Order records that cannot ' +
+      'be written without them',
+    ['succeeded', 'failed', 'readById'],
+  ],
+  [
+    CLONE,
+    'records cannot be written without: read by id, ',
+    '[dry-run] Task: 4 record(s) would be inserted, which the Quote, Order records cannot be ' +
+      'written without: read by id, nothing read under them',
+    ['toInsert', 'neededRead'],
+  ],
+  [
+    CLONE,
+    "at a time after the target's automation hit a ",
+    "Completed Task: 4 succeeded, 0 failed, 4 sent 2 at a time after the target's automation hit a " +
+      'Salesforce limit',
+    ['succeeded', 'failed', 'smaller'],
+  ],
+  [
+    LOCKS,
+    'refused for a record lock and sent again, ${',
+    'Completed Task: 4 succeeded, 0 failed, 4 refused for a record lock and sent again, once: 4 ' +
+      'written',
+    ['succeeded', 'failed', 'lockedOnce', 'written'],
+  ],
+  [
+    LOCKS,
+    'refused for another reason`',
+    'Completed Task: 4 succeeded, 2 failed, 6 refused for a record lock and sent again, up to 3 ' +
+      'times: 4 written, 1 still refused for the lock, 1 refused for another reason',
+    ['succeeded', 'failed', 'lockedAgain', 'written', 'stillLocked', 'refusedOtherwise'],
+  ],
+  [
+    `${HANDLERS}/DataOpsHandler.ts`,
+    'from the recycle bin`',
+    'Restored Contact (10/12, 1 unchanged, 1 from the recycle bin)',
+    ['unchanged', 'fromTheBin'],
+  ],
+  [
+    CLONE,
+    '`Mapped ${node.objectApiName} via reference-data lookup: ${',
+    'Mapped RecordType via reference-data lookup: 4 resolved, 0 unmatched',
+    ['matched', 'unmatched'],
+  ],
+  [
+    `${STAGES}/SimulatedSecondPass.ts`,
+    'would stay empty once every record ',
+    '[dry-run] second pass: 2 lookups would stay empty once every record is written: see errors',
+    ['wouldStayEmpty'],
+  ],
+  [
+    `${STAGES}/SimulatedSecondPass.ts`,
+    '`the validation rules of ${objectApiName} could not be read (${reason}): whether one ',
+    '[dry-run] second pass: the validation rules of Case could not be read (QUERY_TIMEOUT): ' +
+      'whether one refuses the update that fills in its lookups is not known',
+    ['rulesUnread'],
+  ],
+  [CLEANUP, '`stale-${', 'Delete 5 Lead record(s): stale-180d', ['stale']],
+  [CLEANUP, '`orphans-${', 'Delete 5 Lead record(s): orphans-Site__c', ['leavingEmpty']],
+  [CLEANUP, '`duplicates-${', 'Delete 5 Lead record(s): duplicates-Email', ['repeating']],
+  [
+    LOADER,
+    'duplicates skipped, ${',
+    'EmailMessage after their task: 2 inserted, 1 reused, 0 duplicates skipped, 1 failed',
+    ['inserted', 'reused', 'duplicates', 'failed'],
+  ],
+  [
+    LOADER,
+    '`${objectApiName} not looked up — ${notAsked}`',
+    'Catalog looked up: standard price book linked; Product2: 4 linked; Site__c not looked up — ' +
+      'QUERY_TIMEOUT',
+    ['standardBookLinked', 'linkedOf', 'notLookedUp'],
+  ],
+  [
+    LOADER,
+    "'standard price book not found'",
+    'Catalog looked up: standard price book not found; Product2: 4 linked',
+    ['standardBookMissing', 'linkedOf'],
+  ],
+  [
+    LOADER,
+    'left empty`',
+    'Schema aligned — Product2: 2 not looked up, Code__c, Ref__c left empty',
+    ['keyLeftEmpty'],
+  ],
+  [
+    LOADER,
+    "found by ${keyFields.join(', ')}, as the load writes `",
+    'Schema aligned — Product2: 2 found by Code__c, Ref__c, as the load writes them',
+    ['foundByKey'],
+  ],
+  [
+    LOADER,
+    'which the platform does not delete`',
+    'Schema aligned — Product2: 2 found by Code__c, which the platform does not delete',
+    ['foundAndKept'],
+  ],
+  [
+    LOADER,
+    'the load was cancelled first`',
+    'Purge: 3 deleted, 0 deactivated, 1 failed, 2 not purged: the load was cancelled first',
+    ['keptByCancel'],
+  ],
+  [
+    LOADER,
+    'the load failed`',
+    'Placeholders: 3 created, 2 not created: the load failed — QUERY_TIMEOUT',
+    ['keptByFailure'],
+  ],
+  [
+    'modules/frozendataset/purgedRecords.ts',
+    'already gone`',
+    'Purge: 3 deleted, 0 deactivated, 1 failed, 2 already gone',
+    ['alreadyGone'],
+  ],
+  [
+    LOADER,
+    'refused at first, sent again once the rest had gone: ${',
+    'Reload pass done — 3 refused at first, sent again once the rest had gone: 2 went, 1 refused ' +
+      'again',
+    ['refusedFirst', 'went', 'refusedAgain'],
+  ],
+  [
+    LOADER,
+    'record(s) left in place of a load recorded before loads kept what ',
+    'Reload pass done — 3 record(s) left in place of a load recorded before loads kept what they ' +
+      'created: it may have linked them',
+    ['leftInPlace'],
+  ],
+  [
+    LOADER,
+    'kept, the platform does not delete them: ',
+    'Reload pass done — kept, the platform does not delete them: Quote (2)',
+    ['keptByPlatform'],
+  ],
+  [
+    LOADER,
+    'kept, as records of an object it deactivates hang from them: ',
+    'Reload pass done — kept, as records of an object it deactivates hang from them: Quote (2)',
+    ['keptUnderDeactivated'],
+  ],
+  [
+    'modules/frozendataset/keyedLookup.ts',
+    'records share an identity key the target holds fewer records of: ',
+    'Reference data: 12 reused — Product2: 4 records share an identity key the target holds fewer ' +
+      'records of: 3 inserted',
+    ['sharedKey'],
+  ],
+  [
+    LOADER,
+    'left unset`',
+    'Pass 2: 1 resolved, 0 unresolved, 1 synced quote left unset',
+    ['quotesUnset'],
+  ],
+];
+
+const keysOf = (text: string): string[] | undefined =>
+  runOperationWords(text)?.parts?.map(({ key }) => key);
+
 describe('what the runs of the modules and their steps say', () => {
   it.each(LINES)(
     '%s writes %s, which Live Operations says in its own words',
-    (file, written, text, key) => {
-      expect(readFileSync(path.join(SRC, file), 'utf8')).toContain(written);
+    (file, source, text, key) => {
+      expect(readFileSync(path.join(SRC, file), 'utf8')).toContain(source);
       expect(runOperationWords(text)?.key).toBe(`monitor.liveOps.${key}`);
     },
   );
 
+  it.each(PARTS)(
+    '%s writes %s, which Live Operations says after the first words of the line',
+    (file, source, text, parts) => {
+      expect(readFileSync(path.join(SRC, file), 'utf8')).toContain(source);
+      expect(keysOf(text)).toEqual(parts.map((part) => `monitor.liveOps.part.${part}`));
+    },
+  );
+
   it('leave the panel no wording that nothing writes any more', () => {
-    const said = new Set(LINES.map(([, , , key]) => `monitor.liveOps.${key}`));
-    expect([...said].sort()).toEqual(runOperationKeys());
+    const said = new Set([
+      ...LINES.map(([, , , key]) => `monitor.liveOps.${key}`),
+      ...PARTS.flatMap(([, , , parts]) => parts.map((part) => `monitor.liveOps.part.${part}`)),
+    ]);
+    expect([...said].sort()).toEqual([...runLineKeys()].sort());
+    expect(runOperationKeys().filter((key) => !said.has(key))).toEqual([]);
   });
 });

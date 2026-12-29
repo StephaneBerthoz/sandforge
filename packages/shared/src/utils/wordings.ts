@@ -70,6 +70,8 @@ export const NUMBERS: ReadonlySet<string> = new Set([
 export const countOf = (text: string): number => Number(text.replaceAll(',', ''));
 /** What holds the API name of one object, and no other word. */
 const API_NAME = 'apiName';
+/** What holds the API names of one or several objects, set apart by commas, and no other word. */
+const API_NAMES = 'apiNames';
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -90,6 +92,7 @@ function patternOf(said: string, lists: WordingLists, named: boolean): string {
     else if (bracketed) what = '(?: \\(.+?\\))?';
     else if (NUMBERS.has(name)) what = '\\d+(?:,\\d{3})*';
     else if (name === API_NAME) what = '\\w+';
+    else if (name === API_NAMES) what = '\\w+(?:, \\w+)*';
     pattern += named && name !== '_' ? `(?<${name}>${what})` : what;
   }
   return pattern + escaped(said.slice(from));
@@ -114,6 +117,8 @@ interface Reader {
   whole: RegExp;
   /** The same, with what follows it. */
   first: RegExp;
+  /** The same, ending a part of a line, with what follows it. */
+  opening: RegExp;
 }
 
 /** Each list of wordings read once: the results of a simulation read every note of every object. */
@@ -129,6 +134,7 @@ function readersOf(wordings: readonly Wording[], lists: WordingLists, between: s
         // A list opens its sentence with a capital: no case is told apart.
         whole: new RegExp(`^${pattern}$`, 'is'),
         first: new RegExp(`^${pattern}${between}(?<rest>.+)$`, 'is'),
+        opening: new RegExp(`^${pattern}(?=$|\\s*[,;:.()—])(?<rest>.*)$`, 'is'),
       };
     });
     readers.set(wordings, read);
@@ -181,4 +187,50 @@ export function wordsIn(
   lists: WordingLists = {},
 ): SyncNoteWords[] | undefined {
   return wordsOf(text, wordings, lists, NEXT);
+}
+
+/** What sets a part of a line apart from the next, a bracket it opens or closes among them. */
+const BETWEEN_PARTS = /^[\s,;:.()—]+/;
+
+/** What a line says after its first words, part by part. */
+export interface LineParts {
+  /** What each part says, in order. */
+  parts: SyncNoteWords[];
+  /** What follows the last part known, as it was written: absent when every part is. */
+  asWritten?: string;
+}
+
+/** The end of a line as it was written, without what set it apart from the part before it. */
+function asItWasWritten(text: string): string {
+  const bare = text.replace(/^[\s,;:.—]+/, '').trim();
+  const opened = bare.split('(').length;
+  // The bracket that closes one a part before it opened.
+  return bare.endsWith(')') && bare.split(')').length > opened ? bare.slice(0, -1) : bare;
+}
+
+/**
+ * What a line says part by part — its counts, then its notes, set apart by
+ * commas, dashes or brackets — up to the first part no wording recognizes.
+ *
+ * @param text - The part of the line to read.
+ * @param wordings - What each of its parts may be.
+ */
+export function partsIn(text: string, wordings: readonly Wording[]): LineParts {
+  const parts: SyncNoteWords[] = [];
+  let left = text;
+  for (;;) {
+    const next = left.replace(BETWEEN_PARTS, '');
+    if (next === '') return { parts };
+    let after: string | undefined;
+    for (const reader of readersOf(wordings, {}, NEXT)) {
+      const match = reader.opening.exec(next);
+      if (!match) continue;
+      const { rest, ...params } = match.groups ?? {};
+      parts.push(...reader.wording.keys.map((key) => ({ key, params })));
+      after = rest;
+      break;
+    }
+    if (after === undefined) return { parts, asWritten: asItWasWritten(left) };
+    left = after;
+  }
 }

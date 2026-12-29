@@ -93,6 +93,20 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
       'Account terminé : 38 écrits, 2 en échec',
     ],
     [
+      'forge',
+      'Executing forge operation',
+      'Completed Account: 38 succeeded, 1 linked to records already in the target, 12 failed',
+      'Clonage avec Forge',
+      'Account terminé, 38 écrits, 1 liés à des enregistrements que la cible contient, 12 en échec',
+    ],
+    [
+      'frozen',
+      'Loading frozen dataset',
+      'Load completed-with-errors',
+      "Chargement d'un jeu de données figé",
+      'Chargement terminé avec des erreurs',
+    ],
+    [
       'checkpoint',
       'Taking a checkpoint of UAT',
       'Reading the objects of UAT',

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { wording, wordsIn, type WordingLists } from './wordings.js';
+import { partsIn, wording, wordsIn, type WordingLists } from './wordings.js';
 
 const LISTS: WordingLists = {
   why: [wording('why.gone', '{{field}} is gone'), wording('why.hidden', '{{field}} is hidden')],
@@ -45,5 +45,42 @@ describe('wordsIn', () => {
     ]) {
       expect(wordsIn(text, WORDINGS, LISTS), text).toBeUndefined();
     }
+  });
+});
+
+describe('partsIn', () => {
+  const PARTS = [
+    wording('failed', '{{number}} failed'),
+    wording('needs', 'needs {{apiNames}}'),
+    wording('left', 'left out of this run'),
+  ];
+
+  it('tells a line part by part, whatever sets one apart from the next', () => {
+    expect(
+      partsIn(': 1,200 failed (needs Account, Contact, left out of this run). ', PARTS),
+    ).toEqual({
+      parts: [
+        { key: 'failed', params: { number: '1,200' } },
+        { key: 'needs', params: { apiNames: 'Account, Contact' } },
+        { key: 'left', params: {} },
+      ],
+    });
+  });
+
+  it('gives as it was written what follows the last part it knows', () => {
+    expect(partsIn('3 failed — a flow (Close_Case) failed', PARTS)).toEqual({
+      parts: [{ key: 'failed', params: { number: '3' } }],
+      asWritten: 'a flow (Close_Case) failed',
+    });
+    // The bracket a part before it opened is not the end of what is left.
+    expect(partsIn('(left out of this run: Name is gone)', PARTS).asWritten).toBe('Name is gone');
+  });
+
+  it('knows no part in words that only begin as one', () => {
+    expect(partsIn('3 failed on Account', PARTS)).toEqual({
+      parts: [],
+      asWritten: '3 failed on Account',
+    });
+    expect(partsIn('', PARTS)).toEqual({ parts: [] });
   });
 });

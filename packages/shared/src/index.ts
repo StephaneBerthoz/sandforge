@@ -555,8 +555,10 @@ export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
 export { type SyncNoteValue, type SyncNoteWords } from './utils/wordings.js';
 export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';
 export {
+  runLineKeys,
   runOperationKeys,
   runOperationWords,
+  type RunOperationPart,
   type RunOperationWords,
 } from './utils/run-operations.js';
 export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
