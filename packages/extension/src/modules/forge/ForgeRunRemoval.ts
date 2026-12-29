@@ -99,6 +99,7 @@ import {
   type CountedByParts,
   type LastChange,
   type RunPartNamed,
+  type Wrote,
 } from './changedWhileWriting.js';
 import {
   changedOnceStopped,
@@ -633,6 +634,13 @@ export interface RunRemovalOptions {
    * hangs from. Absent, all that user did until the run's end is the run's.
    */
   writingPauses?: (orgAheadMs: number) => readonly Stretch[];
+  /**
+   * When the run had created its last record, on the org's clock, given as
+   * {@link writingPauses} is, for one that wrote on after: with
+   * `readWhoChanged`, a user who changed nearly all it created since is
+   * someone, not the target's automation. Absent, it created until its end.
+   */
+  createdUntil?: (orgAheadMs: number) => number;
   /**
    * When a Bulk API job the run closed ended, as the org dated it
    * (`jobEndedLine`): the run ends no earlier, and the rest of that second,
@@ -1227,6 +1235,8 @@ interface PartSpan {
   late?: LateCall;
   /** When it was not writing: see {@link RunRemovalOptions.writingPauses}. */
   pauses?: readonly Stretch[];
+  /** When it had created its last record: see {@link RunRemovalOptions.createdUntil}. */
+  createdUntil?: number;
   /**
    * By key, the records a later part of the run linked to, with that part's
    * span: see {@link RunLaterPart.linked}.
@@ -1234,6 +1244,16 @@ interface PartSpan {
   linkedLater?: ReadonlyMap<string, LinkedSpan>;
   /** When a call the part was killed during landed, after its end: see {@link RunRemovalOptions.foundSince}. */
   landed?: Landing;
+}
+
+/** When a part wrote, until `end`, as whose a change of its records is read from. */
+function wroteUntil({ start, pauses, createdUntil }: PartSpan, end: number): Wrote {
+  return {
+    start,
+    end,
+    ...(pauses ? { pauses } : {}),
+    ...(createdUntil !== undefined ? { createdUntil } : {}),
+  };
 }
 
 /** Each time a part of `spans` wrote, with its place among them: its span, and a call that landed after it. */
@@ -2318,10 +2338,10 @@ export async function removeRunRecords(
         const key = recordKey(id);
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
-        const { start, end: ownEnd, stoppedAt, landed, pauses } = spans[part];
+        const { end: ownEnd, stoppedAt, landed, pauses } = spans[part];
         if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         const change = snapshot.changes?.at(place - 1, modified);
-        const wroteAs = { start, end: ownEnd, ...(pauses ? { pauses } : {}) };
+        const wroteAs = wroteUntil(spans[part], ownEnd);
         const stoppedBefore =
           stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key);
         // What an automation of the target dates anew right after the run
@@ -4309,8 +4329,8 @@ async function changesWhileWriting(
     }
     for (const [objectApiName, count] of created) now.records(objectApiName, count);
   }
-  for (const [change, objectApiName, { start, end }] of read(untold)) {
-    now.since(objectApiName, change, { start, end });
+  for (const [change, objectApiName, span] of read(untold)) {
+    now.since(objectApiName, change, span);
   }
   const names = untold.map(countOf);
   const ofParts = [...parts, ...from.alongside].flatMap(({ span }) => span.lastModified ?? []);
@@ -4332,7 +4352,7 @@ async function changesWhileWriting(
     from,
   );
   await changes.learn(
-    (function* (): Generator<[LastChange, string, Pick<PartSpan, 'start' | 'end'>]> {
+    (function* (): Generator<[LastChange, string, Wrote]> {
       yield* read();
       for (const { objectApiName, copies: of } of copies) {
         for (const { change } of of) {
@@ -4543,10 +4563,11 @@ function runSpan(
     | 'endedByItsWrites'
     | 'writtenUntil'
     | 'writingPauses'
+    | 'createdUntil'
   >,
   snapshots: Iterable<ObjectSnapshot>,
   orgAheadMs: number,
-): Pick<PartSpan, 'start' | 'end' | 'stoppedAt' | 'late' | 'pauses'> {
+): Pick<PartSpan, 'start' | 'end' | 'stoppedAt' | 'late' | 'pauses' | 'createdUntil'> {
   const span = spanOfItsDates(options, snapshots, orgAheadMs);
   const until = (options.writtenUntil?.getTime() ?? Number.NaN) + REST_OF_THE_SECOND_MS;
   if (Number.isFinite(span.end) && until > span.end) span.end = until;
@@ -4557,6 +4578,7 @@ function runSpan(
   return {
     ...span,
     ...(pauses.length > 0 ? { pauses } : {}),
+    ...(options.createdUntil ? { createdUntil: options.createdUntil(orgAheadMs) } : {}),
     ...(stoppedAt < span.end ? { stoppedAt } : {}),
     ...(options.landedLate && after < span.end
       ? { late: { after, start: span.start, objects: options.landedLate } }
@@ -5219,12 +5241,10 @@ class DependentsCheck {
   }
 
   /** When the run wrote what hangs from its records: as the part of `span` did, or a later one that linked to it. */
-  private writingWith(
-    row: Readonly<Record<string, unknown>>,
-    { start, end, linkedLater }: PartSpan,
-  ): { start: number; end: number } {
+  private writingWith(row: Readonly<Record<string, unknown>>, span: PartSpan): Wrote {
+    const { end, linkedLater } = span;
     const linked = typeof row.Id === 'string' ? linkedLater?.get(recordKey(row.Id)) : undefined;
-    return { start, end: Math.max(end, linked?.end ?? end) };
+    return wroteUntil(span, Math.max(end, linked?.end ?? end));
   }
 
   /** Whether someone else than the run's user changed a record that hangs from one of the run as it wrote. */

@@ -24,12 +24,15 @@ vi.mock('../src/logger.js', () => ({
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
+const COLLEAGUE = fakeId('005', 77);
 const ACCOUNTS = [1, 2, 3].map((n) => fakeId('001', n));
 const STARTED = Date.parse('2026-03-02T09:00:00.000Z');
 const at = (second: number): string => new Date(STARTED + second * 1000).toISOString();
 
-/** Three accounts created, then their contacts updated for ten minutes, three minutes later. */
-async function wrote(): Promise<{ file: SyncRunKept; summary: SyncRunKept; text: string }> {
+/** Accounts created, then their contacts updated for ten minutes, three minutes later. */
+async function wrote(
+  accounts: readonly string[] = ACCOUNTS,
+): Promise<{ file: SyncRunKept; summary: SyncRunKept; text: string }> {
   const files = new Map<string, string>();
   const store = new SyncRunCreations({
     storagePath: path.join(path.sep, 'storage'),
@@ -52,14 +55,14 @@ async function wrote(): Promise<{ file: SyncRunKept; summary: SyncRunKept; text:
   const recorder = bothRecorders(inMemory, inFile);
   const calls = syncWriterCalls(recorder);
   vi.setSystemTime(STARTED + 1_000);
-  void calls.sending('Account', 'insert', 3);
+  void calls.sending('Account', 'insert', accounts.length);
   vi.setSystemTime(STARTED + 5_000);
   calls.answered(
     'Account',
     'insert',
-    ACCOUNTS.map((id) => ({ success: true, id, created: true, errors: [] })),
+    accounts.map((id) => ({ success: true, id, created: true, errors: [] })),
   );
-  recorder.noteUnanswered?.('Account', ACCOUNTS);
+  recorder.noteUnanswered?.('Account', accounts);
   vi.setSystemTime(STARTED + 180_000);
   void calls.sending('Contact', 'update', 2);
   vi.setSystemTime(STARTED + 780_000);
@@ -93,10 +96,11 @@ async function wrote(): Promise<{ file: SyncRunKept; summary: SyncRunKept; text:
 }
 
 /** The target as the run left it. */
-function target(): MemoryRemovalOrg {
+function target(accounts: readonly string[] = ACCOUNTS): MemoryRemovalOrg {
   const org = new MemoryRemovalOrg({}, { now: () => Date.now() });
   const by = { CreatedById: MEMORY_ORG_USER, LastModifiedById: MEMORY_ORG_USER };
-  for (const Id of ACCOUNTS) org.add('Account', { Id, ...by }, at(5));
+  for (const Id of accounts) org.add('Account', { Id, ...by }, at(5));
+  org.add('User', { Id: COLLEAGUE, UserType: 'Standard', Name: 'Colleague' });
   return org;
 }
 
@@ -146,6 +150,29 @@ describe('the removal of a run that wrote on after it created its last record', 
       expect(run.pauses).toEqual([{ from: at(5), to: at(180) }]);
       expect(await remove(run, org)).toEqual([
         expect.objectContaining({ objectApiName: 'Account', deleted: 2, keptChanged: 1 }),
+      ]);
+    },
+  );
+
+  it.each([
+    ['file', 'as it updated the other object', 200],
+    ['summary', 'as it updated the other object', 200],
+    ['file', 'before it did', 30],
+    ['summary', 'before it did', 30],
+  ] as const)(
+    'keeps every account a colleague went through, by its %s, %s',
+    async (from, _, first) => {
+      const accounts = Array.from({ length: 30 }, (_id, n) => fakeId('001', n + 1));
+      const run = (await wrote(accounts))[from];
+      const org = target(accounts);
+      accounts.forEach((id, n) => {
+        vi.setSystemTime(STARTED + (first + 4 * n) * 1_000);
+        org.edit('Account', id, { Rating: 'Hot' }, COLLEAGUE);
+      });
+      vi.setSystemTime(STARTED + 3_600_000);
+
+      expect(await remove(run, org)).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', deleted: 0, keptChanged: 30 }),
       ]);
     },
   );

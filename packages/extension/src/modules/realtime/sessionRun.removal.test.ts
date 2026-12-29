@@ -26,6 +26,9 @@ vi.mock('../../logger.js', () => ({
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
 const COLLEAGUE = fakeId('005', 77);
+/** The user the target's own integration logs in as, and the one the platform works as. */
+const INTEGRATION = fakeId('005', 78);
+const PLATFORM = fakeId('005', 79);
 /** The lead the target held before the session, under the key `K0`. */
 const HELD = fakeId('00Q', 900);
 
@@ -55,6 +58,8 @@ function session() {
   );
   org.add('User', { Id: MEMORY_ORG_USER, UserType: 'Standard', Name: 'Session' });
   org.add('User', { Id: COLLEAGUE, UserType: 'Standard', Name: 'Colleague' });
+  org.add('User', { Id: INTEGRATION, UserType: 'Standard', Name: 'Integration' });
+  org.add('User', { Id: PLATFORM, UserType: 'AutomatedProcess', Name: 'Automated Process' });
   org.add('Lead', { Id: HELD, Ext__c: 'K0', Title: 'Before', LastModifiedById: COLLEAGUE });
   const files = new Map<string, string>();
   const store = new SyncRunCreations({
@@ -243,6 +248,106 @@ describe('taking back what a session created', () => {
       expect.objectContaining({ objectApiName: 'Lead', deleted: 2, keptChanged: 2 }),
     ]);
     expect(org.all('Lead').map(({ Id }) => Id)).toEqual([HELD, fakeId('00Q', 2), fakeId('00Q', 4)]);
+  });
+
+  /*
+   * A user who changed nearly all a run created is read as the target's
+   * automation. A session lasts all day: a team going through the leads it
+   * brought in looks the same, but for when they do it.
+   */
+  it('keeps every record a colleague went through one by one while it wrote nothing', async () => {
+    const { org, burst, stop, preview, remove } = session();
+    await burst(1, keys(30));
+    for (const key of keys(30)) {
+      at(20 + 3 * key);
+      org.edit('Lead', fakeId('00Q', key), { Title: 'By a colleague' }, COLLEAGUE);
+    }
+    await burst(150, [1]);
+    await stop(160);
+    at(170);
+
+    const { outcome } = await preview();
+    const result = await remove();
+
+    // The first is the session's again: it wrote over the colleague's change.
+    expect(outcome.preview?.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Lead', toDelete: 1, keptChanged: 29 }),
+    ]);
+    expect(outcome.preview?.objects[0]).not.toHaveProperty('redatedByAutomation');
+    expect(result.objects).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Lead',
+        deleted: 1,
+        keptChanged: 29,
+        keptChangedDuring: 29,
+      }),
+    ]);
+    expect(org.all('Lead')).toHaveLength(30);
+  });
+
+  it.each([
+    ['updated a record of the target', 0, 0],
+    ['created another record', 21, 1],
+  ])('keeps them all when what it wrote after them only %s', async (_, last, deleted) => {
+    const { org, burst, stop, remove } = session();
+    await burst(1, keys(20));
+    for (const key of keys(20)) {
+      at(20 + 3 * key);
+      org.edit('Lead', fakeId('00Q', key), { Title: 'By a colleague' }, COLLEAGUE);
+    }
+    await burst(150, [last]);
+    await stop(160);
+    at(170);
+
+    const result = await remove();
+
+    expect(result.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Lead', deleted, keptChanged: 20 }),
+    ]);
+  });
+
+  it('takes what the platform itself dated anew while it wrote nothing, every record of it', async () => {
+    const { org, burst, stop, remove } = session();
+    await burst(1, keys(30));
+    at(20);
+    for (const key of keys(30)) {
+      org.edit('Lead', fakeId('00Q', key), { Title: 'By a flow' }, PLATFORM);
+    }
+    await burst(150, [0]);
+    await stop(160);
+    at(170);
+
+    const result = await remove();
+
+    expect(result.objects).toEqual([
+      expect.objectContaining({ objectApiName: 'Lead', deleted: 30, keptChanged: 0 }),
+    ]);
+  });
+
+  it('takes the records an integration of the target dates anew right after each of its writes, and says so', async () => {
+    const { org, burst, stop, remove } = session();
+    const reacting = async (minute: number, written: readonly number[]) => {
+      await burst(minute, written);
+      vi.setSystemTime(STARTED + minute * 60_000 + 3_000);
+      for (const key of written) {
+        org.edit('Lead', fakeId('00Q', key), { Title: 'Scored' }, INTEGRATION);
+      }
+    };
+    await reacting(1, keys(30));
+    await reacting(60, keys(10));
+    await stop(160);
+    at(170);
+
+    const result = await remove();
+
+    expect(result.objects).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Lead',
+        deleted: 30,
+        keptChanged: 0,
+        redatedByAutomation: { count: 30, users: [INTEGRATION] },
+      }),
+    ]);
   });
 
   it('keeps one changed by hand between two of its writes, signed in as the user it writes as', async () => {

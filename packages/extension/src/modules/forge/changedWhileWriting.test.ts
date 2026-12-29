@@ -245,6 +245,38 @@ describe('what a removal counts of the records it reads once the run had ended',
   });
 });
 
+describe('what a removal counts of a run that paused, or wrote on after its last creation', () => {
+  const several = (n: number, change: LastChange) => Array.from({ length: n }, () => change);
+  const counting = (changes: LastChange[], wrote: Parameters<LastModifiedCount['since']>[2]) => {
+    const count = new LastModifiedCount();
+    count.records('Contact', changes.length);
+    for (const change of changes) count.since('Contact', change, wrote);
+    return count.counted[0].by;
+  };
+
+  it('leaves out what was changed while it wrote nothing, which no reaction to its writes is', () => {
+    const paused = { ...WROTE, pauses: [{ from: ms(20), to: ms(40) }] };
+    const changes = [
+      ...several(25, changed(COLLEAGUE, 1, 30)),
+      ...several(5, changed(COLLEAGUE, 1, 45)),
+    ];
+    expect(counting(changes, paused)).toEqual([
+      { userId: COLLEAGUE, records: 5, soon: 0, late: 25 },
+    ]);
+  });
+
+  it('leaves out what was changed once it created nothing more, and keeps the reactions to its creations', () => {
+    const wroteOn = { ...WROTE, createdUntil: ms(20) };
+    const changes = [
+      ...several(4, changed(INTEGRATION, 1, 4)),
+      ...several(6, changed(INTEGRATION, 1, 50)),
+    ];
+    expect(counting(changes, wroteOn)).toEqual([
+      { userId: INTEGRATION, records: 4, soon: 4, late: 6 },
+    ]);
+  });
+});
+
 describe('what the removals of a run counted of its parts', () => {
   const first = { parts: ['0'], lastModified: [counted('Case', 82, [COLLEAGUE, 3, 0])] };
   const last = { parts: ['1'], lastModified: [counted('Case', 6, [COLLEAGUE, 6, 0])] };
@@ -326,6 +358,44 @@ describe('whose the last change of a record was, as the run wrote', () => {
     expect((await whose(changed(INTEGRATION, 1, 30), reacts, {}, 'Order')).said).toBe('someone');
     // A colleague beside it stays one.
     expect((await whose(changed(COLLEAGUE, 1, 9), reacts)).said).toBe('someone');
+  });
+
+  it('is of someone while the run wrote nothing, whatever they changed, unless the platform works as them', async () => {
+    const wrote = { ...WROTE, pauses: [{ from: ms(20), to: ms(40) }] };
+    const all = (userId: string, soon = 0) => [counted('Contact', 30, [userId, 30, soon])];
+    const told = async (change: LastChange, counts: ForgeLastModified[]) => {
+      const { changes, org } = telling(counts);
+      await changes.learn([[change, 'Contact', wrote]]);
+      return { said: changes.whose(change, 'Contact', wrote), asked: org.asked.length };
+    };
+
+    const paused = { said: 'someone', asked: 1 };
+    expect(await told(changed(COLLEAGUE, 1, 30), all(COLLEAGUE))).toEqual(paused);
+    expect(await told(changed(INTEGRATION, 1, 30), all(INTEGRATION, 30))).toEqual(paused);
+    expect((await told(changed(PLATFORM, 1, 30), all(PLATFORM))).said).toBe('run');
+    // As it wrote, before the pause and after it, the count tells.
+    expect((await told(changed(COLLEAGUE, 1, 15), all(COLLEAGUE))).said).toBe('automation');
+    expect((await told(changed(COLLEAGUE, 1, 45), all(COLLEAGUE))).said).toBe('automation');
+  });
+
+  it('is of someone once the run created nothing more, unless they react to what it creates', async () => {
+    const wrote = { ...WROTE, createdUntil: ms(20) };
+    const told = async (change: LastChange, counts: ForgeLastModified[]) => {
+      const { changes } = telling(counts);
+      await changes.learn([[change, 'Contact', wrote]]);
+      return changes.whose(change, 'Contact', wrote);
+    };
+    const every = [counted('Contact', 30, [COLLEAGUE, 30, 0])];
+    expect(await told(changed(COLLEAGUE, 1, 30), every)).toBe('someone');
+    expect(await told(changed(COLLEAGUE, 1, 15), every)).toBe('automation');
+    // It dates again, each time the run writes one again, what it had reacted to.
+    const reacts = [counted('Contact', 30, [INTEGRATION, 30, 28])];
+    expect(await told(changed(INTEGRATION, 1, 30), reacts)).toBe('automation');
+    // Three opened as they came, and the rest gone through later, are no reaction to each.
+    const by = [{ userId: COLLEAGUE, records: 3, soon: 3, late: 27 }];
+    const quick = [{ objectApiName: 'Contact', records: 30, by }];
+    expect(await told(changed(COLLEAGUE, 1, 30), quick)).toBe('someone');
+    expect(await told(changed(PLATFORM, 1, 30), [])).toBe('run');
   });
 
   it('is never the automation of the user the run wrote as, whose records are all their own', async () => {

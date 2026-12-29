@@ -34,6 +34,14 @@
  * integration had not come to by then are left out of what it left alone, as
  * long as half of the run is left to tell by ({@link STILL_TELLING}).
  *
+ * A run may write for hours after its last creation, or pause for as long: a
+ * Real-Time session does both, and a team goes through the leads it brought
+ * in meanwhile. So what someone else changed while the run wrote nothing is
+ * theirs, whatever else they changed, and so is what they changed once it
+ * had created its last record, but for who reacts to nearly each creation:
+ * neither counts for or against them. Of a session, thirty leads a colleague
+ * had gone through one by one were deleted as an automation's.
+ *
  * Those the last rule takes are said, with the user, for a reader who knows
  * them for a colleague. It errs on keeping: a slower automation that wrote to
  * a part of the records only, or a run of a few, leaves records that stay
@@ -256,9 +264,9 @@ export class LastModifiedCount {
   }
 
   /** Count who last modified a record {@link records} counted, read once the run had ended. */
-  since(objectApiName: string, change: LastChange, { start, end }: Wrote): void {
-    if (!(change.modified >= start)) return;
-    this.changed(objectApiName, change, change.modified <= end);
+  since(objectApiName: string, change: LastChange, wrote: Wrote): void {
+    if (!(change.modified >= wrote.start)) return;
+    this.changed(objectApiName, change, whileCreating(wrote, change.modified));
     if (!this.byTheRun(change)) this.byAnother = true;
   }
 
@@ -277,9 +285,10 @@ export class LastModifiedCount {
   }
 
   /**
-   * What it counted, per object. What a user changed once the run had ended
-   * counts with the rest when it came as soon after the creation as what they
-   * had reacted to as the run wrote, and is left out (`late`) otherwise.
+   * What it counted, per object. What a user changed once the run had ended,
+   * or had created its last record, or while it wrote nothing, counts with
+   * the rest when it came as soon after the creation as what they had reacted
+   * to as the run wrote, and is left out (`late`) otherwise.
    */
   get counted(): ForgeLastModified[] {
     const reacted = new Set<string>();
@@ -316,10 +325,14 @@ type Automation = 'everywhere' | ReadonlySet<string>;
  *
  * @param whole - Whether `counted` counts every record of the run: a part of
  *   them tells only of who came right after a creation.
+ * @param toldBy - The least part of the records to tell that by, those a user
+ *   changed too late to tell left out: a few opened as they came, and the
+ *   rest gone through later, are a colleague's.
  */
 export function automationAmong(
   counted: readonly ForgeLastModified[],
   whole: boolean,
+  toldBy = 0,
 ): Map<string, Automation> {
   type Sum = { records: number; soon: number; late: number };
   const none: Sum = { records: 0, soon: 0, late: 0 };
@@ -343,7 +356,7 @@ export function automationAmong(
   const all = sizes.reduce((sum, size) => sum + size, 0);
   /** Whether a user reacted to nearly all of `size` records, those they changed too late to tell left out. */
   const reactedTo = ({ soon, late }: Sum, size: number): boolean =>
-    soon >= REACTED_RECORDS && soon >= (size - late) * NEARLY_ALL;
+    soon >= REACTED_RECORDS && size - late >= size * toldBy && soon >= (size - late) * NEARLY_ALL;
   const automation = new Map<string, Automation>();
   for (const user of new Set([...objects.values()].flatMap(({ by }) => [...by.keys()]))) {
     const theirs = [...objects].map(([name, { size, by }]) => ({
@@ -369,6 +382,10 @@ export function automationAmong(
   }
   return automation;
 }
+
+/** Those of {@link automationAmong} who react to the creations, told by half of the records or more. */
+const reactingAmong = (counted: readonly ForgeLastModified[]): Map<string, Automation> =>
+  automationAmong(counted, false, STILL_TELLING);
 
 /** A part of a run, by the name every removal of the run gives it. */
 export interface RunPartNamed {
@@ -478,6 +495,17 @@ export interface Wrote {
   end: number;
   /** When it was not writing in between, where that is known (`WritingTimes`). */
   pauses?: readonly Stretch[];
+  /** When it had created its last record, where it is known to have written on after. */
+  createdUntil?: number;
+}
+
+/**
+ * Whether `at` falls while a run was creating its records, and not in one of
+ * its pauses: only then does how many of them someone else changed tell the
+ * org's automation from a person.
+ */
+function whileCreating({ end, createdUntil = end, pauses }: Wrote, at: number): boolean {
+  return at <= Math.min(end, createdUntil) && !withinAPause(pauses, at);
 }
 
 /**
@@ -498,6 +526,8 @@ function byAnother(change: LastChange, wrote: Wrote, runUser: string | undefined
 /** Tells, as a removal reads the records of a run, whose the last change of each was. */
 export class ChangesWhileWriting {
   private readonly automation: Array<ReadonlyMap<string, Automation>>;
+  /** Of {@link automation}, those who react to the creations: see {@link reactingAmong}. */
+  private readonly reacting: Array<ReadonlyMap<string, Automation>>;
   /** By key, whether the platform works as each user the org was asked of. */
   private readonly asked = new Map<string, boolean>();
   private user?: string;
@@ -521,6 +551,7 @@ export class ChangesWhileWriting {
     },
   ) {
     this.automation = counted.map(({ records, whole }) => automationAmong(records, whole));
+    this.reacting = counted.map(({ records }) => reactingAmong(records));
     this.user = run.runUser;
     this.readUser = run.read;
     if (run.runUsers) this.runUsers = run.runUsers;
@@ -544,7 +575,7 @@ export class ChangesWhileWriting {
     for (const [change, objectApiName, wrote] of changes) {
       const { modifier } = change;
       if (modifier === undefined || this.asked.has(keyOf(modifier))) continue;
-      if (!this.anothers(change, wrote) || this.reacted(change, objectApiName)) continue;
+      if (!this.anothers(change, wrote) || this.automations(change, objectApiName, wrote)) continue;
       unknown.set(keyOf(modifier), modifier);
     }
     if (unknown.size === 0) return;
@@ -578,20 +609,33 @@ export class ChangesWhileWriting {
    * of whose users are known: an integration brings in the records it then
    * goes on writing to.
    */
-  reacted(change: LastChange, objectApiName: string): boolean {
+  reacted(change: LastChange, objectApiName: string, among = this.automation): boolean {
     if (change.modifier === undefined) return false;
     const user = keyOf(change.modifier);
     if (user === this.user || this.runUsers?.has(user)) return false;
     if (!this.runUsers && change.creator !== undefined && keyOf(change.creator) === user) {
       return false;
     }
-    return this.automation.some((users) => {
+    return among.some((users) => {
       const of = users.get(user);
       return (
         of !== undefined &&
         (of === 'everywhere' || of.has(objectApiName) || within(change, REACTS_WITHIN_MS))
       );
     });
+  }
+
+  /**
+   * {@link reacted}, for a change made before the run ended: never while it
+   * wrote nothing, and once it had created its last record only for who
+   * reacts to its creations. An automation that dates a record anew follows a
+   * write; when a person goes through the records is all that tells them from
+   * one.
+   */
+  private automations(change: LastChange, objectApiName: string, wrote: Wrote): boolean {
+    if (withinAPause(wrote.pauses, change.modified)) return false;
+    const creating = whileCreating(wrote, change.modified);
+    return this.reacted(change, objectApiName, creating ? this.automation : this.reacting);
   }
 
   /** {@link reacted}, for a change no later than {@link REACTS_WITHIN_MS} after the record was created. */
@@ -602,6 +646,7 @@ export class ChangesWhileWriting {
   /** Tell by one more count of the run's records, read since what was asked. */
   count(records: readonly ForgeLastModified[], whole: boolean): void {
     this.automation.push(automationAmong(records, whole));
+    this.reacting.push(reactingAmong(records));
   }
 
   /**
@@ -618,7 +663,7 @@ export class ChangesWhileWriting {
       return withinAPause(wrote.pauses, change.modified) ? 'paused' : 'run';
     }
     if (this.asked.get(keyOf(change.modifier ?? '')) === true) return 'run';
-    return this.reacted(change, objectApiName) ? 'automation' : 'someone';
+    return this.automations(change, objectApiName, wrote) ? 'automation' : 'someone';
   }
 }
 

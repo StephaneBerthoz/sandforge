@@ -349,13 +349,15 @@ async function unchangedSinceTheRun(
  * (`SyncRunKept.pauses`): it may have written again what it created, a
  * session all day long, and what it wrote last may have had the target date
  * the others anew. Read against the last creation, 126 of the 130 leads a
- * session had created and written again were kept as changed since.
+ * session had created and written again were kept as changed since. When that
+ * creation was is told apart: what someone else changed after it stays theirs,
+ * as it did (`Wrote.createdUntil`).
  */
 function runTimes(
   run: SyncRunKept,
 ): Pick<
   RunRemovalOptions,
-  'runRecordedAt' | 'runRecordedAheadMs' | 'runDurationMs' | 'writingPauses'
+  'runRecordedAt' | 'runRecordedAheadMs' | 'runDurationMs' | 'writingPauses' | 'createdUntil'
 > {
   const { pauses, clock } = run;
   const started = Date.parse(run.startedAt);
@@ -374,6 +376,12 @@ function runTimes(
       ? {
           writingPauses: (now: number) =>
             pausesOnOrgClock(pauses, (at) => aheadAt(clock, at) ?? now, CLOCK_LEEWAY_MS),
+        }
+      : {}),
+    ...(lastCreated < last
+      ? {
+          createdUntil: (now: number) =>
+            lastCreated + (aheadAt(clock, lastCreated) ?? now) + CLOCK_LEEWAY_MS,
         }
       : {}),
   };
