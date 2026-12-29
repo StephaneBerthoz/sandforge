@@ -6087,6 +6087,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     ? await discovery.readClassification(
         config.sourceOrgId,
         shaped.nodes.filter((node) => node.included).map((node) => node.objectApiName),
+        args.anonymizationMode,
       )
     : undefined;
   const graph = chosenMasking.classifiedAsAsked(shaped, classification, args);

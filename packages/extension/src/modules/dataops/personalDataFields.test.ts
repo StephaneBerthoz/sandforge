@@ -207,7 +207,9 @@ describe('personal data fields', () => {
     expect(erasureMethodOf(field('Passport__c', 'string', { nillable: false }))).toBe('fake');
   });
 
-  it('counts a blank value as empty', () => {
+  it('counts a blank value as empty, and a checkbox not ticked', () => {
+    expect(isFilledValue(false)).toBe(false);
+    expect(isFilledValue(true)).toBe(true);
     expect(isFilledValue('  ')).toBe(false);
     expect(isFilledValue(null)).toBe(false);
     expect(isFilledValue('x')).toBe(true);

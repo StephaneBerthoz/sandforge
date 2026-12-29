@@ -27,6 +27,8 @@
  * - a long text: Redact, the emails, phone numbers, identifiers and the
  *   record's own masked names it holds replaced where they stand, the rest of
  *   the text kept;
+ * - a checkbox that says something of a person: Nullify, which unticks it, as
+ *   it is never empty;
  * - a date, a picked value, a number, a special category (a gender, a
  *   religion…) and health data, a long text of them too: Nullify. Redact
  *   finds contact points and numbers in a text; a diagnosis written out is
@@ -153,6 +155,7 @@ export function suggestMaskingRule(found: PersonalDataField): SuggestedMaskingRu
   const words = wordsOf(field.name);
 
   if (DATE_TYPES.has(type) || PICKED_TYPES.has(type) || NUMBER_TYPES.has(type)) return emptied;
+  if (type === 'boolean') return { ruleType: 'nullify' };
   if (!TEXT_TYPES.has(type)) return undefined;
 
   const length = lengthOf(field);

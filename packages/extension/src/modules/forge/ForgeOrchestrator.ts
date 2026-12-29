@@ -250,7 +250,12 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     objectApiNames: readonly string[],
     signal?: AbortSignal,
   ): Promise<ForgeClassificationResult | undefined> {
-    return this.deps.discoveryService.readClassification(sourceOrgId, objectApiNames, signal);
+    return this.deps.discoveryService.readClassification(
+      sourceOrgId,
+      objectApiNames,
+      undefined,
+      signal,
+    );
   }
 
   /**

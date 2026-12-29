@@ -740,7 +740,10 @@ export async function verifyMasking(
           const asWritten = new Set<string>();
           for (const field of masked) {
             const kept = valueOf(row, field.name);
-            if (!isFilledValue(kept)) continue;
+            // An unticked box held nothing to take away: compared only where the
+            // rule is told to write it so, as a clone's unticks every copy's.
+            const unticked = kept === false && writesItSo(field.rule, kept);
+            if (!isFilledValue(kept) && !unticked) continue;
             const said = tally.fields.get(field.name)!;
             said.compared += 1;
             if (!sameValue(kept, current[field.name])) continue;

@@ -141,6 +141,47 @@ describe('draftRules', () => {
     expect(rule('Opportunity.Website__c')).toEqual({ generator: 'clear', basis: 'other' });
   });
 
+  it('clears a checkbox that says something of a person, by its name, its label or the org, and proposes keeping an opt-out and a mere check', () => {
+    const box = (name: string, label = name) => field(name, 'boolean', { label, nillable: false });
+    const boxes = draftRules(
+      [
+        {
+          objectApiName: 'Contact',
+          fields: [
+            box('Has_Disability__c'),
+            box('Flag_3__c', 'Union membership'),
+            box('Flag_9__c'),
+            box('HasOptedOutOfEmail', 'Email Opt Out'),
+            box('Religion_Opt_Out__c'),
+            box('Survey_Opt_Out__c'),
+            box('Passport_Verified__c', 'Passport Verified'),
+          ],
+          classified: new Map(
+            ['Flag_9__c', 'Survey_Opt_Out__c'].map((name) => [name.toLowerCase(), { name }]),
+          ),
+        },
+      ],
+      detector,
+    );
+    const said = (name: string) => boxes.rules.get(`Contact.${name}`);
+    expect(said('Has_Disability__c')).toEqual({ generator: 'clear', basis: 'detector' });
+    expect(said('Flag_3__c')).toEqual({ generator: 'clear', basis: 'detector' });
+    expect(said('Flag_9__c')).toEqual({ generator: 'clear', basis: 'classification' });
+    for (const kept of [
+      'HasOptedOutOfEmail',
+      'Religion_Opt_Out__c',
+      'Survey_Opt_Out__c',
+      'Passport_Verified__c',
+    ]) {
+      expect(said(kept), kept).toEqual({ generator: 'clear', proposed: 'keep', basis: 'value' });
+    }
+    expect([...boxes.personal].sort()).toEqual([
+      'Contact.Flag_3__c',
+      'Contact.Flag_9__c',
+      'Contact.Has_Disability__c',
+    ]);
+  });
+
   it("writes no rule for what a load links, cannot write, or keeps by default as the schema's own words", () => {
     for (const key of [
       'Contact.Id',

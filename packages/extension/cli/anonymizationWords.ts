@@ -12,6 +12,7 @@
 
 import {
   ANONYMIZE_EVERYTHING_FLAG,
+  type ForgeClassificationRead,
   type ForgeGraphNode,
   type RunAnonymizationMode,
 } from '@sandforge/shared';
@@ -125,6 +126,8 @@ export async function personalFieldsCopiedOf(
     readonly nodes: ReadonlyArray<
       Pick<ForgeGraphNode, 'objectApiName' | 'included' | 'piiFields' | 'anonymizeFields'>
     >;
+    /** What the org classifies and the run copies: a checkbox, which `everything` unticks. */
+    readonly classification?: Pick<ForgeClassificationRead, 'copied'>;
   },
   fieldsOf: (objectApiName: string) => Promise<readonly EverythingCandidate[]>,
   run: CopyingRun,
@@ -140,9 +143,16 @@ export async function personalFieldsCopiedOf(
     );
     const besides =
       run.anonymizationMode === 'standard'
-        ? everythingFieldNames(objectApiName, await fieldsOf(objectApiName), named)
+        ? [
+            ...everythingFieldNames(objectApiName, await fieldsOf(objectApiName), named),
+            ...(graph.classification?.copied ?? [])
+              .filter((field) => field.objectApiName === objectApiName && field.kind === 'checkbox')
+              .map((field) => field.fieldApiName),
+          ]
         : [];
-    const names = [...named, ...besides].filter((name) => !out.has(name.toLowerCase())).sort();
+    const names = [...new Set([...named, ...besides])]
+      .filter((name) => !out.has(name.toLowerCase()))
+      .sort();
     if (names.length > 0) copied[objectApiName] = names;
   }
   return copied;

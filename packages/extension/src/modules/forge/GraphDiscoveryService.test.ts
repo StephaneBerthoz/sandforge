@@ -661,6 +661,69 @@ describe('GraphDiscoveryService', () => {
       });
     });
 
+    it('names, in the mode everything, a checkbox that says something of a person by its name or its label, and one the org classifies, and no opt-out', async () => {
+      const box = (name: string, label = name) => ({
+        name,
+        type: 'boolean',
+        label,
+        referenceTo: [],
+        relationshipName: null,
+        isMasterDetail: false,
+        createable: true,
+      });
+      vi.mocked(deps.describeObject).mockResolvedValue({
+        name: 'Contact',
+        fields: [
+          box('Flag_3__c', 'Declared disability'),
+          box('Flag_4__c', 'Religion opt-out'),
+          box('Flag_9__c'),
+          box('Active__c'),
+        ],
+        childRelationships: [],
+      });
+      vi.mocked(deps.detectPII).mockReturnValue([]);
+      const gdpr = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+      const reading = new GraphDiscoveryService({
+        ...deps,
+        readFieldClassification: async () => ({
+          requests: 1,
+          objects: new Map([
+            [
+              'Contact',
+              { fields: new Map([['flag_9__c', { name: 'Flag_9__c', classification: gdpr }]]) },
+            ],
+          ]),
+        }),
+      });
+
+      const everything = await reading.discover(
+        createConfig({ anonymizePII: true, anonymizationMode: 'everything' }),
+      );
+      expect(everything.nodes[0].anonymizeFields).toEqual(['Flag_3__c']);
+      const standard = await reading.discover(createConfig({ anonymizePII: true }));
+      expect(standard.nodes[0].anonymizeFields).toEqual([]);
+
+      expect(await reading.readClassification('src', ['Contact'], 'everything')).toEqual({
+        objects: [{ objectApiName: 'Contact', fields: { Flag_9__c: gdpr } }],
+        requests: 1,
+        refused: [],
+      });
+      const copied = [
+        {
+          objectApiName: 'Contact',
+          fieldApiName: 'Flag_9__c',
+          classification: gdpr,
+          kind: 'checkbox',
+        },
+      ];
+      for (const mode of ['standard', undefined] as const) {
+        expect(await reading.readClassification('src', ['Contact'], mode)).toMatchObject({
+          objects: [],
+          copied,
+        });
+      }
+    });
+
     it('tells the detector which fields are keys, and names those it sets aside all the same', async () => {
       const keyed = (name: string, key: { externalId?: true; unique?: true }) => ({
         name,

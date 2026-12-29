@@ -98,7 +98,7 @@ describe('readForgeClassification', () => {
     ]);
   });
 
-  it('names apart a checkbox and a time the org classifies, which a run copies as they are', async () => {
+  it('names apart a checkbox and a time the org classifies, which a run copies as they are, and why', async () => {
     const d = deps();
     d.describeObject = vi.fn(async () => ({
       fields: [
@@ -109,9 +109,45 @@ describe('readForgeClassification', () => {
     }));
     const result = await readForgeClassification(d, 'src', ['Contact']);
     expect(result.objects).toEqual([]);
+    const said = { objectApiName: 'Contact', classification: gdpr };
     expect(result.copied).toEqual([
-      { objectApiName: 'Contact', fieldApiName: 'Reference__c', classification: gdpr },
-      { objectApiName: 'Contact', fieldApiName: 'AccountId', classification: gdpr },
+      { ...said, fieldApiName: 'Reference__c', kind: 'checkbox' },
+      { ...said, fieldApiName: 'AccountId', kind: 'time' },
+    ]);
+  });
+
+  it('tells an opt-out by its name or its label, and has a checkbox its name says personal anonymized in either mode', async () => {
+    const d = deps();
+    d.readFieldClassification.mockResolvedValue({
+      requests: 1,
+      objects: new Map([
+        [
+          'Contact',
+          {
+            fields: new Map(
+              ['Religion_Opt_Out__c', 'Flag_4__c', 'Has_Disability__c'].map((name) => [
+                name.toLowerCase(),
+                { name, classification: gdpr },
+              ]),
+            ),
+          },
+        ],
+      ]),
+    });
+    d.describeObject = vi.fn(async () => ({
+      fields: [
+        field('Religion_Opt_Out__c', 'boolean'),
+        { ...field('Flag_4__c', 'boolean'), label: 'Do not contact' },
+        field('Has_Disability__c', 'boolean'),
+      ],
+    }));
+    const result = await readForgeClassification(d, 'src', ['Contact']);
+    expect(result.objects).toEqual([
+      { objectApiName: 'Contact', fields: { Has_Disability__c: gdpr } },
+    ]);
+    expect(result.copied?.map(({ fieldApiName, kind }) => [fieldApiName, kind])).toEqual([
+      ['Religion_Opt_Out__c', 'optOut'],
+      ['Flag_4__c', 'optOut'],
     ]);
   });
 
@@ -184,19 +220,29 @@ describe('forgeClassificationLines', () => {
     );
   });
 
-  it('says of each checkbox the org classifies that it is copied, but for one the run leaves out', () => {
-    const copied = ['Has_Disability__c', 'Is_Insured__c'].map((fieldApiName) => ({
+  it('says of each checkbox, opt-out and time the org classifies that it is copied, and why, but for one the run leaves out', () => {
+    const copied = (
+      [
+        ['Flag_3__c', 'checkbox'],
+        ['Is_Insured__c', 'checkbox'],
+        ['Survey_Opt_Out__c', 'optOut'],
+        ['Rounds_At__c', 'time'],
+      ] as const
+    ).map(([fieldApiName, kind]) => ({
       objectApiName: 'Contact',
       fieldApiName,
       classification: gdpr,
+      kind,
     }));
     const lines = forgeClassificationLines(
       { objects: [], requests: 1, refused: [], copied },
       { Contact: ['is_insured__c'] },
     );
+    const said = 'GDPR — classified by the org, copied as the source holds it:';
     expect(lines.slice(1)).toEqual([
-      '  Contact.Has_Disability__c: GDPR — classified by the org, copied as the source holds it: ' +
-        'no method replaces a checkbox or a time.',
+      `  Contact.Flag_3__c: ${said} the mode everything unticks it.`,
+      `  Contact.Survey_Opt_Out__c: ${said} unticked, the copy would say the person agreed.`,
+      `  Contact.Rounds_At__c: ${said} no method replaces a time.`,
     ]);
   });
 });

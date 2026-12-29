@@ -375,12 +375,13 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
                     nillable: f.nillable,
                     createable: f.createable,
                     updateable: f.updateable,
-                    // What says it personal besides: a key, the part of an address.
+                    // What says it personal besides: a key, the part of an address, a checkbox's label.
                     ...(f.externalId ? { externalId: true } : {}),
                     ...(f.bounds.unique ? { unique: true } : {}),
                     ...(f.bounds.compoundFieldName
                       ? { compoundFieldName: f.bounds.compoundFieldName }
                       : {}),
+                    ...(f.bounds.label ? { label: f.bounds.label } : {}),
                   })),
                   childRelationships: described.childRelationships.map((cr) => ({
                     childSObject: cr.childSObject,

@@ -1443,6 +1443,7 @@ export async function checkpointToDataset(
             ...(field.unique === true ? { unique: true } : {}),
             nillable: field.nillable,
             ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+            ...(field.label ? { label: field.label } : {}),
           };
         }),
       classifications?.get(objectApiName)?.fields ?? new Map(),

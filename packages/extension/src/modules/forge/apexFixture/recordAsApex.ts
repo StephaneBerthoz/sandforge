@@ -102,6 +102,7 @@ export async function planRecordAsApex(
   const classification = await deps.discovery.readClassification(
     asked.orgId,
     discovered.nodes.filter((node) => node.included).map((node) => node.objectApiName),
+    'everything',
     deps.signal,
   );
   return {

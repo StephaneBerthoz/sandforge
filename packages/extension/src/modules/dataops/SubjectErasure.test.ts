@@ -284,6 +284,73 @@ describe('prepareErasure with the org classification', () => {
   });
 });
 
+describe('an erasure and the checkboxes that say something of a person', () => {
+  /** A contact with a declared disability, one an admin classified, an opt-out and a mere check. */
+  const describeWithBoxes = {
+    ...contactDescribe,
+    fields: [
+      ...contactDescribe.fields,
+      ...(
+        [
+          ['Has_Disability__c', 'Has Disability'],
+          ['Flag_9__c', 'Flag 9'],
+          ['Religion_Opt_Out__c', 'Religion Opt Out'],
+          ['Active__c', 'Active'],
+        ] as const
+      ).map(([name, label]) => ({
+        name,
+        label,
+        type: 'boolean',
+        updateable: true,
+        nillable: false,
+      })),
+    ],
+  };
+
+  it('unticks those ticked, says so in its plan, and leaves the opt-out and the check as they are', async () => {
+    const boxes = {
+      Has_Disability__c: true,
+      Flag_9__c: true,
+      Religion_Opt_Out__c: true,
+      Active__c: true,
+    };
+    const conn = org(describeWithBoxes);
+    conn.query.mockResolvedValue({
+      totalSize: 2,
+      records: [
+        { ...found[0], ...boxes },
+        { ...found[1], ...boxes, Has_Disability__c: false },
+      ],
+    });
+    const tooling: ToolingRead = {
+      query: async () => ({
+        done: true,
+        records: ['Flag_9__c', 'Religion_Opt_Out__c'].map((name) => ({
+          QualifiedApiName: name,
+          ComplianceGroup: 'GDPR',
+        })),
+      }),
+    };
+    const targets = [{ objectApiName: 'Contact', ids: found.map((r) => r.Id) }];
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', targets, tooling);
+    const planned = new Map(prepared[0].plan.fields?.map((f) => [f.fieldApiName, f.method]));
+    expect(planned.get('Has_Disability__c')).toBe('nullify');
+    expect(planned.get('Flag_9__c')).toBe('nullify');
+    expect(planned.has('Religion_Opt_Out__c')).toBe(false);
+    expect(planned.has('Active__c')).toBe(false);
+
+    await runErasure(conn, new AnonymizationEngine(undefined, 'key'), prepared);
+    const [first, second] = conn.update.mock.calls[0][1];
+    expect(first).toMatchObject({ Has_Disability__c: false, Flag_9__c: false });
+    // Not ticked: nothing to erase, so nothing to write.
+    expect(second).not.toHaveProperty('Has_Disability__c');
+    for (const row of [first, second]) {
+      expect(row).not.toHaveProperty('Religion_Opt_Out__c');
+      expect(row).not.toHaveProperty('Active__c');
+    }
+  });
+});
+
 describe('runErasure', () => {
   it('overwrites only the fields that held something, and sends nothing else back', async () => {
     const conn = org();

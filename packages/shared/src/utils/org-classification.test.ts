@@ -5,6 +5,7 @@ import { forgeGraphNodeSchema } from '../schemas/forge.schema.js';
 import {
   orgClassificationLabel,
   orgClassifiedFieldsOf,
+  forgeClassificationInMode,
   withForgeClassification,
 } from './org-classification.js';
 
@@ -48,6 +49,46 @@ describe('orgClassificationLabel', () => {
     expect(orgClassificationLabel({ complianceGroups: [], sensitivityLevel: 'Restricted' })).toBe(
       'Restricted',
     );
+  });
+});
+
+describe('forgeClassificationInMode', () => {
+  const kept = (fieldApiName: string, kind: 'checkbox' | 'optOut' | 'time') => ({
+    objectApiName: 'Contact',
+    fieldApiName,
+    classification: gdpr,
+    kind,
+  });
+  const read = {
+    objects: [{ objectApiName: 'Contact', fields: { Reference__c: gdpr } }],
+    requests: 1,
+    refused: [],
+    copied: [
+      kept('Flag_3__c', 'checkbox'),
+      kept('Survey_Opt_Out__c', 'optOut'),
+      kept('Rounds_At__c', 'time'),
+      { ...kept('Flag_4__c', 'checkbox'), objectApiName: 'Lead' },
+    ],
+  };
+
+  it('has the mode everything anonymize a checkbox the org classifies, and leave an opt-out and a time', () => {
+    expect(forgeClassificationInMode(read, 'everything')).toEqual({
+      objects: [
+        { objectApiName: 'Contact', fields: { Reference__c: gdpr, Flag_3__c: gdpr } },
+        { objectApiName: 'Lead', fields: { Flag_4__c: gdpr } },
+      ],
+      requests: 1,
+      refused: [],
+      copied: [kept('Survey_Opt_Out__c', 'optOut'), kept('Rounds_At__c', 'time')],
+    });
+    expect(
+      forgeClassificationInMode({ ...read, copied: [kept('Flag_3__c', 'checkbox')] }, 'everything'),
+    ).not.toHaveProperty('copied');
+  });
+
+  it('leaves the read as it is in the mode standard, and when no mode is said', () => {
+    expect(forgeClassificationInMode(read, 'standard')).toBe(read);
+    expect(forgeClassificationInMode(read, undefined)).toBe(read);
   });
 });
 
@@ -114,7 +155,12 @@ describe('withForgeClassification', () => {
 
   it('keeps on the graph the classified checkboxes the run copies as they are, for Review to say', () => {
     const copied = [
-      { objectApiName: 'Contact', fieldApiName: 'Has_Disability__c', classification: gdpr },
+      {
+        objectApiName: 'Contact',
+        fieldApiName: 'Flag_3__c',
+        classification: gdpr,
+        kind: 'checkbox' as const,
+      },
     ];
     const merged = withForgeClassification(
       graph(node('Contact', ['Email'], ['Email'])),

@@ -2012,6 +2012,17 @@ describe('sandforge-clone describe adapter', () => {
       ['ParentId', true, true],
     ]);
   });
+
+  it("keeps a checkbox's label, which may say something of a person where its name does not", () => {
+    const labelled = { ...field('Flag_3__c', false), type: 'boolean', label: 'Union membership' };
+    const raw = {
+      name: 'Contact',
+      fields: [labelled, { ...field('AccountId', false), label: 'Account' }],
+      childRelationships: [],
+    } as unknown as DescribeSObjectResult;
+
+    expect(adaptDescribe(raw).fields.map((f) => f.label)).toEqual(['Union membership', undefined]);
+  });
 });
 
 describe('sandforge-clone anonymization', () => {

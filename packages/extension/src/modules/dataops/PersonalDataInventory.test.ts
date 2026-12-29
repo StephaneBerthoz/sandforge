@@ -375,6 +375,32 @@ describe('inventoryPersonalData', () => {
       expect(contact.classificationError).toBeUndefined();
     });
 
+    it('lists, asked for everything, a checkbox the org classifies, how many records tick it and the rule that unticks it', async () => {
+      const ticked = records.map((r, i) => ({ ...r, Flagged__c: i === 0 }));
+      const org = classifiedOrg();
+      org.query.mockResolvedValue({ totalSize: ticked.length, records: ticked });
+      const read = (everything: boolean) =>
+        inventoryPersonalData(
+          org,
+          new PIIDetector(),
+          { orgId: 'org-1', objects: ['Contact'], everything },
+          undefined,
+          tooling([{ QualifiedApiName: 'Flagged__c', ComplianceGroup: 'GDPR' }]),
+        );
+      const flagged = async (everything: boolean) => {
+        const [object] = (await read(everything)).objects;
+        return object.status === 'scanned'
+          ? object.fields.find((f) => f.fieldApiName === 'Flagged__c')
+          : undefined;
+      };
+      expect(await flagged(true)).toMatchObject({
+        detectedBy: 'classification',
+        filled: 1,
+        suggestedRule: { ruleType: 'nullify' },
+      });
+      expect(await flagged(false)).toBeUndefined();
+    });
+
     it('says the org refused the read, and lists what the detector names alone', async () => {
       const read = tooling(
         [],

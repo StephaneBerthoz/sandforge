@@ -50,7 +50,7 @@ import {
   type RowOfANumber,
 } from './fictionalNumberLink.js';
 import { isFictionalNumber } from './stages/ContactPointNeutralizer.js';
-import { uniqueValueKey, type FieldBounds } from './describeBounds.js';
+import { checkboxLabelOf, uniqueValueKey, type FieldBounds } from './describeBounds.js';
 import { namedFields, waysOut, waysToWriteApart, type WaysOutFacts } from './refusalWaysOut.js';
 import { namesTheField } from './uniqueRefusal.js';
 
@@ -62,6 +62,8 @@ export interface KeyedField {
   unique?: boolean;
   /** The compound it is a part of, by which the mode `everything` tells the part of an address. */
   compoundFieldName?: string;
+  /** A checkbox's label, by which the mode `everything` tells one that is about a person. */
+  label?: string;
 }
 
 /**
@@ -86,17 +88,21 @@ export function personalFieldsWithKeys(
 /**
  * What of a field's describe, besides its name and its type, says whether it
  * is personal: whether it is a key, which the detector is told of
- * ({@link personalFieldsWithKeys}), and the compound it is a part of.
+ * ({@link personalFieldsWithKeys}), the compound it is a part of, and the
+ * label of a checkbox.
  */
 export function personalFactsOf(field: {
   externalId?: boolean | null;
   unique?: boolean | null;
   compoundFieldName?: string | null;
-}): Pick<KeyedField, 'externalId' | 'unique' | 'compoundFieldName'> {
+  type?: string;
+  label?: string | null;
+}): Pick<KeyedField, 'externalId' | 'unique' | 'compoundFieldName' | 'label'> {
   return {
     ...(field.externalId === true ? { externalId: true } : {}),
     ...(field.unique === true ? { unique: true } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+    ...checkboxLabelOf(field),
   };
 }
 

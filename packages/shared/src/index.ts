@@ -344,6 +344,7 @@ export {
   orgClassificationLabel,
   orgClassifiedFieldsOf,
   withForgeClassification,
+  forgeClassificationInMode,
 } from './utils/org-classification.js';
 export {
   forgeTemplateFieldsAsRead,

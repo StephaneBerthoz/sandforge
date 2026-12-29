@@ -10,7 +10,9 @@
  *   classified PCI takes the method of financial data.
  * - In the mode `everything`, the fields it adds are masked too: company
  *   names, an assistant's name, every part of an address, a birthdate under
- *   another name (`everythingKindOf`).
+ *   another name, a checkbox that says something of a person
+ *   (`everythingKindOf`), one the org classifies among them; never an opt-out
+ *   (`personalCheckboxes`).
  * - The free text neither names is redacted where it stands: the email
  *   addresses, phone numbers and identifiers it holds, and the values the
  *   record's masked fields held, replaced; the rest of the text kept. It was
@@ -28,6 +30,7 @@
 import type { OrgFieldClassification, RunAnonymizationMode } from '@sandforge/shared';
 import { type PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
 import { everythingFieldNames, everythingKindOf } from '../../dataops/everyPersonalField.js';
+import { personalCheckboxesOf } from '../../dataops/personalCheckboxes.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
 import { personalFieldsWithKeys } from '../../forge/uniquePersonalFields.js';
@@ -63,6 +66,8 @@ export interface ReplayMaskedField {
   nillable?: boolean;
   /** The compound the field is a part of, which tells the part of an address. */
   compoundFieldName?: string;
+  /** A checkbox's label, which may say something of a person where its name does not. */
+  label?: string;
 }
 
 /** What a replay masks of one object. */
@@ -109,9 +114,26 @@ export function replayMaskingOf(
         })),
     ),
   );
+  // The checkboxes the mode `everything` unticks; `standard` leaves each as it is.
+  const unticked = new Set(
+    mode === 'everything'
+      ? personalCheckboxesOf(
+          objectApiName,
+          written,
+          new Map([...classified].map(([name, classification]) => [name, { classification }])),
+          detector,
+        )
+          .filter((checkbox) => !checkbox.optOut)
+          .map((checkbox) => checkbox.field.name)
+      : [],
+  );
   const byClassification = new Set(
     written
-      .filter((field) => holdsValue(field) && classified.has(field.name.toLowerCase()))
+      .filter(
+        (field) =>
+          (holdsValue(field) || unticked.has(field.name)) &&
+          classified.has(field.name.toLowerCase()),
+      )
       .map((field) => field.name),
   );
   const named = written

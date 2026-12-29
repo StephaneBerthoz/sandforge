@@ -1113,7 +1113,11 @@ mask:
   characters, a state, a country, a date or a number emptied, an identifier
   hashed, a long text redacted. An address an admin added to a contact, a
   lead or a person account, `Home__c`, takes the made-up address of that
-  person as their mailing one does, and is looked for in their texts. The Id, the lookups, the checkboxes, the
+  person as their mailing one does, and is looked for in their texts. A
+  checkbox that says something of a person by its name, its label or the
+  org's classification, a disability declared for one, is unticked; an
+  opt-out is left as it is, since unticking it would say the person agreed.
+  The Id, the lookups, the other checkboxes, the
   dates the platform stamps, the amounts and what the org computes stay as
   they are. The card lists the rules once read, each `Object.Field` with its
   method, as the command line does before its question, and what they leave: a field field-level security hides from you
@@ -1934,7 +1938,10 @@ one person's records, export them, and erase them.
   when it passes the Luhn check: a product code or an id of the same shape in
   a case's subject is neither
 - Checkboxes and lookups are left out (they hold a flag or a pointer, not a
-  value), and so are the values the org writes itself, such as a photo URL
+  value), and so are the values the org writes itself, such as a photo URL.
+  In the mode `everything`, the checkboxes that say something of a person,
+  those Recognized personal fields unticks, are listed too, counted as filled
+  where they are ticked
 - **The org's own classification** is read too: how an admin classified each
   field in Setup, its **Compliance Categorization** and its **Data
   Sensitivity Level** (the Tooling API's `FieldDefinition`, one request for
@@ -2004,7 +2011,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
     result counts it as left as it is, and the request log says how many
     such fields the erasure left. A made-up value where the
     anonymizer knows one (a name, an email, a phone, an address), nothing where
-    the field may be empty. A field that held nothing is left empty, and a
+    the field may be empty. A checkbox that says something of a person by its
+    name, its label or the org's classification is unticked, and the review
+    names it; an opt-out is left as it is. A field that held nothing is left empty, and a
     field you may not edit is left as it is and named. Made-up names and
     addresses can look like another record's: the result says what the
     org's active duplicate rules wrote during it for the records it

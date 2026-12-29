@@ -2259,6 +2259,7 @@
       "runSalt": "Pseudônimos derivados do salt {{fingerprint}}, gerado só para esta execução: nenhum salt é guardado aqui, e a próxima execução dará outros pseudônimos aos mesmos valores.",
       "matchedAsRead": "{{object}}.{{field}} é pessoal e gravado como foi lido: a gravação encontra por ele os registros do destino.",
       "externalIds": "IDs externos anonimizados com os demais: {{fields}}. Uma gravação posterior que corresponda por um deles não encontra nenhum registro com o valor da origem.",
+      "optOuts": "Recusas gravadas como lidas: {{fields}}. Desmarcadas, a cópia diria que a pessoa aceitou.",
       "namesAgain": "A próxima execução lê os mesmos registros de novo, uma vez, para gravar seus textos com os nomes de {{objects}}: o que impediu a leitura pode passar.",
       "namesRefused": "A próxima execução lê apenas o que mudou desde esta. Dê ao usuário acesso de leitura a {{objects}}, aos seus campos e aos seus registros e use Executar completo na próxima vez para que os textos sejam gravados.",
       "classificationUnread": "A classificação da origem não foi lida para {{objects}}: seus campos são os que o detector nomeia."
@@ -6439,7 +6440,9 @@
         "refused": "Não lido para {{objects}}: {{message}}. Seus campos ficam como a descoberta os encontrou.",
         "executeWaits": "A execução aguarda a classificação dos campos da org de origem, que ela também anonimiza.",
         "hidden": "Classificados pela org, ocultos para você: nem lidos, nem copiados: {{fields}}. Dê ao usuário com o qual a origem é lida acesso de leitura a estes campos (segurança em nível de campo) para copiá-los anonimizados.",
-        "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui uma caixa de seleção ou um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto."
+        "copied": "Classificados pela org, copiados como a origem os contém: {{fields}}. Nenhum método substitui um horário: para manter um deles fora da cópia, deixe o campo fora das linhas do seu objeto.",
+        "copiedCheckbox": "Caixas de seleção classificadas pela org, copiadas como a origem as contém: {{fields}}. Anonimizar tudo as desmarca; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto.",
+        "copiedOptOut": "Recusas classificadas pela org, copiadas como a origem as contém: {{fields}}. Desmarcadas, a cópia diria que a pessoa aceitou; para manter uma delas fora da cópia, deixe o campo fora das linhas do seu objeto."
       },
       "textsLikeNames": {
         "reading": "Lendo quais textos destes objetos contêm algo que se lê como nome e sobrenome…",

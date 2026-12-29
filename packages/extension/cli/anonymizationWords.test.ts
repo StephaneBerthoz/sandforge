@@ -93,6 +93,24 @@ describe('personalFieldsCopiedOf', () => {
     });
   });
 
+  it('names a checkbox the org classifies, which the mode everything unticks, and neither an opt-out nor a time', async () => {
+    const said = {
+      objectApiName: 'Contact',
+      classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+    };
+    const classification = {
+      copied: [
+        { ...said, fieldApiName: 'Flag_3__c', kind: 'checkbox' as const },
+        { ...said, fieldApiName: 'Survey_Opt_Out__c', kind: 'optOut' as const },
+        { ...said, fieldApiName: 'Rounds_At__c', kind: 'time' as const },
+      ],
+    };
+    const read = { nodes: [node('Contact', ['Email', 'LastName'])], classification };
+    expect(await personalFieldsCopiedOf(read, fieldsOf, STANDARD)).toEqual({
+      Contact: ['Flag_3__c'],
+    });
+  });
+
   it('names none of a run in the mode everything, whose nodes hold them all', async () => {
     const all = {
       nodes: [node('Account', ['Phone', 'Name', 'BillingCity', 'Description', 'Website'])],

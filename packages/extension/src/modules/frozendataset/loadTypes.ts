@@ -62,6 +62,8 @@ export interface TargetFieldDescribe {
   nameField?: boolean;
   /** The compound the field is a part of, `BillingAddress` of `BillingCity`. */
   compoundFieldName?: string;
+  /** A checkbox's label, by which a replay that masks tells one that is about a person. */
+  label?: string;
   /**
    * The lookup filter of a reference field, as its describe gives it
    * (`filteredLookupInfo`), `optional` when the filter itself is: read as

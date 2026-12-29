@@ -5,6 +5,7 @@
  */
 
 import type { Connection } from 'jsforce';
+import { checkboxLabelOf } from '../forge/describeBounds.js';
 import type { TargetFieldDescribe, TargetObjectDescribe } from './loadTypes.js';
 import { deleteTies } from './undeletableHold.js';
 
@@ -35,6 +36,7 @@ function fieldOf(f: FieldDescribe): TargetFieldDescribe {
     unique: f.unique === true,
     nameField: f.nameField === true,
     ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
+    ...checkboxLabelOf(f),
     // What a preview names and cannot check: the lookup's filter, read
     // as Forge's pre-flight reads it (`TargetGapReader.lookupFilterOf`).
     ...(typeof f.filteredLookupInfo === 'object' && f.filteredLookupInfo !== null

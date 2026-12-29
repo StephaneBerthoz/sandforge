@@ -28,6 +28,7 @@ import {
   holdsValue,
   isFilledValue,
   planErasure,
+  untickedFieldsOf,
   withOrgClassification,
 } from './personalDataFields.js';
 import type { ErasedField } from './personalDataFields.js';
@@ -58,8 +59,8 @@ export interface PreparedErasure {
 /**
  * The plan of an anonymizing erasure of one object: read the records, let the
  * detector name the fields that hold personal data — on these very records,
- * by name, type and value —, add those the org classifies as personal, and
- * the person's name.
+ * by name, type and value —, add those the org classifies as personal, the
+ * checkboxes that say something of the person, and the person's name.
  */
 async function prepareAnonymization(
   conn: Pick<OrgSession, 'query'>,
@@ -68,7 +69,11 @@ async function prepareAnonymization(
   ids: readonly string[],
   classification?: ObjectClassification,
 ): Promise<PreparedErasure> {
-  const valueFields = object.fields.filter(holdsValue).map((f) => f.name);
+  const unticked = untickedFieldsOf(object.name, object.fields, classification?.fields);
+  const valueFields = [
+    ...object.fields.filter(holdsValue),
+    ...unticked.map(({ field }) => field),
+  ].map((f) => f.name);
   const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
   const records = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
@@ -76,6 +81,7 @@ async function prepareAnonymization(
     object.fields,
     classification?.fields,
   );
+  detected.push(...unticked);
   const erasure = planErasure(object, detected);
   const classified = new Map(
     detected.flatMap((d) => (d.orgClassification ? [[d.field.name, d.orgClassification]] : [])),

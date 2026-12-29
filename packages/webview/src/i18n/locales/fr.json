@@ -2259,6 +2259,7 @@
       "runSalt": "Pseudonymes tirés du sel {{fingerprint}}, créé pour cette seule exécution : aucun sel n'est gardé ici, et la suivante donnera d'autres pseudonymes aux mêmes valeurs.",
       "matchedAsRead": "{{object}}.{{field}} est personnel et écrit tel quel : l'écriture retrouve par lui les enregistrements de la cible.",
       "externalIds": "ID externes anonymisés avec les autres : {{fields}}. Une écriture ultérieure qui apparie sur l'un d'eux ne retrouve aucun enregistrement par la valeur de la source.",
+      "optOuts": "Refus écrits tels que lus : {{fields}}. Décochés, la copie dirait que la personne a accepté.",
       "namesAgain": "La prochaine exécution relit les mêmes enregistrements, une fois, pour écrire leurs textes avec les noms de {{objects}} : ce qui a empêché de les lire peut passer.",
       "namesRefused": "La prochaine exécution ne lit que ce qui a changé depuis celle-ci. Donnez à l'utilisateur la lecture de {{objects}}, de leurs champs et de leurs enregistrements, puis cliquez sur Tout relire la prochaine fois pour que les textes soient écrits.",
       "classificationUnread": "La classification de la source n'a pas été lue pour {{objects}} : leurs champs sont ceux que le détecteur nomme."
@@ -6439,7 +6440,9 @@
         "refused": "Non lue pour {{objects}} : {{message}}. Leurs champs restent ceux que la découverte a trouvés.",
         "executeWaits": "L'exécution attend la classification des champs par l'org source, qu'elle anonymise aussi.",
         "hidden": "Classés par l'org, cachés pour vous : ni lus, ni copiés : {{fields}}. Donnez à l'utilisateur sous lequel la source est lue l'accès en lecture à ces champs (sécurité au niveau du champ) pour les copier anonymisés.",
-        "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une case à cocher ni une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet."
+        "copied": "Classés par l'org, copiés tels que la source les contient : {{fields}}. Aucune méthode ne remplace une heure : pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet.",
+        "copiedCheckbox": "Cases à cocher classées par l'org, copiées telles que la source les contient : {{fields}}. Tout anonymiser les décoche ; pour garder l'une d'elles hors de la copie, laissez le champ hors des lignes de son objet.",
+        "copiedOptOut": "Refus classés par l'org, copiés tels que la source les contient : {{fields}}. Décochés, la copie dirait que la personne a accepté ; pour garder l'un d'eux hors de la copie, laissez le champ hors des lignes de son objet."
       },
       "textsLikeNames": {
         "reading": "Lecture des textes de ces objets, à la recherche de ce qui se lit comme un prénom et un nom…",

@@ -16,6 +16,7 @@ import type { SyncObjectConfig, SyncOperation, SyncUnwritableReason } from '@san
 import { syncMatchKeyOf } from '@sandforge/shared';
 import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { checkboxLabelOf } from '../forge/describeBounds.js';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { isNotFound } from '../forge/ForgeMetadataDiff.js';
 import { selectedFieldsOf } from '../migration/sfdmuQuery.js';
@@ -88,6 +89,7 @@ export interface TargetWriteFields {
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
 interface DescribedField {
   name: string;
+  label?: string | null;
   createable?: boolean;
   updateable?: boolean;
   filterable?: boolean;
@@ -139,8 +141,10 @@ function fieldInfoOf(field: DescribedField): FieldInfo {
     // `ABC` and `abc` are two keys of a field that says so, one of any other.
     ...(field.caseSensitive === true ? { caseSensitive: true as const } : {}),
     ...(field.referenceTo ? { referenceTo: [...field.referenceTo] } : {}),
-    // What a run that anonymizes tells the part of an address by.
+    // What a run that anonymizes tells the part of an address by, and a
+    // checkbox that says something of a person.
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+    ...checkboxLabelOf(field),
   };
 }
 

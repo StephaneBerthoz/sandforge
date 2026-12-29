@@ -2,7 +2,8 @@
  * What a field's describe says of the values it takes, past its type and its
  * length: how many digits a number holds, whether a value has to be unique,
  * whether the field is computed, whether a lookup filter checks it, and, for a
- * dependent picklist, which controlling values allow each of its values.
+ * dependent picklist, which controlling values allow each of its values. And
+ * the label of a checkbox, which alone may say that it is about a person.
  *
  * A simulation reads these to find, row by row, what the target would refuse
  * before anything is written (`stages/SimulationGaps.ts`). Projected from the
@@ -13,6 +14,7 @@
 /** The part of a describe's field these are read from, as jsforce gives it. */
 export interface DescribedFieldBounds {
   name: string;
+  label?: string | null;
   type?: string;
   precision?: number | null;
   scale?: number | null;
@@ -56,6 +58,8 @@ export interface FieldBounds {
    * what the mode `everything` tells the part of an address by.
    */
   compoundFieldName?: string;
+  /** A checkbox's label, which may say something of a person where its name does not. */
+  label?: string;
   /**
    * For a dependent picklist, per active value, the describe's `validFor`:
    * base64 bits, bit n read left to right standing for the controlling
@@ -78,6 +82,17 @@ export function controllersOf(
   const controllers = new Set<string>();
   for (const field of fields) if (field.controllerName) controllers.add(field.controllerName);
   return controllers;
+}
+
+/**
+ * The label of a checkbox, and of no other field: kept with what says a field
+ * personal, as a flag named `Flag_3__c` may be labelled "Declared disability"
+ * (`personalCheckboxes`).
+ */
+export function checkboxLabelOf(field: { type?: string; label?: string | null }): {
+  label?: string;
+} {
+  return field.type?.toLowerCase() === 'boolean' && field.label ? { label: field.label } : {};
 }
 
 /** A count the describe gives, when it gives a positive one. */
@@ -120,6 +135,7 @@ export function fieldBoundsOf(
     ...(field.calculated === true ? { calculated: true as const } : {}),
     ...(field.filteredLookupInfo ? { filteredLookup: true as const } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
+    ...checkboxLabelOf(field),
     ...(Object.keys(validFor).length > 0 ? { validFor } : {}),
     ...(controllers.has(field.name) && entries.length > 0
       ? { controllingValues: entries.map((entry) => entry.value) }

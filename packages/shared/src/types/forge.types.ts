@@ -858,13 +858,17 @@ export interface ForgeClassificationRead {
     classification: OrgFieldClassification;
   }>;
   /**
-   * The checkboxes and the times the org classifies as personal: no method
-   * replaces one, so a run copies them as the source holds them. Absent when none.
+   * The fields the org classifies as personal that a run copies as the source
+   * holds them, and why: a checkbox, which the mode `everything` alone unticks
+   * (`forgeClassificationInMode`); an opt-out, which no run unticks, as the
+   * copy would say the person agreed; a time, which no method replaces. Absent
+   * when none.
    */
   copied?: Array<{
     objectApiName: string;
     fieldApiName: string;
     classification: OrgFieldClassification;
+    kind: 'checkbox' | 'optOut' | 'time';
   }>;
 }
 

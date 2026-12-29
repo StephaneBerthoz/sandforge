@@ -52,6 +52,14 @@ describe('fieldBoundsOf', () => {
     ]);
   });
 
+  it("keeps a checkbox's label, which may say something of a person, and no other field's", () => {
+    const read = (type: string, label: string | null) =>
+      fieldBoundsOf({ name: 'Flag_3__c', type, label }, new Set());
+    expect(read('boolean', 'Declared disability')).toEqual({ label: 'Declared disability' });
+    expect(read('string', 'Declared disability')).toEqual({});
+    expect(read('boolean', null)).toEqual({});
+  });
+
   it('reads whether a unique field tells values apart by case, and says nothing of it for another field', () => {
     expect(
       fieldBoundsOf({ name: 'Code__c', unique: true, caseSensitive: false }, new Set()),

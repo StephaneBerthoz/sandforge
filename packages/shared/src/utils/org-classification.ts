@@ -1,5 +1,6 @@
 import type { OrgFieldClassification } from '../types/dataops.types.js';
 import type { ForgeClassificationResult, ForgeGraph } from '../types/forge.types.js';
+import type { RunAnonymizationMode } from './anonymization-mode.js';
 
 /**
  * How the org classifies a field, as a page or a line says it: its
@@ -12,6 +13,37 @@ export function orgClassificationLabel(
   return [classification.complianceGroups.join(', '), classification.sensitivityLevel ?? '']
     .filter((part) => part !== '')
     .join(' · ');
+}
+
+/**
+ * What a read of the classification gives a run in its mode: in `everything`,
+ * which unticks a checkbox that says something of a person, each checkbox the
+ * org classifies is a field the run anonymizes, where `standard` copies it. An
+ * opt-out and a time stay among those copied, in either mode.
+ *
+ * @param read - What the read of the classification answered.
+ * @param mode - The run's mode; absent, `standard`.
+ */
+export function forgeClassificationInMode(
+  read: ForgeClassificationResult,
+  mode: RunAnonymizationMode | undefined,
+): ForgeClassificationResult {
+  const unticked = (read.copied ?? []).filter((field) => field.kind === 'checkbox');
+  if (mode !== 'everything' || unticked.length === 0) return read;
+  const objects = new Map(read.objects.map((o) => [o.objectApiName, { ...o.fields }]));
+  for (const { objectApiName, fieldApiName, classification } of unticked) {
+    objects.set(objectApiName, {
+      ...objects.get(objectApiName),
+      [fieldApiName]: classification,
+    });
+  }
+  const { copied = [], ...rest } = read;
+  const left = copied.filter((field) => field.kind !== 'checkbox');
+  return {
+    ...rest,
+    objects: [...objects].map(([objectApiName, fields]) => ({ objectApiName, fields })),
+    ...(left.length > 0 ? { copied: left } : {}),
+  };
 }
 
 /**

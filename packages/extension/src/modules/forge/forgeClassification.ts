@@ -2,10 +2,19 @@ import type { ForgeClassificationResult, OrgFieldClassification } from '@sandfor
 import { orgClassificationLabel } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import {
+  PIIDetector,
+  personalFieldsByApiName,
+  saysAnOptOut,
+} from '../../core/precheck/PIIDetector.js';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
+import { isCheckbox } from '../dataops/personalCheckboxes.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import type { ObjectDescribe } from './GraphDiscoveryService.js';
 import { CONCURRENT_DESCRIBE_LIMIT } from './orgConcurrency.js';
+
+/** Built once, for the checkboxes the org classifies. */
+let detector: PIIDetector | undefined;
 
 /** What the read of a graph's classification needs of the source org. */
 export interface ForgeClassificationDeps {
@@ -36,8 +45,11 @@ export const CLASSIFICATION_OBJECTS_PER_READ = 30;
  * and a run that anonymizes take them: per object, the fields its
  * classification designates as personal that the run writes — a field that
  * holds a value, and that an insert can set. A formula or a lookup holds no
- * one's data a copy could anonymize; a checkbox or a time may, which no
- * method replaces: the run copies it, and it is named apart (`copied`).
+ * one's data a copy could anonymize; a checkbox or a time may, and is named
+ * apart (`copied`) with why the run copies it: the mode `everything` alone
+ * unticks a checkbox (`forgeClassificationInMode`), no run an opt-out, and no
+ * method replaces a time. A checkbox the detector names by its API name is
+ * unticked in either mode, and is with the others.
  *
  * A read the org refuses, or an object whose describe fails, is said per
  * object, and the others are read all the same.
@@ -106,13 +118,15 @@ async function readGroup(
     for (const field of describe.fields) {
       const classified = classification.fields.get(field.name.toLowerCase());
       if (classified === undefined || field.createable === false) continue;
-      if (holdsValue(field)) {
+      const kind = copiedAs(field);
+      if (holdsValue(field) || kind === 'unticked') {
         fields[field.name] = classified.classification;
-      } else if (field.type === 'boolean' || field.type === 'time') {
+      } else if (kind !== undefined) {
         (result.copied ??= []).push({
           objectApiName,
           fieldApiName: field.name,
           classification: classified.classification,
+          kind,
         });
       }
     }
@@ -129,6 +143,27 @@ async function readGroup(
   }
   return result;
 }
+
+/**
+ * Why a run copies a checkbox or a time the org classifies, or `unticked` for
+ * a checkbox it anonymizes in either mode, as discovery names it.
+ */
+function copiedAs(
+  field: Pick<ObjectDescribe['fields'][number], 'name' | 'type' | 'label'>,
+): 'unticked' | 'checkbox' | 'optOut' | 'time' | undefined {
+  if (field.type === 'time') return 'time';
+  if (!isCheckbox(field)) return undefined;
+  if (saysAnOptOut(field.name, field.label ?? field.name)) return 'optOut';
+  detector ??= new PIIDetector();
+  return personalFieldsByApiName(detector, [field]).length > 0 ? 'unticked' : 'checkbox';
+}
+
+/** What a line says of a field the org classifies and the run copies, by why it does. */
+const COPIED_WORDS: Readonly<Record<'checkbox' | 'optOut' | 'time', string>> = {
+  checkbox: 'the mode everything unticks it.',
+  optOut: 'unticked, the copy would say the person agreed.',
+  time: 'no method replaces a time.',
+};
 
 /**
  * What a run that anonymizes says of the read of the classification, as the
@@ -161,13 +196,12 @@ export function forgeClassificationLines(
   for (const hidden of read.hidden ?? []) {
     lines.push(hiddenClassifiedLine(hidden));
   }
-  for (const { objectApiName, fieldApiName, classification } of read.copied ?? []) {
+  for (const { objectApiName, fieldApiName, classification, kind } of read.copied ?? []) {
     const name = fieldApiName.toLowerCase();
     if (leftOut[objectApiName]?.some((field) => field.toLowerCase() === name)) continue;
     lines.push(
       `  ${objectApiName}.${fieldApiName}: ${orgClassificationLabel(classification)} — ` +
-        'classified by the org, copied as the source holds it: no method replaces a checkbox ' +
-        'or a time.',
+        `classified by the org, copied as the source holds it: ${COPIED_WORDS[kind]}`,
     );
   }
   return lines;

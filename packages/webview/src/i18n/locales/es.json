@@ -2259,6 +2259,7 @@
       "runSalt": "Seudónimos derivados de la sal {{fingerprint}}, generada solo para esta ejecución: aquí no se guarda ninguna sal, y la siguiente ejecución dará otros seudónimos a los mismos valores.",
       "matchedAsRead": "{{object}}.{{field}} es personal y se escribe tal como se leyó: la escritura encuentra por él los registros del destino.",
       "externalIds": "ID externos anonimizados con los demás: {{fields}}. Una escritura posterior que empareje por uno de ellos no encuentra ningún registro con el valor del origen.",
+      "optOuts": "Negativas escritas tal como se leyeron: {{fields}}. Desmarcadas, la copia diría que la persona aceptó.",
       "namesAgain": "La próxima ejecución vuelve a leer los mismos registros, una vez, para escribir sus textos con los nombres de {{objects}}: lo que impidió leerlos puede pasar.",
       "namesRefused": "La próxima ejecución solo lee lo que cambió desde esta. Dé al usuario acceso de lectura a {{objects}}, a sus campos y a sus registros y use Ejecutar completo la próxima vez para que los textos se escriban.",
       "classificationUnread": "No se leyó la clasificación del origen para {{objects}}: sus campos son los que nombra el detector."
@@ -6439,7 +6440,9 @@
         "refused": "No leído para {{objects}}: {{message}}. Sus campos quedan como los encontró el descubrimiento.",
         "executeWaits": "La ejecución espera la clasificación de los campos de la org de origen, que también anonimiza.",
         "hidden": "Clasificados por la org, ocultos para usted: ni leídos ni copiados: {{fields}}. Dé al usuario con el que se lee el origen acceso de lectura a estos campos (seguridad a nivel de campo) para copiarlos anonimizados.",
-        "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una casilla de verificación ni una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto."
+        "copied": "Clasificados por la org, copiados tal como los contiene el origen: {{fields}}. Ningún método sustituye una hora: para que uno no llegue a la copia, deje el campo fuera de las filas de su objeto.",
+        "copiedCheckbox": "Casillas de verificación clasificadas por la org, copiadas tal como las contiene el origen: {{fields}}. Anonimizar todo las desmarca; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto.",
+        "copiedOptOut": "Negativas clasificadas por la org, copiadas tal como las contiene el origen: {{fields}}. Desmarcadas, la copia diría que la persona aceptó; para que una no llegue a la copia, deje el campo fuera de las filas de su objeto."
       },
       "textsLikeNames": {
         "reading": "Leyendo qué textos de estos objetos contienen lo que se lee como un nombre y un apellido…",

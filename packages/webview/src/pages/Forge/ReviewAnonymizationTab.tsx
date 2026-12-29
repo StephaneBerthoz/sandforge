@@ -53,6 +53,25 @@ const CATEGORY_LABEL_KEYS: Record<ForgeAnonymizationCategory, string> = {
   other: 'forgeRun.anonCategory.other',
 };
 
+/** What Review says of the classified fields the run copies as they are, by why it does. */
+const COPIED_TEXTS = [
+  {
+    kind: 'checkbox',
+    text: 'forgeRun.review.classification.copiedCheckbox',
+    testId: 'anonymization-classification-copied-checkbox',
+  },
+  {
+    kind: 'optOut',
+    text: 'forgeRun.review.classification.copiedOptOut',
+    testId: 'anonymization-classification-copied-opt-out',
+  },
+  {
+    kind: 'time',
+    text: 'forgeRun.review.classification.copied',
+    testId: 'anonymization-classification-copied',
+  },
+] as const;
+
 /** Props of {@link ReviewAnonymizationTab}. */
 export interface ReviewAnonymizationTabProps {
   /** Review's read of how the source org classifies the run's fields (`useForgeClassification`). */
@@ -160,18 +179,21 @@ const ReviewOrgClassification: React.FC<{
           })}
         </p>
       )}
-      {copied.length > 0 && (
-        <p className="text-status-warning" data-testid="anonymization-classification-copied">
-          {t('forgeRun.review.classification.copied', {
-            fields: copied
-              .map(
-                (c) =>
-                  `${c.objectApiName}.${c.fieldApiName} (${orgClassificationLabel(c.classification)})`,
-              )
-              .join(', '),
-          })}
-        </p>
-      )}
+      {COPIED_TEXTS.map(({ kind, text, testId }) => {
+        const fields = copied.filter((c) => c.kind === kind);
+        return fields.length > 0 ? (
+          <p key={kind} className="text-status-warning" data-testid={testId}>
+            {t(text, {
+              fields: fields
+                .map(
+                  (c) =>
+                    `${c.objectApiName}.${c.fieldApiName} (${orgClassificationLabel(c.classification)})`,
+                )
+                .join(', '),
+            })}
+          </p>
+        ) : null;
+      })}
       {refusalsOf(read).map((refusal) => (
         <p
           key={refusal.message}

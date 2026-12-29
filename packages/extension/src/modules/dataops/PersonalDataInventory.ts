@@ -26,6 +26,7 @@ import {
   searchKindOf,
   hiddenClassifiedFields,
   subjectNameField,
+  untickedFieldsOf,
   withOrgClassification,
 } from './personalDataFields.js';
 
@@ -132,6 +133,9 @@ async function inventoryObject(
     ...(addressParts
       ? addressPartsOf(objectApiName, described.fields, byNameAndType).map((d) => d.field.name)
       : []),
+    ...(everything
+      ? untickedFieldsOf(objectApiName, described.fields, classified).map((d) => d.field.name)
+      : []),
   ]);
   const sampled = described.fields.filter(
     (f) => (holdsText(f) && isWrittenByPeople(f)) || named.has(f.name),
@@ -153,7 +157,7 @@ async function inventoryObject(
     classified,
   );
   const detected = everything
-    ? everyPersonalField(objectApiName, described.fields, nameOrOrg)
+    ? everyPersonalField(objectApiName, described.fields, nameOrOrg, classified)
     : addressParts
       ? [...nameOrOrg, ...addressPartsOf(objectApiName, described.fields, nameOrOrg)]
       : nameOrOrg;

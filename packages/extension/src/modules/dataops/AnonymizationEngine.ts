@@ -354,7 +354,8 @@ export class AnonymizationEngine {
       mask: (v, r) => this.applyMask(v, r),
       hash: (v, r) => this.applyHash(v, r),
       fake: (v, r) => this.applyFake(v, r, recordId, names),
-      nullify: () => null,
+      // A checkbox is never empty: it is unticked, where the org refuses a null.
+      nullify: (v) => (typeof v === 'boolean' ? false : null),
       shuffle: (v, r) => this.applyShuffle(v, r),
       truncate: (v, r) => this.applyTruncate(v, r),
       constant: (_v, r) => r.config.constantValue ?? '',

@@ -103,6 +103,27 @@ describe('what a replay masks of an object', () => {
     ]);
   });
 
+  it('unticks in the mode everything a checkbox that says something of a person, one the org classifies among them, and never an opt-out', () => {
+    const boxes = [
+      field('Has_Disability__c', 'boolean'),
+      field('Flag_3__c', 'boolean', { label: 'Union membership' }),
+      field('Flag_9__c', 'boolean'),
+      field('Religion_Opt_Out__c', 'boolean'),
+      field('Active__c', 'boolean'),
+    ];
+    const gdpr: OrgFieldClassification = { complianceGroups: ['GDPR'], classification: 'PII' };
+    const classified = new Map([
+      ['flag_9__c', gdpr],
+      ['religion_opt_out__c', gdpr],
+    ]);
+    const plan = replayMaskingOf('Contact', boxes, classified, 'everything', new PIIDetector());
+    expect(names(plan.fields)).toEqual(['Has_Disability__c', 'Flag_3__c', 'Flag_9__c']);
+    expect(plan.classified).toEqual(['Flag_9__c']);
+
+    const standard = replayMaskingOf('Contact', boxes, classified, 'standard', new PIIDetector());
+    expect(standard.fields).toEqual([]);
+  });
+
   it('says which of the fields it masks the other org requires', () => {
     const plan = replayMaskingOf(
       'Contact',

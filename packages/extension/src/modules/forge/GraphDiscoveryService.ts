@@ -5,6 +5,7 @@ import type {
   ForgeGraph,
   ForgeGraphNode,
   ForgeGraphEdge,
+  RunAnonymizationMode,
 } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { personalFieldsOfMode } from '../dataops/everyPersonalField.js';
@@ -17,6 +18,7 @@ import { isExcludedFromCopy } from './excludedObjects.js';
 import { neverClonedRootKind, neverClonedRootWords } from './neverClonedRoot.js';
 import { entryOf } from './objectNames.js';
 import {
+  forgeClassificationInMode,
   isInsertOnlyField,
   isRecordScoped,
   isRequiredLookup,
@@ -96,8 +98,11 @@ export interface FieldDescribe {
   unique?: boolean;
 }
 
-/** What the detector reads of a field: its name, its type, and whether it is a key. */
-export type DetectedField = Pick<FieldDescribe, 'name' | 'type' | 'externalId' | 'unique'>;
+/** What the detector reads of a field: its name, its type, whether it is a key, a checkbox's label. */
+export type DetectedField = Pick<
+  FieldDescribe,
+  'name' | 'type' | 'externalId' | 'unique' | 'label'
+>;
 
 /** Child relationship descriptor from the parent object describe. */
 export interface ChildRelationship {
@@ -971,22 +976,27 @@ export class GraphDiscoveryService {
    *
    * @param sourceOrgId - The source org.
    * @param objectApiNames - The objects of the run.
+   * @param mode - The run's mode, which says whether a checkbox is unticked
+   *   (`forgeClassificationInMode`); absent, the read as it is, for the page to
+   *   take in the mode it shows.
    * @param signal - Stops the reads still to start.
    * @returns Undefined when the session cannot read the classification.
    */
   async readClassification(
     sourceOrgId: string,
     objectApiNames: readonly string[],
+    mode: RunAnonymizationMode | undefined,
     signal?: AbortSignal,
   ): Promise<ForgeClassificationResult | undefined> {
     const readFieldClassification = this.deps.readFieldClassification;
     if (readFieldClassification === undefined) return undefined;
-    return readForgeClassification(
+    const read = await readForgeClassification(
       { describeObject: this.deps.describeObject, readFieldClassification },
       sourceOrgId,
       objectApiNames,
       signal,
     );
+    return forgeClassificationInMode(read, mode);
   }
 
   /**

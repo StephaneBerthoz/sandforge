@@ -11,6 +11,7 @@ import type { ClassifiedField } from '../../core/precheck/fieldClassification.js
 import type { FieldDescribe, PIIDetector, PIIField } from '../../core/precheck/PIIDetector.js';
 import { PERSONA_FIELD_MAP } from '../autopilot/SmartAnonymizer.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
+import { isCheckbox, personalCheckboxesOf } from './personalCheckboxes.js';
 
 /**
  * Which fields of a record hold a person's data, what a subject search looks
@@ -22,7 +23,9 @@ import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
  * Types whose value says something about a person: text, a number, a date, a
  * picked value. A checkbox holds a flag and a lookup a pointer, so neither is
  * listed, searched or overwritten — the detector names `HasOptedOutOfEmail`
- * from its label, and there is no address in it. Compound fields (an address,
+ * from its label, and there is no address in it. A checkbox that says what
+ * someone is, a disability declared, is listed apart, where a run unticks it
+ * ({@link untickedFieldsOf}). Compound fields (an address,
  * a location) are read and written through their parts.
  */
 const VALUE_TYPES = new Set([
@@ -50,9 +53,9 @@ const TEXT_TYPES = new Set(['string', 'textarea', 'email', 'phone', 'url', 'encr
 /** The parts a person's name is written through where the name itself cannot be. */
 const NAME_PARTS = ['FirstName', 'MiddleName', 'LastName'];
 
-/** Whether a value read from a record says anything: not null, not blank. */
+/** Whether a value read from a record says anything: not null, not blank, not an unticked checkbox. */
 export function isFilledValue(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
+  if (value === null || value === undefined || value === false) return false;
   return typeof value !== 'string' || value.trim() !== '';
 }
 
@@ -85,6 +88,9 @@ export interface PersonalDataField {
 
 /** The pattern a field only the org's classification names is listed under. */
 export const CLASSIFICATION_PATTERN = 'org_classification';
+
+/** The pattern a checkbox that says something of a person is listed under. */
+export const CHECKBOX_PATTERN = 'personal_checkbox';
 
 /** A described field in the shape the detector reads. */
 function toDetectorField(field: DescribedField): FieldDescribe {
@@ -192,6 +198,34 @@ export function withOrgClassification(
 }
 
 /**
+ * The checkboxes of an object that say something of a person and that a run
+ * unticks, as the inventory lists a field: by the rule every module reads
+ * (`personalCheckboxes`), an opt-out left out, and one no write sets.
+ *
+ * @param objectApiName - The object.
+ * @param fields - Its described fields.
+ * @param classified - The fields the org classifies as personal, when read.
+ */
+export function untickedFieldsOf(
+  objectApiName: string,
+  fields: readonly DescribedField[],
+  classified?: ReadonlyMap<string, ClassifiedField>,
+): PersonalDataField[] {
+  return personalCheckboxesOf(objectApiName, fields.filter(isWrittenByPeople), classified)
+    .filter(({ optOut }) => !optOut)
+    .map(({ field, classification, detection }) => {
+      const org = classified?.get(field.name.toLowerCase());
+      return {
+        field,
+        classification,
+        detectedBy: detection ? DETECTED_BY[detection.detectionMethod] : 'classification',
+        pattern: detection ? CHECKBOX_PATTERN : CLASSIFICATION_PATTERN,
+        ...(org ? { orgClassification: org.classification } : {}),
+      };
+    });
+}
+
+/**
  * The fields the org classifies as personal that the describe does not show
  * the connected user: field-level security hides them, or the describe leaves
  * them out. Read live, a custom field an admin put in GDPR, its read access not
@@ -289,13 +323,13 @@ export interface ErasurePlan {
 /**
  * How an erasure overwrites a field: with a made-up value where the
  * anonymizer knows one of the kind (a name, an address, an email, a phone),
- * with nothing where the field may be empty, and with the anonymizer's opaque
- * token where it may not. A made-up value keeps the record valid where a
+ * with nothing where the field may be empty, a checkbox unticked, and with the
+ * anonymizer's opaque token where it may not. A made-up value keeps the record valid where a
  * validation rule or a required field would refuse an empty one.
  */
 export function erasureMethodOf(field: DescribedField): ErasureMethod {
   if (PERSONA_FIELD_MAP[field.name] !== undefined) return 'fake';
-  return field.nillable === true ? 'nullify' : 'fake';
+  return field.nillable === true || isCheckbox(field) ? 'nullify' : 'fake';
 }
 
 /**
@@ -317,7 +351,8 @@ const ERASED_CONTENT_PATTERNS = new Set(['email_content', 'ssn_content']);
  * computed from.
  *
  * @param object - The object's describe.
- * @param detected - What the detector named on the records being erased.
+ * @param detected - What the detector named on the records being erased, and
+ *   the checkboxes to untick ({@link untickedFieldsOf}).
  */
 export function planErasure(
   object: DescribedObject,
@@ -329,7 +364,7 @@ export function planErasure(
     (d) => d.detectedBy !== 'content' || ERASED_CONTENT_PATTERNS.has(d.pattern),
   );
   for (const field of [...trusted.map((d) => d.field), ...nameFieldsOf(object)]) {
-    if (seen.has(field.name) || !holdsValue(field)) continue;
+    if (seen.has(field.name) || !(holdsValue(field) || isCheckbox(field))) continue;
     if (field.calculated === true || field.autoNumber === true) continue;
     seen.add(field.name);
     candidates.push(field);

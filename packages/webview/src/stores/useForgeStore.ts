@@ -36,6 +36,7 @@ import {
   FORGE_DEFAULT_ANONYMIZATION_RULES,
   forgeTemplateFieldsAsRead,
   isForgeNodeStatus,
+  forgeClassificationInMode,
   withForgeClassification,
 } from '@sandforge/shared';
 import i18n from '../i18n';
@@ -1507,7 +1508,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         ? {
             graph: withForgeClassification(
               state.graph,
-              read,
+              forgeClassificationInMode(read, state.config?.anonymizationMode),
               state.config?.anonymizePII === true,
               // What the template left as it was, unless the mode sets its choices aside, as
               // `adoptDiscoveredGraph` does.

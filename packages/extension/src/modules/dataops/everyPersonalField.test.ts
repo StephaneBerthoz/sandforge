@@ -358,7 +358,23 @@ describe('everythingKindOf', () => {
     }
   });
 
-  it('leaves the Id, the lookups, the checkboxes, the amounts, the stamps and what the org computes', () => {
+  it('names a checkbox that says something of a person, by its name or its label, and leaves an opt-out, a mere check and one the org computes', () => {
+    expect(everythingKindOf('Contact', field('Has_Disability__c', 'boolean'))).toBe('checkbox');
+    const labelled = field('Flag_3__c', 'boolean', { label: 'Declared disability' });
+    expect(everythingKindOf('Contact', labelled)).toBe('checkbox');
+    const computed = { createable: false, updateable: false, calculated: true };
+    for (const left of [
+      field('Religion_Opt_Out__c', 'boolean'),
+      field('Flag_4__c', 'boolean', { label: 'Religion opt-out' }),
+      field('Passport_Verified__c', 'boolean', { label: 'Passport Verified' }),
+      field('Active__c', 'boolean'),
+      field('Has_Disability__c', 'boolean', computed),
+    ]) {
+      expect(everythingKindOf('Contact', left), left.name).toBeUndefined();
+    }
+  });
+
+  it('leaves the Id, the lookups, a mere checkbox, the amounts, the stamps and what the org computes', () => {
     for (const f of CONTACT.filter((c) =>
       [
         'Id',
@@ -432,6 +448,41 @@ describe('everyPersonalField', () => {
       Birthdate: 'nullify',
       Description: 'redact',
     });
+  });
+});
+
+describe('everyPersonalField on the checkboxes', () => {
+  it('lists those its name, its label or the org says are about a person, each to be unticked, and no opt-out', () => {
+    const gdpr = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    const required = { nillable: false };
+    const fields = [
+      field('Has_Disability__c', 'boolean', required),
+      field('Flag_3__c', 'boolean', { ...required, label: 'Union membership' }),
+      field('Flag_9__c', 'boolean', required),
+      field('Survey_Opt_Out__c', 'boolean', required),
+      field('Active__c', 'boolean', required),
+    ];
+    const classified = new Map(
+      ['Flag_9__c', 'Survey_Opt_Out__c'].map((name) => [
+        name.toLowerCase(),
+        { name, classification: gdpr },
+      ]),
+    );
+    const listed = everyPersonalField('Contact', fields, [], classified);
+    expect(listed.map((d) => [d.field.name, d.classification, d.detectedBy, d.pattern])).toEqual([
+      ['Has_Disability__c', 'PHI', 'name', 'personal_checkbox'],
+      ['Flag_3__c', 'Confidential', 'name', 'personal_checkbox'],
+      ['Flag_9__c', 'PII', 'classification', 'org_classification'],
+    ]);
+    expect(listed[2].orgClassification).toEqual(gdpr);
+    // Never empty, and unticked all the same.
+    expect(listed.map((d) => suggestMaskingRule(d))).toEqual(
+      Array(3).fill({ ruleType: 'nullify' }),
+    );
+    expect(everyPersonalField('Contact', fields, []).map((d) => d.field.name)).toEqual([
+      'Has_Disability__c',
+      'Flag_3__c',
+    ]);
   });
 });
 

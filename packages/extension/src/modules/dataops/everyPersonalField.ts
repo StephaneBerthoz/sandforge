@@ -26,24 +26,32 @@
  *   one;
  * - a date whose name says someone's birth, in the languages the detector reads
  *   a name in and in Italian, or a death; a text that is a birthdate by its name;
- * - a long text (text area, long text, rich text).
+ * - a long text (text area, long text, rich text);
+ * - a checkbox that says something of a person, by its name or its label,
+ *   which a run unticks (`personalCheckboxes`).
  *
  * A copy (Forge, Sync) reads besides the short texts no rule names for the
  * personal data they hold ({@link shortTextsOf}).
  *
- * Stay as they are: the Id, the lookups, the checkboxes, the dates the
- * platform stamps, the amounts, and what the org computes — a formula, a
+ * Stay as they are: the Id, the lookups, the other checkboxes, an opt-out
+ * among them, the dates the platform stamps, the amounts, and what the org computes — a formula, a
  * number it assigns. A field nobody writes is not anonymized: the run could
  * not write it either.
  *
  * Pure: it reads the describe of one object, and neither the org nor the page.
  */
 
+import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { apiNameWords, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { companyTraceOf } from './companyTraces.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import { namesAWholePerson } from './personNameWords.js';
-import type { PersonalDataField } from './personalDataFields.js';
+import { untickedCheckbox } from './personalCheckboxes.js';
+import {
+  CHECKBOX_PATTERN,
+  untickedFieldsOf,
+  type PersonalDataField,
+} from './personalDataFields.js';
 
 /** What the mode `everything` adds a field for. */
 export type EveryPersonalFieldKind =
@@ -53,7 +61,8 @@ export type EveryPersonalFieldKind =
   | 'website'
   | 'address'
   | 'birthdate'
-  | 'free_text';
+  | 'free_text'
+  | 'checkbox';
 
 /** What the rule reads of a field: a Forge describe and a DataOps describe both give it. */
 export interface EverythingCandidate {
@@ -65,6 +74,8 @@ export interface EverythingCandidate {
   autoNumber?: boolean;
   /** The compound field the field is a part of: an address, a location. */
   compoundFieldName?: unknown;
+  /** The field's label, read of a checkbox alone; a describe kept without labels has none. */
+  label?: string;
 }
 
 /** The names of the people a record names, each whole in one field of the platform's. */
@@ -397,6 +408,7 @@ export function everythingKindOf(
   if (ADDRESS_PART_TYPES.has(type) && isAddressPart(field)) return 'address';
   if (isBirthdate(field.name, type)) return 'birthdate';
   if (type === 'textarea') return 'free_text';
+  if (untickedCheckbox(field)) return 'checkbox';
   return companyTraceOf(field.name, type);
 }
 
@@ -422,6 +434,7 @@ const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
   address: 'address',
   birthdate: 'birthdate',
   free_text: 'free_text',
+  checkbox: CHECKBOX_PATTERN,
 };
 
 /**
@@ -433,20 +446,29 @@ const KIND_PATTERN: Readonly<Record<EveryPersonalFieldKind, string>> = {
  * @param objectApiName - The object.
  * @param fields - Its described fields.
  * @param named - The fields the detector or the org's classification named on it.
+ * @param classified - The fields the org classifies as personal, when read: a
+ *   checkbox among them is unticked too, which `named` leaves out.
  */
 export function everyPersonalField(
   objectApiName: string,
   fields: readonly DescribedField[],
   named: readonly PersonalDataField[],
+  classified?: ReadonlyMap<string, ClassifiedField>,
 ): PersonalDataField[] {
   const listed = new Set(named.map((n) => n.field.name.toLowerCase()));
   const all: PersonalDataField[] = [...named];
+  const unticked = new Map(
+    untickedFieldsOf(objectApiName, fields, classified).map((d) => [d.field.name, d]),
+  );
   for (const field of fields) {
     if (listed.has(field.name.toLowerCase())) continue;
-    const kind = everythingKindOf(objectApiName, field);
+    const checkbox = unticked.get(field.name);
+    const kind = checkbox ? 'checkbox' : everythingKindOf(objectApiName, field);
     if (kind === undefined) continue;
     listed.add(field.name.toLowerCase());
-    all.push({ field, classification: 'PII', detectedBy: 'name', pattern: KIND_PATTERN[kind] });
+    all.push(
+      checkbox ?? { field, classification: 'PII', detectedBy: 'name', pattern: KIND_PATTERN[kind] },
+    );
   }
   return all;
 }

@@ -203,6 +203,12 @@ export interface SyncAnonymizationReport {
    * source's value.
    */
   externalIds?: Record<ApiName, string[]>;
+  /**
+   * Per object, the checkboxes that say something of a person and are an
+   * opt-out: written as the source holds them, where the run unticks the
+   * others, as the copy would say the person agreed.
+   */
+  optOuts?: Record<ApiName, string[]>;
   /** The values replaced, in a run. Absent from a simulation, which writes none. */
   values?: number;
   /** The fingerprint of the salt the pseudonyms are drawn with (12 hex characters). */

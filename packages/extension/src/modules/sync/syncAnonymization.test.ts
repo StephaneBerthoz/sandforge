@@ -503,6 +503,90 @@ describe('syncAnonymizedFieldsOf', () => {
   });
 });
 
+describe('the checkboxes that say something of a person', () => {
+  const box = (name: string, label = name) => ({
+    name,
+    label,
+    type: 'boolean',
+    createable: true,
+    nillable: false,
+  });
+  const target = targetWriteFieldsOf({
+    name: 'Contact',
+    fields: [
+      box('Has_Disability__c'),
+      box('Flag_3__c', 'Union membership'),
+      box('Flag_9__c'),
+      box('Religion_Opt_Out__c'),
+      box('Passport_Verified__c', 'Passport Verified'),
+      box('Active__c'),
+      { ...box('Computed__c', 'Declared disability'), createable: false },
+      box('Set_By_Mapping__c', 'Nationality'),
+    ],
+  });
+  const config = contactConfig({
+    fieldMappings: [
+      {
+        sourceField: '',
+        targetField: 'Set_By_Mapping__c',
+        type: 'constant',
+      },
+    ],
+  });
+  const chosen = () =>
+    syncAnonymizedFieldsOf(config, target, new Map([['flag_9__c', 'PII' as const]]), 'Id');
+
+  it('are unticked by their name, their label or the classification, and an opt-out is named and left', () => {
+    const { fields, optOuts } = chosen();
+    expect(fields.map(({ name, treatment }) => [name, treatment])).toEqual([
+      ['Has_Disability__c', 'untick'],
+      ['Flag_3__c', 'untick'],
+      ['Flag_9__c', 'untick'],
+    ]);
+    expect(optOuts).toEqual(['Religion_Opt_Out__c']);
+  });
+
+  it('go unticked in the row, those ticked alone counted, and what is no such checkbox as read', () => {
+    const row = {
+      Has_Disability__c: true,
+      Flag_3__c: 'true',
+      Flag_9__c: false,
+      Religion_Opt_Out__c: true,
+      Passport_Verified__c: true,
+      Active__c: true,
+      Set_By_Mapping__c: true,
+    };
+    const changed = anonymizeSyncRow(
+      row,
+      chosen().fields,
+      new DeterministicPseudonymizer(SALT),
+      (input) => input,
+    );
+    expect(row).toEqual({
+      Has_Disability__c: false,
+      Flag_3__c: false,
+      Flag_9__c: false,
+      Religion_Opt_Out__c: true,
+      Passport_Verified__c: true,
+      Active__c: true,
+      Set_By_Mapping__c: true,
+    });
+    expect(changed).toBe(2);
+  });
+
+  it('are named by the run: the fields anonymized, and the opt-outs written as read', async () => {
+    const run = await SyncRunAnonymizer.begin({ mode: 'everything' }, ['Contact']);
+    run.anonymize(config, target, 'Id', [{ Has_Disability__c: true, Religion_Opt_Out__c: true }]);
+    const report = run.report(true);
+    expect(report.fields).toEqual({ Contact: ['Flag_3__c', 'Has_Disability__c'] });
+    expect(report.optOuts).toEqual({ Contact: ['Religion_Opt_Out__c'] });
+    expect(syncAnonymizationLines(report)).toContain(
+      '  Contact.Religion_Opt_Out__c: opt-out(s) that say something of a person, written as read: ' +
+        'unticked, the copy would say the person agreed',
+    );
+  });
+});
+
 describe('anonymizeSyncRow', () => {
   const pseudonyms = new DeterministicPseudonymizer(SALT);
   const digest = (input: string): string => `d${input.length}`;

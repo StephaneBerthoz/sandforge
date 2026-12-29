@@ -19,7 +19,8 @@ export interface SyncAnonymizedLineProps {
  * objects, the values replaced, the objects that had no row to write, the
  * salt the pseudonyms are keyed by — said when it was drawn for the run
  * alone —, the field the write matched on written as read, the External IDs
- * anonymized, which a later write may match on, how many people and companies
+ * anonymized, which a later write may match on, the opt-outs written as read,
+ * how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
  * the texts not written for a name that could not be read, and the objects
  * whose classification was not read. Names of fields and counts alone: no value.
@@ -40,9 +41,13 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
   const count = objects.reduce((sum, [, fields]) => sum + fields.length, 0);
   const listed = objects.map(([object, fields]) => `${object} ${fields.length}`).join(', ');
   const fingerprint = report.saltFingerprint;
-  const externalIds = Object.entries(report.externalIds ?? {}).flatMap(([object, names]) =>
-    names.map((name) => `${object}.${name}`),
-  );
+  /** The fields named per object, each under its object's name. */
+  const namedIn = (fields: Record<string, string[]> | undefined): string[] =>
+    Object.entries(fields ?? {}).flatMap(([object, names]) =>
+      names.map((name) => `${object}.${name}`),
+    );
+  const externalIds = namedIn(report.externalIds);
+  const optOuts = namedIn(report.optOuts);
   /** The objects whose names a delta run could not read, by what its next run does of their texts. */
   const unreadUntil = (next: 'again' | 'changed'): string =>
     (report.namesInTexts?.unread ?? [])
@@ -88,6 +93,11 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
       {externalIds.length > 0 && (
         <p className="text-text-secondary">
           {t('sync.anonymize.externalIds', { fields: externalIds.join(', ') })}
+        </p>
+      )}
+      {optOuts.length > 0 && (
+        <p className="text-text-secondary">
+          {t('sync.anonymize.optOuts', { fields: optOuts.join(', ') })}
         </p>
       )}
       {report.namesInTexts && (

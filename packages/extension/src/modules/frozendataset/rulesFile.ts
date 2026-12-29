@@ -22,6 +22,7 @@ import {
   heldToAccountKind,
 } from '../../core/common/platformRecords.js';
 import type { PIIDetector } from '../../core/precheck/PIIDetector.js';
+import { isCheckbox, untickedCheckbox } from '../dataops/personalCheckboxes.js';
 import { PSEUDONYM_GENERATORS, type PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import type { ExtractedDataset } from './types.js';
 
@@ -423,7 +424,7 @@ export function withSchemaDefaults(
     );
     for (const field of fields) {
       const key = `${objectApiName}.${field.name}`;
-      if (named.has(field.name)) {
+      if (isCheckbox(field) ? untickedCheckbox(field) : named.has(field.name)) {
         personal.add(key);
       } else if (
         field.type === 'picklist' &&

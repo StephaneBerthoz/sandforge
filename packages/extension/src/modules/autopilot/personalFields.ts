@@ -33,14 +33,13 @@ import type {
 import {
   contactPointOf,
   isPersonNameField,
-  personalFieldsByApiName,
-  PERSONAL_ATTRIBUTE_PATTERNS,
   saysAnOptOut,
 } from '../../core/precheck/PIIDetector.js';
 import { hiddenClassifiedFields, holdsValue } from '../dataops/personalDataFields.js';
 import { everythingKindOf } from '../dataops/everyPersonalField.js';
 import type { EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { suggestMaskingRule } from '../dataops/maskingSuggestion.js';
+import { personalCheckboxesOf as checkboxesOf } from '../dataops/personalCheckboxes.js';
 import { hiddenClassifiedLine } from '../forge/forgeClassification.js';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 import { takesNoText } from './SmartAnonymizer.js';
@@ -274,17 +273,10 @@ export function detectPersonalFields(
   return found;
 }
 
-/** Whether an insert sets the field, a checkbox. */
-function isWrittenCheckbox(field: ObjectDescribeResult['fields'][number]): boolean {
-  return field.createable && field.type.toLowerCase() === 'boolean';
-}
-
 /**
- * The checkboxes of an object that say something of a person: those a clone
- * unticks, which the detector names from their API name, those whose label
- * says what someone is, and those an admin classified as personal in Setup,
- * an opt-out among them ({@link isOptOut}). A check made of an email or a
- * passport, whose label alone names one, is none.
+ * The checkboxes of an object that say something of a person, those an insert
+ * sets, by the rule every module reads (`personalCheckboxes`), an opt-out
+ * among them ({@link isOptOut}).
  */
 function personalCheckboxesOf(
   detector: Pick<PIIDetector, 'detectPII'>,
@@ -292,36 +284,18 @@ function personalCheckboxesOf(
   describe: ObjectDescribeResult,
   classified?: ReadonlyMap<string, ObjectClassification>,
 ): PIIFieldDetection[] {
-  const checkboxes = describe.fields.filter(isWrittenCheckbox);
-  if (checkboxes.length === 0) return [];
-  const byApiName = new Set(personalFieldsByApiName(detector, checkboxes));
-  const named = new Map(
-    detector
-      .detectPII(
-        objectApiName,
-        checkboxes.map((f) => ({ apiName: f.name, label: f.label, type: f.type })),
-      )
-      .piiFields.filter(
-        (d) => byApiName.has(d.fieldApiName) || PERSONAL_ATTRIBUTE_PATTERNS.has(d.pattern ?? ''),
-      )
-      .map((d) => [d.fieldApiName, d]),
-  );
-  const orgClassified = classified?.get(objectApiName)?.fields;
-  return checkboxes.flatMap((field): PIIFieldDetection[] => {
-    const detection = named.get(field.name);
-    const org = orgClassified?.get(field.name.toLowerCase());
-    const classification = detection?.classification ?? org?.classification.classification;
-    if (classification === undefined) return [];
-    return [
-      {
-        ...fieldOf(objectApiName, field),
-        piiCategory: CATEGORY[classification],
-        detectionMethod: detection ? METHOD[detection.detectionMethod] : 'org_classification',
-        confidence: detection?.confidence ?? ORG_CLASSIFICATION_CONFIDENCE,
-        suggestedMethod: 'nullify',
-      },
-    ];
-  });
+  return checkboxesOf(
+    objectApiName,
+    describe.fields.filter((field) => field.createable),
+    classified?.get(objectApiName)?.fields,
+    detector,
+  ).map(({ field, classification, detection }) => ({
+    ...fieldOf(objectApiName, field),
+    piiCategory: CATEGORY[classification],
+    detectionMethod: detection ? METHOD[detection.detectionMethod] : 'org_classification',
+    confidence: detection?.confidence ?? ORG_CLASSIFICATION_CONFIDENCE,
+    suggestedMethod: 'nullify',
+  }));
 }
 
 /**

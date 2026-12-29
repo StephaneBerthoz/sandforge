@@ -2259,6 +2259,7 @@
       "runSalt": "Pseudonyme abgeleitet vom Salt {{fingerprint}}, nur für diesen Lauf erzeugt: Hier wird kein Salt aufbewahrt, und der nächste Lauf gibt denselben Werten andere Pseudonyme.",
       "matchedAsRead": "{{object}}.{{field}} ist personenbezogen und wird wie gelesen geschrieben: Der Schreibvorgang findet darüber die Datensätze des Ziels.",
       "externalIds": "Mit den anderen anonymisierte externe IDs: {{fields}}. Ein späterer Schreibvorgang, der über eine von ihnen abgleicht, findet mit dem Wert der Quelle keinen Datensatz.",
+      "optOuts": "Widersprüche wie gelesen geschrieben: {{fields}}. Deaktiviert würde die Kopie sagen, die Person habe zugestimmt.",
       "namesAgain": "Die nächste Ausführung liest dieselben Datensätze noch einmal, um ihre Texte mit den Namen aus {{objects}} zu schreiben: Der Grund, aus dem sie nicht gelesen wurden, kann vorübergehen.",
       "namesRefused": "Die nächste Ausführung liest nur, was sich seit dieser geändert hat. Geben Sie dem Benutzer Lesezugriff auf {{objects}}, deren Felder und deren Datensätze und verwenden Sie dann Nächstes Mal vollständig ausführen, damit die Texte geschrieben werden.",
       "classificationUnread": "Die Klassifizierung der Quelle wurde für {{objects}} nicht gelesen: Ihre Felder sind die, die der Detektor nennt."
@@ -6439,7 +6440,9 @@
         "refused": "Für {{objects}} nicht gelesen: {{message}}. Ihre Felder bleiben so, wie die Ermittlung sie gefunden hat.",
         "executeWaits": "Der Lauf wartet auf die Klassifizierung der Felder in der Quell-Org, die er ebenfalls anonymisiert.",
         "hidden": "Von der Org klassifiziert, für Sie verborgen: weder gelesen noch kopiert: {{fields}}. Geben Sie dem Benutzer, unter dem die Quelle gelesen wird, Lesezugriff auf diese Felder (Sicherheit auf Feldebene), um sie anonymisiert zu kopieren.",
-        "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt ein Kontrollkästchen oder eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
+        "copied": "Von der Org klassifiziert, so kopiert, wie die Quelle sie enthält: {{fields}}. Keine Methode ersetzt eine Uhrzeit: Um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
+        "copiedCheckbox": "Von der Org klassifizierte Kontrollkästchen, so kopiert, wie die Quelle sie enthält: {{fields}}. „Alles anonymisieren“ deaktiviert sie; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg.",
+        "copiedOptOut": "Von der Org klassifizierte Widersprüche, so kopiert, wie die Quelle sie enthält: {{fields}}. Deaktiviert würde die Kopie sagen, die Person habe zugestimmt; um eines davon aus der Kopie herauszuhalten, lassen Sie das Feld aus den Zeilen seines Objekts weg."
       },
       "textsLikeNames": {
         "reading": "Es wird gelesen, welche Texte dieser Objekte etwas enthalten, das sich wie ein Vor- und Nachname liest…",

@@ -474,7 +474,7 @@ describe('initForgeComposition', () => {
     expect(told.find((f) => f.apiName === 'LastName')).not.toHaveProperty('externalId');
   });
 
-  it('names to anonymize everything a part of an address its compound alone tells', async () => {
+  it('names to anonymize everything a part of an address its compound alone tells, and a checkbox its label alone does', async () => {
     vi.mocked(getJsforceConnection).mockImplementation(async (orgId: string) => {
       const connection = fakeConnection(orgId);
       return {
@@ -488,6 +488,8 @@ describe('initForgeComposition', () => {
                   ...described.fields,
                   { ...field('DropTown', 'string'), compoundFieldName: 'DropAddress' },
                   field('Town', 'string'),
+                  { ...field('Flag_3__c', 'boolean'), label: 'Declared disability' },
+                  { ...field('Flag_4__c', 'boolean'), label: 'Religion opt-out' },
                 ],
               }
             : described;
@@ -505,6 +507,8 @@ describe('initForgeComposition', () => {
     const contact = graph.nodes.find((node) => node.objectApiName === 'Contact');
     expect(contact?.anonymizeFields).toContain('DropTown');
     expect(contact?.anonymizeFields).not.toContain('Town');
+    expect(contact?.anonymizeFields).toContain('Flag_3__c');
+    expect(contact?.anonymizeFields).not.toContain('Flag_4__c');
   });
 
   it("keeps the target's assignment rules off on every write of a run, and applies them on the run that asks", async () => {

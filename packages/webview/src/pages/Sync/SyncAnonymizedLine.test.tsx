@@ -73,6 +73,19 @@ describe('SyncAnonymizedLine', () => {
     );
   });
 
+  it('names the opt-outs a run writes as read, and says why', () => {
+    render(
+      <SyncAnonymizedLine
+        report={{ ...REPORT, optOuts: { Contact: ['Religion_Opt_Out__c'] } }}
+        testId="line"
+      />,
+    );
+
+    expect(screen.getByTestId('line').textContent).toContain(
+      'Opt-outs written as read: Contact.Religion_Opt_Out__c. Unticked, the copy would say the person agreed.',
+    );
+  });
+
   it('says it recognized no personal field, never that none holds personal data', () => {
     render(<SyncAnonymizedLine report={{ ...REPORT, fields: {} }} testId="line" />);
     const said = screen.getByTestId('line').textContent ?? '';

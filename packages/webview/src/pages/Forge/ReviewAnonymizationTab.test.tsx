@@ -172,11 +172,17 @@ describe('ReviewAnonymizationTab', () => {
       }
     });
 
-    it('names apart the classified checkboxes the run copies as they are, but for one it leaves out', () => {
-      const copied = ['Has_Disability__c', 'Is_Insured__c'].map((fieldApiName) => ({
+    it('names apart the classified checkboxes, opt-outs and times the run copies as they are, and why, but for one it leaves out', () => {
+      const copied = [
+        ['Flag_3__c', 'checkbox'],
+        ['Is_Insured__c', 'checkbox'],
+        ['Newsletter_Opt_Out__c', 'optOut'],
+        ['Rounds_At__c', 'time'],
+      ].map(([fieldApiName, kind]) => ({
         objectApiName: 'Contact',
         fieldApiName,
         classification: { complianceGroups: ['GDPR'], classification: 'PII' },
+        kind,
       }));
       mockGraphOverride.graph = {
         ...classifiedGraph,
@@ -187,14 +193,24 @@ describe('ReviewAnonymizationTab', () => {
         const { rerender } = render(
           <ReviewAnonymizationTab classification={{ pending: false, error: null }} />,
         );
+        const wayOut = "to keep one out of the copy, leave the field out of its object's rows.";
+        expect(screen.getByTestId('anonymization-classification-copied-checkbox').textContent).toBe(
+          'Checkboxes classified by the org, copied as the source holds them: ' +
+            `Contact.Flag_3__c (GDPR). Anonymize everything unticks them; ${wayOut}`,
+        );
+        expect(screen.getByTestId('anonymization-classification-copied-opt-out').textContent).toBe(
+          'Opt-outs classified by the org, copied as the source holds them: ' +
+            'Contact.Newsletter_Opt_Out__c (GDPR). Unticked, the copy would say the person agreed; ' +
+            wayOut,
+        );
         expect(screen.getByTestId('anonymization-classification-copied').textContent).toBe(
-          'Classified by the org, copied as the source holds them: Contact.Has_Disability__c (GDPR). ' +
-            "No method replaces a checkbox or a time: to keep one out of the copy, leave the field out of its object's rows.",
+          'Classified by the org, copied as the source holds them: Contact.Rounds_At__c (GDPR). ' +
+            `No method replaces a time: ${wayOut}`,
         );
 
-        mockLeftOut.fields = { Contact: ['Has_Disability__c', 'Is_Insured__c'] };
+        mockLeftOut.fields = { Contact: copied.map((c) => c.fieldApiName) };
         rerender(<ReviewAnonymizationTab classification={{ pending: false, error: null }} />);
-        expect(screen.queryByTestId('anonymization-classification-copied')).toBeNull();
+        expect(screen.queryAllByTestId(/^anonymization-classification-copied/)).toHaveLength(0);
       } finally {
         mockGraphOverride.graph = undefined;
         mockLeftOut.fields = undefined;

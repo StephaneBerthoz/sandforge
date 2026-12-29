@@ -205,6 +205,27 @@ describe('verifyMasking', () => {
     expect(org.soql).toHaveLength(1);
   });
 
+  it('takes a checkbox that was not ticked for no value left, and one still ticked for one', async () => {
+    const box = 'Has_Disability__c';
+    const kept = [
+      { ...KEPT[0]!, [box]: true },
+      { ...KEPT[1]!, [box]: false },
+    ];
+    const rows = maskedRows();
+    for (const row of Object.values(rows)) row[box] = false;
+    const rules = [{ objectApiName: 'Contact', fieldApiName: box, method: 'nullify' as const }];
+    const verify = async () => {
+      const fields = [...CONTACT_FIELDS, { name: box, type: 'boolean' }];
+      const org = orgOf(rows, { 'run-1-snapshot': kept }, { fields });
+      const verified = await verifyMasking(org, snapshotOf(kept, rules), OPTIONS);
+      return verified.objects[0]!.fields.find((f) => f.fieldApiName === box)!;
+    };
+
+    expect(await verify()).toMatchObject({ compared: 1, left: 0 });
+    rows[ID_1]![box] = true;
+    expect(await verify()).toMatchObject({ compared: 1, left: 1, leftIds: [ID_1] });
+  });
+
   it('names a field the masking left, per field, with the Ids of the records that hold it', async () => {
     const rows = maskedRows();
     rows[ID_1]!.Email = 'jeanne.martinez@corp-sample.test';

@@ -697,6 +697,24 @@ describe('ForgeAnonymizer', () => {
       });
     });
 
+    it('unticks a checkbox that says something of a person whatever the method, one its label alone tells among them', () => {
+      const methods = { other: 'fake', ssn_id: 'mask' } as const;
+      const [row] = anonymizer.anonymize({
+        objectApiName: 'Contact',
+        records: [{ Has_Disability__c: true, Flag_3__c: true, Flag_9__c: false }],
+        sourceIds: ['003000000000001AAA'],
+        fields: [
+          { name: 'Has_Disability__c', type: 'boolean' },
+          { name: 'Flag_3__c', type: 'boolean', label: 'Union membership' },
+          { name: 'Flag_9__c', type: 'boolean', classification: 'PII', required: true },
+        ],
+        methods,
+        everything: true,
+      });
+
+      expect(row).toEqual({ Has_Disability__c: false, Flag_3__c: false, Flag_9__c: false });
+    });
+
     describe('the name of a person account, which the org composes and the run does not write', () => {
       /** An account of a person: its row holds no `Name`, which the source does. */
       const noted = (fields: Array<{ name: string; type: string }>, row = {}) =>

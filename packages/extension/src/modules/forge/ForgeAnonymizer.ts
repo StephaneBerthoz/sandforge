@@ -65,6 +65,8 @@ export interface PIIFieldInfo {
   required?: true;
   /** The compound the field is a part of: what the mode `everything` tells an address's part by. */
   compoundFieldName?: string;
+  /** A checkbox's label: what the mode tells one that says something of a person by. */
+  label?: string;
 }
 
 /** A method for some PII categories; a category left out takes its default. */

@@ -11,7 +11,8 @@
  *
  * Which fields: Forge's choice in the mode `everything` (`personalFieldsOfMode`)
  * — those the personal data detector names, the names of people and
- * companies, every part of an address, the birthdates and the long texts —
+ * companies, every part of an address, the birthdates, the long texts and the
+ * checkboxes that say something of a person —
  * and the fields the source org classifies in Setup, carried to the target
  * field their mapping writes. Read on the target's describe of the object, by
  * the names the rows hold once mapped. The field the write matches on is left
@@ -42,6 +43,9 @@
  * - any other text the detector or the classification names: each digit and
  *   letter redrawn, the shape kept; a date: shifted, as the whole dataset is;
  *   a number or a picklist: emptied;
+ * - a checkbox that says something of a person, by its name, its label or the
+ *   classification: unticked, but an opt-out, which stays as read, and is said:
+ *   unticked, the copy would say the person agreed (`personalCheckboxes`);
  * - a short text no rule names (`shortTextsOf`): what proves to be personal
  *   data in it replaced where it stands, an address, an IBAN, a card or a
  *   social security number whose check holds, a phone number after its
@@ -88,6 +92,7 @@ import {
   shortTextsOf,
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf } from '../dataops/hiddenNames.js';
+import { isCheckbox, personalCheckboxesOf } from '../dataops/personalCheckboxes.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { isFirstNameField } from '../dataops/firstNameFields.js';
 import { redactShortText } from '../dataops/shortTextRedaction.js';
@@ -183,6 +188,8 @@ export type SyncFieldTreatment =
   | { generator: PseudonymGenerator }
   /** Written empty: a birthdate, a street, a city, a state, a country, a website, a number. */
   | 'empty'
+  /** A checkbox that says something of a person, unticked: it is never empty. */
+  | 'untick'
   /** A long text, redacted where it stands. */
   | 'redact';
 
@@ -253,6 +260,7 @@ export function syncTreatmentOf(
   classification?: PiiClassification,
 ): SyncFieldTreatment {
   const type = (field.type ?? 'string').toLowerCase();
+  if (isCheckbox({ type })) return 'untick';
   const { name, compoundFieldName } = field;
   const kind = everythingKindOf(objectApiName, { name, type, compoundFieldName });
   if (everythingEmpties(kind, name)) return 'empty';
@@ -334,6 +342,8 @@ export interface SyncObjectAnonymization {
   texts?: SyncAnonymizedField[];
   /** The External IDs among `fields`: their values change as any other's, and are said. */
   externalIds?: string[];
+  /** The opt-outs that say something of a person, written as read: never unticked. */
+  optOuts?: string[];
 }
 
 /**
@@ -459,13 +469,24 @@ export function syncAnonymizedFieldsOf(
     (typeof matchField === 'string' ? [matchField] : matchField).map((f) => f.toLowerCase()),
   );
   const objectApiName = objectConfig.objectApiName;
-  const candidates = (target.fields ?? []).filter(
+  const kept = new Set(constantTargets(objectConfig.fieldMappings).map((n) => n.toLowerCase()));
+  const written = (target.fields ?? []).filter(
     (field) =>
       target.creatable.has(field.name) &&
       !field.isReference &&
       field.name !== 'Id' &&
-      field.type !== 'id' &&
-      field.type !== 'boolean',
+      field.type !== 'id',
+  );
+  const checkboxes = personalCheckboxesOf(
+    objectApiName,
+    written.map((field) => ({ ...field, type: field.type ?? '' })),
+    new Map(
+      [...classified].map(([name, of]) => [name, { classification: { classification: of } }]),
+    ),
+  ).filter(({ field }) => !kept.has(field.name.toLowerCase()));
+  const unticked = new Set(checkboxes.filter((c) => !c.optOut).map((c) => c.field.name));
+  const candidates = written.filter(
+    (field) => field.type !== 'boolean' || unticked.has(field.name),
   );
   const detect = (fields: ReadonlyArray<{ name: string; type: string }>): string[] =>
     personalFieldsByApiName((detector ??= new PIIDetector()), fields);
@@ -495,8 +516,9 @@ export function syncAnonymizedFieldsOf(
       ...wholeNameKeys,
     ].filter((name) => !named.has(name)),
   );
-  const kept = new Set(constantTargets(objectConfig.fieldMappings).map((n) => n.toLowerCase()));
   const result: SyncObjectAnonymization = { fields: [] };
+  const optOuts = checkboxes.filter((c) => c.optOut).map((c) => c.field.name);
+  if (optOuts.length > 0) result.optOuts = optOuts;
   // The short texts no rule names, by the type the target gives them: one
   // it gives none is no text the run can tell.
   const texts = shortTextsOf(
@@ -610,6 +632,12 @@ export function anonymizeSyncRow(
     if (!field || held === null || held === undefined || held === '') continue;
     if (field.treatment === 'redact') {
       long.push([key, field]);
+      continue;
+    }
+    if (field.treatment === 'untick') {
+      row[key] = false;
+      // One read as a text, "false", as a file gives it, was not ticked either.
+      if (String(held).toLowerCase() !== 'false') changed++;
       continue;
     }
     const now = pseudonymIn(field, held, pseudonyms, digest);
@@ -973,6 +1001,7 @@ export class SyncRunAnonymizer {
     const matchedAsRead: Record<string, string | string[]> = {};
     const keysAsRead: Record<string, string[]> = {};
     const externalIds: Record<string, string[]> = {};
+    const optOuts: Record<string, string[]> = {};
     const shortTexts: Record<string, string[]> = {};
     const unread: string[] = [];
     for (const [objectApiName, selected] of this.objects) {
@@ -986,6 +1015,7 @@ export class SyncRunAnonymizer {
       if (selected.keysAsRead && selected.keysAsRead.length > 0)
         keysAsRead[objectApiName] = selected.keysAsRead;
       if (selected.externalIds) externalIds[objectApiName] = [...selected.externalIds].sort();
+      if (selected.optOuts) optOuts[objectApiName] = [...selected.optOuts].sort();
       if (selected.texts && selected.texts.length > 0)
         shortTexts[objectApiName] = selected.texts.map((field) => field.name).sort();
       const read = this.classification?.objects.get(objectApiName);
@@ -999,6 +1029,7 @@ export class SyncRunAnonymizer {
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
+      ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
       ...(namesInTexts
         ? {
@@ -1028,8 +1059,8 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
 /**
  * What a run says of its anonymization, as the command line prints it: the
  * fields per object, the objects that had no row to write, the match fields
- * and the unique fields written as read, the salt, and the objects whose classification was not
- * read; the short texts read for the personal data they hold, and what that
+ * and the unique fields written as read, the opt-outs, the salt, and the objects whose
+ * classification was not read; the short texts read for the personal data they hold, and what that
  * reading does not recognize. Names and counts alone.
  */
 export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts): string[] {
@@ -1097,6 +1128,12 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
       `  ${fields.map((name) => `${object}.${name}`).join(', ')}: External ID(s) anonymized with ` +
         'the others, which the target does not hold unique: a later write that matches on one ' +
         "finds no record by the source's value",
+    );
+  }
+  for (const [object, fields] of Object.entries(report.optOuts ?? {})) {
+    lines.push(
+      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: opt-out(s) that say something ` +
+        'of a person, written as read: unticked, the copy would say the person agreed',
     );
   }
   if (report.classificationUnread && report.classificationUnread.length > 0) {
