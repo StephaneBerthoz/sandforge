@@ -3106,6 +3106,8 @@
       "otherEmail_other": "The org refused {{field}} as the template masks it on {{formatted}} records, which now hold another address that reaches nobody.",
       "pointEmptied_one": "The org refused every value tried in {{field}} on {{formatted}} record: the field is empty there, and the rest of the record is masked.",
       "pointEmptied_other": "The org refused every value tried in {{field}} on {{formatted}} records: the field is empty there, and the rest of each record is masked.",
+      "leftSince_one": "{{formatted}} {{object}} record of the backup had left the org, or the run's filter, when the run read what to mask: it was not masked.",
+      "leftSince_other": "{{formatted}} {{object}} records of the backup had left the org, or the run's filter, when the run read what to mask: they were not masked.",
       "openRestore": "Open in Backups",
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”.",
       "refusedEncrypted": "No backup could be kept, so nothing was masked. {{fields}}: encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data, so a backup would keep the masks, not the values. Give that user View Encrypted Data, then Apply again. To mask without a way back, untick “Keep the values first”.",

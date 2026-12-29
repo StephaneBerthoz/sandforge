@@ -3106,6 +3106,8 @@
       "otherEmail_other": "La org rechazó {{field}} tal como lo enmascara la plantilla en {{formatted}} registros, que ahora contienen otra dirección que no llega a nadie.",
       "pointEmptied_one": "La org rechazó todos los valores probados en {{field}} en {{formatted}} registro: el campo queda vacío y el resto del registro está enmascarado.",
       "pointEmptied_other": "La org rechazó todos los valores probados en {{field}} en {{formatted}} registros: el campo queda vacío y el resto de cada registro está enmascarado.",
+      "leftSince_one": "{{formatted}} registro de {{object}} de la copia de seguridad ya no estaba en la org, o en el filtro de la ejecución, cuando esta leyó qué enmascarar: no se enmascaró.",
+      "leftSince_other": "{{formatted}} registros de {{object}} de la copia de seguridad ya no estaban en la org, o en el filtro de la ejecución, cuando esta leyó qué enmascarar: no se enmascararon.",
       "openRestore": "Abrir en Respaldos",
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
       "refusedEncrypted": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. {{fields}}: campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data; un respaldo conservaría las máscaras, no los valores. Dé a ese usuario View Encrypted Data y pulse Aplicar de nuevo. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",

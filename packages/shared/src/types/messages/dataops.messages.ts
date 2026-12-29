@@ -935,6 +935,12 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       alreadyMasked?: number;
       notInSnapshot?: number;
       notInSnapshotIds?: string[];
+      /**
+       * Those the snapshot of the run holds that had left the org, or its
+       * filter, when it read what to mask: not masked, and in none of the
+       * counts above but `total`. Absent when there are none.
+       */
+      leftSince?: number;
       createdDuring?: number;
       createdDuringIds?: string[];
       createdByRunUser?: number;

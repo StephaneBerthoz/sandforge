@@ -32,6 +32,26 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('says how many records of the backup of an object had left the org, or the filter', () => {
+    const answer = {
+      objects: [
+        { objectApiName: 'Contact', total: 1240, leftSince: 1238 },
+        { objectApiName: 'Lead', leftSince: 1 },
+        { objectApiName: 'Case', total: 3 },
+      ],
+    };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    const said = [...screen.getByTestId('anonymize-object-notes').children].map(
+      (line) => line.textContent,
+    );
+    expect(said).toEqual([
+      "1,238 Contact records of the backup had left the org, or the run's filter, when the run read what to mask: they were not masked.",
+      "1 Lead record of the backup had left the org, or the run's filter, when the run read what to mask: it was not masked.",
+    ]);
+  });
+
   it('says nothing of a masking the org took whole, nor of an answer that is not one', () => {
     for (const answer of [
       null,

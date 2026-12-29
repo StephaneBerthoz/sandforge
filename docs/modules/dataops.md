@@ -441,7 +441,8 @@ mask:
   as the run ends, the run says so (`leftNotKept` in its `--json`) and ends
   partial, exit code 3, even with every record masked. The other way round, a
   record deleted, or that left the filter, once the backup was read is not
-  masked, and the message counts it. A value changed in between on a record the backup does
+  masked: the message counts it, and so does its object, as `leftSince` in the
+  `--json`. A value changed in between on a record the backup does
   hold is masked, and a restore gives back the one the backup read. Its result
   points to the backup, and **Open in Backups** opens the Backups tab on it.
   Unticked, the confirmation names instead the records a restore of the latest

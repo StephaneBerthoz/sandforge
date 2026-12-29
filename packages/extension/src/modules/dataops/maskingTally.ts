@@ -204,7 +204,9 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
  * rows done with — masked, or holding nothing to mask — the rows the org
  * refused, and the rows still holding their original values, with those left
  * for want of a copy, or created while a run that keeps none went, named, and
- * how many of these the user it writes as created.
+ * how many of these the user it writes as created. Those its snapshot holds
+ * that had left the org, or the filter, by the time it read them are in none
+ * of these, and are said apart: with them, the counts come to the rows counted.
  */
 export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   objectApiName: string;
@@ -215,6 +217,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   alreadyMasked?: number;
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
+  leftSince?: number;
   createdDuring?: number;
   createdDuringIds?: string[];
   createdByRunUser?: number;
@@ -231,6 +234,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(t.notInSnapshot
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }
       : {}),
+    ...(t.leftSince ? { leftSince: t.leftSince } : {}),
     ...(t.createdDuring
       ? { createdDuring: t.createdDuring, createdDuringIds: t.createdDuringIds ?? [] }
       : {}),

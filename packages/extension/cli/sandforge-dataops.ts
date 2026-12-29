@@ -819,6 +819,8 @@ interface ResultObject {
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
+  /** Those its snapshot holds that had left the org, or its filter, when it read what to mask. */
+  leftSince?: number;
   /** Of a run that keeps no value, those created too late for it to mask them. */
   createdDuring?: number;
   /** Of either, those the user the run writes as created; absent when the org did not say. */
@@ -887,6 +889,7 @@ export function resultLines(
         `refused ${o.failed}  still original ${o.notMasked}` +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
+        (o.leftSince ? `  gone or out of the filter since the snapshot ${o.leftSince}` : '') +
         (o.createdDuring ? `  created during the run ${o.createdDuring}` : '') +
         (o.createdByRunUser
           ? `, of which ${o.createdByRunUser} created by the user this run writes as`

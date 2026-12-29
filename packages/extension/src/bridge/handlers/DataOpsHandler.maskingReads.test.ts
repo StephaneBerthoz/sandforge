@@ -1368,6 +1368,9 @@ describe('DataOpsHandler — what a masking reads', () => {
       const answer = last('dataops:anonymize:response');
       expect(answer).toMatchObject({ status: 'success', recordsProcessed: 2, recordsNotMasked: 0 });
       expect(answer?.message).toContain('1 record(s) of its snapshot');
+      expect(answer?.objects).toEqual([
+        expect.objectContaining({ total: 3, processed: 2, notMasked: 0, leftSince: 1 }),
+      ]);
     });
 
     describe('that its snapshot cannot be told of, as the store takes no more', () => {

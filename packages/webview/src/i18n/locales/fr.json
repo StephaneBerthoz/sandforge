@@ -3106,6 +3106,8 @@
       "otherEmail_other": "L'org a refusé {{field}} tel que le modèle le masque sur {{formatted}} enregistrements, qui contiennent maintenant une autre adresse qui n'atteint personne.",
       "pointEmptied_one": "L'org a refusé chaque valeur essayée dans {{field}} sur {{formatted}} enregistrement : le champ y est vide, et le reste de l'enregistrement est masqué.",
       "pointEmptied_other": "L'org a refusé chaque valeur essayée dans {{field}} sur {{formatted}} enregistrements : le champ y est vide, et le reste de chaque enregistrement est masqué.",
+      "leftSince_one": "{{formatted}} enregistrement {{object}} de la sauvegarde avait quitté l'org, ou le filtre du run, quand le run a lu ce qu'il devait masquer : il n'a pas été masqué.",
+      "leftSince_other": "{{formatted}} enregistrements {{object}} de la sauvegarde avaient quitté l'org, ou le filtre du run, quand le run a lu ce qu'il devait masquer : ils n'ont pas été masqués.",
       "openRestore": "Ouvrir dans Sauvegardes",
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
       "refusedEncrypted": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. {{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data ; une sauvegarde garderait les masques, pas les valeurs. Donnez-lui View Encrypted Data, puis cliquez à nouveau sur Appliquer. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",

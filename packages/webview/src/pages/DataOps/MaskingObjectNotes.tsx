@@ -14,6 +14,8 @@ interface ContactPointWritten {
 /** What the last masking says of its objects, beside what it masked and left. */
 export interface MaskingObjectNotesSaid {
   contactPoints: readonly ContactPointWritten[];
+  /** Per object, the records of its backup that had left the org, or the filter, when it read them. */
+  leftSince: ReadonlyArray<{ object: string; records: number }>;
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
@@ -29,8 +31,9 @@ const records = (value: unknown): Array<Record<string, unknown>> =>
 export function readMaskingObjectNotes(
   answer: Record<string, unknown> | null,
 ): MaskingObjectNotesSaid {
+  const objects = records(answer?.objects);
   return {
-    contactPoints: records(answer?.objects).flatMap(({ objectApiName, contactPoints }) =>
+    contactPoints: objects.flatMap(({ objectApiName, contactPoints }) =>
       records(contactPoints).map((point) => ({
         field: `${String(objectApiName)}.${String(point.field)}`,
         kind: point.kind === 'email' ? 'email' : 'phone',
@@ -38,17 +41,20 @@ export function readMaskingObjectNotes(
         emptied: count(point.emptied),
       })),
     ),
+    leftSince: objects
+      .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
+      .filter((of) => of.records > 0),
   };
 }
 
 /**
  * The phones and emails the org refused as the template masks them: how many
  * records hold a number or an address of no one there instead, and how many
- * nothing.
+ * nothing. Then the records of the backup the run no longer found.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
-  const lines = said.contactPoints.flatMap(({ field, kind, otherForm, emptied }) => {
+  const contactPoints = said.contactPoints.flatMap(({ field, kind, otherForm, emptied }) => {
     const of = (written: number) => ({ count: written, formatted: formatNumber(written), field });
     return [
       ...(otherForm > 0
@@ -62,6 +68,10 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
       ...(emptied > 0 ? [t('dataops.snapshot.pointEmptied', of(emptied))] : []),
     ];
   });
+  const leftSince = said.leftSince.map(({ object, records: left }) =>
+    t('dataops.snapshot.leftSince', { count: left, formatted: formatNumber(left), object }),
+  );
+  const lines = [...contactPoints, ...leftSince];
   if (lines.length === 0) return null;
   return (
     <div role="status" data-testid="anonymize-object-notes">

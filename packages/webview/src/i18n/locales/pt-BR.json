@@ -3106,6 +3106,8 @@
       "otherEmail_other": "A org recusou {{field}} como o modelo o mascara em {{formatted}} registros, que agora contêm outro endereço que não chega a ninguém.",
       "pointEmptied_one": "A org recusou todos os valores tentados em {{field}} em {{formatted}} registro: o campo está vazio ali, e o restante do registro está mascarado.",
       "pointEmptied_other": "A org recusou todos os valores tentados em {{field}} em {{formatted}} registros: o campo está vazio ali, e o restante de cada registro está mascarado.",
+      "leftSince_one": "{{formatted}} registro de {{object}} do backup já não estava na org, ou no filtro da execução, quando ela leu o que mascarar: não foi mascarado.",
+      "leftSince_other": "{{formatted}} registros de {{object}} do backup já não estavam na org, ou no filtro da execução, quando ela leu o que mascarar: não foram mascarados.",
       "openRestore": "Abrir em Backups",
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",

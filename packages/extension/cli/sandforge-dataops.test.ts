@@ -2445,6 +2445,14 @@ describe('sandforge-dataops', () => {
               alreadyMasked: 200,
             },
             { objectApiName: 'Lead', total: 5, processed: 5, failed: 0, notMasked: 0 },
+            {
+              objectApiName: 'Case',
+              total: 3,
+              processed: 2,
+              failed: 0,
+              notMasked: 0,
+              leftSince: 1,
+            },
           ],
         },
         (id) => `restore ${id}`,
@@ -2453,6 +2461,8 @@ describe('sandforge-dataops', () => {
         '  Contact                      counted 400  masked 400  refused 0  still original 0  ' +
           'already held 200',
         '  Lead                         counted 5  masked 5  refused 0  still original 0',
+        '  Case                         counted 3  masked 2  refused 0  still original 0  ' +
+          'gone or out of the filter since the snapshot 1',
       ]);
     });
 

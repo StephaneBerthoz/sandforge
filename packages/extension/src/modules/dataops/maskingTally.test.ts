@@ -48,6 +48,18 @@ describe('the tally of a masking run', () => {
     ]);
   });
 
+  it('says apart the rows of its snapshot that had left the filter, so that its counts come to the rows counted', () => {
+    const [contact, lead] = maskingResultObjects([
+      tallyOf('Contact', { total: 5, masked: 2, nothingToMask: 1, refused: 1, leftSince: 1 }),
+      tallyOf('Lead', { total: 2, masked: 2 }),
+    ]);
+
+    expect(contact).toMatchObject({ leftSince: 1 });
+    const { total = 0, processed = 0, notMasked = 0, leftSince = 0 } = contact ?? {};
+    expect(processed + notMasked + leftSince).toBe(total);
+    expect(lead).not.toHaveProperty('leftSince');
+  });
+
   it('is a success only when no row was left, a failure when none was done', () => {
     expect(maskingStatus([tallyOf('Contact', { total: 2, masked: 2 })], false)).toBe('success');
     expect(maskingStatus([tallyOf('Contact', { total: 2, masked: 1, refused: 1 })], false)).toBe(
