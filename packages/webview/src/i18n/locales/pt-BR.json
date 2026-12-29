@@ -6293,6 +6293,13 @@
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros"
     },
+    "orphanParentsCopied": {
+      "title": "Trazidos como registros pai que faltavam",
+      "would": "Seriam trazidos como registros pai que faltam",
+      "hint": "De fora do que o clone lê: cada um é um registro sem o qual outro não pode ser gravado, copiado por Buscar pais automaticamente. Eles são contados nos totais daqui.",
+      "records_one": "{{formatted}} registro",
+      "records_other": "{{formatted}} registros"
+    },
     "review": {
       "discoveryCost_one": "A descoberta enviou {{count}} solicitação de API, antes de ler qualquer linha: {{source}} para {{sourceOrg}}, {{target}} para {{targetOrg}}.",
       "discoveryCost_other": "A descoberta enviou {{count}} solicitações de API, antes de ler qualquer linha: {{source}} para {{sourceOrg}}, {{target}} para {{targetOrg}}.",

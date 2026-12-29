@@ -6293,6 +6293,13 @@
       "records_one": "{{formatted}} Datensatz",
       "records_other": "{{formatted}} Datensätze"
     },
+    "orphanParentsCopied": {
+      "title": "Als fehlende übergeordnete Datensätze mitgebracht",
+      "would": "Würden als fehlende übergeordnete Datensätze mitgebracht",
+      "hint": "Von außerhalb dessen, was der Klon liest: Ohne jeden dieser Datensätze kann ein anderer nicht geschrieben werden; Übergeordnete automatisch abrufen hat sie kopiert. Die Summen hier zählen sie mit.",
+      "records_one": "{{formatted}} Datensatz",
+      "records_other": "{{formatted}} Datensätze"
+    },
     "review": {
       "discoveryCost_one": "Die Ermittlung hat {{count}} API-Anfrage gesendet, bevor eine Zeile gelesen wurde: {{source}} an {{sourceOrg}}, {{target}} an {{targetOrg}}.",
       "discoveryCost_other": "Die Ermittlung hat {{count}} API-Anfragen gesendet, bevor eine Zeile gelesen wurde: {{source}} an {{sourceOrg}}, {{target}} an {{targetOrg}}.",

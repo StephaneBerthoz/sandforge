@@ -75,6 +75,10 @@ import { estimatedApiCallsOf } from './forgeApiCalls';
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
 import { articlesReportLines, ForgeArticlesResult } from './ForgeArticlesResult';
+import {
+  ForgeOrphanParentsCopied,
+  orphanParentsCopiedReportLines,
+} from './ForgeOrphanParentsCopied';
 import { ForgeRefusedEarlier } from './ForgeRefusedEarlier';
 import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
 import { ForgeDirectRelations } from './ForgeDirectRelations';
@@ -768,6 +772,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       }
     }
 
+    lines.push(...orphanParentsCopiedReportLines(result?.orphanParentsCopied, simulation));
     lines.push(...sentAgainReportLines(result?.sentAgainForALock));
     lines.push(...directRelationsReportLines(result?.directRelations));
     lines.push(...articlesReportLines(result?.articles, simulation));
@@ -1198,6 +1203,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             )}
             {/* Nor does any count hold what an earlier part of the run lost. */}
             <ForgeRefusedEarlier reports={notes} />
+            <ForgeOrphanParentsCopied
+              entries={result?.orphanParentsCopied}
+              simulation={simulation}
+            />
             {/* A read stopped by a bound is not a failure and would otherwise
                 leave the page showing an unqualified success for a partial clone. */}
             {result?.truncatedObjects && result.truncatedObjects.length > 0 && (

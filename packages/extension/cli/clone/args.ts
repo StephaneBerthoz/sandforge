@@ -782,6 +782,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          Skips DUPLICATE_VALUE on re-runs of the same source records.
   --expand-orphans       single-hop expand orphan parent FKs    (default: off)
                          Clones missing parents (out-of-graph) so child FKs resolve.
+                         They are counted before the first write, --max-total
+                         and --dry-run included, and named as the run ends:
+                         one may be a person, a contact a relation names.
   --max-orphans <n>      with --expand-orphans, most parents from outside the
                          run it copies, 1 to 1000                (default: 20)
                          Past it, the rows that cannot be written without one

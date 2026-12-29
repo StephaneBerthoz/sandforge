@@ -214,6 +214,7 @@ import {
   overEmailOf,
   forgeWriteBudgetOf,
   automationReadRequests,
+  missingParentsOf,
   pricesForLinesOf,
   rolesMayBeOf,
   unreadEmailOf,
@@ -5974,6 +5975,7 @@ export class ForgeHandler implements DomainHandler {
         ...(unreadEmails.length > 0 ? { emailsUnread: unreadEmails } : {}),
         ...(uncounted !== undefined ? { emailsUncounted: uncounted } : {}),
         ...pricesForLinesOf(plan),
+        ...missingParentsOf(plan),
         ...rolesMayBeOf(plan),
         ...(uncertain.length > 0
           ? { mayBeInTarget: uncertain.map(({ objectApiName, rows }) => ({ objectApiName, rows })) }

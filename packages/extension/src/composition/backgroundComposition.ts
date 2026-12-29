@@ -1943,6 +1943,25 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  // Records of objects, and of people, nobody chose: named by object.
+  if (question.missingParents !== undefined) {
+    lines.push(
+      vscode.l10n.t(
+        'Of them, up to {0} from outside the run, each brought along for a record that cannot be written without it: {1}.',
+        question.missingParents.reduce((sum, { rows }) => sum + rows, 0),
+        question.missingParents.map((o) => `${o.objectApiName} ${o.rows}`).join(', '),
+      ),
+    );
+  }
+  if (question.parentsUncounted !== undefined) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: up to {0} records from outside the run, each brought along for a record that cannot be written without it, of {1}.',
+        question.parentsUncounted.rows,
+        question.parentsUncounted.objects.join(', '),
+      ),
+    );
+  }
   // The blocks of the question, each in its place whatever order they are
   // made in: what leaves the org, the checkpoint taken first, then the
   // storage and the API requests.

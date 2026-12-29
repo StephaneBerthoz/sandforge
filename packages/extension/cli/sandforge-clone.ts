@@ -339,6 +339,7 @@ import {
   storageRoomMB,
   storageRefusal,
   storageTakesWords,
+  objectsWrittenOf,
   writePlanLines,
   writePlanOf,
   forgeWriteBudgetOf,
@@ -592,6 +593,7 @@ import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
 import { cloneErrorLines } from './clone/errorLines.js';
+import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -2081,6 +2083,7 @@ export function summaryLines(
   if (unmatched.length > 0) {
     lines.push('', ...fieldExclusionsUnmatchedLines(unmatched));
   }
+  lines.push(...orphanParentsCopiedLines(summary, dryRun));
   // Past the most parents --expand-orphans copies, the rest stay out, and the
   // rows that cannot be written without one are refused: said with the cap.
   if (summary.orphanParentsCapped) {
@@ -2631,6 +2634,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // the most it copies (--max-orphans), and their objects: the rows that
     // needed them were refused. Only when the run reached that cap.
     ...(summary.orphanParentsCapped ? { orphanParentsCapped: summary.orphanParentsCapped } : {}),
+    // Those it did copy, by object: counted in successCount, or wouldInsertCount.
+    ...(summary.orphanParentsCopied ? { orphanParentsCopied: summary.orphanParentsCopied } : {}),
     // Only with --files: what became of the files. The ones copied are in
     // remapTable too, under their document or attachment id.
     ...(summary.files ? { files: summary.files } : {}),
@@ -7029,13 +7034,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     running: CommandCheckpointAsk['running'],
   ): Promise<string | undefined> => {
     if (!checkpoints || plan.totalRows === 0) return undefined;
-    const writing = new Set(plan.objects.map(({ objectApiName }) => objectApiName));
-    const ask: CommandCheckpointAsk = {
-      written: boundary.objects
-        .map(({ objectApiName }) => objectApiName)
-        .filter((name) => writing.has(name)),
-      running,
-    };
+    const written = objectsWrittenOf(boundary.objects, plan);
+    const ask: CommandCheckpointAsk = { written, running };
     try {
       checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
       return undefined;
@@ -7497,13 +7497,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // before its requests are counted with the run's: they are among them.
     let checkpointFailed: string | undefined;
     if (checkpoints && plan.totalRows > 0) {
-      const writing = new Set(plan.objects.map(({ objectApiName }) => objectApiName));
-      const ask: CommandCheckpointAsk = {
-        written: boundary.objects
-          .map(({ objectApiName }) => objectApiName)
-          .filter((name) => writing.has(name)),
-        running,
-      };
+      const written = objectsWrittenOf(boundary.objects, plan);
+      const ask: CommandCheckpointAsk = { written, running };
       try {
         checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
       } catch (err: unknown) {
@@ -8522,7 +8517,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       );
   if (args.json) {
     process.stdout.write(JSON.stringify(document, null, 2) + '\n');
-    for (const line of pastItsPrice) say(line);
+    for (const line of [...orphanParentsCopiedLines(summary, args.dryRun), ...pastItsPrice])
+      say(line);
     for (const line of orgReactionSaid(
       orgReaction,
       'clone',

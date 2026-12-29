@@ -384,6 +384,14 @@ export interface WriteConfirmation {
    */
   pricesForLines?: number;
   /**
+   * Of a clone that brings along the parents its records cannot be written
+   * without: of `total`, those from outside the run, by object, at most.
+   * Absent when none.
+   */
+  missingParents?: Array<{ objectApiName: string; rows: number }>;
+  /** Of a clone that counted its rows, those it may bring along beside `total`, at most, and their objects. */
+  parentsUncounted?: { rows: number; objects: string[] };
+  /**
    * The daily email limits the records go past as the target's flows send
    * for them, each with the emails sent and what is left; absent when none.
    */

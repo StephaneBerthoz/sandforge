@@ -592,6 +592,20 @@ describe('sandforge-clone, its refusals and what they name', () => {
     });
   });
 
+  describe('parents from outside the run it brought along', () => {
+    it('are named by object as the run ends, in the lines and the JSON', () => {
+      const orphanParentsCopied = [{ objectApiName: 'Contact', rows: 1 }];
+      const summary = summaryOf({ successCount: 2, orphanParentsCopied });
+      const line = (dryRun: boolean) =>
+        summaryLines(summary, dryRun).find((said) => said.includes('as missing parents'));
+
+      expect(line(false)).toMatch(/^brought along as missing parents: Contact 1 \(/);
+      expect(line(true)).toMatch(/^would be brought along as missing parents: Contact 1 \(/);
+      expect(jsonResult(summary)).toMatchObject({ successCount: 2, orphanParentsCopied });
+      expect(jsonResult(summaryOf())).not.toHaveProperty('orphanParentsCopied');
+    });
+  });
+
   describe('objects discovery could not count', () => {
     it('are named, those it left out and those it kept, in the line and the JSON', () => {
       const graph = graphOf(

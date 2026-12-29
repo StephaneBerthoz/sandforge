@@ -212,6 +212,9 @@ export function forgeRunResult(
     // Parents of rows outside the run past the most it copies: the rows that
     // needed them were refused, and only this says why.
     ...(summary.orphanParentsCapped ? { orphanParentsCapped: summary.orphanParentsCapped } : {}),
+    // Those it did copy, among the records it created: of objects, and of
+    // people, nobody chose.
+    ...(summary.orphanParentsCopied ? { orphanParentsCopied: summary.orphanParentsCopied } : {}),
     // Only a run asked to copy files says what became of them.
     ...(summary.files ? { files: summary.files } : {}),
     ...(summary.fileContentFieldsLeftOut

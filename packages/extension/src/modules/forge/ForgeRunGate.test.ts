@@ -52,6 +52,8 @@ import {
   objectsAboveReadCeiling,
   objectsUpdatedAfterInsert,
   WHOLE_ORG_TARGET_READS_PER_OBJECT,
+  missingParentsOf,
+  objectsWrittenOf,
   pricesForLinesOf,
   readApiBudget,
   readDataStorage,
@@ -224,6 +226,98 @@ describe('writePlanOf', () => {
     expect(pricesForLinesOf(writePlanOf([{ objectApiName: 'Account', rows: rows(1) }]))).toEqual(
       {},
     );
+  });
+
+  describe('the parents from outside the run it brings along', () => {
+    const relations = {
+      objectApiName: 'AccountContactRelation',
+      rows: rows(1),
+      parents: 1,
+      mayFetch: ['Contact'],
+      missingParents: [{ objectApiName: 'Contact', rows: 1 }],
+    };
+
+    it('are counted in, with the rows of their object or on their own, and said', () => {
+      // Run for real, a dry run said two records and the run wrote three: the
+      // third a contact, a person's name and email in it.
+      const plan = writePlanOf([{ objectApiName: 'Account', rows: rows(1) }, relations]);
+
+      expect(plan.objects).toEqual([
+        { objectApiName: 'Account', rows: 1, storageBytes: 2 * KB },
+        { objectApiName: 'AccountContactRelation', rows: 1, storageBytes: 2 * KB },
+        { objectApiName: 'Contact', rows: 1, storageBytes: 2 * KB, missingParents: 1 },
+      ]);
+      expect(plan.totalRows).toBe(3);
+      expect(plan.storageBytes).toBe(6 * KB);
+      expect(missingParentsOf(plan)).toEqual({
+        missingParents: [{ objectApiName: 'Contact', rows: 1 }],
+      });
+      expect(missingParentsOf(writePlanOf([{ objectApiName: 'Account', rows: rows(1) }]))).toEqual(
+        {},
+      );
+      const with3 = writePlanOf([{ objectApiName: 'Contact', rows: rows(3) }, relations]);
+      expect(with3.objects[0]).toEqual({
+        objectApiName: 'Contact',
+        rows: 4,
+        storageBytes: 8 * KB,
+        missingParents: 1,
+      });
+      expect(
+        writePlanLines(plan, storageCheckOf(plan, { maxMB: 5, remainingMB: 5 }), 'TGT'),
+      ).toContain(
+        '  counted in: up to 1 Contact record(s) from outside the run, each brought along for a ' +
+          'record that cannot be written without it',
+      );
+    });
+
+    it('are of the objects the run writes, after those it holds: its checkpoint first covers them', () => {
+      const held = [{ objectApiName: 'Case', rows: [] }, relations];
+      expect(objectsWrittenOf(held, writePlanOf(held))).toEqual([
+        'AccountContactRelation',
+        'Contact',
+      ]);
+      const contact = { objectApiName: 'Contact', rows: [] };
+      expect(objectsWrittenOf([contact, relations], writePlanOf([contact, relations]))).toEqual([
+        'Contact',
+        'AccountContactRelation',
+      ]);
+    });
+
+    it('take no request of a list: each goes in a call of its own, which the reads beside the rows count', () => {
+      const run = (objects: Parameters<typeof writePlanOf>[0]): number =>
+        forgeRequestPartsOf({ plan: writePlanOf(objects) }).run;
+
+      expect(run([relations])).toBe(
+        run([{ objectApiName: relations.objectApiName, rows: rows(1) }]),
+      );
+    });
+
+    it('are said and not counted, of rows counted rather than read: which they are, no count says', () => {
+      const plan = writePlanOf([
+        {
+          objectApiName: 'Contract',
+          rows: [],
+          counted: { rows: 12 },
+          parentsUncounted: { rows: 12, objects: ['Account'] },
+        },
+        {
+          objectApiName: 'Quote',
+          rows: [],
+          counted: { rows: 40 },
+          parentsUncounted: { rows: 8, objects: ['Account', 'Opportunity'] },
+        },
+      ]);
+
+      expect(plan.totalRows).toBe(52);
+      expect(plan.parentsUncounted).toEqual({ rows: 20, objects: ['Account', 'Opportunity'] });
+      expect(missingParentsOf(plan)).toEqual({ parentsUncounted: plan.parentsUncounted });
+      expect(
+        writePlanLines(plan, storageCheckOf(plan, { maxMB: 5, remainingMB: 5 }), 'TGT'),
+      ).toContain(
+        '  not counted: up to 20 record(s) from outside the run, of Account, Opportunity, each ' +
+          'brought along for a record that cannot be written without it',
+      );
+    });
   });
 });
 

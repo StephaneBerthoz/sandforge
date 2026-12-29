@@ -900,7 +900,12 @@ the source's ids of the records it does not write (`referenceFallback:
 asked once a run, the cap on each object holds, and so does the user's filter
 on it. The orphan-parent expansion (`expandOrphanParents`) copies, one by one,
 what this leaves: a parent a lookup naming several objects names, one past the
-fifth level or the cap, and the parents of a run of whole tables.
+fifth level or the cap, and the parents of a run of whole tables. The write gate
+counts them with the rows in hand (`missingParents`), no more than the run
+copies, and the summary names those it created by object
+(`orphanParentsCopied`), counted in `successCount`. A run of whole tables counts
+its rows before it reads them: its gate says how many it may copy at most, of
+which objects, and counts none (`parentsUncounted`).
 
 ## Person accounts
 

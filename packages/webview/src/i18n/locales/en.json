@@ -6293,6 +6293,13 @@
       "records_one": "{{formatted}} record",
       "records_other": "{{formatted}} records"
     },
+    "orphanParentsCopied": {
+      "title": "Brought along as missing parents",
+      "would": "Would be brought along as missing parents",
+      "hint": "From outside what the clone reads: each is a record another one cannot be written without, copied by Auto-fetch parents. They are counted in the totals here.",
+      "records_one": "{{formatted}} record",
+      "records_other": "{{formatted}} records"
+    },
     "review": {
       "discoveryCost_one": "Discovery sent {{count}} API request, before any row was read: {{source}} to {{sourceOrg}}, {{target}} to {{targetOrg}}.",
       "discoveryCost_other": "Discovery sent {{count}} API requests, before any row was read: {{source}} to {{sourceOrg}}, {{target}} to {{targetOrg}}.",

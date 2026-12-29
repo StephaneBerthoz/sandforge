@@ -29,10 +29,10 @@ const FIELDS: Record<string, LookupField[]> = {
 };
 
 /** A run that copies missing parents, the target holding the records of `held` already. */
-function runHolding(held: string[] = [], expandOrphanParents = true): ParentsOfARun {
+function runHolding(held: string[] = [], expandOrphanParents = true, most = 20): ParentsOfARun {
   return {
     sourceOrgId: 'src',
-    config: { expandOrphanParents },
+    config: { expandOrphanParents, maxOrphanParentExpansions: most },
     remapper: { get: (id) => (held.includes(id) ? `new ${id}` : undefined) },
     leftToThePlatform: { has: (id) => id === '001-platform' },
   };
@@ -97,6 +97,46 @@ describe('the parents the gate is told a run may still copy', () => {
       objectOf,
     );
     expect(told.map((o) => o.parents)).toEqual([1, 1, 40]);
+  });
+
+  it('are counted by object, each once and no more than the run copies, for the gate to count them', async () => {
+    const objects = [
+      { objectApiName: 'Contact', rows: [{ AccountId: '001-1' }, { AccountId: '001-2' }] },
+      { objectApiName: 'Contract', rows: [{ AccountId: '001-2' }, { AccountId: '001-3' }] },
+      { objectApiName: 'Note__c', rows: [{ About__c: '500-1' }] },
+    ];
+    const missing = async (most: number) =>
+      (await withParentsFetched(objects, runHolding([], true, most), describeSource, objectOf)).map(
+        (o) => o.missingParents,
+      );
+
+    expect(await missing(20)).toEqual([
+      [{ objectApiName: 'Account', rows: 2 }],
+      [{ objectApiName: 'Account', rows: 1 }],
+      [{ objectApiName: 'Case', rows: 1 }],
+    ]);
+    expect(await missing(2)).toEqual([
+      [{ objectApiName: 'Account', rows: 2 }],
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('are at most as many as the run copies, of rows counted rather than read, whose objects are named', async () => {
+    const told = await withParentsFetched(
+      [
+        { objectApiName: 'Contract', rows: [], counted: { rows: 12 } },
+        { objectApiName: 'Note__c', rows: [], counted: { rows: 40 } },
+      ],
+      runHolding(),
+      describeSource,
+      objectOf,
+    );
+    expect(told.map((o) => o.parentsUncounted)).toEqual([
+      { rows: 12, objects: ['Account'] },
+      { rows: 8, objects: ['Case', 'Opportunity', 'Contact'] },
+    ]);
+    expect(told.map((o) => o.missingParents)).toEqual([undefined, undefined]);
   });
 
   it('are none when the parent is in hand, in the target, left to the platform, or not named', async () => {

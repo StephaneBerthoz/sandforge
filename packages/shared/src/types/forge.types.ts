@@ -3005,6 +3005,12 @@ export interface ForgeMetadataDiffEntry {
   orgErrorLimit?: number;
 }
 
+/** Records from outside a run copied for its rows (`expandOrphanParents`), of one object. */
+export interface ForgeOrphanParentsCopied {
+  objectApiName: string;
+  rows: number;
+}
+
 /**
  * The parents a run would have copied from outside it for its rows
  * (`expandOrphanParents`) and did not, the most it copies reached
@@ -4157,6 +4163,13 @@ export interface ForgeExecutionResult {
    * stopped short of the cap, and from runs recorded before it was kept.
    */
   orphanParentsCapped?: ForgeOrphanParentsCapped;
+  /**
+   * The parents the run did copy from outside it for its rows
+   * (`expandOrphanParents`), by object: counted in `createdCount`, or, of a
+   * simulation, in `wouldInsertCount`. Absent when it copied none, and from
+   * runs recorded before it was kept.
+   */
+  orphanParentsCopied?: ForgeOrphanParentsCopied[];
   /**
    * What the run did with the files of the records it cloned. Absent from a
    * run that was not asked to copy them. The files it created are counted

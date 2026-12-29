@@ -21,6 +21,7 @@ import type {
   ForgeLookupsLeftEmpty,
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
+  ForgeOrphanParentsCopied,
   ForgeOwnersChoice,
   ForgeOwnersReport,
   ForgePicklistValuesChanged,
@@ -210,6 +211,7 @@ import {
 } from './stages/recordTypeTally.js';
 import type { RecordTypePicklists } from '../../core/metadata/recordTypePicklists.js';
 import { withCurrenciesRead } from './currencyRequests.js';
+import { countOrphanParentCopied, orphanParentsCopiedOf } from './stages/orphanParentsCopied.js';
 import { withParentsFetched } from './stages/parentsFetched.js';
 import {
   CurrencyReplacementTally,
@@ -1179,6 +1181,10 @@ export interface ForgeWriteBoundary {
     mayFetch?: readonly string[];
     /** How many such parents, at most, each written in a call of its own. */
     parents?: number;
+    /** Of rows in hand, those of them the run copies, by object, which its plan counts: see `withParentsFetched`. */
+    missingParents?: readonly ForgeOrphanParentsCopied[];
+    /** Of rows counted, how many of them it may copy, and their objects: said, no count telling which. */
+    parentsUncounted?: { readonly rows: number; readonly objects: readonly string[] };
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in
@@ -1889,6 +1895,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * short of it.
    */
   orphanParentsCapped?: ForgeOrphanParentsCapped;
+  /** The parents it did copy from outside the run, by object, counted in `successCount` or `wouldInsertCount`. Absent when none. */
+  orphanParentsCopied?: ForgeOrphanParentsCopied[];
   /**
    * Full source→target ID mapping table produced during execution. Lets
    * the caller audit which source-org record became which target-org
@@ -3230,6 +3238,8 @@ interface ExecutionState {
   wouldUpsertCount?: number;
   failedCount: number;
   skippedCount: number;
+  /** The parents copied from outside the run, by object: see `countOrphanParentCopied`. */
+  readonly orphanParentsCopied: Map<string, number>;
 }
 
 /**
@@ -6183,6 +6193,7 @@ export class ForgeExecutor {
       wouldInsertCount: 0,
       failedCount: 0,
       skippedCount: 0,
+      orphanParentsCopied: new Map<string, number>(),
     };
     state.batchWriter.directRelations.goOnFrom(options?.retried);
     state.emailTasks.goOnFrom({
@@ -12283,6 +12294,7 @@ export class ForgeExecutor {
         ? { fieldExclusionsUnmatched: [...state.fieldExclusionsUnmatched] }
         : {}),
       ...orphanParentsCappedOf(state),
+      ...orphanParentsCopiedOf(state),
       // BA reconciliation: dump the full source→target ID map so callers
       // can audit, export to CSV, or persist as part of a checkpoint.
       // toJSON returns a plain object (Record) so it serializes cleanly
@@ -19591,8 +19603,10 @@ export class ForgeExecutor {
         currencies: () => this.runCurrencies(state),
         currencyChanges: state.currencyChanges,
         currencyChangesById: state.currencyChangesById,
-        onCreated: (name, source, sent) =>
-          state.privateContacts.noteParent(name, source, sent, state.simulated !== null),
+        onCreated: (name, source, sent) => {
+          countOrphanParentCopied(state, name);
+          state.privateContacts.noteParent(name, source, sent, state.simulated !== null);
+        },
         onWrittenWithoutFields: (objectApiName, written) =>
           this.countWrittenWithoutFields(state, objectApiName, written),
         linkPersonContacts: (accounts) => this.mapContactsOfPersonAccounts(state, accounts),

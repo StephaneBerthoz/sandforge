@@ -3897,6 +3897,17 @@ describe('ForgeResults', () => {
       expect(errors.textContent).not.toContain('Written with the lookup empty');
     });
 
+    it('names the parents brought along from outside the clone, which no object of its graph says', () => {
+      mockResult = Object.assign(makeMockResult(), {
+        orphanParentsCopied: [{ objectApiName: 'Contact', rows: 1 }],
+      });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-orphan-parents-copied').textContent).toContain(
+        'Contact 1 record',
+      );
+    });
+
     it('says the records an earlier part of a resumed run lost, and offers to retry them', () => {
       const earlier: ForgeExecutionError = {
         objectApiName: 'OrderItem',

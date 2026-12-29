@@ -6293,6 +6293,13 @@
       "records_one": "{{formatted}} enregistrement",
       "records_other": "{{formatted}} enregistrements"
     },
+    "orphanParentsCopied": {
+      "title": "Apportés comme parents manquants",
+      "would": "Seraient apportés comme parents manquants",
+      "hint": "Hors de ce que le clone lit : chacun est un enregistrement sans lequel un autre ne peut pas être écrit, copié par Récupérer les parents automatiquement. Ils sont comptés dans les totaux d'ici.",
+      "records_one": "{{formatted}} enregistrement",
+      "records_other": "{{formatted}} enregistrements"
+    },
     "review": {
       "discoveryCost_one": "La découverte a envoyé {{count}} requête API, avant de lire la moindre ligne : {{source}} à {{sourceOrg}}, {{target}} à {{targetOrg}}.",
       "discoveryCost_other": "La découverte a envoyé {{count}} requêtes API, avant de lire la moindre ligne : {{source}} à {{sourceOrg}}, {{target}} à {{targetOrg}}.",

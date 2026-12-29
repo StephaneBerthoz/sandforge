@@ -75,12 +75,20 @@ export interface ParentsAtTheGate {
   mayFetch?: readonly string[];
   /** How many, at most: each counted with the first object whose rows name it. */
   parents?: number;
+  /**
+   * Of rows in hand, those of them the run copies, by object, each once and
+   * within the most it copies (`maxOrphanParentExpansions`): at most, one the
+   * target refuses or holds already not being created.
+   */
+  missingParents?: ReadonlyArray<{ objectApiName: string; rows: number }>;
+  /** Of rows counted rather than read, how many it may copy within that cap, and their objects. */
+  parentsUncounted?: { rows: number; objects: readonly string[] };
 }
 
 /** What the run knows as its gate is asked. */
 export interface ParentsOfARun {
   sourceOrgId: string;
-  config: { expandOrphanParents: boolean };
+  config: { expandOrphanParents: boolean; maxOrphanParentExpansions: number };
   /** The records the target holds of the source's, by their source ids. */
   remapper: { get(sourceId: string): string | undefined };
   /** The rows left to the platform, which nothing is copied for. */
@@ -91,7 +99,9 @@ export interface ParentsOfARun {
  * `objects`, each whose rows may make the run copy a parent it does not hold
  * told of the objects of those parents (`mayFetch`), for its gate to ask of
  * them what it asks of the rows, and of how many they are at most (`parents`),
- * for it to price their writes. Nothing is told of a run that copies none.
+ * for it to price their writes, and of how many of each object the run copies
+ * (`missingParents`), for it to count them with the records it writes.
+ * Nothing is told of a run that copies none.
  *
  * Of rows in hand, a parent among them, or that the target holds already, is
  * not fetched; one its own object's write then loses is, and that object is
@@ -121,9 +131,12 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
   const told: Array<O & ParentsAtTheGate> = [];
   /** The missing parents told of an object already. */
   const missing = new Set<string>();
+  /** What is left of the most the run copies. */
+  let left = run.config.maxOrphanParentExpansions;
   for (const object of objects) {
     const { objectApiName, rows, counted } = object;
     const fetched = new Set<string>();
+    const copied = new Map<string, number>();
     const before = missing.size;
     if (counted ? counted.rows > 0 : rows.length > 0) {
       for (const field of lookupsFetchedThrough(await describeInSource(objectApiName))) {
@@ -139,11 +152,17 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
           const name = await objectFetchedFor(objectApiName, field, id, objectOf);
           if (name === undefined || heldBack(field, name)) continue;
           fetched.add(name);
+          if (!missing.has(id) && left > 0) {
+            left--;
+            copied.set(name, (copied.get(name) ?? 0) + 1);
+          }
           missing.add(id);
         }
       }
     }
     fetched.delete(objectApiName);
+    // Before what the platform writes with them is told beside them.
+    const ofParents = [...fetched];
     if (
       fetched.has(ACCOUNT) &&
       (await describeInSource(ACCOUNT)).some((f) => f.name === PERSON_ACCOUNT_FLAG)
@@ -153,8 +172,26 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
     for (const pair of PLATFORM_PAIRS) {
       if (fetched.has(pair.objectApiName)) fetched.add(pair.writes);
     }
-    const parents = counted ? counted.rows : missing.size - before;
-    told.push(fetched.size > 0 ? { ...object, mayFetch: [...fetched], parents } : object);
+    if (fetched.size === 0) {
+      told.push(object);
+      continue;
+    }
+    const uncounted = counted ? Math.min(counted.rows, left) : 0;
+    left -= uncounted;
+    told.push({
+      ...object,
+      mayFetch: [...fetched],
+      parents: counted ? counted.rows : missing.size - before,
+      ...(copied.size > 0
+        ? {
+            missingParents: [...copied].map(([name, most]) => ({
+              objectApiName: name,
+              rows: most,
+            })),
+          }
+        : {}),
+      ...(uncounted > 0 ? { parentsUncounted: { rows: uncounted, objects: ofParents } } : {}),
+    });
   }
   return told;
 }

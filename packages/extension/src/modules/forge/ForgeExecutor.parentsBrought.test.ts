@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type { ExecuteOptions, FieldInfo, ForgeExecutorDeps } from './ForgeExecutor.js';
+import { writePlanOf } from './ForgeRunGate.js';
 import { finishedRunStatus } from './runResult.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -160,10 +161,13 @@ async function clone(
   {
     tables = sourceRows(),
     refused = () => false,
+    refuses = () => false,
   }: {
     tables?: Record<string, FakeRow[]>;
     /** The counts the source refuses. */
     refused?: (soql: string) => boolean;
+    /** The rows the target refuses. */
+    refuses?: (object: string, row: Record<string, unknown>) => boolean;
   } = {},
 ) {
   const inserted: Record<string, Array<Record<string, unknown>>> = {};
@@ -184,11 +188,11 @@ async function clone(
     },
     insertRecords: async (_org, object, rows) => {
       (inserted[object] ??= []).push(...rows);
-      return rows.map(() => ({
-        id: `a00T${String(++made).padStart(11, '0')}AAA`,
-        success: true,
-        errors: [],
-      }));
+      return rows.map((row) =>
+        refuses(object, row)
+          ? { id: '', success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] }
+          : { id: `a00T${String(++made).padStart(11, '0')}AAA`, success: true, errors: [] },
+      );
     },
     updateRecords: async (_org, _object, rows) =>
       rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
@@ -401,5 +405,75 @@ describe('ForgeExecutor, the records a clone leaves out for a parent outside it'
     });
 
     expect(notes('AccountContactRelation')[0]).toMatch(/^1 AccountContactRelation record /);
+  });
+});
+
+describe('ForgeExecutor, the parents Auto-fetch parents brings along', () => {
+  const GRAPH = () => graphOf('Account', 'Project__c', 'Assignment__c');
+  /** The account's two assignments each name a project the filter on projects keeps out. */
+  const BRINGING: ExecuteOptions = {
+    ...FROM_THE_ACCOUNT,
+    objectSoqlFilters: { Project__c: "Name = 'none'" },
+    expandOrphanParents: true,
+  };
+
+  it('counts them with what the run created, and names them apart', async () => {
+    // Run for real, a contact brought along for a relation was written, a
+    // person's name and email in it, and the run said one record created.
+    const { names, summary } = await clone(GRAPH(), BRINGING);
+
+    expect(names('Project__c')).toEqual(['P1', 'P2']);
+    expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Project__c', rows: 2 }]);
+    expect(summary.successCount).toBe(5);
+    expect(summary.createdByObject.flatMap((o) => o.sourceIds)).toHaveLength(5);
+  });
+
+  it('counts none the target refused, and says nothing when none came along', async () => {
+    const { summary } = await clone(GRAPH(), BRINGING, {
+      refuses: (object, row) => object === 'Project__c' && row['Name'] === 'P2',
+    });
+    expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Project__c', rows: 1 }]);
+    // The account, a project and its assignment.
+    expect(summary.successCount).toBe(3);
+
+    const without = await clone(GRAPH(), FROM_THE_ACCOUNT);
+    expect(without.summary).not.toHaveProperty('orphanParentsCopied');
+  });
+
+  it('tells its gate of them, and a dry run counts what the gate counted', async () => {
+    let told: ReturnType<typeof writePlanOf> | undefined;
+    const { summary, inserted } = await clone(GRAPH(), {
+      ...BRINGING,
+      dryRun: true,
+      beforeWrite: async ({ objects }) => {
+        told = writePlanOf(objects);
+      },
+    });
+
+    expect(inserted).toEqual({});
+    expect(told?.objects.map(({ objectApiName, rows }) => [objectApiName, rows])).toEqual([
+      ['Assignment__c', 2],
+      ['Project__c', 2],
+      ['Account', 1],
+    ]);
+    expect(told?.totalRows).toBe(5);
+    expect(summary.wouldInsertCount).toBe(5);
+    expect(summary.successCount).toBe(0);
+    expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Project__c', rows: 2 }]);
+  });
+
+  it('tells its gate of no more of them than the run copies', async () => {
+    let rows = 0;
+    const { names, summary } = await clone(GRAPH(), {
+      ...BRINGING,
+      maxOrphanParentExpansions: 1,
+      beforeWrite: async ({ objects }) => {
+        rows = writePlanOf(objects).totalRows;
+      },
+    });
+
+    expect(rows).toBe(4);
+    expect(names('Project__c')).toEqual(['P1']);
+    expect(summary.orphanParentsCopied).toEqual([{ objectApiName: 'Project__c', rows: 1 }]);
   });
 });

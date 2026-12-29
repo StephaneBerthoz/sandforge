@@ -2057,6 +2057,38 @@ describe('forge:execute, the gate before the first write', () => {
       ]);
     });
 
+    it('counts in the parents it brings along from outside the run, and names their object', async () => {
+      settings['safety.confirmAboveRecords'] = 8;
+      const bringing: ForgeWriteBoundary = {
+        objects: [
+          {
+            objectApiName: 'AccountContactRelation',
+            rows: contacts(8),
+            mayFetch: ['Contact'],
+            parents: 1,
+            missingParents: [{ objectApiName: 'Contact', rows: 1 }],
+          },
+        ],
+        dryRun: false,
+      };
+      handler.setForgeOrchestrator(orchestratorHanding(bringing), {
+        targetAutomation: readerOf(QUIET),
+      });
+
+      await execute();
+
+      expect(questions).toEqual([
+        expect.objectContaining({
+          total: 9,
+          missingParents: [{ objectApiName: 'Contact', rows: 1 }],
+          objects: [
+            { objectApiName: 'AccountContactRelation', rows: 8 },
+            { objectApiName: 'Contact', rows: 1 },
+          ],
+        }),
+      ]);
+    });
+
     it('asks before rows whose flows would send more single emails than the target has left today', async () => {
       // Live, into a Developer Edition: a contact flow's Send Email went past
       // fifteen a day, and thirty contacts were refused.

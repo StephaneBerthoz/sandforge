@@ -251,6 +251,15 @@ describe('forgeRunResult', () => {
     expect(result.readByObject?.map((r) => r.objectApiName)).toEqual(['Account', 'Contact']);
   });
 
+  it('keeps the parents it brought along from outside the run, by object', () => {
+    const orphanParentsCopied = [{ objectApiName: 'Contact', rows: 1 }];
+    const kept = (more: Partial<ExecutionSummary>) =>
+      forgeRunResult(summary(more), GRAPH, { startedAt: 0, status: 'success' });
+
+    expect(kept({ orphanParentsCopied }).orphanParentsCopied).toEqual(orphanParentsCopied);
+    expect(kept({})).not.toHaveProperty('orphanParentsCopied');
+  });
+
   it('says per object what the run read, which the counts of the graph it ran do not', () => {
     // The graph's counts are discovery's, of whole tables: the clone of one
     // opportunity was measured against every row of each table it touched.

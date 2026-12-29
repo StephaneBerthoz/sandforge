@@ -288,6 +288,8 @@ export interface WritePlanObject {
   mayAdd?: number;
   /** Of `rows`, those the platform may write itself, at most: see `ForgeWriteBoundary`. */
   mayBeByThePlatform?: ForgeMayBeByThePlatform;
+  /** Of `rows`, the parents from outside the run it copies for its rows, at most: see `ForgeWriteBoundary`. */
+  missingParents?: number;
   /** Of a run that takes another up, how many reads of dates a call of its writes takes: see `ForgeWriteBoundary`. */
   datesRead?: number;
   /** Set on the object whose write makes the run read both orgs' currencies: see `ForgeWriteBoundary`. */
@@ -316,6 +318,11 @@ export interface WritePlan {
    * written, counted in above. Absent when none.
    */
   leftEmpty?: Array<{ objectApiName: string; field: string; rows: number }>;
+  /**
+   * Of a run that counts its rows before it reads them, the parents from
+   * outside it it may copy beside the rows above, at most, and their objects.
+   */
+  parentsUncounted?: { rows: number; objects: string[] };
 }
 
 /** What a run will not write of what it read or counted. */
@@ -419,15 +426,70 @@ export function rowBytesOf(plan: Pick<WritePlan, 'objects'>): Record<string, num
 }
 
 /**
+ * `measured` with the parents from outside the run its write copies for the
+ * rows in hand (`missingParents`) counted in, at the size of a record of their
+ * object. Counted nowhere, a contact brought along for a relation was written,
+ * a person's name and email in it, where the dry run had said two records.
+ */
+function withMissingParents(
+  measured: readonly WritePlanObject[],
+  objects: ForgeWriteBoundary['objects'],
+): WritePlanObject[] {
+  const parents = new Map<string, number>();
+  for (const { objectApiName, rows } of objects.flatMap((object) => object.missingParents ?? [])) {
+    parents.set(objectApiName, (parents.get(objectApiName) ?? 0) + rows);
+  }
+  if (parents.size === 0) return [...measured];
+  const held = new Set(measured.map(({ objectApiName }) => objectApiName));
+  const alone = [...parents.keys()]
+    .filter((objectApiName) => !held.has(objectApiName))
+    .map((objectApiName): WritePlanObject => ({ objectApiName, rows: 0, storageBytes: 0 }));
+  return [...measured, ...alone].map((object) => {
+    const rows = parents.get(object.objectApiName);
+    if (rows === undefined) return object;
+    return {
+      ...object,
+      rows: object.rows + rows,
+      storageBytes: object.storageBytes + rows * rowStorageBytes(object.objectApiName, {}),
+      missingParents: rows,
+    };
+  });
+}
+
+/** The plan's `parentsUncounted`: those of every object counted rather than read. */
+function parentsUncountedOf(
+  objects: ForgeWriteBoundary['objects'],
+): Pick<WritePlan, 'parentsUncounted'> {
+  const told = objects.flatMap(({ parentsUncounted }) => parentsUncounted ?? []);
+  const rows = told.reduce((sum, parents) => sum + parents.rows, 0);
+  if (rows === 0) return {};
+  return { parentsUncounted: { rows, objects: [...new Set(told.flatMap((p) => p.objects))] } };
+}
+
+/**
+ * The objects a run writes records of, in the order it holds them, those it
+ * copies only a missing parent of after them.
+ */
+export function objectsWrittenOf(
+  objects: ForgeWriteBoundary['objects'],
+  plan: Pick<WritePlan, 'objects'>,
+): string[] {
+  const writing = new Set(plan.objects.map(({ objectApiName }) => objectApiName));
+  const held = objects.map(({ objectApiName }) => objectApiName).filter((o) => writing.has(o));
+  return [...new Set([...held, ...writing])];
+}
+
+/**
  * The rows a run is about to write, counted and measured. An object with none
  * is left out. One that comes with what its count says (`counted`) — a run
  * read page by page holds no row before it writes — is measured by the count.
  * The prices the write may read besides those in hand (`mayAdd`) are counted
- * in, at the size of a price.
+ * in, at the size of a price, and so are the parents it copies from outside
+ * the run (`missingParents`).
  */
 export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
-  const measured = objects
-    .map((object): WritePlanObject => {
+  const measured = withMissingParents(
+    objects.map((object): WritePlanObject => {
       const { objectApiName, rows, counted, mayAdd = 0, mayBeByThePlatform, datesRead } = object;
       const more = {
         rows: mayAdd,
@@ -452,7 +514,9 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
               rows.reduce((sum, row) => sum + rowStorageBytes(objectApiName, row), 0) +
               more.storageBytes,
           };
-    })
+    }),
+    objects,
+  )
     .filter(({ rows }) => rows > 0)
     .sort((a, b) => b.rows - a.rows || a.objectApiName.localeCompare(b.objectApiName));
   const writtenBefore = objects.reduce(
@@ -497,6 +561,7 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     objects: measured,
     ...(objects.some(({ counted }) => counted?.takenUp) ? { takenUp: true as const } : {}),
     ...(leftEmpty.length > 0 ? { leftEmpty } : {}),
+    ...parentsUncountedOf(objects),
     totalRows: measured.reduce((sum, object) => sum + object.rows, 0),
     storageBytes: measured.reduce((sum, object) => sum + object.storageBytes, 0),
     ...(writtenBefore > 0 ||
@@ -658,6 +723,22 @@ export function rolesMayBeOf(
   if (!may || may.rows <= 0) return {};
   return {
     rolesMayBeByThePlatform: { rows: may.rows, ...(may.before === true ? { before: true } : {}) },
+  };
+}
+
+/**
+ * The parents from outside the run a plan counts, by object, and those it may
+ * copy that no count tells, as a run's question says them.
+ */
+export function missingParentsOf(
+  plan: Pick<WritePlan, 'objects' | 'parentsUncounted'>,
+): Pick<WriteConfirmation, 'missingParents' | 'parentsUncounted'> {
+  const missingParents = plan.objects.flatMap(({ objectApiName, missingParents: rows }) =>
+    rows ? [{ objectApiName, rows }] : [],
+  );
+  return {
+    ...(missingParents.length > 0 ? { missingParents } : {}),
+    ...(plan.parentsUncounted ? { parentsUncounted: plan.parentsUncounted } : {}),
   };
 }
 
@@ -1390,8 +1471,14 @@ export function forgeRequestPartsOf(input: {
       rows,
     ]),
   );
+  // A parent from outside the run goes in a call of its own, counted with the
+  // reads beside the rows (`writeReads`), and the second pass updates none.
+  const inLists = input.plan.objects.map(({ missingParents = 0, ...object }) => ({
+    ...object,
+    rows: object.rows - missingParents,
+  }));
   const writes = [
-    ...input.plan.objects.map(({ objectApiName, rows }) => ({
+    ...inLists.map(({ objectApiName, rows }) => ({
       objectApiName,
       rows: rows + (linked.get(objectApiName) ?? 0),
     })),
@@ -1400,7 +1487,7 @@ export function forgeRequestPartsOf(input: {
       .map(([objectApiName, rows]) => ({ objectApiName, rows })),
   ];
   // The relations of contacts are counted on their own: `relationsRequests`.
-  const updates = input.plan.objects
+  const updates = inLists
     .filter(
       ({ objectApiName }) =>
         updated.has(objectApiName) && objectApiName !== ACCOUNT_CONTACT_RELATION,
@@ -4379,6 +4466,20 @@ export function writePlanLines(plan: WritePlan, check: StorageCheck, target: str
           ? `may have written with ${writtenWithWords(objectApiName)}, in the run this one takes up`
           : `may write itself with ${writtenWithWords(objectApiName)}`) +
         ', which the run then links to and does not send',
+    );
+  }
+  for (const { objectApiName, missingParents } of plan.objects) {
+    if (missingParents === undefined) continue;
+    lines.push(
+      `  counted in: up to ${missingParents} ${objectApiName} record(s) from outside the run, ` +
+        'each brought along for a record that cannot be written without it',
+    );
+  }
+  if (plan.parentsUncounted) {
+    lines.push(
+      `  not counted: up to ${plan.parentsUncounted.rows} record(s) from outside the run, of ` +
+        `${plan.parentsUncounted.objects.join(', ')}, each brought along for a record that ` +
+        'cannot be written without it',
     );
   }
   lines.push(...leftOutLines(plan.leftOut));
