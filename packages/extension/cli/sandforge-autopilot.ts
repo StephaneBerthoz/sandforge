@@ -44,6 +44,7 @@ import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_RECORDS_PER_OBJECT_BOUND,
+  refusalAdviceLines,
   stillRunningOf,
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
@@ -2318,6 +2319,7 @@ export function outcomeLines(
       const byRule =
         objectApiName !== undefined ? refusedByRuleLine(rules, objectApiName, refusal) : undefined;
       if (byRule) lines.push(`        ${byRule}`);
+      for (const line of refusalAdviceLines([refusal.message])) lines.push(`        ${line}`);
     }
   };
   for (const [name, outcome] of Object.entries(result.objectOutcomes ?? {})) {

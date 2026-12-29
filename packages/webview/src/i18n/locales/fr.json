@@ -9377,6 +9377,10 @@
       "explanation": "Le contact que Salesforce a écrit avec son compte personnel n'a pas pu être retrouvé dans l'org cible : les enregistrements qui pointent vers lui ont été retenus.",
       "action": "Relancez : c'est en général passager. Si cela revient, vérifiez que votre utilisateur peut lire Contact dans l'org cible."
     },
+    "personContactSent": {
+      "explanation": "Le compte que désigne ce contact est un compte personnel dans l'org : Salesforce écrit lui-même le contact de cette personne avec le compte, et n'en accepte pas d'autre.",
+      "action": "S'il s'agit du contact de cette personne, laissez-le de côté et modifiez plutôt le compte personnel : SandForge le fait de lui-même quand l'utilisateur sous lequel il lit la source peut lire le champ IsPersonAccount des contacts. S'il s'agit d'une autre personne, rattachez-la à un compte professionnel ou laissez son compte vide, puis relancez."
+    },
     "orgAuthExpired": {
       "explanation": "La session avec cette org a expiré.",
       "action": "Reconnectez-la depuis la page Organisations (Reconnecter, sur sa carte)."

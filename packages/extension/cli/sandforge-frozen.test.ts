@@ -2290,6 +2290,40 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says under the first refusal what to do about a contact of a person account, whichever record met it', () => {
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed-with-errors',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [
+            {
+              objectApiName: 'Contact',
+              fromFiles: 2,
+              inserted: 0,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [
+                { errors: ['UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'] },
+                { error: 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account' },
+              ],
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    });
+
+    expect(lines[2]).toBe(
+      '      first refusal: UNABLE_TO_LOCK_ROW: unable to obtain exclusive access',
+    );
+    expect(lines[3]).toContain('      what to do: the account it names is a person account there');
+  });
+
   it('says per object and kind of write what a limit of the target’s automation cost the load in smaller calls', () => {
     // Said in the output channel alone, a load that wrote every record 50 a
     // call read as one that sent them 200 a call.

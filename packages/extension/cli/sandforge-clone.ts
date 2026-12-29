@@ -137,6 +137,7 @@ import {
   isFileBodiedObject,
   leftOutAsEmptyTable,
   mergeGaps,
+  refusalAdviceLines,
   removalRisksOf,
   withForgeClassification,
   type RunAnonymizationMode,
@@ -2193,6 +2194,8 @@ export function summaryLines(
         lines.push(`    ${s.recordSummary}`);
         for (const m of s.messages) lines.push(`      └ ${m}`);
       }
+      const met = e.samples.flatMap((s) => s.messages);
+      lines.push(...refusalAdviceLines(met).map((line) => `    ${line}`));
     }
   }
   return lines;

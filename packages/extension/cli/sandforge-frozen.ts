@@ -100,6 +100,7 @@ import type {
 import {
   checksNotMade,
   orgTypeOf,
+  refusalAdviceLines,
   removalStepsBypassesOf,
   removalStepsWithSweep,
   removalStepsWrites,
@@ -2184,6 +2185,8 @@ export function messageLines(
         );
         const first = o.failed[0];
         if (first) lines.push(`      first refusal: ${first.errors?.[0] ?? first.error ?? '?'}`);
+        const refused = o.failed.flatMap(({ error, errors }) => errors ?? (error ? [error] : []));
+        for (const line of refusalAdviceLines(refused)) lines.push(`      ${line}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.

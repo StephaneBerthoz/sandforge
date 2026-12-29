@@ -1722,6 +1722,38 @@ describe('sandforge-clone summary', () => {
     );
   });
 
+  it('says once under an object what to do about its contacts of person accounts refused', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account';
+    const lines = summaryLines(
+      summary({
+        successCount: 0,
+        failedCount: 2,
+        errors: [
+          {
+            objectApiName: 'Contact',
+            stage: 'insert',
+            failedCount: 2,
+            attemptedCount: 2,
+            samples: [
+              { recordSummary: 'one', messages: [refusal] },
+              { recordSummary: 'another', messages: [refusal] },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const from = lines.indexOf('  [insert] Contact  2/2');
+    expect(lines.slice(from + 1, from + 5)).toEqual([
+      '    one',
+      `      └ ${refusal}`,
+      '    another',
+      `      └ ${refusal}`,
+    ]);
+    expect(lines[from + 5]).toContain('    what to do: the account it names is a person account');
+    expect(lines.filter((line) => line.includes('what to do'))).toHaveLength(1);
+  });
+
   it('prints every group of errors an object carries, not the first two', () => {
     // Grouped by reason, the samples say why each group failed: a product
     // clone's 31 held-back products came in groups of 21, 7 and 3, and the

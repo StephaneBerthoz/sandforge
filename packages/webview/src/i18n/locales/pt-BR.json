@@ -9377,6 +9377,10 @@
       "explanation": "O contato que o Salesforce gravou com a conta pessoal não pôde ser consultado na org de destino, então os registros que apontam para ele foram retidos.",
       "action": "Execute de novo: costuma ser passageiro. Se voltar, verifique se seu usuário consegue ler Contact na org de destino."
     },
+    "personContactSent": {
+      "explanation": "A conta indicada por este contato é uma conta pessoal na org: o próprio Salesforce grava o contato dessa pessoa com a conta, e não aceita outro.",
+      "action": "Se for o contato dessa mesma pessoa, deixe-o de fora e altere a conta pessoal: o SandForge faz isso sozinho quando o usuário com que lê a origem pode ler o campo IsPersonAccount dos contatos. Se for outra pessoa, associe-a a uma conta empresarial ou deixe a conta vazia, e execute de novo."
+    },
     "orgAuthExpired": {
       "explanation": "A sessão com esta org expirou.",
       "action": "Reconecte-a na página Organizações (Tentar reconectar, no cartão dela)."

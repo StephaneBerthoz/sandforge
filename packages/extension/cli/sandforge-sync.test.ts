@@ -46,6 +46,19 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('says once what to do about contacts of person accounts refused, not that a lookup is lost', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account';
+
+    const lines = objectErrorLines([refusal, refusal, refusal, refusal]);
+
+    expect(lines.slice(0, 3)).toEqual([refusal, refusal, refusal]);
+    expect(lines).toHaveLength(4);
+    expect(lines[3]).toContain('what to do: the account it names is a person account there');
+    // Another refusal under the same code is a lookup that found no record.
+    const lost = 'INVALID_CROSS_REFERENCE_KEY: Owner ID: owner cannot be blank';
+    expect(objectErrorLines([lost])).toEqual([lost]);
+  });
+
   it('counts the contact roles linked to the ones the platform wrote as linked, not skipped, as its line under it says', () => {
     // On a scratch org: "OpportunityContactRole: 0 processed, 0 succeeded, 0
     // failed, 1 skipped", over "1 record(s) linked to the contact role the

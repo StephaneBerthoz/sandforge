@@ -23,6 +23,7 @@
  */
 
 import { GOVERNOR_LIMIT, NOT_A_BATCH_LIMIT } from './governor-limit.js';
+import { PERSON_CONTACT_SENT } from './refusal-advice.js';
 
 /** How much an error costs the run, which tints its hint. */
 export type ErrorHintSeverity = 'info' | 'warning' | 'error';
@@ -730,6 +731,18 @@ const VARIANTS: ReadonlyArray<{
         'errors.recordTypeUnavailable.forge.explanation',
         'errors.recordTypeUnavailable.forge.action',
       ],
+    },
+  },
+  // Nothing is missing: the account is there, and is a person account, whose
+  // contact the platform writes itself. The code's own words sent the reader
+  // looking for a lost record, often an owner.
+  {
+    code: 'INVALID_CROSS_REFERENCE_KEY',
+    match: PERSON_CONTACT_SENT,
+    says: 'INVALID_CROSS_REFERENCE_KEY',
+    entry: {
+      severity: 'warning',
+      keys: ['errors.personContactSent.explanation', 'errors.personContactSent.action'],
     },
   },
   // Autopilot's own, on a lookup: the record it names is one the platform

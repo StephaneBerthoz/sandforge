@@ -136,6 +136,40 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('says under a contact of a person account refused what to do about it', () => {
+    const lines = outcomeLines({
+      totalSuccess: 0,
+      totalFailure: 1,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: [],
+      failedObjects: ['Contact'],
+      skippedObjects: [],
+      objectOutcomes: {
+        Contact: {
+          written: 0,
+          linked: 0,
+          failed: 1,
+          refusals: [
+            {
+              statusCode: 'INVALID_CROSS_REFERENCE_KEY',
+              fields: ['AccountId'],
+              count: 1,
+              message: 'Cannot select a person account',
+            },
+          ],
+        },
+      },
+    });
+
+    expect(lines[1]).toBe(
+      '      INVALID_CROSS_REFERENCE_KEY [AccountId] x1: Cannot select a person account',
+    );
+    expect(lines[2]).toContain(
+      '        what to do: the account it names is a person account there',
+    );
+  });
+
   it('prints the records written in another currency than they were read in, and their amounts converted', () => {
     const lines = outcomeLines({
       totalSuccess: 1,

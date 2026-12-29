@@ -43,6 +43,15 @@ describe('the refusals the summary prints', () => {
     ]);
   });
 
+  it('says under the example what to do about a contact of a person account refused', () => {
+    const refusal = 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account';
+    const lines = refusalLines([refusal, refusal]);
+
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toBe(`  ${refusal}`);
+    expect(lines[2]).toContain('  what to do: the account it names is a person account there');
+  });
+
   it('names a reason with no code by its words, and counts the reasons past five', () => {
     const errors = [
       'A_A: a',

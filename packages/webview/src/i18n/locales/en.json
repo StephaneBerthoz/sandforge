@@ -9377,6 +9377,10 @@
       "explanation": "The contact Salesforce wrote with its person account could not be looked up in the target org, so the records that point to it were held back.",
       "action": "Run again: it is usually transient. If it comes back, check that your user can read Contact in the target org."
     },
+    "personContactSent": {
+      "explanation": "The account this contact names is a person account in the org: Salesforce writes that person's contact itself with the account, and takes no other.",
+      "action": "If this is the person's own contact, leave it out and change the person account instead: SandForge does so by itself when the user it reads the source as can read the IsPersonAccount field of contacts. If it is another person, point it to a business account or leave its account empty, then run again."
+    },
     "orgAuthExpired": {
       "explanation": "The session with this org has expired.",
       "action": "Reconnect it on the Organizations page (Try Reconnect on its card)."

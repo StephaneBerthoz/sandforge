@@ -276,6 +276,7 @@ export {
   type ParsedRecordError,
   type RecordErrorGroup,
 } from './utils/record-error-groups.js';
+export { refusalAdviceLines } from './utils/refusal-advice.js';
 export {
   GOVERNOR_LIMIT,
   NOT_A_BATCH_LIMIT,

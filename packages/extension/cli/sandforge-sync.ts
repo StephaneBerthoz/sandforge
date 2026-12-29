@@ -91,6 +91,7 @@ import {
   isDeveloperEdition,
   orgTypeOf,
   recordWriteHeaders,
+  refusalAdviceLines,
   removalStepsBypassesOf,
 } from '@sandforge/shared';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
@@ -2126,7 +2127,7 @@ const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED
 export function objectErrorLines(errors: readonly string[]): string[] {
   const lines = errors.slice(0, 3);
   for (const error of errors.slice(3)) if (SAID_ONCE.test(error)) lines.push(error);
-  return lines;
+  return [...lines, ...refusalAdviceLines(errors)];
 }
 
 /** Why records went without lookups they held, as a line says it after their count and fields. */

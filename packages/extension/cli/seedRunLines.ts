@@ -6,7 +6,7 @@
  */
 
 import type { SeedExecutionResult } from '@sandforge/shared';
-import { groupRecordErrors } from '@sandforge/shared';
+import { groupRecordErrors, refusalAdviceLines } from '@sandforge/shared';
 import { writtenByThePlatformLine } from '../src/modules/seed/seedPlatformRoles.js';
 import { realRunWords, type DryRunVerdict } from './dryRunVerdict.js';
 import type { RunRefusal } from './runRefused.js';
@@ -26,7 +26,8 @@ export function refusalLines(errors: readonly string[]): string[] {
   const lines = groups.slice(0, MAX_SUMMARY_REASONS).flatMap((group) => {
     const fields = group.fields.length > 0 ? ` (${group.fields.join(', ')})` : '';
     const head = `${group.count} × ${group.code ?? group.example}${fields}`;
-    return group.code === null ? [head] : [head, `  ${group.example}`];
+    if (group.code === null) return [head];
+    return [head, ...[group.example, ...refusalAdviceLines([group.example])].map((l) => `  ${l}`)];
   });
   const others = groups.length - MAX_SUMMARY_REASONS;
   return others > 0 ? [...lines, `and ${others} other reason(s)`] : lines;
