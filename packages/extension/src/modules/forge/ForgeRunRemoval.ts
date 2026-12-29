@@ -128,6 +128,12 @@ import {
 } from './underOtherParts.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
 import { withinAPause, type Stretch } from '../sync/writingTimes.js';
+import {
+  DEPENDENTS_READ_LIMIT,
+  dependentsUnreadWords,
+  everyDependent,
+  mayHoldMore,
+} from './everyDependent.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
 // deletes records: what the removal's callers have always read from here.
@@ -162,12 +168,6 @@ const RELATION_NAME_LIMIT = 10;
  * are counted (`countRelated`).
  */
 const DEPENDENT_READS_AT_ONCE = 4;
-
-/**
- * Rows one read of an object's dependents takes. A list that fills it may
- * hold more than were read, and every record it names is kept.
- */
-const DEPENDENTS_READ_LIMIT = 2_000;
 
 /**
  * Levels below a record of the run that what goes along with it is read
@@ -2531,7 +2531,6 @@ export async function removeRunRecords(
         unlocking: new Set(),
         withLocking: new Set(),
         along: new Set(),
-        stopped,
       };
       // As the removal's own check, but that nothing has gone yet: a record of
       // the run stays when the preview would not send it.
@@ -2546,6 +2545,7 @@ export async function removeRunRecords(
         earlierRemovals,
         includeChanged: options.includeChanged,
         preview: previewed,
+        stopped,
         inPlace,
         ...(options.givenBackFirst ? { givenBackFirst: options.givenBackFirst } : {}),
         ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
@@ -2628,6 +2628,7 @@ export async function removeRunRecords(
     removalUser,
     earlierRemovals,
     includeChanged: options.includeChanged,
+    stopped,
     ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
     ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
     ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
@@ -4770,6 +4771,8 @@ interface DependentsContext {
   otherPartSpans?: ReadonlyArray<{ records: RecordKeys; span: PartSpan }>;
   /** Given in a preview, which reads before anything is deleted or set to Draft. */
   preview?: PreviewedRemoval;
+  /** Whether the removal, or its preview, was stopped: what hangs from its records is read no further. */
+  stopped?: () => boolean;
   /**
    * The keys of the records that stay in place and hold nothing back: see
    * {@link RunRemovalOptions.keptInPlace}. A preview adds to them each record
@@ -4796,7 +4799,6 @@ interface PreviewedRemoval {
   withLocking: Set<string>;
   /** The keys of what goes along with the records of an object before, which its delete takes. */
   along: Set<string>;
-  stopped: () => boolean;
 }
 
 /**
@@ -4960,7 +4962,13 @@ interface HeldVerdict {
   unchecked: Set<string>;
   /** The keys of the records that stay with one kept in place (`DependentsContext.inPlace`). */
   inPlace: Set<string>;
-  /** Why the object's relationships could not be read at all; every record is then held. */
+  /** Of `held`, the keys of those kept as what hangs from them was not read to its end. */
+  unread: Set<string>;
+  /**
+   * Why the object's relationships could not be read at all, every record
+   * then held; or why what hangs from some was not read to its end, those
+   * then held.
+   */
   reason?: string;
 }
 
@@ -5044,18 +5052,8 @@ interface DependentsHolding {
   /** The keys of the records that stay with one kept in place. */
   inPlace: string[];
   unchecked: boolean;
-}
-
-/** What the reads of the two halves of a chunk found, as one read of it would say it. */
-function holdingOfBoth(first: DependentsHolding, second: DependentsHolding): DependentsHolding {
-  return {
-    holding: new Set([...first.holding, ...second.holding]),
-    automation: [...first.automation, ...second.automation],
-    along: [...first.along, ...second.along],
-    goes: [...first.goes, ...second.goes],
-    inPlace: [...first.inPlace, ...second.inPlace],
-    unchecked: first.unchecked || second.unchecked,
-  };
+  /** Records whose dependents the org did not give to the end, by key, and why: kept, held by none known. */
+  unread?: { keys: string[]; reason: string };
 }
 
 /** A file attached to a record: its document's key, and its title or its id. */
@@ -5172,6 +5170,7 @@ class DependentsCheck {
       cameAlong: new Map(),
       ofOtherParts: new Map(),
       inPlace: new Set(),
+      unread: new Set(),
       unchecked: new Set(),
     };
     if (candidates.length === 0) return verdict;
@@ -5247,6 +5246,13 @@ class DependentsCheck {
         verdict.holders.add(relationship.childSObject);
       }
       holding.forEach((key) => this.hold(verdict, key));
+      if (read.unread) {
+        for (const key of read.unread.keys) {
+          if (!verdict.held.has(key)) verdict.unread.add(key);
+          this.hold(verdict, key);
+        }
+        verdict.reason ??= read.unread.reason;
+      }
       for (const holder of automation) verdict.held.add(recordKey(holder.parent));
       mayBeAutomation.push(...automation);
       for (const { parent, key } of along) {
@@ -5399,6 +5405,12 @@ class DependentsCheck {
           : undefined;
       for (const { parent, id, came, ofOtherPart } of going) {
         const key = recordKey(id);
+        if (under?.unread.has(key)) {
+          this.hold(verdict, parent);
+          verdict.unread.add(parent);
+          verdict.reason ??= under.reason;
+          continue;
+        }
         if (!under || under.held.has(key)) {
           this.hold(verdict, parent);
           verdict.holders.add(objectApiName);
@@ -5640,117 +5652,35 @@ class DependentsCheck {
         }
         continue;
       }
-      // A read that filled its limit may hold more than it read: each half
-      // of the chunk is read on its own, and a single record whose read
-      // still fills it — in a preview, with what would be left by then
-      // (`leftByThen`) — is kept rather than guessed about. Kept whole, the
-      // 113 accounts of a replay were each held by the 3 536 contacts and
-      // relations under them, its own records, which a preview reads before
-      // anything goes, and its --again was refused.
-      if (answer.records.length >= DEPENDENTS_READ_LIMIT) {
-        if (chunk.length > 1) {
-          const half = Math.ceil(chunk.length / 2);
-          return holdingOfBoth(
-            await this.holdingIn(relationship, chunk.slice(0, half), under),
-            await this.holdingIn(relationship, chunk.slice(half), under),
-          );
-        }
-        const left = await this.leftByThen(selected, child, `${field} IN (${list})`);
-        if (left) answer = { records: left };
+      const found: DependentsHolding = {
+        holding: new Set(),
+        automation: [],
+        along: [],
+        goes: [],
+        inPlace: [],
+        unchecked: false,
+      };
+      if (!mayHoldMore(answer)) {
+        await this.sortDependents(answer.records, relationship, under, found);
+        return found;
       }
-      if (answer.records.length >= DEPENDENTS_READ_LIMIT) {
-        return {
-          holding: new Set(chunk.map(recordKey)),
-          automation: [],
-          along: [],
-          goes: [],
-          inPlace: [],
-          unchecked: false,
-        };
+      // Of a record known to stay, no more is read.
+      const open = (): string[] => chunk.filter((id) => !found.holding.has(recordKey(id)));
+      const { unread } = await everyDependent(
+        this.org,
+        { columns: selected, child, field },
+        {
+          open,
+          stopped: () => this.context.stopped?.() === true,
+          page: async (rows) =>
+            this.sortDependents(await this.leftByThen(rows, child), relationship, under, found),
+        },
+      );
+      if (unread !== undefined) {
+        const reason = dependentsUnreadWords(child, unread);
+        return { ...found, unread: { keys: open().map(recordKey), reason } };
       }
-      await this.readWhoAdded(answer.records, child, relationship.field);
-      const givenBack = await this.givenBackAmong(child, answer.records);
-      const holding = new Set<string>();
-      const automation: AutomationHolder[] = [];
-      const along: Array<{ parent: string; key: string }> = [];
-      const goes: GoingAlong[] = [];
-      const inPlace: string[] = [];
-      /** Of `automation`, by its own id, what holds through a restricted lookup. */
-      const restrictedBy = new Map<string, AutomationHolder>();
-      for (const record of answer.records) {
-        if (typeof record !== 'object' || record === null) continue;
-        const row = record as Record<string, unknown>;
-        const parent = row[relationship.field];
-        if (typeof parent !== 'string' || typeof row.Id !== 'string') continue;
-        // Under a record that is not the run's, it holds as any other: what
-        // that one hangs from would take both along.
-        if (
-          this.context.inPlace?.has(recordKey(row.Id)) &&
-          this.context.runRecords.has(recordKey(parent))
-        ) {
-          inPlace.push(recordKey(parent));
-          continue;
-        }
-        if (givenBack?.has(recordKey(row.Id))) continue;
-        if (child === FILE_LINK && field === 'LinkedEntityId') this.noteFile(row);
-        // Locked under this very record, the row stays because the record does.
-        if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
-        if (LOCKED_PAST_DRAFT[under]?.some((of) => of.object === child && of.lookup === field)) {
-          if (this.lockedInItsPart(row, child, parent)) {
-            goes.push({ parent: recordKey(parent), id: row.Id, came: false, ofOtherPart: true });
-            continue;
-          }
-        }
-        if (this.context.preview?.withLocking.has(recordKey(row.Id))) continue;
-        const asked: StaysAsked = { onlyIncluded: false };
-        const span = this.spanUnder(parent);
-        const { restricted, personContacts } = relationship;
-        if (!this.stays(row, child, span, restricted, personContacts, asked)) {
-          if (this.relatesContacts && child === CONTACT && field === 'AccountId') {
-            const under = this.contactsUnder.get(recordKey(parent)) ?? new Set<string>();
-            this.contactsUnder.set(recordKey(parent), under.add(row.Id));
-          }
-          if (asked.onlyIncluded) along.push({ parent: recordKey(parent), key: recordKey(row.Id) });
-          if (child !== FILE_LINK && this.goesAlongUnread(row, child, span)) {
-            // What the platform adds to a record of the run on its own — a
-            // duplicate rule's report on it (`PLATFORM_ADDED`) —, and a person
-            // account's own contact, are that record's own: read below as the
-            // rest, never named as what came along with it. Named, a removal
-            // said a contact came along with every person account it took.
-            const half =
-              this.addedByPlatform(row, child) ||
-              (relationship.personContacts === true && row[PERSON_ACCOUNT_FLAG] === true);
-            const came =
-              !half &&
-              !asked.onlyIncluded &&
-              asked.byRemoval !== true &&
-              !this.toldToGo(row, child, span);
-            goes.push({ parent: recordKey(parent), id: row.Id, came });
-          }
-          continue;
-        }
-        const made = this.mayBeAutomation(row, child, span);
-        if (made) {
-          const holder = {
-            parent,
-            id: row.Id,
-            object: child,
-            along: !relationship.restricted,
-            ...made,
-          };
-          automation.push(holder);
-          if (relationship.restricted) restrictedBy.set(row.Id, holder);
-        } else holding.add(recordKey(parent));
-      }
-      // One that holds through a restricted lookup alone, and hangs in
-      // cascade from a record of another part of the run, is that part's.
-      const theirs = await this.ofOtherParts(child, [...restrictedBy.keys()]);
-      for (const [id, holder] of restrictedBy) {
-        if (!theirs.has(recordKey(id))) continue;
-        automation.splice(automation.indexOf(holder), 1);
-        holding.add(recordKey(holder.parent));
-      }
-      return { holding, automation, along, goes, inPlace, unchecked: false };
+      return found;
     }
     return {
       holding: new Set(),
@@ -5763,52 +5693,119 @@ class DependentsCheck {
   }
 
   /**
-   * In a preview, of the records of `child` that `where` selects, more than
-   * one read takes, those a removal would still find there at their parent's
-   * turn: the run's own that it takes, and what goes along with them, are gone
-   * by then. Counted with the rest, an account of the run with 2 000 of its
-   * contacts was said to be kept, and the removal took it. Undefined when as
-   * many are left as fill a read, which the removal would not guess about,
-   * and when they could not all be read; and in a removal, which reads what
-   * is there.
+   * Sort `rows`, read under records of `under` by `relationship`, into what
+   * each does of the record it hangs from: see {@link holdingIn}.
    */
-  private async leftByThen(
-    columns: readonly string[],
-    child: string,
-    where: string,
-  ): Promise<unknown[] | undefined> {
-    const { preview, inPlace, runRecords } = this.context;
-    if (!preview) return undefined;
-    const goneByThen = (key: string): boolean =>
-      inPlace?.has(key) !== true &&
-      (preview.along.has(key) ||
-        preview.withLocking.has(key) ||
-        (runRecords.has(key) && !this.context.stays(key)));
-    const left: unknown[] = [];
-    let after = '';
-    while (!preview.stopped()) {
-      let page: unknown[];
-      try {
-        ({ records: page } = await this.org.query(
-          `SELECT ${columns.join(', ')} FROM ${child} WHERE ${where}${after} ` +
-            `ORDER BY Id LIMIT ${DEPENDENTS_READ_LIMIT}`,
-        ));
-      } catch {
-        return undefined;
+  private async sortDependents(
+    rows: readonly unknown[],
+    relationship: DependentRelationship,
+    under: string,
+    { holding, automation, along, goes, inPlace }: DependentsHolding,
+  ): Promise<void> {
+    const { childSObject: child, field } = relationship;
+    await this.readWhoAdded(rows, child, relationship.field);
+    const givenBack = await this.givenBackAmong(child, rows);
+    /** Of `automation`, by its own id, what holds through a restricted lookup. */
+    const restrictedBy = new Map<string, AutomationHolder>();
+    for (const record of rows) {
+      if (typeof record !== 'object' || record === null) continue;
+      const row = record as Record<string, unknown>;
+      const parent = row[relationship.field];
+      if (typeof parent !== 'string' || typeof row.Id !== 'string') continue;
+      // Under a record that is not the run's, it holds as any other: what
+      // that one hangs from would take both along.
+      if (
+        this.context.inPlace?.has(recordKey(row.Id)) &&
+        this.context.runRecords.has(recordKey(parent))
+      ) {
+        inPlace.push(recordKey(parent));
+        continue;
       }
-      const givenBack = await this.givenBackAmong(child, page);
-      let last: unknown;
-      for (const row of page) {
-        last = (row as { Id?: unknown } | null)?.Id;
-        if (typeof last !== 'string') return undefined;
-        const key = recordKey(last);
-        if (!goneByThen(key) && !givenBack?.has(key)) left.push(row);
+      if (givenBack?.has(recordKey(row.Id))) continue;
+      if (child === FILE_LINK && field === 'LinkedEntityId') this.noteFile(row);
+      // Locked under this very record, the row stays because the record does.
+      if (this.lockedUnder.get(recordKey(row.Id)) === recordKey(parent)) continue;
+      if (LOCKED_PAST_DRAFT[under]?.some((of) => of.object === child && of.lookup === field)) {
+        if (this.lockedInItsPart(row, child, parent)) {
+          goes.push({ parent: recordKey(parent), id: row.Id, came: false, ofOtherPart: true });
+          continue;
+        }
       }
-      if (left.length >= DEPENDENTS_READ_LIMIT) return undefined;
-      if (page.length < DEPENDENTS_READ_LIMIT) return left;
-      after = ` AND Id > '${String(last)}'`;
+      if (this.context.preview?.withLocking.has(recordKey(row.Id))) continue;
+      const asked: StaysAsked = { onlyIncluded: false };
+      const span = this.spanUnder(parent);
+      const { restricted, personContacts } = relationship;
+      if (!this.stays(row, child, span, restricted, personContacts, asked)) {
+        if (this.relatesContacts && child === CONTACT && field === 'AccountId') {
+          const under = this.contactsUnder.get(recordKey(parent)) ?? new Set<string>();
+          this.contactsUnder.set(recordKey(parent), under.add(row.Id));
+        }
+        if (asked.onlyIncluded) along.push({ parent: recordKey(parent), key: recordKey(row.Id) });
+        if (child !== FILE_LINK && this.goesAlongUnread(row, child, span)) {
+          // What the platform adds to a record of the run on its own — a
+          // duplicate rule's report on it (`PLATFORM_ADDED`) —, and a person
+          // account's own contact, are that record's own: read below as the
+          // rest, never named as what came along with it. Named, a removal
+          // said a contact came along with every person account it took.
+          const half =
+            this.addedByPlatform(row, child) ||
+            (relationship.personContacts === true && row[PERSON_ACCOUNT_FLAG] === true);
+          const came =
+            !half &&
+            !asked.onlyIncluded &&
+            asked.byRemoval !== true &&
+            !this.toldToGo(row, child, span);
+          goes.push({ parent: recordKey(parent), id: row.Id, came });
+        }
+        continue;
+      }
+      const made = this.mayBeAutomation(row, child, span);
+      if (made) {
+        const holder = {
+          parent,
+          id: row.Id,
+          object: child,
+          along: !relationship.restricted,
+          ...made,
+        };
+        automation.push(holder);
+        if (relationship.restricted) restrictedBy.set(row.Id, holder);
+      } else holding.add(recordKey(parent));
     }
-    return undefined;
+    // One that holds through a restricted lookup alone, and hangs in
+    // cascade from a record of another part of the run, is that part's.
+    const theirs = await this.ofOtherParts(child, [...restrictedBy.keys()]);
+    for (const [id, holder] of restrictedBy) {
+      if (!theirs.has(recordKey(id))) continue;
+      automation.splice(automation.indexOf(holder), 1);
+      holding.add(recordKey(holder.parent));
+    }
+  }
+
+  /**
+   * In a preview, of `rows`, records of `child` past the first read of what
+   * hangs from some, those a removal would still find there at their parent's
+   * turn: the run's own that it takes, and what goes along with them, are gone
+   * by then. In a removal, which reads what is there, every one.
+   */
+  private async leftByThen(rows: readonly unknown[], child: string): Promise<readonly unknown[]> {
+    const { preview, inPlace, runRecords } = this.context;
+    if (!preview) return rows;
+    const givenBack = await this.givenBackAmong(child, rows);
+    return rows.filter((row) => {
+      const id = (row as { Id?: unknown } | null)?.Id;
+      if (typeof id !== 'string') return false;
+      const key = recordKey(id);
+      if (givenBack?.has(key)) return false;
+      return (
+        inPlace?.has(key) === true ||
+        !(
+          preview.along.has(key) ||
+          preview.withLocking.has(key) ||
+          (runRecords.has(key) && !this.context.stays(key))
+        )
+      );
+    });
   }
 
   /** Of `rows` found under the run's records, those a removal gives back first: {@link RunRemovalOptions.givenBackFirst}. */

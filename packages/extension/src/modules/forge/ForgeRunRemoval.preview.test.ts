@@ -679,7 +679,7 @@ describe('a removal asked for a preview of thousands of records, with what hangs
     });
   });
 
-  it('still keeps an account under which more is left than a read takes, rather than guess', async () => {
+  it('says how many came along with an account under which more is left than a read takes, as the removal then takes them', async () => {
     const { org, plan } = volume(1);
     for (let n = 0; n < 2_000; n++) {
       org.add('Contact', { Id: fakeId('003', 20_000 + n), AccountId: ACCOUNTS[0] }, minutesAgo(10));
@@ -693,13 +693,13 @@ describe('a removal asked for a preview of thousands of records, with what hangs
     });
     const removal = await removeRunRecords(org, plan, { ...SPAN, includeChanged: false });
 
-    expect(byObject(outcome.preview?.objects ?? []).Account).toMatchObject({
-      toDelete: 1,
-      keptDependents: 1,
-    });
+    const said = byObject(outcome.preview?.objects ?? []).Account;
+    expect(said).toMatchObject({ toDelete: 2, cameAlong: { count: 2_000, objects: ['Contact'] } });
+    expect(said).not.toHaveProperty('keptDependents');
     expect(removal.objects.find((o) => o.objectApiName === 'Account')).toMatchObject({
-      deleted: 1,
-      keptDependents: 1,
+      deleted: 2,
+      keptDependents: 0,
+      cameAlong: { count: 2_000, objects: ['Contact'] },
     });
   });
 });

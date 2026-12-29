@@ -70,6 +70,7 @@ import {
 } from '../../core/engine/bulkJobCost.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { DUPLICATE_SET_OBJECT } from '../forge/duplicateRecordSets.js';
+import { pagesPastTheFirst } from '../forge/everyDependent.js';
 import { BULK_DELETE_JOB_RECORDS, BULK_DELETE_THRESHOLD } from '../forge/ForgeRunRemoval.js';
 import {
   apiBudgetCheckOf,
@@ -1054,6 +1055,11 @@ function deletesCost(records: number, objectApiName: string | undefined): Cost {
  * contacts held nothing but their account relations was estimated 173
  * requests and sent 84, twenty relationships priced five reads each.
  *
+ * Told how many records hang from an object's through each relationship
+ * (`under`), the pages past the first of a read that fills its limit are
+ * counted (`pagesPastTheFirst`): uncounted, a rewind of an account under
+ * which 2,000 opportunities hung said 76 requests and sent 84.
+ *
  * @param pageRecords - The records of an object the removal is handed a page
  *   at a time, and checks its dependents for a page at a time: a rewind's
  *   spooled plan comes in pages of 2,000 (`RUN_RECORDS_PAGE`), each of more
@@ -1066,6 +1072,7 @@ export function removalCost(
     dependents: number;
     pointing?: number;
     objectApiName?: string;
+    under?: readonly number[];
   }>,
   pageRecords = Number.POSITIVE_INFINITY,
 ): Cost {
@@ -1073,10 +1080,13 @@ export function removalCost(
   if (removed.length === 0) return NOTHING;
   return sum(
     calls(REMOVAL_FIXED_REQUESTS, SECONDS_PER_SMALL_CALL),
-    ...removed.map(({ records, dependents, pointing, objectApiName }) => {
+    ...removed.map(({ records, dependents, pointing, objectApiName, under }) => {
       const batchCount = batches(records);
       /** Per page: one of more than one batch asks each relationship first, and reads those that answer. */
-      let dependentReads = 0;
+      let dependentReads = (under ?? []).reduce(
+        (pages, rows) => pages + pagesPastTheFirst(rows, batchCount),
+        0,
+      );
       const readsOf = (page: number): number =>
         page > 1 ? dependents + Math.min(pointing ?? dependents, dependents) * page : dependents;
       for (let left = records; left > 0; left -= pageRecords) {
@@ -1951,6 +1961,24 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
         mayHangFrom(child, child.objectApiName, held, input.relationships)
       );
     });
+  /**
+   * How many records hang from those of `object` the removal is handed, by
+   * object: those outside the checkpoint, those Salesforce writes of its own,
+   * and those of the checkpoint that go with a parent, never sent.
+   */
+  const hangingUnder = (object: RewindDiffObject): number[] => {
+    const held = heldOf.get(object.objectApiName);
+    const withParent = [...(along ?? [])].filter(
+      ([name, count]) =>
+        count > 0 &&
+        held !== undefined &&
+        mayHangFrom(heldOf.get(name), name, held, input.relationships),
+    );
+    return [
+      ...[...object.outside, ...(object.platformRows ?? [])].map(({ count }) => count),
+      ...withParent.map(([, count]) => count),
+    ];
+  };
   const topBatches = objects.reduce((total, object) => total + batches(sentBack(object)), 0);
   const sets = input.duplicateSets ?? 0;
   // The org's objects, described once a record with children to read comes
@@ -2033,6 +2061,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
           records: sentFirst(object),
           dependents: relationships(object.objectApiName).dependents,
           pointing: relationships(object.objectApiName).pointing,
+          under: hangingUnder(object),
         })),
         ...deletedOutsideOf(input.diff).map(({ objectApiName, count }) => ({
           objectApiName,
