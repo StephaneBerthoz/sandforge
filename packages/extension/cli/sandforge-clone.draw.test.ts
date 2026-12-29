@@ -23,15 +23,14 @@ import {
   fitKeyWords,
   main,
   parseArgs,
-  sampleJson,
   sampleLines,
   sampleReadsLine,
   sampleRefusalExit,
-  sampleResultJson,
   sampleResultLines,
   wholeOrgQuestionWords,
   wholeOrgRunConfig,
 } from './sandforge-clone';
+import { sampleJson, sampleResultJson } from './clone/sampleJson.js';
 import { forgeRunFingerprint } from '../src/modules/forge/runFingerprint.js';
 import { SamplePlan } from '../src/modules/forge/sample/samplePlanStore.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';

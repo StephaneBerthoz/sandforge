@@ -6212,14 +6212,16 @@ test('the Forge reference and the exit codes say every --fit flag, the JSON and 
   );
   const keys = [...dryKeys.matchAll(/`([a-zA-Z]+)`/g)].map((match) => match[1]);
   assert.ok(keys.length >= 25, 'the paragraph no longer lists the keys of wholeOrg.sample');
-  const sampleJson = exportedFunction(clone, cliFile, 'sampleJson');
+  const jsonFile = 'packages/extension/cli/clone/sampleJson.ts';
+  const json = read(...jsonFile.split('/'));
+  const sampleJson = exportedFunction(json, jsonFile, 'sampleJson');
   assert.deepEqual(
     keys.filter((key) => !new RegExp(`\\b${key}\\b`).test(sampleJson)),
     [],
     'the page names keys of wholeOrg.sample the clone does not write',
   );
   assert.match(clone, /\.\.\.\(dry\.sample \? \{ sample: sampleJson\(dry\.sample\) \} : \{\}\),/);
-  const resultJson = exportedFunction(clone, cliFile, 'sampleResultJson');
+  const resultJson = exportedFunction(json, jsonFile, 'sampleResultJson');
   for (const key of ['written', 'goneSinceTheSample', 'changedSinceTheSample', 'leftEmpty']) {
     assert.match(line, new RegExp(`\`${key}\``));
     assert.match(resultJson, new RegExp(`\\b${key}\\b`), `result.sample no longer holds ${key}`);

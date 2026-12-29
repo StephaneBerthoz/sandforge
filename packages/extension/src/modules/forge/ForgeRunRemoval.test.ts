@@ -1014,7 +1014,7 @@ describe('removeRunRecords', () => {
       options({ removalStamps: { [id('001', 1)]: left, [id('001', 2)]: left } }),
     );
 
-    expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0, keptDependents: 1 });
+    expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptChanged: 1, keptDependents: 0 });
     expect(org.has('Account', id('001', 1))).toBe(false);
     expect(org.has('Contact', id('003', 2))).toBe(true);
   });

@@ -51,13 +51,8 @@ vi.mock('../src/modules/sync/SyncOrchestrator.js', () => ({
 
 import { makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
-import {
-  main,
-  readRunSummary,
-  restoredLines,
-  runOfSummary,
-  writeCheckLines,
-} from './sandforge-sync.js';
+import { main, readRunSummary, runOfSummary, writeCheckLines } from './sandforge-sync.js';
+import { restoredLines } from './syncRemovalLines.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;

@@ -54,6 +54,7 @@ const SYNC_CONFIG_STORE = source('packages/extension/src/modules/sync/SyncConfig
 const SYNC_REMOVAL_HANDLER = source('packages/extension/src/bridge/handlers/SyncRemovalHandler.ts');
 const SYNC_RUN_CREATIONS = source('packages/extension/src/modules/sync/SyncRunCreations.ts');
 const SYNC_CLI = source('packages/extension/cli/sandforge-sync.ts');
+const SYNC_REMOVAL_LINES = source('packages/extension/cli/syncRemovalLines.ts');
 const FIELD_MAPPING = source('packages/extension/src/modules/sync/FieldMapping.ts');
 const SYNC_WRITE_ORDER = source('packages/extension/src/modules/sync/syncWriteOrder.ts');
 const SYNC_RUN_VERIFIER = source('packages/extension/src/modules/sync/SyncRunVerifier.ts');
@@ -382,7 +383,7 @@ describe('docs/modules/sync.md', () => {
     expect(SYNC_REMOVAL_HANDLER).toContain('return guardTierOf(org);');
     expect(SYNC_REMOVAL_HANDLER).toContain("action: 'cleanup_delete',");
     expect(SYNC_DELTA).toContain("if (entry.removedAt !== undefined) reasons.push('removed');");
-    expect(SYNC_CLI).toContain(
+    expect(SYNC_REMOVAL_LINES).toContain(
       'if (org.sandbox || isDeveloperEdition(org.edition)) return undefined;',
     );
 

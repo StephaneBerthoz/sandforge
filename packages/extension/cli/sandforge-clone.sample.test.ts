@@ -36,16 +36,15 @@ import {
   main,
   parseArgs,
   sampleBudgetOf,
-  sampleJson,
   sampleLines,
   sampleReadsLine,
   sampleRefusalExit,
-  sampleResultJson,
   sampleResultLines,
   samplingProgressPrinter,
   wholeOrgQuestionWords,
   wholeOrgRunConfig,
 } from './sandforge-clone';
+import { sampleJson, sampleResultJson } from './clone/sampleJson.js';
 import { forgeRunFingerprint } from '../src/modules/forge/runFingerprint.js';
 import { ForgeRunGateError, sampleGateErrorOf } from '../src/modules/forge/ForgeRunGate.js';
 import { SampleRefusedError } from '../src/modules/forge/sample/sampleDrawing.js';

@@ -72,16 +72,14 @@ import { listSweep, sweepParts } from '../src/modules/forge/ForgeRunSweep.js';
 import { bothRecorders, memoryCreations } from './syncRecorders.js';
 import {
   cliAllowsDeletes,
-  configurationToldLines,
   main,
   parseRemoveArgs,
   readRunSummary,
-  removalRefusal,
   removalsPathOf,
-  removalSummaryLines,
   runOfSummary,
   savedConfigStore,
 } from './sandforge-sync.js';
+import { configurationToldLines, removalRefusal, removalSummaryLines } from './syncRemovalLines.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
