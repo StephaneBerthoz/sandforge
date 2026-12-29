@@ -32,6 +32,18 @@ children, is counted: not the child accounts of an account the clone read
 because a contact names it. When the source refuses the count, the note says
 that those records were left out and could not be counted.
 
+What goes with a record, and that the graph stops before, is counted the same
+way: the lines, the contact roles and the team of an opportunity, the comments
+and the emails of a case, the detail records of a custom object. A clone one
+level deep reaches the cases of an account and not what was said on them, and
+says so among its notes, with how deep a clone brings them: `2 CaseComment
+records of the Case records cloned were left out: the graph of this clone stops
+before CaseComment.` So does a clone whose graph met its cap on objects, or whose
+template leaves the object out. What Salesforce writes itself with the record,
+such as the owner's place in an opportunity's team, is not counted. The
+relations of an email are the exception: they follow the email whatever the
+depth, so that it is [tied to its contacts](#emails-and-who-they-are-tied-to).
+
 Tasks and events are read with those the org archived, which a query no longer
 answers: through `queryAll`, `IsDeleted = false` keeping the recycle bin out.
 The run says how many of those it read are archived, and a filter
@@ -996,6 +1008,32 @@ of the same username, as its other lookups at a user. Autopilot, Seed's copy
 from another org and a Sync tie the emails they write the same way, a user by
 id alone; a load of a frozen dataset ties the contacts and leads the dataset
 holds.
+
+### The tasks of an email
+
+Salesforce writes the tasks of an email too. As an email is tied to its
+contacts, it deletes the task the email names (`ActivityId`) and writes one for
+each of them. So whatever writes emails — a clone, Autopilot, a Sync, Seed's
+copy from another org, the load of a frozen dataset, a checkpoint's rewind or
+its replay — takes them in this order: the email without the task it names, its
+relations, then the tasks. A task of the source is linked to the one Salesforce
+wrote for the same contact on the same record, never sent beside it, and an
+update gives it what the source's holds: its status, its subject, the comments
+someone typed on it. That update starts the target's automation of tasks. A
+task Salesforce wrote none for is written as any other, and an email of a case
+that is tied to nobody still names its task.
+
+- A field the target does not take is named with how many tasks went without
+  it, and why: `2 linked without Priority: …`.
+- Those tasks are counted as linked and as written by the platform, not as
+  records the run created. The verification counts them with the run's own, and
+  Salesforce deletes them with their email when a removal deletes it.
+- Salesforce writes a task for every contact an email is tied to. Where the
+  source holds none for one of them, the target has a task more than the
+  source, as Salesforce wrote it.
+- When the target refuses to tie an email of a case, the email stays without
+  the task it names, and the run says so: only the creation of an email names
+  one. The task itself is written.
 
 ## Error structure
 
