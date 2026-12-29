@@ -53,6 +53,21 @@ describe('ForgeRunStore', () => {
     expect(again.mappedSize).toBe(1);
   });
 
+  it('says, to a part that takes the run up, which lookups an update was sent for and never set', () => {
+    const { store, file } = freshStore();
+    store.leftOwed(tgt('003', 1), 'ReportsToId');
+    expect(store.wasLeftOwed(tgt('003', 1), 'ReportsToId')).toBe(true);
+    store.flush();
+
+    const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    again.beginPart(at);
+    expect(again.wasLeftOwed(tgt('003', 1), 'ReportsToId')).toBe(true);
+    // Another lookup of it, and another record, were not sent; and none is taken for one set.
+    expect(again.wasLeftOwed(tgt('003', 1), 'AccountId')).toBe(false);
+    expect(again.wasLeftOwed(tgt('003', 2), 'ReportsToId')).toBe(false);
+    expect(again.wasPatched(tgt('003', 1), 'ReportsToId')).toBe(false);
+  });
+
   it('keeps the target’s clock as the part first writes and as it ends, beside what it wrote', async () => {
     const { store, file } = freshStore();
     const read = vi.fn(async () => ({ at: '2026-10-14T08:00:01.000Z', ahead: 3_600_000 }));

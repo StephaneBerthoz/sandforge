@@ -392,6 +392,7 @@ import {
   rootsStatement,
   rootsStorageStop,
 } from '../../modules/forge/stages/QueryRoots.js';
+import { lookupsOwedIn } from '../../modules/forge/stages/lookupsOwed.js';
 import {
   RootPlanError,
   RootPlanSweepError,
@@ -4038,12 +4039,14 @@ export class ForgeHandler implements DomainHandler {
       // bound too: its plan goes with its journal, and a run that ended with
       // records refused dropped it, its Retry drawing another sample in place
       // of the plan it had written most of.
+      const owesLookups = !dryRun && lookupsOwedIn(counted.errors).length > 0;
       const keepsItsJournal =
         counted.remapInJournal === true ||
         (sample !== undefined && counted.status !== 'success') ||
         // The calls it never had an answer of are looked for by what its
         // journal kept of them, before a retry or a removal.
-        counted.mayHaveBeenWritten !== undefined;
+        counted.mayHaveBeenWritten !== undefined ||
+        owesLookups;
       const inJournal =
         keepsItsJournal && store && journalId
           ? { journalId, journalPart: Math.max(0, store.partCount - 1) }
@@ -4093,7 +4096,9 @@ export class ForgeHandler implements DomainHandler {
             }
           : { ...counted, ...inJournal, ...muted, ...checkpoint };
       if ('journalId' in inJournal && !dryRun) {
-        journalAfter = { keep: true, status: 'success', forgeId: result.forgeId };
+        // Lookups it could not set are what a part taking it up is for.
+        const status = owesLookups ? 'failure' : 'success';
+        journalAfter = { keep: true, status, forgeId: result.forgeId };
       }
 
       // Arm the duplicate cooldown only when the run created something: a
@@ -4152,10 +4157,11 @@ export class ForgeHandler implements DomainHandler {
 
       await endJournal();
       throttledSampling.flush();
+      const resumable = owesLookups && journalAfter.keep;
       const response = buildResponse(this.deps, msg, 'forge:execute:response', {
         // With what it ran with, as its history entry: the results offer the
         // verification of an anonymized run's values by it.
-        result: { ...result, ...forgeRanWith(config) },
+        result: { ...result, ...forgeRanWith(config), ...(resumable ? { resumable } : {}) },
         operationId,
         ...(resume ? { choices } : {}),
         // Held to the type the page reads it by: a field the gate renames or
@@ -4167,6 +4173,7 @@ export class ForgeHandler implements DomainHandler {
       this.dmlTracker.markCompleted(forgeOpId);
       sendOperationCompleted(this.deps, operationId, { status: result.status });
       listForgeRunEnded(this.liveTracker, operationId, result, dryRun);
+      if (resumable) this.liveTracker?.offerResume(operationId, result.forgeId);
     } catch (caught: unknown) {
       throttledSampling.flush();
       // A sample refused as its plan was drawn or taken up — too large to

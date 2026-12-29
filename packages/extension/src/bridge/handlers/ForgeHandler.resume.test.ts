@@ -382,6 +382,53 @@ describe('a run taken up where it stopped', () => {
     });
   });
 
+  it('keeps a run that ended owing a lookup with its journal, and offers to take it up until it is set', async () => {
+    const owed = [
+      { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: [NEW_CONTACT] },
+    ];
+    const owing: ForgeExecutionResult = {
+      ...DONE,
+      forgeId: 'forge-owing',
+      status: 'partial',
+      errors: [
+        {
+          objectApiName: '__pass2__',
+          stage: 'insert',
+          failedCount: 1,
+          attemptedCount: 1,
+          samples: [],
+          lookupsOwed: owed,
+        },
+      ],
+    };
+    const { handler } = windowRunning(async (_graph, _config, options) => {
+      const store = options?.stream?.store;
+      store?.beginPart(new Date());
+      store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
+      return owing;
+    });
+    await send(handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+
+    const answer = posted('forge:execute:response')[0]?.payload.result as ForgeExecutionResult;
+    expect(answer).toMatchObject({ forgeId: 'forge-owing', status: 'partial', resumable: true });
+    expect((await history(handler))[0]).toMatchObject({ forgeId: 'forge-owing', resumable: true });
+    expect(
+      configStore.get<ForgeExecutionResult[]>('forge:history')?.[0]?.resumable,
+    ).toBeUndefined();
+    expect(tracker.getAll()).toEqual([
+      expect.objectContaining({ status: 'partial', resumeRun: 'forge-owing' }),
+    ]);
+
+    // Taken up, it sets it, and is offered no more.
+    const next = windowRunning(async (_graph, _config, options) => {
+      expect(options?.stream?.store?.mapping(CONTACT)).toMatchObject({ targetId: NEW_CONTACT });
+      return DONE;
+    });
+    await send(next.handler, 'wv-resume', 'forge:resume-run', { forgeId: 'forge-owing' });
+    expect(next.execute).toHaveBeenCalledTimes(1);
+    expect((await history(next.handler)).some((entry) => entry.resumable)).toBe(false);
+  });
+
   it('takes the run up from its journal: as it was set up, what it wrote found and linked to', async () => {
     const { stopped } = await cancelledRun();
     const { handler, execute } = windowRunning(async (_graph, _config, options) => {

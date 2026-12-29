@@ -240,6 +240,11 @@ describe('LiveOperationTracker', () => {
     tracker.complete('op-2');
     tracker.offerResume('op-2', 'forge-2');
     expect(tracker.get('op-2')?.resumeRun).toBeUndefined();
+    // One that ended owing lookups, partial, can be taken up too.
+    tracker.register('op-3', 'forge', 'Executing forge operation');
+    tracker.partial('op-3');
+    tracker.offerResume('op-3', 'forge-3');
+    expect(tracker.get('op-3')?.resumeRun).toBe('forge-3');
   });
 
   it('getActive returns only running or paused', () => {

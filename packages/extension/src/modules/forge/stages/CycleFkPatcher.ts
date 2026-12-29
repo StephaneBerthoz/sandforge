@@ -42,6 +42,11 @@
  * of the first pass do (`UpdateResends`). And a refusal that names some of
  * the lookups of an update leaves those empty and no other: the rest of the
  * update goes again without them.
+ *
+ * What the target refused none of and still does not have — the network broke
+ * the call each time, a record stayed locked — is owed (`lookupsOwed.ts`):
+ * handed back to the run while it has a pass to come, and named in the report
+ * of the last one, for the run to be taken up.
  */
 
 import type {
@@ -80,6 +85,7 @@ import {
   type PendingFkUpdate,
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
+import { LookupsOwed, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
 /** Inputs for {@link patchCycleFkUpdates}. */
@@ -110,7 +116,7 @@ export interface CycleFkPatchInput {
    * and may well resolve later.
    */
   deferUnresolved?: boolean;
-  /** Collects the updates that could not be resolved, when deferring. */
+  /** Collects the updates that could not be resolved, or whose call broke, when deferring. */
   stillPending?: PendingFkUpdate[];
   /**
    * Whether the run was cancelled, asked before each call. Once it says so,
@@ -133,6 +139,13 @@ export interface CycleFkPatchInput {
    * part taking the run up would send its lookups again.
    */
   onAnswered?: () => void;
+  /**
+   * Told of each update sent that the target neither took nor refused, as far
+   * as the pass knows, before `onAnswered`: a run that keeps its journal says
+   * so there, and a part that takes it up looks at its lookups in the target
+   * before it sets them.
+   */
+  onLeftOwed?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
   /**
    * Told of each lookup of an update a lookup filter of the target refused,
    * which stays empty: the record, by its id in the target, and the field.
@@ -294,6 +307,11 @@ function splitOnTheNamed(
   return lookupsIn(rest) > 0 ? { named, rest } : undefined;
 }
 
+/** What a lookup of a record is found by. */
+function lookupKey(recordId: string, fieldName: string): string {
+  return `${recordId}\u0000${fieldName}`;
+}
+
 /** The lookups one update fills in: every field it carries but the record's Id. */
 function lookupsIn(update: Record<string, unknown>): number {
   return Object.keys(update).filter((field) => field !== 'Id').length;
@@ -444,6 +462,10 @@ export class CycleFkPass {
   // lookup of two resolved when neither was written.
   private pass2Failed = 0;
   private readonly pass2Samples: ExecutionErrorSample[] = [];
+  /** Of those, the lookups the target refused none of: the run still owes them. */
+  private readonly owed = new LookupsOwed();
+  /** The lookups this pass was handed, by record and field, when it defers what it cannot set. */
+  private readonly handedOver = new Map<string, PendingFkUpdate>();
   /** The lookups of the calls a cancel kept from being sent, and their objects. */
   private notSent = 0;
   private readonly notSentObjects = new Set<string>();
@@ -565,6 +587,9 @@ export class CycleFkPass {
         });
       }
       return;
+    }
+    if (input.deferUnresolved && input.stillPending) {
+      this.handedOver.set(lookupKey(upd.newId, upd.fieldName), upd);
     }
     this.resolvedCount++;
   }
@@ -733,15 +758,13 @@ export class CycleFkPass {
         // its end, and nothing is not success: left uncounted, their lookups
         // read as resolved. Counted as left empty, as the insert of a batch
         // counts the rows its answer leaves out.
-        this.pass2Failed += lookupsIn(batch[i]);
-        if (this.pass2Samples.length < 3) {
-          this.pass2Samples.push({
-            recordSummary: summarizeRecordForError(batch[i]),
-            messages: [
-              `No result returned for record (API truncated batch: ${updateResults.length}/${batch.length})`,
-            ],
-          });
-        }
+        this.leaveOwed(
+          objectApiName,
+          [batch[i]],
+          [
+            `No result returned for record (API truncated batch: ${updateResults.length}/${batch.length})`,
+          ],
+        );
       } else if (r.success) {
         input.onPatched?.(objectApiName, batch[i]);
         this.countLockAnswer(objectApiName, batch[i], 'written');
@@ -754,6 +777,11 @@ export class CycleFkPass {
         const locked = refusedForALock(r) ? 'locked' : 'refused';
         this.countLockAnswer(objectApiName, batch[i], split ? 'goes-on' : locked);
         this.refused(objectApiName, split?.named ?? batch[i], r, notes.get(i));
+        // Locked through every send, it was refused for nothing it carries.
+        if (locked === 'locked') {
+          this.owed.add(objectApiName, batch[i]);
+          input.onLeftOwed?.(objectApiName, batch[i]);
+        }
       }
     }
   }
@@ -803,10 +831,11 @@ export class CycleFkPass {
   }
 
   /**
-   * Count the updates of a call that threw as left empty, with what it threw
-   * — or hand them back to be sent again, when it never reached the target.
-   * One rejected batch does not abandon the rest: the records in the other
-   * batches are independent FK patches.
+   * Settle the updates of a call that threw: sent again when it never reached
+   * the target, owed when no send of it had an answer (`leaveOwed`), and left
+   * empty, with what it threw, when the target refused it whole. One rejected
+   * batch does not abandon the rest: the records in the other batches are
+   * independent FK patches.
    */
   private callThrew(
     objectApiName: string,
@@ -814,8 +843,13 @@ export class CycleFkPass {
     err: unknown,
     left: UpdatesLeft,
   ): void {
-    if (left.again && whatTheWriteLeft(err) === 'not-received') {
+    const what = whatTheWriteLeft(err);
+    if (left.again && what === 'not-received') {
       left.again.push(...batch);
+      return;
+    }
+    if (what !== 'not-written') {
+      this.leaveOwed(objectApiName, batch, [extractErrorMessage(err)]);
       return;
     }
     for (const record of batch) this.pass2Failed += lookupsIn(record);
@@ -823,6 +857,42 @@ export class CycleFkPass {
       this.pass2Samples.push({
         recordSummary: `${objectApiName} batch failed`,
         messages: [extractErrorMessage(err)],
+      });
+    }
+  }
+
+  /**
+   * Leave the lookups of `updates` owed, no send of them having had an answer:
+   * handed back to a run that has a pass to come, otherwise counted as left
+   * empty and named, with why.
+   */
+  private leaveOwed(
+    objectApiName: string,
+    updates: readonly Record<string, unknown>[],
+    why: string[],
+  ): void {
+    const { stillPending, onLeftOwed } = this.input;
+    const kept = new LookupsOwed();
+    for (const update of updates) {
+      onLeftOwed?.(objectApiName, update);
+      const pending = Object.keys(update).flatMap((field) => {
+        const handed = this.handedOver.get(lookupKey(String(update['Id']), field));
+        return handed ? [handed] : [];
+      });
+      if (stillPending && pending.length > 0) {
+        stillPending.push(...pending);
+        this.resolvedCount -= pending.length;
+        continue;
+      }
+      this.pass2Failed += lookupsIn(update);
+      this.owed.add(objectApiName, update);
+      kept.add(objectApiName, update);
+    }
+    for (const lookup of kept.list()) {
+      if (this.pass2Samples.length >= 3) return;
+      this.pass2Samples.push({
+        recordSummary: `${objectApiName} ${recordsOwing(lookup)}: ${lookup.field} not set`,
+        messages: why,
       });
     }
   }
@@ -836,9 +906,9 @@ export class CycleFkPass {
    * goes again by REST, an update refused for a lock up to three times. A job
    * that wrote nothing has its updates sent by REST, and once the org says
    * the Bulk API does not update the object, every update of it after, as
-   * does a job that threw before the org held anything of it. A job lost once
-   * closed leaves its lookups said as not filled in — the target may hold
-   * them all the same.
+   * does a job that threw before the org held anything of it, a job lost once
+   * closed, and the updates a job never answered for: sent twice, an update
+   * sets the same lookups.
    *
    * An update a job's chunk refused for a limit goes again by REST as one a
    * call of `BULK_CHUNK` refused (`SplitRun.refusedIn`), out of the run's
@@ -908,18 +978,16 @@ export class CycleFkPass {
           await this.sendByRest(objectApiName, job);
           continue;
         }
-        // Closed, and what it did could not be read back.
-        for (const record of job) this.pass2Failed += lookupsIn(record);
-        if (this.pass2Samples.length < 3) {
-          this.pass2Samples.push({
-            recordSummary: `${objectApiName}: a Bulk API job of ${job.length} updates was lost`,
-            messages: [
-              extractErrorMessage(err),
-              'The target may hold any of these lookups: they are counted as left empty.',
-            ],
-          });
-        }
-        input.onAnswered?.();
+        // Closed, and what it did could not be read back: sent again by REST,
+        // each update sets what the job set, or would have.
+        logger.warn(
+          `[forge] ${objectApiName}: a Bulk API job of ${job.length} updates was lost ` +
+            `(${extractErrorMessage(err)}) — sent again by REST.`,
+        );
+        const lost = job;
+        await this.splitting.again.during('answerLost', () =>
+          this.sendByRest(objectApiName, lost, undefined, SENDS_AFTER_A_JOB),
+        );
         continue;
       }
       if (answer.aborted) {
@@ -948,14 +1016,6 @@ export class CycleFkPass {
           limitedAnswers.push(result);
         } else if (state === 'answered' && result?.success) {
           input.onPatched?.(objectApiName, record);
-        } else if (state === 'may-have-written') {
-          this.pass2Failed += lookupsIn(record);
-          if (this.pass2Samples.length < 3) {
-            this.pass2Samples.push({
-              recordSummary: summarizeRecordForError(record),
-              messages: ['The Bulk API job may have written this update without saying so.'],
-            });
-          }
         } else if (state !== 'answered' || !result || goesAgainByRest(result)) {
           again.push(record);
           if (state === 'answered' && result && refusedForALock(result)) {
@@ -1046,6 +1106,7 @@ export class CycleFkPass {
         failedCount: leftEmpty,
         attemptedCount: totalAttempted,
         samples: [...stoppedSample, ...this.pass2Samples, ...this.unresolved].slice(0, 3),
+        ...(this.owed.count > 0 ? { lookupsOwed: this.owed.list() } : {}),
       };
     }
     return null;

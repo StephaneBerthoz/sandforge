@@ -2582,6 +2582,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
       // Written, and counted so: left drafts, short of their source's status.
       ...(e.leftDraft === true ? { leftDraft: true } : {}),
       ...(e.perhapsDraft !== undefined ? { perhapsDraft: e.perhapsDraft } : {}),
+      // The lookups the run still owes, by the records that lack them.
+      ...(e.lookupsOwed ? { lookupsOwed: e.lookupsOwed } : {}),
     })),
     // remapTable only included in JSON output for CI consumers; the
     // text output stays terse (use --remap-csv for the file dump).

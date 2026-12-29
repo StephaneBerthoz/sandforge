@@ -16,6 +16,7 @@ import {
 } from '../src/modules/forge/forgeAborted.js';
 import { uncertainRows, type InFlightReconciliation } from '../src/modules/forge/ForgeInFlight.js';
 import type { StoredMapping } from '../src/modules/forge/ForgeRunStore.js';
+import { lookupsOwedIn, recordsOwing } from '../src/modules/forge/stages/lookupsOwed.js';
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
 import { wroteSome } from '../src/modules/forge/wroteSome.js';
 import { SANDBOX_HOST_WORDS, signInLine } from '../src/core/connection/signInLine.js';
@@ -237,7 +238,8 @@ const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
 /**
  * What a run that went to its end leaves to the run that takes it up, a line
  * each: the records never sent, a call to `target` having thrown; the files
- * whose answer was lost, each sent, and perhaps in the target; the orders and
+ * whose answer was lost, each sent, and perhaps in the target; the lookups its
+ * second pass could not set, by the records that lack them; the orders and
  * contracts still drafts, and those that may be, the target not having said.
  * Nothing of a run that left none of them.
  */
@@ -270,6 +272,11 @@ export function leftToTakeUp(
             `${again} looks for it there, and sends it only when it is not.`,
         ]
       : []),
+    ...lookupsOwedIn(errors).map(
+      (owed) =>
+        `${owed.objectApiName} ${recordsOwing(owed)}: ${owed.field} is not set, the call that sets ` +
+        `it having failed each time it was sent to ${target}. ${again} sets it.`,
+    ),
     ...(still
       ? [
           `${still} still in Draft in ${target}. ${again} gives them their status back, once ` +

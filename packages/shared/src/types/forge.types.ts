@@ -1610,6 +1610,26 @@ export interface ForgeExecutionError {
    * Absent from every other report.
    */
   leftDraftAsAsked?: boolean;
+  /**
+   * Of the lookups the second pass left empty, those it could not set though
+   * the target refused none of them: the network broke their call each time it
+   * went, or a record they need stayed locked. The run still owes them: its
+   * journal keeps them, and taking it up or retrying it sets them. Counted in
+   * `failedCount`. Absent when the pass left none so.
+   */
+  lookupsOwed?: ForgeLookupsOwed[];
+}
+
+/** The lookups of one field a run could not set and still owes. */
+export interface ForgeLookupsOwed {
+  /** API name of the object of the records. */
+  objectApiName: string;
+  /** API name of the lookup. */
+  field: string;
+  /** How many records it is not set on. */
+  count: number;
+  /** The first of those records, by their ids in the target. */
+  recordIds: string[];
 }
 
 /**

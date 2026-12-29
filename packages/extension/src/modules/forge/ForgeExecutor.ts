@@ -17,6 +17,7 @@ import type {
   ForgeGraph,
   ForgeGraphEdge,
   ForgeGraphNode,
+  ForgeLookupsOwed,
   ForgeLookupsLeftEmpty,
   ForgeNodeStatus,
   ForgeOrphanParentsCapped,
@@ -247,6 +248,7 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
+import { leftOwedIn, lookupsNotSetSince } from './stages/LookupsLeftOwed.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore } from './stages/LookupsOwedAgain.js';
 import {
@@ -1755,6 +1757,8 @@ export interface ExecutionObjectError {
   perhapsDraft?: number;
   /** Those left drafts because the run excludes what their status needs: see `ForgeExecutionError.leftDraftAsAsked`. */
   leftDraftAsAsked?: boolean;
+  /** The lookups the second pass still owes: see `ForgeExecutionError.lookupsOwed`. */
+  lookupsOwed?: ForgeLookupsOwed[];
 }
 
 /**
@@ -6554,7 +6558,8 @@ export class ForgeExecutor {
     // Taking up a run that filled in its lookups from memory: what its earlier
     // parts owed and never filled in is owed again, with this part's own.
     if (twoPhase && state.store) {
-      state.pendingFkUpdates.push(...state.store.owedLeftByEarlierParts());
+      const owed = state.store.owedLeftByEarlierParts();
+      state.pendingFkUpdates.push(...(await this.notSetSince(state, owed)));
     }
     const runOrder = twoPhase ? sortedNodes : await this.singlePassOrder(state);
     // A scoped read takes its turns in this order, save a node that waits for
@@ -18117,12 +18122,14 @@ export class ForgeExecutor {
   /**
    * What a second pass tells the run of the lookups the target refused it:
    * those a lookup filter left empty, and the account of a contact, whose
-   * relations not written yet are held back.
+   * relations not written yet are held back. Of those it neither took nor
+   * refused, what the journal keeps (`ForgeRunStore.leftOwed`).
    */
   private toldOfRefusedLookups(
     state: ExecutionState,
-  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused'> {
+  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused' | 'onLeftOwed'> {
     return {
+      onLeftOwed: leftOwedIn(state.store),
       onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
       onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
     };
@@ -18349,7 +18356,18 @@ export class ForgeExecutor {
   ): Promise<PendingFkUpdate[]> {
     if (state.config.dryRun) return owed;
     const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
-    return withoutThoseFilledInSince(org, owed, (id) => state.remapper.get(id) !== undefined);
+    return withoutThoseFilledInSince(org, await this.notSetSince(state, owed), (id) =>
+      Boolean(state.remapper.get(id)),
+    );
+  }
+
+  /** Of the lookups owed, those to set: see `lookupsNotSetSince`. */
+  private notSetSince(
+    { store, remapper, errors, targetOrgId }: ExecutionState,
+    owed: PendingFkUpdate[],
+  ): Promise<PendingFkUpdate[]> {
+    const org = { queryRecords: this.deps.queryRecords, targetOrgId };
+    return lookupsNotSetSince(org, owed, { store, remapper, errors });
   }
 
   /**

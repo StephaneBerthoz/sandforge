@@ -242,15 +242,15 @@ export class LiveOperationTracker {
   }
 
   /**
-   * Offer to take up, where it stopped, a run that ended part way: its entry
-   * names the run (`forgeId`), which Resume takes up while the entry is
-   * listed.
-   * @param operationId - ID of the operation, cancelled or failed.
+   * Offer to take up, where it stopped, a run that ended part way, or owing
+   * what a call could not set: its entry names the run (`forgeId`), which
+   * Resume takes up while the entry is listed.
+   * @param operationId - ID of the operation, cancelled, failed or partial.
    * @param forgeId - The run's id in the Forge history.
    */
   offerResume(operationId: string, forgeId: string): void {
     const op = this.operations.get(operationId);
-    if (!op || (op.status !== 'cancelled' && op.status !== 'failed')) return;
+    if (!op || !['cancelled', 'failed', 'partial'].includes(op.status)) return;
     op.resumeRun = forgeId;
     this.notifyChange();
   }

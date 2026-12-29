@@ -1,0 +1,232 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection, DescribeSObjectResult } from 'jsforce';
+
+vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
+});
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
+import { typedWord } from './invocation.js';
+import { main } from './sandforge-clone';
+
+/*
+ * The network goes between the insert of two contacts and the update that has
+ * one report to the other. The command said `Pass 2: 0/1 resolved`, exited 0,
+ * named neither contact, and refused its own journal to --resume.
+ */
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+const ACCOUNT = '001000000000001AAA';
+const REPORT = '003000000000001AAA';
+const BOSS = '003000000000002AAA';
+/** The contact that reports, as the target names it. */
+const REPORT_THERE = '003000000000900AAA';
+const BOSS_THERE = '003000000000901AAA';
+
+const field = (name: string, more: Record<string, unknown> = {}) => ({
+  name,
+  type: 'string',
+  createable: true,
+  updateable: true,
+  nillable: true,
+  referenceTo: [],
+  relationshipName: null,
+  cascadeDelete: false,
+  ...more,
+});
+const lookup = (name: string, object: string) =>
+  field(name, { type: 'reference', referenceTo: [object] });
+
+const describes: Record<string, DescribeSObjectResult> = Object.fromEntries(
+  [
+    {
+      name: 'Account',
+      keyPrefix: '001',
+      fields: [field('Name')],
+      childRelationships: [
+        { childSObject: 'Contact', field: 'AccountId', relationshipName: 'Contacts' },
+      ],
+    },
+    {
+      name: 'Contact',
+      keyPrefix: '003',
+      fields: [field('LastName'), lookup('AccountId', 'Account'), lookup('ReportsToId', 'Contact')],
+      childRelationships: [],
+    },
+  ].map(({ fields, ...object }) => [
+    object.name,
+    {
+      createable: true,
+      recordTypeInfos: [],
+      ...object,
+      fields: [field('Id', { type: 'id', createable: false, updateable: false }), ...fields],
+    } as unknown as DescribeSObjectResult,
+  ]),
+);
+
+const ROWS: Record<string, FakeRow[]> = {
+  Account: [{ Id: ACCOUNT, Name: 'Example' }],
+  Contact: [
+    { Id: REPORT, LastName: 'Report', AccountId: ACCOUNT, ReportsToId: BOSS },
+    { Id: BOSS, LastName: 'Boss', AccountId: ACCOUNT, ReportsToId: null },
+  ],
+};
+
+/** An org holding `tables`, that keeps what it is sent; `network` may break an update. */
+function fakeOrg(orgId: string, tables: Record<string, FakeRow[]>, network = { cut: false }) {
+  const updated: Array<Record<string, unknown>> = [];
+  const inserted: string[] = [];
+  const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+  const conn = {
+    sobject: (name: string) => ({
+      describe: async () => describes[name],
+      create: async (records: FakeRow[]) => {
+        inserted.push(name);
+        return records.map((record, i) => {
+          const id = `${describes[name].keyPrefix}00000000090${i}AAA`;
+          (tables[name] ??= []).push({ ...record, Id: id });
+          return { id, success: true, errors: [] };
+        });
+      },
+      update: async (records: FakeRow[]) => {
+        if (network.cut) {
+          throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+        }
+        return records.map((record) => {
+          updated.push(record);
+          Object.assign(tables[name].find(({ Id }) => Id === record['Id']) ?? {}, record);
+          return { id: record['Id'], success: true, errors: [] };
+        });
+      },
+    }),
+    identity: async () => ({ user_id: '005000000000001AAA' }),
+    describeGlobal: async () => ({
+      sobjects: Object.values(describes).map(({ name, keyPrefix }) => ({ name, keyPrefix })),
+    }),
+    query: async (soql: string) => {
+      if (soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1') {
+        return page([{ Id: orgId, IsSandbox: true }]);
+      }
+      if (!/ FROM (Account|Contact)\b/.test(soql) || soql.includes('Date')) return page([]);
+      const counted = /^SELECT COUNT\(\) FROM (\w+)$/.exec(soql);
+      if (counted) return { ...page([]), totalSize: (tables[counted[1]] ?? []).length };
+      return page(selectRows(tables, soql));
+    },
+    queryMore: async () => page([]),
+    tooling: { query: async () => page([]), queryMore: async () => page([]) },
+    request: async () => ({}),
+    metadata: { read: async () => [] },
+  };
+  return { conn: conn as unknown as Connection, updated, inserted, network };
+}
+
+describe('sandforge clone, the network gone as it sets its last lookup', () => {
+  let dir: string;
+  let said: string[];
+  let target: ReturnType<typeof fakeOrg>;
+
+  /** Clone the account from SRC to TGT; the exit code, 0 when the command ended by itself. */
+  async function clone(...extra: string[]): Promise<number | undefined> {
+    const line = `--record ${ACCOUNT} --depth direct --source SRC --target TGT --skip-preflight`;
+    try {
+      await main(['node', 'sandforge-clone.ts', ...line.split(' '), ...extra]);
+      return 0;
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.setTimerTickMode('nextTimerAsync');
+    dir = mkdtempSync(join(tmpdir(), 'sandforge-clone-owed-'));
+    vi.stubEnv('SANDFORGE_JOURNAL_DIR', dir);
+    said = [];
+    target = fakeOrg('00D000000000002AAA', {});
+    const orgs = { SRC: fakeOrg('00D000000000001AAA', ROWS), TGT: target };
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: '',
+      instanceUrl: `https://${alias.toLowerCase()}.example.com`,
+      accessToken: 'token',
+    }));
+    vi.mocked(makeConn).mockImplementation((org) => orgs[org.alias as 'SRC' | 'TGT'].conn);
+    const say = (line: unknown): boolean => {
+      said.push(String(line).trimEnd());
+      return true;
+    };
+    vi.spyOn(console, 'log').mockImplementation(say);
+    vi.spyOn(console, 'error').mockImplementation(say);
+    vi.spyOn(process.stdout, 'write').mockImplementation(say);
+    vi.spyOn(process.stderr, 'write').mockImplementation(say);
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** The journal the run said it writes. */
+  const journalSaid = (): string => {
+    const line = said.find((text) => text.startsWith('journal: ')) ?? '';
+    return line.slice('journal: '.length, line.indexOf(' (--resume'));
+  };
+
+  it('waits, names the contact and its lookup, and gives the line that sets it, which does', async () => {
+    target.network.cut = true;
+    const summary = join(dir, 'summary.json');
+
+    expect(await clone('--summary', summary)).toBe(0);
+
+    expect(said.filter((line) => line.includes('[waiting] Contact: '))).toHaveLength(3);
+    expect(said).toContain('status:  partial');
+    const journal = journalSaid();
+    expect(said).toContain(
+      `Contact ${REPORT_THERE}: ReportsToId is not set, the call that sets it having failed each ` +
+        `time it was sent to TGT. The same line with --resume ${typedWord(journal)} sets it.`,
+    );
+    const { result } = JSON.parse(readFileSync(summary, 'utf8')) as {
+      result: { errors: Array<{ lookupsOwed?: unknown }> };
+    };
+    expect(result.errors.flatMap(({ lookupsOwed }) => lookupsOwed ?? [])).toEqual([
+      {
+        objectApiName: 'Contact',
+        field: 'ReportsToId',
+        count: 1,
+        recordIds: [REPORT_THERE],
+      },
+    ]);
+
+    // The network back, the line given sets the lookup and writes nothing else.
+    target.network.cut = false;
+    target.inserted.length = 0;
+    said.length = 0;
+    expect(await clone('--resume', journal)).toBe(0);
+    expect(target.inserted).toEqual([]);
+    expect(target.updated).toEqual([{ Id: REPORT_THERE, ReportsToId: BOSS_THERE }]);
+    expect(said).toContain('status:  success');
+
+    // Set, it is owed no more: there is nothing left to take up.
+    said.length = 0;
+    expect(await clone('--resume', journal)).toBe(1);
+    expect(said.join('\n')).toContain('refused (RESUME_UNAVAILABLE)');
+  });
+});

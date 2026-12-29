@@ -77,6 +77,25 @@ describe('how a clone whose rows were not all sent goes on', () => {
     ]);
   });
 
+  it('names the records a lookup is not set on, and the line that sets it', () => {
+    const errors = [
+      {
+        ...orders,
+        objectApiName: '__pass2__',
+        lookupsOwed: [
+          { objectApiName: 'Account', field: 'ParentId', count: 1, recordIds: ['001A'] },
+          { objectApiName: 'Contact', field: 'ReportsToId', count: 5, recordIds: ['003A', '003B'] },
+        ],
+      },
+    ];
+    expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([
+      'Account 001A: ParentId is not set, the call that sets it having failed each time it was ' +
+        `sent to TGT. ${again} sets it.`,
+      'Contact 003A, 003B and 3 more: ReportsToId is not set, the call that sets it having failed ' +
+        `each time it was sent to TGT. ${again} sets it.`,
+    ]);
+  });
+
   it('names the orders and contracts left as drafts, and what gives them their status back', () => {
     const errors = [
       { ...orders, leftDraft: true },

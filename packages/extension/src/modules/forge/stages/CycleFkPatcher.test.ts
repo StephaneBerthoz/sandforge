@@ -435,9 +435,12 @@ describe('patchCycleFkUpdates', () => {
       attemptedCount: 2,
       samples: [
         {
-          recordSummary: 'Id=001NEW2 PrimaryContactId=003NEW1',
+          recordSummary: 'Account 001NEW2: PrimaryContactId not set',
           messages: ['No result returned for record (API truncated batch: 1/2)'],
         },
+      ],
+      lookupsOwed: [
+        { objectApiName: 'Account', field: 'PrimaryContactId', count: 1, recordIds: ['001NEW2'] },
       ],
     });
     const progress = vi.mocked(input.onProgress).mock.calls.map((c) => c[0]);

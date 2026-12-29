@@ -222,7 +222,7 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
     expect(error).toBeNull();
   });
 
-  it('updates by REST what a job wrote nothing of, and counts as left empty what a lost job may have written', async () => {
+  it('updates by REST what a job wrote nothing of, and what a lost job may have written', async () => {
     const { pending, remapper } = owing(2_000);
     const updateRecords = takingEvery();
 
@@ -242,18 +242,27 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
     );
     expect(updateRecords).toHaveBeenCalledTimes(10);
 
-    const lost = await patchCycleFkUpdates(
-      makeInput({
-        pendingFkUpdates: pending,
-        remapper,
-        updateRecords,
-        bulkUpdate: vi
-          .fn<BulkUpdateFn>()
-          .mockRejectedValue(new BulkJobLostError('750JOB', 'socket hang up')),
-      }),
-    );
-    expect(lost).toMatchObject({ failedCount: 2_000 });
-    expect(lost?.samples[0].messages).toContainEqual(expect.stringContaining('socket hang up'));
+    // An update comes to the same whether the job got to it or not.
+    updateRecords.mockClear();
+    const lost = new BulkJobLostError('750JOB', 'socket hang up');
+    const updating = (rest: typeof updateRecords) =>
+      patchCycleFkUpdates(
+        makeInput({
+          pendingFkUpdates: pending,
+          remapper,
+          updateRecords: rest,
+          bulkUpdate: vi.fn<BulkUpdateFn>().mockRejectedValue(lost),
+        }),
+      );
+    expect(await updating(updateRecords)).toBeNull();
+    expect(updateRecords).toHaveBeenCalledTimes(10);
+
+    // Lost there too, they are left empty, and owed.
+    const cut = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const left = await updating(vi.fn().mockRejectedValue(cut));
+    expect(left).toMatchObject({ failedCount: 2_000 });
+    expect(left?.samples[0].messages).toContainEqual(expect.stringContaining('socket hang up'));
+    expect(left?.lookupsOwed?.map(({ count }) => count)).toEqual([2_000]);
   });
 
   it('updates by REST what a job that threw before the org held anything of it was to update', async () => {
