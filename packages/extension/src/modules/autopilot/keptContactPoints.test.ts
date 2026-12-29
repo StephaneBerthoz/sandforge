@@ -56,9 +56,24 @@ describe('contactPointsOfRun', () => {
   it('says nothing of a run that wrote no record, unless a call lost its answer', () => {
     const none = { totalSuccess: 0, objectOutcomes: { Contact: outcome(0, 5) } };
     expect(contactPointsOfRun(none, RULES)).toBeUndefined();
-    expect(contactPointsOfRun({ ...none, mayHaveWritten: true }, RULES)).toMatchObject({
+    // The call that broke counts no record of its object, neither written nor
+    // refused; the leads were refused, and the target holds none of them.
+    const lost = {
+      totalSuccess: 0,
+      mayHaveWritten: true as const,
+      objectOutcomes: {
+        Contact: { ...outcome(0), mayHaveWritten: true as const },
+        Lead: outcome(0, 5),
+      },
+    };
+    expect(contactPointsOfRun(lost, RULES)).toEqual({
       neutralized: false,
-      replacedByFramework: [{ field: 'Email' }, { field: 'SMS_Number__c' }],
+      fields: [],
+      values: 0,
+      replacedByFramework: [
+        { objectApiName: 'Contact', field: 'Email' },
+        { objectApiName: 'Contact', field: 'SMS_Number__c' },
+      ],
     });
   });
 });

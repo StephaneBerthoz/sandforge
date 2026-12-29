@@ -25,8 +25,9 @@ export type RunContactPoints = Pick<
  * kept them and wrote no record.
  *
  * Of a run that kept them, it names each email or phone field a rule replaced
- * on an object the run wrote. It says nothing of the other fields but that
- * they were kept: an address may stand in a field no name gives to one.
+ * on an object the run wrote, or may have: a call that broke once sent. It
+ * says nothing of the other fields but that they were kept: an address may
+ * stand in a field no name gives to one.
  *
  * @param result - What the run came to; it holds the executor's report when it neutralized them.
  * @param rules - The rules of the plan's framework.
@@ -36,11 +37,10 @@ export function contactPointsOfRun(
   rules: readonly AutopilotAnonymizationRule[],
 ): ForgeContactPointsReport | undefined {
   if (result.contactPoints) return result.contactPoints;
-  const lost = result.mayHaveWritten === true;
-  if (result.totalSuccess === 0 && !lost) return undefined;
+  if (result.totalSuccess === 0 && result.mayHaveWritten !== true) return undefined;
   const wrote = (objectApiName: string): boolean => {
     const outcome = result.objectOutcomes?.[objectApiName];
-    return outcome !== undefined && (outcome.written > 0 || (lost && outcome.failed > 0));
+    return outcome !== undefined && (outcome.written > 0 || outcome.mayHaveWritten === true);
   };
   const replaced = rules
     .filter(
