@@ -906,6 +906,26 @@ Of a contact or an email the run created, the result lists them under
 `idRemapWithTheirRecord` too, and a removal's confirmation does not count them
 among the records it keeps.
 
+## Emails and who they are tied to
+
+The platform writes the relations of an email (`EmailMessageRelation`) itself,
+from its addresses, as the email goes in: one per address, tied to nobody. A
+relation of the source that names a contact, a lead or a user by its
+`RelationId` is sent once the email, and the contact or the lead, are in the
+target: the one the platform wrote for the same address and the same place on
+the email — from, to, copy, blind copy — takes it, and none is doubled. One
+that holds an address alone stays the platform's. The address of a relation is
+made unreachable, or anonymized, as the email's own is.
+
+What cannot be tied is counted on the object's line and in the results, as
+tied to nobody, with what is missing: the contact, the lead or the user the
+target does not hold. The platform writes those relations from the email's
+addresses, and no row fails for them. Take the contact or the lead into the
+run to have it tied; a user, whom no run copies, is tied where the target
+holds one under the same id, as two sandboxes of one production do.
+Autopilot, Seed's copy from another org, a Sync and a load of a frozen
+dataset tie the emails they write the same way.
+
 ## Error structure
 
 `ForgeExecutionResult.errors: ForgeExecutionError[]` is populated whenever any
