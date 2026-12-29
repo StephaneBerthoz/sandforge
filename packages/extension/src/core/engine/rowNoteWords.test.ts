@@ -16,16 +16,18 @@ import {
   type RefusedRow,
   type RefusingRules,
 } from '../../modules/forge/stages/refusingRules.js';
+import { notSaidWhy } from '../../modules/forge/stages/LookupsLeftOwed.js';
 import { notLinkedNote } from '../../modules/forge/uniquePersonalFields.js';
 import {
   errorsOfTheRefused,
   recordsSentAgain,
 } from '../../modules/frozendataset/recordsSentAgain.js';
-import { MAY_HAVE_BEEN_WRITTEN } from './brokenCall.js';
+import { MAY_HAVE_BEEN_DONE, MAY_HAVE_BEEN_WRITTEN } from './brokenCall.js';
 import { stillLockedNote, withStillLockedNote } from './lockedRows.js';
 
 const SRC = path.join(__dirname, '..', '..');
 const WRITER = 'modules/forge/stages/BatchWriter.ts';
+const SENT_AGAIN = 'core/connection/sentAgain.ts';
 const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
 const WHY = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A number starts with +33. [Phone]';
 
@@ -107,6 +109,25 @@ const LINES: readonly Line[] = [
       'deletes them.',
     'unansweredJob',
   ],
+  [
+    SENT_AGAIN,
+    "'Set there what the run was to give it, if it still lacks it.'",
+    'This record was changed in the org while the connection was down: it was left as it is. ' +
+      'Set there what the run was to give it, if it still lacks it.',
+    'changedMeanwhile',
+  ],
+  [
+    SENT_AGAIN,
+    "'Not sent: another row of its call was not.'",
+    'Not sent: another row of its call was not.',
+    'notSentWithAnother',
+  ],
+  [
+    'modules/forge/stages/LookupsLeftOwed.ts',
+    "'Set to another record since the run left it empty: left as it is.'",
+    'Set to another record since the run left it empty: left as it is.',
+    'setByOthers',
+  ],
 ];
 
 /** The notes a function or a constant writes whole: what the panel calls each, and what it holds. */
@@ -124,6 +145,8 @@ const SAID: ReadonlyArray<readonly [string, string, Record<string, string | numb
   ['limitSpent', governorLimitNotSplit(40), { max: 40 }],
   ['limitNone', governorLimitNotSplit(0), {}],
   ['unansweredOne', MAY_HAVE_BEEN_WRITTEN, {}],
+  ['unansweredChange', MAY_HAVE_BEEN_DONE, {}],
+  ['notSaidEmpty', notSaidWhy('A: b (c)'), { why: 'A: b (c)' }],
 ];
 
 const PICKLIST = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';

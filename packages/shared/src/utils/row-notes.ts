@@ -223,6 +223,35 @@ const NOTES: readonly Note[] = [
     ),
   },
   {
+    key: 'common.rowNote.unansweredChange',
+    said: ending(
+      `${UNANSWERED}whether the org changed or deleted this record is unknown\\. Run this again ` +
+        'once the org answers: doing it twice does no more than once\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.changedMeanwhile',
+    said: ending(
+      'This record was changed in the org while the connection was down: it was left as it is\\. ' +
+        'Set there what the run was to give it, if it still lacks it\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.notSentWithAnother',
+    said: ending('Not sent: another row of its call was not\\.'),
+  },
+  {
+    key: 'common.rowNote.notSaidEmpty',
+    said: ending(
+      'The target did not say whether it is still empty \\((?<why>[\\s\\S]+)\\): it was not set, ' +
+        'which could have written over what someone set since\\.',
+    ),
+  },
+  {
+    key: 'common.rowNote.setByOthers',
+    said: ending('Set to another record since the run left it empty: left as it is\\.'),
+  },
+  {
     key: 'common.rowNote.jobUnmatched',
     said: ending(
       'Bulk API job (?<job>\\S*) gave them no result of their own, and wrote records no row was ' +

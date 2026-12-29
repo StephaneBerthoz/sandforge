@@ -830,6 +830,18 @@ const STEPS: readonly Line[] = [
     '[waiting] Contact: a call never reached the target (UAT could not be reached). Sent again in 5 s (1 of 6).',
     'forge.step.waiting',
   ],
+  [
+    `${FORGE}/unreachedCalls.ts`,
+    "`the answer to ${update ? 'an update' : 'a call'} was lost`",
+    '[waiting] Contact: the answer to an update was lost (socket hang up). Sent again in 2 s (1 of 3).',
+    'forge.step.waitingAfterUpdate',
+  ],
+  [
+    `${FORGE}/unreachedCalls.ts`,
+    "`the answer to ${update ? 'an update' : 'a call'} was lost`",
+    '[waiting] ContentDocumentLink: the answer to a call was lost (socket hang up). Sent again in 2 s (1 of 3).',
+    'forge.step.waitingAfterCall',
+  ],
 ];
 
 const LINES = [...RUNS, ...STEPS];

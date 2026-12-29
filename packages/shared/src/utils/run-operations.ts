@@ -384,6 +384,16 @@ const STEPS: readonly Wording[] = [
     'waiting {{label}}: a call never reached the target ({{refusal}}). Sent again in ' +
       '{{number}} s ({{at}} of {{of}}).',
   ),
+  wording(
+    'monitor.liveOps.forge.step.waitingAfterUpdate',
+    'waiting {{label}}: the answer to an update was lost ({{refusal}}). Sent again in ' +
+      '{{number}} s ({{at}} of {{of}}).',
+  ),
+  wording(
+    'monitor.liveOps.forge.step.waitingAfterCall',
+    'waiting {{label}}: the answer to a call was lost ({{refusal}}). Sent again in ' +
+      '{{number}} s ({{at}} of {{of}}).',
+  ),
 ];
 
 const OPERATIONS: readonly Wording[] = [...RUNS, ...STEPS];
