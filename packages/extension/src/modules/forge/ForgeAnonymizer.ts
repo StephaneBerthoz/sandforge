@@ -645,9 +645,8 @@ export class ForgeAnonymizer {
   anonymize(request: ForgeAnonymizeRequest): Record<string, unknown>[] {
     const redact = request.redact ?? [];
     const texts = request.texts ?? [];
-    if (request.fields.length === 0 && redact.length === 0 && texts.length === 0) {
-      return request.records;
-    }
+    const named = request.fields.length + redact.length + texts.length;
+    if (named === 0 && request.keys === undefined) return request.records;
     const rules = { ...this.getDefaults(), ...request.methods };
     const keyed = request.records.map((record, index) => ({
       ...record,
