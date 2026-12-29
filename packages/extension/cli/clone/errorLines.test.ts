@@ -95,6 +95,15 @@ describe('leftOutOfTheClone', () => {
       { ...report, objectApiName: 'BusinessHours', failedCount: 1, referenceData: true },
       { ...report, objectApiName: 'Task', failedCount: 0 },
     ]);
-    expect(left.map(({ objectApiName }) => objectApiName)).toEqual(['Case']);
+    expect(left).toEqual([
+      {
+        objectApiName: 'Case',
+        count: 0,
+        lines: [
+          '  Case: left out whole, its records not counted',
+          '      REQUIRED_FIELD_MISSING: [Code__c]',
+        ],
+      },
+    ]);
   });
 });

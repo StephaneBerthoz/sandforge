@@ -71,7 +71,9 @@ export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftO
         ? `lookups set once every record is in: ${e.failedCount} left empty`
         : e.leftDraft === true
           ? `${e.objectApiName}: ${e.failedCount} written, without their status`
-          : `${e.objectApiName}: ${e.failedCount} not written`;
+          : e.failedCount === 0
+            ? `${e.objectApiName}: left out whole, its records not counted`
+            : `${e.objectApiName}: ${e.failedCount} not written`;
       return {
         objectApiName: e.objectApiName,
         count: secondPass || e.leftDraft === true ? 0 : e.failedCount,
