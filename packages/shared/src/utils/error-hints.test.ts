@@ -1126,6 +1126,12 @@ describe('the connection errors a panel words by their code', () => {
       actionKey: 'errors.syncEarlierRunOpen.action',
     });
     expect(translateError('', { code: 'SYNC_EARLIER_RUN_OPEN' })?.docUrl).toBeUndefined();
+    // Shown under the host's message too, which names the field and the run.
+    expect(panelWordingOf('SYNC_KEY_ANONYMIZED')).toBeUndefined();
+    expect(bannerHintOf('… no longer hold …', 'SYNC_KEY_ANONYMIZED')).toMatchObject({
+      explanationKey: 'errors.syncKeyAnonymized.explanation',
+      actionKey: 'errors.syncKeyAnonymized.action',
+    });
     // A run refused while another of its configuration goes on: the host's
     // message names since when, and stays above the hint.
     expect(panelWordingOf('SYNC_ALREADY_RUNNING')).toBeUndefined();

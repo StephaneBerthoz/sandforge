@@ -888,7 +888,9 @@ configuration leaves as they are the records an earlier run of it copied that
 are still in the target, and inserts the others; one that inserts what an
 earlier run of it left part way is refused (SYNC_EARLIER_RUN_OPEN), and one
 started while another run of it goes on, sharing its --store, is too
-(SYNC_ALREADY_RUNNING).
+(SYNC_ALREADY_RUNNING). So is a run that matches an object on a field an
+earlier run into the same org anonymized (SYNC_KEY_ANONYMIZED): it would
+write the copies that run made a second time.
 
 ${orgReactionHelp()}
 

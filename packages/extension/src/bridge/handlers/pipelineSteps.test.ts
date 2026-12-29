@@ -651,8 +651,10 @@ describe('registerPipelineSteps', () => {
       expect(ran.summary).toBe(
         'Synced "Accounts to dev" into dev: 0 records written, 0 failed and 2 skipped of 0 read; ' +
           '2 records an earlier run copied left as they are, not anonymized by this run: if that ' +
-          "earlier run did not anonymize, they keep the source's personal data; delete what that " +
-          'run created and run this again, or mask them in the target with Data operations.',
+          "earlier run did not anonymize, they keep the source's personal data, and if it ran in " +
+          "SandForge 1.95 or earlier, what a name such as an opportunity's holds of it; delete " +
+          'what that run created and run this again, or mask them in the target with Data ' +
+          'operations.',
       );
       expect(ran.output?.['objects']).toEqual([expect.objectContaining({ alreadyCopied: 2 })]);
       expect((await again('standard')).summary).toMatch(/2 skipped of 0 read\.$/);
