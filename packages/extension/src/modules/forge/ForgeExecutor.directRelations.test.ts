@@ -784,8 +784,14 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       orgs.inserted[RELATION] = [];
       orgs.updated[RELATION] = [];
 
+      const dry = await orgs.clone({ ...way, upsertMode: 'auto', dryRun: true });
       const { summary, line } = await orgs.clone({ ...way, upsertMode: 'auto' });
 
+      expect(dry.line).toContain(
+        'Simulated AccountContactRelation: 0 would be inserted, 5 linked to records ' +
+          'already in the target, 0 failed',
+      );
+      expect(dry.summary.directRelations).toEqual({ records: 4, given: 0 });
       expect(orgs.inserted[RELATION]).toEqual([]);
       expect(orgs.updated[RELATION]).toEqual([]);
       expect(orgs.relationOf('Buyer', false)).toMatchObject({ Roles: 'Evaluator' });
@@ -795,6 +801,24 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       expect(summary.directRelations).toEqual({ records: 4, given: 0 });
     },
   );
+
+  it('is counted by the dry run as the run finds it: linked where the target holds it of that account, inserted where it does not', async () => {
+    // The second account is one the target no longer holds by its key: the
+    // clone writes it anew, and with it the relation it joins the buyer by.
+    const tables = source();
+    tables['Contact'] = tables['Contact'].filter(({ Id }) => Id !== DECIDER);
+    tables[RELATION] = tables[RELATION].filter(({ ContactId }) => ContactId !== DECIDER);
+    const orgs = twoOrgs({ source: tables });
+    await orgs.clone({ upsertMode: 'auto' });
+    const globex = orgs.target['Account'].find(({ Name }) => Name === 'Globex');
+    Object.assign(globex ?? {}, { Ext__c: 'another' });
+
+    const dry = await orgs.clone({ upsertMode: 'auto', dryRun: true });
+    const { line } = await orgs.clone({ upsertMode: 'auto' });
+
+    expect(dry.line).toContain('1 would be inserted, 3 linked to records already in the target');
+    expect(line).toContain('1 succeeded, 3 linked to records already in the target');
+  });
 
   it('is given nothing once the disk refuses the line that names what it fills, and the run stops', async () => {
     const orgs = await heldBefore();

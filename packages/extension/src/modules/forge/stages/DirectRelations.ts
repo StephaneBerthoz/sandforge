@@ -19,6 +19,7 @@ import type {
   ForgeRelationWrites,
 } from '@sandforge/shared';
 import {
+  ACCOUNT_FIELD,
   directRelationsLines,
   directRelationsOfContacts,
   directRelationsSum,
@@ -94,7 +95,17 @@ export type SimulatedContact =
   /** The run would create it with its account: the platform makes the relation then. */
   | 'withTheRun'
   /** The target holds it, under this id, and the relation is the one with its own account. */
-  | { id: string };
+  | { id: string }
+  /**
+   * The target holds both it and the account the relation names, under these
+   * ids: whether it holds a relation of the two is read there.
+   */
+  | {
+      id: string;
+      account: string;
+      /** Whether the run writes the contact, and with it the account it is directly related to. */
+      written: boolean;
+    };
 
 /** The relations a run links to the platform's, summed: see the module's header. */
 export class DirectRelations {
@@ -302,8 +313,10 @@ export class DirectRelations {
   /**
    * Of a simulation, the relations a run would link rather than insert, by
    * index: those of contacts it would create with their account, and those of
-   * contacts the target holds, read there with what they hold. What an update
-   * would give each is counted for the object's line; nothing is written.
+   * contacts the target holds, read there with what they hold — with another
+   * account, those it holds of the two, which the run links as they are. What
+   * an update would give each is counted for the object's line; nothing is
+   * written.
    *
    * @param input.contacts - What the simulation knows of the contact each
    *   relation names, by the relation's index (`PrivateContacts.simulatedContacts`).
@@ -321,6 +334,8 @@ export class DirectRelations {
     const found = new Map<number, DirectRelation>();
     /** The rows of contacts the target holds, by the contact's id. */
     const held = new Map<string, number[]>();
+    /** The account another relation of such a contact names, by the row's place. */
+    const others = new Map<number, { account: string; written: boolean }>();
     for (const [at, contact] of contacts) {
       if (contact === 'withTheRun') {
         linked.set(at, 'withTheRun');
@@ -328,6 +343,7 @@ export class DirectRelations {
       } else {
         const id = idKey(contact.id);
         held.set(id, [...(held.get(id) ?? []), at]);
+        if ('account' in contact) others.set(at, contact);
       }
     }
     const rows = records.map((payload, at): RelationRow => ({ at, payload }));
@@ -339,10 +355,22 @@ export class DirectRelations {
     if (queryRecords && held.size > 0) {
       const query = (soql: string): Promise<Record<string, unknown>[]> =>
         queryRecords(targetOrgId, soql);
-      for (const relation of await directRelationsOfContacts(query, [...held.keys()], fields)) {
+      const contactsHeld = [...held.keys()];
+      const all = others.size > 0;
+      for (const relation of await directRelationsOfContacts(query, contactsHeld, fields, all)) {
+        const direct = relation['IsDirect'] !== false;
         for (const at of held.get(idKey(relation[CONTACT_FIELD])) ?? []) {
+          const other = others.get(at);
+          if (other) {
+            if (idKey(other.account) !== idKey(relation[ACCOUNT_FIELD])) continue;
+            // The run gives the contact another account first: whether the
+            // target keeps this relation is its own to say.
+            if (direct && other.written) continue;
+          } else if (!direct) continue;
           linked.set(at, 'held');
-          found.set(at, { id: String(relation['Id']), held: relation, ofItsContact: false });
+          if (direct) {
+            found.set(at, { id: String(relation['Id']), held: relation, ofItsContact: false });
+          }
         }
       }
     }
@@ -356,7 +384,7 @@ export class DirectRelations {
       if (update) onGiven?.(at, update);
     }
     this.sum = directRelationsSum(this.sum, {
-      records: linked.size,
+      records: found.size,
       given: 0,
       ...(kept.records > 0 ? { kept } : {}),
     });

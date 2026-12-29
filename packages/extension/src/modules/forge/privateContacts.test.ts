@@ -1313,3 +1313,105 @@ describe('what a line says of the rows held back', () => {
     );
   });
 });
+
+describe('PrivateContacts, what a simulation knows of the contact of each relation', () => {
+  const ACCOUNT = { objectApiName: 'Account' };
+  const [ACME, BETA] = ['001T00000000001AAA', '001T00000000002AAA'];
+
+  /** A simulation that linked NEAR, and both its accounts, by a value of theirs the target holds. */
+  function linkedByValues(
+    queryRecords: (org: string, soql: string) => Promise<Record<string, unknown>[]>,
+  ) {
+    const kept = new PrivateContacts(WITH_RELATIONS, { queryRecords }, 'tgt');
+    const fields = [{ name: 'Email__c' }, { name: 'Code__c' }];
+    const accounts = [{ Code__c: 'IN' }, { Code__c: 'OUT' }];
+    kept.note(
+      ACCOUNT,
+      [ACCOUNT_IN, ACCOUNT_OUT].map((Id) => ({ source: { Id } })),
+      accounts,
+      { linkedByTheirValue: new Map(accounts.map((payload) => [payload, 'Code__c'])), fields },
+    );
+    const near = { AccountId: 'simulated', Email__c: 'near@acme.test' };
+    kept.note(CONTACT, [{ source: { Id: NEAR, AccountId: ACCOUNT_IN } }], [near], {
+      linkedByTheirValue: new Map([[near, 'Email__c']]),
+      fields,
+    });
+    const errors: ExecutionObjectError[] = [];
+    const run = {
+      remapper: written(
+        {},
+        { [NEAR]: simulatedId(1), [ACCOUNT_IN]: simulatedId(2), [ACCOUNT_OUT]: simulatedId(3) },
+      ),
+      readsEverythingFirst: true,
+      simulated: { has: (id: string) => id.startsWith('003SIM') },
+      errors,
+    };
+    return { kept, run, errors };
+  }
+
+  const RELATIONS = [
+    { Id: '07k1', AccountId: ACCOUNT_IN, ContactId: NEAR, IsDirect: true },
+    { Id: '07k2', AccountId: ACCOUNT_OUT, ContactId: NEAR, IsDirect: false },
+  ];
+
+  it('names the target’s contact and account of a relation it holds both of, asked once', async () => {
+    const queryRecords = vi.fn(async (_org: string, soql: string) =>
+      selectRows(
+        {
+          Contact: [{ Id: TARGET_COPY, AccountId: ACME, Email__c: 'near@acme.test' }],
+          Account: [
+            { Id: ACME, Code__c: 'IN' },
+            { Id: BETA, Code__c: 'OUT' },
+          ],
+        },
+        soql,
+      ),
+    );
+    const { kept, run, errors } = linkedByValues(queryRecords);
+
+    const known = await kept.simulatedContacts(RELATIONS, run);
+    const again = await kept.simulatedContacts(RELATIONS, run);
+
+    expect([...known]).toEqual([
+      [0, { id: TARGET_COPY, account: ACME, written: false }],
+      [1, { id: TARGET_COPY, account: BETA, written: false }],
+    ]);
+    expect(again).toEqual(known);
+    expect(queryRecords).toHaveBeenCalledTimes(2);
+    expect(errors).toEqual([]);
+  });
+
+  it('knows nothing of a relation with an account the target holds none of', async () => {
+    const { kept, run } = linkedByValues(async (_org, soql) =>
+      selectRows(
+        {
+          Contact: [{ Id: TARGET_COPY, AccountId: ACME, Email__c: 'near@acme.test' }],
+          Account: [{ Id: ACME, Code__c: 'IN' }],
+        },
+        soql,
+      ),
+    );
+
+    const known = await kept.simulatedContacts(RELATIONS, run);
+
+    expect([...known.keys()]).toEqual([0]);
+  });
+
+  it('says, once, that it could not check where the target does not let its accounts be read', async () => {
+    const { kept, run, errors } = linkedByValues(async (_org, soql) => {
+      if (soql.includes('FROM Account')) throw new Error('INSUFFICIENT_ACCESS: no');
+      return [{ Id: TARGET_COPY, AccountId: ACME, Email__c: 'near@acme.test' }];
+    });
+
+    const known = await kept.simulatedContacts(RELATIONS, run);
+    await kept.simulatedContacts(RELATIONS, run);
+
+    // Its own relation is told by the contact; the other counts as inserted.
+    expect([...known]).toEqual([[0, { id: TARGET_COPY }]]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].samples[0].messages[0]).toBe(
+      'The target did not let 2 account(s) be read (INSUFFICIENT_ACCESS: no): a relation it ' +
+        'holds of one of them is counted among those to insert, and the run links to it.',
+    );
+  });
+});

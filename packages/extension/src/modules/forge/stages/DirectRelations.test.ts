@@ -222,3 +222,42 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
     expect(relations.summary()).toEqual({});
   });
 });
+
+describe('DirectRelations, a simulation of relations with other accounts', () => {
+  /** What a target holds of one contact: its own relation, and one with another account. */
+  const HELD = [
+    { Id: relationOf(1), AccountId: accountOf(1), ContactId: contactOf(1), IsDirect: true },
+    { Id: relationOf(2), AccountId: accountOf(2), ContactId: contactOf(1), IsDirect: false },
+  ].map((relation) => ({ ...relation, Roles: null }));
+
+  const simulated = async (written: boolean, accounts: readonly number[]) => {
+    const relations = new DirectRelations({
+      describeFields: async () => [field('Roles')],
+      queryRecords: async () => HELD,
+    });
+    const linked = await relations.simulate({
+      targetOrgId: 'tgt',
+      records: accounts.map(() => ({ Roles: 'Evaluator' })),
+      contacts: new Map(
+        accounts.map((account, at) => [
+          at,
+          { id: contactOf(1), account: accountOf(account), written },
+        ]),
+      ),
+    });
+    return { linked: [...linked.keys()], said: relations.summary().directRelations };
+  };
+
+  it('links those the target holds of the contact and the account, and says it would fill its own alone', async () => {
+    const { linked, said } = await simulated(false, [2, 1, 3]);
+
+    expect(linked.sort()).toEqual([0, 1]);
+    expect(said).toEqual({ records: 1, given: 0, wouldGive: { records: 1, fields: ['Roles'] } });
+  });
+
+  it('counts as inserted the one the run’s write of the contact would take the account of', async () => {
+    const { linked } = await simulated(true, [2, 1]);
+
+    expect(linked).toEqual([0]);
+  });
+});

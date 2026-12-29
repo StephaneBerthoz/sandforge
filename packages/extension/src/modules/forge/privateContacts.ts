@@ -401,6 +401,12 @@ export class PrivateContacts {
   private readonly inTheTarget = new Map<string, TargetContact>();
   /** Whether a read of the target's contacts was refused, and said. */
   private notChecked = false;
+  /** Of a simulation, by the account's source id, what the target is asked its record by. */
+  private readonly accountsBy = new Map<string, AskedBy>();
+  /** Of a simulation, by the account's source id, the target's id of it; undefined, it holds none. */
+  private readonly accountsHeld = new Map<string, string | undefined>();
+  /** Whether a read of the target's accounts was refused, and said. */
+  private accountsNotRead = false;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
   private readonly toAdd = new Set<string>();
   private readonly ofTheTarget = new Set<string>();
@@ -431,7 +437,8 @@ export class PrivateContacts {
    * Note, of the rows of `node` as the write sends them, the contacts that go
    * without the account their row named — a row that named none is private
    * in the source, which held no relation of it —, and, of a simulation, the
-   * value it links each by, or the key the writer would upsert it by.
+   * value it links each by, or the key the writer would upsert it by. Of the
+   * accounts of a simulation, that value or key alone.
    *
    * @param payloads - The rows as sent, index-aligned with `cleaned`.
    */
@@ -443,8 +450,9 @@ export class PrivateContacts {
     payloads: readonly Record<string, unknown>[],
     simulation?: SimulatedContacts,
   ): void {
-    if (!this.relationsWritten || node.objectApiName !== CONTACT) return;
-    this.copies = undefined;
+    const ofAccounts = simulation !== undefined && node.objectApiName === ACCOUNT;
+    if (!this.relationsWritten || (node.objectApiName !== CONTACT && !ofAccounts)) return;
+    if (!ofAccounts) this.copies = undefined;
     const compared = new Map((simulation?.fields ?? []).map((field) => [field.name, field]));
     /**
      * What a contact is asked by: a unique value compared as written where the
@@ -467,6 +475,13 @@ export class PrivateContacts {
       if (typeof contact !== 'string') return;
       const payload = payloads[index] ?? {};
       const linked = by(simulation?.linkedByTheirValue.get(payload), payload);
+      if (ofAccounts) {
+        const asked = linked ?? by(simulation?.upsertKey, payload, false);
+        if (asked && this.accountsBy.size < this.remembered) {
+          this.accountsBy.set(idKey(contact), asked);
+        }
+        return;
+      }
       if (linked && this.linkedBy.size < this.remembered) this.linkedBy.set(idKey(contact), linked);
       const upserted = by(simulation?.upsertKey, payload, false);
       if (upserted && this.upsertedBy.size < this.remembered) {
@@ -844,11 +859,14 @@ export class PrivateContacts {
    * Of a simulation, what it knows of the contact each relation of `rows`
    * names, by index: created with its account, the platform then making the
    * relation; or held by the target, under its id, where the source says the
-   * relation is the contact's with its own account (`IsDirect`). None for the
-   * others: a relation with another account, which a run inserts.
+   * relation is the contact's with its own account (`IsDirect`), or with the
+   * target's id of the account it names, where the target holds that one too:
+   * it may hold a relation of the two, which a run links. None for the
+   * others: a relation the run inserts.
    *
    * A contact the run would upsert, or link by a value the target holds, is
-   * asked of the target once: its relation there keeps what it holds.
+   * asked of the target once, and so is an account: the relation there keeps
+   * what it holds.
    */
   async simulatedContacts(
     rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
@@ -861,6 +879,8 @@ export class PrivateContacts {
   ): Promise<Map<number, SimulatedContact>> {
     const known = new Map<number, SimulatedContact>();
     const asked = new Map<number, string>();
+    /** The rows of contacts the target holds, by index, and its id of the contact. */
+    const held = new Map<number, { id: string; written: boolean }>();
     rows.forEach((row, index) => {
       const contact = row[CONTACT_OF_A_RELATION];
       if (typeof contact !== 'string') return;
@@ -870,9 +890,7 @@ export class PrivateContacts {
       if (this.linkedBy.has(key) || this.upsertedBy.has(key)) asked.set(index, contact);
       else if (this.writtenWithTheirContact(row, run)) known.set(index, 'withTheRun');
       // A run retried wrote it, or it was matched: the target's own id.
-      else if (run.simulated?.has(id) !== true && this.withItsOwnAccount(row, run)) {
-        known.set(index, { id });
-      }
+      else if (run.simulated?.has(id) !== true) held.set(index, { id, written: false });
     });
     const contacts = [...new Set(asked.values())];
     const toAsk = contacts.filter((contact) => !this.inTheTarget.has(idKey(contact)));
@@ -880,10 +898,27 @@ export class PrivateContacts {
     for (const [index, contact] of asked) {
       const key = idKey(contact);
       const found = answered.get(key) ?? this.inTheTarget.get(key);
-      const row = rows[index];
-      if (found) {
-        if (this.withItsOwnAccount(row, run)) known.set(index, { id: found.id });
-      } else if (this.writtenWithTheirContact(row, run)) known.set(index, 'withTheRun');
+      if (found) held.set(index, { id: found.id, written: !this.linkedBy.has(key) });
+      else if (this.writtenWithTheirContact(rows[index], run)) known.set(index, 'withTheRun');
+    }
+    // Written by the run, a contact goes in with the account its own relation
+    // names. One left as it is may have another: told by the accounts.
+    const accountOf = (index: number): string | undefined => {
+      const account = rows[index][ACCOUNT_OF_A_CONTACT];
+      return typeof account === 'string' ? account : undefined;
+    };
+    const byTheirAccount = [...held].filter(
+      ([index, { written }]) => !(written && this.withItsOwnAccount(rows[index], run)),
+    );
+    const accounts = await this.accountsInTheTarget(
+      new Set(byTheirAccount.flatMap(([index]) => accountOf(index) ?? [])),
+      run,
+    );
+    for (const [index, { id, written }] of held) {
+      const own = this.withItsOwnAccount(rows[index], run);
+      const account = accounts.get(idKey(accountOf(index) ?? ''));
+      if (account !== undefined && !(written && own)) known.set(index, { id, account, written });
+      else if (own) known.set(index, { id });
     }
     return known;
   }
@@ -997,12 +1032,7 @@ export class PrivateContacts {
     contacts: readonly string[],
     run: { remapper: RunWrites; simulated: unknown; errors?: ExecutionObjectError[] },
   ): Promise<Map<string, TargetContact>> {
-    const answered = new Map<string, TargetContact>();
-    /** Per field, what is asked by it, and the source contacts of each value as rows match it. */
-    const byField = new Map<
-      string,
-      { compare: AskedBy; values: Set<string>; contactsOf: Map<string, string[]> }
-    >();
+    const asked = new Map<string, AskedBy>();
     for (const contact of contacts) {
       const key = idKey(contact);
       // The value a simulation linked the contact by first: the run refuses
@@ -1014,35 +1044,12 @@ export class PrivateContacts {
             const id = run.remapper.get(contact);
             return id === undefined ? undefined : { field: 'Id', value: id };
           })();
-      if (by === undefined) continue;
-      const asked = byField.get(by.field) ?? {
-        compare: by,
-        values: new Set<string>(),
-        contactsOf: new Map<string, string[]>(),
-      };
-      asked.values.add(by.value);
-      const match = matchOf(by, by.value);
-      asked.contactsOf.set(match, [...(asked.contactsOf.get(match) ?? []), contact]);
-      byField.set(by.field, asked);
+      if (by !== undefined) asked.set(key, by);
     }
+    const answered = new Map<string, TargetContact>();
     try {
-      for (const [field, { compare, values, contactsOf }] of byField) {
-        const column = assertSoqlIdentifier(field);
-        const selected = field === 'Id' ? 'Id' : `Id, ${column}`;
-        for (const list of idLists([...values], IDS_PER_READ)) {
-          const read = await this.target.queryRecords(
-            this.targetOrgId,
-            `SELECT ${selected}, ${ACCOUNT_OF_A_CONTACT} FROM ${CONTACT} WHERE ${column} IN (${list})`,
-          );
-          for (const row of read) {
-            const value = row[field];
-            if (typeof value !== 'string') continue;
-            const found = { id: String(row['Id']), withAccount: hasAnAccount(row) };
-            for (const contact of contactsOf.get(matchOf(compare, value)) ?? []) {
-              answered.set(idKey(contact), found);
-            }
-          }
-        }
+      for (const [key, row] of await this.recordsBy(CONTACT, asked, ACCOUNT_OF_A_CONTACT)) {
+        answered.set(key, { id: String(row['Id']), withAccount: hasAnAccount(row) });
       }
     } catch (error: unknown) {
       this.sayNotChecked(contacts.length, error, run.errors);
@@ -1054,6 +1061,112 @@ export class PrivateContacts {
       }
     }
     return answered;
+  }
+
+  /**
+   * The records of `objectApiName` the target holds by what each key of
+   * `asked` is asked by, by that key, with `column` where one is named.
+   *
+   * @throws What the target answered a read it refused.
+   */
+  private async recordsBy(
+    objectApiName: string,
+    asked: ReadonlyMap<string, AskedBy>,
+    column?: string,
+  ): Promise<Map<string, Record<string, unknown>>> {
+    /** Per field, what is asked by it, and the keys of each value as rows match it. */
+    const byField = new Map<
+      string,
+      { compare: AskedBy; values: Set<string>; keysOf: Map<string, string[]> }
+    >();
+    for (const [key, by] of asked) {
+      const held = byField.get(by.field) ?? {
+        compare: by,
+        values: new Set<string>(),
+        keysOf: new Map<string, string[]>(),
+      };
+      held.values.add(by.value);
+      const match = matchOf(by, by.value);
+      held.keysOf.set(match, [...(held.keysOf.get(match) ?? []), key]);
+      byField.set(by.field, held);
+    }
+    const records = new Map<string, Record<string, unknown>>();
+    for (const [field, { compare, values, keysOf }] of byField) {
+      const name = assertSoqlIdentifier(field);
+      const selected = [...new Set(['Id', name, ...(column !== undefined ? [column] : [])])];
+      for (const list of idLists([...values], IDS_PER_READ)) {
+        const read = await this.target.queryRecords(
+          this.targetOrgId,
+          `SELECT ${selected.join(', ')} FROM ${objectApiName} WHERE ${name} IN (${list})`,
+        );
+        for (const row of read) {
+          const value = row[field];
+          if (typeof value !== 'string') continue;
+          for (const key of keysOf.get(matchOf(compare, value)) ?? []) records.set(key, row);
+        }
+      }
+    }
+    return records;
+  }
+
+  /**
+   * Of a simulation, the target's record of each of `accounts`, by the source
+   * id: the target's own id of one the run read there, and what it holds by
+   * the value or the key the simulation linked it by or the writer would
+   * upsert it by. None of one the run would create. A read the target refuses
+   * says none, which is noted: a relation it holds then counts as inserted.
+   */
+  private async accountsInTheTarget(
+    accounts: ReadonlySet<string>,
+    run: {
+      remapper: RunWrites;
+      simulated: { has(id: string): boolean } | null;
+      errors?: ExecutionObjectError[];
+    },
+  ): Promise<Map<string, string>> {
+    const known = new Map<string, string>();
+    const toAsk = new Map<string, AskedBy>();
+    for (const account of accounts) {
+      const key = idKey(account);
+      const by = this.accountsBy.get(key);
+      if (by && !this.accountsHeld.has(key)) {
+        toAsk.set(key, by);
+        continue;
+      }
+      const id = by ? this.accountsHeld.get(key) : run.remapper.get(account);
+      if (id !== undefined && run.simulated?.has(id) !== true) known.set(key, id);
+    }
+    if (toAsk.size === 0) return known;
+    try {
+      const read = await this.recordsBy(ACCOUNT, toAsk);
+      for (const key of toAsk.keys()) {
+        const row = read.get(key);
+        const id = row === undefined ? undefined : String(row['Id']);
+        if (id !== undefined) known.set(key, id);
+        if (this.accountsHeld.size < this.remembered) this.accountsHeld.set(key, id);
+      }
+    } catch (error: unknown) {
+      if (run.errors && !this.accountsNotRead) {
+        run.errors.push({
+          objectApiName: ACCOUNT_CONTACT_RELATION,
+          stage: 'scope',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [
+            {
+              recordSummary: 'Not checked: which of them the target holds already',
+              messages: [
+                `The target did not let ${toAsk.size} account(s) be read ` +
+                  `(${extractErrorMessage(error)}): a relation it holds of one of them is counted ` +
+                  'among those to insert, and the run links to it.',
+              ],
+            },
+          ],
+        });
+      }
+      this.accountsNotRead = true;
+    }
+    return known;
   }
 
   /** Note, once a run, that the target would not say whether the contacts of relations have an account. */
