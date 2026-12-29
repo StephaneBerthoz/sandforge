@@ -576,16 +576,16 @@ describe('the launchers of a file saved under another name', () => {
   it('name it in their comments as a shell takes it, and escape the % cron ends a line at', () => {
     const { fileName, schedule, text } = bashLauncher(chosen());
     expect(fileName).toBe("week's reset $HOME 100%.sh");
-    expect(text).toContain(`pipeline run --file 'week'\\''s reset $HOME 100%.json'`);
+    expect(text).toContain(`pipeline run --file ${bashQuote(CHOSEN)}\n`);
     expect(schedule).toMatchObject({
       text: `0 1 * * * /bin/bash /path/to/'week'\\''s reset $HOME 100\\%.sh'`,
     });
     const pwsh = pwshLauncher(chosen());
     expect(pwsh.fileName).toBe("week's reset $HOME 100%.ps1");
     expect(pwsh.text).toContain("$file = Join-Path $here 'week''s reset $HOME 100%.json'");
-    expect(pwsh.text).toContain("pipeline run --file 'week''s reset $HOME 100%.json'");
+    expect(pwsh.text).toContain(`pipeline run --file ${pwshQuote(CHOSEN)}\n`);
     expect(githubActionsWorkflow(chosen()).text).toContain(
-      `args=(pipeline run --file 'week'\\''s reset $HOME 100%.json'`,
+      `args=(pipeline run --file ${bashQuote(CHOSEN)}`,
     );
   });
 
