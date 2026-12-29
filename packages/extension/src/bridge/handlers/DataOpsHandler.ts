@@ -69,7 +69,7 @@ import {
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
-import { AutomaticMaskingPlans } from './automaticMaskingPlans.js';
+import { AutomaticMaskingPlans, MASKING_RULES_CHANGED } from './automaticMaskingPlans.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { formatSaveError } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -5098,7 +5098,7 @@ export class DataOpsHandler implements DomainHandler {
     if (!found) throw templateNotFound(payload.templateId);
     // The automatic template simulated with the rules its run would draw from the org.
     const template = isAutomaticTemplate(found)
-      ? (await this.automaticPlans.of(payload.orgId, payload.objects, 'again')).template
+      ? (await this.automaticPlans.plan(payload.orgId, payload.objects, 'again')).template
       : found;
     const openSet = this.sliceSets.openFor(payload.orgId, payload.templateId);
     if (openSet) {
@@ -6173,12 +6173,12 @@ export class DataOpsHandler implements DomainHandler {
       if (template !== undefined && isAutomaticTemplate(template)) {
         const { orgId, objects, resumeFrom } = payload;
         const read = replies.voice === 'step' ? 'again' : 'kept';
-        const planned = await this.automaticPlans.of(
-          orgId,
-          objects,
-          read,
-          resumeFrom !== undefined,
-        );
+        const resumes = resumeFrom !== undefined;
+        const planned = await this.automaticPlans.ofRun(orgId, objects, read, resumes);
+        if ('changed' in planned) {
+          replies.refused(new Error(planned.changed), { code: MASKING_RULES_CHANGED });
+          return;
+        }
         if (resumeFrom) since = await this.automaticPlans.since(orgId, objects, planned);
         this.automaticPlans.forget(orgId);
         template = planned.template;

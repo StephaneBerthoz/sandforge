@@ -59,6 +59,7 @@
       "maskingMasksNothing": "This template masks no field of {{objects}} in this org. Choose an object its rules name, or another template.",
       "maskingNotWritable": "The user SandForge connects as may not edit {{fields}}: give that user edit access, or take it out of the template.",
       "maskingNothingMasked": "Nothing was masked.",
+      "maskingRulesChanged": "The rules this org gives the automatic template are no longer those that were listed: a run would have masked other fields than you confirmed. Nothing was masked. The card now lists the rules of the moment: read them, then Apply again.",
       "guardMissing": "Production Guard was not ready in this window, and nothing is written without it: nothing was changed in the org. Reload the window (Developer: Reload Window), then try again.",
       "autopilotNotReady": "Autopilot is not loaded in this window yet, and nothing was changed in the org. Wait a few seconds, then try again; if it stays like this, reload the window (Developer: Reload Window).",
       "autopilotStorageExceeded": "The Autopilot run was refused before it wrote anything: its records take more data storage than the target org has left. Narrow the selection, or free data storage in the target org.",

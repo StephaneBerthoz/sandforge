@@ -1038,7 +1038,10 @@ mask:
   Backups tab backs up those objects too. The command line's
   `--object` names another. The rules Preview showed are those Apply masks with; a run that
   ends forgets them, and the next one reads the org again; so does an Apply
-  more than an hour after they were read, and a pipeline's step always. A run
+  more than an hour after they were read, and a pipeline's step always. An
+  Apply whose rules are then others than those shown last masks nothing,
+  `MASKING_RULES_CHANGED`, exit code 1 on the command line, and names what
+  differs: the card lists the new ones, and Apply again masks with them. A run
   that stops keeps its rules with where it stopped, for its resume alone:
   every other run masks with the rules of the day. The Masking tab lists the
   kept ones beside **Resume where it stopped**, under those of the day, and each

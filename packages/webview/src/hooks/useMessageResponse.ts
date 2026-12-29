@@ -236,6 +236,8 @@ function guardRefusal(
   if (code === 'GUARD_DECLINED') return i18n.t('common.refusal.guardDeclined');
   // Not the guard's, but worded in English the same way and shown as it came.
   if (code === 'TEMPLATE_NOT_FOUND') return i18n.t('common.refusal.templateNotFound');
+  // The panel reads the rules again on any end of a run, and lists them.
+  if (code === 'MASKING_RULES_CHANGED') return i18n.t('common.refusal.maskingRulesChanged');
   // A masking run that would leave values in clear, refused before it wrote:
   // the fields and the objects the host named, and what to do about them.
   const masking = maskingRefusalWords(code, payload, (key, options) => i18n.t(key, options));

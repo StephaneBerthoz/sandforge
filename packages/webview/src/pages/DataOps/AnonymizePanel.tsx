@@ -5,6 +5,7 @@ import type {
   AnonymizationTemplateImportResponse,
   AnonymizationTemplateRule,
   AnonymizePreviewValue,
+  AutomaticMaskingPlan,
   DataOpsAnonymizeCoverageResponse,
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
@@ -342,6 +343,15 @@ const PreviewResult: React.FC<{ preview: AnonymizePreview }> = ({ preview }) => 
     </div>
   );
 };
+
+/** Of the automatic template's rules as two answers of the host gave them, those the org gave last. */
+function readLast(
+  previewed: AutomaticMaskingPlan | undefined,
+  covered: AutomaticMaskingPlan | undefined,
+): AutomaticMaskingPlan | undefined {
+  if (previewed === undefined || covered === undefined) return previewed ?? covered;
+  return (covered.readAt ?? '') > (previewed.readAt ?? '') ? covered : previewed;
+}
 
 /**
  * Per object, the rows a restore of the latest backup can never bring back
@@ -795,8 +805,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const selectedPreview =
     preview && selectedTemplate && preview.templateId === selectedTemplate.id ? preview : null;
   const refusal = selectedPreview ? refusedFor(selectedPreview) : undefined;
-  /** The rules the org gives the automatic template, as Preview or else the coverage read them. */
-  const drawn = selectedPreview?.automatic ?? selectedCoverage?.automatic;
+  /** The rules the org gives the automatic template, as Preview or the coverage read them last. */
+  const drawn = readLast(selectedPreview?.automatic, selectedCoverage?.automatic);
   /** The rules a resume of it masks with instead: those its run began with. */
   const keptRules = checkpoint?.automatic;
   /** The rules the act being confirmed masks with. */

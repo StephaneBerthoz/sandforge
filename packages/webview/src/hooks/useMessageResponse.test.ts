@@ -1054,6 +1054,25 @@ describe('useMessageResponse', () => {
       expect(result.current.error).not.toBe(said);
     });
 
+    it('says that the rules of a masking changed since they were listed, and to read them again', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          { message: 'The rules the org gives', code: 'MASKING_RULES_CHANGED' },
+          'req-1',
+        );
+      });
+
+      expect(result.current.errorCode).toBe('MASKING_RULES_CHANGED');
+      expect(result.current.error).toBe(i18n.t('common.refusal.maskingRulesChanged'));
+      expect(result.current.error).toContain('Nothing was masked.');
+    });
+
     it('keeps the host’s words for a masking refusal that came with nothing to name', () => {
       const said = 'The template "People" would mask nothing.';
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));

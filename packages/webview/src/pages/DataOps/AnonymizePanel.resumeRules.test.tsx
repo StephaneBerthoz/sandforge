@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import type { AutomaticMaskingPlan } from '@sandforge/shared';
 import { describe, expect, it, vi } from 'vitest';
@@ -143,6 +143,25 @@ describe('the rules a resume of the automatic template masks with', () => {
     );
     expect(screen.getByTestId('automatic-plan')).not.toHaveTextContent('Contact.Badge__c');
     expect(screen.getByTestId('resume-rules')).toHaveTextContent('Contact.Badge__c: Hash');
+  });
+
+  it('shows the rules read last, those of a coverage asked after the preview too', () => {
+    const at = (readAt: string, rules = TODAY.rules): AutomaticMaskingPlan => ({
+      ...TODAY,
+      rules,
+      readAt,
+    });
+    const preview = {
+      templateId: AUTOMATIC.id,
+      objects: [],
+      fieldsNotFound: [],
+      automatic: at('2026-12-01T10:00:00.000Z', TODAY.rules.slice(0, 1)),
+    };
+    shown({ coverage: { ...COVERAGE, automatic: at('2026-12-01T11:30:00.000Z') }, preview });
+    expect(screen.getByTestId('automatic-plan')).toHaveTextContent('Contact.Title: Redact');
+    cleanup();
+    shown({ coverage: { ...COVERAGE, automatic: at('2026-12-01T09:30:00.000Z') }, preview });
+    expect(screen.getByTestId('automatic-plan')).not.toHaveTextContent('Contact.Title');
   });
 
   it('says nothing of kept rules without a run to resume', () => {

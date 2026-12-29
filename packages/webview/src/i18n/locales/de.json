@@ -59,6 +59,7 @@
       "maskingMasksNothing": "Diese Vorlage maskiert in dieser Org kein Feld von {{objects}}. Wählen Sie ein Objekt, das ihre Regeln nennen, oder eine andere Vorlage.",
       "maskingNotWritable": "Der Benutzer, als der sich SandForge verbindet, darf {{fields}} nicht bearbeiten: Geben Sie diesem Benutzer Bearbeitungszugriff, oder nehmen Sie es aus der Vorlage.",
       "maskingNothingMasked": "Es wurde nichts maskiert.",
+      "maskingRulesChanged": "Die Regeln, die diese Org der automatischen Vorlage gibt, sind nicht mehr die zuvor aufgelisteten: Der Lauf hätte andere Felder maskiert, als Sie bestätigt haben. Es wurde nichts maskiert. Die Karte listet jetzt die aktuellen Regeln auf: Lesen Sie sie, und klicken Sie dann erneut auf Anwenden.",
       "guardMissing": "Production Guard war in diesem Fenster nicht bereit, und ohne ihn wird nichts geschrieben: In der Org wurde nichts geändert. Laden Sie das Fenster neu (Developer: Reload Window) und versuchen Sie es dann erneut.",
       "autopilotNotReady": "Autopilot ist in diesem Fenster noch nicht geladen, und in der Org wurde nichts geändert. Warten Sie einige Sekunden und versuchen Sie es dann erneut; bleibt es so, laden Sie das Fenster neu (Developer: Reload Window).",
       "autopilotStorageExceeded": "Der Autopilot-Lauf wurde abgelehnt, bevor er etwas geschrieben hat: Seine Datensätze brauchen mehr Datenspeicher, als in der Ziel-Org übrig ist. Grenzen Sie die Auswahl ein oder geben Sie Datenspeicher in der Ziel-Org frei.",

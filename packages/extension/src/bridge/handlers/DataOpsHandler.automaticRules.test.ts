@@ -378,6 +378,33 @@ describe('the rules of the automatic template after a run that stopped', () => {
     expect(payload.stoppedRun).toMatchObject({ id: 'run-1' });
   });
 
+  it('masks nothing with rules other than those shown an hour before, and masks once they are', async () => {
+    handler = newHandler(false);
+    const shown = await send('dataops:anonymize:coverage', ofBirch, 'cover-1');
+    expect(masks(shown.payload.automatic)).not.toContain('Title');
+    classified.add('Title');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61 * 60_000 });
+    try {
+      const refused = await send('dataops:anonymize', { ...ofBirch, snapshot: true }, 'run-1');
+      expect(refused).toMatchObject({
+        type: 'dataops:error',
+        payload: {
+          code: 'MASKING_RULES_CHANGED',
+          message: expect.stringContaining('Contact.Title') as string,
+        },
+      });
+      expect(org.row(contact(3, '').Id)?.LastName).toBe('Birch 3');
+
+      const again = await send('dataops:anonymize:coverage', ofBirch, 'cover-2');
+      expect(masks(again.payload.automatic)).toContain('Title');
+      const { payload } = await send('dataops:anonymize', { ...ofBirch, snapshot: true }, 'run-2');
+      expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
+      expect(org.row(contact(3, '').Id)?.Title).not.toBe('Head nurse, ward 3');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('masks a pipeline’s step with what the org says as it runs, whatever a page was shown', async () => {
     await runThatStops();
     // A page left open on the template keeps the plan it showed.

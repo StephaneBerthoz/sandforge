@@ -18,6 +18,9 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
  */
 const PLAN_KEPT_MS = 60 * 60_000;
 
+/** The code of a masking refused because its rules are no longer those shown before it. */
+export const MASKING_RULES_CHANGED = 'MASKING_RULES_CHANGED';
+
 /** What the plans read an org through. */
 export interface AutomaticPlanReads {
   /** The org's session and Tooling reads. */
@@ -42,7 +45,8 @@ export type AutomaticPlanRead = 'again' | 'kept';
  * with, though a sample read again could name one field more. Preview reads
  * the org again; the confirmation and Apply take the plan Preview or the
  * confirmation made, and read one when there is none. A run that ends
- * forgets it: the next one reads the org again.
+ * forgets it: the next one reads the org again. A run never masks with rules
+ * other than those shown last: it is refused, and they are shown again.
  *
  * A resume, and nothing else, masks with the rules the run it resumes started
  * with, which its checkpoint keeps: a new field found since would change the
@@ -53,13 +57,16 @@ export type AutomaticPlanRead = 'again' | 'kept';
  */
 export class AutomaticMaskingPlans {
   private readonly kept = new Map<string, { planned: PlannedAutomaticTemplate; at: number }>();
+  /** The rules last shown per org and objects: those whoever asks for the run has read. */
+  private readonly shown = new Map<string, PlannedAutomaticTemplate['plan']['rules']>();
 
   /** @param reads - How the plans read the org. */
   constructor(private readonly reads: AutomaticPlanReads) {}
 
   /**
-   * The rules a run of the automatic template masks an org with: those the
-   * org gives now, or, for a resume, those of the run that stopped.
+   * The rules a run of the automatic template masks an org with, to show
+   * before it: those the org gives now, or, for a resume, those of the run
+   * that stopped.
    *
    * @param orgId - The org it masks.
    * @param objects - The objects it names; none, the default ones.
@@ -72,7 +79,45 @@ export class AutomaticMaskingPlans {
     read: AutomaticPlanRead,
     resume = false,
   ): Promise<PlannedAutomaticTemplate> {
-    return (resume ? this.frozen(orgId) : undefined) ?? this.plan(orgId, objects, read);
+    const frozen = resume ? this.frozen(orgId) : undefined;
+    if (frozen) return frozen;
+    const planned = await this.plan(orgId, objects, read);
+    this.shown.set(this.key(orgId, objects), planned.plan.rules);
+    return planned;
+  }
+
+  /**
+   * {@link of}, for the run that masks. The rules it takes can be others than
+   * those shown last — read again past the hour, or once another run of the
+   * org ended —, and what it masks cannot be undone: it is then refused and
+   * masks nothing. The rules just read are kept, for whoever asks to be shown.
+   *
+   * @param read - `again` for a run nobody is shown the rules of: never refused.
+   * @returns The rules, or why the run is refused (`MASKING_RULES_CHANGED`).
+   */
+  async ofRun(
+    orgId: string,
+    objects: readonly string[] | undefined,
+    read: AutomaticPlanRead,
+    resume = false,
+  ): Promise<PlannedAutomaticTemplate | { changed: string }> {
+    const frozen = resume ? this.frozen(orgId) : undefined;
+    if (frozen) return frozen;
+    const planned = await this.plan(orgId, objects, read);
+    const shown = this.shown.get(this.key(orgId, objects));
+    if (!shown || read === 'again' || resume) return planned;
+    const added = rulesOnlyIn(planned.plan.rules, shown);
+    const dropped = rulesOnlyIn(shown, planned.plan.rules);
+    if (added.length === 0 && dropped.length === 0) return planned;
+    const differs = [
+      ...(added.length > 0 ? [`now masks ${added.join(', ')}`] : []),
+      ...(dropped.length > 0 ? [`no longer masks ${dropped.join(', ')}`] : []),
+    ].join(', and ');
+    return {
+      changed:
+        'The rules the org gives this masking are not those shown before it: it ' +
+        `${differs}. Nothing was masked. Ask for it again: the rules it masks with are listed first.`,
+    };
   }
 
   /**
@@ -131,7 +176,9 @@ export class AutomaticMaskingPlans {
       this.reads.shippedObjects,
       tooling,
     );
-    this.kept.set(key, { planned, at: Date.now() });
+    const at = Date.now();
+    planned.plan.readAt = new Date(at).toISOString();
+    this.kept.set(key, { planned, at });
     return planned;
   }
 
@@ -155,4 +202,15 @@ export class AutomaticMaskingPlans {
     const named = objects && objects.length > 0 ? objects.map((o) => o.toLowerCase()) : ['*'];
     return `${orgId}\u0000${named.join(',')}`;
   }
+}
+
+/** The rules of `rules` that `others` has not, a field masked another way among them, as a person reads them. */
+function rulesOnlyIn(
+  rules: ReadonlyArray<{ fieldPattern: string; ruleType: string }>,
+  others: ReadonlyArray<{ fieldPattern: string; ruleType: string }>,
+): string[] {
+  const said = (rule: { fieldPattern: string; ruleType: string }): string =>
+    `${rule.fieldPattern} (${rule.ruleType})`;
+  const known = new Set(others.map(said));
+  return rules.map(said).filter((rule) => !known.has(rule));
 }

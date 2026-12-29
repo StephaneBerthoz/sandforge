@@ -55,6 +55,8 @@ export interface AutomaticMaskingPlan {
   classifiedObjectsUnread?: string;
   /** The Tooling requests the classification took. */
   toolingRequests: number;
+  /** When the org gave them, an ISO date; absent of those a run kept (`frozen`). */
+  readAt?: string;
   /**
    * The rules are those of the run this one resumes, kept with where it
    * stopped: a resume masks with the rules it started with.

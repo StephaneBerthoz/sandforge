@@ -59,6 +59,7 @@
       "maskingMasksNothing": "Ce modèle ne masque aucun champ de {{objects}} dans cette org. Choisissez un objet que nomment ses règles, ou un autre modèle.",
       "maskingNotWritable": "L'utilisateur sous lequel SandForge se connecte ne peut pas modifier {{fields}} : donnez à cet utilisateur l'accès en modification, ou retirez-le du modèle.",
       "maskingNothingMasked": "Rien n'a été masqué.",
+      "maskingRulesChanged": "Les règles que cette org donne au modèle automatique ne sont plus celles qui étaient listées : l’exécution aurait masqué d’autres champs que ceux que vous avez confirmés. Rien n’a été masqué. La carte liste maintenant les règles du moment : lisez-les, puis cliquez de nouveau sur Appliquer.",
       "guardMissing": "Production Guard n'était pas prêt dans cette fenêtre, et rien ne s'écrit sans lui : rien n'a été modifié dans l'org. Rechargez la fenêtre (Developer: Reload Window), puis réessayez.",
       "autopilotNotReady": "Autopilot n'est pas encore chargé dans cette fenêtre, et rien n'a été modifié dans l'org. Attendez quelques secondes, puis réessayez ; si cela persiste, rechargez la fenêtre (Developer: Reload Window).",
       "autopilotStorageExceeded": "L'exécution Autopilot a été refusée avant d'écrire quoi que ce soit : ses enregistrements prennent plus de stockage de données qu'il n'en reste dans l'org cible. Réduisez la sélection, ou libérez du stockage de données dans l'org cible.",

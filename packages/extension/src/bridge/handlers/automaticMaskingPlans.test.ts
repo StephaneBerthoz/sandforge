@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
@@ -131,5 +131,89 @@ describe('AutomaticMaskingPlans', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('for the run that masks', () => {
+    const fieldsOf = (given: Awaited<ReturnType<AutomaticMaskingPlans['ofRun']>>): string[] =>
+      'plan' in given ? given.plan.rules.map((r) => r.fieldPattern) : [];
+    /** The contacts of the org gained a phone, which the detector names. */
+    const withPhone = {
+      name: 'Phone',
+      label: 'Phone',
+      type: 'phone',
+      updateable: true,
+      nillable: true,
+    };
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+    afterEach(() => vi.useRealTimers());
+
+    it('takes the rules shown, and those read again past the hour while they are the same', async () => {
+      const { plans, reads } = plansOver();
+      const shown = await plans.of('org-1', undefined, 'kept');
+      expect(await plans.ofRun('org-1', undefined, 'kept')).toBe(shown);
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      expect(fieldsOf(await plans.ofRun('org-1', undefined, 'kept'))).toEqual(fieldsOf(shown));
+      expect(reads).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives no rule past the hour when they are others than those shown, names what differs, and gives them once shown', async () => {
+      const session = contactOrg();
+      const { plans } = plansOver(session);
+      await plans.of('org-1', undefined, 'kept');
+      const contact = await session.describe();
+      const [id, , ...others] = contact.fields;
+      session.describe.mockResolvedValue({ ...contact, fields: [id, ...others, withPhone] });
+
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      const refused = await plans.ofRun('org-1', undefined, 'kept');
+      expect(refused).toEqual({
+        changed: expect.stringMatching(
+          /not those shown before it.* now masks Contact\.Phone \(\w+\), and no longer masks Contact\.FirstName \(\w+\)\. Nothing was masked\./,
+        ) as string,
+      });
+
+      const shown = await plans.of('org-1', undefined, 'kept');
+      expect(fieldsOf(shown)).toContain('Contact.Phone');
+      expect(await plans.ofRun('org-1', undefined, 'kept')).toBe(shown);
+    });
+
+    it('refuses rules other than those shown, though another run of the org read them meanwhile', async () => {
+      const session = contactOrg();
+      const { plans } = plansOver(session);
+      await plans.of('org-1', undefined, 'kept');
+      const contact = await session.describe();
+      session.describe.mockResolvedValue({ ...contact, fields: [...contact.fields, withPhone] });
+      // A pipeline's step on the same objects, shown to nobody.
+      await plans.ofRun('org-1', undefined, 'again');
+      plans.forget('org-1');
+
+      expect(await plans.ofRun('org-1', undefined, 'kept')).toEqual({
+        changed: expect.stringContaining('Contact.Phone') as string,
+      });
+    });
+
+    it('refuses neither a run nobody was shown rules of, nor a resume', async () => {
+      const session = contactOrg();
+      const { plans } = plansOver(session, emailKept);
+      expect(await plans.ofRun('org-1', undefined, 'kept')).toHaveProperty('plan');
+      const contact = await session.describe();
+      session.describe.mockResolvedValue({ ...contact, fields: [...contact.fields, withPhone] });
+
+      expect(fieldsOf(await plans.ofRun('org-1', undefined, 'again'))).toContain('Contact.Phone');
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      expect(fieldsOf(await plans.ofRun('org-1', undefined, 'kept', true))).toEqual([
+        'Contact.Email',
+      ]);
+    });
+
+    it('says when its rules were read from the org, and nothing of it for those a run kept', async () => {
+      vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'));
+      const { plans } = plansOver(contactOrg(), emailKept);
+      expect((await plans.of('org-1', undefined, 'kept')).plan.readAt).toBe(
+        '2026-12-01T10:00:00.000Z',
+      );
+      expect((await plans.of('org-1', undefined, 'kept', true)).plan).not.toHaveProperty('readAt');
+    });
   });
 });

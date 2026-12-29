@@ -59,6 +59,7 @@
       "maskingMasksNothing": "Esta plantilla no enmascara ningún campo de {{objects}} en esta org. Elija un objeto que nombren sus reglas, u otra plantilla.",
       "maskingNotWritable": "El usuario con el que se conecta SandForge no puede editar {{fields}}: dé a ese usuario acceso de edición, o quítelo de la plantilla.",
       "maskingNothingMasked": "No se enmascaró nada.",
+      "maskingRulesChanged": "Las reglas que esta org da a la plantilla automática ya no son las que se mostraban: la ejecución habría enmascarado campos distintos de los que confirmó. No se enmascaró nada. La tarjeta muestra ahora las reglas actuales: léalas y vuelva a hacer clic en Aplicar.",
       "guardMissing": "Production Guard no estaba listo en esta ventana, y sin él no se escribe nada: no se cambió nada en la org. Recargue la ventana (Developer: Reload Window) y vuelva a intentarlo.",
       "autopilotNotReady": "Autopilot aún no está cargado en esta ventana, y no se cambió nada en la org. Espere unos segundos y vuelva a intentarlo; si sigue así, recargue la ventana (Developer: Reload Window).",
       "autopilotStorageExceeded": "La ejecución de Autopilot se rechazó antes de escribir nada: sus registros ocupan más almacenamiento de datos del que le queda a la org de destino. Reduzca la selección o libere almacenamiento de datos en la org de destino.",
