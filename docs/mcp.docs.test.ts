@@ -256,6 +256,9 @@ describe('docs/mcp.md', () => {
     expect(rule).toContain(
       "`env_audit`'s `save` and `failOnFindings` are `--save` and `--fail-on-findings`",
     );
+    expect(rule).toContain(
+      '`acceptOtherMasking` is `--accept-other-masking` (`env_plan`, `env_apply`)',
+    );
     expect(SERVER).toContain("'--accept-user-emails': 'acceptUserEmails'");
     expect(
       SERVER.split("...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),"),

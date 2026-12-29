@@ -687,6 +687,19 @@ mask:
   first write, nothing masked. On the command line, `--resume` and its dry
   run say the same refusal, exit 1, and the same line without `--resume`
   masks every record again
+- **One masking of an org at a time, on a machine.** A masking notes that it
+  begins, before its snapshot, with the process that writes it, where every
+  VS Code window and command line of the machine reads it. Another masking of
+  the same org asked for meanwhile names that run and the process, and waits
+  for an answer: two at once mask the same records twice, and the snapshot of
+  one may keep what the other wrote as the value to give back. Apply's and
+  Resume's confirmation has a box that masks beside it; the command line, its
+  `--json` answer and the MCP server refuse it (`MASKING_UNDER_WAY`, exit 1,
+  nothing written) unless `--accept-other-masking` is given, and a dry run
+  says so; a pipeline's step fails, to be run again once the other ended. Of
+  two that begin together, the second to note itself stops before it reads a
+  record. A run killed, or one that has said nothing for a day, holds nobody.
+  Another machine's masking is not seen
 - **What the templates that ship write.** Sandbox Data Scrub replaces a
   website with `https://example.com`. HIPAA Health Data keeps the first three
   characters of a postal code, the region a ZIP code's first three digits
@@ -2378,7 +2391,9 @@ object the org would not read (`SNAPSHOT_NOT_TAKEN`), one it would not count
 (`SLICES_EXCEEDED`) or a disk too short for them (`SLICE_DISK_SHORT`), a field
 history that cannot be deleted (`HISTORY_NOT_DELETABLE`), a field the org does
 not show the user (`MASKING_FIELDS_UNSEEN`) or it may not edit
-(`CRUD_FLS_DENIED`), and an object no rule masks (`MASKING_MASKS_NOTHING`).
+(`CRUD_FLS_DENIED`), an object no rule masks (`MASKING_MASKS_NOTHING`), and
+another masking of the org under way on this machine (`MASKING_UNDER_WAY`,
+which `--accept-other-masking` accepts), named under `otherMaskings`.
 A masking
 of a production org is refused by the command line before anything is read
 of it (`refused (PRODUCTION_TARGET)`, exit `1`), and its dry run, which only

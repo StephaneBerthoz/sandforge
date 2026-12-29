@@ -3708,13 +3708,19 @@
       "emailsUnread_one": "Environ {{formatted}} de ses {{limit}} part quand ces enregistrements sont écrits ; ce qu'il reste à {{org}} aujourd'hui n'a pas pu être lu.",
       "emailsUnread_other": "Environ {{formatted}} de ses {{limit}} partent quand ces enregistrements sont écrits ; ce qu'il reste à {{org}} aujourd'hui n'a pas pu être lu.",
       "acceptEmails": "Laisser {{org}} envoyer ces e-mails",
+      "otherMasking": {
+        "extension": "Un autre masquage de {{org}} est en cours dans une autre fenêtre VS Code : exécution {{run}}, commencée le {{when}} (processus {{pid}}). Deux à la fois masquent deux fois les mêmes enregistrements, et l'instantané de l'un peut garder ce que l'autre a écrit comme valeur à rendre.",
+        "terminal": "Un autre masquage de {{org}} est en cours sur une ligne de commande de cette machine : exécution {{run}}, commencée le {{when}} (processus {{pid}}). Deux à la fois masquent deux fois les mêmes enregistrements, et l'instantané de l'un peut garder ce que l'autre a écrit comme valeur à rendre."
+      },
+      "acceptOtherMasking": "Masquer {{org}} en même temps malgré tout",
       "duplicateRules": "Règles de doublons actives sur {{object}} : {{rules}}. Un enregistrement sur lequel une règle ne fait qu'alerter est écrit, celui qu'une règle bloque est refusé, et ce qu'écrit une règle qui signale, un ensemble d'enregistrements en double et ses éléments, reste dans {{org}}.",
       "refused": "Ce serait refusé : {{reason}}",
       "held": {
         "reading": "En attente de ce que {{org}} exécute quand ces enregistrements sont écrits.",
         "failed": "Ce que {{org}} exécute n'a pas pu être lu : relisez-le avant de confirmer.",
         "refused": "Refusé en l’état : voir pourquoi ci-dessus.",
-        "emails": "Cochez la case pour laisser {{org}} envoyer ces e-mails, ou désactivez ce qui les envoie."
+        "emails": "Cochez la case pour laisser {{org}} envoyer ces e-mails, ou désactivez ce qui les envoie.",
+        "otherMasking": "Attendez la fin de l'autre masquage de {{org}}, ou cochez la case pour masquer en même temps."
       }
     },
     "automatic": {

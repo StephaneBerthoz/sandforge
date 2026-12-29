@@ -3708,13 +3708,19 @@
       "emailsUnread_one": "Etwa {{formatted}} seiner {{limit}} geht beim Schreiben dieser Datensätze hinaus; was {{org}} heute übrig hat, konnte nicht gelesen werden.",
       "emailsUnread_other": "Etwa {{formatted}} seiner {{limit}} gehen beim Schreiben dieser Datensätze hinaus; was {{org}} heute übrig hat, konnte nicht gelesen werden.",
       "acceptEmails": "{{org}} diese E-Mails senden lassen",
+      "otherMasking": {
+        "extension": "Eine andere Maskierung von {{org}} läuft in einem anderen VS-Code-Fenster: Lauf {{run}}, begonnen am {{when}} (Prozess {{pid}}). Zwei gleichzeitig maskieren dieselben Datensätze doppelt, und der Snapshot der einen kann als Wert zum Zurückgeben behalten, was die andere geschrieben hat.",
+        "terminal": "Eine andere Maskierung von {{org}} läuft auf einer Befehlszeile dieses Rechners: Lauf {{run}}, begonnen am {{when}} (Prozess {{pid}}). Zwei gleichzeitig maskieren dieselben Datensätze doppelt, und der Snapshot der einen kann als Wert zum Zurückgeben behalten, was die andere geschrieben hat."
+      },
+      "acceptOtherMasking": "{{org}} trotzdem gleichzeitig maskieren",
       "duplicateRules": "Aktive Duplikatsregeln für {{object}}: {{rules}}. Ein Datensatz, bei dem eine Regel nur warnt, wird geschrieben, einer, den eine Regel blockiert, wird abgelehnt, und was eine meldende Regel schreibt, ein Satz doppelter Datensätze und seine Elemente, bleibt in {{org}}.",
       "refused": "Dies würde abgelehnt: {{reason}}",
       "held": {
         "reading": "Es wird gewartet, was {{org}} beim Schreiben dieser Datensätze ausführt.",
         "failed": "Was {{org}} ausführt, konnte nicht gelesen werden: Lesen Sie es vor dem Bestätigen erneut.",
         "refused": "So wird es abgelehnt: siehe oben, warum.",
-        "emails": "Aktivieren Sie das Kästchen, damit {{org}} diese E-Mails sendet, oder schalten Sie ab, was sie sendet."
+        "emails": "Aktivieren Sie das Kästchen, damit {{org}} diese E-Mails sendet, oder schalten Sie ab, was sie sendet.",
+        "otherMasking": "Warten Sie, bis die andere Maskierung von {{org}} beendet ist, oder aktivieren Sie das Kästchen, um gleichzeitig zu maskieren."
       }
     },
     "automatic": {

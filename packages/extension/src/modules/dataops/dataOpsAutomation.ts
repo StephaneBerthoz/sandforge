@@ -31,6 +31,7 @@ import type {
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
   DataOpsAutomationRefusal,
+  DataOpsOtherMasking,
   DataOpsWriteAccord,
   ForgeEmailLimit,
   ForgeFiredOnRemovalStep,
@@ -48,6 +49,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { networkFailureOf, unreachableOf } from '../../core/common/isNetworkError.js';
 import type { OrgConnectionErrorCode } from '../../core/connection/OrgConnectionError.js';
 import { duplicateRulesOn } from './maskingDuplicates.js';
+import { MASKING_UNDER_WAY, maskingUnderWay } from './maskingElsewhere.js';
 import { changeEventsBeside, changeEventsLines } from '../forge/changeEventsRead.js';
 import {
   automationUnreadOf,
@@ -682,6 +684,8 @@ export interface DataOpsActInput {
    * be asked about "on update" automation the undo never fires.
    */
   writes?: { steps: ForgeRemovalSteps; written: readonly WrittenRecords[] };
+  /** Of a masking, those of the org under way elsewhere on this machine (`maskingsElsewhere`). */
+  otherMaskings?: readonly DataOpsOtherMasking[];
 }
 
 /**
@@ -748,6 +752,13 @@ export async function readDataOpsAct(input: DataOpsActInput): Promise<DataOpsAct
   const words = ACT_WORDS[act];
 
   const refusals: DataOpsAutomationRefusal[] = [];
+  const beside = names.length > 0 ? (input.otherMaskings ?? []) : [];
+  if (beside.length > 0 && accord.acceptOtherMasking !== true) {
+    refusals.push({
+      code: MASKING_UNDER_WAY,
+      message: maskingUnderWay(beside, target, input.voice),
+    });
+  }
   let mute: RunMute | undefined;
   if (accord.muteAutomation === true && unreachable === undefined) {
     try {
@@ -765,6 +776,11 @@ export async function readDataOpsAct(input: DataOpsActInput): Promise<DataOpsAct
   const lines = [
     ...dataOpsAutomationLines(known ?? read, target, act, steps),
     ...(mute ? muteLines(mute.muted, target).map((line) => `  ${line}`) : []),
+    ...beside.map(
+      (run) =>
+        `  another masking of ${target} is under way: run ${run.runId}, begun at ` +
+        `${run.startedAt}, process ${run.pid}`,
+    ),
   ];
 
   const automationRefusal = dataOpsAutomationRefusal(running ?? read, target, {
@@ -858,6 +874,7 @@ export async function readDataOpsAct(input: DataOpsActInput): Promise<DataOpsAct
     ...(uncounted !== undefined ? { emailsUncounted: uncounted } : {}),
     ...(runEmails.gate.deliverability ? { deliverability: runEmails.gate.deliverability } : {}),
     emailsAsk: runEmails.gate.verdict === 'asks',
+    ...(beside.length > 0 ? { otherMaskings: [...beside] } : {}),
     refusals: refusals.map((refusal) => ({
       ...refusal,
       message: dataOpsSaid(refusal.message, input.voice),

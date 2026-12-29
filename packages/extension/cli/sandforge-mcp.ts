@@ -863,6 +863,13 @@ const acceptUserEmails = (of: string) =>
     `${of} Only once the person using you has accepted that Salesforce emails these people.`,
   );
 
+/** Whether a mask resource masks beside another masking of the org, as `--accept-other-masking` takes it. */
+const acceptOtherMasking = (of: string) =>
+  acceptance(
+    `${of} Two at once mask the same records twice, and the snapshot of one may keep what the ` +
+      'other wrote as the value to give back. Only once the person using you has accepted it.',
+  );
+
 /** The resources of a file a plan or an apply replaces, by name, as `--replace <name>` each. */
 const envReplace = (of: string) =>
   z
@@ -3994,11 +4001,16 @@ export const TOOLS: readonly ServedTool[] = [
           'addresses back otherwise blocks the apply (USERS_EMAILS_NOT_ACCEPTED), Salesforce ' +
           'emailing each of those people the link that confirms their address.',
       ),
+      acceptOtherMasking: acceptOtherMasking(
+        'Plan what env_apply would do with acceptOtherMasking: a mask resource is otherwise ' +
+          'blocked while another masking of the org is under way on this machine.',
+      ),
     }),
     flags: {
       '--accept-no-state': 'acceptNoState',
       '--accept-emails': 'acceptEmails',
       '--accept-user-emails': 'acceptUserEmails',
+      '--accept-other-masking': 'acceptOtherMasking',
     },
     named: envReplaceNamed('plan'),
     exits: {
@@ -4020,6 +4032,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptNoState === true ? ['--accept-no-state'] : []),
         ...(args.acceptEmails === true ? ['--accept-emails'] : []),
         ...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),
+        ...(args.acceptOtherMasking === true ? ['--accept-other-masking'] : []),
         '--json',
       ],
     }),
@@ -4072,6 +4085,10 @@ export const TOOLS: readonly ServedTool[] = [
           'too. Without it the plan refuses the apply (USERS_EMAILS_NOT_ACCEPTED), and no file ' +
           'accepts it.',
       ),
+      acceptOtherMasking: acceptOtherMasking(
+        'Let a mask resource run although another masking of the org is under way in a VS Code ' +
+          'window or on a command line of this machine (MASKING_UNDER_WAY, which names it).',
+      ),
     }),
     writesTo: (args) => args.org,
     writes:
@@ -4082,6 +4099,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-no-state': 'acceptNoState',
       '--accept-emails': 'acceptEmails',
       '--accept-user-emails': 'acceptUserEmails',
+      '--accept-other-masking': 'acceptOtherMasking',
     },
     named: {
       ...envReplaceNamed('apply'),
@@ -4106,6 +4124,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptNoState === true ? ['--accept-no-state'] : []),
         ...(args.acceptEmails === true ? ['--accept-emails'] : []),
         ...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),
+        ...(args.acceptOtherMasking === true ? ['--accept-other-masking'] : []),
         '--yes',
         '--json',
       ],

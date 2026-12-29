@@ -32,6 +32,7 @@ import {
   runResultLines,
   usersRunOf,
   withEmailsAccepted,
+  withOtherMaskingAccepted,
   type EnvStepDeps,
 } from './envApply.js';
 import { readEnvFile, type EnvFileResolved } from './envFile.js';
@@ -725,6 +726,14 @@ describe('how a step ends, and what the apply then does', () => {
     expect(
       withEmailsAccepted({ script: 'sandforge-dataops', args: ['--json'] }, true).args,
     ).toEqual(['--json', '--accept-emails']);
+    // The masking under way beside it, on the masking's line alone.
+    expect(
+      withOtherMaskingAccepted({ script: 'sandforge-dataops', args: ['--json'] }, true).args,
+    ).toEqual(['--json', '--accept-other-masking']);
+    expect(
+      withOtherMaskingAccepted({ script: 'sandforge-dataops', args: ['--json'] }, false).args,
+    ).toEqual(['--json']);
+    expect(withOtherMaskingAccepted({ script: 'sandforge-seed', args: [] }, true).args).toEqual([]);
     // A frozen load is refused for its emails as a seed and a clone are.
     expect(withEmailsAccepted({ script: 'sandforge-frozen', args: ['--json'] }, true).args).toEqual(
       ['--json', '--accept-emails'],

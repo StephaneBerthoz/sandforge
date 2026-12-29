@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir, uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   UNCOUNTED_WINDOW_MINUTES,
@@ -19,6 +19,7 @@ import {
   noteStorageEnded,
   noteStorageSaid,
   noteStorageWritten,
+  runsGoingOn,
   runsNotedIn,
   storageWrittenDirOf,
   uncountedWritesOf,
@@ -509,6 +510,45 @@ describe('what runs from this machine wrote to an org that its /limits has not c
       say(100, 101);
       expect(runsNotedIn(ORG, { dir, now: at(100 * day) })).toEqual([]);
       expect(lines()).toBe(101);
+    });
+
+    it('tells those that go on: begun, no end noted, their process alive, noted within the day', () => {
+      const alive = (pid: number): boolean => pid === process.pid;
+      const day = 24 * 60;
+      for (const [run, minutes] of [
+        ['run-m', 0],
+        ['run-e', 1],
+      ] as const) {
+        noteStorageBegun(ORG, run, 0, { dir, now: at(minutes), action: 'anonymize_execute' });
+      }
+      noteStorageBegun(ORG, 'run-s', 2, { dir, now: at(2) });
+      noteStorageWritten(ORG, {}, { dir, now: at(3), run: 'run-e' });
+
+      const going = {
+        id: 'run-m',
+        action: 'anonymize_execute',
+        side: 'terminal',
+        from: at(0).getTime(),
+        pid: process.pid,
+        host: hostname(),
+      };
+      expect(runsGoingOn(ORG, { dir, now: at(5), alive })).toEqual([going]);
+      expect(runsGoingOn(ORG, { dir, now: at(5), alive: () => false })).toEqual([]);
+      expect(runsGoingOn(ORG, { dir, now: at(day + 1), alive })).toEqual([]);
+      expect(runsGoingOn('uat', { dir, alive })).toEqual([]);
+
+      // Noted again as it goes on, it counts from there, and began when it did.
+      noteStorageBegun(ORG, 'run-m', 0, { dir, now: at(day), action: 'anonymize_execute' });
+      expect(runsGoingOn(ORG, { dir, now: at(day + 60), alive })).toEqual([going]);
+    });
+
+    it('takes a run begun before this machine last started for gone, whatever has its number now', () => {
+      const booted = Date.now() - uptime() * 1000;
+      const note = { action: 'anonymize_execute', dir };
+      noteStorageBegun(ORG, 'run-before', 0, { ...note, now: new Date(booted - 60_000) });
+      noteStorageBegun(ORG, 'run-since', 0, { ...note, now: new Date() });
+
+      expect(runsGoingOn(ORG, { dir }).map((run) => run.id)).toEqual(['run-since']);
     });
 
     it('leaves what a gate takes off as it was: a restore is weighed by none', () => {

@@ -2275,6 +2275,37 @@ describe('sandforge-mcp: the environment tools', () => {
     await c.close();
   });
 
+  it('hands acceptOtherMasking to a plan and an apply as --accept-other-masking, and names it where a mask resource is refused for the masking under way', async () => {
+    const refused =
+      'refused (MASKING_UNDER_WAY): Another masking of SB is under way: run r-1, begun at ' +
+      '2026-12-01T10:00:00.000Z by a VS Code window of this machine (process 42), has not ended. ' +
+      'Nothing was written. Wait for it to end, or add --accept-other-masking to mask all the same.\n';
+    const answers: Array<Partial<CommandRun>> = [
+      { code: 1, stderr: refused },
+      { code: 0, stdout: '{"status":"success"}' },
+      { code: 0, stdout: '{"status":"success"}' },
+    ];
+    const { ran, run } = scripts(() => answers.shift() ?? {});
+    const c = client(run);
+    await c.initialized();
+
+    const apply = { file: 'sandforge.yaml', org: 'SB', confirm: 'SB' };
+    const blocked = await c.call('env_apply', apply);
+    await c.call('env_plan', { file: 'sandforge.yaml', org: 'SB', acceptOtherMasking: true });
+    await c.call('env_apply', { ...apply, acceptOtherMasking: true });
+    await c.close();
+
+    expect(textOf(blocked)).toContain('MASKING_UNDER_WAY');
+    expect(textOf(blocked)).toContain(
+      "--accept-other-masking, named above, is this tool's acceptOtherMasking: true.",
+    );
+    expect(ran.map((each) => each.args.includes('--accept-other-masking'))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
   it('plans and applies with replace, replaceDrifted and acceptNoState, and names each where a plan’s drift or its refusal names its flag', async () => {
     // What a plan says of a resource drifted, and of an org this machine keeps no state of.
     const said =

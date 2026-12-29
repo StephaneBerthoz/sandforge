@@ -35,7 +35,7 @@
  */
 
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, hostname } from 'node:os';
+import { homedir, hostname, uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
@@ -239,8 +239,8 @@ interface Begun {
 }
 type Note = Said | Wrote | Begun;
 
-/** The notes of a file in the order they happened, a line that does not hold passed over. */
-function notesOf(file: string): Note[] {
+/** The notes of a file in the order they were added, a line that does not hold passed over. */
+function notesAdded(file: string): Note[] {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -284,8 +284,12 @@ function notesOf(file: string): Note[] {
             },
     );
   }
-  // Two processes may append out of order: read in the order they happened.
-  return notes.sort((a, b) => a.at - b.at);
+  return notes;
+}
+
+/** The notes of a file in the order they happened: two processes may add theirs out of it. */
+function notesOf(file: string): Note[] {
+  return notesAdded(file).sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -496,6 +500,50 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
       },
     ];
   });
+}
+
+/** A run that goes on in an org: its end is not noted, and its process runs ({@link runsGoingOn}). */
+export interface RunGoingOn extends Omit<RunNoted, 'to' | 'ended' | 'sas'> {
+  /** The process that writes it, and the machine it runs on. */
+  pid: number;
+  host: string;
+}
+
+/**
+ * The runs noted as begun in an org with what they do that go on, from any
+ * window or terminal of this machine, this one included: no end is noted of
+ * them, their process runs, and a day at most went by since they were last
+ * noted. A process that began before this machine last started is gone,
+ * whatever runs under its number now. In the order they were noted in the
+ * file, which two runs that begin together both read alike.
+ */
+export function runsGoingOn(orgId: string, options: StorageWrittenOptions = {}): RunGoingOn[] {
+  const file = fileOf(orgId, options);
+  if (!file) return [];
+  const now = (options.now ?? new Date()).getTime();
+  const notes = notesAdded(file);
+  const ended = endedIn(notes);
+  const going = new Map<string, { first: Begun; last: Begun }>();
+  for (const note of notes) {
+    if (!('begunMB' in note) || note.action === undefined || ended.has(note.run)) continue;
+    going.set(note.run, { first: going.get(note.run)?.first ?? note, last: note });
+  }
+  const startedAt = now - uptime() * 1000;
+  const alive =
+    options.alive === undefined
+      ? ({ at, pid, host }: Begun) =>
+          (host !== hostname() || at >= startedAt) && processRuns(pid, host)
+      : ({ pid, host }: Begun) => options.alive?.(pid, host) === true;
+  return [...going.values()]
+    .filter(({ last }) => now - last.at <= KEPT_MS && alive(last))
+    .map(({ first, last }) => ({
+      id: first.keptAs ?? first.run,
+      action: first.action ?? '',
+      ...(first.side !== undefined ? { side: first.side } : {}),
+      from: first.at,
+      pid: last.pid,
+      host: last.host,
+    }));
 }
 
 /** The runs whose end `notes` holds. */

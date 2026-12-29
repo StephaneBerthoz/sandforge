@@ -614,12 +614,26 @@ export type DataOpsAct = DataOpsPageAct | 'empty' | 'emptyUndo';
  * emails the org delivers accepted (`--accept-emails`, the panel's box), and
  * the mute asked for (`--mute-automation`, the panel's box). Absent, none of
  * them: a write that fires something, or whose emails the org delivers, is
- * refused before anything is written.
+ * refused before anything is written. Of a masking, whether it goes on beside
+ * another one of the org under way in another window or on a command line
+ * (`--accept-other-masking`, the panel's box).
  */
 export interface DataOpsWriteAccord {
   acceptAutomation?: boolean;
   acceptEmails?: boolean;
   muteAutomation?: boolean;
+  acceptOtherMasking?: boolean;
+}
+
+/** A masking of the same org under way in another window or on a command line of this machine. */
+export interface DataOpsOtherMasking {
+  /** The run, by the id its snapshot and its entry of the audit trail are named after. */
+  runId: string;
+  startedAt: string;
+  /** The process that writes it. */
+  pid: number;
+  /** Which of the two runs it: a VS Code window, or a command line. */
+  side?: 'extension' | 'terminal';
 }
 
 /**
@@ -689,6 +703,8 @@ export interface DataOpsAutomationAnswer {
   deliverability?: RunDeliverability;
   /** Whether the act needs its emails accepted: the org delivers them, or would not say. */
   emailsAsk: boolean;
+  /** Of a masking, those of the org under way in other windows and command lines, the first begun first. */
+  otherMaskings?: DataOpsOtherMasking[];
   /** Why the act would be refused as asked, the first one stopping it; empty when it may go. */
   refusals: DataOpsAutomationRefusal[];
   /** Asked to mute: what a real act's mute would assign, silence and leave running. */

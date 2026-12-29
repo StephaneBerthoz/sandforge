@@ -272,6 +272,12 @@ import {
 } from '../../modules/dataops/resumeOffer.js';
 import { maskingNotCovered, writtenByResume, type MaskingNotCovered } from './maskingGaps.js';
 import {
+  MASKING_UNDER_WAY,
+  MaskingNoted,
+  maskingUnderWay,
+  maskingsElsewhere,
+} from '../../modules/dataops/maskingElsewhere.js';
+import {
   dataChangeOrgOfRegistry,
   keepDataChange,
   MaskingKept,
@@ -1702,6 +1708,9 @@ export class DataOpsHandler implements DomainHandler {
       mayMute: this.muteOffered,
       muteLeases: this.muteLeases,
       ...(voice ? { voice } : {}),
+      ...(act === 'masking' && voice !== 'erasure'
+        ? { otherMaskings: maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)) }
+        : {}),
     });
   }
 
@@ -5283,6 +5292,7 @@ export class DataOpsHandler implements DomainHandler {
         acceptAutomation: parsed.acceptAutomation === true,
         acceptEmails: parsed.acceptEmails === true,
         muteAutomation: parsed.muteAutomation === true,
+        acceptOtherMasking: parsed.acceptOtherMasking === true,
       },
       ...(voice ? { voice } : {}),
     });
@@ -5906,6 +5916,8 @@ export class DataOpsHandler implements DomainHandler {
       outcome: 'failure',
       source: { origin: 'org', orgId: filedUnder },
     };
+    /** What tells the other windows and command lines of this machine that it goes on. */
+    const noted = new MaskingNoted(run);
     /** Per object, the rows it held and what the run did with them so far. */
     const tallies: MaskingTally[] = [];
     /** What the org's checkpoints learn of the run: the fields it writes back masked. */
@@ -6406,6 +6418,7 @@ export class DataOpsHandler implements DomainHandler {
       /** Log the org's API usage after a call, and keep it once it passes that line. */
       const noteApiUsage = (context: string): void => {
         requestsSent++;
+        noted.goesOn();
         const usage = checkApiLimits(conn.limitInfo, context);
         if (usage && usage.usagePercent >= MASKING_API_STOP_PERCENT) apiLimit ??= usage;
       };
@@ -6748,6 +6761,13 @@ export class DataOpsHandler implements DomainHandler {
         await stoppedBeforeStart();
         return;
       }
+      // Noted before a value to keep is read; of two begun together, the last noted stops.
+      const first = noted.begins();
+      if (first !== undefined && replies.accord.acceptOtherMasking !== true) {
+        const name = this.orgNameOf(payload.orgId);
+        refuseBeforeWrite(MASKING_UNDER_WAY, maskingUnderWay([first], name, replies.voice));
+        return;
+      }
       // The mute's lease, once the guard let the run go: held from before
       // its snapshot to its end, given back however it ends.
       const holding = await holdDataOpsMute(
@@ -6874,7 +6894,6 @@ export class DataOpsHandler implements DomainHandler {
       const description = replies.pipeline
         ? `Pipeline anonymization with ${template.name}`
         : `Anonymizing with ${template.name}`;
-      noteRunBegun(run, 0);
       sendOperationStarted(this.deps, operationId, 'dataops', description);
       unrecorded = true;
       begun = true;
@@ -8006,6 +8025,7 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
       }
+      noted.ended();
       // However it ended, what it wrote over is kept for the org's
       // checkpoints: a rewind to one taken before sets it aside unless asked.
       await forCheckpoints.ended(counted ? tallies : [], sliceSet?.setId ?? carriesOn);

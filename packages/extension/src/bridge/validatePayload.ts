@@ -1013,6 +1013,8 @@ const dataOpsWriteAccordShape = {
   acceptAutomation: z.boolean().optional(),
   acceptEmails: z.boolean().optional(),
   muteAutomation: z.boolean().optional(),
+  // Of a masking: it goes on beside another of the org under way in another program.
+  acceptOtherMasking: z.boolean().optional(),
 };
 /** Asked from the DataOps page, whose refusals name its confirmation and boxes, not flags. */
 const dataOpsAskedFromShape = { fromPage: z.literal(true).optional() };

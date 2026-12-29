@@ -114,6 +114,7 @@ import {
 } from '@sandforge/shared';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
+  ACCEPT_OTHER_MASKING_FLAG,
   accordOf,
   dataOpsAutomationHelp,
   DATAOPS_AUTOMATION_SWITCHES,
@@ -174,7 +175,8 @@ Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
-  A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation].
+  A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation],
+  and a run [--accept-other-masking].
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts templates \\
     [--export <id> [--out <file>]] [--store <dir>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts copies \\
@@ -302,7 +304,14 @@ Options:
                          more writes nothing, and a dry run says so — past it,
                          --slices masks in slices of this size (default: 50000;
                          100 to 1000000, any other refused, exit 2)
-${dataOpsAutomationHelp('written over', '--dry-run')}  --yes                  do not ask before writing. Without it, a command with no
+${dataOpsAutomationHelp('written over', '--dry-run')}  --accept-other-masking
+                         mask although another masking of the org is under way,
+                         in a VS Code window or on another command line of this
+                         machine: named, by its run and its process, and
+                         MASKING_UNDER_WAY, exit 1, nothing written, without it.
+                         Two at once mask the same records twice, and the
+                         snapshot of one may keep what the other wrote
+  --yes                  do not ask before writing. Without it, a command with no
                          terminal to answer the question — a CI step — stops
                          there, exit 2, and writes nothing. It answers no to a
                          restore into a sandbox refreshed since its snapshot,
@@ -424,8 +433,10 @@ every value; 1 it could not start, was refused or failed — what the org runs a
 it writes, without --accept-automation (AUTOMATION_NOT_ACCEPTED), a production
 org (PRODUCTION_TARGET), emails it
 delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
-has left today (EMAILS_EXCEEDED), a mute refused, or field history it may not
-delete with --purge-history (HISTORY_NOT_DELETABLE), or a restore of a copy
+has left today (EMAILS_EXCEEDED), a mute refused, field history it may not
+delete with --purge-history (HISTORY_NOT_DELETABLE), another masking of the org
+under way on this machine, without --accept-other-masking (MASKING_UNDER_WAY),
+or a restore of a copy
 kept before an erasure, without --accept-erased (RESTORE_PREDATES_ERASURE),
 among the reasons —, or a
 --dry-run saw that a run would be refused; 2 a bad command line,
@@ -528,6 +539,7 @@ const FLAGS: CommandFlags = {
     '--json',
     '--verify',
     ANONYMIZE_EVERYTHING_FLAG,
+    ACCEPT_OTHER_MASKING_FLAG,
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
   values: [
@@ -739,6 +751,7 @@ export function parseArgs(
       '--abandon',
       '--purge-history',
       ANONYMIZE_EVERYTHING_FLAG,
+      ACCEPT_OTHER_MASKING_FLAG,
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--restore puts a snapshot back as it is: drop ${extra.join(', ')}.`);
@@ -753,9 +766,13 @@ export function parseArgs(
   if (abandon) {
     // Giving a set up masks nothing: what a run would be bounded or rehearsed
     // by means nothing to it. `--slices` is the line's that left it open.
-    const extra = ['--dry-run', '--resume', '--max-requests', '--purge-history'].filter((flag) =>
-      args.includes(flag),
-    );
+    const extra = [
+      '--dry-run',
+      '--resume',
+      '--max-requests',
+      '--purge-history',
+      ACCEPT_OTHER_MASKING_FLAG,
+    ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--abandon gives a run up and masks nothing: drop ${extra.join(', ')}.`);
     }

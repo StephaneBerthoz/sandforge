@@ -255,7 +255,12 @@ describe('sandforge-dataops in slices', () => {
       expect(parseArgs(argv(...line('--slices', '--abandon', '--yes')))).toMatchObject({
         mode: 'abandon',
       });
-      for (const flag of [['--dry-run'], ['--resume'], ['--max-requests', '10']]) {
+      for (const flag of [
+        ['--dry-run'],
+        ['--resume'],
+        ['--max-requests', '10'],
+        ['--accept-other-masking'],
+      ]) {
         stderr = '';
         const { code, message } = refuse(...line('--slices', '--abandon', ...flag));
         expect(code).toBe(2);
@@ -281,7 +286,12 @@ describe('sandforge-dataops in slices', () => {
     });
 
     it('refuses a restore given what only a run takes', () => {
-      for (const flag of [['--slices'], ['--max-requests', '10'], ['--abandon']]) {
+      for (const flag of [
+        ['--slices'],
+        ['--max-requests', '10'],
+        ['--abandon'],
+        ['--accept-other-masking'],
+      ]) {
         stderr = '';
         const { code, message } = refuse('anonymize', '--org', 'O', '--restore', 's', ...flag);
         expect(code).toBe(2);

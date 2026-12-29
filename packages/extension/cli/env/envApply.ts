@@ -98,6 +98,7 @@ import {
 import type { LinkedLockOptions } from '../../src/modules/checkpoint/linkedLock.js';
 import { organizationKey } from '../../src/modules/checkpoint/OrgCheckpointStore.js';
 import { SEED_RUNS_DIR } from '../../src/modules/seed/SeedRunCreations.js';
+import { ACCEPT_OTHER_MASKING_FLAG } from '../dataOpsAutomationCli.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, worstExit } from '../exitCodes.js';
 import type { CommandRunner } from '../scriptRunner.js';
 import { STOP_SIGNALS, onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
@@ -852,6 +853,20 @@ export function withEmailsAccepted<L extends { script: string; args: string[] }>
     : line;
 }
 
+/**
+ * As {@link withEmailsAccepted}, of a mask resource's line: whether it masks
+ * beside another masking of the org under way on this machine
+ * (`MASKING_UNDER_WAY`), which only the line accepts.
+ */
+export function withOtherMaskingAccepted<L extends { script: string; args: string[] }>(
+  line: L,
+  accepted: boolean,
+): L {
+  return accepted && line.script === 'sandforge-dataops'
+    ? { ...line, args: [...line.args, ACCEPT_OTHER_MASKING_FLAG] }
+    : line;
+}
+
 /** What an apply is given beside its plan. */
 export interface EnvApplyInput {
   plan: EnvPlan;
@@ -874,6 +889,8 @@ export interface EnvApplyInput {
    * back: the line's, never the file's. Not given, not accepted.
    */
   acceptUserEmails?: boolean;
+  /** Mask although another masking of the org is under way on this machine: the line's. */
+  acceptOtherMasking?: boolean;
   /** The line that takes the environment back, records changed since included, as this one is typed. */
   destroyLine?: string;
 }
@@ -1002,6 +1019,8 @@ interface RunStepInput {
   acceptEmails: boolean;
   /** The line's `--accept-user-emails`, handed to a users run. */
   acceptUserEmails: boolean;
+  /** The line's `--accept-other-masking`, handed to a masking. */
+  acceptOtherMasking: boolean;
   /** Of a users resource replaced, the run of its script it converges from. */
   replacesRun?: number;
   signal: AbortSignal;
@@ -1376,15 +1395,18 @@ async function runMaskStep(
   );
   // With the accord of the environment's own line: a masking is refused for
   // the emails what the org runs sends as the records are written over.
-  const line = withEmailsAccepted(
-    applyLineOf(resource, {
-      target: target.alias,
-      templateFile,
-      runId: '',
-      summaryFile: '',
-      store,
-    }),
-    input.acceptEmails,
+  const line = withOtherMaskingAccepted(
+    withEmailsAccepted(
+      applyLineOf(resource, {
+        target: target.alias,
+        templateFile,
+        runId: '',
+        summaryFile: '',
+        store,
+      }),
+      input.acceptEmails,
+    ),
+    input.acceptOtherMasking,
   );
   const ran = await deps.runner(line.script, line.args, signal);
   // Refused by its gate, a masking still answers as a run, its code under
@@ -2190,6 +2212,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
             resolved.checked.file.resources[step.resource]?.accept?.automation === true,
           acceptEmails: input.acceptEmails === true,
           acceptUserEmails: input.acceptUserEmails === true,
+          acceptOtherMasking: input.acceptOtherMasking === true,
           ...(replacesRun !== undefined ? { replacesRun } : {}),
           signal: stop.signal,
         });

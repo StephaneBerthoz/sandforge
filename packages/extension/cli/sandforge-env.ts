@@ -111,6 +111,7 @@ import {
   usersReplacesOf,
   usersRunOf,
   withEmailsAccepted,
+  withOtherMaskingAccepted,
   type EnvStepDeps,
 } from './env/envApply.js';
 import {
@@ -346,6 +347,7 @@ plan:
   --replace <resource>, --replace-drifted, --accept-automation, --accept-emails,
   --accept-user-emails, --accept-no-state
                              plan what apply would do with them; --out keeps them with the plan
+  --accept-other-masking     plan what apply would do with it; --out does not keep it
   --out <file>               keep the plan in <file>, for apply --plan: outside the repository
                              that holds the file, unless --out-in-repository
   --out-in-repository        keep it inside that repository all the same, in a folder of it
@@ -371,6 +373,10 @@ apply:
                              back: the confirmation link of each, a system email, which leaves
                              under System email only too; without it the plan refuses the
                              apply (USERS_EMAILS_NOT_ACCEPTED), and no file accepts it
+  --accept-other-masking     let a mask resource run although another masking of the org is under
+                             way on this machine, in a VS Code window or on a command line;
+                             without it the plan names that run and refuses the apply
+                             (MASKING_UNDER_WAY). With --plan too
   --accept-no-state          apply to a Developer Edition or a sandbox this machine has no state
                              of: records an earlier apply left there would be created twice; on a
                              terminal, without --yes, the alias typed at the question accepts it,
@@ -594,6 +600,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-automation',
       '--accept-emails',
       '--accept-user-emails',
+      '--accept-other-masking',
       '--accept-no-state',
       '--out-in-repository',
     ],
@@ -607,6 +614,7 @@ const FLAGS: Readonly<Record<Command, CommandFlags>> = {
       '--accept-automation',
       '--accept-emails',
       '--accept-user-emails',
+      '--accept-other-masking',
       '--accept-no-state',
       '--out-in-repository',
       '--yes',
@@ -687,6 +695,8 @@ export interface CliArgs {
   acceptEmails: boolean;
   /** The emails Salesforce sends to the people whose address a users resource asks back. */
   acceptUserEmails: boolean;
+  /** Mask although another masking of the org is under way on this machine; no plan keeps it. */
+  acceptOtherMasking: boolean;
   acceptNoState: boolean;
   includeChanged: boolean;
   sweep: boolean;
@@ -924,6 +934,7 @@ export function parseArgs(argv: readonly string[], cwd: string = process.cwd()):
     acceptAutomation: args.includes('--accept-automation'),
     acceptEmails: args.includes('--accept-emails'),
     acceptUserEmails: args.includes('--accept-user-emails'),
+    acceptOtherMasking: args.includes('--accept-other-masking'),
     acceptNoState: args.includes('--accept-no-state'),
     includeChanged: args.includes('--include-changed'),
     sweep: args.includes('--sweep'),
@@ -1722,6 +1733,7 @@ async function dryRun(
   acceptEmails = false,
   acceptAutomation = false,
   acceptUserEmails = false,
+  acceptOtherMasking = false,
 ): Promise<Record<string, EnvDryRun>> {
   const { resolved, target, state, store } = prepared;
   const dryRuns: Record<string, EnvDryRun> = {};
@@ -1814,7 +1826,7 @@ async function dryRun(
           : undefined;
       // Dry-run with the accord of the line: without it, its emails would
       // block a plan the apply is told it may write.
-      const line = withEmailsAccepted(
+      const emailsAccepted = withEmailsAccepted(
         dryRunLineOf(resource, {
           target: target.alias,
           templateFile,
@@ -1839,6 +1851,7 @@ async function dryRun(
         }),
         acceptEmails,
       );
+      const line = withOtherMaskingAccepted(emailsAccepted, acceptOtherMasking);
       const ran = await prepared.runner(line.script, line.args, signal);
       try {
         dryRuns[resource.name] = { answer: readDryRunOf(resource.kind, ran.stdout) };
@@ -1982,6 +1995,7 @@ async function planOf(
     args.acceptEmails,
     args.acceptAutomation,
     args.acceptUserEmails,
+    args.acceptOtherMasking,
   );
   const maskCreatedAfter = await maskCreatedAfterOf(prepared, drafts, dryRuns);
   const budget = await readBudget(prepared.reached.conn);
@@ -2971,6 +2985,7 @@ export async function main(argv: string[] = process.argv, deps: EnvCliDeps = {})
           acceptAutomation: applied.acceptAutomation,
           acceptEmails: applied.acceptEmails,
           acceptUserEmails: applied.acceptUserEmails,
+          acceptOtherMasking: args.acceptOtherMasking,
           destroyLine: `${envLine('destroy', args)} --include-changed`,
         });
         // The audits and the note once the apply ended 0 or 3, after the

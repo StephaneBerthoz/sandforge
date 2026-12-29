@@ -17,12 +17,16 @@ export const DATAOPS_AUTOMATION_SWITCHES = [
   '--mute-automation',
 ] as const;
 
+/** What has a masking go on beside another one of the org under way in another program of this machine. */
+export const ACCEPT_OTHER_MASKING_FLAG = '--accept-other-masking';
+
 /** What the line accepted and asked for, from its arguments. */
 export function accordOf(args: readonly string[]): DataOpsWriteAccord {
   return {
     ...(args.includes('--accept-automation') ? { acceptAutomation: true } : {}),
     ...(args.includes('--accept-emails') ? { acceptEmails: true } : {}),
     ...(args.includes('--mute-automation') ? { muteAutomation: true } : {}),
+    ...(args.includes(ACCEPT_OTHER_MASKING_FLAG) ? { acceptOtherMasking: true } : {}),
   };
 }
 

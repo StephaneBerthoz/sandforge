@@ -21,15 +21,19 @@ import {
   type RemovalAutomationWords,
 } from '../Forge/ForgeRemovalAutomation';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 
 /** How long the read may take: the extension gives up on what the org runs after 60 seconds. */
 const READ_TIMEOUT_MS = 90_000;
 
-/** What the act's question carries of the section: the emails let through, the mute asked for. */
+/**
+ * What the act's question carries of the section: the emails let through, the
+ * mute asked for, and, of a masking, that it goes on beside another one.
+ */
 export interface DataOpsAutomationAccord {
   acceptEmails: boolean;
   muteAutomation: boolean;
+  acceptOtherMasking?: boolean;
 }
 
 /** Nothing let through and nothing muted: where every act's question starts. */
@@ -45,12 +49,14 @@ export function accordPayloadOf(accord: DataOpsAutomationAccord | undefined): {
   acceptAutomation?: true;
   acceptEmails?: true;
   muteAutomation?: true;
+  acceptOtherMasking?: true;
 } {
   if (!accord) return {};
   return {
     acceptAutomation: true,
     ...(accord.acceptEmails ? { acceptEmails: true } : {}),
     ...(accord.muteAutomation ? { muteAutomation: true } : {}),
+    ...(accord.acceptOtherMasking ? { acceptOtherMasking: true } : {}),
   };
 }
 
@@ -124,7 +130,7 @@ export interface DataOpsAutomationProps {
   /**
    * Told why the act's confirmation is held — the read on its way or failed,
    * emails the org delivers not let through, past the day's emails, a mute
-   * that cannot be —, and undefined once it may go.
+   * that cannot be, another masking under way —, and undefined once it may go.
    */
   onHeld: (held: string | undefined) => void;
 }
@@ -153,6 +159,7 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
 }) => {
   const { t } = useTranslation();
   const emailsId = useId();
+  const otherId = useId();
   const read = useBridgeMutation<DataOpsAutomationAnswer>('dataops:automation', {
     responseType: 'dataops:automation:response',
     errorType: 'dataops:error',
@@ -232,6 +239,7 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
   );
   const refused = (answer?.refusals ?? []).filter((r) => refusesWhateverIsAnswered(r.code));
   const asksEmails = answer?.emailsAsk === true && answer.deliverability !== undefined;
+  const otherMaskings = answer?.otherMaskings ?? [];
   const error =
     read.error ?? (answer?.automationUnread !== undefined ? answer.automationUnread : null);
 
@@ -245,7 +253,9 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
           ? t('dataops.automation.held.refused')
           : asksEmails && !accord.acceptEmails
             ? t('dataops.automation.held.emails', { org })
-            : undefined;
+            : otherMaskings.length > 0 && !accord.acceptOtherMasking
+              ? t('dataops.automation.held.otherMasking', { org })
+              : undefined;
   useEffect(() => {
     onHeld(held);
   }, [held, onHeld]);
@@ -331,6 +341,42 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
                 data-testid={`dataops-automation-${act}-accept-emails`}
               />
               <span>{t('dataops.automation.acceptEmails', { org })}</span>
+            </label>
+          )}
+          {otherMaskings.map((run) => (
+            <p
+              key={run.runId}
+              className="text-status-warning"
+              data-testid={`dataops-automation-${act}-other-${run.runId}`}
+            >
+              {t(
+                run.side === 'extension'
+                  ? 'dataops.automation.otherMasking.extension'
+                  : 'dataops.automation.otherMasking.terminal',
+                {
+                  org,
+                  run: run.runId,
+                  when:
+                    formatStoredDate(run.startedAt, (d) => d.toLocaleString(uiLocale())) ??
+                    t('common.dateUnknown'),
+                  pid: run.pid,
+                },
+              )}
+            </p>
+          ))}
+          {otherMaskings.length > 0 && (
+            <label className="flex items-start gap-2" htmlFor={otherId}>
+              <input
+                id={otherId}
+                type="checkbox"
+                className="mt-0.5"
+                checked={accord.acceptOtherMasking === true}
+                onChange={(e) =>
+                  onAccordChange({ ...accord, acceptOtherMasking: e.target.checked })
+                }
+                data-testid={`dataops-automation-${act}-accept-other`}
+              />
+              <span>{t('dataops.automation.acceptOtherMasking', { org })}</span>
             </label>
           )}
           {refused.map((r) => (

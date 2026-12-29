@@ -3708,13 +3708,19 @@
       "emailsUnread_one": "Sale aproximadamente {{formatted}} de sus {{limit}} cuando se escriben estos registros; no se pudo leer lo que le queda hoy a {{org}}.",
       "emailsUnread_other": "Salen aproximadamente {{formatted}} de sus {{limit}} cuando se escriben estos registros; no se pudo leer lo que le queda hoy a {{org}}.",
       "acceptEmails": "Dejar que {{org}} envíe estos correos",
+      "otherMasking": {
+        "extension": "Hay otro enmascaramiento de {{org}} en curso en otra ventana de VS Code: ejecución {{run}}, iniciada el {{when}} (proceso {{pid}}). Dos a la vez enmascaran dos veces los mismos registros, y la instantánea de uno puede guardar lo que el otro escribió como valor que devolver.",
+        "terminal": "Hay otro enmascaramiento de {{org}} en curso en una línea de comandos de este equipo: ejecución {{run}}, iniciada el {{when}} (proceso {{pid}}). Dos a la vez enmascaran dos veces los mismos registros, y la instantánea de uno puede guardar lo que el otro escribió como valor que devolver."
+      },
+      "acceptOtherMasking": "Enmascarar {{org}} a la vez de todos modos",
       "duplicateRules": "Reglas de duplicados activas en {{object}}: {{rules}}. Un registro sobre el que una regla solo avisa se escribe, uno que una regla bloquea se rechaza, y lo que escribe una regla que informa, un conjunto de registros duplicados y sus elementos, queda en {{org}}.",
       "refused": "Se rechazaría: {{reason}}",
       "held": {
         "reading": "Esperando lo que {{org}} ejecuta cuando se escriben estos registros.",
         "failed": "No se pudo leer lo que {{org}} ejecuta: vuelva a leerlo antes de confirmar.",
         "refused": "Tal como está, se rechaza: vea el motivo arriba.",
-        "emails": "Marque la casilla para que {{org}} envíe estos correos, o desactive lo que los envía."
+        "emails": "Marque la casilla para que {{org}} envíe estos correos, o desactive lo que los envía.",
+        "otherMasking": "Espere a que termine el otro enmascaramiento de {{org}}, o marque la casilla para enmascarar a la vez."
       }
     },
     "automatic": {

@@ -14,6 +14,7 @@ describe('the automation flags of the DataOps command lines', () => {
       muteAutomation: true,
     });
     expect(accordOf(['--accept-emails'])).toEqual({ acceptEmails: true });
+    expect(accordOf(['--accept-other-masking'])).toEqual({ acceptOtherMasking: true });
     expect(accordOf(['--yes'])).toEqual({});
     expect(DATAOPS_AUTOMATION_SWITCHES).toEqual([
       '--accept-automation',

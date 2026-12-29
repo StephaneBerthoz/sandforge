@@ -227,6 +227,42 @@ describe('DataOpsAutomation', () => {
     expect(onHeld).toHaveBeenLastCalledWith(undefined);
   });
 
+  it('names the masking of the org under way elsewhere, and holds until the box lets this one go beside it', () => {
+    read.data = {
+      ...FIRES,
+      emailsAsk: false,
+      otherMaskings: [
+        { runId: 'run-7', startedAt: '2026-12-29T09:00:00.000Z', pid: 4242, side: 'terminal' },
+      ],
+      refusals: [{ code: 'MASKING_UNDER_WAY', message: 'Another masking of dev1 is under way' }],
+    } satisfies DataOpsAutomationAnswer;
+    const { onHeld, onAccordChange } = renderSection();
+
+    const said = screen.getByTestId('dataops-automation-masking-other-run-7').textContent;
+    expect(said).toContain('Another masking of dev1 is under way on a command line');
+    expect(said).toContain('run run-7');
+    expect(said).toContain('process 4242');
+    expect(onHeld).toHaveBeenLastCalledWith(
+      'Wait for the other masking of dev1 to end, or tick the box to mask beside it.',
+    );
+
+    fireEvent.click(screen.getByTestId('dataops-automation-masking-accept-other'));
+    const accepted = { acceptEmails: false, muteAutomation: false, acceptOtherMasking: true };
+    expect(onAccordChange).toHaveBeenCalledWith(accepted);
+    expect(accordPayloadOf(accepted)).toEqual({ acceptAutomation: true, acceptOtherMasking: true });
+  });
+
+  it('lets the confirmation go beside the other masking once its box is ticked', () => {
+    read.data = {
+      ...FIRES,
+      emailsAsk: false,
+      otherMaskings: [{ runId: 'run-7', startedAt: '2026-12-29T09:00:00.000Z', pid: 4242 }],
+    } satisfies DataOpsAutomationAnswer;
+    const { onHeld } = renderSection({ ...NO_ACCORD, acceptOtherMasking: true });
+
+    expect(onHeld).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('reads again with the mute asked for once its box is ticked', () => {
     read.data = FIRES;
     const { rerender, onAccordChange, onHeld } = renderSection();

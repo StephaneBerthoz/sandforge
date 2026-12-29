@@ -3708,13 +3708,19 @@
       "emailsUnread_one": "Cerca de {{formatted}} dos seus {{limit}} sai quando estes registros são gravados; não foi possível ler o que resta hoje a {{org}}.",
       "emailsUnread_other": "Cerca de {{formatted}} dos seus {{limit}} saem quando estes registros são gravados; não foi possível ler o que resta hoje a {{org}}.",
       "acceptEmails": "Deixar {{org}} enviar estes e-mails",
+      "otherMasking": {
+        "extension": "Outro mascaramento de {{org}} está em andamento em outra janela do VS Code: execução {{run}}, iniciada em {{when}} (processo {{pid}}). Dois ao mesmo tempo mascaram duas vezes os mesmos registros, e o snapshot de um pode guardar o que o outro gravou como valor a devolver.",
+        "terminal": "Outro mascaramento de {{org}} está em andamento em uma linha de comando desta máquina: execução {{run}}, iniciada em {{when}} (processo {{pid}}). Dois ao mesmo tempo mascaram duas vezes os mesmos registros, e o snapshot de um pode guardar o que o outro gravou como valor a devolver."
+      },
+      "acceptOtherMasking": "Mascarar {{org}} ao mesmo tempo mesmo assim",
       "duplicateRules": "Regras de duplicidade ativas em {{object}}: {{rules}}. Um registro sobre o qual uma regra só alerta é gravado, um que uma regra bloqueia é recusado, e o que uma regra que relata grava, um conjunto de registros duplicados e seus itens, permanece em {{org}}.",
       "refused": "Isto seria recusado: {{reason}}",
       "held": {
         "reading": "Aguardando o que {{org}} executa quando estes registros são gravados.",
         "failed": "Não foi possível ler o que {{org}} executa: leia de novo antes de confirmar.",
         "refused": "Do jeito que está, é recusado: veja o motivo acima.",
-        "emails": "Marque a caixa para deixar {{org}} enviar estes e-mails, ou desative o que os envia."
+        "emails": "Marque a caixa para deixar {{org}} enviar estes e-mails, ou desative o que os envia.",
+        "otherMasking": "Espere o outro mascaramento de {{org}} terminar, ou marque a caixa para mascarar ao mesmo tempo."
       }
     },
     "automatic": {
