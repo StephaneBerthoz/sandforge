@@ -364,10 +364,24 @@ describe('DataOpsComplianceHandler', () => {
   });
 
   it('exports a task the org archived with the rest of what the search found', async () => {
-    const archived = { Id: '00T000000000001AAA', Subject: 'Call', Email: JANE, IsArchived: true };
+    const archived = {
+      Id: '00T000000000001AAA',
+      Subject: 'Call',
+      Reach_Email__c: JANE,
+      IsArchived: true,
+    };
     vi.mocked(getJsforceConnection).mockResolvedValue({
       ...org.conn,
-      describe: vi.fn(async () => ({ ...contactDescribe, name: 'Task', label: 'Task' })),
+      describe: vi.fn(async () => ({
+        ...contactDescribe,
+        name: 'Task',
+        label: 'Task',
+        fields: [
+          { name: 'Id', label: 'Activity ID', type: 'id', filterable: true },
+          { name: 'Subject', label: 'Subject', type: 'combobox', filterable: true },
+          { name: 'Reach_Email__c', label: 'Reach Email', type: 'email', filterable: true },
+        ],
+      })),
       query: archivingOrg({ Task: [archived] }),
     } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
     await handler.handle(

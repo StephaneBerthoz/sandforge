@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { archivingOrg } from './archivingOrg.js';
 import { caseOrg } from './caseOrg.js';
 import { compositeOrg } from './compositeOrg.js';
 import { answeringDeliverability } from './deliverabilityOrg.js';
@@ -638,6 +639,7 @@ const READ_FEED_ITEM = 'SELECT Id, LastModifiedById FROM FeedItem';
  * column itself: its own refusals let the statement through.
  */
 const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
+  'archivingOrg.ts': () => archivingOrg({ Task: [] })('SELECT Id, LastName FROM Task'),
   'caseOrg.ts': () => caseOrg().queryRecords('dev', 'SELECT Id, LastName FROM Case LIMIT 1'),
   'compositeOrg.ts': () =>
     compositeOrg({
