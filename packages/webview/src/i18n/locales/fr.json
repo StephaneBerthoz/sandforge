@@ -9365,7 +9365,8 @@
       "notTried_other": "{{count}} enregistrements sont restés refusés : l'exécution avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'elle peut prendre.",
       "noRequests_one": "{{count}} enregistrement est resté refusé : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour l'essayer dans un appel plus petit.",
       "noRequests_other": "{{count}} enregistrements sont restés refusés : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour les essayer en appels plus petits.",
-      "fix": "Pour que passe ce qui est resté refusé, faites corriger cette automatisation, ou désactivez-la dans l'org pendant qu'une exécution écrit."
+      "fix": "Pour que passe ce qui est resté refusé, faites corriger cette automatisation, ou désactivez-la dans l'org pendant qu'une exécution écrit.",
+      "fixLater": "Pour que passe ce qui est resté refusé, attendez que l'org ait à nouveau des requêtes d'API, sous 24 heures. Ou faites corriger cette automatisation, ou désactivez-la dans l'org pendant qu'une exécution écrit."
     },
     "givenShort": {
       "records_one": "{{object}} : {{count}} enregistrement a retrouvé son statut mais il lui manque des enregistrements {{lacking}} qu'il a dans la source : {{ids}}.",

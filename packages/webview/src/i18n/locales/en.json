@@ -9365,7 +9365,8 @@
       "notTried_other": "{{count}} records stayed refused: the run had used the {{allowed}} extra API requests it may take.",
       "noRequests_one": "{{count}} record stayed refused: too few API requests are left in the org today to try it in a smaller call.",
       "noRequests_other": "{{count}} records stayed refused: too few API requests are left in the org today to try them in smaller calls.",
-      "fix": "For what stayed refused to go through, have that automation fixed, or turned off in the org while a run writes."
+      "fix": "For what stayed refused to go through, have that automation fixed, or turned off in the org while a run writes.",
+      "fixLater": "For what stayed refused to go through, wait until the org has API requests again, within 24 hours. Or have that automation fixed, or turned off in the org while a run writes."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} record got its status back but lacks {{lacking}} records it has in the source: {{ids}}.",

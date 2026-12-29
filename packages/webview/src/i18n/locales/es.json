@@ -9365,7 +9365,8 @@
       "notTried_other": "{{count}} registros siguieron rechazados: la ejecución había usado las {{allowed}} solicitudes de API adicionales que puede tomar.",
       "noRequests_one": "{{count}} registro siguió rechazado: a la org le quedan hoy muy pocas solicitudes de API para probarlo en una llamada más pequeña.",
       "noRequests_other": "{{count}} registros siguieron rechazados: a la org le quedan hoy muy pocas solicitudes de API para probarlos en llamadas más pequeñas.",
-      "fix": "Para que pase lo rechazado, haga que corrijan esa automatización o desactívela en la org mientras una ejecución escribe."
+      "fix": "Para que pase lo rechazado, haga que corrijan esa automatización o desactívela en la org mientras una ejecución escribe.",
+      "fixLater": "Para que pase lo rechazado, espere a que la org vuelva a tener solicitudes de API, en un plazo de 24 horas. O haga que corrijan esa automatización o desactívela en la org mientras una ejecución escribe."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} registro recuperó su estado, pero le faltan registros {{lacking}} que tiene en el origen: {{ids}}.",

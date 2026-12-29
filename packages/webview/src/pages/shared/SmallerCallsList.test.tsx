@@ -123,6 +123,41 @@ describe('SmallerCallsList', () => {
     expect(said).not.toContain('calls more');
   });
 
+  it('says to wait first where the day’s API requests ran out, which is enough, and names the automation next', async () => {
+    const ranOut = (refusedAlone: number) => [
+      {
+        objectApiName: 'Contact',
+        write: 'insert' as const,
+        notes: ['Contact_Trigger hit Too many SOQL queries on a call of 200.'],
+        cost: {
+          automation: 'Contact_Trigger',
+          limit: 'Too many SOQL queries',
+          from: 200,
+          extraCalls: 0,
+          refusedAlone,
+          notTried: 200,
+          allowed: 0,
+        },
+      },
+    ];
+    const said = (): string => screen.getByTestId('smaller-insert-Contact').textContent ?? '';
+    const { rerender } = render(<SmallerCallsList entries={ranOut(0)} testId="smaller" />);
+    expect(said()).toMatch(
+      /For what stayed refused to go through, wait until the org has API requests again, within 24 hours\. Or have that automation fixed, or turned off in the org while a run writes\.$/,
+    );
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    expect(said()).toContain(fr.runResults.smallerCalls.fixLater);
+
+    // A record refused on its own is refused tomorrow too: no word of waiting.
+    rerender(<SmallerCallsList entries={ranOut(1)} testId="smaller" />);
+    expect(said()).toContain(fr.runResults.smallerCalls.fix);
+    expect(said()).not.toContain(fr.runResults.smallerCalls.fixLater);
+  });
+
   it('says its title, its hint and each kind of write in the interface language, the run’s sentences as the run said them where a report kept no figure', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await act(async () => {

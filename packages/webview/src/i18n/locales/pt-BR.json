@@ -9365,7 +9365,8 @@
       "notTried_other": "{{count}} registros continuaram recusados: a execução havia usado as {{allowed}} solicitações de API adicionais que pode usar.",
       "noRequests_one": "{{count}} registro continuou recusado: restam hoje poucas solicitações de API na org para tentá-lo em uma chamada menor.",
       "noRequests_other": "{{count}} registros continuaram recusados: restam hoje poucas solicitações de API na org para tentá-los em chamadas menores.",
-      "fix": "Para que passe o que foi recusado, peça que corrijam essa automação ou desative-a na org enquanto uma execução grava."
+      "fix": "Para que passe o que foi recusado, peça que corrijam essa automação ou desative-a na org enquanto uma execução grava.",
+      "fixLater": "Para que passe o que foi recusado, espere até que a org tenha solicitações de API de novo, em até 24 horas. Ou peça que corrijam essa automação ou desative-a na org enquanto uma execução grava."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} registro recuperou seu status, mas faltam a ele registros {{lacking}} que tem na origem: {{ids}}.",

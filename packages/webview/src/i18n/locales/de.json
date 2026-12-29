@@ -9365,7 +9365,8 @@
       "notTried_other": "{{count}} Datensätze blieben abgelehnt: Der Lauf hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
       "noRequests_one": "{{count}} Datensatz blieb abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um ihn in einem kleineren Aufruf zu versuchen.",
       "noRequests_other": "{{count}} Datensätze blieben abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um sie in kleineren Aufrufen zu versuchen.",
-      "fix": "Damit das Abgelehnte durchgeht, lassen Sie diese Automatisierung korrigieren oder schalten Sie sie in der Org aus, während ein Lauf schreibt."
+      "fix": "Damit das Abgelehnte durchgeht, lassen Sie diese Automatisierung korrigieren oder schalten Sie sie in der Org aus, während ein Lauf schreibt.",
+      "fixLater": "Damit das Abgelehnte durchgeht, warten Sie, bis die Org wieder API-Anfragen hat, innerhalb von 24 Stunden. Oder lassen Sie diese Automatisierung korrigieren oder schalten Sie sie in der Org aus, während ein Lauf schreibt."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} Datensatz hat seinen Status zurück, ihm fehlen aber {{lacking}}-Datensätze, die er in der Quelle hat: {{ids}}.",

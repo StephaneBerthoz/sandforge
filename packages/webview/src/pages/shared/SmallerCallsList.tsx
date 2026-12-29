@@ -20,16 +20,21 @@ const WRITE_KEYS: Readonly<Record<FrozenSmallerCalls['write'], string>> = {
 };
 
 /**
- * What an entry cost and what to do for what stayed refused. A report an
- * earlier version kept holds no figure: its own sentences, in English.
+ * What an entry cost and what to do for what stayed refused: wait, first and
+ * enough, where only the day's API requests were short. A record refused on
+ * its own is refused whatever they are. A report an earlier version kept holds
+ * no figure: its own sentences, in English.
  */
 function saidOf({ cost, notes }: FrozenSmallerCalls, t: TFunction): string {
   if (!cost) return notes.join(' ');
   const { cause, refused } = limitCostWords(cost, t);
+  const waitingIsEnough = cost.allowed === 0 && cost.refusedAlone === 0;
   return [
     cause,
     ...refused,
-    ...(refused.length > 0 ? [t('runResults.smallerCalls.fix')] : []),
+    ...(refused.length > 0
+      ? [t(waitingIsEnough ? 'runResults.smallerCalls.fixLater' : 'runResults.smallerCalls.fix')]
+      : []),
   ].join(' ');
 }
 
