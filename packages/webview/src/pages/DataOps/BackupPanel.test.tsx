@@ -1116,7 +1116,25 @@ describe('BackupPanel', () => {
           maskingCounts: { slicesBefore: true, readMasked: fields },
         }),
       ).toBe(`${words.notLifted} ${readMasked}`);
-      // Any other reason is told by the restore's notification, which names it.
+      // No reason is known: said of the fields it still counts for, never left out.
+      const still = (of: string): string => words.stillCounts.replace('{{fields}}', of);
+      expect(said({ maskingLifted: false, maskingCounts: { fields } })).toBe(
+        still('Contact.Phone, Contact.Fax'),
+      );
+      expect(
+        said({
+          maskingLifted: false,
+          slices,
+          maskingCounts: { fields: [...fields, 'Contact.Email'], leftOut: fields },
+        }),
+      ).toBe(`${still('Contact.Email')} ${leftOut}`);
+      // One that has its reason is told by it alone.
+      expect(said({ maskingLifted: false, maskingCounts: { fields, unproven: true } })).toBe(
+        words.unproven,
+      );
+      expect(said({ maskingLifted: false, maskingCounts: { fields, leftOut: fields } })).toBe(
+        leftOut,
+      );
       expect(said({ maskingLifted: false, slices })).toBeUndefined();
     });
   });

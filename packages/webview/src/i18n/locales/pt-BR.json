@@ -320,8 +320,17 @@
       "unchanged_other": "{{formatted}} já tinham os valores do backup.",
       "refused_one": "A org recusou {{formatted}}, que fica como está.",
       "refused_other": "A org recusou {{formatted}}, que ficam como estão.",
+      "short": "O backup tinha só uma parte dos registros destes objetos, e os outros ficam como estão: {{objects}}.",
+      "shortNotFound": "{{object}}, {{held}} dos {{of}} que ele lista (os outros não estão mais nesta máquina)",
+      "shortNotReached": "{{object}}, nenhum (o backup parou antes dele)",
+      "shortCap": "{{object}}, {{held}} de {{of}} (o backup parou no seu limite)",
+      "shortCapUncounted": "{{object}}, os primeiros {{held}} (o backup parou no seu limite)",
+      "shortFailure": "{{object}}, {{held}} de {{of}} (a leitura falhou durante o backup)",
+      "shortFailureUncounted": "{{object}}, os primeiros {{held}} (a leitura falhou durante o backup)",
+      "shortUnsaid": "{{object}}, {{held}} de {{of}}",
+      "shortUnsaidUncounted": "{{object}}, os primeiros {{held}}",
       "maskingCounts": "O mascaramento para o qual o backup foi feito ainda conta: um retrocesso, um desfazer e uma reprodução ainda perguntam sobre ele.",
-      "more": "A aba Backups do DataOps diz o que ficou como estava e por quê."
+      "more": "A aba Backups do DataOps diz o que ficou como estava, ou não pôde ser lido de novo, e por quê."
     },
     "rowNote": {
       "stillLocked_one": "Reenviado uma vez, após uma espera: o destino ainda não conseguiu bloquear um registro de que a gravação precisava.",
@@ -4328,6 +4337,7 @@
         "result": "Partes restauradas: {{restored}}. Restauradas antes, não gravadas de novo: {{skipped}}.",
         "lifted": "Este mascaramento foi desfeito: cada registro que ele sobrescreveu contém de novo os primeiros valores, todos lidos de novo. Um retrocesso, o desfazer dele e uma reprodução não perguntam mais sobre ele.",
         "notLifted": "Todas as partes foram restauradas, mas este mascaramento ainda conta: há registros restaurados antes que agora contêm outros valores, ou que não puderam ser todos lidos de novo. Restaure o conjunto com “Gravar de volta cada linha do backup” marcado para devolver tudo.",
+        "stillCounts": "Todos os registros deste backup voltaram, mas o mascaramento para o qual ele foi feito ainda conta para {{fields}}. Um retrocesso, o desfazer dele e uma reprodução ainda perguntam sobre ele; marcar a caixa dessa pergunta permite que continuem.",
         "leftOut": "A restauração não conseguiu gravar {{fields}}: a org não deixa mais ninguém gravar ali. Este mascaramento ainda conta ali, e restaurar de novo não mudará isso. Um retrocesso, o desfazer dele e uma reprodução ainda perguntam sobre ele; marcar a caixa dessa pergunta permite que continuem.",
         "refused": "Este mascaramento ainda conta para os valores de {{fields}} que a org recusou, apenas nesses registros. Um retrocesso, o desfazer dele e uma reprodução ainda perguntam sobre ele; marcar a caixa dessa pergunta permite que continuem.",
         "unproven": "O que esta restauração gravou não pôde ser todo lido de novo, então este mascaramento ainda conta. Assim que for possível, restaure com “Gravar de volta cada linha do backup” marcado: tudo é gravado e depois lido de novo.",

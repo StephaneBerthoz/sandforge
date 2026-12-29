@@ -320,8 +320,17 @@
       "unchanged_other": "{{formatted}} hatten bereits die Werte der Sicherung.",
       "refused_one": "Die Org hat {{formatted}} abgelehnt; er bleibt unverändert.",
       "refused_other": "Die Org hat {{formatted}} abgelehnt; sie bleiben unverändert.",
+      "short": "Die Sicherung enthielt nur einen Teil der Datensätze dieser Objekte, die übrigen bleiben unverändert: {{objects}}.",
+      "shortNotFound": "{{object}}, {{held}} der {{of}}, die sie aufführt (die übrigen sind nicht mehr auf diesem Rechner)",
+      "shortNotReached": "{{object}}, keiner (die Sicherung stoppte davor)",
+      "shortCap": "{{object}}, {{held}} von {{of}} (die Sicherung stoppte an ihrer Obergrenze)",
+      "shortCapUncounted": "{{object}}, die ersten {{held}} (die Sicherung stoppte an ihrer Obergrenze)",
+      "shortFailure": "{{object}}, {{held}} von {{of}} (das Lesen schlug beim Erstellen der Sicherung fehl)",
+      "shortFailureUncounted": "{{object}}, die ersten {{held}} (das Lesen schlug beim Erstellen der Sicherung fehl)",
+      "shortUnsaid": "{{object}}, {{held}} von {{of}}",
+      "shortUnsaidUncounted": "{{object}}, die ersten {{held}}",
       "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
-      "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb und warum."
+      "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb oder nicht erneut gelesen werden konnte und warum."
     },
     "rowNote": {
       "stillLocked_one": "Einmal nach einer Wartezeit erneut gesendet: Das Ziel konnte einen Datensatz, den das Schreiben brauchte, weiterhin nicht sperren.",
@@ -4328,6 +4337,7 @@
         "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut geschrieben: {{skipped}}.",
         "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder seine ursprünglichen Werte, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
         "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie den Satz mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben.",
+        "stillCounts": "Alle Datensätze dieser Sicherung sind zurück, aber die Maskierung, für die sie erstellt wurde, zählt für {{fields}} noch. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen weiterhin danach; mit dem Häkchen im Kästchen bei der Frage laufen sie weiter.",
         "leftOut": "Die Wiederherstellung konnte {{fields}} nicht schreiben: Die Org lässt dort niemanden mehr schreiben. Diese Maskierung zählt dort noch, und eine erneute Wiederherstellung ändert daran nichts. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen weiterhin danach; mit dem Häkchen im Kästchen bei der Frage laufen sie weiter.",
         "refused": "Diese Maskierung zählt noch für die Werte von {{fields}}, die die Org abgelehnt hat, nur bei diesen Datensätzen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen weiterhin danach; mit dem Häkchen im Kästchen bei der Frage laufen sie weiter.",
         "unproven": "Was diese Wiederherstellung geschrieben hat, konnte nicht vollständig erneut gelesen werden, daher zählt diese Maskierung noch. Sobald das möglich ist, stellen Sie mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her: Alles wird geschrieben und dann erneut gelesen.",

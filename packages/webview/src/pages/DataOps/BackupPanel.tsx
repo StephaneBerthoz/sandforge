@@ -8,6 +8,7 @@ import type {
   BackupSummary,
   BackupStatus,
   RefusedRows,
+  RestoreShortObject,
   RewindErasedSince,
   ValueRefused,
 } from '@sandforge/shared';
@@ -21,6 +22,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ReadAsNotice } from '../../components/ui/ReadAsNotice';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
+import { restoreShortfallWords } from '../../utils/restoreEnded';
 import { BackupNotes } from './BackupNotes';
 import { NotHere } from './NotHere';
 import { RefusedReasons } from './RefusedReasons';
@@ -47,6 +49,8 @@ export interface RestoreCounts {
   failed: number;
   /** Why it refused them, by object. */
   refusals?: readonly RefusedRows[];
+  /** The objects its backup had only part of, whose other records stay as they are. */
+  shortfall?: readonly RestoreShortObject[];
   /**
    * Of a Sync run's backup, the records changed or deleted since the run,
    * which the restore left as they are, per object; `runNotKept` when the run
@@ -76,12 +80,13 @@ export interface RestoreCounts {
    */
   maskingLifted?: boolean;
   /**
-   * Why it still counts, when that is known: the fields the restore could not
-   * write, whether slices put back before hold other values now, whether what
-   * it wrote could not be read again, the encrypted fields read masked, and
-   * the fields the org refused a value of.
+   * The fields it still counts for, and why when that is known: those the
+   * restore could not write, those the org refused a value of, whether slices
+   * put back before hold other values now, whether what it wrote could not be
+   * read again, and the encrypted fields read masked.
    */
   maskingCounts?: {
+    fields?: readonly string[];
     leftOut?: readonly string[];
     refused?: readonly string[];
     slicesBefore?: boolean;
@@ -573,9 +578,17 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
 
   /** What the last restore says of the masking it put back: lifted, or why it still counts. */
   const { maskingLifted, maskingCounts } = lastRestore ?? {};
+  /** The fields it still counts for and no reason says why, though every record is back. */
+  const stillCounts =
+    maskingCounts?.slicesBefore || maskingCounts?.unproven || maskingCounts?.readMasked
+      ? []
+      : (maskingCounts?.fields ?? []).filter((of) => !maskingCounts?.leftOut?.includes(of));
   const maskingSaid = maskingLifted
     ? [t('dataops.slices.set.lifted')]
     : [
+        ...(stillCounts.length > 0
+          ? [t('dataops.slices.set.stillCounts', { fields: stillCounts.join(', ') })]
+          : []),
         ...(maskingCounts?.slicesBefore ? [t('dataops.slices.set.notLifted')] : []),
         ...(maskingCounts?.unproven ? [t('dataops.slices.set.unproven')] : []),
         ...(maskingCounts?.readMasked
@@ -656,6 +669,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       {lastRestore?.refusals && !isRestoring && (
         <RefusedReasons refusals={lastRestore.refusals} testIdPrefix="restore" />
       )}
+      {lastRestore?.shortfall && !isRestoring && (
+        <p className="text-xs text-text-secondary" role="status" data-testid="restore-shortfall">
+          {restoreShortfallWords(lastRestore.shortfall, t)}
+        </p>
+      )}
       {lastRestore?.broughtBack ? (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-brought-back">
           {t(
@@ -677,8 +695,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         </p>
       )}
       {/* The masking a restore took back, once each value was read again, or
-          why it still counts; for any other reason, the restore's
-          notification says it. */}
+          the fields it still counts for, and why when that is known. */}
       {maskingSaid.length > 0 && !isRestoring && (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-masking">
           {maskingSaid.join(' ')}

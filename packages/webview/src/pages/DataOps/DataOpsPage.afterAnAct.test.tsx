@@ -305,6 +305,48 @@ describe('DataOpsPage once a restore had records refused', () => {
   });
 });
 
+describe('DataOpsPage once a restore had only part of its backup', () => {
+  /** Restore the backup, the org refusing nothing; what the backup lacked is `more`. */
+  async function restore(more: Record<string, unknown>): Promise<void> {
+    await openPage('backup');
+    fireEvent.click(screen.getByTestId('restore-btn-op-1'));
+    await answerAll();
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    host.answerLast('dataops:rollback', 'dataops:rollback:response', {
+      operationId: 'op-1',
+      status: 'partial',
+      message: 'Rollback partial: 550 restored',
+      totalRestored: 550,
+      totalFailed: 0,
+      totalUnchanged: 0,
+      errors: [],
+      ...more,
+    });
+    await answerAll();
+  }
+
+  it('names under the result the records it did not put back, and why', async () => {
+    await i18n.changeLanguage('fr');
+    await restore({
+      partial: true,
+      shortfall: [{ objectApiName: 'Contact', held: 550, of: 1000, why: 'not_found' }],
+    });
+
+    expect(screen.getByTestId('restore-shortfall').textContent).toMatch(
+      /les autres restent tels quels : Contact, 550 sur les 1\s000 qu'elle liste \(les autres ne sont plus sur cette machine\)\.$/u,
+    );
+  });
+
+  it('says for which fields the masking still counts, though every record is back', async () => {
+    await restore({ maskingLifted: false, maskingCounts: { fields: ['Contact.Email'] } });
+
+    expect(screen.getByTestId('restore-masking').textContent).toBe(
+      en.dataops.slices.set.stillCounts.replace('{{fields}}', 'Contact.Email'),
+    );
+    expect(screen.queryByTestId('restore-shortfall')).toBeNull();
+  });
+});
+
 describe('DataOpsPage once a masking had records refused', () => {
   const RULE = 'Un contact garde son e-mail';
   const reason = (count: number) => ({

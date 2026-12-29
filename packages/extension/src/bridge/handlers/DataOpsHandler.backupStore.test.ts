@@ -1540,7 +1540,12 @@ describe('DataOpsHandler backup record storage', () => {
         partial: true,
         message,
       });
-      expect(postedOf(deps, 'notification')[0]?.payload).toMatchObject({ message });
+      expect(postedOf(deps, 'notification')[0]?.payload).toMatchObject({
+        message,
+        restoreEnded: {
+          shortfall: [{ objectApiName: 'Account', held: 0, why: 'not_reached' }],
+        },
+      });
     });
 
     describe('the backup a Sync run kept of what it wrote over', () => {
@@ -1903,6 +1908,15 @@ describe('DataOpsHandler backup record storage', () => {
       expect(String(postedOf(deps, 'dataops:rollback:response')[0]?.payload.message)).toContain(
         'Contact 0 of the 450 it listed (not found on disk)',
       );
+      // The panel says it in the language of the interface: from data, not from that sentence.
+      const shortfall = [{ objectApiName: 'Contact', held: 0, of: 450, why: 'not_found' }];
+      expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
+        partial: true,
+        shortfall,
+      });
+      expect(postedOf(deps, 'notification')[0]?.payload).toMatchObject({
+        restoreEnded: { written: 1, shortfall, listed: true },
+      });
     });
   });
 });

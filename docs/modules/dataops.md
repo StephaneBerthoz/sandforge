@@ -391,12 +391,12 @@ What a restore does, in order:
   and counts on. The result says **lifted** in its message,
   `maskingLifted: true` in `--json`. It says `false` when all of the backup is
   back and the masking counts on, and why, beside the fields that still count
-  (`maskingCounts` in `--json`): a record of a slice put back before that
-  someone or an automation changed since, or that could not be read again
-  (`slicesBefore`) -- `--restore <set> --rewrite-all`, or **Write every row of
-  the backup back**, then puts the set back whole --; what the restore wrote
-  itself and could not all read back (`unproven`), which the same line proves
-  once it can be read; an encrypted field its user reads masked
+  (`maskingCounts` in `--json`), when it knows why: a record of a slice put
+  back before that someone or an automation changed since, or that could not
+  be read again (`slicesBefore`) -- `--restore <set> --rewrite-all`, or
+  **Write every row of the backup back**, then puts the set back whole --; what
+  the restore wrote itself and could not all read back (`unproven`), which the
+  same line proves once it can be read; an encrypted field its user reads masked
   (`readMasked`), which takes View Encrypted Data first; a value the org
   refused (`refused`), in this restore or in the slices put back before, whose
   records the message then names; or a field the org lets no one write any more, a formula
@@ -423,7 +423,8 @@ What a restore does, in order:
   state before files, are read as they were written
 - Says, with its result, when the backup held only part of an object -- the
   cap, a read that failed, a file no longer all there -- and that the rest of
-  the object was left as it is
+  the object was left as it is: per object, how many records it held, of how
+  many, and why (`shortfall` in `--json`)
 - Says, with its result, what the active duplicate rules of the objects it
   put back wrote during it for the records it wrote, and keeps it, as a
   masking does (see [Masking](#masking)): a restore writes back the values

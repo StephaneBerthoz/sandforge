@@ -320,8 +320,17 @@
       "unchanged_other": "{{formatted}} ya tenían los valores del respaldo.",
       "refused_one": "La org rechazó {{formatted}}, que queda como está.",
       "refused_other": "La org rechazó {{formatted}}, que quedan como están.",
+      "short": "El respaldo solo tenía una parte de los registros de estos objetos, y los demás quedan como están: {{objects}}.",
+      "shortNotFound": "{{object}}, {{held}} de los {{of}} que indica (los demás ya no están en este equipo)",
+      "shortNotReached": "{{object}}, ninguno (el respaldo se detuvo antes)",
+      "shortCap": "{{object}}, {{held}} de {{of}} (el respaldo se detuvo en su límite)",
+      "shortCapUncounted": "{{object}}, los primeros {{held}} (el respaldo se detuvo en su límite)",
+      "shortFailure": "{{object}}, {{held}} de {{of}} (la lectura falló al hacer el respaldo)",
+      "shortFailureUncounted": "{{object}}, los primeros {{held}} (la lectura falló al hacer el respaldo)",
+      "shortUnsaid": "{{object}}, {{held}} de {{of}}",
+      "shortUnsaidUncounted": "{{object}}, los primeros {{held}}",
       "maskingCounts": "El enmascaramiento para el que se hizo el respaldo sigue contando: un retroceso, una anulación y una reproducción siguen preguntando por él.",
-      "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba y por qué."
+      "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba, o no se pudo leer de nuevo, y por qué."
     },
     "rowNote": {
       "stillLocked_one": "Reenviado una vez, tras una espera: el destino siguió sin poder bloquear un registro que la escritura necesitaba.",
@@ -4328,6 +4337,7 @@
         "result": "Tramos restaurados: {{restored}}. Restaurados antes, no escritos de nuevo: {{skipped}}.",
         "lifted": "Este enmascaramiento queda anulado: cada registro que sobrescribió vuelve a contener sus primeros valores, todos leídos de nuevo. Un retroceso, su anulación y una reproducción ya no preguntan por él.",
         "notLifted": "Todos los tramos están restaurados, pero este enmascaramiento sigue contando: hay registros restaurados antes que ahora contienen otros valores, o que no se pudieron leer todos de nuevo. Restaure el conjunto con «Volver a escribir cada fila del respaldo» marcado para devolverlo todo.",
+        "stillCounts": "Todos los registros de este respaldo han vuelto, pero el enmascaramiento para el que se hizo sigue contando para {{fields}}. Un retroceso, su anulación y una reproducción siguen preguntando por él; marcar la casilla de esa pregunta les permite continuar.",
         "leftOut": "La restauración no pudo escribir {{fields}}: la org ya no deja que nadie escriba ahí. Este enmascaramiento sigue contando ahí, y restaurar de nuevo no lo cambiará. Un retroceso, su anulación y una reproducción siguen preguntando por él; marcar la casilla de esa pregunta les permite continuar.",
         "refused": "Este enmascaramiento sigue contando para los valores de {{fields}} que la org rechazó, solo en esos registros. Un retroceso, su anulación y una reproducción siguen preguntando por él; marcar la casilla de esa pregunta les permite continuar.",
         "unproven": "Lo que escribió esta restauración no se pudo leer todo de nuevo, así que este enmascaramiento sigue contando. En cuanto se pueda, restaure con «Volver a escribir cada fila del respaldo» marcado: se escribe todo y luego se vuelve a leer.",

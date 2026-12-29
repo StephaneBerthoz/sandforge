@@ -816,6 +816,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         unchanged: expect.any(Number),
         failed: 1,
         refusal: { objectApiName: 'Contact', said: expect.stringContaining('Title is locked') },
+        listed: true,
         rest: [],
       });
     });

@@ -31,6 +31,7 @@ describe('restoreEndedWords', () => {
         failed: 3,
         refusal: { objectApiName: 'Contact', said: 'Name is required.' },
         maskingCounts: true,
+        listed: true,
         rest: ['The duplicate rules of uat wrote nothing.'],
       }),
     ).toBe(
@@ -38,7 +39,7 @@ describe('restoreEndedWords', () => {
         "bin. 1 already held the backup's values. The org refused 3, which stay as they are. " +
         'The org said, of Contact: Name is required. The masking its backup was taken for still ' +
         'counts: a rewind, an undo and a replay still ask about it. The Backups tab of DataOps ' +
-        'says what is left as it was, and why. The duplicate rules of uat wrote nothing.',
+        'says what is left as it was, or could not be read back, and why. The duplicate rules of uat wrote nothing.',
     );
   });
 
@@ -50,5 +51,36 @@ describe('restoreEndedWords', () => {
     );
     expect(said).toContain('1 enregistrement réécrit.');
     expect(said).not.toContain('corbeille');
+    // Its page lists nothing of it: it is not sent there.
+    expect(said).not.toContain('Sauvegardes');
+  });
+
+  it('says of which objects the backup had only part, of how many records, and why', async () => {
+    const short = {
+      ...ENDED,
+      shortfall: [
+        { objectApiName: 'Contact', held: 550, of: 1000, why: 'not_found' as const },
+        { objectApiName: 'Lead', held: 5000, of: 12345, why: 'cap' as const },
+        { objectApiName: 'Case', held: 200, why: 'failure' as const },
+        { objectApiName: 'Task', held: 0, why: 'not_reached' as const },
+        { objectApiName: 'Event', held: 40 },
+      ],
+      listed: true as const,
+    };
+    expect(words(short)).toBe(
+      'The restore of uat ended. 1,200 records written back. The backup had only part of the ' +
+        'records of these objects, and the others stay as they are: Contact, 550 of the 1,000 it ' +
+        'lists (the others are no longer on this machine); Lead, 5,000 of 12,345 (the backup ' +
+        'stopped at its cap); Case, the first 200 (the read failed as the backup was taken); ' +
+        'Task, none (the backup stopped before it); Event, the first 40. The Backups tab of ' +
+        'DataOps says what is left as it was, or could not be read back, and why.',
+    );
+
+    await i18n.changeLanguage('fr');
+    const said = words(short);
+    expect(said).toContain("La sauvegarde n'avait qu'une partie des enregistrements");
+    expect(said).toMatch(/Contact, 550 sur les 1\s000 qu'elle liste/u);
+    expect(said).toContain("Task, aucun (la sauvegarde s'est arrêtée avant)");
+    expect(said).not.toMatch(/\{\{|common\./u);
   });
 });

@@ -16,6 +16,7 @@ import type {
   ListedAnonymizationTemplate,
   MaskingHistoryRun,
   RefusedRows,
+  RestoreShortObject,
   SliceSetResult,
 } from '@sandforge/shared';
 import { useOrgStore, selectSelectedOrg } from '../../stores/useOrgStore';
@@ -228,6 +229,7 @@ function maskingCountsOf(value: unknown): RestoreCounts['maskingCounts'] {
   const [leftOut, readMasked] = [named(counts.leftOut), named(counts.readMasked)];
   const refused = named(counts.refused);
   return {
+    fields: named(counts.fields),
     ...(leftOut.length > 0 ? { leftOut } : {}),
     ...(counts.slicesBefore === true ? { slicesBefore: true } : {}),
     ...(counts.unproven === true ? { unproven: true } : {}),
@@ -953,6 +955,9 @@ export const DataOpsPage: React.FC = () => {
           failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
           ...(Array.isArray(restored.refusals)
             ? { refusals: restored.refusals as RefusedRows[] }
+            : {}),
+          ...(Array.isArray(restored.shortfall)
+            ? { shortfall: restored.shortfall as RestoreShortObject[] }
             : {}),
           ...(keptChanged ? { keptChanged } : {}),
           ...(notHeld ? { notHeld } : {}),

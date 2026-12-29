@@ -4,6 +4,7 @@ import type { ReadAs } from '../common.types.js';
 import type { MaskingStopped } from '../maskingStopped.types.js';
 import type { MaskingWaiting } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
+import type { RestoreShortObject } from '../restoreEnded.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type { RefusedRows } from '../../utils/record-error-groups.js';
 import type {
@@ -994,9 +995,11 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     /**
      * The backup held only part of some object — it stopped at the cap, its
      * read failed, or its file is no longer all there — and the restore left
-     * the rest of that object as it is; `message` names each one.
+     * the rest of that object as it is; `shortfall` and `message` name each one.
      */
     partial?: boolean;
+    /** Of a partial backup, each object it held only part of, how much of it, and why. */
+    shortfall?: RestoreShortObject[];
     /** A cancel stopped the restore between two batches: what it restored before is counted. */
     cancelled?: boolean;
     /** What the duplicate rules wrote during it; absent when it put back no record of an object that has one. */

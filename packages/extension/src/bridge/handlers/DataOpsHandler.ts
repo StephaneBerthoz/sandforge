@@ -379,6 +379,7 @@ import { listLive } from './liveRun.js';
 import type { LiveRun } from './liveRun.js';
 import { payloadText, WritingOrgs } from './writingOrgs.js';
 import { backupMaxAgeDays } from '../../modules/dataops/backupRetention.js';
+import { shortfallSentence, shortObjectsOf } from '../../modules/dataops/backupShortfall.js';
 import {
   alsoRefusedPayload,
   dataOpsAutomationOrgOf,
@@ -943,41 +944,6 @@ function heldOf(o: BackupObjectHeld): BackupObjectHeld & { truncated: boolean } 
     ...notesOf(o),
     ...(o.where ? { where: o.where } : {}),
   };
-}
-
-/**
- * Per object, what a backup holds short of what the org held, as a restore's
- * result says it: `Contact 5000 of 12345 (stopped at the cap)`. Empty for a
- * backup that holds every row of every object.
- *
- * @param objects - The backup's objects, as its metadata records them.
- * @param read - Per object, the rows a restore read of it; fewer than the
- *   metadata records is said too, whatever the reason.
- */
-function backupShortfall(
-  objects: readonly BackupObjectHeld[],
-  read?: ReadonlyMap<string, number>,
-): string {
-  return objects
-    .flatMap((o) => {
-      const rows = read?.get(o.objectApiName);
-      if (rows !== undefined && rows < o.recordCount) {
-        return [`${o.objectApiName} ${rows} of the ${o.recordCount} it listed (not found on disk)`];
-      }
-      if (!o.truncated) return [];
-      if (o.stoppedAt === 'not_reached') {
-        return [`${o.objectApiName} none (the backup stopped before it)`];
-      }
-      const held = o.orgCount !== undefined ? ` of ${o.orgCount}` : '';
-      const why =
-        o.stoppedAt === 'cap'
-          ? ' (stopped at the cap)'
-          : o.stoppedAt === 'failure'
-            ? ' (the read failed)'
-            : '';
-      return [`${o.objectApiName} ${o.recordCount}${held}${why}`];
-    })
-    .join(', ');
 }
 
 /** Rows a masking run writes back per update call: the most one REST collection takes. */
@@ -2810,7 +2776,7 @@ export class DataOpsHandler implements DomainHandler {
           ? err
           : new Error(
               `${extractErrorMessage(err)} — the backup keeps the ${kept.totalRecords} record(s) ` +
-                `read before it stopped, listed as partial: ${backupShortfall(kept.objects)}.`,
+                `read before it stopped, listed as partial: ${shortfallSentence(shortObjectsOf(kept.objects))}.`,
             );
       backupError = reported;
       // Stopped through the run's signal rather than from Live Operations, the
@@ -4624,7 +4590,8 @@ export class DataOpsHandler implements DomainHandler {
       // restore after a masking run leaves those rows masked. Said with the
       // result, as a restore of the whole would not need saying.
       // Stopped, it read fewer rows than the backup holds: nothing is missing.
-      const shortfall = backupShortfall(backupMeta.objects, cancelled ? undefined : rowsRead);
+      const short = shortObjectsOf(backupMeta.objects, cancelled ? undefined : rowsRead);
+      const shortfall = shortfallSentence(short);
       const ranMessage =
         (cancelled
           ? `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel; ` +
@@ -4706,7 +4673,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(notHeld.notReadBack() ? { notReadBack: notHeld.notReadBack() } : {}),
         ...(notTaken.answer() ? { valuesRefused: notTaken.answer() } : {}),
         ...refusals.said(),
-        ...(shortfall !== '' ? { partial: true } : {}),
+        ...(short.length > 0 ? { partial: true, shortfall: short } : {}),
         ...(cancelled ? { cancelled: true } : {}),
         ...(released ? { mutedAutomation: released } : {}),
         ...(duplicates ? { duplicates } : {}),
@@ -4740,19 +4707,19 @@ export class DataOpsHandler implements DomainHandler {
           'Restore',
           `${message}${refusals.example()}`,
           {
-            restoreEnded: restoreEndedOf(
-              this.orgNameOf(payload.orgId),
-              totals,
+            restoreEnded: restoreEndedOf(this.orgNameOf(payload.orgId), totals, {
               cancelled,
-              refusals.said().errors,
-              [
+              errors: refusals.said().errors,
+              shortfall: short,
+              leftRecords: totalKeptChanged > 0 || notHeld.sentence() !== '',
+              maskingCounts: (left?.fields.length ?? 0) > 0,
+              rest: [
                 ...putBack.lines(dataOpsVoiceOf(payload), this.onCommandLine),
                 leaves ?? '',
                 ofTheRules,
                 ...(since?.notes ?? []),
               ],
-              (left?.fields.length ?? 0) > 0,
-            ),
+            }),
           },
         );
       } else if (totalBroughtBack > 0) {
@@ -4893,7 +4860,7 @@ export class DataOpsHandler implements DomainHandler {
       return {
         refused:
           `Snapshot ${snapshotId} holds only part of the records the run would mask, so nothing ` +
-          `was masked: a restore could not put back the rest (${backupShortfall(outcome.objects)}). ` +
+          `was masked: a restore could not put back the rest (${shortfallSentence(shortObjectsOf(outcome.objects))}). ` +
           this.snapshotCapWay(work),
         retryable: false,
       };

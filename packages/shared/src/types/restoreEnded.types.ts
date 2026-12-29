@@ -1,4 +1,24 @@
 /**
+ * An object a restore had only part of: fewer records in the backup than it
+ * lists, or than the org held as it was taken. The others stay as they are.
+ */
+export interface RestoreShortObject {
+  objectApiName: string;
+  /** The records the backup had of it to put back. */
+  held: number;
+  /**
+   * Of how many: those the backup lists when they are not all found, those
+   * the org held as it was taken otherwise; absent when nothing counted them.
+   */
+  of?: number;
+  /**
+   * Why: the backup's file is no longer all on this machine, or what stopped
+   * the backup. Absent from a backup taken before that was recorded.
+   */
+  why?: 'not_found' | 'cap' | 'failure' | 'not_reached';
+}
+
+/**
  * What a restore that ended short of its backup, or told something of what it
  * brought back, did: for its notification to say in the interface language.
  */
@@ -17,8 +37,12 @@ export interface RestoreEndedShort {
   failed: number;
   /** The first refusal, in the org's words. */
   refusal?: { objectApiName: string; said: string };
+  /** The objects it had only part of in the backup; absent when it had them whole. */
+  shortfall?: RestoreShortObject[];
   /** The masking the backup was taken for still counts, its page says why. */
   maskingCounts?: true;
+  /** Its page lists what it left as it was, or could not read back, and why. */
+  listed?: true;
   /**
    * What nothing else says of it, a sentence each, written for the log: a run
    * whose records hold their values again, slices another one is to follow,
