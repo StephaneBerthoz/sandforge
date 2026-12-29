@@ -5,6 +5,7 @@ import { SyncRunLinks } from './syncRowPreparation.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { isReservedEmailDomain, isReservedPhone } from '../seed/LocaleData.js';
+import { ValidationRulesOrg, type OrgRule } from '../../test/validationRulesOrg.js';
 
 /** Fake ids: a source contact and its copy. */
 const SOURCE_CONTACT = '003000000000001AAA';
@@ -193,5 +194,199 @@ describe('DataSync — a contact point a format rule of the target refuses', () 
     expect(calls).toHaveLength(2);
     expect(calls[1][0]).not.toHaveProperty('Email');
     expect(result.writtenWithoutFields?.fields.map((f) => f.field)).toEqual(['Email']);
+  });
+});
+
+/*
+ * A rule whose error shows at the top of the page, Setup's default, refuses a
+ * record and names no field: its words say which rule it is, and its formula
+ * which of the record's addresses and numbers to try in another form.
+ */
+describe('DataSync — a record a validation rule refuses without naming a field', () => {
+  const NO_INVALID: OrgRule = {
+    object: 'Contact',
+    name: 'No_Invalid',
+    message: 'This address cannot be used',
+    formula: 'CONTAINS(Email, ".invalid")',
+  };
+
+  /** A target that runs `rules` and refuses, on `fields`, a contact `refuses` finds against them. */
+  function ruledTarget(
+    rules: readonly OrgRule[],
+    refuses: (record: Record<string, unknown>) => string | undefined,
+    fields: readonly string[] = [],
+  ) {
+    const org = new ValidationRulesOrg(rules);
+    const calls: Record<string, unknown>[][] = [];
+    const write: DataSyncDeps['insert'] = async (_object, records) => {
+      calls.push(records.map((r) => ({ ...r })));
+      return records.map((record): OperationOutcome => {
+        const said = refuses(record);
+        if (said === undefined) return { id: TARGET_CONTACT, success: true, errors: [] };
+        const detail = ValidationRulesOrg.refusal(
+          said,
+          fields.filter((field) => record[field] !== undefined),
+        );
+        return {
+          id: '',
+          success: false,
+          errors: [`${detail.statusCode}: ${detail.message}`],
+          errorDetails: [detail],
+        };
+      });
+    };
+    const deps: DataSyncDeps = {
+      insert: write,
+      update: async () => [],
+      upsert: async () => [],
+      delete: async () => [],
+      describeTargetFields: CONTACT_TARGET,
+      queryTooling: org.tooling,
+    };
+    return { deps, calls, org };
+  }
+
+  const ROWS = [
+    {
+      Id: SOURCE_CONTACT,
+      LastName: 'Roe',
+      Email: 'jane@acme.com',
+      Phone: '+33 1 23 45 67 89',
+      Title: 'Ms',
+    },
+  ];
+
+  const sync = async (deps: DataSyncDeps, config: Partial<SyncObjectConfig> = {}) => {
+    const contactPoints = new ContactPointNeutralizer('salt');
+    const result = await new DataSync(deps).sync({ ...objectConfig(), ...config }, ROWS, {
+      links: new SyncRunLinks(),
+      sources: ROWS,
+      contactPoints,
+    });
+    return { result, refusedForms: contactPoints.report().refusedForms };
+  };
+
+  const refusesInvalid = (record: Record<string, unknown>): string | undefined =>
+    String(record.Email).endsWith('.invalid') ? NO_INVALID.message : undefined;
+
+  it('goes in with its address under .test, the phone the rule does not read left as it was', async () => {
+    const { deps, calls } = ruledTarget([NO_INVALID], refusesInvalid);
+
+    const { result, refusedForms } = await sync(deps);
+
+    expect(result).toMatchObject({ success: 1, failed: 0 });
+    expect(calls).toHaveLength(2);
+    expect(calls[1][0]).toEqual({ ...calls[0][0], Email: 'jane@acme.com.test' });
+    expect(refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+    ]);
+  });
+
+  it('goes in without its address once .test is refused too, named among the fields left out', async () => {
+    const { deps, calls } = ruledTarget([NO_INVALID], (record) =>
+      record.Email === undefined ? undefined : NO_INVALID.message,
+    );
+
+    const { result, refusedForms } = await sync(deps);
+
+    expect(calls).toHaveLength(3);
+    expect(calls[2][0]).not.toHaveProperty('Email');
+    expect(calls[2][0]).toHaveProperty('Phone');
+    expect(result.writtenWithoutFields?.fields.map((f) => f.field)).toEqual(['Email']);
+    expect(refusedForms).toMatchObject([{ field: 'Email', otherForm: 0, withoutField: 1 }]);
+  });
+
+  it('tries the address before it goes without the other field the rule shows its error on, then without both', async () => {
+    const always = (record: Record<string, unknown>): string | undefined =>
+      record.Email === undefined ? undefined : NO_INVALID.message;
+    const { deps, calls } = ruledTarget([NO_INVALID], always, ['Title']);
+
+    const { result } = await sync(deps);
+
+    expect(calls.map(([row]) => [row.Email, row.Title])).toEqual([
+      ['jane@acme.com.invalid', 'Ms'],
+      ['jane@acme.com.test', 'Ms'],
+      ['jane@acme.com.test', undefined],
+      [undefined, undefined],
+    ]);
+    expect(result).toMatchObject({ success: 1, failed: 0 });
+  });
+
+  it('fails, sent once, on a rule that reads neither, and says so', async () => {
+    const other = { ...NO_INVALID, name: 'Title_Wanted', formula: 'ISBLANK(Title)' };
+    const { deps, calls } = ruledTarget([other], () => other.message);
+
+    const { result } = await sync(deps);
+
+    expect(calls).toHaveLength(1);
+    expect(result).toMatchObject({ success: 0, failed: 1 });
+    expect(JSON.stringify(result.errors)).toContain(
+      'Validation rule Title_Wanted of the target refused the row without naming a field, and ' +
+        'reads none of the addresses and phone numbers the run wrote unreachable in it',
+    );
+  });
+
+  it('is never written without a field on words of no rule read', async () => {
+    const { deps, calls } = ruledTarget([], () => 'Said by a trigger');
+
+    const { result } = await sync(deps);
+
+    // As first sent, then its phone in the two layouts it did not have, spaced or not.
+    expect(calls.length).toBeGreaterThan(2);
+    for (const [row] of calls) {
+      expect(isReservedEmailDomain(String(row.Email).split('@')[1])).toBe(true);
+      expect(isReservedPhone(String(row.Phone))).toBe(true);
+    }
+    expect(result).toMatchObject({ success: 0, failed: 1 });
+    expect(JSON.stringify(result.errors)).toContain('a row never goes without a field on a guess');
+  });
+
+  it('says which address could not go again in another form when sending it again fails outright', async () => {
+    const { deps } = ruledTarget([NO_INVALID], refusesInvalid);
+    let calls = 0;
+    const cut: DataSyncDeps = {
+      ...deps,
+      insert: async (object, records, size) => {
+        if (++calls > 1) throw new Error('socket hang up');
+        return deps.insert(object, records, size);
+      },
+    };
+
+    const { result } = await sync(cut);
+
+    expect(result).toMatchObject({ success: 0, failed: 1 });
+    expect(result.errors).toContain(
+      '1 record(s) the target refused for some of their fields could not be written again with ' +
+        'another form of Email that reaches no one: socket hang up',
+    );
+  });
+
+  it('never leaves out an address the target requires of a record it creates', async () => {
+    const { deps, calls } = ruledTarget([NO_INVALID], () => NO_INVALID.message);
+    const required: DataSyncDeps = {
+      ...deps,
+      describeTargetFields: async () =>
+        targetWriteFieldsOf({
+          name: 'Contact',
+          fields: [
+            { name: 'LastName', createable: true, type: 'string' },
+            {
+              name: 'Email',
+              createable: true,
+              type: 'email',
+              nillable: false,
+              defaultedOnCreate: false,
+            },
+          ],
+        }),
+    };
+
+    const { result } = await sync(required);
+
+    expect(calls.map(([row]) => row.Email)).toEqual([
+      'jane@acme.com.invalid',
+      'jane@acme.com.test',
+    ]);
+    expect(JSON.stringify(result.errors)).toContain('the target requires Email');
   });
 });

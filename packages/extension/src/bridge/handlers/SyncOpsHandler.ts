@@ -3014,6 +3014,8 @@ export class SyncOpsHandler implements DomainHandler {
           return writer.delete(objectName, recordIds, batchSize);
         },
         describeTargetFields: readers.describeTargetFields,
+        queryTooling: async (soql) =>
+          (await targetConn.tooling.query<Record<string, unknown>>(soql)).records,
         limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
       });
       const conflictResolver = new ConflictResolver();

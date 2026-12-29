@@ -3099,6 +3099,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       delete: (objectName, recordIds, batchSize) =>
         write('delete', objectName, recordIds, batchSize),
       describeTargetFields,
+      queryTooling: async (soql) =>
+        (await targetConn.tooling.query<Record<string, unknown>>(soql)).records,
       limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
     }),
     conflictResolver: new ConflictResolver(),

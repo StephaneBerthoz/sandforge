@@ -55,10 +55,17 @@ import {
 import {
   PHONE_FORMS,
   formsOutcome,
-  nextForms,
   type FormsTried,
   type UnreachableField,
 } from '../forge/stages/contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  saidAfter,
+  type RefusedRow,
+  type RulesQuery,
+} from '../forge/stages/refusingRules.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
@@ -163,8 +170,9 @@ export interface OperationOutcome {
   /**
    * Every error the org refused the record with, each with its code and the
    * fields it named — `errors` may report the first alone — when one of them
-   * named a field: what a writer reads to send the record again without the
-   * fields a validation rule or a restricted picklist refused it on
+   * named a field, or was a validation rule's on none: what a writer reads to
+   * send the record again without the fields a validation rule or a
+   * restricted picklist refused it on, or with one of them in another form
    * (`refusedFields`). Absent when none named one, which leaves no field to
    * send it without.
    */
@@ -324,6 +332,13 @@ export interface DataSyncDeps {
    */
   contactPoints?: ContactPointNeutralizer;
   /**
+   * Reads the target's Tooling API: the validation rules that refused a row
+   * at the top of the page, whose formula says which of its addresses and
+   * numbers to try in another form (`refusingRules.ts`). Absent, each of them
+   * is tried so, and the row never goes without one.
+   */
+  queryTooling?: RulesQuery;
+  /**
    * What the calls of `operations` of an object a limit of the target's
    * automation refused cost, as the run's writer counted them
    * (`BulkDataWriter.limitNotes`): said once among the notes of the object's
@@ -350,8 +365,12 @@ function operationsSentBy(operation: SyncOperation): readonly SyncOperation[] {
 export class DataSync {
   private readonly deps: DataSyncDeps;
 
+  /** The validation rules of the target that refused a row on none of its contact points. */
+  private readonly rules: RefusingRules;
+
   constructor(deps: DataSyncDeps) {
     this.deps = deps;
+    this.rules = new RefusingRules(deps.queryTooling);
   }
 
   /**
@@ -776,7 +795,11 @@ export class DataSync {
       contactPoints && target?.fields
         ? {
             neutralizer: contactPoints,
-            fieldOf: unreachableFieldsOf(target.fields.filter((field) => !asRead.has(field.name))),
+            fieldOf: unreachableFieldsOf(
+              target.fields.filter((field) => !asRead.has(field.name)),
+              {},
+              config.operation === 'insert' && !key,
+            ),
           }
         : undefined,
       config.operation === 'upsert' && target ? createOnlyFieldsOf(target) : undefined,
@@ -1135,7 +1158,9 @@ export class DataSync {
    * email under `.invalid` and its fictional phone was written without both.
    * The row goes again for its fields each time one of them takes another
    * form, and once more without those every form of which was refused; what
-   * it went in with is counted on the run's neutralizer, field by field.
+   * it went in with is counted on the run's neutralizer, field by field. So
+   * does one refused by a rule shown at the top of the page, on the fields
+   * its formula reads (`goesAgainWith`).
    *
    * A row of an upsert whose key found a record the target holds is refused
    * for the fields it takes only as a record is created (`createOnly`) — a
@@ -1205,6 +1230,21 @@ export class DataSync {
     /** Per row, the other forms of its unreachable fields sent, and whether the last send gave one. */
     const formsTried = records.map((): FormsTried => new Map());
     const formsLast = records.map(() => false);
+    /** Per row, whether it went without a field the run did not make unreachable. */
+    const othersLeft = records.map(() => false);
+    /** Per row left failed, what its refusal's words say of what was tried. */
+    const byItsWords = records.map((): string | undefined => undefined);
+    const isOther = ({ field }: FieldToLeaveOut): boolean => !unreachable?.fieldOf(field);
+    const keptOf = (index: number): ReadonlySet<string> => settled[index] ?? new Set<string>();
+    /** A refused row as what it goes again with is decided on; nothing for a run that keeps contact points. */
+    const asRefused = (outcome: OperationOutcome, index: number): RefusedRow | undefined =>
+      unreachable && {
+        objectApiName: config.objectApiName,
+        details: outcome.errorDetails,
+        payload: current[index],
+        fieldOf: unreachable.fieldOf,
+        keep: (field) => field === key || keptOf(index).has(field),
+      };
     const notes: string[] = [];
     let cancelledAt: WriteCancelledError | undefined;
 
@@ -1212,12 +1252,18 @@ export class DataSync {
     const ownersNamed = new Set<string>();
     // A pass for the fields taken only as a record is created, a lookup's, a
     // pass for the fields, one for each other form of a phone, and one without
-    // the fields none of whose forms was taken.
-    for (let pass = 0; pass < 3 + PHONE_FORMS && !cancelledAt; pass++) {
+    // the fields none of whose forms was taken, on top of one without another
+    // field their rule shows its error on.
+    for (let pass = 0; pass < 4 + PHONE_FORMS && !cancelledAt; pass++) {
+      await this.rules.load(
+        merged.flatMap((outcome, index) =>
+          outcome.success ? [] : (asRefused(outcome, index) ?? []),
+        ),
+      );
       const failedAt: number[] = [];
       const again: Record<string, unknown>[] = [];
       /** For each row sent again, why: the fields a refusal named, or which of the other two kinds. */
-      const named: SentAgainFor[] = [];
+      const why: SentAgainFor[] = [];
       merged.forEach((outcome, index) => {
         if (outcome.success) return;
         const record = current[index];
@@ -1232,10 +1278,10 @@ export class DataSync {
               Object.entries(record).filter(([f]) => f === key || !createOnly.has(f)),
             ),
           );
-          named.push('createOnly');
+          why.push('createOnly');
           return;
         }
-        const kept = settled[index] ?? new Set<string>();
+        const kept = keptOf(index);
         if (outcome.errors.some((m) => isCrossReferenceFailure(m))) {
           const owner = records[index]?.[OWNER_FIELD];
           if (
@@ -1266,17 +1312,28 @@ export class DataSync {
           if (!leftOut) return;
           failedAt.push(index);
           again.push(stripped);
-          named.push('lookup');
+          why.push('lookup');
           return;
         }
-        // Sent again for its fields once, and again while its last send gave
-        // one of them another form.
-        if (tried[index].has('fields') && !formsLast[index]) return;
-        const fields = refusedFields(outcome.errorDetails, record, key);
-        if (!fields || fields.some(({ field }) => kept.has(field))) return;
-        const step = unreachable
-          ? nextForms(fields, record, unreachable.fieldOf, formsTried[index])
-          : { forms: {}, leftOut: fields };
+        const named = (
+          details: readonly SaveErrorDetail[] | undefined,
+        ): FieldToLeaveOut[] | undefined => {
+          const fields = refusedFields(details, record, key);
+          return fields?.some(({ field }) => kept.has(field)) ? undefined : fields;
+        };
+        const refused = asRefused(outcome, index);
+        const tries = { tried: formsTried[index], rules: this.rules };
+        const leftOut = refused ? undefined : named(outcome.errorDetails);
+        const step = refused
+          ? goesAgainWith(refused, { named, ...tries })
+          : leftOut && { forms: {}, leftOut };
+        byItsWords[index] = refused && !step ? readByItsWordsNote(refused, tries) : undefined;
+        if (!step) return;
+        // Sent again once without the fields the run did not make unreachable,
+        // and again while its last send gave one it did another form.
+        const others = step.leftOut.some(isOther);
+        if (others && othersLeft[index] && !formsLast[index]) return;
+        othersLeft[index] ||= others;
         const leave = new Set(step.leftOut.map(({ field }) => field));
         formsLast[index] = Object.keys(step.forms).length > 0;
         failedAt.push(index);
@@ -1284,7 +1341,7 @@ export class DataSync {
           ...Object.fromEntries(Object.entries(record).filter(([f]) => !leave.has(f))),
           ...step.forms,
         });
-        named.push(step.leftOut);
+        why.push(step.leftOut);
       });
       if (failedAt.length === 0) break;
 
@@ -1293,7 +1350,7 @@ export class DataSync {
         second = await send(again, failedAt);
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
-          notes.push(...couldNotSendAgain(failedAt, current, again, named, err));
+          notes.push(...couldNotSendAgain(failedAt, current, again, why, err));
           break;
         }
         // The cancel stopped the write before one of its batches — its first,
@@ -1305,7 +1362,7 @@ export class DataSync {
       }
       second.forEach((outcome, position) => {
         const at = failedAt[position];
-        const fields = named[position];
+        const fields = why[position];
         tried[at].add(typeof fields === 'string' ? fields : 'fields');
         if (fields === 'lookup') {
           lookupsLeft[at].push(
@@ -1327,7 +1384,13 @@ export class DataSync {
     let withoutFields: WrittenWithoutFields | undefined;
     const ownersRefused = new Set(ownersNamed);
     merged.forEach((outcome, index) => {
-      if (!outcome.success) return;
+      if (!outcome.success) {
+        const note = byItsWords[index];
+        if (note !== undefined) {
+          merged[index] = { ...outcome, errors: saidAfter(outcome.errors, note) };
+        }
+        return;
+      }
       unreachable?.neutralizer.wrote(config.objectApiName, records[index], {
         sent: current[index],
         refused: tried[index].has('fields')
@@ -1571,7 +1634,7 @@ function lookupsLeftBeforeOf(
 /**
  * What is said of rows the target refused when sending them again failed
  * outright: they stay refused, each kind of refusal with the fields it would
- * have gone without and the error.
+ * have gone without, or with another form of, and the error.
  */
 function couldNotSendAgain(
   failedAt: readonly number[],
@@ -1584,6 +1647,7 @@ function couldNotSendAgain(
   const lookups = new Set<string>();
   const createOnly = new Set<string>();
   const fields = new Set<string>();
+  const formed = new Set<string>();
   let lookupRows = 0;
   let createOnlyRows = 0;
   named.forEach((kind, position) => {
@@ -1596,6 +1660,10 @@ function couldNotSendAgain(
       }
     } else {
       for (const { field } of kind) fields.add(field);
+      const before = current[failedAt[position]];
+      for (const [field, value] of Object.entries(again[position])) {
+        if (value !== before[field]) formed.add(field);
+      }
     }
   });
   return [
@@ -1612,10 +1680,18 @@ function couldNotSendAgain(
             `be written again without ${[...lookups].sort().join(', ')}: ${reason}`,
         ]
       : []),
-    ...(fields.size > 0
+    ...(fields.size + formed.size > 0
       ? [
-          `${failedAt.length - lookupRows - createOnlyRows} record(s) the target refused on fields it named ` +
-            `could not be written again without ${[...fields].sort().join(', ')}: ${reason}`,
+          `${failedAt.length - lookupRows - createOnlyRows} record(s) the target refused ` +
+            `${formed.size > 0 ? 'for some of their fields' : 'on fields it named'} ` +
+            'could not be written again ' +
+            [
+              ...(formed.size > 0
+                ? [`with another form of ${[...formed].sort().join(', ')} that reaches no one`]
+                : []),
+              ...(fields.size > 0 ? [`without ${[...fields].sort().join(', ')}`] : []),
+            ].join(', or ') +
+            `: ${reason}`,
         ]
       : []),
   ];

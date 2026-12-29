@@ -1083,6 +1083,28 @@ describe('BulkDataWriter', () => {
       expect(outcomes[1]).not.toHaveProperty('errorDetails');
     });
 
+    it('keeps the words of a validation rule shown at the top of the page, which say which rule it was', async () => {
+      const refusal = {
+        statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+        message: 'This address cannot be used',
+        fields: [],
+      };
+      const bulk = createHarness({ useBulkApi: true });
+      bulk.executeBulk.mockResolvedValue({
+        outcomes: [
+          {
+            recordIndex: 0,
+            success: false,
+            error: `${refusal.statusCode}:${refusal.message}:--`,
+          },
+        ],
+      });
+
+      const [byBulk] = await bulk.writer.insert('Account', makeRecords(1), 200);
+
+      expect(byBulk.errorDetails).toEqual([refusal]);
+    });
+
     it('substitutes a generic message when a bulk failure carries no error text', async () => {
       const h = createHarness({ useBulkApi: true });
       h.executeBulk.mockResolvedValue({

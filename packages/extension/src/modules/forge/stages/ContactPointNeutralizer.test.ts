@@ -98,6 +98,11 @@ describe('contactPointFieldsOf', () => {
       },
       { name: 'Phone', type: 'phone', length: 0, externalId: false, unique: false },
     ]);
+    expect(
+      contactPointFieldInfos([
+        { name: 'Email', type: 'email', nillable: false, defaultedOnCreate: false },
+      ]),
+    ).toMatchObject([{ nillable: false, defaultedOnCreate: false }]);
     expect(key).toEqual({
       ...field('Mobile_Key__c', 'string', 20),
       externalId: true,

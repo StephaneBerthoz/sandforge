@@ -65,6 +65,7 @@ import {
   RuledRowsSent,
   sentAloneInVainNote,
 } from '../../core/common/rowsSentAlone.js';
+import { refusedOnNoField } from '../../core/common/refusedFields.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
@@ -134,13 +135,16 @@ function createdOf(answer: { created?: boolean }): Pick<OperationOutcome, 'creat
 }
 
 /**
- * The errors of a refusal with the fields they named, when one named a field:
- * see `OperationOutcome.errorDetails`. The message alone kept them as text, and
+ * The errors of a refusal with the fields they named, when one named a field,
+ * or was a validation rule's on none, whose words say which rule it was: see
+ * `OperationOutcome.errorDetails`. The message alone kept them as text, and
  * a writer could not tell which fields a validation rule or a restricted
  * picklist had refused the record on.
  */
 function detailsOf(details: SaveErrorDetail[]): Pick<OperationOutcome, 'errorDetails'> {
-  return details.some((detail) => detail.fields.length > 0) ? { errorDetails: details } : {};
+  return details.some((detail) => detail.fields.length > 0) || refusedOnNoField(details)
+    ? { errorDetails: details }
+    : {};
 }
 
 /**

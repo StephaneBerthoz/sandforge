@@ -234,6 +234,8 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
             targetWriteFieldsOf(
               await describeCached(orgId, objectApiName, () => pooled.describe(objectApiName)),
             ),
+          queryTooling: async (soql) =>
+            (await pooled.tooling.query<Record<string, unknown>>(soql)).records,
           ...(contactPoints ? { contactPoints } : {}),
         });
         try {

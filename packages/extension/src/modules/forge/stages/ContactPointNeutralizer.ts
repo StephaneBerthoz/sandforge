@@ -61,6 +61,7 @@ import type { FieldInfo } from '../ForgeExecutor.js';
 import {
   NEUTRALIZED_ADDRESS,
   keyShortAddressOf,
+  requiredFieldsOf,
   type FormOutcome,
   type UnreachableField,
 } from './contactPointForms.js';
@@ -195,12 +196,15 @@ export interface DescribedContactPoint {
   readonly createable?: boolean;
   readonly externalId?: boolean;
   readonly unique?: boolean;
+  readonly nillable?: boolean;
+  readonly defaultedOnCreate?: boolean;
 }
 
 /**
  * The fields of a describe as the neutralizer reads them: name, type, length,
- * whether an upsert may match on it, and whether the org holds it unique,
- * which also leaves a text of one line an Autopilot run anonymizes as read.
+ * whether an upsert may match on it, whether a new record may go without it,
+ * and whether the org holds it unique, which also leaves a text of one line an
+ * Autopilot run anonymizes as read.
  */
 export function contactPointFieldInfos(fields: readonly DescribedContactPoint[]): FieldInfo[] {
   return fields.map((field) => ({
@@ -212,6 +216,10 @@ export function contactPointFieldInfos(fields: readonly DescribedContactPoint[])
     ...(typeof field.length === 'number' && field.length > 0 ? { length: field.length } : {}),
     ...(field.externalId === true ? { externalId: true } : {}),
     ...(field.unique === true ? { unique: true as const } : {}),
+    ...(field.nillable !== undefined ? { nillable: field.nillable } : {}),
+    ...(field.defaultedOnCreate !== undefined
+      ? { defaultedOnCreate: field.defaultedOnCreate }
+      : {}),
   }));
 }
 
@@ -263,20 +271,26 @@ export function contactPointFieldsOf(
  *
  * @param fields - The object's fields, with their type and length.
  * @param rename - Source to target field names, from the run's field map.
+ * @param created - The fields are the target's, and each row one it creates:
+ *   a field it requires is marked so, for no row to go without it. A record
+ *   the target holds keeps its own value of a field it is not sent.
  */
 export function unreachableFieldsOf(
   fields: readonly FieldInfo[],
   rename: Readonly<Record<string, string>> = {},
+  created = false,
 ): (field: string) => UnreachableField | undefined {
   const byName = new Map(
     contactPointFieldsOf(fields, rename).map((point) => [point.name.toLowerCase(), point]),
   );
+  const required = requiredFieldsOf(created ? fields : []);
   return (field) => {
     const point = byName.get(field.toLowerCase());
     if (!point) return undefined;
     return {
       kind: point.kind,
       ...(point.maxLength !== undefined ? { maxLength: point.maxLength } : {}),
+      ...(required.has(field.toLowerCase()) ? { required: true as const } : {}),
     };
   };
 }
