@@ -23,6 +23,7 @@ import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
 import { main, undoChangedSinceLines } from './sandforge-checkpoint.js';
 import { commandOf, typedWord } from './invocation.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
@@ -1682,6 +1683,42 @@ describe('sandforge-checkpoint rewind', () => {
     expect(accepted.code, accepted.stderr).toBe(0);
     expect(JSON.parse(accepted.stdout)).toMatchObject({ status: 'success' });
     expect(h.org.all('Account').map((row) => row.Name)).not.toContain('Renamed');
+  });
+
+  it('is refused, and its preview says so, while the org may still run a call of a run that was killed, with when to ask again, and puts back afterwards what that call wrote', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    const before = stateOf(h.org);
+    demo(h);
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    // A Sync killed as it sent its last call: nothing answers it.
+    new CallsOut({ orgId: ORG_ID, runId: 'sync-1', by: 'sync' }).goes({
+      doing: 'update',
+      objectApiName: 'Account',
+      rows: 1,
+    });
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT'];
+
+    const refusal = {
+      code: 'RUN_WRITING',
+      message: expect.stringMatching(
+        /^DEV-SB has not answered every call .*: a Sync, 1 Account record\(s\): .* No record (?:was|would be read or) written\.$/,
+      ) as string,
+      retryAt: expect.stringMatching(/Z$/) as string,
+    };
+    const shown = await h.run('preview', ...line, '--json');
+    expect(JSON.parse(shown.stdout)).toMatchObject({ refusal });
+    const early = await h.run('rewind', ...line, '--yes', '--accept-automation', '--json');
+    // The org goes on with the call.
+    h.org.edit('Account', id('001', 1), { Name: 'As the run wrote it' }, COLLEAGUE);
+    expect(early.code).toBe(1);
+    expect(JSON.parse(early.stdout)).toMatchObject({ refusal });
+
+    clock += 11 * 60_000;
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    const { code, stderr } = await h.run('rewind', ...line, '--yes', '--accept-automation');
+    expect(code, stderr).toBe(0);
+    expect(stateOf(h.org).live).toEqual(before.live);
   });
 
   describe('on an org that delivers the emails of what still runs', () => {

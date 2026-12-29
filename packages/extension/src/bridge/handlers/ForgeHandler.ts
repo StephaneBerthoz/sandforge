@@ -421,6 +421,7 @@ import {
 import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
 import { laterPartsReader } from '../../modules/forge/laterPartsOfRun.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
+import { CallsOut } from '../../modules/sync/callsOut.js';
 import {
   inFlightLines,
   inFlightTargetOf,
@@ -3707,6 +3708,7 @@ export class ForgeHandler implements DomainHandler {
             journalFailed = { err };
             return undefined;
           });
+        store?.noteCalls(new CallsOut({ orgId: config.targetOrgId, runId: id, by: 'clone' }));
         // A run without its journal would create records no line names, were
         // its window to close: it stops before it writes, as Sync and Seed do.
         // One of the whole org is told why in words of its own, below.

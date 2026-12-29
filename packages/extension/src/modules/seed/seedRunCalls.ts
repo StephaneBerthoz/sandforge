@@ -15,6 +15,7 @@
 
 import type { BulkOperation } from '../../core/engine/BulkApiExecutor.js';
 import { createdIds, type WriterCalls } from '../sync/BulkDataWriter.js';
+import { insertCallsNoted, writerCallsNoted } from '../sync/writerCallsOut.js';
 import type { SeedRunRecorder } from './SeedRunCreations.js';
 import type { SeedInsertCalls } from './seedInsert.js';
 
@@ -30,10 +31,10 @@ function creates(operation: BulkOperation): operation is 'insert' | 'upsert' {
  *   created in all, which says whether it left anything to take back.
  */
 export function seedWriterCalls(
-  recorder: Pick<SeedRunRecorder, 'sending' | 'answered' | 'broken'>,
+  recorder: Pick<SeedRunRecorder, 'sending' | 'answered' | 'broken' | 'callsOut'>,
   onCreated?: (count: number) => void,
 ): WriterCalls {
-  return {
+  const calls: WriterCalls = {
     // Each line handed back to the writer, which sends the call once it is written.
     sending: (objectName, operation, rows) =>
       creates(operation)
@@ -56,6 +57,7 @@ export function seedWriterCalls(
       onCreated?.(created.length);
     },
   };
+  return writerCallsNoted(calls, recorder.callsOut);
 }
 
 /**
@@ -63,11 +65,12 @@ export function seedWriterCalls(
  * goes, answers, or breaks once out: the panel's run and the command line's.
  */
 export function seedInsertCalls(
-  recorder: Pick<SeedRunRecorder, 'sending' | 'answered' | 'broken'>,
+  recorder: Pick<SeedRunRecorder, 'sending' | 'answered' | 'broken' | 'callsOut'>,
 ): SeedInsertCalls {
-  return {
+  const calls: SeedInsertCalls = {
     sending: (objectApiName, rows, call) => recorder.sending(objectApiName, rows, call),
     answered: (objectApiName, ids) => recorder.answered(objectApiName, ids),
     broken: (objectApiName, rows) => recorder.broken?.(objectApiName, rows),
   };
+  return insertCallsNoted(calls, recorder.callsOut);
 }

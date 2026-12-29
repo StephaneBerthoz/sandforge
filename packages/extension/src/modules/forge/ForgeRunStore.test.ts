@@ -6,6 +6,7 @@ import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { callsInFlight } from './ForgeInFlight.js';
 import { checkpointKey, ForgeRunStore, memoryRunFile, nodeRunFile } from './ForgeRunStore.js';
 import { relationFilledOf } from './journalRecords.js';
+import { CallsOut, callsOutIn } from '../sync/callsOut.js';
 
 /** The `n`-th source id of an object whose ids begin with `prefix`. */
 const src = (prefix: string, n: number): string => `${prefix}S${String(n).padStart(14, '0')}`;
@@ -76,6 +77,32 @@ describe('ForgeRunStore', () => {
     expect(again.wasLeftOwed(tgt('003', 1), 'AccountId')).toBe(false);
     expect(again.wasLeftOwed(tgt('003', 2), 'ReportsToId')).toBe(false);
     expect(again.wasPatched(tgt('003', 1), 'ReportsToId')).toBe(false);
+  });
+
+  it('notes its insert calls while they are out, several of an object at once, for a rewind of the org', () => {
+    const orgId = '00D000000000001AAA';
+    const { store } = freshStore();
+    const rows = [1, 2].map((n) => ({ sourceId: src('001', n), fingerprint: String(n) }));
+    store.sent('Account', ['Name'], rows);
+    expect(callsOutIn(orgId)).toEqual([]);
+
+    store.noteCalls(new CallsOut({ orgId, runId: 'j', by: 'clone' }));
+    const out = () =>
+      callsOutIn(orgId)
+        .map(({ by, doing, rows: sent, job }) => ({ by, doing, sent, job }))
+        .sort((a, b) => a.sent - b.sent);
+    const first = store.sent('Account', ['Name'], rows);
+    const second = store.sent('Account', ['Name'], rows.slice(1), at, 'Key__c');
+    store.jobOpened(first, '750000000000001AAA');
+    expect(out()).toEqual([
+      { by: 'clone', doing: 'update', sent: 1, job: undefined },
+      { by: 'clone', doing: 'insert', sent: 2, job: '750000000000001AAA' },
+    ]);
+
+    store.answered(first);
+    expect(out()).toEqual([{ by: 'clone', doing: 'update', sent: 1, job: undefined }]);
+    store.answered(second);
+    expect(out()).toEqual([]);
   });
 
   it('keeps the target’s clock as the part first writes and as it ends, beside what it wrote', async () => {

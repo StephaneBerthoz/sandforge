@@ -427,6 +427,7 @@ import {
 } from '../src/modules/forge/ForgeRunJournal.js';
 import type { ForgeRunPartEnd, ForgeRunResumeHead } from '../src/modules/forge/ForgeRunJournal.js';
 import type { ForgeRunStore } from '../src/modules/forge/ForgeRunStore.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import {
   forgeRunStopWords,
   forgeRunWritingWords,
@@ -7978,6 +7979,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       await begun.catch(notBegun);
     }
     journalStore = journals.openAt(journalPath);
+    const org = { orgId: targetOrgId ?? args.target, runId: operationId };
+    journalStore.noteCalls(new CallsOut({ ...org, by: 'clone' }));
     // An environment never takes a run up: stopped, its next apply takes the
     // run back and runs it whole, its state knowing nothing of a --resume.
     say(

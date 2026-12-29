@@ -66,6 +66,7 @@ import {
   type SyncRunRemovalState,
 } from '../sync/SyncRunCreations.js';
 import type { CallLine } from '../../core/engine/callLines.js';
+import type { CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
 import type { SyncRemovalStateStore } from '../sync/SyncRunRemoval.js';
 import { nodeSeedRunsDropped, type SeedRunsDropped } from './seedRunsDropped.js';
@@ -211,6 +212,8 @@ export function seedRunKept(run: SeedRunEnded, removal?: SyncRunRemovalState): S
 export interface SeedRunRecorder {
   /** The id the run's creations are kept under: its result's `operationId`. */
   readonly runId: string;
+  /** The run's calls while they are out ({@link SyncCreationRecorder.callsOut}). */
+  readonly callsOut?: CallsOut;
   /**
    * The records of an object an insert of the run has just created: written
    * at once, dated now. Never throws: a write that fails is said by
@@ -382,6 +385,7 @@ export class SeedRunCreations implements SyncRemovalStateStore {
     let refused = false;
     return {
       runId: start.runId,
+      ...(recorder.callsOut ? { callsOut: recorder.callsOut } : {}),
       note: (objectApiName, ids) => note(objectApiName, ids),
       sending: (objectApiName, rows, call) => {
         if (call?.job !== undefined) unanswered.set(objectApiName, call.job);

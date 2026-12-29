@@ -41,6 +41,7 @@ import type {
 import { LoadLineRefusedError } from '../../core/engine/callLines.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
+import { CallsOut } from '../sync/callsOut.js';
 import type { JobCreatedRead } from '../sync/inFlightJob.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterChecks } from '../sync/runWriter.js';
 import {
@@ -1087,6 +1088,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const calls = new LoadCallsTold(true);
     let lastCreatedAt: string | undefined;
     let runUserId: string | undefined;
+    /** Its calls while they are out, which a rewind of the org waits for. */
+    let callsOut: CallsOut | undefined;
     let writes: Promise<void> = Promise.resolve();
     let failure: string | undefined;
     JOURNALS_WRITING.add(file);
@@ -1103,6 +1106,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             begun = true;
             await makeSasFolder(path.dirname(file));
             const organizationId = await this.organizationIdForAJournal();
+            const org = { orgId: organizationId ?? this.orgId, runId: path.basename(file) };
+            callsOut = new CallsOut({ ...org, by: 'load' });
             const head = {
               journal: {
                 startedAt: startedAt.toISOString(),
@@ -1157,6 +1162,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
             calls.notSent();
             throw new LoadLineRefusedError(objectApiName, rows, notKept);
           }
+          if (job !== undefined) callsOut?.opened(objectApiName, job);
+          else callsOut?.goes({ doing: 'insert', objectApiName, rows });
         });
         // Waited on by the writer before the call goes; one that does not wait
         // yet leaves it, and a rejection nobody waits on raises nothing.
@@ -1167,12 +1174,14 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         if (!OBJECT_NAME.test(objectApiName) || !Number.isInteger(rows) || rows <= 0) return;
         const at = calls.last?.at ?? this.now().toISOString();
         calls.broke(objectApiName, rows, at);
+        callsOut?.broke(objectApiName);
         void append({ at, object: objectApiName, broken: rows });
       },
       created: (objectApiName, records) => {
         const valid = records.filter(([key, id]) => key !== '' && RECORD_ID.test(id));
         const answering = calls.awaiting;
         calls.answered();
+        callsOut?.answered(objectApiName);
         if (valid.length === 0) {
           // The call said before it answered, with nothing created: without
           // its line, it would be read as the call a killed load had under way.

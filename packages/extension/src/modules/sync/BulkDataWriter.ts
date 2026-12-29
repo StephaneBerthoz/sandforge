@@ -75,6 +75,7 @@ import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { ReadBeforeACall, SyncOverwriteKeeper } from './syncOverwrites.js';
 import { jobWords, sentAgainWords } from './syncRunWords.js';
 import { unmatchedWritesOf, type UnmatchedWrites } from './unmatchedWrites.js';
+import { writerCallsNoted } from './writerCallsOut.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
@@ -557,6 +558,9 @@ function deletedByTheTryBefore(outcome: OperationOutcome | undefined): boolean {
  * or an upsert that reaches records the target holds keeps their values
  * before it goes, and is not sent when they could not be kept. One that broke
  * once out may have written them: they stay among those the run wrote over.
+ *
+ * Each call is noted too while it is out, where the recorder notes them
+ * (`writerCallsNoted`): what another act of the org waits for.
  */
 export function syncWriterCalls(
   recorder: Pick<
@@ -569,6 +573,7 @@ export function syncWriterCalls(
     | 'deleteOpened'
     | 'deleteAnswered'
     | 'deleteBroke'
+    | 'callsOut'
   >,
   overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'> &
     Partial<Pick<SyncOverwriteKeeper, 'opened' | 'broke' | 'read'>>,
@@ -579,7 +584,7 @@ export function syncWriterCalls(
   const deleting = new Map<string, readonly string[]>();
   /** Of these, the ones sent again: a try before got no answer. */
   const deletingAgain = new Set<string>();
-  return {
+  const calls: WriterCalls = {
     ...(overwrites
       ? {
           before: (objectName, operation, rows, externalIdField, leaves) =>
@@ -654,6 +659,7 @@ export function syncWriterCalls(
       else overwrites?.answered(objectName, operation, outcomes);
     },
   };
+  return writerCallsNoted(calls, recorder.callsOut);
 }
 
 /**

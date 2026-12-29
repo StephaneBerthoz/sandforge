@@ -20,6 +20,7 @@ import type { DataOpsEmptyRefusal } from '@sandforge/shared';
 import type { TellsTime } from '../../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
+import type { CallsOut } from '../../sync/callsOut.js';
 import {
   readUnansweredCalls,
   type RunningCallsOrg,
@@ -123,14 +124,19 @@ export interface CallNaming {
   now(): Date;
   /** Told that a call broke once it was out: the org may have deleted its records. */
   onBroken(): void;
+  /** The run's calls while they are out, noted for what else reads the org. */
+  callsOut?: CallsOut;
 }
 
 /** `org` with each delete named by `naming` before it goes, and a job by its id before the org has its data. */
 export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDeletes {
-  const go = (objectApiName: string, ids: readonly string[]): Promise<void> =>
-    naming.write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
+  const go = async (objectApiName: string, ids: readonly string[]): Promise<void> => {
+    await naming.write(objectApiName, { at: naming.now().toISOString(), ids: [...ids] });
+    naming.callsOut?.goes({ doing: 'delete', objectApiName, rows: ids.length });
+  };
   const broke = async (objectApiName: string): Promise<void> => {
     naming.onBroken();
+    naming.callsOut?.broke(objectApiName);
     // Not written, the call reads as the last to go, which the journal answers nowhere.
     await naming.write(objectApiName, { broke: true }).catch(() => undefined);
   };
@@ -143,12 +149,14 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
       try {
         answer = await send(objectApiName, ids, signal, async (job) => {
           await naming.write(objectApiName, { job });
+          naming.callsOut?.opened(objectApiName, job);
           await opened?.(job);
         });
       } catch (err: unknown) {
         await broke(objectApiName);
         throw err;
       }
+      naming.callsOut?.answered(objectApiName);
       // Aborted, or not handed over: it deleted nothing, and settles nothing.
       if (answer.kind !== 'answered') await naming.write(objectApiName, { settled: true });
       return answer;
@@ -160,9 +168,12 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
       try {
-        return await org.destroy(objectApiName, ids);
+        const answer = await org.destroy(objectApiName, ids);
+        naming.callsOut?.answered(objectApiName);
+        return answer;
       } catch (err: unknown) {
         if (whatTheWriteLeft(err) === 'may-have-written') await broke(objectApiName);
+        else naming.callsOut?.answered(objectApiName);
         throw err;
       }
     },

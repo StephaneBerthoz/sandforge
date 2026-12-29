@@ -111,6 +111,8 @@ import { DataOpsHandler } from '../../bridge/handlers/DataOpsHandler.js';
 import type { HandlerDeps } from '../../bridge/handlers/HandlerTypes.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { getQueryLimits, resolveOrgTier } from '../../core/common/queryLimits.js';
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { countRequests, type TypedTarget } from '../../core/precheck/orgKindLive.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
@@ -258,6 +260,8 @@ export interface TakeOrg extends CompositeQueryConnection {
   serverTime(): Promise<string>;
   /** The id of the user the connection reads as (SOAP `getUserInfo`). */
   userId(): Promise<string>;
+  /** How a Bulk API job another run left in the org is read back, before a rewind. */
+  ingestJobs?: IngestJobReading;
   /**
    * The requests sent the org so far through this connection and through each
    * one handed to {@link countAlso}, SOAP calls among them: each is one of the
@@ -298,6 +302,9 @@ export function takeOrgOf(conn: Connection): TakeOrg {
     tooling: () => toolingReadOf(conn),
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
     userId: async () => (await conn.soap.getUserInfo()).userId,
+    get ingestJobs() {
+      return jsforceBulk(conn);
+    },
     requestsSent: () => counts.reduce((total, count) => total + count(), 0),
     countAlso: (connection) => {
       counts.push(countRequests(connection));

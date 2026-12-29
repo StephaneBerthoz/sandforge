@@ -61,9 +61,11 @@ import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWri
 import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
+import { logger } from '../../logger.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { WritingTimes, type WritingPause } from './writingTimes.js';
 import { UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
+import { CallsOut, type CallingRun } from './callsOut.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 import {
   RunFileLineError,
@@ -144,6 +146,12 @@ export interface SyncRunCreationsDeps {
    * (`SyncRunHead.configStore`).
    */
   configStore?: string;
+  /**
+   * Notes the calls of a run while they are out, for the rewind of a
+   * checkpoint that would read the org too early ({@link CallsOut}). Absent,
+   * they are in the run's file alone.
+   */
+  callsOut?: (run: CallingRun) => CallsOut;
 }
 
 /**
@@ -173,6 +181,7 @@ export function nodeSyncRunCreations(
     ...(runsDir !== undefined ? { runsDir } : {}),
     ...(onDropped ? { onDropped } : {}),
     ...(configStore !== undefined ? { configStore } : {}),
+    callsOut: (run) => new CallsOut(run, { log: (line) => logger.warn(line) }),
     readFile: (filePath) => readFile(filePath, 'utf8'),
     writeFile: (filePath, content) =>
       writeFile(filePath, content, { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE }),
@@ -2018,6 +2027,8 @@ export function writtenAgainBy(
 export interface SyncCreationRecorder {
   /** The id the run's creations are kept under. */
   readonly runId: string;
+  /** The run's calls while they are out, noted for what else reads the org. */
+  readonly callsOut?: CallsOut;
   /**
    * The records of `objectApiName` — or the files, under `ContentDocument` and
    * `Attachment` — the run has just created: written at once, in the order
@@ -2518,8 +2529,14 @@ export class SyncRunCreations {
       if (valid.length === 0 || !objectSchema.safeParse(objectApiName).success) return;
       inLines(objectApiName, valid, at ?? new Date().toISOString());
     };
+    const callsOut = this.deps.callsOut?.({
+      orgId: start.targetOrganizationId ?? start.targetOrgId,
+      runId: start.runId,
+      by: start.realtime ? 'realtime' : head.namesNotAsRead ? 'sync' : 'seed',
+    });
     return {
       runId: start.runId,
+      ...(callsOut ? { callsOut } : {}),
       note,
       noteUnanswered: (objectApiName, ids) =>
         note(

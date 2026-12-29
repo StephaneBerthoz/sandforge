@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { SWEEP_MADE_PER_OBJECT } from '../forge/ForgeRemovalPlanStore.js';
 import { loadRecordsLeft } from './loadRecords.js';
+import { callsOutIn } from '../sync/callsOut.js';
 import { InsideRepoPathError, SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import {
   REFERENCEID_MAPPING_FILENAME,
@@ -1499,6 +1500,29 @@ describe('SasReferenceIdMappingStore', () => {
             organizationId: NOW,
           },
         });
+      });
+
+      it('notes its calls while they are out, for a rewind of the org, and one that broke after it', async () => {
+        const store = new SasReferenceIdMappingStore(makeTmpDir(), {
+          guard: new SasPathGuard(repoRoot),
+          orgId: 'org-dev',
+          organizationId: async () => NOW,
+        });
+        const journal = store.journal(KILLED);
+        const out = () => callsOutIn(NOW).map(({ by, rows, job }) => ({ by, rows, job }));
+
+        await journal.sending('Contact', 200);
+        expect(out()).toEqual([{ by: 'load', rows: 200, job: undefined }]);
+        await journal.sending('Contact', 200, '750000000000001AAA');
+        expect(out()).toEqual([{ by: 'load', rows: 200, job: '750000000000001AAA' }]);
+        journal.created('Contact', []);
+        expect(out()).toEqual([]);
+
+        await journal.sending('Contact', 7);
+        journal.broken('Contact', 7);
+        journal.created('Contact', []);
+        expect(out()).toEqual([{ by: 'load', rows: 7, job: undefined }]);
+        await journal.close();
       });
 
       it('asks again at its end when the org did not answer as it began', async () => {

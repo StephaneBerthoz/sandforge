@@ -1,5 +1,6 @@
 /**
- * The insert an org's last rewind stopped during, before the next one writes.
+ * The insert an org's last rewind stopped during, before the next one writes,
+ * and with it the calls of the other runs of the org (`runsUnderway`).
  *
  * A rewind makes again, under new Ids, the records the recycle bin no longer
  * gives back, and names each insert in its journal before it goes. Killed
@@ -21,21 +22,12 @@ import {
 } from './OrgCheckpointStore.js';
 import { lastInsertOf } from './rewindCalls.js';
 import { unansweredCallsOf } from './rewindJournal.js';
+import { runsUnderway, type RunsUnderwayInput } from './runsUnderway.js';
 
 /** What the guard reads. */
-export interface RemakingInput {
+export interface RemakingInput extends RunsUnderwayInput {
   /** The checkpoints of the org, whose last rewind may be another one's. */
   store: Pick<OrgCheckpointStore, 'checkpointsOf'>;
-  organizationId: string;
-  orgName: string;
-  /** The org's clock. */
-  org: { serverTime(): Promise<string> };
-  /** When the read the rewind acts on began, on that clock. */
-  readAt: string;
-  /** What the refusal ends on: `No record was written.` */
-  nothingDone: string;
-  /** This machine's clock. */
-  now?: () => Date;
 }
 
 /** The folder of the org's last rewind, when it never went through. */
@@ -49,11 +41,16 @@ function stoppedRewindOf(
 }
 
 /**
- * The refusal of a rewind of the org while an insert of its last one may have
- * come after the read it acts on, with when to rewind again; none, an empty
- * list, once it cannot.
+ * The refusals of a rewind of the org while an insert of its last one, or a
+ * call of another run ({@link runsUnderway}), may have come after the read it
+ * acts on, with when to rewind again; none, an empty list, once neither can.
  */
 export async function remakingUnderway(input: RemakingInput): Promise<CheckpointRefusal[]> {
+  return [...(await insertUnderway(input)), ...(await runsUnderway(input))];
+}
+
+/** The refusal for the insert of the org's last rewind alone. */
+async function insertUnderway(input: RemakingInput): Promise<CheckpointRefusal[]> {
   const stopped = stoppedRewindOf(await input.store.checkpointsOf(input.organizationId));
   if (!stopped) return [];
   let left: Awaited<ReturnType<typeof unansweredCallsOf>>;

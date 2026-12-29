@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SyncCreationRecorder } from '../src/modules/sync/SyncRunCreations.js';
 import { syncWriterCalls } from '../src/modules/sync/BulkDataWriter.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { bothRecorders, memoryCreations, syncWrites, watchingCalls } from './syncRecorders.js';
 
 /** A file's recorder whose lines of a call wait until the test lets them go. */
@@ -27,6 +28,15 @@ function heldFile() {
 }
 
 describe('bothRecorders', () => {
+  it('gives the notes of the calls that are out, which the run’s file keeps', () => {
+    const callsOut = new CallsOut({ orgId: 'org-1', runId: 'run-1', by: 'sync' });
+    const file = { ...memoryCreations('run-1'), callsOut };
+    expect(bothRecorders(memoryCreations('run-1'), file).callsOut).toBe(callsOut);
+    expect(bothRecorders(memoryCreations('run-1'), memoryCreations('run-1'))).not.toHaveProperty(
+      'callsOut',
+    );
+  });
+
   it("hands back the run's file's line of a call, which the call waits for, the summary's kept at once", async () => {
     const kept = memoryCreations('run-1');
     const { file, told, release } = heldFile();

@@ -2248,7 +2248,8 @@ class Rewind {
     const other = await otherRewindOf(this.deps.store, organizationId, checkpoint.checkpointId);
     const stoppedBefore = takenUpNext(checkpoint.lastRewind, other);
     const { store } = this.deps;
-    const said = { orgName, readAt: tr, nothingDone: NOTHING_WRITTEN, now: this.now };
+    const takes = { checkpoint, objects: this.request.objects, bodies: this.kept.bodies };
+    const said = { orgName, readAt: tr, nothingDone: NOTHING_WRITTEN, now: this.now, takes };
     refusals.push(...(await remakingUnderway({ store, organizationId, org: this.org, ...said })));
     const writing = writes(first.plan);
     if (!writing) {

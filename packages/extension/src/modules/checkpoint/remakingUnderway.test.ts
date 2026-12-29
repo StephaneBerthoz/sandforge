@@ -12,7 +12,9 @@ import {
   type OrgCheckpointStore,
   type OrgLock,
 } from './OrgCheckpointStore.js';
+import { CallsOut } from '../sync/callsOut.js';
 import { remakingUnderway } from './remakingUnderway.js';
+import type { RewindTakes } from './runsUnderway.js';
 import { openRewindJournal, type RewindJournal } from './rewindJournal.js';
 
 const ORG_ID = '00D000000000001AAA';
@@ -20,6 +22,11 @@ const ACCOUNTS = ['001000000000001AAA', '001000000000002AAA'];
 /** When the insert went, by this machine's clock, and how far ahead the org's stands. */
 const SENT = Date.parse('2026-10-22T15:00:00.000Z');
 const AHEAD = 90_000;
+
+const TAKES = {
+  checkpoint: { objects: [{ objectApiName: 'Account' }] },
+  bodies: new Map(),
+} as unknown as RewindTakes;
 
 describe('remakingUnderway', () => {
   let dir: string;
@@ -74,6 +81,7 @@ describe('remakingUnderway', () => {
       org: { serverTime: async () => new Date(machine + AHEAD).toISOString() },
       readAt: new Date(SENT + AHEAD + readAfter).toISOString(),
       nothingDone: 'No record was written.',
+      takes: TAKES,
       now: () => new Date(machine),
     });
   };
@@ -141,7 +149,23 @@ describe('remakingUnderway', () => {
         org: { serverTime: async () => new Date(SENT).toISOString() },
         readAt: new Date(SENT).toISOString(),
         nothingDone: 'No record was written.',
+        takes: TAKES,
       }),
     ).toEqual([]);
+  });
+
+  it('refuses for a call of another run beside the insert of the last rewind, each said', async () => {
+    await journal.recreating('Account', ACCOUNTS);
+    const masking = new CallsOut({ orgId: ORG_ID, runId: 'mask-1', by: 'masking' });
+    masking.goes({ doing: 'update', objectApiName: 'Account', rows: 7 });
+
+    const [insert, other, ...more] = await asked(60_000);
+
+    expect(insert?.message).toContain('The last rewind of DEV-ED stopped during the call');
+    expect(other).toMatchObject({
+      code: 'RUN_WRITING',
+      message: expect.stringContaining('a masking, 7 Account record(s): '),
+    });
+    expect(more).toEqual([]);
   });
 });

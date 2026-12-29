@@ -229,6 +229,7 @@ export function bothRecorders(
   if (!file) return summary;
   return {
     runId: summary.runId,
+    ...(file.callsOut ? { callsOut: file.callsOut } : {}),
     note: (objectApiName, ids, at) => {
       summary.note(objectApiName, ids, at);
       file.note(objectApiName, ids, at);

@@ -754,6 +754,7 @@ export async function previewCheckpoint(
     org,
     readAt,
     nothingDone: NOTHING_WRITTEN,
+    takes: { checkpoint, ...(picked ? { objects: picked } : {}), bodies: kept.bodies },
     ...(deps.now ? { now: deps.now } : {}),
   });
   // An erasure since comes last: what nothing lifts is said first, and the

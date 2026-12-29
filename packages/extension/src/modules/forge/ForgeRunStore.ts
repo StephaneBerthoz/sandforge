@@ -1,5 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import type { ForgeRelationFilled, ForgeRelationWrites } from '@sandforge/shared';
+import type { CallNoted, CallsOut } from '../sync/callsOut.js';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
@@ -883,6 +884,15 @@ export class ForgeRunStore {
     this.clock = read && new JournalClock(read, (line) => void this.write(line));
   }
 
+  private callsOut?: CallsOut;
+  /** By the id of each insert call the run waits on, its note: see {@link noteCalls}. */
+  private readonly noted = new Map<string, CallNoted>();
+
+  /** Note each insert call too while it is out, in `callsOut`: a rewind of the org waits for it. */
+  noteCalls(callsOut: CallsOut): void {
+    this.callsOut = callsOut;
+  }
+
   /** How far the target's clock stood ahead of this machine's as the part first wrote, where it was read. */
   async clockAhead(): Promise<number | undefined> {
     return this.clock?.aheadAtFirst();
@@ -1746,6 +1756,9 @@ export class ForgeRunStore {
       this.answered(callId);
       throw refused;
     }
+    const doing = upsertField === undefined ? ('insert' as const) : ('update' as const);
+    const noted = this.callsOut?.noted({ doing, objectApiName, rows: rows.length });
+    if (noted) this.noted.set(callId, noted);
     return callId;
   }
 
@@ -1754,6 +1767,8 @@ export class ForgeRunStore {
    * lines of what it created, which a reader of the call finds first.
    */
   answered(callId: string): void {
+    this.noted.get(callId)?.answered();
+    this.noted.delete(callId);
     this.write(JSON.stringify([ANSWERED_TAG, callId]));
   }
 
@@ -1767,6 +1782,7 @@ export class ForgeRunStore {
   jobOpened(callId: string, jobId: string): void {
     this.write(JSON.stringify([JOB_TAG, callId, jobId]));
     this.flush();
+    this.noted.get(callId)?.opened(jobId);
   }
 
   /**

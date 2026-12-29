@@ -94,6 +94,7 @@ import {
   UNDATED,
   type DatingColumn,
 } from './emptyDating.js';
+import { CallsOut } from '../../sync/callsOut.js';
 import { deletedRowsOf } from './emptyRelations.js';
 import { namedDeletes } from './emptyCalls.js';
 import type { EmptyJournal } from './emptyJournal.js';
@@ -429,6 +430,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   };
   const deletion = namedDeletes(org.deletion, {
     now,
+    callsOut: new CallsOut({ orgId: head.organizationId, runId: head.runId, by: 'empty' }),
     write: async (objectApiName, call) => {
       await write(() => journal.call(objectApiName, call));
       if (journalFailed !== undefined) {

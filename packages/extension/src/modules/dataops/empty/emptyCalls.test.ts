@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BulkDeleteAnswer } from '../../../core/removal/deleteRecords.js';
+import { CallsOut, callsOutIn } from '../../sync/callsOut.js';
 import type { UnansweredCall } from '../../sync/unansweredCalls.js';
 import { deletesUnderway, JournaledCalls, namedDeletes } from './emptyCalls.js';
 import {
@@ -14,6 +15,7 @@ import {
   type EmptyJournal,
 } from './emptyJournal.js';
 
+const ORG = '00D000000000001AAA';
 const JOB = '750000000000001AAA';
 const AT = new Date('2026-11-12T10:00:00.000Z');
 const id = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
@@ -22,7 +24,7 @@ let root: string;
 let journal: EmptyJournal;
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'sandforge-empty-calls-'));
-  journal = await new EmptyJournalStore(root).begin('00D000000000001AAA', {
+  journal = await new EmptyJournalStore(root).begin(ORG, {
     runId: newEmptyRunId(AT),
     orgName: 'dev',
     startedAt: AT.toISOString(),
@@ -130,6 +132,49 @@ describe('the calls a journal names', () => {
     expect(left.map((call) => call.ids)).toEqual([[id(1)], [id(2)]]);
     // The second, sent again, was told gone.
     expect(withoutAnswer).toEqual([]);
+  });
+
+  it('are noted while they are out, for a rewind of the org, and after that when no answer came', async () => {
+    const callsOut = new CallsOut({ orgId: ORG, runId: 'empty-1', by: 'empty' });
+    const out = () => callsOutIn(ORG).map(({ by, rows, job }) => ({ by, rows, job }));
+    const seen: Array<ReturnType<typeof out>> = [];
+    const org = namedDeletes(
+      {
+        query: vi.fn(),
+        update: vi.fn(),
+        destroy: vi
+          .fn()
+          .mockImplementationOnce(async () => {
+            seen.push(out());
+            return [];
+          })
+          .mockRejectedValueOnce(Object.assign(new Error('no'), { errorCode: 'INVALID_TYPE' }))
+          .mockRejectedValueOnce(new Error('socket hang up')),
+        bulkDestroy: async (_object, _ids, _signal, opened) => {
+          await opened?.(JOB);
+          seen.push(out());
+          return { kind: 'aborted' };
+        },
+      },
+      {
+        write: (object, call) => journal.call(object, call),
+        now: () => AT,
+        onBroken: vi.fn(),
+        callsOut,
+      },
+    );
+
+    await org.destroy('Contact', [id(1)]);
+    await org.bulkDestroy?.('Contact', [id(1), id(2)]);
+    await expect(org.destroy('Contact', [id(3)])).rejects.toThrow('no');
+    expect(seen).toEqual([
+      [{ by: 'empty', rows: 1, job: undefined }],
+      [{ by: 'empty', rows: 2, job: JOB }],
+    ]);
+    expect(out()).toEqual([]);
+
+    await expect(org.destroy('Contact', [id(4)])).rejects.toThrow('socket hang up');
+    expect(out()).toEqual([{ by: 'empty', rows: 1, job: undefined }]);
   });
 
   it('sends nothing the journal would not name', async () => {
