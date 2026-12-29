@@ -1621,10 +1621,7 @@ async function retriedOf(
 }
 
 /** A pass that went, and the plan it went by. */
-interface PassDone {
-  tally: PassTally;
-  plan: RewindPlan;
-}
+type PassDone = Pick<PlanMade, 'plan'> & { tally: PassTally };
 
 /** What the passes did, the retries of those after the first counted once, by their last outcome. */
 async function passesTally(
