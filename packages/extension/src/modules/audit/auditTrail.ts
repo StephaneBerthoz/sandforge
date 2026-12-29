@@ -30,6 +30,7 @@ import {
   noteStorageEnded,
   noteStorageWritten,
   writtenOfCounts,
+  type RunAim,
 } from '../forge/storageWritten.js';
 import { LOADS_OF_A_SAS } from '../frozendataset/otherSasLoads.js';
 
@@ -227,6 +228,11 @@ export interface WriteRun {
    */
   code?: string;
   /**
+   * What a run that ended well brought its org to, for one toward the same
+   * that was killed before to be told as finished. Not in the entry.
+   */
+  reached?: RunAim;
+  /**
    * For a removal that took up what an earlier removal of the same run or load
    * left in the org: when that one ended.
    */
@@ -419,7 +425,8 @@ export function wroteToOrg(entry: Pick<AuditLogEntry, 'action' | 'outcome'>): bo
  * @param now - When it ended (injected by tests).
  */
 export function noteRunWritten(
-  run: Pick<WriteRun, 'action' | 'orgId' | 'objects'> & Partial<Pick<WriteRun, 'operationId'>>,
+  run: Pick<WriteRun, 'action' | 'orgId' | 'objects' | 'reached'> &
+    Partial<Pick<WriteRun, 'operationId'>>,
   now: Date = new Date(),
 ): void {
   const begun = begunAs(run);
@@ -433,6 +440,7 @@ export function noteRunWritten(
     now,
     over: [...new Set(over)],
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
+    ...(run.reached !== undefined ? { reached: run.reached } : {}),
   });
 }
 
@@ -503,11 +511,16 @@ export interface RunEstimate {
  * that sweep reads names it, it is told of it by this note (`notedRunsOn`):
  * with the sas it writes to, for a load (`sasMarkOf`), which tells its own
  * from another's, and with the id its journal or its file has, `keptAs`, for
- * a run whose removal knows it by another than its operation's.
+ * a run whose removal knows it by another than its operation's; and with what
+ * it brings its org to, `aim`, for one a later run finishes once it is killed.
  * Never throws.
  */
 export function noteRunBegun(
-  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'> & { sas?: string; keptAs?: string },
+  run: Pick<WriteRun, 'action' | 'orgId' | 'operationId'> & {
+    sas?: string;
+    keptAs?: string;
+    aim?: RunAim;
+  },
   estimate: number | RunEstimate,
   now: Date = new Date(),
 ): void {
@@ -530,6 +543,7 @@ export function noteRunBegun(
       : {}),
     ...(run.sas !== undefined ? { sas: run.sas } : {}),
     ...(run.keptAs !== undefined ? { keptAs: run.keptAs } : {}),
+    ...(run.aim !== undefined ? { aim: run.aim } : {}),
   });
 }
 

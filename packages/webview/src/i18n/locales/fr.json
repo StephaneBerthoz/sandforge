@@ -8860,6 +8860,7 @@
         "lateOfAnotherRun": "une exécution de cette machine dont rien ici ne nomme les enregistrements (un chargement de jeu de données figé, le rejeu d'un point de contrôle, une copie Autopilot, une restauration, un retour arrière ou toute exécution d'un terminal) a écrit dans la cible pendant la fenêtre de celle-ci ou dans le quart d'heure suivant : ce qui est arrivé tard vient peut-être d'elle, et est laissé. Supprimez-y à la main ce que l'automatisation de la cible a créé.",
         "unended": "Une exécution commencée le {{begun}} ({{run}}) n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au {{until}} au plus.",
         "unendedStopped": "Une exécution commencée le {{begun}} ({{run}}) a été arrêtée avant de dire sa fin : elle compte jusqu'au {{until}}, car elle a pu écrire jusque-là.",
+        "unendedFinished": "Une exécution commencée le {{begun}} ({{run}}) a été arrêtée en cours de route, et une autre l'a terminée le {{finished}} : elle compte jusqu'au {{until}}, car son dernier appel a pu écrire jusque-là.",
         "unendedByHand": "Supprimez à la main, parmi ce qui est laissé, ce qui vient de cette exécution.",
         "unendedRun": {
           "anonymize_execute": "masquage",

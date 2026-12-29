@@ -49,8 +49,14 @@ function minuteOf(at: string): string {
  */
 function unendedWords(unended: readonly ForgeUnendedRun[] = []): string {
   return unended
-    .map(({ action, begunAt, countedTo, stopped }) => {
+    .map(({ action, begunAt, countedTo, stopped, finishedAt }) => {
       const run = `${RUN_WORDS[action] ?? `A run (${action})`} begun at ${minuteOf(begunAt)}`;
+      if (finishedAt !== undefined) {
+        return (
+          ` ${run} was stopped part way, and a later one finished it at ${minuteOf(finishedAt)}: ` +
+          `it counts up to ${minuteOf(countedTo)}, when its last call may still have written.`
+        );
+      }
       return stopped
         ? ` ${run} was stopped before it said it had ended: it counts up to ${minuteOf(countedTo)}, ` +
             'when it may still have written.'

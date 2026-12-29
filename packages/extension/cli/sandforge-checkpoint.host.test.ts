@@ -24,6 +24,7 @@ import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from 
 import { main, undoChangedSinceLines } from './sandforge-checkpoint.js';
 import { commandOf, typedWord } from './invocation.js';
 import { CallsOut } from '../src/modules/sync/callsOut.js';
+import { noteStorageBegun, runsNotedIn } from '../src/modules/forge/storageWritten.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { stagingRefusal } from '../src/modules/checkpoint/stagingQuestion.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
@@ -1719,6 +1720,39 @@ describe('sandforge-checkpoint rewind', () => {
     const { code, stderr } = await h.run('rewind', ...line, '--yes', '--accept-automation');
     expect(code, stderr).toBe(0);
     expect(stateOf(h.org).live).toEqual(before.live);
+  });
+
+  it('says of a rewind that was killed, and of an undo, that a later one finished it, once it went through on every object', async () => {
+    const h = harness();
+    const { checkpointId } = await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes', '--accept-automation'];
+    /** What a removal beside it says of `run`, its process gone. */
+    const saidOf = (run: string) =>
+      runsNotedIn(ORG_ID, { alive: () => false }).find(({ id: noted }) => noted === run)?.unended;
+    const aim = { id: checkpointId };
+    noteStorageBegun(ORG_ID, 'killed-rewind', 0, { action: 'checkpoint_rewind', aim });
+    // One more to the same checkpoint, of one object: the rest is left as it is.
+    const some = await h.run('rewind', ...line, '--object', 'Account', '--json');
+    expect(some.code, some.stderr).toBe(0);
+    expect(saidOf('killed-rewind')).not.toHaveProperty('finishedAt');
+
+    const whole = await h.run('rewind', ...line, '--json');
+
+    expect(whole.code, whole.stderr).toBe(0);
+    expect(saidOf('killed-rewind')).toMatchObject({
+      stopped: true,
+      finishedAt: expect.stringMatching(/Z$/) as string,
+    });
+
+    const { rewindId } = JSON.parse(whole.stdout) as { rewindId: string };
+    noteStorageBegun(ORG_ID, 'killed-undo', 0, {
+      action: 'checkpoint_undo',
+      aim: { id: rewindId },
+    });
+    const undone = await h.run('undo', ...line, '--json');
+    expect(undone.code, undone.stderr).toBe(0);
+    expect(saidOf('killed-undo')).toHaveProperty('finishedAt');
   });
 
   describe('on an org that delivers the emails of what still runs', () => {

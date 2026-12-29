@@ -596,6 +596,13 @@ describe('ForgeSweepListingView', () => {
           stopped: true as const,
         },
         { action: 'checkpoint_rewind', begunAt: at('13:50:00'), countedTo: at('14:10:00') },
+        {
+          action: 'checkpoint_undo',
+          begunAt: at('14:20:00'),
+          countedTo: at('14:30:00'),
+          stopped: true as const,
+          finishedAt: at('14:21:30'),
+        },
       ];
       const untied = {
         refusal: english,
@@ -616,7 +623,10 @@ describe('ForgeSweepListingView', () => {
         'Une exécution commencée le 2026-12-29 13:21 (restauration) a été arrêtée avant ' +
         "de dire sa fin : elle compte jusqu'au 2026-12-29 13:56, car elle a pu écrire jusque-là. " +
         'Une exécution commencée le 2026-12-29 13:50 (retour arrière) ' +
-        "n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au 2026-12-29 14:10 au plus.";
+        "n'a pas dit sa fin : elle écrit peut-être encore, et compte jusqu'au 2026-12-29 14:10 au plus. " +
+        "Une exécution commencée le 2026-12-29 14:20 (annulation d'un retour arrière) a été arrêtée " +
+        "en cours de route, et une autre l'a terminée le 2026-12-29 14:21 : elle compte jusqu'au " +
+        '2026-12-29 14:30, car son dernier appel a pu écrire jusque-là.';
 
       const said = await inFrench(view, 'forge-sweep-untied-refused');
       expect(said).toContain(`et est laissé. ${named} Supprimez à la main, parmi`);

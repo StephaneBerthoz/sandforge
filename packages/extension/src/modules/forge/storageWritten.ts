@@ -206,6 +206,31 @@ function fileOf(orgId: string, options: StorageWrittenOptions): string | undefin
 /** A run as its notes name it: the id of its operation, or of its run on the command line. */
 const runKeySchema = z.string().min(1).max(200);
 
+/** What a run brings its org to: see {@link RunAim}. */
+const aimSchema = z.object({
+  id: runKeySchema,
+  objects: z.array(z.string().min(1).max(80)).optional(),
+});
+
+/**
+ * What a run brings its org to, which a later one can finish once it was
+ * killed: the checkpoint of a rewind, the rewind an undo reverses.
+ */
+export interface RunAim {
+  /** The id of the checkpoint, or of the rewind. */
+  id: string;
+  /** The objects it is limited to; absent, all of them. */
+  objects?: readonly string[];
+}
+
+/** Whether a run that reached `reached` did all a run toward `aim` was to do. */
+function reaches(reached: RunAim, aim: RunAim): boolean {
+  if (reached.id !== aim.id) return false;
+  if (reached.objects === undefined) return true;
+  const taken = new Set(reached.objects);
+  return aim.objects !== undefined && aim.objects.every((object) => taken.has(object));
+}
+
 /**
  * One line of the file: what `/limits` said was left, what a run wrote, per
  * object, as it ended, or what a run its gate let through was to write, in
@@ -221,6 +246,7 @@ const noteSchema = z.union([
     over: z.array(z.string()).optional(),
     run: runKeySchema.optional(),
     mb: z.number().positive().optional(),
+    reached: aimSchema.optional().catch(undefined),
   }),
   z.object({
     at: z.string(),
@@ -233,6 +259,7 @@ const noteSchema = z.union([
     side: z.enum(['extension', 'terminal']).optional(),
     sas: z.string().min(1).max(100).optional(),
     keptAs: runKeySchema.optional(),
+    aim: aimSchema.optional().catch(undefined),
   }),
   z.object({ at: z.string(), run: runKeySchema, goneBy: z.string() }),
 ]);
@@ -252,6 +279,8 @@ interface Wrote {
    * what its gate let it through to write.
    */
   mb?: number;
+  /** What it brought its org to, of a run that ended well there. */
+  reached?: RunAim;
 }
 interface Begun {
   at: number;
@@ -272,6 +301,8 @@ interface Begun {
   sas?: string;
   /** The id its journal or its file has, when it is not `run`. */
   keptAs?: string;
+  /** What it brings its org to, of a run a later one can finish. */
+  aim?: RunAim;
 }
 interface Gone {
   /** When its process was first seen gone. */
@@ -318,6 +349,7 @@ function notesAdded(file: string): Note[] {
               ...(data.over !== undefined ? { over: data.over } : {}),
               ...(data.run !== undefined ? { run: data.run } : {}),
               ...(data.mb !== undefined ? { mb: data.mb } : {}),
+              ...(data.reached !== undefined ? { reached: data.reached } : {}),
             }
           : {
               at: time,
@@ -330,6 +362,7 @@ function notesAdded(file: string): Note[] {
               ...(data.side !== undefined ? { side: data.side } : {}),
               ...(data.sas !== undefined ? { sas: data.sas } : {}),
               ...(data.keptAs !== undefined ? { keptAs: data.keptAs } : {}),
+              ...(data.aim !== undefined ? { aim: data.aim } : {}),
             },
     );
   }
@@ -437,7 +470,7 @@ function keepWhatCounts(file: string, now: number): void {
       (note) =>
         !('saidMB' in note) &&
         note.run !== undefined &&
-        told.has(note.run) &&
+        (told.has(note.run) || ('wrote' in note && note.reached !== undefined)) &&
         now - note.at <= RUNS_KEPT_MS,
     ),
   );
@@ -519,6 +552,7 @@ export function noteStorageBegun(
     action?: string;
     sas?: string;
     keptAs?: string;
+    aim?: RunAim;
   } = {},
 ): void {
   if (!Number.isFinite(mb) || mb < 0 || !runKeySchema.safeParse(run).success) return;
@@ -541,6 +575,7 @@ export function noteStorageBegun(
       ...(options.action !== undefined ? { action: options.action, side: thisSide } : {}),
       ...(options.sas !== undefined ? { sas: options.sas } : {}),
       ...(options.keptAs !== undefined ? { keptAs: options.keptAs } : {}),
+      ...(options.aim !== undefined ? { aim: options.aim } : {}),
     },
     options,
   );
@@ -608,6 +643,16 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     if ('begunMB' in note) goneBy.delete(note.run);
     else if ('goneBy' in note) goneBy.set(note.run, note.goneBy);
   }
+  /** When a later run finished the one that began with `begun`, once one did. */
+  const finishedAt = ({ at, aim }: Begun): number | undefined =>
+    aim &&
+    notes.find(
+      (note) =>
+        'wrote' in note &&
+        note.at >= at &&
+        note.reached !== undefined &&
+        reaches(note.reached, aim),
+    )?.at;
   const seen = new Set<string>();
   return notes.flatMap((note) => {
     if (!('begunMB' in note) || note.action === undefined || seen.has(note.run)) return [];
@@ -616,6 +661,7 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
     const ended = endOf.get(note.run);
     const stopped = goneBy.get(note.run);
     const countedTo = Math.min(stopped ?? Infinity, (lastBegun.get(note.run) ?? note.at) + KEPT_MS);
+    const finished = stopped !== undefined ? finishedAt(note) : undefined;
     return [
       {
         id: note.keptAs ?? note.run,
@@ -632,6 +678,7 @@ export function runsNotedIn(orgId: string, options: StorageWrittenOptions = {}):
                 begunAt: new Date(note.at).toISOString(),
                 countedTo: new Date(countedTo).toISOString(),
                 ...(stopped !== undefined ? { stopped: true as const } : {}),
+                ...(finished !== undefined ? { finishedAt: new Date(finished).toISOString() } : {}),
               },
             }),
       },
@@ -748,30 +795,36 @@ function endedIn(notes: readonly Note[]): Set<string> {
  * and the gates of the org no longer take it off as still writing. `over`
  * names the objects it wrote records of that `written` does not: those it
  * changed, which take no room, and those it created as many of as it deleted.
+ *
+ * `reached`, what the run brought its org to ({@link RunAim}), is noted
+ * whatever it wrote: a run toward the same that was killed before is told as
+ * finished ({@link runsNotedIn}). A rewind killed at 18:42 and finished by
+ * another at 18:43 was still said stopped before it had ended.
  */
 export function noteStorageWritten(
   orgId: string,
   written: Readonly<Record<string, number>>,
-  options: StorageWrittenOptions & { run?: string; over?: readonly string[] } = {},
+  options: StorageWrittenOptions & {
+    run?: string;
+    over?: readonly string[];
+    reached?: RunAim;
+  } = {},
 ): void {
   const wrote = Object.fromEntries(
     Object.entries(written).filter(([, rows]) => Number.isFinite(rows) && rows !== 0),
   );
-  const { run } = options;
+  const { run, reached } = options;
   const keyed = run !== undefined && runKeySchema.safeParse(run).success ? run : undefined;
-  if (Object.keys(wrote).length === 0 && !begunUnder(orgId, keyed, options)) return;
+  const nothing = Object.keys(wrote).length === 0 && reached === undefined;
+  if (nothing && !begunUnder(orgId, keyed, options)) return;
   const at = (options.now ?? new Date()).toISOString();
   const { over } = options;
-  append(
-    orgId,
-    {
-      at,
-      wrote,
-      ...(over !== undefined ? { over } : {}),
-      ...(keyed !== undefined ? { run: keyed } : {}),
-    },
-    options,
-  );
+  const ended = {
+    ...(over !== undefined ? { over } : {}),
+    ...(keyed !== undefined ? { run: keyed } : {}),
+    ...(reached !== undefined ? { reached } : {}),
+  };
+  append(orgId, { at, wrote, ...ended }, options);
 }
 
 /**
@@ -805,11 +858,18 @@ export function noteStorageEnded(
 
 /**
  * `notes` less what no gate weighs: a run noted as begun with nothing to
- * write, and its end when it wrote nothing.
+ * write, or not noted as begun, and its end when it wrote nothing.
  */
 function weighed(notes: readonly Note[]): Note[] {
+  const begun = new Set(
+    notes.flatMap((note) => ('begunMB' in note && note.begunMB > 0 ? [note.run] : [])),
+  );
   const unweighed = new Set(
-    notes.flatMap((note) => ('begunMB' in note && note.begunMB === 0 ? [note.run] : [])),
+    notes.flatMap((note) => {
+      if ('begunMB' in note) return note.begunMB === 0 ? [note.run] : [];
+      const reached = 'wrote' in note && note.reached !== undefined ? note.run : undefined;
+      return reached !== undefined && !begun.has(reached) ? [reached] : [];
+    }),
   );
   return notes.filter(
     (note) =>

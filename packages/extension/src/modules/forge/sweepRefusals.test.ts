@@ -81,6 +81,17 @@ describe('sweepRefusalOf', () => {
     expect(sweepRefusalOf({ code: 'lateOfAnotherRun', unended: [killed] }).refusal).toMatch(
       /made of it\. A restore begun at 2026-12-29 13:21 UTC was stopped .* still have written\.$/,
     );
+    // Killed at 13:21, and rewound again two minutes later.
+    const finished = {
+      ...killed,
+      action: 'checkpoint_rewind',
+      finishedAt: '2026-12-29T13:23:40.000Z',
+    };
+    expect(sweepRefusalOf({ code: 'otherRuns', runs: 2, unended: [finished] }).refusal).toContain(
+      ' A rewind begun at 2026-12-29 13:21 UTC was stopped part way, and a later one finished it ' +
+        'at 2026-12-29 13:23 UTC: it counts up to 2026-12-29 13:56 UTC, when its last call may ' +
+        'still have written. ',
+    );
     // Of a version that writes an action this one has no words for.
     expect(
       sweepRefusalOf({ code: 'otherRuns', runs: 1, unended: [{ ...killed, action: 'org_fill' }] })

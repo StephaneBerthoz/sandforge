@@ -8860,6 +8860,7 @@
         "lateOfAnotherRun": "A run of this machine whose records nothing here names (a Frozen load, a replay of a checkpoint, an Autopilot copy, a restore, a rewind, or any run of a terminal) wrote to the target in this run's window or in the quarter of an hour after it: what came late may be its, and is left. Among it, delete by hand what the target's automation made.",
         "unended": "A run begun {{begun}} ({{run}}) has not said it ended: it may write still, and counts up to {{until}} at most.",
         "unendedStopped": "A run begun {{begun}} ({{run}}) was stopped before it said it had ended: it counts up to {{until}}, as it may have written until then.",
+        "unendedFinished": "A run begun {{begun}} ({{run}}) was stopped part way, and a later one finished it {{finished}}: it counts up to {{until}}, as its last call may have written until then.",
         "unendedByHand": "Delete by hand, of what is left, what is this run's.",
         "unendedRun": {
           "anonymize_execute": "masking",

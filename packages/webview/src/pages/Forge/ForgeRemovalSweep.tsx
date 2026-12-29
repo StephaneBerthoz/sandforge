@@ -413,18 +413,27 @@ const UNENDED_RUNS: Readonly<Record<string, string>> = {
 
 /** The runs beside this one that never said they ended: which, since when, and up to when each counts. */
 function unendedWords(t: TFunction, unended: readonly ForgeUnendedRun[] = []): string[] {
-  return unended.map(({ action, begunAt, countedTo, stopped }) =>
-    t(
+  const minute = (at: string): string =>
+    formatStoredDate(at, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown');
+  return unended.map(({ action, begunAt, countedTo, stopped, finishedAt }) => {
+    const said = {
+      run: UNENDED_RUNS[action] ? t(UNENDED_RUNS[action]) : action,
+      begun: minute(begunAt),
+      until: minute(countedTo),
+    };
+    if (finishedAt !== undefined) {
+      return t('runRemoval.sweep.refusalReason.unendedFinished', {
+        ...said,
+        finished: minute(finishedAt),
+      });
+    }
+    return t(
       stopped
         ? 'runRemoval.sweep.refusalReason.unendedStopped'
         : 'runRemoval.sweep.refusalReason.unended',
-      {
-        run: UNENDED_RUNS[action] ? t(UNENDED_RUNS[action]) : action,
-        begun: formatStoredDate(begunAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
-        until: formatStoredDate(countedTo, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown'),
-      },
-    ),
-  );
+      said,
+    );
+  });
 }
 
 /** One reason of a refusal, in the page's language. */

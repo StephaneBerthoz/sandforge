@@ -27,6 +27,7 @@ import {
   uncountedWritesOf,
   writtenOfCounts,
   type RecordBytesOf,
+  type RunAim,
 } from './storageWritten';
 
 const ORG = '00D000000000001AAA';
@@ -553,6 +554,63 @@ describe('what runs from this machine wrote to an org that its /limits has not c
 
         noteStorageWritten(ORG, {}, { dir, now: at(100), run: 'run-r' });
         expect(countedAt(200)).toEqual([100, false]);
+      });
+
+      describe('and that a later one finished', () => {
+        const REWIND = { action: 'checkpoint_rewind' };
+        /** What is said of the one killed at the minute 0, looked at ten minutes on. */
+        const killed = () =>
+          runsNotedIn(ORG, { dir, now: at(10), alive: gone }).find(({ id }) => id === 'rw-1')
+            ?.unended;
+        const begins = (aim: RunAim): void =>
+          noteStorageBegun(ORG, 'rw-1', 0, { dir, now: at(0), aim, ...REWIND });
+        const ends = (minutes: number, run: string, reached?: RunAim): void =>
+          noteStorageWritten(ORG, {}, { dir, now: at(minutes), run, ...(reached && { reached }) });
+
+        it('is told with when that one ended, and counts up to as late as before', () => {
+          begins({ id: 'cp-1' });
+          noteStorageBegun(ORG, 'rw-2', 0, { dir, now: at(1), aim: { id: 'cp-1' }, ...REWIND });
+          const before = killed();
+          expect(before).toMatchObject({ stopped: true });
+          expect(before).not.toHaveProperty('finishedAt');
+
+          ends(2, 'rw-2', { id: 'cp-1' });
+
+          expect(killed()).toEqual({ ...before, finishedAt: at(2).toISOString() });
+        });
+
+        it('is told so of one that found nothing left to write, which no storage gate counts', () => {
+          begins({ id: 'cp-1' });
+          noteStorageSaid(ORG, 5, { dir, now: at(1) });
+          ends(2, 'rw-2', { id: 'cp-1' });
+
+          expect(killed()).toMatchObject({ finishedAt: at(2).toISOString() });
+          noteStorageWritten(ORG, { Contact: 2 * RECORDS_PER_MB }, { dir, now: at(3) });
+          expect(uncountedWritesOf(ORG, 5, bytesOf, { dir, now: at(4), alive: gone })).toEqual({
+            mb: 2,
+            runs: 1,
+            minutes: 1,
+          });
+        });
+
+        it.each([
+          ['ended before it began', -1, { id: 'cp-1' }],
+          ['went to another checkpoint', 2, { id: 'cp-2' }],
+          ['took fewer of its objects', 2, { id: 'cp-1', objects: ['Account'] }],
+          ['did not get there', 2, undefined],
+        ])('is not told so of one that %s', (_why, minutes, reached) => {
+          begins({ id: 'cp-1' });
+          ends(minutes, 'rw-2', reached);
+          expect(killed()).not.toHaveProperty('finishedAt');
+        });
+
+        it('is told so of one of some objects once a later one took them all', () => {
+          begins({ id: 'cp-1', objects: ['Account', 'Contact'] });
+          ends(2, 'rw-2', { id: 'cp-1', objects: ['Contact'] });
+          expect(killed()).not.toHaveProperty('finishedAt');
+          ends(3, 'rw-3', { id: 'cp-1', objects: ['Case', 'Contact', 'Account'] });
+          expect(killed()).toMatchObject({ finishedAt: at(3).toISOString() });
+        });
       });
 
       it('counts for a day still when it ran on another machine, which cannot be looked at', () => {

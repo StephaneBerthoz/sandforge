@@ -8860,6 +8860,7 @@
         "lateOfAnotherRun": "Ein Durchlauf dieses Rechners, dessen Datensätze hier nichts nennt (das Laden eines eingefrorenen Datasets, die Wiedergabe eines Prüfpunkts, eine Autopilot-Kopie, eine Wiederherstellung, ein Zurücksetzen oder jeder Durchlauf aus einem Terminal), hat im Zeitfenster dieses Durchlaufs oder in der Viertelstunde danach in das Ziel geschrieben: Was spät kam, kann von ihm stammen und bleibt. Löschen Sie davon von Hand, was die Automatisierung des Ziels erstellt hat.",
         "unended": "Ein am {{begun}} begonnener Durchlauf ({{run}}) hat sein Ende nicht gemeldet: Er schreibt vielleicht noch und zählt höchstens bis {{until}}.",
         "unendedStopped": "Ein am {{begun}} begonnener Durchlauf ({{run}}) wurde angehalten, bevor er sein Ende gemeldet hat: Er zählt bis {{until}}, weil er bis dahin geschrieben haben kann.",
+        "unendedFinished": "Ein am {{begun}} begonnener Durchlauf ({{run}}) wurde mittendrin angehalten, und ein späterer hat ihn am {{finished}} zu Ende geführt: Er zählt bis {{until}}, weil sein letzter Aufruf bis dahin geschrieben haben kann.",
         "unendedByHand": "Löschen Sie von dem, was bleibt, von Hand, was von diesem Durchlauf stammt.",
         "unendedRun": {
           "anonymize_execute": "Maskierung",

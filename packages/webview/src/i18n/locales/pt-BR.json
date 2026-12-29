@@ -8860,6 +8860,7 @@
         "lateOfAnotherRun": "uma execução desta máquina cujos registros nada aqui nomeia (uma carga de dataset congelado, a reprodução de um ponto de verificação, uma cópia do Autopilot, uma restauração, um retrocesso ou qualquer execução de um terminal) gravou no destino na janela desta ou nos quinze minutos seguintes: o que chegou tarde pode ser dela, e é deixado. Disso, exclua à mão o que a automação do destino criou.",
         "unended": "Uma execução iniciada em {{begun}} ({{run}}) não anunciou o fim: talvez ainda grave, e conta até {{until}} no máximo.",
         "unendedStopped": "Uma execução iniciada em {{begun}} ({{run}}) parou antes de anunciar o fim: ela conta até {{until}}, porque pode ter gravado até então.",
+        "unendedFinished": "Uma execução iniciada em {{begun}} ({{run}}) parou no meio, e outra posterior a concluiu em {{finished}}: ela conta até {{until}}, porque a última chamada dela pode ter gravado até então.",
         "unendedByHand": "Do que é deixado, exclua à mão o que é desta execução.",
         "unendedRun": {
           "anonymize_execute": "mascaramento",

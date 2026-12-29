@@ -105,6 +105,7 @@ import {
   type MaskingsTold,
 } from '../../modules/dataops/maskingsTold.js';
 import { removalAuditObjects } from '../../modules/forge/removalOutcome.js';
+import type { RunAim } from '../../modules/forge/storageWritten.js';
 import { withRestoreAudit } from '../../modules/sync/SyncRunRestore.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import type { DetectedSandboxRefresh } from '../../modules/monitor/SandboxRefreshDetector.js';
@@ -210,6 +211,14 @@ type WriteOutcome =
       /** What else its gate refused it for, beside `refusal`: answered beside it. */
       alsoRefused?: CheckpointRefusal[];
     };
+
+/** What a rewind brings its org to: the checkpoint, of the objects it is limited to. */
+function rewindAim(
+  { checkpointId }: Pick<OrgCheckpoint, 'checkpointId'>,
+  objects: readonly string[] | undefined,
+): RunAim {
+  return { id: checkpointId, ...(objects !== undefined ? { objects } : {}) };
+}
 
 /** A rewind or an undo that went through, as {@link WriteOutcome} says it. */
 function writtenOutcome(outcome: {
@@ -1684,7 +1693,12 @@ export class CheckpointHandler implements DomainHandler {
               },
               onWriting: (adds) =>
                 noteRunBegun(
-                  { action: 'checkpoint_rewind', orgId: org.id, operationId: at.operationId },
+                  {
+                    action: 'checkpoint_rewind',
+                    orgId: org.id,
+                    operationId: at.operationId,
+                    aim: rewindAim(checkpoint, objects),
+                  },
                   m.addedStorageMB(adds),
                 ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
@@ -2937,6 +2951,8 @@ export class CheckpointHandler implements DomainHandler {
     const muted = result?.mutedAutomation ?? extra.muted;
     const rewindId = result?.rewindId ?? extra.rewindId;
     const pipeline = at.pipeline;
+    const whole = act === 'rewind' ? rewindAim(checkpoint, result?.scope?.objects) : undefined;
+    const reached = whole ?? (rewindId !== undefined ? { id: rewindId } : undefined);
     recordWriteRun(this.deps, {
       action: act === 'rewind' ? 'checkpoint_rewind' : 'checkpoint_undo',
       module: MODULE,
@@ -2951,6 +2967,7 @@ export class CheckpointHandler implements DomainHandler {
       ...(code !== undefined ? { code } : {}),
       ...(at.guard !== undefined ? { guard: at.guard } : {}),
       ...(muted ? { muted: auditMutedOf(muted) } : {}),
+      ...(outcome === 'success' && reached ? { reached } : {}),
       details: {
         checkpointId: checkpoint.checkpointId,
         ...(rewindId !== undefined ? { rewindId } : {}),
@@ -3396,7 +3413,12 @@ export class CheckpointHandler implements DomainHandler {
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:rewind'),
               onWriting: (adds) =>
                 noteRunBegun(
-                  { action: 'checkpoint_rewind', orgId: org.id, operationId: at.operationId },
+                  {
+                    action: 'checkpoint_rewind',
+                    orgId: org.id,
+                    operationId: at.operationId,
+                    aim: rewindAim(checkpoint, objects),
+                  },
                   m.addedStorageMB(adds),
                 ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),
@@ -3506,7 +3528,12 @@ export class CheckpointHandler implements DomainHandler {
               onUndeletable: undeletableAsker(this.deps, org.id, 'checkpoint:undo'),
               onWriting: (adds) =>
                 noteRunBegun(
-                  { action: 'checkpoint_undo', orgId: org.id, operationId: at.operationId },
+                  {
+                    action: 'checkpoint_undo',
+                    orgId: org.id,
+                    operationId: at.operationId,
+                    aim: { id: rewindId },
+                  },
                   m.addedStorageMB(adds),
                 ),
               onProgress: ({ percentage, step }) => onProgress(percentage, step),

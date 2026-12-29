@@ -2242,6 +2242,11 @@ export interface ForgeUnendedRun {
   countedTo: string;
   /** Its process was seen gone: it was killed. Absent for one that may still write. */
   stopped?: true;
+  /**
+   * When a later run finished what it was stopped at: another rewind to the
+   * same checkpoint, another undo of the same rewind. Absent when none did.
+   */
+  finishedAt?: string;
 }
 
 /**
