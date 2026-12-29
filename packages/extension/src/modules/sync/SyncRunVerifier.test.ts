@@ -605,6 +605,38 @@ describe('SyncRunVerifier — what a Sync run wrote, read back from its target',
       expect(contact).toMatchObject({ compared: 3, targetChanged: 0 });
       expect(abort).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['could not be read back', async () => Promise.reject(new Error('connect ETIMEDOUT'))],
+      ['is open, and wrote nothing', async () => ({ state: 'Open', createdDate: LAST_WRITE })],
+    ])('lists what its user changed since while the job of the update %s', async (_, check) => {
+      const { source, target } = orgs({ [C1.t]: late });
+      const job = '750000000000001AAA';
+      const ingestJobs: NonNullable<VerifiedOrg['ingestJobs']> = {
+        bulk2: {
+          job: () => ({ check, getSuccessfulResults: async () => [], abort: async () => undefined }),
+        },
+      };
+
+      const verification = await new SyncRunVerifier({
+        target: { ...target, ingestJobs },
+        source,
+      }).verify(
+        {
+          run: runKept({
+            updatesOpen: [{ objectApiName: 'Contact', ids: [C1.t], at: LAST_WRITE, job }],
+          }),
+        },
+        NO_WAIT,
+      );
+
+      const contact = verification.objects.find((o) => o.objectApiName === 'Contact');
+      expect(contact?.changedRecords.map(({ recordId }) => recordId)).toEqual([C1.t]);
+      expect(verification.rewritten.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        compared: 2,
+        targetChanged: 1,
+      });
+    });
   });
 
   it('takes neither a field the run left empty nor an amount it wrote in another currency for one the target rewrote', async () => {

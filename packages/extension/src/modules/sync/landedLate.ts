@@ -15,7 +15,7 @@ import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
-import { runCallsNow, type CallEnded, type RunningCallsOrg } from './unansweredCalls.js';
+import { runCallsNow, type CallLanding, type RunningCallsOrg } from './unansweredCalls.js';
 import { withinAPause } from './writingTimes.js';
 import { wroteOnOrgClock } from './writtenOverChanges.js';
 
@@ -23,7 +23,7 @@ import { wroteOnOrgClock } from './writtenOverChanges.js';
 export interface LandedLate {
   /** The date the org gave each record, by Id: the run's own write, as a removal's stamps are its own. */
   stamps: Record<string, string>;
-  /** How many of each object were taken so, in words. */
+  /** How many of each object were taken so, or kept for a job not read back, in words. */
   notes: string[];
 }
 
@@ -32,39 +32,67 @@ export interface LandedLate {
  * or in a pause of it. The org is asked nothing of a run whose every update
  * was answered. Records that cannot be read are left out, as changed since.
  *
- * @param overwrote - The run's updates no line answers, ended by now.
- * @param of - When the run last wrote, by this machine's clock; and the user
- *   it wrote as, the one connected when it is not known.
+ * What a Bulk API job that cannot be read back wrote is not told from what a
+ * person changed since: it stays changed since, and is said.
+ *
+ * @param overwrote - The run's updates no line answers, and when the org may
+ *   have run each.
+ * @param of - When the run last wrote, by this machine's clock; the user it
+ *   wrote as, the one connected when it is not known; and `includeChanged`
+ *   when what changed since goes too, so that nothing is said kept.
  */
 export async function landedLate(
   org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
   run: Pick<SyncRunKept, 'startedAt' | 'firstWrittenAt' | 'clock' | 'realtime' | 'pauses'>,
-  overwrote: readonly CallEnded[] = [],
-  { lastWriteAt, runUserId }: { lastWriteAt?: string | undefined; runUserId?: string | undefined },
+  overwrote: readonly CallLanding[] = [],
+  {
+    lastWriteAt,
+    runUserId,
+    includeChanged = false,
+  }: {
+    lastWriteAt?: string | undefined;
+    runUserId?: string | undefined;
+    includeChanged?: boolean;
+  },
 ): Promise<LandedLate> {
   const stamps: Record<string, string> = {};
   if (overwrote.length === 0) return { stamps, notes: [] };
   const writerOf = runUserId ? async () => runUserId.slice(0, 15) : writerOnce(org);
   const { end, pauses } = await wroteOnOrgClock(run, lastWriteAt, () => orgAheadOf(org));
   const counts = new Map<string, number>();
-  for (const { call, from, until } of overwrote) {
+  const kept: string[] = [];
+  for (const { call, from, until, unread } of overwrote) {
+    if (unread !== undefined && includeChanged) continue;
     const object = assertSoqlIdentifier(call.objectApiName);
     const found = await stampsWritten(org, object, call.ids, from - CLOCK_LEEWAY_MS, writerOf);
-    for (const [id, dated] of Object.entries(found)) {
+    const late = Object.entries(found).filter(([id, dated]) => {
       const at = Date.parse(dated);
-      if (at > until || id in stamps || !(at > end || withinAPause(pauses, at))) continue;
-      stamps[id] = dated;
-      counts.set(object, (counts.get(object) ?? 0) + 1);
+      return !(at > until || id in stamps) && (at > end || withinAPause(pauses, at));
+    });
+    if (late.length === 0) continue;
+    if (unread !== undefined) {
+      kept.push(
+        `${late.length} ${object} record(s) the run's user changed after the run's last write ` +
+          `are kept as changed since: Bulk API job ${call.job ?? ''}, an update of the run that got no ` +
+          `answer, may have written them, and could not be read back (${unread}). Ask again once ` +
+          'the org answers for it.',
+      );
+      continue;
     }
+    for (const [id, dated] of late) stamps[id] = dated;
+    counts.set(object, (counts.get(object) ?? 0) + late.length);
   }
   return {
     stamps,
-    notes: [...counts].map(
-      ([objectApiName, count]) =>
-        `${count} ${objectApiName} record(s) the run's user last changed after an update of the ` +
-        'run that got no answer, while the org could still run it, were taken for what that ' +
-        'update wrote, not for a change made since.',
-    ),
+    notes: [
+      ...[...counts].map(
+        ([objectApiName, count]) =>
+          `${count} ${objectApiName} record(s) the run's user last changed after an update of the ` +
+          'run that got no answer, while the org could still run it, were taken for what that ' +
+          'update wrote, not for a change made since.',
+      ),
+      ...kept,
+    ],
   };
 }
 
@@ -90,7 +118,7 @@ export async function runAsLanded(
     const { stamps } = await landedLate(
       { query: (soql) => org.query(soql), serverTime },
       now.run,
-      [...now.overwrote, ...now.landing],
+      [...now.overwrote, ...now.landing.filter(({ unread }) => unread === undefined)],
       {
         lastWriteAt: now.run.lastWriteAt ?? now.run.lastWrittenAt ?? now.run.end?.at,
         runUserId: run.runUserId,

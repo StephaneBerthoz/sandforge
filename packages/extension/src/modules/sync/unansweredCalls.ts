@@ -139,8 +139,12 @@ export interface CallStillRunning {
   why: string;
   /** When it has ended at the latest, or is ended, when that can be told. */
   retryAt?: string;
-  /** When it went, in epoch milliseconds on the org's clock, once read there. */
-  from?: number;
+  /**
+   * When it may have written by now, in epoch milliseconds on the org's clock;
+   * absent for a job open or queued, which has written nothing. Of a job that
+   * could not be read back it is not known, and `unread` says why.
+   */
+  wrote?: { from: number; until: number; unread?: string };
 }
 
 /** A call that has ended, and when the org may have run it, in epoch milliseconds on its clock. */
@@ -148,6 +152,12 @@ export interface CallEnded {
   call: UnansweredCall;
   from: number;
   until: number;
+}
+
+/** A call that may have written, by now or by its end: see {@link CallStillRunning.wrote}. */
+export interface CallLanding extends CallEnded {
+  /** Why its job could not be read back: nothing it names is taken for what it wrote. */
+  unread?: string;
 }
 
 /** What a read of the calls no line answers found. */
@@ -179,7 +189,7 @@ export interface RunCallsNow<Run> {
    * wrote may be dated after the run too. A removal waits for none of them, as
    * it deletes the records: one the org runs later finds them gone.
    */
-  landing: CallEnded[];
+  landing: CallLanding[];
 }
 
 /** What tells whether the org is still running a call: its clock, and its Bulk API jobs. */
@@ -245,7 +255,7 @@ export async function readUnansweredCalls(
       const retryAt = endsAt(leftMs, now());
       running.push({
         call,
-        from: sentAt,
+        wrote: { from: sentAt, until: sentAt + LONGEST_CALL_MS },
         retryAt,
         why: `their ${doing} got no answer: ${mayStillRunWords(retryAt, leftMs)}`,
       });
@@ -260,6 +270,8 @@ export async function readUnansweredCalls(
         })
       : { state: 'unread' as const, reason: 'jobs are not read here' };
     if (read.state === 'ended') {
+      // Aborted while it was open, or failed before its first row: it wrote nothing.
+      if (read.info.numberRecordsProcessed === 0) continue;
       const until = Date.parse(read.info.systemModstamp ?? '');
       if (Number.isFinite(until)) endedCalls.push({ call, from: sentAt, until });
       if (until - aheadThen > jobsEnded) jobsEnded = until - aheadThen;
@@ -271,7 +283,6 @@ export async function readUnansweredCalls(
         read.openUntil !== undefined
           ? {
               call,
-              from: sentAt,
               retryAt: read.openUntil,
               why:
                 `${job}, which ${words.does} them, is open and never closed: it ${words.does} nothing ` +
@@ -279,7 +290,9 @@ export async function readUnansweredCalls(
             }
           : {
               call,
-              from: sentAt,
+              ...(read.info?.state === 'InProgress'
+                ? { wrote: { from: sentAt, until: Number.POSITIVE_INFINITY } }
+                : {}),
               why: `${job} is still ${words.doing} them in the org: ask again once it has ended`,
             },
       );
@@ -289,7 +302,7 @@ export async function readUnansweredCalls(
     if (Number.isFinite(until) && orgNow >= until) continue;
     running.push({
       call,
-      from: sentAt,
+      wrote: { from: sentAt, until: Number.POSITIVE_INFINITY, unread: read.reason },
       why:
         `${job}, which ${words.does} them, could not be read back (${read.reason}), and may still be ` +
         'running: ask again once the org answers for it' +
@@ -347,7 +360,9 @@ export function underwayOf(
  *
  * A Bulk API job the run left running wrote after the run's last line. The
  * records it wrote, dated by it, read as changed since the run by someone, and
- * its removal kept them: the run's last write is that job's end.
+ * its removal kept them: the run's last write is that job's end. Not that of
+ * a job that wrote again what the run created: the records it names are told
+ * one by one ({@link RunCallsNow.landing}), and the others were not its to write.
  */
 export async function runCallsNow<
   Run extends {
@@ -369,7 +384,7 @@ export async function runCallsNow<
   const deletes = await read(run.deletesOpen, 'delete');
   const overwrites = await read(run.overwritesOpen, 'update');
   const updates = await read(run.updatesOpen, 'update');
-  const last = [run.lastWriteAt, ...[deletes, overwrites, updates].map((of) => of.jobsEndedAt)]
+  const last = [run.lastWriteAt, deletes.jobsEndedAt, overwrites.jobsEndedAt]
     .filter((at) => at !== undefined)
     .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a), run.lastWriteAt ?? '');
   return {
@@ -379,7 +394,7 @@ export async function runCallsNow<
     overwrote: overwrites.ended,
     landing: [
       ...updates.ended,
-      ...updates.running.map(({ call, from = NaN }) => ({ call, from, until: Infinity })),
+      ...updates.running.flatMap(({ call, wrote }) => (wrote ? [{ call, ...wrote }] : [])),
     ],
   };
 }

@@ -36,17 +36,36 @@ type Row = Record<string, unknown>;
 function target(ids: readonly string[], rest: (rows: Row[]) => Promise<unknown>) {
   const org = new MemoryRestoreOrg({}, { now: () => Date.now() });
   for (const id of ids) org.add('Contact', { Id: id, LastName: 'Before' });
-  const state = { job: 'InProgress', closed: false, endedAt: '' };
+  const state = {
+    job: 'InProgress',
+    closed: false,
+    openedAt: '',
+    endedAt: '',
+    /** Rows it went through, once told. */
+    processed: undefined as number | undefined,
+    /** Why the org answers nothing of the job, while it does not. */
+    unread: '',
+  };
   const ingestJobs: IngestJobReading = {
     bulk2: {
       job: () => ({
-        check: async () => ({
-          state: state.job,
-          createdDate: new Date().toISOString(),
-          ...(state.endedAt ? { systemModstamp: state.endedAt } : {}),
-        }),
+        check: async () => {
+          if (state.unread) throw new Error(state.unread);
+          return {
+            state: state.job,
+            createdDate: state.openedAt || new Date().toISOString(),
+            ...(state.endedAt ? { systemModstamp: state.endedAt } : {}),
+            ...(state.processed !== undefined ? { numberRecordsProcessed: state.processed } : {}),
+          };
+        },
         getSuccessfulResults: async () => [],
-        abort: async () => undefined,
+        abort: async () => {
+          Object.assign(state, {
+            job: 'Aborted',
+            processed: 0,
+            endedAt: new Date().toISOString(),
+          });
+        },
       }),
     },
   };
@@ -62,7 +81,9 @@ function target(ids: readonly string[], rest: (rows: Row[]) => Promise<unknown>)
     bulk2: {
       createJob: () => ({
         id: JOB,
-        open: async () => undefined,
+        open: async () => {
+          state.openedAt = new Date().toISOString();
+        },
         uploadData: async () => undefined,
         close: async () => {
           state.closed = true;
@@ -368,6 +389,121 @@ describe('removeSyncRun, of a run stopped as it wrote records over', () => {
 
       expect(result.objects).toEqual([expect.objectContaining({ deleted: 0, keptChanged: 3 })]);
       expect(notes).toEqual([]);
+    });
+  });
+
+  describe('of 250 records it had created, killed during the Bulk API job that wrote them again', () => {
+    const ids = contacts(250);
+    const DAY = 24 * 60 * 60_000;
+    /** One more the run created, which no update of it names. */
+    const LAST = idOf(251);
+    const tookFor = (count: number): string =>
+      `${count} Contact record(s) the run's user last changed after an update of the run that got ` +
+      'no answer, while the org could still run it, were taken for what that update wrote, not ' +
+      'for a change made since.';
+    let to: Target;
+    let sent: number;
+
+    beforeEach(async () => {
+      to = target(ids, never);
+      const { writer, creates } = run(to);
+      to.org.add('Contact', { Id: LAST, LastName: 'Before' });
+      await creates([...ids, LAST]);
+      sent = Date.now();
+      void writer.update('Contact', after(ids), 200).catch(() => undefined);
+      await vi.waitFor(() => expect(to.state.closed).toBe(true));
+      vi.useFakeTimers({ toFake: ['Date'], now: sent });
+    });
+
+    /** The person the run wrote as changes one contact by hand, `ms` after the job went. */
+    async function retyped(ms: number, id = ids[0]): Promise<void> {
+      vi.setSystemTime(sent + ms);
+      await to.org.update('Contact', [{ Id: id, LastName: 'Typed by hand' }]);
+    }
+
+    /** What the preview, then the removal, `ms` after the job went, keep of them and say. */
+    async function takenBack(ms: number) {
+      vi.setSystemTime(sent + ms);
+      const of = await runs.get(RUN);
+      if (!of) throw new Error('the run kept no file');
+      const now = await runCallsNow(of, to.org, { leaveOpen: true });
+      const { outcome, notes: previewed } = await previewSyncRun({
+        run: now.run,
+        org: to.org,
+        includeChanged: false,
+        landing: now.landing,
+      });
+      const { result, notes } = await remove(to);
+      expect(previewed ?? []).toEqual(notes);
+      const [{ toDelete, keptChanged }] = outcome.preview?.objects ?? [];
+      const [removed] = result.objects;
+      expect([toDelete, keptChanged]).toEqual([removed.deleted, removed.keptChanged]);
+      return { deleted: removed.deleted, keptChanged: removed.keptChanged, notes };
+    }
+
+    it('takes what the job wrote until it ended, and keeps what the same user changed by hand after, or that it does not name', async () => {
+      await retyped(10 * 60_000, LAST);
+      vi.setSystemTime(sent + 20 * 60_000);
+      await to.writes(ids);
+      Object.assign(to.state, { job: 'JobComplete', processed: 250 });
+      to.state.endedAt = new Date(Date.now() + 1_000).toISOString();
+      await retyped(2 * DAY);
+
+      expect(await takenBack(3 * DAY)).toEqual({
+        deleted: 249,
+        keptChanged: 2,
+        notes: [tookFor(249)],
+      });
+      expect(to.names()).toEqual(['Typed by hand', 'Typed by hand']);
+    });
+
+    it('takes what the job has written so far while it runs', async () => {
+      vi.setSystemTime(sent + 20 * 60_000);
+      await to.writes(ids.slice(0, 200));
+
+      expect(await takenBack(21 * 60_000)).toEqual({
+        deleted: 251,
+        keptChanged: 0,
+        notes: [tookFor(200)],
+      });
+    });
+
+    it('keeps what changed since, and says why, while the job cannot be read back, days later too', async () => {
+      await retyped(2 * DAY);
+      to.state.unread = 'connect ETIMEDOUT';
+
+      expect(await takenBack(3 * DAY)).toEqual({
+        deleted: 250,
+        keptChanged: 1,
+        notes: [
+          "1 Contact record(s) the run's user changed after the run's last write are kept as " +
+            `changed since: Bulk API job ${JOB}, an update of the run that got no answer, may ` +
+            'have written them, and could not be read back (connect ETIMEDOUT). Ask again once ' +
+            'the org answers for it.',
+        ],
+      });
+      expect(to.names()).toEqual(['Typed by hand']);
+    });
+
+    it.each(['Open', 'UploadComplete'])(
+      'keeps what changed since while the job is %s, which has written nothing',
+      async (state) => {
+        to.state.job = state;
+        await retyped(30 * 60_000);
+
+        expect(await takenBack(40 * 60_000)).toEqual({ deleted: 250, keptChanged: 1, notes: [] });
+      },
+    );
+
+    it('keeps it still once a removal has ended the job that was never closed', async () => {
+      to.state.job = 'Open';
+      await retyped(30 * 60_000);
+      // An hour on, the first removal aborts the job; the next one finds it aborted.
+      expect(await takenBack(70 * 60_000)).toMatchObject({ deleted: 250, keptChanged: 1 });
+      expect(to.state.job).toBe('Aborted');
+
+      expect(await takenBack(75 * 60_000)).toEqual({ deleted: 0, keptChanged: 1, notes: [] });
+      expect(to.names()).toEqual(['Typed by hand']);
     });
   });
 

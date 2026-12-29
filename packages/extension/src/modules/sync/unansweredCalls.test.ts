@@ -26,6 +26,7 @@ function jobsIn(
   state: string,
   createdDate = minutesAgo(1),
   systemModstamp?: string,
+  numberRecordsProcessed?: number,
 ): { ingestJobs: IngestJobReading; aborted: () => number } {
   const abort = vi.fn(async () => undefined);
   return {
@@ -37,6 +38,7 @@ function jobsIn(
             state,
             createdDate,
             ...(systemModstamp ? { systemModstamp } : {}),
+            ...(numberRecordsProcessed !== undefined ? { numberRecordsProcessed } : {}),
           }),
           getSuccessfulResults: async () => [],
           abort,
@@ -127,7 +129,7 @@ describe('readUnansweredCalls', () => {
     expect(await callsStillRunning([recent, old], { serverTime }, { now })).toEqual([
       {
         call: recent,
-        from: expect.any(Number),
+        wrote: { from: NOW - 60_000, until: NOW + 9 * 60_000 },
         retryAt: '2026-12-01T08:09:00Z',
         why: expect.stringContaining('ask again from 2026-12-01T08:09:00Z, in about 9 minute(s)'),
       },
@@ -157,7 +159,10 @@ describe('readUnansweredCalls', () => {
       expect(await callsStillRunning([sent], { serverTime, ...jobsIn(state) }, { now })).toEqual([
         {
           call: sent,
-          from: expect.any(Number),
+          // Queued, it has written nothing yet.
+          ...(state === 'InProgress'
+            ? { wrote: { from: NOW - 90 * 60_000, until: Infinity } }
+            : {}),
           why: `Bulk API job ${JOB} is still deleting them in the org: ask again once it has ended`,
         },
       ]);
@@ -182,7 +187,6 @@ describe('readUnansweredCalls', () => {
     ).toEqual([
       {
         call: sent,
-        from: expect.any(Number),
         retryAt: '2026-12-01T08:59:00.000Z',
         why: expect.stringContaining('never closed'),
       },
@@ -210,7 +214,7 @@ describe('readUnansweredCalls', () => {
     expect(running).toEqual([
       {
         call: sent,
-        from: expect.any(Number),
+        wrote: { from: NOW - 60_000, until: Infinity, unread: 'NOT_FOUND: no such job' },
         why: expect.stringContaining('could not be read back (NOT_FOUND: no such job)'),
       },
     ]);
@@ -242,6 +246,12 @@ describe('readUnansweredCalls', () => {
         },
       ],
       jobsEndedAt: minutesAgo(0.5),
+    });
+    // Aborted before its first row, it wrote nothing until then.
+    const none = { serverTime, ...jobsIn('Aborted', minutesAgo(1), minutesAgo(0.5), 0) };
+    expect(await readUnansweredCalls([sent], 'update', none, { now })).toEqual({
+      running: [],
+      ended: [],
     });
   });
 });
@@ -291,7 +301,7 @@ describe('runCallsNow', () => {
     expect(read).toMatchObject({ overwriting: [], overwrote: [] });
     expect(read.landing).toEqual([
       { call: ended, from: from(ended), until: from(ended) + 10 * 60_000 },
-      { call: running, from: from(running), until: Infinity },
+      { call: running, from: from(running), until: from(running) + 10 * 60_000 },
     ]);
   });
 

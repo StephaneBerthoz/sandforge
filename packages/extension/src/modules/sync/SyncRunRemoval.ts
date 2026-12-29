@@ -85,7 +85,7 @@ import {
 import { aheadAt } from './clockReadings.js';
 import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
 import { landedLate } from './landedLate.js';
-import { runCallsNow, type CallEnded } from './unansweredCalls.js';
+import { runCallsNow, type CallEnded, type CallLanding } from './unansweredCalls.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
@@ -522,6 +522,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   const late = await landedLate(input.org, run, [...overwrote, ...landing], {
     lastWriteAt: writtenUntil(run),
     runUserId: input.runUserId ?? run.runUserId,
+    includeChanged,
   });
   notes.push(...late.notes);
   /** Of its records, those dated since the run by its own late updates, or by its removals. */
@@ -985,7 +986,7 @@ export async function previewSyncRun(
   > & {
     givesBack?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
     overwrote?: readonly CallEnded[];
-    landing?: readonly CallEnded[];
+    landing?: readonly CallLanding[];
   },
 ): Promise<{
   outcome: RunRemovalOutcome;
@@ -1004,6 +1005,7 @@ export async function previewSyncRun(
   const late = await landedLate(input.org, run, landed, {
     lastWriteAt: writtenUntil(run),
     runUserId: input.runUserId ?? run.runUserId,
+    includeChanged: input.includeChanged,
   });
   const stampsBefore = { ...run.removal?.removalStamps, ...late.stamps };
   const outcome = await removeRunRecords(input.org, plan, {
