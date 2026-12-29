@@ -6810,6 +6810,7 @@
       "noSelection": "セレクションなし",
       "lastVerify": "最終検証",
       "verifiedLoadRemoved": "{{org}}: 検証したロードのレコードは {{date}} に削除されています",
+      "verifiedLoadedSince": "{{org}}: その後、{{date}} に別のロードが始まっています",
       "saltMismatch": "このエディターのソルト（{{current}}）は、このデータセットの作成に使われたソルト（{{manifest}}）と異なります。このソルトで新たに抽出すると、同じレコードにこのデータセットとは異なる仮名が付きます。先に「SandForge: 凍結データセットのソルトを使用」か SANDFORGE_FROZEN_SALT でそのソルトを設定し直してください。"
     },
     "loadCutShort": {

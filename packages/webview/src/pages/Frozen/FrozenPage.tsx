@@ -75,6 +75,11 @@ function latestVerify(verifies: readonly FrozenLastVerifyInfo[]): FrozenLastVeri
   );
 }
 
+/** Whether a verdict still says something of its org: the load it is of is as it was verified. */
+function verdictStands(verify: FrozenLastVerifyInfo): boolean {
+  return verify.loadRemovedAt === undefined && verify.loadedSince === undefined;
+}
+
 /** How long a read is waited for before its skeleton is drawn: the panel's wait for a page. */
 const SKELETON_SHOWN_AFTER_MS = 300;
 
@@ -204,23 +209,33 @@ export const FrozenPage: React.FC = () => {
    * Before a target is picked — the tab no longer takes the side panel's org,
    * the dataset's source as often as not — the latest of any org, named.
    *
-   * The verdict of a load a removal took records of since says nothing of the
-   * org: it showed Passed beside an org the verified records had left. The
-   * card says when they went instead, and a verdict that still holds comes
-   * before it.
+   * The verdict of a load a removal took records of since, or another load
+   * replaced, says nothing of the org: it showed Passed beside an org the
+   * verified records had left. The card says when instead, and a verdict that
+   * still holds comes before it.
    */
   const verifies = status?.lastVerifies ?? [];
   const lastVerify = targetOrgId
     ? verifies.find((verify) => verify.orgId === targetOrgId)
-    : (latestVerify(verifies.filter((verify) => verify.loadRemovedAt === undefined)) ??
-      latestVerify(verifies));
-  const verifiedStands = lastVerify !== undefined && lastVerify.loadRemovedAt === undefined;
-  const verifyShown = verifiedStands
-    ? frozenVerdictShown(lastVerify.status, lastVerify.notChecked === true)
-    : undefined;
+    : (latestVerify(verifies.filter(verdictStands)) ?? latestVerify(verifies));
+  const verifyShown =
+    lastVerify !== undefined && verdictStands(lastVerify)
+      ? frozenVerdictShown(lastVerify.status, lastVerify.notChecked === true)
+      : undefined;
   const verifiedOrg = targetOrgId || lastVerify?.orgId;
   const targetAlias = orgDisplayName(orgs.find((org) => org.id === verifiedOrg)) || undefined;
   const removedOn = formatStoredDate(lastVerify?.loadRemovedAt, (date) => formatDate(date));
+  const loadedOn = formatStoredDate(lastVerify?.loadedSince, (date) => formatDate(date));
+  /** Why the card of the last verification gives no verdict, when its load is not as it was. */
+  const verdictGone =
+    removedOn !== null
+      ? t('frozen.status.verifiedLoadRemoved', { org: targetAlias ?? verifiedOrg, date: removedOn })
+      : loadedOn !== null
+        ? t('frozen.status.verifiedLoadedSince', {
+            org: targetAlias ?? verifiedOrg,
+            date: loadedOn,
+          })
+        : undefined;
 
   /*
    * The salt keys every pseudonym an extraction writes. A load replays the
@@ -310,14 +325,7 @@ export const FrozenPage: React.FC = () => {
             icon="verified"
             label={t('frozen.status.lastVerify')}
             value={verifyShown ? t(verifyShown.label) : '—'}
-            subtitle={
-              removedOn === null
-                ? targetAlias
-                : t('frozen.status.verifiedLoadRemoved', {
-                    org: targetAlias ?? verifiedOrg,
-                    date: removedOn,
-                  })
-            }
+            subtitle={verdictGone ?? targetAlias}
             variant={
               verifyShown === undefined || verifyShown.variant === 'default'
                 ? 'default'

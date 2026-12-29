@@ -529,6 +529,12 @@ interface LoadPayload {
   /** When earlier removals of the load that wrote to the org ran, and as which user. */
   removalSpans?: ForgeRemovalSpan[];
   /**
+   * When the last load that took records of this one began: its reload purged
+   * them, or kept them as its own. Absent while none did, and from files
+   * written before it was recorded.
+   */
+  takenOverAt?: string;
+  /**
    * The person accounts' contacts the load linked to the one the platform
    * wrote with each account, by their key, each with the key of its account:
    * the platform deletes each with its account, and no removal sends its
@@ -695,6 +701,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
   const unanswered = readAs(z.array(journalCallSchema).nonempty(), raw.unanswered);
   const calls = readAs(callsSpanSchema, raw.calls);
   const jobEndedAt = readAs(z.string().min(1).max(40), raw.jobEndedAt);
+  const takenOverAt = readAs(z.string().min(1).max(40), raw.takenOverAt);
   return {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     mapping,
@@ -705,6 +712,7 @@ function loadPartsOf(value: unknown): LoadPayload | undefined {
     ...(removal ? { removal } : {}),
     ...(removalStamps ? { removalStamps } : {}),
     ...(removalSpans ? { removalSpans } : {}),
+    ...(takenOverAt !== undefined ? { takenOverAt } : {}),
     ...(personContacts ? { personContacts } : {}),
     ...(withTheirRecord ? { withTheirRecord } : {}),
     ...(runUserId ? { runUserId } : {}),
@@ -784,6 +792,8 @@ export interface RecordedLoad {
   removalStamps: Record<string, string>;
   /** When earlier removals of the load that wrote to the org ran, and as which user. */
   removalSpans: ForgeRemovalSpan[];
+  /** When the last load that took records of this one began: see `LoadPayload.takenOverAt`. */
+  takenOverAt?: string;
   /**
    * The person accounts' contacts the load linked, by their key, each with
    * the key of its account: they go with their account. Undefined when the
@@ -1582,6 +1592,7 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.removal ? { removal: load.removal } : {}),
       removalStamps: load.removalStamps ?? {},
       removalSpans: load.removalSpans ?? [],
+      ...(load.takenOverAt !== undefined ? { takenOverAt: load.takenOverAt } : {}),
       ...(load.personContacts ? { personContacts: load.personContacts } : {}),
       ...(load.withTheirRecord ? { withTheirRecord: load.withTheirRecord } : {}),
       ...(load.runUserId ? { runUserId: load.runUserId } : {}),
@@ -1752,10 +1763,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * sweep refused by Production Guard, or that left tasks made late, named
    * an option that took them, and nothing tied them to a load any more. So is
    * a load that holds a call it stopped during that nothing settled
-   * (`holdsACallOpen`): dropped, the call went with it.
+   * (`holdsACallOpen`): dropped, the call went with it. One the load took
+   * records of says when that load began, `startedAt` (`takenOverAt`).
    */
   private async keptLoads(
     payload: MappingFilePayload | undefined,
+    startedAt: Date,
     settled: readonly string[],
     stillToSweep: readonly string[] = [],
   ): Promise<LoadPayload[]> {
@@ -1765,7 +1778,11 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
     const owed = new Set(stillToSweep);
     const last = loadPartsOf(payload);
     return [...(last ? [last] : []), ...earlierOf(payload)]
-      .map((load) => withoutRecords(load, keys))
+      .map((load) => {
+        const left = withoutRecords(load, keys);
+        const took = Object.keys(left.mapping).length < Object.keys(load.mapping).length;
+        return took ? { ...left, takenOverAt: startedAt.toISOString() } : left;
+      })
       .filter((load) => stillNamesSome(load) || owed.has(endedAtOf(load)) || holdsACallOpen(load));
   }
 
@@ -1787,7 +1804,12 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
   async persist(mapping: ReadonlyMap<string, string>, load?: PersistedLoad): Promise<void> {
     const { payload, journals } = await this.readWithJournals();
     const kept = load?.earlier
-      ? await this.keptLoads(payload, load.earlier.settled, load.earlier.stillToSweep)
+      ? await this.keptLoads(
+          payload,
+          load.startedAt,
+          load.earlier.settled,
+          load.earlier.stillToSweep,
+        )
       : [];
     const organizationId = await this.currentOrganizationId();
     const endedAt = this.now().toISOString();

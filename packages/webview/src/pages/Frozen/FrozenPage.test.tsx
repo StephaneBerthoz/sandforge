@@ -2182,6 +2182,27 @@ describe('FrozenPage', () => {
       expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe('Dev');
     });
 
+    it('gives no verdict of a load another one replaced since, and says when that one began', () => {
+      useFrozenStore.setState({
+        status: statusFixture({
+          lastVerifies: [
+            {
+              orgId: 'org-2',
+              status: 'passed',
+              measuredAt: '2026-08-01T12:05:00Z',
+              loadedSince: '2026-08-04T12:00:00Z',
+            },
+          ],
+        }),
+      });
+      render(<FrozenPage />);
+
+      expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe('—');
+      expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe(
+        'QA: another load began since, on Aug 4, 2026',
+      );
+    });
+
     it('names a load that stopped before its end as the page opens, before any target is picked', () => {
       useFrozenStore.setState({
         status: statusFixture({

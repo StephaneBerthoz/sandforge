@@ -7319,6 +7319,7 @@
       "noSelection": "No selection yet",
       "lastVerify": "Last verification",
       "verifiedLoadRemoved": "{{org}}: records of the load verified were removed on {{date}}",
+      "verifiedLoadedSince": "{{org}}: another load began since, on {{date}}",
       "saltMismatch": "The salt in this editor ({{current}}) is not the one this dataset was built with ({{manifest}}). A new extraction with it would give the same records different pseudonyms than this dataset holds. Set that salt again first, with \"SandForge: Use a Frozen Dataset Salt\" or SANDFORGE_FROZEN_SALT."
     },
     "loadCutShort": {

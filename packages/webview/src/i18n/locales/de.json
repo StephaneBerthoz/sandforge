@@ -7319,6 +7319,7 @@
       "noSelection": "Noch keine Auswahl",
       "lastVerify": "Letzte Prüfung",
       "verifiedLoadRemoved": "{{org}}: Datensätze des geprüften Ladevorgangs wurden am {{date}} entfernt",
+      "verifiedLoadedSince": "{{org}}: Seitdem hat am {{date}} ein weiterer Ladevorgang begonnen",
       "saltMismatch": "Das Salt dieses Editors ({{current}}) ist nicht das, mit dem dieses Dataset erstellt wurde ({{manifest}}). Eine neue Extraktion damit gäbe denselben Datensätzen andere Pseudonyme als in diesem Dataset. Setzen Sie zuerst wieder dieses Salt, mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“ oder SANDFORGE_FROZEN_SALT."
     },
     "loadCutShort": {

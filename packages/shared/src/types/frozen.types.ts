@@ -1655,6 +1655,13 @@ export interface FrozenLastVerifyInfo {
    * reached that load.
    */
   loadRemovedAt?: string;
+  /**
+   * When another load into the org began, ISO 8601, which left the verified
+   * one without some or all of its records, or found it already without: the
+   * verdict says nothing of the org any more either, and no other was given
+   * since. Absent while the load verified is as it was.
+   */
+  loadedSince?: string;
 }
 
 /**

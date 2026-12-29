@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadRemovedSince, loadsOfStatus } from './loadsOfStatus.js';
+import { loadsOfStatus, sinceVerified } from './loadsOfStatus.js';
 import { SasPathGuard } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 
@@ -24,7 +24,9 @@ const FIRST_ENDED = '2026-09-24T10:02:00.000Z';
 const VERIFIED = '2026-09-24T10:02:30.000Z';
 const REMOVED = '2026-09-24T10:30:00.000Z';
 const KILLED = '2026-09-24T11:00:00.000Z';
+const STOPPED = '2026-09-24T11:05:00.000Z';
 const ACCOUNT = '001XX00000AbCdEAAA';
+const OTHER_ACCOUNT = '001XX00000KlMnOAAA';
 /** A process that is not running: the window whose load was killed. */
 const GONE = 2_147_483_646;
 
@@ -74,7 +76,7 @@ describe('loadsOfStatus', () => {
     await removed(dir, 'org-cut');
     killed(dir, 'org-cut', [ACCOUNT_CREATED, CONTACTS_SENT]);
 
-    const { loadsCutShort, loadRecords, removedSince } = await loadsOfStatus(dir, guard, 200);
+    const { loadsCutShort, loadRecords, since } = await loadsOfStatus(dir, guard, 200);
 
     expect(loadsCutShort).toEqual([
       {
@@ -88,9 +90,9 @@ describe('loadsOfStatus', () => {
     expect(loadsCutShort[0]?.loadedAt).toEqual(expect.any(String));
     // The verdict kept of that org is of the load removed since, whatever was
     // loaded after it; the other org's still holds.
-    expect(removedSince('org-cut', VERIFIED)).toBe(REMOVED);
-    expect(removedSince('org-done', VERIFIED)).toBeUndefined();
-    expect(removedSince('org-unknown', VERIFIED)).toBeUndefined();
+    expect(since('org-cut', VERIFIED)).toEqual({ loadRemovedAt: REMOVED });
+    expect(since('org-done', VERIFIED)).toEqual({});
+    expect(since('org-unknown', VERIFIED)).toEqual({});
   });
 
   it('names one killed between two calls, and one killed before it named a record', async () => {
@@ -141,6 +143,66 @@ describe('loadsOfStatus', () => {
     expect((await loadsOfStatus(dir, guard, 200)).loadsCutShort).toEqual([]);
   });
 
+  /** A load of another account that stopped part way, and kept its mapping: verified by nothing. */
+  async function stoppedPartWay(dir: string, settled: readonly string[]): Promise<void> {
+    await storeOf(dir, 'org-dev', STOPPED).persist(new Map([['Account-2', OTHER_ACCOUNT]]), {
+      created: [{ objectApiName: 'Account', referenceIds: ['Account-2'] }],
+      startedAt: new Date(KILLED),
+      earlier: { settled },
+    });
+  }
+
+  it('gives a verdict of a load removed whole back to nobody once the next load stopped part way', async () => {
+    const dir = makeSas();
+    await loaded(dir, 'org-dev');
+    await removed(dir, 'org-dev');
+    await stoppedPartWay(dir, []);
+
+    // The file names the load verified no more, nor when it was removed.
+    const { since } = await loadsOfStatus(dir, guard, 200);
+    expect(since('org-dev', VERIFIED)).toEqual({ loadedSince: KILLED });
+  });
+
+  it('says a load began since of one whose records a reload purged before it stopped, some or all', async () => {
+    const some = makeSas();
+    await storeOf(some, 'org-dev', FIRST_ENDED).persist(
+      new Map([
+        ['Account-1', ACCOUNT],
+        ['Contact-1', '003XX00000AbCdEAAA'],
+      ]),
+      {
+        created: [
+          { objectApiName: 'Account', referenceIds: ['Account-1'] },
+          { objectApiName: 'Contact', referenceIds: ['Contact-1'] },
+        ],
+        startedAt: new Date(FIRST),
+        earlier: { settled: [] },
+      },
+    );
+    await stoppedPartWay(some, ['003XX00000AbCdEAAA']);
+    const all = makeSas();
+    await loaded(all, 'org-dev');
+    await stoppedPartWay(all, [ACCOUNT]);
+
+    for (const dir of [some, all]) {
+      const { since } = await loadsOfStatus(dir, guard, 200);
+      expect(since('org-dev', VERIFIED)).toEqual({ loadedSince: KILLED });
+    }
+  });
+
+  it('keeps the verdict of a load the next one took nothing of, and drops it for one killed since', async () => {
+    const dir = makeSas();
+    await loaded(dir, 'org-dev');
+    await stoppedPartWay(dir, []);
+    await loaded(dir, 'org-cut');
+    killed(dir, 'org-cut', [ACCOUNT_CREATED]);
+
+    const { since } = await loadsOfStatus(dir, guard, 200);
+    expect(since('org-dev', VERIFIED)).toEqual({});
+    // Killed, it said nothing of what it had purged by then.
+    expect(since('org-cut', VERIFIED)).toEqual({ loadedSince: KILLED });
+  });
+
   it('hides no org behind another whose mapping cannot be read', async () => {
     const dir = makeSas();
     fs.writeFileSync(path.join(dir, 'referenceid-mapping.org-broken.json'), '{"version":1,');
@@ -153,7 +215,7 @@ describe('loadsOfStatus', () => {
   });
 });
 
-describe('loadRemovedSince', () => {
+describe('sinceVerified', () => {
   const load = (endedAt: string, removedAt?: string) => ({
     endedAt,
     ...(removedAt
@@ -165,8 +227,16 @@ describe('loadRemovedSince', () => {
     const later = load('2026-09-24T12:00:00.000Z', '2026-09-24T13:00:00.000Z');
     const before = load('2026-09-24T09:00:00.000Z', '2026-09-24T14:00:00.000Z');
 
-    expect(loadRemovedSince([later, load(FIRST_ENDED), before], VERIFIED)).toBeUndefined();
-    expect(loadRemovedSince([later, load(FIRST_ENDED, REMOVED), before], VERIFIED)).toBe(REMOVED);
-    expect(loadRemovedSince([], VERIFIED)).toBeUndefined();
+    expect(sinceVerified([later, load(FIRST_ENDED), before], [], VERIFIED)).toEqual({});
+    expect(sinceVerified([later, load(FIRST_ENDED, REMOVED), before], [], VERIFIED)).toEqual({
+      loadRemovedAt: REMOVED,
+    });
+    expect(sinceVerified([], [], VERIFIED)).toEqual({});
+  });
+
+  it('leaves the verdict of a verification made once a removal had taken what it took', () => {
+    const verifiedAfter = '2026-09-24T10:45:00.000Z';
+
+    expect(sinceVerified([load(FIRST_ENDED, REMOVED)], [], verifiedAfter)).toEqual({});
   });
 });

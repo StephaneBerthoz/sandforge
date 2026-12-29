@@ -7621,7 +7621,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     // Read as written: the page is told what a removal would take, and which
     // load stopped before its end, without anything being asked of the org.
     // It shows the load of the target it has selected.
-    const { loadRecords, loadsCutShort, removedSince } = await loadsOfStatus(
+    const { loadRecords, loadsCutShort, since } = await loadsOfStatus(
       sasDir,
       guard,
       robustnessConfigOf(this.deps).bulk.threshold,
@@ -7639,10 +7639,10 @@ export class FrozenDatasetHandler implements DomainHandler {
         ? { status: lastRun.status, orgId: lastRun.targetOrgId, at: lastRun.at }
         : null,
       lastLoads: this.lastLoadInfos(),
-      lastVerifies: this.lastVerifyInfos().map((verify) => {
-        const loadRemovedAt = removedSince(verify.orgId, verify.measuredAt);
-        return loadRemovedAt === undefined ? verify : { ...verify, loadRemovedAt };
-      }),
+      lastVerifies: this.lastVerifyInfos().map((verify) => ({
+        ...verify,
+        ...since(verify.orgId, verify.measuredAt),
+      })),
       ...(loadRecords.length > 0 ? { loadRecords } : {}),
       ...(loadsCutShort.length > 0 ? { loadsCutShort } : {}),
       rules: await this.rulesFileInfo(config),

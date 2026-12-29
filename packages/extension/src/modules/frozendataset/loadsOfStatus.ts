@@ -3,15 +3,23 @@
  * from its files alone: nothing is asked of an org.
  */
 
-import type { FrozenLoadCutShort, FrozenLoadRecordsInfo } from '@sandforge/shared';
+import type {
+  FrozenLastVerifyInfo,
+  FrozenLoadCutShort,
+  FrozenLoadRecordsInfo,
+} from '@sandforge/shared';
 import { callInfoOf } from './loadCallSettle.js';
 import { loadRecordsInfo, loadToRemove } from './loadRecords.js';
 import {
   mappedOrgIds,
   SasReferenceIdMappingStore,
+  type LoadCutShort,
   type RecordedLoad,
 } from './SasReferenceIdMappingStore.js';
 import type { SasPathGuard } from './SasPathGuard.js';
+
+/** What became of a load since it was verified: nothing while its verdict still stands. */
+export type SinceVerified = Pick<FrozenLastVerifyInfo, 'loadRemovedAt' | 'loadedSince'>;
 
 /** What the status says of the loads of a sas: see `FrozenStatusInfo`. */
 export interface LoadsOfStatus {
@@ -19,22 +27,41 @@ export interface LoadsOfStatus {
   loadRecords: FrozenLoadRecordsInfo[];
   /** Per org, the newest load into it that stopped before its end. */
   loadsCutShort: FrozenLoadCutShort[];
-  /** When a removal took records of the load a verification of `orgId` measured, if one did. */
-  removedSince: (orgId: string, measuredAt: string) => string | undefined;
+  /** What became since of the load a verification of `orgId` measured then: see {@link sinceVerified}. */
+  since: (orgId: string, measuredAt: string) => SinceVerified;
 }
 
 /**
- * When a removal last took records of the load a verification measured, or
- * undefined while none did. The load is the newest that had ended by then:
- * a verification is of the last load into its org.
+ * What became of the load a verification measured. It is the newest that had
+ * ended by then: a verification is of the last load into its org.
+ *
+ * A removal says when it took records of it, as long as the file names it.
+ * The next load that writes drops from the file a load left with no record,
+ * and takes some or all of its records when it is a reload; one that ends is
+ * verified in its turn, one that stops part way is not, and the verdict of
+ * before came back as the org's, of records that had left it. So does a load
+ * killed part way, which says nothing of what it had purged by then.
+ *
+ * @param loads - The loads the org's file records, the newest first.
+ * @param cutShort - Those that stopped before their end, the newest first.
  */
-export function loadRemovedSince(
-  loads: ReadonlyArray<Pick<RecordedLoad, 'endedAt' | 'removal'>>,
+export function sinceVerified(
+  loads: ReadonlyArray<Pick<RecordedLoad, 'startedAt' | 'endedAt' | 'removal' | 'takenOverAt'>>,
+  cutShort: ReadonlyArray<Pick<LoadCutShort, 'startedAt'>>,
   measuredAt: string,
-): string | undefined {
+): SinceVerified {
   const measured = Date.parse(measuredAt);
-  const removedAt = loads.find((load) => Date.parse(load.endedAt) <= measured)?.removal?.removedAt;
-  return removedAt !== undefined && Date.parse(removedAt) >= measured ? removedAt : undefined;
+  const after = (at: string | undefined): at is string =>
+    at !== undefined && Date.parse(at) >= measured;
+  const verified = loads.find((load) => Date.parse(load.endedAt) <= measured);
+  const removedAt = verified?.removal?.removedAt;
+  if (after(removedAt)) return { loadRemovedAt: removedAt };
+  const [newest] = loads;
+  const loadedSince = [
+    cutShort[0]?.startedAt,
+    verified ? verified.takenOverAt : (newest?.startedAt ?? newest?.endedAt),
+  ].find(after);
+  return loadedSince === undefined ? {} : { loadedSince };
 }
 
 /**
@@ -48,14 +75,14 @@ export async function loadsOfStatus(
 ): Promise<LoadsOfStatus> {
   const loadRecords: FrozenLoadRecordsInfo[] = [];
   const loadsCutShort: FrozenLoadCutShort[] = [];
-  const byOrg = new Map<string, RecordedLoad[]>();
+  const byOrg = new Map<string, { loads: RecordedLoad[]; cutShort: LoadCutShort[] }>();
   try {
     const sas = guard.assertOutsideRepo(sasDir);
     for (const orgId of await mappedOrgIds(sas, guard)) {
       try {
         const store = new SasReferenceIdMappingStore(sas, { guard, orgId });
         const { loads, cutShort } = await store.loadsAndCutShort();
-        byOrg.set(orgId, loads);
+        byOrg.set(orgId, { loads, cutShort });
         const load = loadToRemove(loads);
         if (load)
           loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load, bulkThreshold) });
@@ -73,11 +100,14 @@ export async function loadsOfStatus(
       }
     }
   } catch {
-    return { loadRecords: [], loadsCutShort: [], removedSince: () => undefined };
+    return { loadRecords: [], loadsCutShort: [], since: () => ({}) };
   }
   return {
     loadRecords,
     loadsCutShort,
-    removedSince: (orgId, measuredAt) => loadRemovedSince(byOrg.get(orgId) ?? [], measuredAt),
+    since: (orgId, measuredAt) => {
+      const { loads, cutShort } = byOrg.get(orgId) ?? { loads: [], cutShort: [] };
+      return sinceVerified(loads, cutShort, measuredAt);
+    },
   };
 }

@@ -7319,6 +7319,7 @@
       "noSelection": "Aucune sélection",
       "lastVerify": "Dernière vérification",
       "verifiedLoadRemoved": "{{org}} : des enregistrements du chargement vérifié ont été retirés le {{date}}",
+      "verifiedLoadedSince": "{{org}} : un autre chargement a commencé depuis, le {{date}}",
       "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT."
     },
     "loadCutShort": {
