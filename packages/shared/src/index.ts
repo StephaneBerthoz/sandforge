@@ -579,6 +579,7 @@ export {
   removalReasonWords,
   type RemovalReasonWords,
 } from './utils/removal-reasons.js';
+export { joinedReasons, type JoinedReasons } from './utils/rewind-reasons.js';
 export {
   resumeRefusalKeys,
   resumeRefusalWords,

@@ -82,6 +82,6 @@ describe('removalReasonWords', () => {
   it('names each key once', () => {
     const keys = removalReasonKeys();
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.every((key) => /^removalReasons\.(?:call\.)?\w+$/.test(key))).toBe(true);
+    expect(keys.every((key) => /^removalReasons(?:\.\w+){1,3}$/.test(key))).toBe(true);
   });
 });

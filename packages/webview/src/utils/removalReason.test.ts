@@ -134,6 +134,48 @@ describe('removalReasonText', () => {
     );
   });
 
+  it('says the object to add to a rewind that left a record for it', async () => {
+    await i18n.changeLanguage('fr');
+    const left =
+      'Kept: records of Order this rewind leaves as they are hang from it: its deletion would ' +
+      'delete them too, or Salesforce refuses it while they are there.';
+    const known =
+      'Gardé : des enregistrements de Order que ce retour arrière laisse tels quels en ' +
+      "dépendent : sa suppression les emporterait, ou Salesforce la refuse tant qu'ils sont là.";
+    expect(removalReasonText(`${left} Rewind Order with it to put it back.`, t)).toBe(
+      `${known} Ramenez Order en arrière avec lui pour le remettre.`,
+    );
+    expect(
+      removalReasonText(left.replace('Order', 'an object this rewind was not limited to'), t),
+    ).toBe(known.replace('Order', 'un objet hors de ce retour arrière'));
+  });
+
+  it('counts in that language what the org runs and does not name', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'Kept as it is: Salesforce answered it is no longer in the recycle bin, and making it ' +
+          "again runs what Maple UAT runs as it is created (Case: 'Greet' and 3 more), which this " +
+          'rewind did not ask about. Rewind again: its preview counts it to make again, and asks.',
+        t,
+      ),
+    ).toContain("ce que Maple UAT exécute à sa création (Case: 'Greet' et 3 de plus)");
+  });
+
+  it('says each of two reasons given as one', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'LOCKED: no — Contact: given back once the Case, Order records hanging from it that the ' +
+          'rewind deletes were gone, as those records held some of its values in place',
+        t,
+      ),
+    ).toBe(
+      'LOCKED: no — Contact : remis une fois partis les enregistrements Case et Order qui en ' +
+        'dépendent et que le retour arrière supprime, car ils figeaient certaines de ses valeurs',
+    );
+  });
+
   it('says why a masking left stopped kept records from being put back', async () => {
     await i18n.changeLanguage('fr');
     expect(

@@ -1,4 +1,4 @@
-import { removalReasonWords, type RemovalReasonWords } from '@sandforge/shared';
+import { joinedReasons, removalReasonWords, type RemovalReasonWords } from '@sandforge/shared';
 import { localInstant } from './formatters';
 import { writtenParams } from './hostNotices';
 import { listWords } from './listWords';
@@ -51,6 +51,14 @@ function outcomesNamed(params: RemovalReasonWords['params'], t: Translate): stri
   return listWords(said, t);
 }
 
+/** What an org runs as a record is made, those not named counted at the end. */
+function runsNamed(said: string, t: Translate): string {
+  const more = / and (?<more>\d+) more$/.exec(said)?.groups?.more;
+  if (more === undefined) return said;
+  const named = said.slice(0, said.lastIndexOf(' and '));
+  return `${named} ${t('removalReasons.andMore', writtenParams({ number: Number(more) }))}`;
+}
+
 /** What a reason holds under a name, where it is not written as it came. */
 const WRITTEN: Readonly<Record<string, (held: string, t: Translate) => string>> = {
   who: (held, t) => (held in UNNAMED ? t(UNNAMED[held]) : held),
@@ -58,6 +66,9 @@ const WRITTEN: Readonly<Record<string, (held: string, t: Translate) => string>> 
   fields: (held, t) => listWords(held.split(', '), t),
   names: (held, t) => listWords(held.split(', '), t),
   relations: relationsNamed,
+  runs: runsNamed,
+  // An object to add, where the rewind knows the one that holds the record.
+  of: (held, t) => (/^\w+$/.test(held) ? held : t('removalReasons.rewind.unpicked.object')),
   // To the second: asked again within the minute it names, a wait is not over.
   until: (held) => localInstant(held, 'medium'),
 };
@@ -77,13 +88,17 @@ export function reasonInWords(
   const written = Object.entries(held).flatMap(([name, value]) =>
     typeof value === 'string' && name in WRITTEN ? [[name, WRITTEN[name](value, t)]] : [],
   );
-  return t(key, {
+  const words = t(key, {
     ...writtenParams(held),
     ...(Object.fromEntries(written) as Record<string, string>),
     ...('deleted' in held ? { outcomes: outcomesNamed(held, t) } : {}),
     ...(typeof why === 'string' ? { why: reasonOf(why, t) } : {}),
     ...(count === undefined ? {} : writtenParams({ count, formatted: count })),
   });
+  // Of a rewind limited to some objects: the one to add, when it is known.
+  return held.needs
+    ? `${words} ${t('removalReasons.rewind.unpicked.rewindIt', { object: held.needs })}`
+    : words;
 }
 
 /**
@@ -95,6 +110,10 @@ export function reasonInWords(
  * too, and they stood so among the words of the page.
  */
 export function removalReasonText(said: string, t: Translate): string {
+  const both = joinedReasons(said);
+  if (both) {
+    return `${removalReasonText(both.first, t)}${both.joint}${removalReasonText(both.next, t)}`;
+  }
   const known = removalReasonWords(said);
   if (known) return reasonInWords(known, t, removalReasonText);
   return maskingUntoldText(said, t) ?? rowNoteText(t, said);

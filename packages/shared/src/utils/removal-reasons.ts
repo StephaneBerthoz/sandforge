@@ -12,6 +12,8 @@
  * `removalReasonWords.test.ts`, in the extension, reads both.
  */
 
+import { REWIND_REASONS } from './rewind-reasons.js';
+
 /** A reason: the key of its words, and what they hold. */
 export interface RemovalReasonWords {
   key: string;
@@ -116,7 +118,8 @@ const CALLS: readonly SaidReason[] = [
 
 const REASONS: readonly SaidReason[] = [
   ['removalReasons.noReason', 'The org gave no reason.'],
-  ['removalReasons.noAnswer', 'The org gave no answer for it.'],
+  // Begun small where another sentence ends on it.
+  ['removalReasons.noAnswer', /^[Tt]he org gave no answer for it\.?$/],
   ['removalReasons.noAnswerDocument', 'The org gave no answer for its document.'],
   ['removalReasons.noResult', 'The job gave no result for it.'],
   [
@@ -337,6 +340,7 @@ const REASONS: readonly SaidReason[] = [
       'read ({{why}}): left to be given back again',
   ],
   ...CALLS,
+  ...REWIND_REASONS,
 ];
 
 /**

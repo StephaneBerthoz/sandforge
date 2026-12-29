@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { OrgCheckpoint, RewindResult as RewindOutcome } from '@sandforge/shared';
 import {
   USERS,
@@ -1096,5 +1097,58 @@ describe('RewindResult of a rewind limited to some objects', () => {
     renderResult(withoutUndo(contactsAlone()), 'undo');
     expect(headline()).toBe('DEV-SB is back as it was before its last rewind.');
     expect(screen.queryByTestId('checkpoint-result-not-rewound')).toBeNull();
+  });
+});
+
+describe('RewindResult in another language', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says in French why records were left, and what one was made again without', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    renderResult(
+      rewindResult({
+        recreated: [
+          {
+            objectApiName: 'Contact',
+            planned: 2,
+            created: 1,
+            refused: 1,
+            reasons: ['The checkpoint holds no values of it.'],
+          },
+        ],
+        residual: [
+          {
+            objectApiName: 'Case',
+            reason: 'kept',
+            count: 1,
+            ids: ['500000000000001AAA'],
+            message:
+              'Kept: records it does not delete hang from it (Task, Event), and its deletion ' +
+              'would delete them too.',
+          },
+          {
+            objectApiName: 'Contact',
+            reason: 'refused',
+            count: 1,
+            ids: ['003000000000001AAA'],
+            message: 'DELETE_FAILED: a Case still names it',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByTestId('checkpoint-result-recreated-Contact').textContent).toContain(
+      "(Le point de contrôle n'en contient aucune valeur.)",
+    );
+    expect(screen.getByTestId('checkpoint-result-residual-kept-Case').textContent).toContain(
+      "Gardé : des enregistrements qu'il ne supprime pas en dépendent (Task et Event), et sa " +
+        'suppression les emporterait.',
+    );
+    expect(screen.getByTestId('checkpoint-result-residual-refused-Contact').textContent).toContain(
+      'DELETE_FAILED: a Case still names it',
+    );
   });
 });

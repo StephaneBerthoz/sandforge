@@ -418,6 +418,8 @@ describe('the reasons a delete gives, as a page is told them', () => {
       ...CALLS.map(([key]) => key),
       'call.jobUnread',
     ].map(whole);
-    expect([...new Set(played)].sort()).toEqual(removalReasonKeys());
+    // What a rewind alone says is played beside it: `rewindReasonWords.test.ts`.
+    const ofAny = removalReasonKeys().filter((key) => !key.startsWith(whole('rewind.')));
+    expect([...new Set(played)].sort()).toEqual(ofAny);
   });
 });
