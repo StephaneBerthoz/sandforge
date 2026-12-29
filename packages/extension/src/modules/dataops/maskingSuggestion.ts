@@ -15,7 +15,7 @@
  *   `example.invalid` for a value that is one;
  * - a phone: Fake where the persona has a number for the field, which is in
  *   an area code no one is given (`+1-555-…`); elsewhere Fake writes a token,
- *   which a validation rule on the format refuses, so Preserve Format: the
+ *   which a validation rule on the format refuses, so Preserve format: the
  *   shape kept, every digit a zero;
  * - a postal code: Truncate, its first {@link POSTAL_CODE_KEPT} characters
  *   kept — the region, nothing finer;
@@ -54,7 +54,7 @@ export const POSTAL_CODE_KEPT = 2;
 /** Characters of the token Fake writes where the persona has no value: `fake_` and 8 hex digits. */
 export const FAKE_TOKEN_LENGTH = 13;
 
-/** Types whose value is text: what Fake, Hash, Mask and Preserve Format write. */
+/** Types whose value is text: what Fake, Hash, Mask and Preserve format write. */
 const TEXT_TYPES = new Set(['string', 'textarea', 'email', 'phone', 'url', 'encryptedstring']);
 
 /** Types holding a date or a time, which only an empty value replaces. */

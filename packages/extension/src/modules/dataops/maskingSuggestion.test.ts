@@ -62,7 +62,7 @@ describe('suggestMaskingRule', () => {
       ruleType: 'fake',
     });
     // Any other phone field: Fake writes `fake_…`, which a validation rule on
-    // the format refuses; Preserve Format keeps the shape, every digit a zero.
+    // the format refuses; Preserve format keeps the shape, every digit a zero.
     expect(suggestMaskingRule(found(field('AssistantPhone', 'phone'), 'phone_type'))).toEqual({
       ruleType: 'preserve_format',
     });

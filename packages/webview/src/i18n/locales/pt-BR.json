@@ -3247,12 +3247,12 @@
     "ruleTypes": {
       "mask": "Mascarar",
       "hash": "Hash",
-      "fake": "Simular",
-      "nullify": "Nulificar",
+      "fake": "Fictício",
+      "nullify": "Esvaziar o campo",
       "shuffle": "Embaralhar",
       "truncate": "Truncar",
       "constant": "Constante",
-      "preserve_format": "Preservar formato",
+      "preserve_format": "Preservar o formato",
       "redact": "Censurar"
     },
     "emptyState": {
@@ -6081,7 +6081,7 @@
       "fake": "Fictício",
       "mask": "Mascarar",
       "hash": "Hash",
-      "nullify": "Esvaziar",
+      "nullify": "Esvaziar o campo",
       "redact": "Censurar",
       "shuffle": "Embaralhar",
       "truncate": "Truncar",
@@ -7829,7 +7829,7 @@
       "fake": "Fictício",
       "mask": "Mascarar",
       "hash": "Hash",
-      "nullify": "Esvaziar",
+      "nullify": "Esvaziar o campo",
       "redact": "Censurar",
       "shuffle": "Embaralhar",
       "truncate": "Truncar",

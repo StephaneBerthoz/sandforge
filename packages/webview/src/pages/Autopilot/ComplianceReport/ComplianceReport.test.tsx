@@ -178,7 +178,7 @@ describe('ComplianceReport', () => {
         'Contact',
         'Email',
         'Donnée personnelle',
-        'Vider',
+        'Vider le champ',
         '80',
         'Personnalisé',
       ]);

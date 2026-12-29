@@ -3252,7 +3252,7 @@
       "shuffle": "Shuffle",
       "truncate": "Truncate",
       "constant": "Constant",
-      "preserve_format": "Preserve Format",
+      "preserve_format": "Preserve format",
       "redact": "Redact"
     },
     "emptyState": {

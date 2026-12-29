@@ -846,7 +846,7 @@ mask:
   the same pseudonym on a contact and on a lead. GDPR Standard makes up an
   email at `example.invalid` too, as the Fake method does for every address
   it writes. Sandbox Data Scrub keeps the shape of an email's name and writes
-  it at `example.invalid`, as Preserve Format does for every address:
+  it at `example.invalid`, as Preserve format does for every address:
   `jean.martin@acme.com` becomes `xxxx.xxxxxx@example.invalid`. A made-up
   person is drawn from ten thousand names: no two
   records of one run get the same name while names last, nor the same
@@ -1333,7 +1333,7 @@ mask:
   the template on screen, or on none: change a rule's field or method, add or
   remove rules, name the set and save it. A rule names its field as
   `Object.Field`, one rule per field, and uses any of the methods: Fake, Mask,
-  Hash, Nullify, Shuffle, Preserve Format, Constant, Truncate or Redact, which
+  Hash, Nullify, Shuffle, Preserve format, Constant, Truncate or Redact, which
   says beside it what it replaces in a text. Constant
   asks for the value it writes, which goes on one record alone in a field the
   org holds unique ([Masking](#masking)), Truncate for how many characters it keeps
@@ -1376,7 +1376,7 @@ mask:
   proposed for each field is one the run already writes: Fake for a name, an
   email and an address; for a phone, Fake where the made-up person has a
   number for the field (`Phone`, `MobilePhone`, `HomePhone`, and a person
-  account's), in an area code no one is given, and Preserve Format elsewhere,
+  account's), in an area code no one is given, and Preserve format elsewhere,
   every digit a zero, the shape a validation rule reads kept; Truncate keeping
   the first 2 characters of a postal code, the region alone; Hash for an
   identifier (a social security, passport or national number, a card, an

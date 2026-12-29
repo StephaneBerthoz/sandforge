@@ -2887,12 +2887,12 @@
     "ruleTypes": {
       "mask": "マスク",
       "hash": "ハッシュ",
-      "fake": "ダミー生成",
-      "nullify": "NULL 化",
+      "fake": "ダミー値",
+      "nullify": "空にする",
       "shuffle": "シャッフル",
       "truncate": "切り詰め",
       "constant": "定数",
-      "preserve_format": "フォーマット保持",
+      "preserve_format": "書式を保持",
       "redact": "墨消し"
     },
     "emptyState": {

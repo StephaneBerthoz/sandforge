@@ -69,7 +69,7 @@ describe('AnonymizationPreview', () => {
     });
     expect(lines()).toEqual([
       ['LastName', 'Fictif', 'Donnée personnelle'],
-      ['Birthdate', 'Vider', 'Donnée de santé'],
+      ['Birthdate', 'Vider le champ', 'Donnée de santé'],
       ['Card__c', 'Conserver le format', 'Carte de paiement'],
     ]);
   });
