@@ -72,10 +72,10 @@ function staysLines(t: TFunction, why: CallStaysWhy, call: StayingCall, org: str
   switch (why.code) {
     case 'left':
       return leftLines(t, why, call, org);
-    case 'overBound':
-      return [
-        t('runRemoval.sweep.callStays.overBound', { ...said, formatted: formatNumber(why.count) }),
-      ];
+    case 'overBound': {
+      const bound = formatNumber(why.count);
+      return [t('runRemoval.sweep.callStays.overBound', { ...said, formatted: bound })];
+    }
     case 'clockApart':
       return [
         t('runRemoval.sweep.callStays.clockApart', {
