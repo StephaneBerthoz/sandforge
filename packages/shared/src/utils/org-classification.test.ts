@@ -52,6 +52,22 @@ describe('orgClassificationLabel', () => {
 });
 
 describe('withForgeClassification', () => {
+  it('leaves as it is a field it adds that the person left so, and keeps it personal', () => {
+    const merged = withForgeClassification(
+      graph(node('Contact', ['Email'], ['Email'])),
+      {
+        objects: [{ objectApiName: 'Contact', fields: { Badge__c: gdpr, Tier__c: gdpr } }],
+        requests: 1,
+        refused: [],
+      },
+      true,
+      { Contact: ['Badge__c', 'Email'] },
+    );
+    // One chosen on the graph before the read answered keeps the choice.
+    expect(merged.nodes[0]?.anonymizeFields).toEqual(['Email', 'Tier__c']);
+    expect(merged.nodes[0]?.piiFields).toEqual(['Email', 'Badge__c', 'Tier__c']);
+  });
+
   it('makes a classified field a personal field of its node, selected when the run anonymizes', () => {
     const merged = withForgeClassification(
       graph(node('Contact', ['Email'], ['Email'])),

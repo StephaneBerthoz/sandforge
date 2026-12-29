@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { forgeTemplateObjectsSetAside } from './forge-template-fields.js';
+import {
+  forgeTemplateFieldsAsRead,
+  forgeTemplateObjectsSetAside,
+} from './forge-template-fields.js';
 
 const anonymization = {
   fields: [
@@ -35,5 +38,24 @@ describe('forgeTemplateObjectsSetAside', () => {
     expect(forgeTemplateObjectsSetAside({ config: { anonymizePII: true } }, 'everything')).toEqual(
       [],
     );
+  });
+});
+
+describe('forgeTemplateFieldsAsRead', () => {
+  it('gives by object the personal fields the run of a template copied as they were', () => {
+    expect(
+      forgeTemplateFieldsAsRead([
+        { objectApiName: 'Account', fieldNames: ['Phone'], asRead: ['Site', 'Tier__c'] },
+        { objectApiName: 'Contact', fieldNames: ['Email'], asRead: [] },
+        { objectApiName: 'Lead', fieldNames: [] },
+      ]),
+    ).toEqual({ Account: ['Site', 'Tier__c'] });
+  });
+
+  it('says none of a template that names none, one saved before they were kept among them', () => {
+    expect(forgeTemplateFieldsAsRead(undefined)).toBeUndefined();
+    expect(
+      forgeTemplateFieldsAsRead([{ objectApiName: 'Contact', fieldNames: ['Email'] }]),
+    ).toBeUndefined();
   });
 });

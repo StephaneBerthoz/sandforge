@@ -44,6 +44,7 @@ import {
   forgeDepthSchema,
   forgeSampleStrataSchema,
   forgeSampleWindowBound,
+  forgeTemplateFieldsAsRead,
   forgeTemplateObjectsSetAside,
   forgeTemplateSchema,
   soqlRootIssueWords,
@@ -2691,6 +2692,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // fields of its objects copied as read: set aside, as an environment does.
   const setAside = template ? forgeTemplateObjectsSetAside(template, anonymizationMode) : [];
   const anonymization = choices?.kind === 'config' ? choices.anonymization : undefined;
+  const fieldsAsRead =
+    anonymization?.fieldsAsRead ??
+    (setAside.length > 0 ? undefined : forgeTemplateFieldsAsRead(template?.anonymization?.fields));
   // A file that says how to anonymize asks for it: read and not used, its
   // methods would read as those of the run.
   if (anonymization && has('--no-anonymize')) {
@@ -2809,7 +2813,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     decisions,
     anonymizationRules: { ...template?.anonymization?.rules, ...anonymization?.rules },
     anonymizeFields: setAside.length > 0 ? undefined : template?.anonymization?.fields,
-    ...(anonymization?.fieldsAsRead ? { fieldsAsRead: anonymization.fieldsAsRead } : {}),
+    ...(fieldsAsRead ? { fieldsAsRead } : {}),
     ...(template && setAside.length > 0
       ? { fieldsSetAside: { template: template.name, objects: setAside } }
       : {}),

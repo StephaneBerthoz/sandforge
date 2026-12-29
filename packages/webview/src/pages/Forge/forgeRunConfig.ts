@@ -11,8 +11,10 @@ import type {
   ForgeAnonymizationCategory,
   ForgeConfig,
   ForgeGraph,
+  ForgeGraphNode,
   ForgeInputMode,
   ForgeTemplate,
+  ForgeTemplateFields,
 } from '@sandforge/shared';
 import { isRecordScoped, soqlRootFilter } from '@sandforge/shared';
 
@@ -261,6 +263,11 @@ export function excludedOn(config: ForgeConfig, graph: ForgeGraph | null | undef
   ];
 }
 
+/** The personal fields of an object the person took out of its anonymization. */
+function leftAsRead(node: Pick<ForgeGraphNode, 'piiFields' | 'anonymizeFields'>): string[] {
+  return node.piiFields.filter((field) => !node.anonymizeFields.includes(field));
+}
+
 /**
  * The personal fields a run copies as they are, by object: those Review found
  * on the objects it writes and the person took out of its anonymization. What
@@ -270,10 +277,7 @@ export function fieldsAsReadOn(graph: ForgeGraph | null | undefined): Record<str
   return Object.fromEntries(
     (graph?.nodes ?? [])
       .filter((node) => node.included)
-      .map((node): [string, string[]] => [
-        node.objectApiName,
-        node.piiFields.filter((field) => !node.anonymizeFields.includes(field)),
-      ])
+      .map((node): [string, string[]] => [node.objectApiName, leftAsRead(node)])
       .filter(([, fields]) => fields.length > 0),
   );
 }
@@ -296,10 +300,14 @@ export function templateFromRun(run: RunToSave): ForgeTemplate {
     run.graph && run.config.anonymizePII
       ? run.graph.nodes
           .filter((node) => node.piiFields.length > 0)
-          .map((node) => ({
-            objectApiName: node.objectApiName,
-            fieldNames: [...node.anonymizeFields],
-          }))
+          .map((node): ForgeTemplateFields => {
+            const asRead = leftAsRead(node);
+            return {
+              objectApiName: node.objectApiName,
+              fieldNames: [...node.anonymizeFields],
+              ...(asRead.length > 0 ? { asRead } : {}),
+            };
+          })
       : [];
   return {
     id: run.id,

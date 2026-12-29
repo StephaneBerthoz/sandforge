@@ -116,6 +116,29 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(setAside()).toBeNull();
   });
 
+  it('leaves as it is the field the source org classifies that the template copied as it was, and no other', () => {
+    const store = useForgeStore.getState();
+    const choices = [{ objectApiName: 'Contact', fieldNames: ['Email'], asRead: ['Badge__c'] }];
+    const field = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    const read = {
+      objects: [{ objectApiName: 'Contact', fields: { Badge__c: field, Tier__c: field } }],
+      requests: 1,
+      refused: [],
+    };
+    store.setAnonymizeFieldChoices(choices, 'standard', 'Open cases');
+    store.setConfig(CONFIG);
+    adoptDiscoveredGraph(DISCOVERED);
+    store.applyOrgClassification(read);
+    expect(selected()).toEqual(['Email', 'Tier__c']);
+    expect(useForgeStore.getState().graph?.nodes[0]?.piiFields).toContain('Badge__c');
+
+    // Set aside with the rest of what the template chose.
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    store.applyOrgClassification(read);
+    expect(selected()).toContain('Badge__c');
+  });
+
   it('keeps those of a template saved in the mode, and those of any in a standard run', () => {
     const store = useForgeStore.getState();
     const choices = [{ objectApiName: 'Contact', fieldNames: ['Email', 'Title'] }];

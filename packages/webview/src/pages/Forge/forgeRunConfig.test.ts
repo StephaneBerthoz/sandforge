@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { forgeTemplateSchema } from '@sandforge/shared';
 import type { ForgeConfig, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import {
   carriedChoices,
@@ -254,9 +255,15 @@ describe('templateFromRun', () => {
       const template = templateFromRun(run({ config: decided, graph }));
 
       expect(template.anonymization?.fields).toEqual([
-        { objectApiName: 'Account', fieldNames: [] },
-        { objectApiName: 'Contact', fieldNames: ['Email'] },
+        { objectApiName: 'Account', fieldNames: [], asRead: ['Phone'] },
+        { objectApiName: 'Contact', fieldNames: ['Email'], asRead: ['Phone'] },
       ]);
+      expect(forgeTemplateSchema.parse(template)).toEqual(template);
+      const whole = { ...graph.nodes[1]!, anonymizeFields: ['Email', 'Phone'] };
+      expect(
+        templateFromRun(run({ config: decided, graph: { ...graph, nodes: [whole] } })).anonymization
+          ?.fields,
+      ).toEqual([{ objectApiName: 'Contact', fieldNames: ['Email', 'Phone'] }]);
       expect(
         templateFromRun(run({ config: { ...decided, anonymizePII: false }, graph })).anonymization,
       ).not.toHaveProperty('fields');

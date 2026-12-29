@@ -174,4 +174,47 @@ describe('sandforge-clone, the personal fields its file copies as they are', () 
       Contact: ['Badge__c', 'Email', 'LastName', 'Tier__c'],
     });
   });
+
+  it('does as much with a template whose run left the field as it was, and not in a mode that sets its fields aside', async () => {
+    const template = (more: Record<string, unknown>): string =>
+      fileOf({
+        id: 'tpl-1',
+        name: 'Contacts',
+        description: '',
+        config: {
+          inputMode: 'record',
+          recordId: CONTACT,
+          depth: 'direct',
+          anonymizePII: true,
+          skipEmpty: true,
+          batchSize: 'auto',
+        },
+        anonymization: {
+          rules: {},
+          fields: [
+            { objectApiName: 'Contact', fieldNames: ['LastName', 'Email', 'Tier__c'], ...more },
+          ],
+        },
+        objectCount: 1,
+        recordCount: 1,
+        createdAt: '2026-10-01T08:00:00.000Z',
+        lastUsedAt: '2026-10-01T08:00:00.000Z',
+      });
+
+    const asRead = template({ asRead: ['Badge__c'] });
+    const ran = await clone('--template', asRead, '--dry-run');
+    expect(ran['anonymizedFields']).toEqual({ Contact: ['Email', 'LastName', 'Tier__c'] });
+    expect(stderr).toContain('personal fields copied as they are: Contact.Badge__c');
+
+    // Its fields were chosen among fewer than the mode finds: all of them are set aside.
+    const everything = await clone('--template', asRead, '--anonymize-everything', '--dry-run');
+    expect(everything['anonymizedFields']).toEqual({
+      Contact: ['Badge__c', 'Email', 'LastName', 'Tier__c'],
+    });
+    // One saved before templates kept them does not say it was left: it is anonymized.
+    const before = await clone('--template', template({}), '--dry-run');
+    expect(before['anonymizedFields']).toEqual({
+      Contact: ['Badge__c', 'Email', 'LastName', 'Tier__c'],
+    });
+  });
 });

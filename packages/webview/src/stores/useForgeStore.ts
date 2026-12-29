@@ -10,6 +10,7 @@ import type {
   ForgeFileUnderWay,
   ForgeInputMode,
   ForgeTemplate,
+  ForgeTemplateFields,
   ForgePlan,
   ForgePlanResponse,
   ForgeResumedChoices,
@@ -33,6 +34,7 @@ import type {
 import {
   FILE_COPY_DEFAULT_MAX_MB,
   FORGE_DEFAULT_ANONYMIZATION_RULES,
+  forgeTemplateFieldsAsRead,
   isForgeNodeStatus,
   withForgeClassification,
 } from '@sandforge/shared';
@@ -398,10 +400,7 @@ const NO_FILE_COPY: ForgeFileCopyChoice = {
 export type ForgeGapReads = Partial<Record<ForgeGapSource, ForgeTargetGaps['unread']>>;
 
 /** The personal fields anonymized on each object, as a template keeps them. */
-export interface ForgeAnonymizeFieldChoice {
-  objectApiName: string;
-  fieldNames: string[];
-}
+export type ForgeAnonymizeFieldChoice = ForgeTemplateFields;
 
 /** Initial state values for reset. */
 /** No gap read yet: a new config or a new run starts from nothing. */
@@ -1506,7 +1505,17 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) =>
       state.graph
         ? {
-            graph: withForgeClassification(state.graph, read, state.config?.anonymizePII === true),
+            graph: withForgeClassification(
+              state.graph,
+              read,
+              state.config?.anonymizePII === true,
+              // What the template left as it was, unless the mode sets its choices aside, as
+              // `adoptDiscoveredGraph` does.
+              state.config?.anonymizationMode === 'everything' &&
+                state.anonymizeChoicesOf === 'standard'
+                ? undefined
+                : forgeTemplateFieldsAsRead(state.anonymizeFieldChoices),
+            ),
           }
         : state,
     );

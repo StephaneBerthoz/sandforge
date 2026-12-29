@@ -343,7 +343,10 @@ export {
   orgClassifiedFieldsOf,
   withForgeClassification,
 } from './utils/org-classification.js';
-export { forgeTemplateObjectsSetAside } from './utils/forge-template-fields.js';
+export {
+  forgeTemplateFieldsAsRead,
+  forgeTemplateObjectsSetAside,
+} from './utils/forge-template-fields.js';
 export { leftOutCosts, type ForgeLeftOutCost } from './utils/forge-left-out-costs.js';
 export {
   forgeGapId,

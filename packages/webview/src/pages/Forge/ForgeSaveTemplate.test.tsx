@@ -107,7 +107,7 @@ describe('ForgeSaveTemplate', () => {
     expect(template.config).not.toHaveProperty('dryRun');
     expect(template.config).not.toHaveProperty('sourceOrgId');
     expect(template.anonymization?.fields).toEqual([
-      { objectApiName: 'Contact', fieldNames: ['Email'] },
+      { objectApiName: 'Contact', fieldNames: ['Email'], asRead: ['Phone'] },
     ]);
     expect(template.files).toEqual({ maxFileSizeMB: 20 });
     expect(template.objectCount).toBe(2);

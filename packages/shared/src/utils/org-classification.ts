@@ -26,11 +26,14 @@ export function orgClassificationLabel(
  * @param graph - The graph Review shows, or a run is about to execute.
  * @param read - What the read of the classification answered.
  * @param anonymize - Whether the run anonymizes.
+ * @param asRead - The fields the person left as they were, by object: personal
+ *   still, and not selected.
  */
 export function withForgeClassification(
   graph: ForgeGraph,
   read: ForgeClassificationResult,
   anonymize: boolean,
+  asRead: Readonly<Record<string, readonly string[]>> = {},
 ): ForgeGraph {
   const byObject = new Map(read.objects.map((o) => [o.objectApiName, o.fields]));
   return {
@@ -52,12 +55,12 @@ export function withForgeClassification(
       if (fields === undefined || Object.keys(fields).length === 0) return node;
       const known = new Set(node.piiFields);
       const added = Object.keys(fields).filter((name) => !known.has(name));
-      const selected = new Set(node.anonymizeFields);
+      const chosen = new Set([...node.anonymizeFields, ...(asRead[node.objectApiName] ?? [])]);
       return {
         ...node,
         piiFields: [...node.piiFields, ...added],
         anonymizeFields: anonymize
-          ? [...node.anonymizeFields, ...added.filter((name) => !selected.has(name))]
+          ? [...node.anonymizeFields, ...added.filter((name) => !chosen.has(name))]
           : node.anonymizeFields,
         orgClassified: { ...fields },
       };

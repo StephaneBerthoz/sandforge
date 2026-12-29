@@ -4028,6 +4028,20 @@ export interface ForgeExecutionResult {
   config?: Omit<ForgeConfig, 'sourceOrgId' | 'targetOrgId'>;
 }
 
+/** The personal fields of an object, as a template keeps the choice made of them. */
+export interface ForgeTemplateFields {
+  objectApiName: string;
+  /** Those the run anonymized. */
+  fieldNames: string[];
+  /**
+   * Those it copied as they were. The source org's classification is read
+   * after the graph is discovered: without them, a field it classifies that
+   * the person had taken out was anonymized by the next run. Absent from a
+   * template with none, and from one saved before 1.96.0.
+   */
+  asRead?: string[];
+}
+
 /**
  * The anonymization a run was reviewed with, as a template keeps it: the
  * method chosen for each PII category and the preset picked in Review, when
@@ -4044,7 +4058,7 @@ export interface ForgeTemplateAnonymization {
    * back on the graph a discovery of the template answers with, after its
    * preset, and only among the personal fields that discovery finds.
    */
-  fields?: Array<{ objectApiName: string; fieldNames: string[] }>;
+  fields?: ForgeTemplateFields[];
 }
 
 /**

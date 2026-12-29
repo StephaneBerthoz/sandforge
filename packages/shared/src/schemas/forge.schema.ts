@@ -809,6 +809,10 @@ export const forgeTemplateAnonymizationSchema = z.object({
       z.object({
         objectApiName: z.string().regex(SF_OBJECT_NAME_REGEX, 'Invalid SObject API name'),
         fieldNames: z.array(z.string().regex(SF_FIELD_NAME_REGEX, 'Invalid field name')).max(500),
+        asRead: z
+          .array(z.string().regex(SF_FIELD_NAME_REGEX, 'Invalid field name'))
+          .max(500)
+          .optional(),
       }),
     )
     .max(2_000)
