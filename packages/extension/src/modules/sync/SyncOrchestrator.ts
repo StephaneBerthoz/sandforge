@@ -82,6 +82,7 @@ import {
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import { DeletionsCarried, type DeletionsAnswered } from './deletionsCarried.js';
+import { foreseeNeverBack, idKey, mayNotComeBackWords } from './deletionTies.js';
 import {
   DeletionsSimulated,
   deletionOrder,
@@ -153,7 +154,12 @@ import {
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
-import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
+import type {
+  SyncCountedObject,
+  SyncCountedWrite,
+  SyncDeletionsForeseen,
+  SyncWriteGate,
+} from './SyncRunGate.js';
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
 import { uncountedWords } from './syncUncounted.js';
@@ -2036,7 +2042,16 @@ export class SyncOrchestrator {
         this.readsEveryContact(sortedObjects, deltaLoad),
         currencies,
       );
-      const { answer } = await this.deps.writeGate.hold(measured);
+      const { writeGate } = this.deps;
+      const deletions = writeGate.asks
+        ? await this.deletionsForeseen(
+            config,
+            sortedObjects.filter((object) => !unwritable.has(object.objectApiName)),
+            deltaLoad,
+            linksBegunWith(earlier),
+          )
+        : undefined;
+      const { answer } = await writeGate.hold({ ...measured, ...(deletions ? { deletions } : {}) });
       if (!answer.go) throw refuse(answer.message, answer.code);
       for (const object of measured.unwritable ?? []) {
         leftOutOfRun.set(object.objectApiName, object.rows);
@@ -5636,6 +5651,65 @@ export class SyncOrchestrator {
           : {}),
       };
     }
+    const lost = await foreseeNeverBack({
+      written: ordered.map((object) => object.objectApiName).filter((n) => simulated.named.has(n)),
+      named: async (name) =>
+        (simulated.named.get(name) ?? []).filter((id) => !kept.get(name)?.has(idKey(id))),
+      ...(describe ? { describe } : {}),
+      ...(query ? { query } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    for (const [name, count] of lost) {
+      const at = objects.findIndex((object) => object.objectApiName === name);
+      const { delta, notes } = objects[at];
+      objects[at] = {
+        ...objects[at],
+        notes: [...notes, mayNotComeBackWords(count, name)],
+        ...(delta ? { delta: { ...delta, notComingBack: count } } : {}),
+      };
+    }
+  }
+
+  /**
+   * The records a run's deletions would name, and of them those its removal
+   * would not bring back, at most: what its question says before the first
+   * write. Undefined when each would come back, or when none could be told —
+   * the run says why as it carries them.
+   */
+  private async deletionsForeseen(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    load: DeltaRun | undefined,
+    links: SyncRunLinks,
+  ): Promise<SyncDeletionsForeseen | undefined> {
+    if (load === undefined || config.propagateDeletes !== true) return undefined;
+    const { describeTargetFields: describe, queryTargetRows: query, signal } = this.deps;
+    const since = new Map(
+      objects.flatMap((object) => {
+        const from = deletionsFrom(this.planOf(config, object, load));
+        return from === undefined ? [] : [[object.objectApiName, { object, from }] as const];
+      }),
+    );
+    let records = 0;
+    const lost = await foreseeNeverBack({
+      written: [...since.keys()],
+      named: async (name) => {
+        const waiting = since.get(name);
+        if (!waiting) return [];
+        const tallied = await this.tallyObjectDeletions(waiting.object, waiting.from, links);
+        if ('error' in tallied) return [];
+        records += tallied.tally.ids.length;
+        return tallied.tally.ids;
+      },
+      ...(describe ? { describe } : {}),
+      ...(query ? { query } : {}),
+      ...(signal ? { signal } : {}),
+    }).catch((): undefined => undefined);
+    if (!lost || lost.size === 0) return undefined;
+    return {
+      records,
+      notComingBack: [...lost].map(([objectApiName, rows]) => ({ objectApiName, rows })),
+    };
   }
 
   /**

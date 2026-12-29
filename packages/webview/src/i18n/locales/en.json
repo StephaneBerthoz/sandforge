@@ -2835,6 +2835,8 @@
     "filesMapFull_one": "{{count}} file not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Removing an earlier run of it frees the entries of the files that run copied: Remove what this run created on its History entry, or --remove on the command line.",
     "filesMapFull_other": "{{count}} files not copied: this configuration keeps the record of {{max}} copied files at most, which it holds already. Removing an earlier run of it frees the entries of the files that run copied: Remove what this run created on its History entry, or --remove on the command line.",
     "andThen": "{{first}}; {{rest}}",
+    "mayNotComeBack_one": "Up to {{count}} record of {{object}} would be deleted before a record it hangs from or names, which the run would delete too: Salesforce does not restore it from the recycle bin, so the removal of the run could not bring it back. Export it first to keep it.",
+    "mayNotComeBack_other": "Up to {{count}} records of {{object}} would be deleted before a record they hang from or name, which the run would delete too: Salesforce restores none of those from the recycle bin, so the removal of the run could not bring them back. Export them first to keep them.",
     "run": {
       "named": "{{name}}",
       "aLimit": "a Salesforce limit",

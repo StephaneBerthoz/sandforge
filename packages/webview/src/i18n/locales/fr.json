@@ -2835,6 +2835,8 @@
     "filesMapFull_one": "{{count}} fichier non copié : cette configuration garde la trace de {{max}} fichiers copiés au plus, qu'elle a déjà. Retirer une de ses exécutions précédentes libère les entrées des fichiers qu'elle a copiés : Retirer ce que cette exécution a créé, sur son entrée de l'Historique, ou --remove en ligne de commande.",
     "filesMapFull_other": "{{count}} fichiers non copiés : cette configuration garde la trace de {{max}} fichiers copiés au plus, qu'elle a déjà. Retirer une de ses exécutions précédentes libère les entrées des fichiers qu'elle a copiés : Retirer ce que cette exécution a créé, sur son entrée de l'Historique, ou --remove en ligne de commande.",
     "andThen": "{{first}} ; {{rest}}",
+    "mayNotComeBack_one": "Jusqu'à {{count}} enregistrement {{object}} serait supprimé avant un enregistrement auquel il est rattaché ou qu'il référence, que l'exécution supprimerait aussi : Salesforce ne le restaure pas depuis la corbeille, donc retirer l'exécution ne pourrait pas le rétablir. Exportez-le d'abord pour le garder.",
+    "mayNotComeBack_other": "Jusqu'à {{count}} enregistrements {{object}} seraient supprimés avant un enregistrement auquel ils sont rattachés ou qu'ils référencent, que l'exécution supprimerait aussi : Salesforce n'en restaure aucun depuis la corbeille, donc retirer l'exécution ne pourrait pas les rétablir. Exportez-les d'abord pour les garder.",
     "run": {
       "named": "{{name}}",
       "aLimit": "une limite de Salesforce",

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { syncNoteWords } from '@sandforge/shared';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { fakeId } from '../../test/sampleSource.js';
 import {
   DeletionsGone,
   foreseeNeverBack,
+  mayNotComeBackWords,
   neverBackOf,
   relationsAmong,
   sendingOrder,
@@ -252,6 +254,14 @@ describe('neverBackOf', () => {
   });
 });
 
+describe('mayNotComeBackWords', () => {
+  it('are told by the panel in its own words', () => {
+    expect(syncNoteWords(mayNotComeBackWords(3, 'Case'))).toEqual([
+      { key: 'syncNotes.mayNotComeBack', params: { count: 3, object: 'Case' } },
+    ]);
+  });
+});
+
 describe('foreseeNeverBack', () => {
   it('counts per object, of what a run would delete, what its removal would not bring back', async () => {
     const { query } = reading({
@@ -261,25 +271,28 @@ describe('foreseeNeverBack', () => {
         { Id: C2, AccountId: A2 },
       ],
     });
+    const deletes = new Map([
+      ['Account', [A1]],
+      ['Contact', [C1, C2]],
+      ['Case', [K1]],
+    ]);
     const counts = await foreseeNeverBack({
-      deletes: new Map([
-        ['Account', [A1]],
-        ['Contact', [C1, C2]],
-        ['Case', [K1]],
-        ['Lead', []],
-      ]),
       written: ['Lead', 'Account', 'Contact', 'Case'],
+      named: async (name) => deletes.get(name) ?? [],
       describe: describeOf,
       query,
     });
     expect([...counts]).toEqual([['Case', 1]]);
   });
 
-  it('asks the target nothing when no lookup ties the objects deleted from', async () => {
+  it('asks nothing when no lookup ties the objects deleted from', async () => {
     const { asked, query } = reading({});
     const counts = await foreseeNeverBack({
-      deletes: new Map([['Contact', [C1]]]),
       written: ['Contact'],
+      named: async (name) => {
+        asked.push(name);
+        return [C1];
+      },
       describe: describeOf,
       query,
     });

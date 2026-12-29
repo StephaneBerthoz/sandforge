@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import type { SyncConfig, SyncObjectConfig, SyncWriteCheck } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { ConflictResolver } from './ConflictResolver.js';
@@ -14,6 +14,7 @@ import {
 } from './SyncDelta.js';
 import { SyncConfigStore } from './SyncConfigStore.js';
 import { SyncOrchestrator } from './SyncOrchestrator.js';
+import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -151,6 +152,8 @@ function orgs(
     refuseReads?: boolean;
     /** Whether it refuses to say which account each contact to delete is under. */
     refuseLookups?: boolean;
+    /** The gate the run is held to before its first write. */
+    writeGate?: SyncWriteGate;
     /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
     deltaStore?: SyncDeltaStore;
   } = {},
@@ -304,6 +307,12 @@ function orgs(
       ...(given.describes === false ? {} : { describeTargetFields }),
       signal: stop.signal,
       deltaReads,
+      ...(given.writeGate
+        ? {
+            writeGate: given.writeGate,
+            countSource: async (_org, { objectApiName }) => source[objectApiName as Name].length,
+          }
+        : {}),
       deltaStore: given.deltaStore ?? {
         load: (): SyncDeltaLoad => ({
           kind: 'stored',
@@ -353,14 +362,82 @@ describe('the deletions of a delta run', () => {
     expect(pair.marks.get('Contact')?.watermark).toBe(LATEST);
   });
 
-  it('delete a case before its account, which it keeps, and count it as one the removal of the run cannot bring back', async () => {
+  /** The pair once the source deleted the account, its contact and a case of it, the case written too. */
+  const withACase = (more: Parameters<typeof orgs>[0] = {}) => {
     const pair = orgs({
       run: { objects: [object('Account', 0), object('Contact', 1), object('Case', 2)] },
+      ...more,
     });
     pair.source.Contact = [];
     pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
     pair.deleted.Case = [{ Id: K, Ext_Id__c: 'K' }];
     pair.target.set(KT, { Id: KT, Ext_Id__c: 'K', AccountId: AT, type: 'Case' });
+    return pair;
+  };
+
+  it('are told by a dry run with those the removal of the run could not bring back', async () => {
+    const [accounts, contacts, cases] = (await withACase().simulate()).objects;
+
+    expect(cases).toMatchObject({ delete: 1, delta: { deleted: 1, notComingBack: 1 } });
+    expect(cases.notes).toEqual([
+      'Up to 1 record(s) of Case would be deleted before a record they hang from or name, which ' +
+        'the run would delete too: Salesforce restores none of those from the recycle bin, so ' +
+        'the removal of the run could not bring them back. Export them first to keep them.',
+    ]);
+    for (const { delta, notes } of [accounts, contacts]) {
+      expect(delta).toMatchObject({ deleted: 1 });
+      expect(delta).not.toHaveProperty('notComingBack');
+      expect(notes).toEqual([]);
+    }
+  });
+
+  it('count none lost of a case whose account the run keeps', async () => {
+    const pair = withACase();
+    // A contact only the target holds keeps the account.
+    const DT = fakeId('003', 902);
+    pair.target.set(DT, { Id: DT, LastName: 'By hand', AccountId: AT, type: 'Contact' });
+
+    const [accounts, , cases] = (await pair.simulate()).objects;
+
+    expect(accounts.delta).toMatchObject({ deleted: 0 });
+    expect(cases.delta).toMatchObject({ deleted: 1 });
+    expect(cases.delta).not.toHaveProperty('notComingBack');
+  });
+
+  it('are asked about before the first write when some would never come back, of a run someone answers for', async () => {
+    const holds: SyncCountedWrite[] = [];
+    const gateThat = (asks: boolean): SyncWriteGate => ({
+      asks,
+      measure: async () => {
+        throw new Error('a run is held, never measured');
+      },
+      hold: async (counted) => {
+        holds.push(counted);
+        return {
+          check: { objects: [], total: 0, alreadyCopied: 0 } as unknown as SyncWriteCheck,
+          answer: { go: false, code: 'SYNC_WRITE_DECLINED', message: 'Nothing was written.' },
+        };
+      },
+    });
+    const asked = withACase({ writeGate: gateThat(true) });
+    await expect(asked.run()).rejects.toThrow('Nothing was written.');
+    expect(holds[0].deletions).toEqual({
+      records: 3,
+      notComingBack: [{ objectApiName: 'Case', rows: 1 }],
+    });
+    expect(asked.writes()).toEqual([]);
+
+    // Every record would come back, or no one answers for the run: nothing is said.
+    const back = withACase({ writeGate: gateThat(true) });
+    back.deleted.Case = [];
+    back.target.delete(KT);
+    await expect(back.run()).rejects.toThrow('Nothing was written.');
+    await expect(withACase({ writeGate: gateThat(false) }).run()).rejects.toThrow();
+    expect(holds.slice(1).map(({ deletions }) => deletions)).toEqual([undefined, undefined]);
+  });
+
+  it('delete a case before its account, which it keeps, and count it as one the removal of the run cannot bring back', async () => {
+    const pair = withACase();
 
     const result = await pair.run();
 

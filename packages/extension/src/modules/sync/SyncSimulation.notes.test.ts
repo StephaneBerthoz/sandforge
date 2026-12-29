@@ -32,6 +32,7 @@ import {
   notLookedUp,
   personContactsNotes,
 } from './personContacts.js';
+import { mayNotComeBackWords } from './deletionTies.js';
 import { deletionKeyOf, deletionNotes, deletionsUnreadWords } from './SyncDelta.js';
 import { RUN_NOTES } from './runNotes.js';
 import { FILE_NOTES, SYNC_FILE_MAP_MAX } from './SyncFiles.js';
@@ -878,6 +879,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         },
       },
       expect.objectContaining({ key: 'syncNotes.run.limitHit' }),
+    ]);
+  });
+
+  it('a dry run counts the records of a delta the removal of its run could not bring back', () => {
+    expect(wordsOf(mayNotComeBackWords(3, 'Case'))).toEqual([
+      { key: 'syncNotes.mayNotComeBack', params: { count: 3, object: 'Case' } },
     ]);
   });
 

@@ -710,6 +710,12 @@ const SENTENCES: readonly Wording[] = [
       'the files that run copied: Remove what this run created on its History entry, or --remove ' +
       'on the command line.',
   ),
+  wording(
+    'syncNotes.mayNotComeBack',
+    'Up to {{count}} record(s) of {{object}} would be deleted before a record they hang from or ' +
+      'name, which the run would delete too: Salesforce restores none of those from the recycle ' +
+      'bin, so the removal of the run could not bring them back. Export them first to keep them.',
+  ),
   ...RUN_SENTENCES,
 ];
 

@@ -542,8 +542,8 @@ describe('what the bin gives back of the deletions of a run', () => {
       ];
 
       const foreseen = await foreseeNeverBack({
-        deletes: new Map(named),
         written: named.map(([name]) => name).reverse(),
+        named: async (name) => new Map(named).get(name) ?? [],
         describe: describeTarget,
         query: async (soql) => (await org.query(soql)).records,
       });

@@ -1158,6 +1158,53 @@ describe('gateSyncWrite', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it('asks about records its deletions would lose for good, whatever the run writes, and nobody where no one answers', async () => {
+    const deletions = { records: 3, notComingBack: [{ objectApiName: 'Case', rows: 2 }] };
+    const few = counted([{ objectApiName: 'Contact', operation: 'update', rows: 5 }]);
+    const asked = { org: 'TRAP', orgTier: 'development' as const };
+    for (const written of [few, counted([])]) {
+      const confirm = vi.fn(async () => 'declined' as const);
+      const losing = await measureSyncWrite({ ...written, deletions }, measures());
+      expect(await gateSyncWrite(losing, { ...asked, policy: 'ask', confirm })).toMatchObject({
+        go: false,
+        code: 'SYNC_WRITE_DECLINED',
+      });
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ deletions }));
+
+      // Every record comes back, or no one answers for the run: nothing is asked.
+      const none = vi.fn();
+      const kept = await measureSyncWrite(written, measures());
+      expect(await gateSyncWrite(kept, { ...asked, policy: 'ask', confirm: none })).toMatchObject({
+        go: true,
+        asked: false,
+      });
+      for (const policy of ['unattended', 'refuse'] as const) {
+        expect(await gateSyncWrite(losing, { ...asked, policy, confirm: none })).toMatchObject({
+          go: true,
+          asked: false,
+        });
+      }
+      expect(none).not.toHaveBeenCalled();
+    }
+  });
+
+  it('tells the run whether someone answers for it', () => {
+    const gateOf = (policy: 'ask' | 'unattended' | 'refuse') =>
+      syncWriteGate(measures(), { policy, org: 'TRAP', orgTier: 'development' });
+    expect(gateOf('ask').asks).toBe(true);
+    expect(gateOf('unattended').asks).toBe(false);
+    const { gate } = mutingSyncWriteGate(
+      () => gateOf('ask'),
+      async () => QUIET,
+      async () => {
+        throw new Error('not planned');
+      },
+      'run-1',
+      { target: 'TRAP' },
+    );
+    expect(gate.asks).toBe(true);
+  });
+
   it('says the rounding of what the target says when that alone refuses the records', async () => {
     // 2 400 contacts, about 4.69 MB, against 5 MB said, of which up to half a
     // MB may be taken already.

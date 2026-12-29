@@ -711,7 +711,10 @@ const HOST_CHECKPOINT_WORDS: CheckpointQuestionWords = {
 function limitsLines(question: WriteConfirmation): string[] {
   const lines: string[] = [];
   const { storage } = question;
-  if ('unread' in storage && storage.unread === DATA_STORAGE_NOT_TOLD) {
+  if (storage.estimateMB === 0 && 'maxMB' in storage && storage.maxMB === 0) {
+    // A run that creates nothing takes none, and nothing was read of what is
+    // left: "0 MB left of 0 MB" read as an org with no room.
+  } else if ('unread' in storage && storage.unread === DATA_STORAGE_NOT_TOLD) {
     // A Standard User's limits leave the storage out: said in the question's
     // language, not in the English reason the command line prints.
     lines.push(
@@ -1513,11 +1516,16 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
                   question.org,
                 )
               : question.module === 'sync'
-                ? vscode.l10n.t(
-                    'This sync is about to write {0} records to {1}:',
-                    question.total,
-                    question.org,
-                  )
+                ? question.total === 0 && question.deletions
+                  ? vscode.l10n.t(
+                      'This sync writes no record to {0}, and deletes there what the source deleted.',
+                      question.org,
+                    )
+                  : vscode.l10n.t(
+                      'This sync is about to write {0} records to {1}:',
+                      question.total,
+                      question.org,
+                    )
                 : vscode.l10n.t(
                     'This clone is about to write {0} records to {1}:',
                     question.total,
@@ -1835,6 +1843,18 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       vscode.l10n.t(
         'Of them, up to {0} are lookups left by earlier runs: records they created without one, which the sync updates to set it.',
         question.owedLookups,
+      ),
+    );
+  }
+  if (question.deletions) {
+    const { records, notComingBack } = question.deletions;
+    lines.push(
+      vscode.l10n.t(
+        'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
+        records,
+        question.org,
+        notComingBack.reduce((sum, { rows }) => sum + rows, 0),
+        notComingBack.map(({ objectApiName, rows }) => `${objectApiName}: ${rows}`).join(', '),
       ),
     );
   }

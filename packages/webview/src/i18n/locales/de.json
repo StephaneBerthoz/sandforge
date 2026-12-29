@@ -2835,6 +2835,8 @@
     "filesMapFull_one": "{{count}} Datei nicht kopiert: Diese Konfiguration merkt sich höchstens {{max}} kopierte Dateien, und so viele hat sie bereits. Einen ihrer früheren Läufe zu entfernen gibt die Einträge der von ihm kopierten Dateien frei: Entfernen, was dieser Lauf erstellt hat, an seinem Eintrag im Verlauf, oder --remove auf der Befehlszeile.",
     "filesMapFull_other": "{{count}} Dateien nicht kopiert: Diese Konfiguration merkt sich höchstens {{max}} kopierte Dateien, und so viele hat sie bereits. Einen ihrer früheren Läufe zu entfernen gibt die Einträge der von ihm kopierten Dateien frei: Entfernen, was dieser Lauf erstellt hat, an seinem Eintrag im Verlauf, oder --remove auf der Befehlszeile.",
     "andThen": "{{first}}; {{rest}}",
+    "mayNotComeBack_one": "Bis zu {{count}} Datensatz von {{object}} würde vor einem Datensatz gelöscht, an dem er hängt oder auf den er verweist und den der Lauf ebenfalls löschen würde: Salesforce stellt ihn nicht aus dem Papierkorb wieder her, daher könnte das Entfernen des Laufs ihn nicht zurückholen. Exportieren Sie ihn vorher, um ihn zu behalten.",
+    "mayNotComeBack_other": "Bis zu {{count}} Datensätze von {{object}} würden vor einem Datensatz gelöscht, an dem sie hängen oder auf den sie verweisen und den der Lauf ebenfalls löschen würde: Salesforce stellt keinen davon aus dem Papierkorb wieder her, daher könnte das Entfernen des Laufs sie nicht zurückholen. Exportieren Sie sie vorher, um sie zu behalten.",
     "run": {
       "named": "{{name}}",
       "aLimit": "ein Salesforce-Limit",

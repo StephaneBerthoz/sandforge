@@ -2835,6 +2835,8 @@
     "filesMapFull_one": "{{count}} archivo no copiado: esta configuración guarda el registro de {{max}} archivos copiados como máximo, y ya los tiene. Quitar una de sus ejecuciones anteriores libera las entradas de los archivos que copió: Quitar lo que creó esta ejecución, en su entrada del Historial, o --remove en la línea de comandos.",
     "filesMapFull_other": "{{count}} archivos no copiados: esta configuración guarda el registro de {{max}} archivos copiados como máximo, y ya los tiene. Quitar una de sus ejecuciones anteriores libera las entradas de los archivos que copió: Quitar lo que creó esta ejecución, en su entrada del Historial, o --remove en la línea de comandos.",
     "andThen": "{{first}}; {{rest}}",
+    "mayNotComeBack_one": "Hasta {{count}} registro de {{object}} se eliminaría antes que un registro del que cuelga o al que hace referencia, que la ejecución también eliminaría: Salesforce no lo restaura desde la papelera de reciclaje, así que quitar la ejecución no podría recuperarlo. Expórtelo antes para conservarlo.",
+    "mayNotComeBack_other": "Hasta {{count}} registros de {{object}} se eliminarían antes que un registro del que cuelgan o al que hacen referencia, que la ejecución también eliminaría: Salesforce no restaura ninguno desde la papelera de reciclaje, así que quitar la ejecución no podría recuperarlos. Expórtelos antes para conservarlos.",
     "run": {
       "named": "{{name}}",
       "aLimit": "un límite de Salesforce",

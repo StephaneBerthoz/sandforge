@@ -895,6 +895,39 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(call[0]).toBe('SandForge: confirm this sync');
   });
 
+  it('says of a sync how many records it deletes, and how many of them no removal brings back', () => {
+    const deletions = {
+      records: 12,
+      notComingBack: [
+        { objectApiName: 'Case', rows: 2 },
+        { objectApiName: 'Opportunity', rows: 1 },
+      ],
+    };
+    const LINE =
+      'It also deletes up to 12 records of DEV that the source deleted. Removing the run brings ' +
+      'them back from the recycle bin, but up to 3 of them (Case: 2, Opportunity: 1): Salesforce ' +
+      'restores none that is deleted before a record it hangs from or names, deleted too. Export ' +
+      'those first to keep them.';
+    const sync: WriteConfirmation = { ...write, module: 'sync', counted: true, deletions };
+    expect(runQuestionDetail(sync).split('\n')).toContain(LINE);
+    expect(runQuestionDetail({ ...sync, deletions: undefined })).not.toContain('It also deletes');
+
+    // A delta that only deletes writes nothing, and takes no storage.
+    expect(
+      runQuestionDetail({
+        ...sync,
+        aboveRecords: undefined,
+        objects: [],
+        total: 0,
+        storage: { estimateMB: 0, maxMB: 0, remainingMB: 0, near: false },
+      }).split('\n'),
+    ).toEqual([
+      'This sync writes no record to DEV, and deletes there what the source deleted.',
+      LINE,
+      'The records have been counted, and nothing has been read or written yet.',
+    ]);
+  });
+
   // A copy of a whole org, often a production's, into a sandbox: what it
   // takes of both orgs and how long, what goes as it is — the automation of
   // its packages, the phone numbers past the fiction, the personal fields —

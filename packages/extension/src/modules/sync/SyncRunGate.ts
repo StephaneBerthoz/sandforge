@@ -180,6 +180,14 @@ export interface SyncUnwritableObject extends SyncCountedObject {
   key?: string;
 }
 
+/** What a run deletes as the source did, when some of it would never come back. */
+export interface SyncDeletionsForeseen {
+  /** The records of the target it would delete, at most. */
+  records: number;
+  /** Of them, those its removal would not bring back, at most, per object. */
+  notComingBack: Array<{ objectApiName: string; rows: number }>;
+}
+
 /** What a run writes, as counted before its first write. */
 export interface SyncCountedWrite {
   objects: SyncCountedObject[];
@@ -254,6 +262,12 @@ export interface SyncCountedWrite {
    * with them (`withPersonAccountsUpdated`). Absent when none.
    */
   personAccountsUpdated?: { rows: number; batchSize: number };
+  /**
+   * What the run would delete, told of a run someone answers for
+   * ({@link SyncWriteGate.asks}) when its removal would not bring some of it
+   * back: asked about, whatever the run writes. Absent otherwise.
+   */
+  deletions?: SyncDeletionsForeseen;
   /**
    * The requests the run sends once its writes are through to read back the
    * record type the target gave the records it created without one: the
@@ -762,6 +776,8 @@ export interface MeasuredSyncWrite {
   runEmails?: RunEmails;
   /** Whether it came with the accord for them ({@link SyncWriteMeasures.emails}). */
   emailsAccepted: boolean;
+  /** See {@link SyncCountedWrite.deletions}. */
+  deletions?: SyncDeletionsForeseen;
 }
 
 /**
@@ -1169,6 +1185,7 @@ export async function measureSyncWrite(
     ...(checkpointFailed !== undefined ? { checkpointFailed } : {}),
     ...(runEmails !== undefined ? { runEmails } : {}),
     emailsAccepted: measures.emails.accepted,
+    ...(counted.deletions !== undefined ? { deletions: counted.deletions } : {}),
   };
 }
 
@@ -1342,13 +1359,14 @@ export async function gateSyncWrite(
   const { check, storage, emails, api } = measured;
   const [stop] = syncGateStops(measured, input);
   if (stop) return { go: false, ...stop };
-  if (check.total === 0) return { go: true, asked: false };
+  const deletions = input.policy === 'ask' ? measured.deletions : undefined;
+  if (check.total === 0 && !deletions) return { go: true, asked: false };
   const emailsGate = measured.runEmails?.gate;
   if (input.policy !== 'ask') {
     return { go: true, asked: false, ...runEmailsSaidOf(emailsGate, measured.emailsAccepted) };
   }
   const unwritable = check.unwritable ?? [];
-  if (check.verdict === 'writes') {
+  if (check.verdict === 'writes' && !deletions) {
     return { go: true, asked: false, ...runEmailsSaidOf(emailsGate, false) };
   }
   const line = largeVolumeThreshold(input.orgTier);
@@ -1368,6 +1386,7 @@ export async function gateSyncWrite(
         counted: true,
         ...(check.overwrites !== undefined ? { overwrites: check.overwrites } : {}),
         ...(check.owedLookups !== undefined ? { owedLookups: check.owedLookups } : {}),
+        ...(deletions ? { deletions } : {}),
         ...(overEmails.length > 0 ? { emails: overEmails } : {}),
         ...(unreadEmails.length > 0 ? { emailsUnread: unreadEmails } : {}),
         ...(check.emailsUnread !== undefined ? { emailsUncounted: check.emailsUnread } : {}),
@@ -1514,6 +1533,8 @@ export function unwritableRefusal(
  * simulation by them.
  */
 export interface SyncWriteGate {
+  /** Whether someone answers for the run: what only a question says is then read for it. */
+  readonly asks?: boolean;
   /** Measure the records a simulation counted, asking nobody. */
   measure(counted: SyncCountedWrite): Promise<SyncWriteCheck>;
   /**
@@ -1542,6 +1563,7 @@ export function syncWriteGate(
   wouldStop?: (stops: readonly SyncGateStop[]) => void,
 ): SyncWriteGate {
   return {
+    asks: decide.policy === 'ask',
     measure: async (counted) => {
       const measured = await measureSyncWrite(counted, measures);
       wouldStop?.(syncGateStops(measured, decide));
@@ -1655,6 +1677,7 @@ export function mutingSyncWriteGate(
   };
   return {
     gate: {
+      ...(gate.asks !== undefined ? { asks: gate.asks } : {}),
       measure: (counted) => gate.measure(counted),
       hold: async (toWrite) => {
         const counted = withPersonAccountsUpdated(toWrite);

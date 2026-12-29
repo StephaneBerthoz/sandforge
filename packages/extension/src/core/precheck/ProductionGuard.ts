@@ -320,6 +320,12 @@ export interface WriteConfirmation {
    * Absent when none.
    */
   owedLookups?: number;
+  /**
+   * Of a Sync run that deletes in the target what the source deleted: how
+   * many records, at most, and of them those the removal of the run would not
+   * bring back, per object. Absent when each would come back.
+   */
+  deletions?: { records: number; notComingBack: Array<{ objectApiName: string; rows: number }> };
   /** The org the run writes to, as the user knows it. */
   org: string;
   orgTier: SafetyTier;

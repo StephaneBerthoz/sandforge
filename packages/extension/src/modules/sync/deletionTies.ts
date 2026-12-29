@@ -383,36 +383,44 @@ export function neverBackOf(
   return lost;
 }
 
-/** What {@link neverBackOf} is asked with, of deletions not made yet. */
+/** What a dry run says of the records of an object the removal of the run would not bring back. */
+export const mayNotComeBackWords = (records: number, objectApiName: string): string =>
+  `Up to ${records} record(s) of ${objectApiName} would be deleted before a record they hang ` +
+  'from or name, which the run would delete too: Salesforce restores none of those from the ' +
+  'recycle bin, so the removal of the run could not bring them back. Export them first to keep ' +
+  'them.';
+
+/** What {@link foreseeNeverBack} is asked with. */
 export interface DeletionsForeseen {
-  /** Per object, the records of the target to delete. */
-  deletes: ReadonlyMap<string, readonly string[]>;
-  /** The objects in the order the run writes them. */
+  /** The objects the run may delete from, in the order it writes them. */
   written: readonly string[];
+  /** The records of the target it would delete of one: asked only where a lookup ties the objects. */
+  named: (objectApiName: string) => Promise<readonly string[]>;
   describe?: (objectApiName: string) => Promise<TyingFields>;
   query?: (soql: string) => Promise<readonly unknown[]>;
   signal?: AbortSignal;
 }
 
 /**
- * Per object, how many of the records of `deletes` the removal of the run
- * would not bring back; an object with none is absent. One the target would
- * not read the lookups of goes on its own, and is not counted.
+ * Per object, how many of the records a run would delete its removal would
+ * not bring back, at most; an object with none is absent. One the target
+ * would not read the lookups of goes on its own, and is not counted.
  */
 export async function foreseeNeverBack({
-  deletes,
   written,
+  named,
   describe,
   query,
   signal,
 }: DeletionsForeseen): Promise<ReadonlyMap<string, number>> {
-  const names = written.filter((name) => (deletes.get(name)?.length ?? 0) > 0).reverse();
+  const names = [...written].reverse();
   const among = await relationsAmong(names, describe);
   const counts = new Map<string, number>();
   if (among.relations.every(({ kind }) => kind === 'lookup')) return counts;
   const records: RecordTies[] = [];
   for (const name of names) {
-    records.push(...(await tiesOf(name, deletes.get(name) ?? [], among, query, signal)).records);
+    const ids = await named(name);
+    if (ids.length > 0) records.push(...(await tiesOf(name, ids, among, query, signal)).records);
   }
   for (const { objectApiName } of neverBackOf(records, sendingOrder(names, among.relations))) {
     counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
