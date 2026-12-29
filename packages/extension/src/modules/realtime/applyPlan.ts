@@ -74,13 +74,7 @@ export function applyPlanFor(
       }
       // Nor can it tell which of them are related to the other objects'.
       if (entry.relatedOnly) {
-        throw new Error(
-          `${apply.objectApiName}: the saved Sync configuration "${config.name}" copies only the ` +
-            `${apply.objectApiName} records related to those of its other objects, and a ` +
-            'Real-Time session writes every change of the object. Run the configuration from ' +
-            `the Sync page, or match ${apply.objectApiName} by an external id to write all its ` +
-            'changes.',
-        );
+        throw new Error(say(SESSION_TEXTS.configRelatedOnly, named));
       }
       // Applied, such a rule would change every field of every change written.
       const fieldless = fieldlessTransformRules([entry]);

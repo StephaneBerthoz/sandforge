@@ -124,6 +124,11 @@ export const SESSION_TEXTS = {
     '{object}: the saved Sync configuration "{name}" copies only the {object} records its filter ' +
     'keeps, and a Real-Time session writes every change of the object. Run the configuration from ' +
     'the Sync page, or match {object} by an external id to write all its changes.',
+  configRelatedOnly:
+    '{object}: the saved Sync configuration "{name}" copies only the {object} records related to ' +
+    'those of its other objects, and a Real-Time session writes every change of the object. Run ' +
+    'the configuration from the Sync page, or match {object} by an external id to write all its ' +
+    'changes.',
   configRuleNoField:
     '{object}: the saved Sync configuration "{name}" cannot be applied. The rule {rules} on ' +
     '{object} names no field: open the configuration and pick its field. Without one it would ' +

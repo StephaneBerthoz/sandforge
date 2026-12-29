@@ -241,6 +241,11 @@ describe('applyPlanFor', () => {
       'Lead : la configuration Sync enregistrée « Leads nightly » ne copie que les enregistrements Lead que son filtre garde',
     ],
     [
+      'copies only the records related to the other objects',
+      () => saved({ objects: [leadEntry({ relatedOnly: true })] }),
+      'Lead : la configuration Sync enregistrée « Leads nightly » ne copie que les enregistrements Lead liés à ceux de ses autres objets',
+    ],
+    [
       'has rules on it that name no field',
       () =>
         saved({
