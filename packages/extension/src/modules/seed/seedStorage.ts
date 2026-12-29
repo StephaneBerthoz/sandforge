@@ -159,6 +159,11 @@ export interface SeedWritePath {
    * page. The command line's is among what it sent ({@link sentBefore}).
    */
   automationRead?: number;
+  /**
+   * The reads of how the target dates the records of other runs the seed
+   * writes under (`MovedDates.readsAtMost`). Absent, none.
+   */
+  datesRead?: (objects: ReadonlyArray<{ rows: number }>) => number;
 }
 
 /** Whether `rules` say a duplicate rule watches `objectApiName`, whatever its case; nothing when they do not say. */
@@ -238,14 +243,21 @@ export function seedWritesEstimate(
 
 /**
  * The API requests a seed's run makes of its target: its writes
- * ({@link seedWritesEstimate}), and what it reads of the target as it writes
- * them ({@link seedRunReads}). What the gate holds the run to, and a fit.
+ * ({@link seedWritesEstimate}), what it reads of the target as it writes
+ * them ({@link seedRunReads}), and of the records of other runs it writes
+ * under ({@link SeedWritePath.datesRead}). What the gate holds the run to, and
+ * a fit.
  */
 export function seedRequestsEstimate(
   template: Pick<SeedTemplate, 'objects' | 'relations'>,
   path: SeedWritePath = {},
 ): number {
-  return seedWritesEstimate(template, path) + seedRunReads(template, path);
+  const rows = template.objects.map(({ recordCount }) => ({ rows: recordCount }));
+  return (
+    seedWritesEstimate(template, path) +
+    seedRunReads(template, path) +
+    (path.datesRead?.(rows) ?? 0)
+  );
 }
 
 /**

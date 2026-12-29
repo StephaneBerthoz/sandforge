@@ -191,6 +191,8 @@ import {
 } from './SeedOpsHandler.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { FieldInfo } from '../../modules/forge/ForgeExecutor.js';
+import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import { contactPointsOfRun, neutralizeSyncRows } from '../../modules/sync/syncContactPoints.js';
 import {
   encryptedUnreadOf,
@@ -1441,13 +1443,14 @@ export class SeedCloneHandler implements DomainHandler {
       const duplicates = cloneRuledRequests(rowsCounted, duplicateRules);
       const api = apiBudgetCheckOf(
         {
-          run: cloneRequestsEstimate(rowsCounted, {
-            threshold: robustnessConfigOf(this.deps).bulk.threshold,
-            perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
-            duplicateRules,
-            ...previewed,
-            automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
-          }),
+          run:
+            cloneRequestsEstimate(rowsCounted, {
+              threshold: robustnessConfigOf(this.deps).bulk.threshold,
+              perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
+              duplicateRules,
+              ...previewed,
+              automationRead: sentNames.length > 0 ? automationReadRequests(automationRead) : 0,
+            }) + datesIn(parsed.targetOrgId).readsAtMost(rowsCounted),
           ...(duplicates > 0 ? { duplicates } : {}),
           ...checkpointPartOf(checkpoint?.planned),
           ...deliverabilityPartOf(emailsOfRun?.ofRun),
@@ -1623,7 +1626,7 @@ export class SeedCloneHandler implements DomainHandler {
       // alike: half of what its gate read the org has left past its own
       // requests. The result of an object says what a limit cost it.
       const splitting = limitSplitting(splitAllowanceAnswerOf(api).splitAllowance);
-      const writer = new BulkDataWriter({
+      const sending = new BulkDataWriter({
         ...(kept
           ? {
               calls: seedWriterCalls(kept, (count) => {
@@ -1661,6 +1664,9 @@ export class SeedCloneHandler implements DomainHandler {
         splitOnLimits: true,
         splitting,
       });
+      // What it dates anew of the records of other runs, kept for their removals.
+      const dates = datesIn(parsed.targetOrgId, operationId);
+      const writer = dates.writing(removalOrg(targetConn, 'seed:clone:execute'), sending);
       // What the gate counted for the records a duplicate rule refuses is kept
       // for them; past it, each comes out of the smaller calls it allowed.
       writer.limitSmallerCallsBy(api);

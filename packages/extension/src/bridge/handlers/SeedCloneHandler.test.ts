@@ -80,7 +80,8 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { LineageStore } from '../../modules/audit/lineage.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
-import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { noteStorageWritten, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { DATED_ORG } from '../../test/datedAccount.js';
 import type { LiveOperation } from '../../modules/monitor/LiveOperationTracker.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
@@ -2569,12 +2570,15 @@ describe('SeedCloneHandler', () => {
       });
 
       /** Preview the contacts again, counted at `count`: the run follows that preview. */
-      async function previewContacts(count: number): Promise<void> {
+      async function previewContacts(count: number, targetOrgId = 'tgt-org'): Promise<void> {
         fetcher.countRecords.mockResolvedValue(count);
         fetcher.fetchSample.mockResolvedValue([]);
         linker.resolveInsertOrder.mockReturnValue(['Contact']);
         await handler.handle(
-          buildMsg('seed:clone:preview', clonePayload({ objects: [{ objectApiName: 'Contact' }] })),
+          buildMsg(
+            'seed:clone:preview',
+            clonePayload({ targetOrgId, objects: [{ objectApiName: 'Contact' }] }),
+          ),
         );
         vi.mocked(deps.broker.postToWebview).mockClear();
       }
@@ -2758,6 +2762,31 @@ describe('SeedCloneHandler', () => {
         expect(
           String((posted(deps, 'operation:failed')[0]?.payload as { error?: string }).error),
         ).toContain(`${LOCK_RESENDS_NOT_COUNTED} Nothing was written.`);
+      });
+
+      it('counts the reads that keep the dates it moves on the records of the other runs of the target', async () => {
+        noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
+        oneRequestLeft([]);
+        await previewContacts(400, DATED_ORG);
+
+        await handler.handle(
+          buildMsg(
+            'seed:clone:execute',
+            clonePayload({ targetOrgId: DATED_ORG, objects: [{ objectApiName: 'Contact' }] }),
+          ),
+        );
+
+        // Beside its other requests, the contact's describe, and what each
+        // 200 of them go under, before and after the write, three levels up.
+        expect(posted(deps, 'operation:failed')).toEqual([
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              error: expect.stringContaining(
+                `The run takes about ${14 + 5 + 4 + (1 + 2 * 6)} API requests`,
+              ),
+            }),
+          }),
+        ]);
       });
 
       it('counts again by REST the contacts a duplicate rule watching them may refuse in the job', async () => {

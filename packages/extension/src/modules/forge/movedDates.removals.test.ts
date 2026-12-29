@@ -11,7 +11,8 @@ import { noteRunBegun, noteRunWritten } from '../audit/auditTrail';
 import type { SyncRunKept, SyncRunRemovalState } from '../sync/SyncRunCreations';
 import { removeSyncRun } from '../sync/SyncRunRemoval';
 import { removeRunRecords, type RemovalOrg } from './ForgeRunRemoval';
-import { datesIn } from './movedDates';
+import { datedWrites } from './cloneDates';
+import { datesIn, type MovedDates } from './movedDates';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -334,6 +335,46 @@ describe('two runs tied in one org, the later taken back first', () => {
     });
     expect(leftOf(only)).toEqual({});
     expect(watched).toBe(org.requests - again);
+  });
+});
+
+describe('a run that writes lines under the opportunity of another, which the org dates as it writes', () => {
+  const lines = [1, 2].map((n) => ({ OpportunityId: OPPORTUNITY, Quantity: n }));
+  /** How each kind of run writes, the dates it moves kept. */
+  const WRITES: Record<string, (dates: MovedDates) => Promise<unknown>> = {
+    "a sync's writer": (dates) => dates.writing(org, org).create('OpportunityLineItem', lines),
+    "a seed's insert": (dates) =>
+      dates.inserting(org, async (_orgId, objectApiName, rows) => {
+        const made = (await org.create(objectApiName, rows)) as Array<{ id: string }>;
+        return { successIds: made.map(({ id }) => id), errors: [] };
+      })(ORG, 'OpportunityLineItem', lines, 200),
+    "a clone's calls": (dates) =>
+      datedWrites(
+        {
+          insertRecords: (_orgId: string, objectApiName: string, rows: typeof lines) =>
+            org.create(objectApiName, rows),
+        },
+        () => ({ orgId: ORG, dates, org }),
+      ).insertRecords(ORG, 'OpportunityLineItem', lines),
+  };
+
+  it.each(Object.entries(WRITES))('takes both back whole, written by %s', async (_how, write) => {
+    const before = wrote('earlier', 'sync', 0, TIED[ROLE_OF].earlier);
+    const run = { action: 'sync_execute', orgId: ORG, operationId: 'later' } as const;
+    noteRunBegun(run, 0, new Date(sec(LATER)));
+    const dates = datesIn(ORG, 'later');
+    await write(dates);
+    expect(org.all('Opportunity')[0].LastModifiedDate).not.toBe(sec(5));
+
+    // Taken back at once, its lines dated now.
+    const after: Run = {
+      id: 'later',
+      kind: 'sync',
+      from: (Date.now() - BEGAN) / 1000 - 30,
+      created: org.all('OpportunityLineItem').map(({ Id }) => ['OpportunityLineItem', String(Id)]),
+    };
+    expect(await takenBack(after)).toEqual({});
+    expect(await takenBack(before)).toEqual({});
   });
 });
 

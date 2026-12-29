@@ -27,9 +27,11 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import { MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
+import { MovedDates } from '../src/modules/forge/movedDates.js';
 import {
   noteStorageBegun,
   noteStorageSaid,
+  noteStorageWritten,
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
 import { main, seedInterruptedLine, seedWritePathOf } from './sandforge-seed.js';
@@ -950,6 +952,27 @@ describe('a seed from the command line', () => {
     // The dry run says what the run would send, the org typed among it.
     expect(planned.apiRequests.estimate).toBeGreaterThanOrEqual(summary.apiRequests.sent);
     expect(planned.apiRequests.sent).toBeLessThan(summary.apiRequests.sent);
+  });
+
+  it('keeps the dates it moves on the records of the other runs of its org, and prices the reads that takes', async () => {
+    const around = vi.spyOn(MovedDates.prototype, 'around');
+    const priced = async (...flags: string[]): Promise<number> => {
+      routedOrg();
+      stdout.length = 0;
+      await main(argv(150, ...flags, '--json'));
+      return (JSON.parse(stdout.join('')) as { apiRequests: { estimate: number } }).apiRequests
+        .estimate;
+    };
+    const alone = await priced('--dry-run');
+    noteStorageWritten('00D000000000002AAA', { Account: 1 }, { over: [] });
+
+    // A describe, and what one call of 150 assets goes under, before and after it, three levels up.
+    expect(await priced('--dry-run')).toBe(alone + 1 + 6);
+    expect(around).not.toHaveBeenCalled();
+    await priced();
+    expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual([
+      ['Asset', 'write'],
+    ]);
   });
 
   it('prices an object the org requires more fields of in the slices its run cuts it in, read before its gate', async () => {

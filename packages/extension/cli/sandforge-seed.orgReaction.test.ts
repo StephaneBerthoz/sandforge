@@ -339,6 +339,9 @@ describe('sandforge seed, what the target did after the run', () => {
   it('goes without the read when only the read takes the run past the requests the org has left', async () => {
     fakeOrg();
     await main(argv('--json'));
+    // Priced beside an earlier run, whose records it reads the dates of, as the one below.
+    stdout.length = 0;
+    await main(argv('--json'));
     const priced = (summary()['apiRequests'] as { estimate: number }).estimate;
     stdout.length = 0;
     stderr.length = 0;

@@ -25,7 +25,12 @@ import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
-import { noteStorageBegun, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import {
+  noteStorageBegun,
+  noteStorageWritten,
+  uncountedWritesOf,
+} from '../../modules/forge/storageWritten.js';
+import { DATED_ORG } from '../../test/datedAccount.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 
@@ -814,6 +819,24 @@ describe('frozen:load, the daily API requests its target has left', () => {
 
     expect(posted('frozen:load:error')[0]?.payload.code).toBe('FROZEN_STORAGE_EXCEEDED');
     expect(uncountedWritesOf(orgId, 0, () => 2048)).toBeUndefined();
+  });
+
+  it('counts the reads that keep the dates it moves on the records of the other runs of its target', async () => {
+    const priced = async (): Promise<number | undefined> => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      target(10_000);
+      await load({ targetOrgId: DATED_ORG });
+      const said = posted('frozen:load:response')[0]?.payload.report as
+        | { apiRequests?: FrozenLoadApiRequests }
+        | undefined;
+      return said?.apiRequests?.estimate;
+    };
+    const alone = await priced();
+    noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
+
+    // Of the accounts and of the contact, a describe, and what their one call
+    // goes under, before and after it, three levels up.
+    expect(await priced()).toBe((alone ?? 0) + 2 * (1 + 6));
   });
 
   it('counts the lease of its mute: a load that fits without it is refused with it', async () => {

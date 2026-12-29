@@ -49,6 +49,8 @@ import { applyPlanFor } from '../../modules/realtime/applyPlan.js';
 import { REALTIME_CLIENT_ID, changeEventChannel } from '../../modules/realtime/changeEvent.js';
 import { fayeTransport, type CometdTransport } from '../../modules/realtime/cometdTransport.js';
 import { readApiBudget } from '../../modules/forge/ForgeRunGate.js';
+import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import {
   CHANNEL_MEMBERS_QUERY,
   channelMembersOf,
@@ -199,13 +201,16 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
         requestsLeft: async () => (await readApiBudget(await connect(orgId))).remaining,
         log: (message) => deps.log(message),
       });
+      // One too: what the session's writes date anew of the records of other
+      // runs, kept for their removals.
+      const dates = datesIn(orgId);
       return async (config, records, contactPoints) => {
         const pooled = await connect(orgId);
         // The same session, announcing itself: the org writes the client id
         // into every change event these writes cause (`changeOrigin`), which is
         // how a session knows its own writes when they come back.
         const connection = await connectionAnnouncing(pooled, REALTIME_CLIENT_ID);
-        const writer = new BulkDataWriter({
+        const sending = new BulkDataWriter({
           connection,
           bulkExecutor: new BulkApiExecutor(robustness.bulk.threshold),
           bulkManager: bulkManagerOf(deps),
@@ -225,6 +230,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
           splitOnLimits: true,
           splitting: await splittingNow(),
         });
+        const writer = dates.writing(removalOrg(pooled, 'realtime'), sending);
         const dataSync = new DataSync({
           upsert: (objectName, externalIdField, rows, batchSize) =>
             writer.upsert(objectName, externalIdField, rows, batchSize),

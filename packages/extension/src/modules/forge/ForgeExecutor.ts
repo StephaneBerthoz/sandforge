@@ -408,6 +408,8 @@ import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './chan
 import { targetClock } from './journalClock.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsOfTheWrite } from './readsOfTheWrite.js';
+import { CloneDates } from './cloneDates.js';
+import type { MovedDates } from './movedDates.js';
 import { ResumeStamps } from './resumeStamps.js';
 import { isDoneBefore, wasWrittenBefore } from './writtenBefore.js';
 import {
@@ -1187,7 +1189,8 @@ export interface ForgeWriteBoundary {
    * The requests the write sends the target besides its rows, at most: its
    * clock, the dates it gave the records, its record types' picklists, the
    * users the rows name, what the platform wrote, and the missing parents it
-   * copies, each in a call of its own (`readsOfTheWrite`).
+   * copies, each in a call of its own (`readsOfTheWrite`); and the dates of
+   * the records of other runs it writes under (`CloneDates`).
    * Absent when there is none, and of a clone of the whole org, whose gate
    * prices them by the object.
    */
@@ -1647,6 +1650,8 @@ export interface ForgeExecutorDeps extends InsertsAlone, JudgesTheSecondPass {
    * row inserted.
    */
   runningUser?: (orgId: string) => Promise<string | undefined>;
+  /** The dates a run moves on the records of other runs into an org, kept for their removals (`CloneDates`). */
+  datesOf?: (orgId: string) => MovedDates;
   /**
    * The time an org says it is, as SOAP `getServerTimestamp` answers it: what
    * a real run keeps the target's clock by (`journalClock`). Optional: without
@@ -5471,6 +5476,8 @@ export class ForgeExecutor {
   private readonly rowDeps: ForgeExecutorDeps;
   /** What a part that takes a run up keeps of how its writes date the records of the parts before it. */
   private readonly stamps = new ResumeStamps(() => this.target.gone);
+  /** What a run keeps of how its writes date the records of other runs. */
+  private readonly dates = new CloneDates(() => this.target.gone);
 
   /**
    * @param deps - Injected dependencies for org data operations. Their reads
@@ -5478,7 +5485,9 @@ export class ForgeExecutor {
    *   (`readingInColumnGroups`).
    */
   constructor(deps: ForgeExecutorDeps) {
-    const writes = this.stamps.watching(this.target.watching(readingInColumnGroups(deps)));
+    const writes = this.stamps.watching(
+      this.dates.watching(this.target.watching(readingInColumnGroups(deps))),
+    );
     this.deps = this.unreached.waitingOut(writes);
     this.rowDeps = this.unreached.waitingOut(writes, UPDATES_ALONE);
   }
@@ -5918,6 +5927,7 @@ export class ForgeExecutor {
     store?.orgClock(targetClock(this.deps.orgTime, targetOrgId, () => this.target.gone));
     // From here on, each write says how it finds and leaves the earlier parts' records.
     await this.stamps.begin(store, this.deps, targetOrgId, options?.retried?.created);
+    this.dates.begin(this.deps, targetOrgId);
     // Named in the journal before the first write, as a sample's plan is: a
     // part that takes the run up writes these roots, and reads no query again.
     if (roots && store && !roots.fromTheJournal) {
@@ -6983,7 +6993,8 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const told = await this.toldAtTheGate(state, objects);
-      const writeReads = await this.writeReadsOf(state, told, typeReads.readBack);
+      const writeReads =
+        (await this.writeReadsOf(state, told, typeReads.readBack)) + this.dates.readsAtMost(told);
       const answer = await config.beforeWrite({
         objects: told,
         ...(capped ? { capped } : {}),
@@ -8778,7 +8789,10 @@ export class ForgeExecutor {
     const { readBack, ...again } = await this.recordTypeRequests(state, objects);
     const atTheGate = await this.toldAtTheGate(state, objects);
     // A clone of the whole org prices them by the object (`forgeRequestPartsOf`).
-    const writeReads = everything ? 0 : await this.writeReadsOf(state, atTheGate, readBack);
+    const datesRead = this.dates.readsAtMost(atTheGate);
+    const writeReads = everything
+      ? 0
+      : (await this.writeReadsOf(state, atTheGate, readBack)) + datesRead;
     const answer = await beforeWrite({
       objects: atTheGate,
       ...(perObject !== undefined && pastTheCap.length > 0
@@ -8787,7 +8801,7 @@ export class ForgeExecutor {
       ...(readBack !== undefined ? { readBack } : {}),
       ...(everything ? {} : again),
       ...(writeReads > 0 ? { writeReads } : {}),
-      ...(wholeOrg ? { wholeOrg } : {}),
+      ...(wholeOrg ? { wholeOrg: { ...wholeOrg, ...(datesRead > 0 ? { datesRead } : {}) } } : {}),
       dryRun: config.dryRun,
     });
     await this.afterTheGate(state, answer, objects);

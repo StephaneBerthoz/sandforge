@@ -215,13 +215,8 @@ export type DatesOrg = Pick<RemovalOrg, 'query' | 'describe' | 'userId'> &
 /** A write that may move the dates of records beside those it goes to. */
 export type WriteBeside =
   | { objectApiName: string; does: 'delete' | 'undelete'; ids: readonly string[] }
-  /** `whole`: each row holds every lookup the record has, and nothing is read for them. */
-  | {
-      objectApiName: string;
-      does: 'write';
-      rows: ReadonlyArray<Record<string, unknown>>;
-      whole?: true;
-    };
+  /** A row with an Id changes that record: what it hangs from is read too, beside what the row names. */
+  | { objectApiName: string; does: 'write'; rows: ReadonlyArray<Record<string, unknown>> };
 
 /**
  * What a run writes to an org through: the object first, then its records or
@@ -363,6 +358,21 @@ export class MovedDates {
     });
   }
 
+  /**
+   * The requests these reads take, for the gate that prices a run by the
+   * records of each object it writes: none where no other run is known to
+   * have written to the org; else, a describe of each object and, per call of
+   * 200 records, the reads before and after it of what it goes under, every
+   * level up, no more than {@link READS_AT_MOST} in all.
+   */
+  readsAtMost(objects: ReadonlyArray<{ rows: number }>): number {
+    if (!this.keeps()) return 0;
+    const requests = objects
+      .filter(({ rows }) => rows > 0)
+      .reduce((sum, { rows }) => sum + 1 + 2 * LEVELS_READ * Math.ceil(rows / RECORDS_PER_CALL), 0);
+    return Math.min(READS_AT_MOST, requests);
+  }
+
   /** `writer`, through which a run writes to `org`, the dates its writes move kept. */
   writing<W extends RunWriter>(org: DatesOrg, writer: W): W {
     if (this.file === undefined) return writer;
@@ -382,12 +392,7 @@ export class MovedDates {
             asked,
             write.does === 'delete'
               ? { objectApiName, does: 'delete', ids: records.filter(isId) }
-              : {
-                  objectApiName,
-                  does: 'write',
-                  rows: records.filter(isRow),
-                  ...(write.does === 'insert' ? { whole: true } : {}),
-                },
+              : { objectApiName, does: 'write', rows: records.filter(isRow) },
             send,
             write.does === 'insert' ? madeIn : undefined,
           );
@@ -403,7 +408,7 @@ export class MovedDates {
     return (...sent) =>
       this.around(
         asked,
-        { objectApiName: sent[1], does: 'write', rows: sent[2], whole: true },
+        { objectApiName: sent[1], does: 'write', rows: sent[2] },
         () => insert(...sent),
         ({ successIds }) => successIds,
       );
@@ -578,7 +583,6 @@ export class MovedDates {
         Object.entries(row).some(([field, value]) => field !== 'Id' && isId(value)),
       );
       if (naming) gather(named, write.rows, await this.lookupsOf(org, objectApiName, true));
-      if (write.whole) return named;
     }
     if (ids.length === 0) return named;
     if (objectApiName === DOCUMENT) {
@@ -818,7 +822,7 @@ function isRow(value: unknown): value is Record<string, unknown> {
 }
 
 /** The ids of the records an insert answers it made. */
-function madeIn(answer: unknown): string[] {
+export function madeIn(answer: unknown): string[] {
   return (Array.isArray(answer) ? answer : [answer]).flatMap((one: unknown) =>
     isRow(one) && one.success === true && isId(one.id) ? [one.id] : [],
   );
@@ -879,7 +883,7 @@ function stampsOf(objectApiName: string, rows: readonly unknown[]): StampOf[] {
 }
 
 /** `org`, each object described once, and its user asked once, for the removal and for these reads. */
-function onceEach(org: DatesOrg): Required<DatesOrg> {
+export function onceEach(org: DatesOrg): Required<DatesOrg> {
   const described = new Map<string, Promise<unknown>>();
   let user: Promise<string> | undefined;
   return {

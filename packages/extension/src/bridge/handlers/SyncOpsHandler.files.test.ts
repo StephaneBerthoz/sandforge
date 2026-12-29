@@ -24,6 +24,14 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 }));
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import {
+  DATED_ACCOUNT,
+  DATED_ORG,
+  TO_AN_ACCOUNT,
+  datesKept,
+  withDatedAccount,
+} from '../../test/datedAccount.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -279,6 +287,36 @@ describe('a saved configuration that copies files', () => {
     expect(deps.log).toHaveBeenCalledWith(
       '[sync] run-1 files: 1 file(s), 10 B copied, 0 skipped past the caps',
     );
+  });
+
+  it('keeps the dates its records and their files give those of other runs, for their removals', async () => {
+    mockOrgs();
+    const writing = vi.spyOn(MovedDates.prototype, 'writing');
+    const orgOf = vi.mocked(getJsforceConnection).getMockImplementation();
+    // The account it matches is another run's, dated anew by the file published on it.
+    const upsert = async () => [{ id: DATED_ACCOUNT, success: true, errors: [], created: false }];
+    const located = { ...TO_AN_ACCOUNT, name: 'FirstPublishLocationId' };
+    const target = withDatedAccount({
+      ...((await orgOf?.('tgt-org', deps.orgRegistry, deps.orgManager)) as object),
+      sobject: () => ({ upsert }),
+      describe: async (name: string) => ({
+        fields: name === 'ContentVersion' ? [located] : ACCOUNT_FIELDS,
+      }),
+    });
+    vi.mocked(getJsforceConnection).mockImplementation(async (orgId, ...rest) =>
+      orgId === DATED_ORG ? (target as never) : await orgOf!(orgId, ...rest),
+    );
+    const config = savedConfig({ targetOrgId: DATED_ORG });
+    store.save(config);
+
+    await send(handler, 'sync:execute', 'run-1', config);
+
+    const [response] = posted(deps, 'sync:execute:response');
+    expect(response.payload).toMatchObject({ status: 'success' });
+    expect(writing.mock.contexts[0]).toMatchObject({
+      options: { orgId: DATED_ORG, itself: 'run-1' },
+    });
+    expect(datesKept()).toEqual([expect.objectContaining({ id: DATED_ACCOUNT })]);
   });
 
   it('simulates the same run: the files and bytes, with nothing read, written or kept', async () => {

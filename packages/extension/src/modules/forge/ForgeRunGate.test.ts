@@ -2615,6 +2615,14 @@ describe('the named parts of a run’s API requests', () => {
     );
   });
 
+  it('counts the reads of how the target dates the records of other runs, those of a clone of the whole org too, which counts them for no object', () => {
+    const plan = writePlanOf([{ objectApiName: 'Account', rows: rows(60) }]);
+    for (const bulk of [undefined, {}]) {
+      const { run } = forgeRequestPartsOf({ plan, bulk });
+      expect(forgeRequestPartsOf({ plan, bulk, othersDatesRead: 9 })).toEqual({ run: run + 9 });
+    }
+  });
+
   it('counts a request per Knowledge article, and the read of which are still drafts', () => {
     const plan = writePlanOf([
       { objectApiName: 'Case', rows: rows(400) },

@@ -39,7 +39,8 @@ vi.mock('../../modules/seed/CsvValidator.js', () => ({
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
-import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { noteStorageWritten, uncountedWritesOf } from '../../modules/forge/storageWritten.js';
+import { DATED_ORG } from '../../test/datedAccount.js';
 import { AUTOMATION_READ_MOST } from '../../modules/forge/TargetAutomationReader.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
@@ -392,6 +393,28 @@ describe('SeedCsvHandler', () => {
       expect(String((error.payload as { message?: string }).message)).toContain(
         `${LOCK_RESENDS_NOT_COUNTED} Nothing was written.`,
       );
+    });
+
+    it('counts the reads that keep the dates it moves on the records of the other runs of the org', async () => {
+      mockGetConn.mockResolvedValue({
+        describe: vi.fn().mockResolvedValue({ fields: [{ name: 'Name', type: 'string' }] }),
+        request: vi.fn(async () => ({ DailyApiRequests: { Max: 15_000, Remaining: 2 } })),
+        limitInfo: undefined,
+      } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+      const records = Array.from({ length: 450 }, (_, i) => ({ name: `Acme ${i}` }));
+      const priced = async (): Promise<number> => {
+        vi.mocked(deps.broker.postToWebview).mockClear();
+        await handler.handle(
+          buildMsg('seed:csv:execute', csvPayload({ records, orgId: DATED_ORG })),
+        );
+        const { message } = posted(deps, 'seed:csv:error')[0]?.payload as { message: string };
+        return Number(/The run takes about (\d+) API requests/.exec(message)?.[1]);
+      };
+      const alone = await priced();
+      noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
+
+      // A describe, and what each call of 200 goes under, before and after it, three levels up.
+      expect(await priced()).toBe(alone + 1 + 3 * 6);
     });
 
     it('counts the API requests of the rows it sends alone, not of one left out for a number it cannot read', async () => {

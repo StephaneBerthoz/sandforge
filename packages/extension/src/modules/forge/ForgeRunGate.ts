@@ -1349,6 +1349,8 @@ export function forgeRequestPartsOf(input: {
   readBack?: number;
   /** What else its write reads of the target, at most (`ForgeWriteBoundary.writeReads`); counted per object with `bulk`. */
   writeReads?: number;
+  /** The reads of how the target dates the records of other runs, which no object says (`WholeOrgMeasures.datesRead`). */
+  othersDatesRead?: number;
   checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>;
   /** What the lease of the mute it holds while it writes sends (`muteLeaseRequests`). */
   mute?: number;
@@ -1441,6 +1443,7 @@ export function forgeRequestPartsOf(input: {
       // Any other run counts them with what else its write reads.
       (bulk ? emailTaskRequestsOfThePlan(input.plan.objects) : 0) +
       dates +
+      Math.max(0, input.othersDatesRead ?? 0) +
       Math.max(0, input.sentBefore ?? 0),
     ...checkpointPartOf(input.checkpoint),
     ...(input.mute !== undefined && input.mute > 0 ? { mute: input.mute } : {}),
@@ -1503,6 +1506,8 @@ export interface WholeOrgMeasures {
    * Absent when none is.
    */
   personAccountsAsBusiness?: number;
+  /** The reads of how the target dates the records of other runs it writes under, at most (`CloneDates`). Absent when none is. */
+  datesRead?: number;
 }
 
 /** Files whose links to their records one query reads, as a clone of the whole org asks for them. */
@@ -1919,6 +1924,7 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
         ? {
             bulk: whole.measures.restOnly ? { restOnly: whole.measures.restOnly } : {},
             ...(files && 'count' in files ? { fileRequests: countedFileRequests(files) } : {}),
+            othersDatesRead: whole.measures.datesRead ?? 0,
           }
         : {}),
     }),

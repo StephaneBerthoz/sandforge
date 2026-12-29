@@ -16,6 +16,8 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { DATED_ORG } from '../../test/datedAccount.js';
+import { MovedDates } from '../../modules/forge/movedDates.js';
 
 type Row = Record<string, unknown>;
 
@@ -94,7 +96,12 @@ function deps(): HandlerDeps {
   } as unknown as HandlerDeps;
 }
 
-async function clone(rows: Row[], target: LimitTriggerOrg, remaining?: number) {
+async function clone(
+  rows: Row[],
+  target: LimitTriggerOrg,
+  remaining?: number,
+  targetOrgId = 'tgt-org',
+) {
   const source = reads(rows);
   const into = { ...reads([], remaining), ...target.connection };
   vi.mocked(getJsforceConnection).mockImplementation((async (id: string) =>
@@ -103,7 +110,7 @@ async function clone(rows: Row[], target: LimitTriggerOrg, remaining?: number) {
   const handler = new SeedCloneHandler(handlerDeps);
   const payload = {
     sourceOrgId: 'src-org',
-    targetOrgId: 'tgt-org',
+    targetOrgId,
     objects: [{ objectApiName: 'Account' }],
     previewId: 'msg-seed:clone:preview',
   };
@@ -170,5 +177,16 @@ describe('a copy of records into an org whose trigger passes a Salesforce limit 
     expect(result).toMatchObject({ status: 'success', totalInserted: 40 });
     expect(result.objectResults[0]).not.toHaveProperty('limitCost');
     expect(result.objectResults[0]).not.toHaveProperty('limitCostOfUpdates');
+  });
+
+  it('writes through what keeps the dates it gives the records of other runs, under its own id', async () => {
+    const writing = vi.spyOn(MovedDates.prototype, 'writing');
+    const result = await clone(accounts(2), limitTriggerOrg(), undefined, DATED_ORG);
+
+    expect(result).toMatchObject({ status: 'success', totalInserted: 2 });
+    expect(writing).toHaveBeenCalledTimes(1);
+    expect(writing.mock.contexts[0]).toMatchObject({
+      options: { orgId: DATED_ORG, itself: 'msg-seed:clone:execute' },
+    });
   });
 });

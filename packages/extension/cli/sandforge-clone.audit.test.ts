@@ -14,7 +14,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 // here, what the command records of what they answered.
 vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/modules/forge/ForgeRunRemoval.js')>();
-  return { ...actual, removalOrg: vi.fn(), removeRunRecords: vi.fn() };
+  return { ...actual, removalOrg: vi.fn(() => ({})), removeRunRecords: vi.fn() };
 });
 let verifierAnswer: ForgeRunVerification;
 vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
@@ -32,6 +32,7 @@ vi.mock('../src/modules/forge/RunVerifier.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { removeRunRecords } from '../src/modules/forge/ForgeRunRemoval.js';
+import { MovedDates } from '../src/modules/forge/movedDates.js';
 import { AuditTrailStore, auditUserKey } from '../src/modules/audit/auditTrail.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
@@ -285,6 +286,20 @@ describe('sandforge-clone --audit', () => {
     ]);
     // A hash of the username, never the username.
     expect(readFileSync(auditPath, 'utf8')).not.toContain(USERNAME);
+  });
+
+  it('keeps the dates it moves on the records of the other runs of its target, not one of its dry run', async () => {
+    const around = vi.spyOn(MovedDates.prototype, 'around');
+    withOrgs();
+    expect(await run(argv('--dry-run'))).toBeUndefined();
+    expect(around).not.toHaveBeenCalled();
+
+    withOrgs();
+    expect(await run(argv())).toBeUndefined();
+    expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual([
+      ['Account', 'write'],
+      ['Contact', 'write'],
+    ]);
   });
 
   it('adds the entry of each run to the trail the file holds', async () => {

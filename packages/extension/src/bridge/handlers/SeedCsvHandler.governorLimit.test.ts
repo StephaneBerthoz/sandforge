@@ -7,6 +7,14 @@ import { SeedCsvHandler } from './SeedCsvHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import {
+  DATED_ACCOUNT,
+  DATED_LINE,
+  DATED_ORG,
+  TO_AN_ACCOUNT,
+  datesKept,
+  withDatedAccount,
+} from '../../test/datedAccount.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
 import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
 
@@ -70,6 +78,18 @@ function importOf(count: number) {
   } as BaseMessage);
 }
 
+/** What the target runs as the rows go in: nothing. */
+const quiet: Parameters<SeedCsvHandler['setTargetAutomation']>[0] = {
+  read: async (_orgId, objects) => ({
+    objectsRead: [...objects],
+    objects: [],
+    unread: [],
+    conditionsNotRead: 0,
+    conditionsBound: 25,
+    requests: 1,
+  }),
+};
+
 describe('a CSV import into an org whose trigger passes a Salesforce limit on a call of 200', () => {
   let deps: HandlerDeps;
   let storage: string;
@@ -97,16 +117,7 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
       limitInfo: undefined,
     } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
     const handler = new SeedCsvHandler(deps);
-    handler.setTargetAutomation({
-      read: async (_orgId, objects) => ({
-        objectsRead: [...objects],
-        objects: [],
-        unread: [],
-        conditionsNotRead: 0,
-        conditionsBound: 25,
-        requests: 1,
-      }),
-    });
+    handler.setTargetAutomation(quiet);
     handler.setRunCreations(nodeSeedRunCreations(storage));
     await handler.handle(importOf(count));
     const response = vi
@@ -202,5 +213,43 @@ describe('a CSV import into an org whose trigger passes a Salesforce limit on a 
 
     expect(answer).toMatchObject({ insertedCount: 150, failedCount: 0 });
     expect(answer).not.toHaveProperty('limitCost');
+  });
+
+  it('keeps the date its contacts give an account another run made, for the removal of that run', async () => {
+    vi.mocked(getJsforceConnection).mockResolvedValue(
+      withDatedAccount({
+        ...limitTriggerOrg().connection,
+        describe: vi.fn().mockResolvedValue({
+          fields: [{ name: 'LastName', type: 'string' }, TO_AN_ACCOUNT],
+        }),
+        limitInfo: undefined,
+      }) as unknown as Awaited<ReturnType<typeof getJsforceConnection>>,
+    );
+    const handler = new SeedCsvHandler(deps);
+    handler.setTargetAutomation(quiet);
+    const columns = [
+      { csvHeader: 'name', sfFieldApiName: 'LastName', sfFieldType: 'string', sfFieldLength: 80 },
+      {
+        csvHeader: 'account',
+        sfFieldApiName: 'AccountId',
+        sfFieldType: 'reference',
+        sfFieldLength: 18,
+      },
+    ];
+    await handler.handle(
+      inboundRequest({
+        id: OPERATION_ID,
+        type: 'seed:csv:execute',
+        timestamp: Date.now(),
+        payload: {
+          orgId: DATED_ORG,
+          objectApiName: 'Contact',
+          records: [{ name: 'Doe', account: DATED_ACCOUNT }],
+          columnMappings: columns,
+        },
+      } as BaseMessage),
+    );
+
+    expect(datesKept()).toEqual([DATED_LINE]);
   });
 });

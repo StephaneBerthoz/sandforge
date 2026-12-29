@@ -10,10 +10,13 @@ import {
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
+import { DATED_ORG } from '../../test/datedAccount.js';
 import { muteLeaseRequests } from './AutomationMuteLease.js';
 import { ForgeExecutor, type ExecuteOptions, type ForgeWriteBoundary } from './ForgeExecutor.js';
 import { forgeRequestPartsOf, writePlanOf } from './ForgeRunGate.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { datesIn } from './movedDates.js';
+import { noteStorageWritten } from './storageWritten.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -300,6 +303,26 @@ describe('the requests a clone sends its target besides its rows', () => {
     });
     // And, at most, the describe of a site and the picklists of its record type.
     expect(priced.run + (priced.readBack ?? 0)).toBe(sent.length + 2);
+  });
+
+  it('are in it with those that keep the dates it moves on the records of other runs, begun anew by each run, of its dry run as of its own', async () => {
+    const asked = vi.fn(() => datesIn(DATED_ORG));
+    const withDates = () => {
+      const { deps } = orgs();
+      return { deps: { ...deps, datesOf: asked } } as unknown as ReturnType<typeof orgs>;
+    };
+    const alone = await run(false, withDates());
+    // No other run wrote to the target: nothing is read of theirs.
+    expect(alone.boundary.writeReads).toBe((await run(false)).boundary.writeReads);
+
+    noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
+    const besideAnother = await run(false, withDates());
+    // A describe of each object, and its calls of 200 read before and after, three levels up.
+    expect(besideAnother.boundary.writeReads).toBe(
+      (alone.boundary.writeReads ?? 0) + 3 * 1 + 6 * (1 + 2 + 1),
+    );
+    expect((await run(true, withDates())).priced).toEqual(besideAnother.priced);
+    expect(asked.mock.calls).toEqual([['tgt'], ['tgt'], ['tgt']]);
   });
 
   it('are in the price of its dry run as in its own', async () => {

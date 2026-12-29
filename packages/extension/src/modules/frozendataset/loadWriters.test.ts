@@ -11,6 +11,7 @@ function writersOver(org: LimitTriggerOrg, signal = new AbortController().signal
   const logged: string[] = [];
   const writers = loadWriters({
     connection: org.connection as unknown as Connection,
+    orgId: 'org',
     threshold: 200,
     bulkManager: new BulkApiManager(5),
     retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },

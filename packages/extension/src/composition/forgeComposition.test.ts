@@ -41,6 +41,7 @@ import type { ForgeCompositionDeps } from './forgeComposition.js';
 import type { ForgeOrchestrator } from '../modules/forge/ForgeOrchestrator.js';
 import type { ForgeServices } from '../bridge/handlers/ForgeHandler.js';
 import { ForgeRemovalPlanStore } from '../modules/forge/ForgeRemovalPlanStore.js';
+import { MovedDates } from '../modules/forge/movedDates.js';
 import { PIIDetector } from '../core/precheck/PIIDetector.js';
 import { SchemaCache } from '../core/metadata/SchemaCache.js';
 import { BulkApiManager } from '../core/engine/BulkApiManager.js';
@@ -238,6 +239,25 @@ describe('initForgeComposition', () => {
     ]);
     for (const [key, count] of describeCalls) {
       expect({ key, count }).toEqual({ key, count: 1 });
+    }
+  });
+
+  it('keeps the dates a run moves on the records of the other runs of its target', async () => {
+    const around = vi.spyOn(MovedDates.prototype, 'around');
+    try {
+      const { orchestrator } = await compose();
+      const graph = await orchestrator.discover(SOQL_CONFIG);
+      await orchestrator.execute(graph, SOQL_CONFIG);
+
+      expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual(
+        [
+          ['Account', 'write'],
+          ['Contact', 'write'],
+          ['Opportunity', 'write'],
+        ],
+      );
+    } finally {
+      around.mockRestore();
     }
   });
 

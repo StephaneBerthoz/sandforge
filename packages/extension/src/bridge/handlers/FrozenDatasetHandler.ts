@@ -2718,20 +2718,23 @@ export class FrozenDatasetHandler implements DomainHandler {
       unread: extractErrorMessage(err),
     }));
     const duplicateRules = duplicateRulesOf(input.read);
+    const rows = input.dataset.objects.map(({ objectApiName, records }) => ({
+      objectApiName,
+      rows: records.length,
+    }));
     const check = apiBudgetCheckOf(
       {
         run:
           loadRequestsEstimate({
-            inserts: input.dataset.objects.map((object) => ({
-              objectApiName: object.objectApiName,
-              rows: object.records.length,
-            })),
+            inserts: rows,
             ...(input.purged ? { purged: input.purged } : {}),
             ...(input.config.identityKeys?.[EMAIL_MESSAGE] ? { emailsKeyed: true } : {}),
             threshold: robustnessConfigOf(this.deps).bulk.threshold,
             ...(duplicateRules ? { duplicateRules } : {}),
             automationRead: automationReadRequests(input.read),
-          }) + (input.replayReads ?? 0),
+          }) +
+          (input.replayReads ?? 0) +
+          datesIn(input.orgId).readsAtMost(rows),
         ...checkpointPartOf(input.checkpoint),
         ...mutePartOf(input.plan),
         ...deliverabilityPartOf(input.emails?.run.ofRun),
@@ -4416,6 +4419,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       // A call a limit of the target's automation refuses goes again smaller, within its gate.
       writers = loadWriters({
         connection: conn,
+        orgId: parsed.targetOrgId,
         threshold: robustnessConfig.bulk.threshold,
         bulkManager: bulkManagerOf(this.deps),
         retryConfig: robustnessConfig.retry,

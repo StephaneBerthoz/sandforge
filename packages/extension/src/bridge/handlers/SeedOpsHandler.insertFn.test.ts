@@ -11,6 +11,14 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import {
+  DATED_ACCOUNT,
+  DATED_LINE,
+  DATED_ORG,
+  TO_AN_ACCOUNT,
+  datesKept,
+  withDatedAccount,
+} from '../../test/datedAccount.js';
 
 const mockGetConn = vi.mocked(getJsforceConnection);
 
@@ -110,7 +118,7 @@ function emptySeedResult(): SeedExecutionResult {
  * Drive `seed:execute` far enough to capture the insert function the handler
  * builds, by standing in for the orchestrator factory.
  */
-async function captureInsertFn(deps: HandlerDeps): Promise<InsertFn> {
+async function captureInsertFn(deps: HandlerDeps, orgId = 'org-1'): Promise<InsertFn> {
   let captured: InsertFn | undefined;
   deps.services = {
     getSandforgeSetting: <T>(_key: string, fallback: T): T => fallback,
@@ -136,7 +144,7 @@ async function captureInsertFn(deps: HandlerDeps): Promise<InsertFn> {
     id: 'req-insert-1',
     type: 'seed:execute',
     timestamp: Date.now(),
-    payload: { orgId: 'org-1', template: seedTemplate(), dryRun: false },
+    payload: { orgId, template: seedTemplate(), dryRun: false },
   });
   await handler.handle(msg);
 
@@ -205,6 +213,22 @@ describe('SeedOpsHandler REST insert error accounting', () => {
 
     expect(result.successIds).toEqual(['001000000000001']);
     expect(result.errors).toEqual(['REQUIRED_FIELD_MISSING: Name']);
+  });
+
+  it('keeps the date its contacts give an account another run made, for the removal of that run', async () => {
+    const create = vi.fn().mockResolvedValue([{ success: true, id: '003000000000001AAA' }]);
+    mockGetConn.mockResolvedValue(
+      withDatedAccount({
+        sobject: () => ({ create }),
+        describe: async () => ({ fields: [TO_AN_ACCOUNT] }),
+      }) as never,
+    );
+
+    const insert = await captureInsertFn(deps, DATED_ORG);
+    await insert(DATED_ORG, 'Contact', [{ LastName: 'Doe', AccountId: DATED_ACCOUNT }], 200);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(datesKept()).toEqual([DATED_LINE]);
   });
 
   it("creates with duplicate rules waived and the target's assignment rules off", async () => {

@@ -148,6 +148,7 @@ export { removalsPathOf, runUserOfRunFile } from './removal/runSubject.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
+import { datedWrites } from '../src/modules/forge/cloneDates.js';
 import { datesIn } from '../src/modules/forge/movedDates.js';
 import {
   removalAuditObjects,
@@ -2633,7 +2634,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const bulkExecutor = new BulkApiExecutor();
   // The lines the writer awaits, each refusal noted: what says its file stopped the run.
   const writerCalls = watchingCalls(syncWriterCalls(recorder, keeper));
-  const writer = new BulkDataWriter({
+  const sending = new BulkDataWriter({
     connection: targetConn,
     bulkExecutor,
     bulkManager: new BulkApiManager(),
@@ -2646,6 +2647,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     calls: writerCalls,
     splitOnLimits: true,
   });
+  // What it dates anew of the records of other runs, kept for their removals.
+  const dated = {
+    orgId: config.targetOrgId,
+    dates: datesIn(typed?.id ?? args.target, runId),
+    org: removalOrg(targetConn, 'sandforge sync'),
+  };
+  const writer = dated.dates.writing(dated.org, sending);
 
   /**
    * Whether the run sent a write to the target: the checkpoint it took first
@@ -2760,6 +2768,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // checkpoint's scope and the limits it read, who the run writes as —
     // which a dry run, keeping no file, does not read, and says it would.
     sentBefore: () => requestsSent() + (args.dryRun ? IDENTITY_REQUESTS : 0),
+    datesRead: (objects) => dated.dates.readsAtMost(objects),
     // Who the source is read as, once: its request is the source's, no part of these.
     readAs: readAsOnce(sourceConn),
     // And the read of what the target's automation did, as a run ends.
@@ -3036,6 +3045,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       deletes,
       args.maxRecordsPerObject,
     );
+    fileDeps.copy = datedWrites(fileDeps.copy, () => dated);
     if (args.dryRun && fileDeps.deleteFromTarget) {
       fileDeps = {
         ...fileDeps,

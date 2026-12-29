@@ -765,6 +765,12 @@ export interface SyncWriteMeasures {
    */
   sentBefore?: () => number;
   /**
+   * The reads of how the target dates the records of other runs the run
+   * writes under (`MovedDates.readsAtMost`), priced with the run's own
+   * requests. Absent, none.
+   */
+  datesRead?: (objects: ReadonlyArray<{ rows: number }>) => number;
+  /**
    * What the command line's read after the run sends at most, priced as its
    * `observe` part (`RunRequestParts`): never what refuses the run, which
    * goes without it when only it would take the run past what the target
@@ -1085,6 +1091,7 @@ export async function measureSyncWrite(
         }) +
         reads +
         pastTheGate +
+        (total === 0 ? 0 : (measures.datesRead?.(counted.objects) ?? 0)) +
         (counted.fileRequests ?? 0),
       ...checkpointPartOf(checkpoint),
       ...mutePartOf(measures.mutePlan?.()),

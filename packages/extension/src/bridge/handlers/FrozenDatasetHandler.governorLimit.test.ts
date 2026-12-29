@@ -59,6 +59,14 @@ vi.mock('../../modules/frozendataset/index.js', async (importOriginal) => {
 });
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import {
+  DATED_ACCOUNT,
+  DATED_LINE,
+  DATED_ORG,
+  TO_AN_ACCOUNT,
+  datesKept,
+  withDatedAccount,
+} from '../../test/datedAccount.js';
 
 const TARGET_ORG = 'org-dev';
 
@@ -148,7 +156,8 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
     posted<BaseMessage & { payload: { code: string; message: string } }>('frozen:load:error').map(
       (m) => m.payload,
     );
-  const load = () => handler.handle(buildMsg('frozen:load', { targetOrgId: TARGET_ORG }));
+  const load = (targetOrgId = TARGET_ORG) =>
+    handler.handle(buildMsg('frozen:load', { targetOrgId }));
 
   /** The dataset loaded: one account. */
   function writeDataset(): void {
@@ -350,5 +359,27 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
     expect(errors()).toEqual([]);
     expect(org.rest).toEqual([50]);
     expect(report()).not.toHaveProperty('smallerCalls');
+  });
+
+  it('keeps the date its contacts give an account another run made, for the removal of that run', async () => {
+    const connection = await getJsforceConnection(TARGET_ORG, deps.orgRegistry, deps.orgManager);
+    vi.mocked(getJsforceConnection).mockResolvedValue(
+      withDatedAccount({
+        ...connection,
+        describe: async () => ({ fields: [TO_AN_ACCOUNT] }),
+      } as object) as never,
+    );
+    loaderLoad.mockImplementation(
+      async (options: FrozenLoadOptions, built: FrozenDatasetLoaderDeps) => {
+        const rows = [{ LastName: 'Doe', AccountId: DATED_ACCOUNT }];
+        await built.writer.insert(options.orgId, 'Contact', rows);
+        return loadReport(1, 0);
+      },
+    );
+
+    await load(DATED_ORG);
+
+    expect(errors()).toEqual([]);
+    expect(datesKept()).toEqual([DATED_LINE]);
   });
 });

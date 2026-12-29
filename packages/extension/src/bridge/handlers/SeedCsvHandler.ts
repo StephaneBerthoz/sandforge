@@ -58,6 +58,8 @@ import { RUN_CANCELLED, contactPointsAudit } from '../../modules/forge/forgeAudi
 import { BEFORE_RUN_DELETED_WORDS } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import type { BeforeRunCheckpoints } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { PIPELINE_SEED_REFUSAL } from './seedPipeline.js';
 import {
@@ -701,7 +703,9 @@ export class SeedCsvHandler implements DomainHandler {
                 perCall: this.deps.services?.getSandforgeSetting?.('seed.defaultBatchSize', 200),
                 duplicateRules: duplicateRulesOf(read),
               },
-            ) + importRunReads(contactPoints.describes, automationReadRequests(read)),
+            ) +
+            importRunReads(contactPoints.describes, automationReadRequests(read)) +
+            datesIn(parsed.orgId).readsAtMost([{ rows: sentRows.length }]),
           ...checkpointPartOf(checkpoint?.planned),
           ...deliverabilityPartOf(emailsOfRun.ofRun),
         },
@@ -855,7 +859,7 @@ export class SeedCsvHandler implements DomainHandler {
       keepRunUser(kept, () => conn.identity(), `seed:csv:execute ${operationId}`);
       keepOrgClock(kept, () => conn, `seed:csv:execute ${operationId}`);
       if (kept) this.runningRuns.add(operationId);
-      const writer = new BulkDataWriter({
+      const sending = new BulkDataWriter({
         connection: conn,
         bulkExecutor: new BulkApiExecutor(robustnessConfig.bulk.threshold),
         bulkManager: bulkManagerOf(this.deps),
@@ -880,6 +884,9 @@ export class SeedCsvHandler implements DomainHandler {
         splitOnLimits: true,
         ...splitAllowanceAnswerOf(api),
       });
+      // What it dates anew of the records of other runs, kept for their removals.
+      const dates = datesIn(parsed.orgId, operationId);
+      const writer = dates.writing(removalOrg(conn, 'seed:csv:execute'), sending);
 
       const writeRecords = sentRows.map((row) => buildSalesforceRecord(row, parsed.columnMappings));
       // Every row's email addresses and phone numbers made unreachable as it

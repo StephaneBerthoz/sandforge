@@ -224,6 +224,9 @@ import {
   muteOrgOf,
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
+import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { datedWrites } from '../../modules/forge/cloneDates.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import {
   lookupsOf,
   orderSyncObjects,
@@ -669,6 +672,7 @@ export class SyncOpsHandler implements DomainHandler {
         confirmAboveRecords: this.confirmAboveRecords(),
         // The threshold the run's writer sends a job past, its requests priced by it.
         bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
+        datesRead: (objects) => datesIn(config.targetOrgId).readsAtMost(objects),
         ...(checkpointFirst ? { checkpointFirst } : {}),
         ...(mutePlan ? { mutePlan } : {}),
         // The target's records a bidirectional run compares its rows with go
@@ -2951,7 +2955,7 @@ export class SyncOpsHandler implements DomainHandler {
       // Build the record writer: mutualizes insert/upsert/update/delete across
       // the streaming, Bulk API, and REST batch paths (see BulkDataWriter).
       const calls = creations ? progress.over(syncWriterCalls(creations, keeper)) : undefined;
-      const writer = new BulkDataWriter({
+      const recordWriter = new BulkDataWriter({
         connection: targetConn,
         bulkExecutor,
         bulkManager,
@@ -2983,6 +2987,13 @@ export class SyncOpsHandler implements DomainHandler {
         // smaller, within what the run's gate allows (`writerOfTheRun`).
         splitOnLimits: true,
       });
+      // What it dates anew of the records of other runs, kept for their removals.
+      const dated = {
+        orgId: config.targetOrgId,
+        dates: datesIn(config.targetOrgId, operationId),
+        org: removalOrg(targetConn, 'sync:execute'),
+      };
+      const writer = dated.dates.writing(dated.org, recordWriter);
       writerOfTheRun = writer;
 
       // Lazy-import sync dependencies
@@ -3131,6 +3142,7 @@ export class SyncOpsHandler implements DomainHandler {
         // them, with their progress on the run's.
         files: {
           ...readers.files,
+          copy: datedWrites(readers.files.copy, () => dated),
           onProgress: (percent: number, label: string) => {
             progress.step(percent, 0, 0, label);
             this.liveTracker?.updateProgress(operationId, percent, 0, 0, label);

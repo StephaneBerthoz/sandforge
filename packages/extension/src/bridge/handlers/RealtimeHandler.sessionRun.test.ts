@@ -29,6 +29,7 @@ import { overwriteBackupIdOf } from '../../modules/sync/syncOverwrites.js';
 import { runsNotedIn } from '../../modules/forge/storageWritten.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
+import { DATED_ACCOUNT, DATED_LINE, DATED_ORG, datesKept, TO_AN_ACCOUNT, withDatedAccount } from '../../test/datedAccount.js';
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import { sayIn } from '../../test/sayIn.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes';
@@ -885,5 +886,44 @@ describe('the stream of a source org, over its connection', () => {
     await closedWith('403::Organization concurrent user limit exceeded');
 
     expect(sessionRefusedOn).not.toHaveBeenCalled();
+  });
+});
+
+describe('the records of other runs a session writes under', () => {
+  it('are kept with the dates its writes move, for the removals of those runs', async () => {
+    const conn = withDatedAccount({
+      request: async () => ({}),
+      describe: async () => ({
+        name: 'Contact',
+        createable: true,
+        updateable: true,
+        fields: [...LEAD_FIELDS, TO_AN_ACCOUNT],
+      }),
+      sobject: () => ({
+        create: async (rows: unknown[]) =>
+          rows.map((_, i) => ({ id: fakeId('003', i + 1), success: true, errors: [] })),
+      }),
+    });
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+    vi.mocked(connectionAnnouncing).mockResolvedValue(conn as never);
+    clearDescribeCache();
+    const write = liveOrgAccess({ log: vi.fn() } as unknown as HandlerDeps).writer(DATED_ORG);
+
+    const written = await write(
+      {
+        objectApiName: 'Contact',
+        operation: 'insert',
+        fieldMappings: [],
+        transformRules: [],
+        excludedFields: [],
+        addOnFields: [],
+        batchSize: 200,
+        insertOrder: 0,
+      },
+      [{ Title: 'Buyer', AccountId: DATED_ACCOUNT }],
+    );
+
+    expect(written).toMatchObject({ outcomes: [{ success: true }] });
+    expect(datesKept()).toEqual([DATED_LINE]);
   });
 });

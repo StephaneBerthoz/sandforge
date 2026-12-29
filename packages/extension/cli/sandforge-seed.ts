@@ -2521,6 +2521,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     bulkThreshold: DEFAULT_ROBUSTNESS_CONFIG.bulk.threshold,
     typedFirst: args.dryRun,
     sentBefore: sentSoFar(),
+    datesRead: (objects) => datesIn(storageOrgId ?? args.target, runId).readsAtMost(objects),
   };
   /** The org whose storage the gate reads, by its id: what the run notes it writes under. */
   const storageOrgId = typedTarget?.id ?? session.orgId;
@@ -2770,7 +2771,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
    * it never did.
    */
   let wrote = false;
-  const write = seedInsert({
+  const sending = seedInsert({
     conn: conn as unknown as SeedInsertConnection,
     bulkThreshold: robustness.bulk.threshold,
     bulkManager: new BulkApiManager(robustness.bulk.maxConcurrentJobs),
@@ -2790,6 +2791,9 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
     // under way when the run was killed is read back by its id.
     ...(kept ? { calls: seedInsertCalls(kept) } : {}),
   });
+  // What it dates anew of the records of other runs, kept for their removals.
+  const dates = datesIn(storageOrgId ?? args.target, runId);
+  const write = dates.inserting(removalOrg(conn, 'sandforge seed'), sending);
   /**
    * What a dry run answers in place of the target: the contact role the
    * platform writes with each opportunity it plans with a contact, and the

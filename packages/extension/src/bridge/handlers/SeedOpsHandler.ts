@@ -188,6 +188,8 @@ import { seedLocaleOf } from '../../modules/seed/seedLocale.js';
 import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
+import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
+import { datesIn } from '../../modules/forge/movedDates.js';
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import { aiSentence, noAssistantSentence } from './ai/aiSentences.js';
@@ -2084,6 +2086,7 @@ export class SeedOpsHandler implements DomainHandler {
       partition,
       slices,
       slicesRead,
+      datesRead: (objects) => datesIn(payload.orgId).readsAtMost(objects),
       bulkThreshold: robustnessConfigOf(this.deps).bulk.threshold,
       automationRead: automationReadRequests(read),
     };
@@ -2763,7 +2766,7 @@ export class SeedOpsHandler implements DomainHandler {
       };
 
       // The write path the command line takes too: see `seedInsert`.
-      const insertRecords = seedInsert({
+      const sending = seedInsert({
         conn: conn as unknown as SeedInsertConnection,
         bulkThreshold: robustnessConfig.bulk.threshold,
         bulkManager,
@@ -2780,6 +2783,9 @@ export class SeedOpsHandler implements DomainHandler {
         // again once it returns, which the recorder keeps once.
         ...(kept ? { calls: seedInsertCalls(kept) } : {}),
       });
+      // What it dates anew of the records of other runs, kept for their removals.
+      const dates = datesIn(payload.orgId, operationId);
+      const insertRecords = dates.inserting(removalOrg(conn, 'seed:execute'), sending);
       const insertFn = async (
         orgId: string,
         objectApiName: string,

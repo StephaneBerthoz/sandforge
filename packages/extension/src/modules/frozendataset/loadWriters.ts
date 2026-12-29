@@ -20,11 +20,15 @@ import { limitSplitting } from '../../core/common/governorLimit.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import type { RetryConfig } from '../../core/engine/RetryStrategy.js';
+import { removalOrg } from '../forge/ForgeRunRemoval.js';
+import { datesIn } from '../forge/movedDates.js';
 import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 
 /** What the writers of a load are built over. */
 export interface LoadWritersDeps {
   connection: Connection;
+  /** The org the connection is to: the dates the load moves on the records of other runs there are kept. */
+  orgId: string;
   /** The rows past which a write goes as a Bulk API job. */
   threshold: number;
   bulkManager: BulkApiManager;
@@ -74,18 +78,23 @@ export function smallerCallsOf(
 /** The writers of a load over `deps`. */
 export function loadWriters(deps: LoadWritersDeps): LoadWriters {
   const splitting = limitSplitting();
+  const dates = datesIn(deps.orgId);
+  const org = removalOrg(deps.connection, 'frozen:load');
   const writerStoppedBy = (signal: AbortSignal | undefined): BulkDataWriter =>
-    new BulkDataWriter({
-      connection: deps.connection,
-      bulkExecutor: new BulkApiExecutor(deps.threshold),
-      bulkManager: deps.bulkManager,
-      retryConfig: deps.retryConfig,
-      ...(signal ? { signal } : {}),
-      onProgress: () => undefined,
-      log: deps.log,
-      splitOnLimits: true,
-      splitting,
-    });
+    dates.writing(
+      org,
+      new BulkDataWriter({
+        connection: deps.connection,
+        bulkExecutor: new BulkApiExecutor(deps.threshold),
+        bulkManager: deps.bulkManager,
+        retryConfig: deps.retryConfig,
+        ...(signal ? { signal } : {}),
+        onProgress: () => undefined,
+        log: deps.log,
+        splitOnLimits: true,
+        splitting,
+      }),
+    );
   const writer = writerStoppedBy(deps.signal);
   return {
     writer,

@@ -46,9 +46,11 @@ import { wouldWriteLine } from './dryRunVerdict.js';
 import { readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 import { SyncOrchestrator } from '../src/modules/sync/SyncOrchestrator.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import { MovedDates } from '../src/modules/forge/movedDates.js';
 import {
   noteStorageBegun,
   noteStorageSaid,
+  noteStorageWritten,
   uncountedWritesOf,
 } from '../src/modules/forge/storageWritten.js';
 
@@ -486,6 +488,24 @@ describe('sandforge-sync --json, its API requests', () => {
     // it then sent, and the dry run says what the run would.
     expect(ran.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
     expect(planned.apiRequests.estimate).toBeGreaterThanOrEqual(ran.apiRequests.sent);
+  });
+
+  it('keeps the dates it moves on the records of the other runs of its target, and prices the reads that takes', async () => {
+    const around = vi.spyOn(MovedDates.prototype, 'around');
+    const priced = async (...flags: string[]): Promise<number | undefined> => {
+      orgs();
+      return (await summaryOf(argv(...flags, '--json'))).apiRequests.estimate;
+    };
+    const alone = await priced('--dry-run');
+    noteStorageWritten('00D000000000002AAA', { Account: 1 }, { over: [] });
+
+    // A describe, and what one call of 150 accounts goes under, before and after it, three levels up.
+    expect(await priced('--dry-run')).toBe((alone ?? 0) + 1 + 6);
+    expect(around).not.toHaveBeenCalled();
+    await priced();
+    expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual([
+      ['Account', 'write'],
+    ]);
   });
 
   it('prices an update with the reads of what it writes over, sent past its gate: never fewer than it sends', async () => {

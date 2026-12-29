@@ -374,6 +374,7 @@ import {
   isNeverCopied,
   isNeverCopiedWhenPicked,
 } from '../src/modules/forge/excludedObjects.js';
+import { datesIn } from '../src/modules/forge/movedDates.js';
 import { neverClonedRootWords } from '../src/modules/forge/neverClonedRoot.js';
 import { entryOf } from '../src/modules/forge/objectNames.js';
 import {
@@ -8293,7 +8294,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   let summary: ExecutionSummary;
   const outcomeLine = objectOutcomePrinter(graph);
   const zeros = zeroObjectsFold(args.dryRun);
-  const executor = new ForgeExecutor(executorDeps);
+  const executor = new ForgeExecutor({
+    ...executorDeps,
+    datesOf: () => datesIn(targetOrgId ?? args.target),
+  });
   // The summary file follows the run object after object: a process killed
   // part way leaves what the run had created by the last object it ended,
   // which --remove takes back. A file that cannot be written is said once.

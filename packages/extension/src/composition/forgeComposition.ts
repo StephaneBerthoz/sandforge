@@ -4,6 +4,7 @@ import type { Connection } from 'jsforce';
 import { SchemaCache } from '../core/metadata/SchemaCache';
 import { forgeDescribeCache } from '../modules/forge/forgeDescribeCache.js';
 import { discoveryRequestSent } from '../modules/forge/discoveryRequests.js';
+import { datesIn } from '../modules/forge/movedDates.js';
 import { TimeoutManager } from '../core/engine/TimeoutManager';
 import type { ChildRelationship, ObjectDescribe } from '../modules/forge/GraphDiscoveryService';
 import type { GlobalObject } from '../modules/checkpoint/checkpointScope.js';
@@ -835,7 +836,7 @@ export function initForgeComposition(deps: ForgeCompositionDeps): Promise<void> 
           // here was handed an empty field list, so every record was written
           // as the source held it whatever the page said.
         };
-        const executor = new ForgeExecutor(executorDeps);
+        const executor = new ForgeExecutor({ ...executorDeps, datesOf: datesIn });
 
         const planGenerator = new ForgePlanGenerator();
         const complianceService = new ForgeComplianceService();

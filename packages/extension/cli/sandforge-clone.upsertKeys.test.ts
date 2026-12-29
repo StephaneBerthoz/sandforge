@@ -297,7 +297,8 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
     // only an insert sets asks the target which of its keys it holds.
     const key = { name: 'Legacy_Id__c', externalId: true, unique: true };
     const estimates: number[] = [];
-    for (const updateable of [true, false]) {
+    // The first, whose records the runs after it read the dates of, is not compared.
+    for (const updateable of [true, true, false]) {
       stdout = '';
       withOrgs([key, { name: 'Opened_On__c', updateable }], {
         Legacy_Id__c: 'L-1',
@@ -310,7 +311,7 @@ describe('sandforge-clone, the keys --upsert matches by', () => {
       estimates.push(apiRequests.target.estimate);
     }
 
-    expect(estimates[1]).toBe(estimates[0] + 1);
+    expect(estimates[2]).toBe(estimates[1] + 1);
   });
 
   describe('of the objects a clone adds of itself', () => {
