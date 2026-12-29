@@ -888,6 +888,29 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         await expect(openCalls()).resolves.toHaveLength(1);
       });
 
+      it('ends partial, exit 3, each removal played while it runs, and is taken by the first after it', async () => {
+        killedJournal(dir, JOB_LINES);
+        withTheJob('InProgress');
+        expect(await remove('--yes', '--json')).toBe(3);
+
+        // Nothing else of the load is left to take.
+        expect(await remove('--yes', '--json')).toBe(3);
+
+        expect(JSON.parse(stdout)).toMatchObject({
+          status: 'partial',
+          jobsUnanswered: [{ ...UNANSWERED, state: 'running' }],
+        });
+        expect(stderr).toContain('remove the load again once it has, which takes what it wrote');
+        expect(stderr).not.toContain('nothing to remove');
+
+        withTheJob('JobComplete');
+        expect(await remove('--yes', '--json')).toBe(0);
+        expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
+        expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
+          [ACCOUNT, CASE, ...CONTACTS].sort(),
+        );
+      });
+
       it('is settled at the person’s word once the org no longer holds it, deleting nothing', async () => {
         killedJournal(dir, JOB_LINES);
         withTheJob(undefined);

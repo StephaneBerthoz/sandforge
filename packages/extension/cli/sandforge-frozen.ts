@@ -167,6 +167,7 @@ import { acceptLoadJobs, loadJobLines, type LoadJobWords } from './frozenJobs.js
 import { ACCEPT_UNREAD_JOB, jobsJson } from './jobLines.js';
 import { orgClockNow } from './unreadJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
+import { JOB_UNDERWAY } from '../src/modules/forge/jobsUnderway.js';
 import { loadDirectRelationsLines } from '../src/modules/frozendataset/loadDirectRelations.js';
 import { readLoadJobs, type LoadJobRead } from '../src/modules/frozendataset/loadJobs.js';
 import {
@@ -1483,6 +1484,10 @@ const NOTHING_TO_REMOVE_CODES: ReadonlySet<string> = new Set([
 /** The code of a removal the person declined at its question: nothing deleted, and no failure. */
 const REMOVAL_DECLINED = 'REMOVAL_DECLINED';
 
+/** Whether a message says a removal has nothing left to take but what a Bulk API job is still writing. */
+const waitsForAJob = ({ type, payload }: Posted): boolean =>
+  type === 'frozen:remove:error' && payload?.code === JOB_UNDERWAY;
+
 /** The code of a load whose dataset holds fewer records than its manifest counts. */
 const DATASET_INCOMPLETE = 'DATASET_INCOMPLETE';
 
@@ -1574,13 +1579,14 @@ function refusedInPreview(message: Posted): boolean {
  * removal's refusal that it has nothing to take. Run again after a removal,
  * the command ended on exit 1 for a removal there was no need of, and a
  * script took it for a failure. Nor does a person who answered no at the
- * question fail it. Exported so it can be tested.
+ * question fail it, nor a job still writing, which leaves the removal partial.
+ * Exported so it can be tested.
  */
 export function failsTheStep(message: Posted): boolean {
   const type = String(message.type ?? '');
   if (!type.endsWith(':error')) return false;
   // A preview's: among what the removal would be refused for, which ends the step on 1.
-  if (type === 'frozen:remove:automation:error') return false;
+  if (type === 'frozen:remove:automation:error' || waitsForAJob(message)) return false;
   const code = String(message.payload?.code);
   if (type === 'frozen:remove:error' && code === REMOVAL_DECLINED) return false;
   return !(
@@ -1684,7 +1690,7 @@ export function frozenStepExit(step: string, posted: readonly Posted[]): number 
           ? DONE_EXIT
           : PARTIAL_EXIT;
       }
-      return DONE_EXIT;
+      return waitsForAJob(message) ? PARTIAL_EXIT : DONE_EXIT;
     }),
   );
 }
@@ -1910,6 +1916,7 @@ export function messageLines(
   const said = type.replace(/^frozen:/, `${words.module}:`);
   /** What went with what a removal took that its run never wrote, in the run's word. */
   const along = words === DATASET_WORDS ? 'load' : 'run';
+  if (waitsForAJob(message)) return [String(p.message ?? '')];
   if (
     (type === 'frozen:remove:error' || type === 'frozen:remove:preview:error') &&
     !failsTheStep(message)
@@ -3024,6 +3031,7 @@ export async function frozenAnswer(
       const preview = last('frozen:remove:preview:response')?.preview as
         | FrozenRemovalPreview
         | undefined;
+      if (posted.some(waitsForAJob)) answer.status = 'partial';
       if (result) {
         answer.status = result.status;
         if (result.mutedAutomation) answer.mutedAutomation = result.mutedAutomation;

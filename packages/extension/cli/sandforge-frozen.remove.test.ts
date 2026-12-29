@@ -714,6 +714,9 @@ describe('failsTheStep', () => {
     ).toBe(true);
     expect(failsTheStep({ type: 'frozen:remove:response', payload: {} })).toBe(false);
     expect(messageLines(removal('ALREADY_REMOVED'))).toEqual(['nothing to remove: refused']);
+    // Partial, exit 3: a Bulk API job of the load is still writing.
+    expect(failsTheStep(removal('JOB_UNDERWAY'))).toBe(false);
+    expect(frozenStepExit('remove', [removal('JOB_UNDERWAY')])).toBe(3);
   });
 });
 
