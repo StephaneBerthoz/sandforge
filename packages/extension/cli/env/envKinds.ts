@@ -70,6 +70,7 @@ import {
 import {
   DATAOPS_SCRIPT,
   maskApplyLine,
+  maskBoundNote,
   maskDryRunCount,
   maskDryRunLine,
   maskNotes,
@@ -635,6 +636,16 @@ export function targetRefusalOf(
 ): string | undefined {
   return resource.kind === 'forge' && answer.tool === FORGE_SCRIPT
     ? forgeTargetRefusal(answer, resource.run.template)
+    : undefined;
+}
+
+/** What a masking's bound of requests may not hold of its verification: see {@link maskBoundNote}. */
+export function boundNoteOf(
+  resource: EnvFileResource,
+  answer: EnvDryRunAnswer,
+): string | undefined {
+  return resource.kind === 'mask' && answer.tool === DATAOPS_SCRIPT
+    ? maskBoundNote(resource.run, answer)
     : undefined;
 }
 

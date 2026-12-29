@@ -1,0 +1,75 @@
+/**
+ * What a verification at the end of a masking sends (`verifyMasking`), said
+ * with the plan of the run: `--max-requests` holds both, and a run given what
+ * its plan said masked every record, then had nothing left to read them again
+ * with. 450 contacts took 40 requests, and their verification five more.
+ */
+
+import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
+import { historyFieldNames, historyOf } from './maskingHistory.js';
+import { readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
+import { RECORDS_PER_CALL } from './RecordRemoval.js';
+
+/** An object a masking writes, as a verification of it would read it. */
+export interface ObjectToVerify {
+  objectApiName: string;
+  /** Its describe, as the org gave it. */
+  described: unknown;
+  /** The fields the masking writes there, as its snapshot names them: its `Id` is no column more. */
+  masked: readonly string[];
+  /** The records each of its slices holds: read again a slice at a time. */
+  slices: readonly number[];
+}
+
+interface DescribedField {
+  name: string;
+  type?: string;
+  referenceTo?: readonly string[] | null;
+}
+
+/**
+ * The records each slice of an object holds: those a set holds already, then
+ * those left past its last one, cut as the run cuts them.
+ */
+export function slicesHeld(
+  held: ReadonlyArray<{ rows: number }>,
+  past: number,
+  size: number,
+): number[] {
+  const slices = held.map(({ rows }) => rows);
+  for (let left = past; left > 0; left -= size) slices.push(Math.min(left, size));
+  return slices;
+}
+
+/**
+ * The requests that read those records again, about: two hundred records of a
+ * slice each, once more for each hundred of the columns read — the fields
+ * masked, the text fields, and the lookups at the objects of the run, whose
+ * people their texts may name —; the count of the lines of field history, two
+ * hundred records each, of an object whose history may hold those fields; and
+ * whether the user reads encrypted fields in clear, when one is read. The
+ * connection and the describes are the run's own.
+ */
+export function verificationRequests(objects: readonly ObjectToVerify[]): number {
+  const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));
+  let sent = 0;
+  let encrypted = false;
+  for (const { objectApiName, described, masked, slices } of objects) {
+    const fields = (described as { fields?: readonly DescribedField[] } | undefined)?.fields ?? [];
+    const read = fields.filter(
+      ({ type = '', referenceTo }) =>
+        VERIFIED_TEXT_TYPES.has(type.toLowerCase()) ||
+        (referenceTo ?? []).some((to) => names.has(to.toLowerCase())),
+    );
+    const written = masked.filter((name) => name !== 'Id');
+    const columns = new Set([...written, ...read.map(({ name }) => name)]);
+    const batches = slices.reduce((sum, rows) => sum + Math.ceil(rows / RECORDS_PER_CALL), 0);
+    sent += batches * Math.max(1, readGroups([...columns]).length);
+    encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
+    if (historyOf(described) && historyFieldNames(objectApiName, written, described).length > 0) {
+      const rows = slices.reduce((sum, each) => sum + each, 0);
+      sent += Math.ceil(rows / RECORDS_PER_CALL);
+    }
+  }
+  return sent + (encrypted ? 1 : 0);
+}

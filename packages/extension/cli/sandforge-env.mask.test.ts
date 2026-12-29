@@ -35,6 +35,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 import { OUTPUT_MASK_DESTROYED_WHY, OUTPUT_MASK_WHY } from './env/envOutput.js';
 import { openEnvStore } from './env/envState.js';
 import { typedWord } from './invocation.js';
+import { verificationPastBoundLine } from './maskingRequests.js';
 import type { CommandRunner } from './scriptRunner.js';
 import { refusedLine } from './runRefused.js';
 import { missingFieldLine } from './sandforge-dataops.js';
@@ -645,6 +646,37 @@ describe('a mask resource', () => {
     expect(step?.reason).toBe(
       'not verified: verify refused (BACKUP_NOT_FOUND): no snapshot of it here',
     );
+  });
+
+  it('counts in its plan the verification its maxRequests holds too, and names the bound when the run had nothing left to make it', async () => {
+    writeFile(file({ verify: true, slices: true, maxRequests: 10 }));
+
+    const [planned] = (await plan()).plan.actions;
+
+    expect(planned).toMatchObject({ resource: 'customers', action: 'create' });
+    const [, takes, more, holds] =
+      /the masking takes about (\d+) requests and its verification about (\d+) more, which maxRequests: 10 may not hold: maxRequests: (\d+) or more holds both/.exec(
+        planned!.why,
+      )!;
+    expect(Number(takes) + Number(more)).toBe(Number(holds));
+    writeFile(file({ verify: true, slices: true, maxRequests: Number(holds) }));
+    expect((await plan()).plan.actions[0]?.why).not.toContain('may not hold');
+
+    // The script's own words, as it ends a run that sent all it was given.
+    const said = verificationPastBoundLine(10, { line: 'sandforge dataops verify', takes: 1 });
+    const runner: CommandRunner = async (script, args, signal) => {
+      const ran = await world.runner(script, args, signal);
+      if (!args.includes('--verify')) return ran;
+      const answer = JSON.parse(ran.stdout) as Record<string, unknown>;
+      delete answer.verification;
+      return { code: 1, stdout: JSON.stringify(answer), stderr: `${ran.stderr}\n${said}\n` };
+    };
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--json'], { runner });
+
+    expect(applied.code, applied.said).toBe(3);
+    const [step] = envRunResultSchema.parse(applied.answer).steps;
+    expect(step).toMatchObject({ status: 'partial', reason: `not verified: ${said}` });
+    expect(said).toContain('having sent the 10 requests of --max-requests');
   });
 
   it('names no record Id of what a masking or its verification said: its refusal, its verification unread, and the lines the apply says, each Id counted', async () => {

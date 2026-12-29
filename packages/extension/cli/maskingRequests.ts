@@ -16,6 +16,7 @@ import type { RequestTally } from '../src/core/connection/requestTally.js';
 import { muteLeaseRequests } from '../src/modules/forge/AutomationMuteLease.js';
 import { aboutFirstSlice, boundTooLowMessage } from '../src/modules/dataops/slices/requestRoom.js';
 import { SLICE_WRITE_BATCH } from '../src/modules/dataops/slices/slicePlan.js';
+import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import type { RunRefusal } from './runRefused.js';
 
 /**
@@ -25,19 +26,84 @@ import type { RunRefusal } from './runRefused.js';
  */
 export const LEAST_REQUESTS = 8;
 
-/** What a verification at the end of a run reads anything with: its connection checked, a describe, a read. */
-export const LEAST_TO_VERIFY = 3;
+/** What a plan says of a run and of its verification. */
+export type RunAndVerification = Pick<SlicePlan, 'requests' | 'verify'>;
 
 /**
- * What a run says of its `--verify` when it sent all but a few of the
- * requests it was given: the verification is held to them too.
+ * Whether the bound of a run may not hold its verification too, with what each
+ * takes: every record was masked, then nothing was left to read them again
+ * with. A run given no bound verifies itself in a thousand requests at most.
  *
- * @param line - The line that makes the verification, with requests of its own.
+ * @param most - The most requests the run is given; undefined when it is given none.
+ * @returns Undefined when the bound holds both, or when the plan says nothing of a verification.
  */
-export function verificationPastBoundLine(most: number, line: string): string {
+export function verificationShort(
+  most: number | undefined,
+  plan: RunAndVerification | undefined,
+): { requests: number; verify: number; both: number } | undefined {
+  if (plan?.verify === undefined) return undefined;
+  const { requests, verify } = plan;
+  const both = requests + verify;
+  if (most === undefined ? verify <= VERIFY_MAX_REQUESTS : both <= most) return undefined;
+  return { requests, verify, both };
+}
+
+/** What a run asked to verify itself says before its question when {@link verificationShort}. */
+export function verificationMayNotFit(
+  most: number | undefined,
+  plan: RunAndVerification | undefined,
+): string | undefined {
+  const short = verificationShort(most, plan);
+  if (!short) return undefined;
+  const { requests, verify, both } = short;
+  return most === undefined
+    ? `--verify: it takes about ${verify} requests, and stops at ${VERIFY_MAX_REQUESTS} without ` +
+        `--max-requests: ${both} or more holds the run and its verification.`
+    : `--verify: --max-requests ${most} may not hold it too: the run takes about ${requests} ` +
+        `requests and its verification about ${verify} more, ${both} in all.`;
+}
+
+/**
+ * The bound that lets `dataops verify` read every record, as its line gives
+ * it: its own connection counts in it. Nothing where its default does.
+ */
+export function verifyBound(takes: number | undefined): string {
+  const needed = (takes ?? 0) + CONNECTS_IN;
+  return needed <= VERIFY_MAX_REQUESTS
+    ? ''
+    : ` --max-requests ${Math.ceil(needed / ROUNDED_TO) * ROUNDED_TO}`;
+}
+
+/** What `dataops verify` sends beside its reads, at most: the org loaded, and its objects described. */
+const CONNECTS_IN = 50;
+
+/** A bound said is a round number. */
+const ROUNDED_TO = 100;
+
+/**
+ * What a run says of its `--verify` when it sent every request it was given,
+ * or when its verification stopped before it read every record.
+ *
+ * @param verification.line - The line that makes it, with requests of its own.
+ * @param verification.takes - What it takes, about, where the plan says it.
+ * @param verification.stoppedAt - The requests it had, of one that began.
+ */
+export function verificationPastBoundLine(
+  most: number | undefined,
+  verification: { line: string; takes: number | undefined; stoppedAt?: number },
+): string {
+  const { line, takes, stoppedAt } = verification;
+  const about = takes !== undefined ? `, and it takes about ${takes}` : '';
+  if (stoppedAt === undefined) {
+    return (
+      `--verify: not made, the run having sent the ${most} requests of --max-requests, which ` +
+      `hold it too${about}. ${line} makes it, with requests of its own.`
+    );
+  }
+  const ofBound = most !== undefined ? `, what the run left of --max-requests ${most}` : '';
   return (
-    `--verify: not made, the run having sent the ${most} requests of --max-requests or nearly, ` +
-    `which hold it too. ${line} makes it, with requests of its own.`
+    `--verify: stopped at ${stoppedAt} request(s)${ofBound}${about}. ${line} reads every record, ` +
+    'with requests of its own.'
   );
 }
 

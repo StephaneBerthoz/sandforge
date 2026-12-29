@@ -423,6 +423,11 @@ import {
   type SlicesPlanned,
 } from '../../modules/dataops/slices/slicePlan.js';
 import { aheadOf, toLastCheck } from '../../modules/dataops/slices/retries.js';
+import {
+  slicesHeld,
+  verificationRequests,
+  type ObjectToVerify,
+} from '../../modules/dataops/verificationRequests.js';
 import { runKeyCheck, type RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { SLICE_HALVINGS, SliceWords } from '../../modules/dataops/slices/sliceWords.js';
 import {
@@ -8267,21 +8272,23 @@ export class DataOpsHandler implements DomainHandler {
         const inputs = [];
         const ahead: SliceAhead[] = [];
         const left = [];
+        const toVerify: ObjectToVerify[] = [];
         for (const o of toPlan) {
           if (o.rows === undefined) continue;
           const objectRules = rulesOfObject(template, o.objectName);
           const personRules = personRulesOfObject(template, o.objectName);
           // The fields its snapshots keep weigh only on the disk: a describe
           // the org refuses leaves the template's own count of them.
-          const fields = await this.maskedFields(
+          const masked = await this.maskedFields(
             described,
             sanitizeSoqlObjectName(o.objectName),
             this.maskingRules(o.objectName, objectRules),
             this.maskingRules(o.objectName, personRules),
           ).then(
-            ({ select }) => select.split(',').length,
-            () => objectRules.length + personRules.length + 1,
+            ({ select }) => select.split(',').map((field) => field.trim()),
+            () => undefined,
           );
+          const fields = masked?.length ?? objectRules.length + personRules.length + 1;
           const objectApiName = sanitizeSoqlObjectName(o.objectName);
           const input = {
             objectApiName,
@@ -8294,8 +8301,14 @@ export class DataOpsHandler implements DomainHandler {
           inputs.push(input);
           // Of a set left open, what a resume of it has still to mask.
           const entry = openSet?.objects.find((of) => of.objectApiName === objectApiName);
-          const past = entry?.done ? 0 : o.rows - (entry ? setRows({ objects: [entry] }) : 0);
-          const rows = Math.max(0, past) + (entry ? rowsLeftInSlices(entry) : 0);
+          const held = entry ? setRows({ objects: [entry] }) : 0;
+          const past = entry?.done ? 0 : Math.max(0, o.rows - held);
+          const rows = past + (entry ? rowsLeftInSlices(entry) : 0);
+          if (masked) {
+            const slices = slicesHeld(entry?.slices ?? [], past, size);
+            const describe = await described.describe(objectApiName);
+            toVerify.push({ objectApiName, described: describe, masked, slices });
+          }
           const taken = aheadOf(entry, rows, input);
           left.push({ ...input, rows: taken.rows });
           ahead.push(taken);
@@ -8321,6 +8334,7 @@ export class DataOpsHandler implements DomainHandler {
             diskBytes: toSend.diskBytes,
             ...(diskFree !== undefined ? { diskFree } : {}),
             seconds: toSend.seconds,
+            verify: verificationRequests(toVerify),
             apiBudget: await this.apiBudgetFor(conn, sent.requests),
           };
         };

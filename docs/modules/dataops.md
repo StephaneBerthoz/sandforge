@@ -1569,7 +1569,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   about how many slices go today, the rest left to `--resume` --, no Bulk API
   batch, the disk in the store with what is free there, and the time. The
   requests are those of the whole line, its connection and its reads among
-  them, and it says the least `--max-requests` takes. What a
+  them, and it says the least `--max-requests` takes, and about how many more
+  a `--verify` does (`plan.verify` under `--json`). What a
   run would be refused for -- more than 2,000 slices, the disk, a set left
   open, a `--max-requests` below that least -- ends it on exit `1`
 - **`--max-requests <n>`**, with `--slices`, holds every request the line
@@ -1582,8 +1583,10 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   `MAX_REQUESTS_TOO_LOW`, exit `1`, with the number that does. Only what a run
   owes the org once it wrote passes it: a mute given back, and an update sent
   again because its answer was lost or the org refused a phone or an email. On
-  a resume, it is given with `--slices` again; `--verify` is held to what the
-  run left of it, and says so when it is not made. A run whose slices went
+  a resume, it is given with `--slices` again. `--verify` is held to what the
+  run left of it: the run says before it masks when the bound may not hold
+  both; a verification not made, or stopped part way, ends on exit `1`, with
+  the line that makes it. A run whose slices went
   through every record it counted, and that stopped before its last check, of
   the records created while it went, says that check alone is left, and in
   about how many requests `--resume` makes it: exit `3`, with
@@ -1814,7 +1817,8 @@ those values. It writes nothing.
   kept of, a set of slices stopped before its end, or a run that did not say
   all it left. Every value compared still there says the run wrote nothing, or
   the backup was restored since
-- **Bounded, and said.** A verification sends at most 1,000 requests, those
+- **Bounded, and said.** A verification sends at most 1,000 requests, or
+  what a run given `--max-requests` left of them, those
   that connect to the org among them: a
   describe of each object, then a read of each 200 records, a few columns at a
   time on a wide object, as a restore reads them. It says the requests it sent

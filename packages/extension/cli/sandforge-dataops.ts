@@ -170,9 +170,10 @@ import { commandRequests, countedCommandReadingOnce } from './commandRequests.js
 import {
   boundRefusal,
   LEAST_REQUESTS,
-  LEAST_TO_VERIFY,
   planWithTheRest,
+  verificationMayNotFit,
   verificationPastBoundLine,
+  verifyBound,
 } from './maskingRequests.js';
 import { VERIFY_MAX_REQUESTS } from '../src/modules/dataops/maskingVerification.js';
 import { getQueryLimits, resolveOrgTier } from '../src/core/common/queryLimits.js';
@@ -268,7 +269,8 @@ Options:
                          written (MAX_REQUESTS_TOO_LOW, exit 1), with the number
                          they do, which a dry run says too. Past that, it stops
                          between two slices before the next would send more, exit
-                         3, and --resume masks the rest
+                         3, and --resume masks the rest. It holds a --verify too:
+                         a dry run says about how many more that takes
   --purge-history        delete, for good, the lines of field history of the fields
                          a run masks, for the records it masks, after each page it
                          writes: a masking of a tracked field writes its original
@@ -353,7 +355,9 @@ ${dataOpsAutomationHelp('written over', '--dry-run')}${writeOverStagingHelp('a r
                          which only a yes typed in a terminal writes
   --verify               with a run: once it ended, verify it as verify does, against
                          the snapshot it took or its set of slices; a resume of a
-                         run of no slice verifies the snapshot of the run it resumes
+                         run of no slice verifies the snapshot of the run it resumes.
+                         It sends at most 1000 requests, or what the run left of
+                         --max-requests
   --out <file>           with --verify, or verify: write the attestation there,
                          Markdown for a .md file, JSON for a .json one
   --json                 emit what the panel would receive, every other line on
@@ -1411,6 +1415,15 @@ export function slicePlanLines(plan: SlicePlan, slices: number, store: string): 
       ? [
           `    --max-requests: at least ${plan.firstSlice}, for what the run reads before it writes ` +
             'and its first slice',
+        ]
+      : []),
+    ...(plan.verify !== undefined
+      ? [
+          `    --verify: about ${plan.verify} more, which --max-requests holds too: ` +
+            `${plan.requests + plan.verify} for the run and its verification` +
+            (plan.verify > VERIFY_MAX_REQUESTS
+              ? `; without --max-requests, it stops at ${VERIFY_MAX_REQUESTS}`
+              : ''),
         ]
       : []),
     '    Bulk API batches: none (the run writes over REST, 200 records a call)',
@@ -2730,6 +2743,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     for (const refusal of lostSessionFirst(automation.refusals)) fail(refusedLine(refusal));
     return;
   }
+  // A bound that holds the masking alone, said before it is asked for.
+  const mayNotFit = args.verify ? verificationMayNotFit(most, plan) : undefined;
+  if (mayNotFit !== undefined) log(mayNotFit);
   if (!args.yes) {
     /** What the run masks, in words: the object, or the objects the coverage counted. */
     const maskedWords = object ?? counted.map((o) => o.objectApiName).join(', ');
@@ -2796,10 +2812,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // The run says where its values are, a resume those of the run it carries on, if it kept any.
   const keptIn = answer.payload?.valuesKeptIn;
   const backupId = typeof keptIn === 'string' ? keptIn : undefined;
-  /** The line that makes the verification of the run, on its own. */
+  /** What its verification takes, as the plan said it; and the line that makes it, on its own. */
+  const takes = plan?.verify;
   const verifyLine =
     `${commandOf('dataops')} verify --org ${args.org} --backup ${backupId ?? '<snapshot>'} ` +
-    `--store ${typedWord(args.storeDir)}`;
+    `--store ${typedWord(args.storeDir)}${verifyBound(takes)}`;
   if (interrupted && (cut || (args.verify && backupId !== undefined))) {
     if (args.verify) emit(args.mode);
     const line = cut ? maskingInterruptedLine(set?.setId) : verificationNotMadeLine(verifyLine);
@@ -2822,8 +2839,9 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       process.stderr.write('--verify: the run kept no values to verify it against.\n');
       verified = FAILED_EXIT;
       emit(args.mode);
-    } else if (room !== undefined && room < LEAST_TO_VERIFY) {
-      process.stderr.write(`${saidLine(verificationPastBoundLine(most!, verifyLine))}\n`);
+    } else if (room !== undefined && room < 1) {
+      const past = verificationPastBoundLine(most, { line: verifyLine, takes });
+      process.stderr.write(`${saidLine(past)}\n`);
       verified = FAILED_EXIT;
       emit(args.mode);
     } else {
@@ -2837,12 +2855,19 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
         {
           orgId: args.org,
           backupId,
-          ...(room !== undefined ? { maxRequests: Math.min(room, VERIFY_MAX_REQUESTS) } : {}),
+          // Given a bound, what is left of it: its own thousand stopped it short of the number said.
+          ...(room !== undefined ? { maxRequests: room } : {}),
         },
         { json: false, ...(args.out !== undefined ? { out: args.out } : {}), log },
       );
       verified = outcome.code;
       emit(args.mode, outcome.verification ? { verification: outcome.verification } : {});
+      const reads = outcome.verification?.reads;
+      if (takes !== undefined && reads?.stoppedAtBound) {
+        const stoppedAt = reads.maxRequests;
+        const past = verificationPastBoundLine(most, { line: verifyLine, takes, stoppedAt });
+        process.stderr.write(`${saidLine(past)}\n`);
+      }
     }
   }
   const left = Number(answer.payload?.recordsNotMasked ?? 0);

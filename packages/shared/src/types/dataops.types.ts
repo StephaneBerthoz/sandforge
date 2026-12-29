@@ -673,6 +673,11 @@ export interface SlicePlan {
   diskFree?: number;
   /** Seconds the run takes, about. */
   seconds: number;
+  /**
+   * Of a masking, the requests a verification of it once it ended sends more,
+   * about: on a command line given `--verify`, held to the same bound.
+   */
+  verify?: number;
   /** The requests against what the org has left today. */
   apiBudget: {
     verdict: SliceBudgetVerdict;

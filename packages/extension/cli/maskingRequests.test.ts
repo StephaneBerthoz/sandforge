@@ -6,7 +6,9 @@ import {
   boundRefusal,
   planWithTheRest,
   purgeRequests,
+  verificationMayNotFit,
   verificationPastBoundLine,
+  verifyBound,
   type ReadsMade,
 } from './maskingRequests.js';
 
@@ -110,12 +112,44 @@ describe('purgeRequests', () => {
   });
 });
 
-describe('verificationPastBoundLine', () => {
-  it('names the line that makes the verification the bound left no room for', () => {
-    expect(verificationPastBoundLine(40, 'sandforge dataops verify --backup set-1')).toBe(
-      '--verify: not made, the run having sent the 40 requests of --max-requests or nearly, ' +
-        'which hold it too. sandforge dataops verify --backup set-1 makes it, with requests of ' +
-        'its own.',
+describe('a verification held to the bound of its run', () => {
+  const plan = { requests: 40, verify: 5 };
+  const line = 'sandforge dataops verify --backup set-1';
+
+  it('is said before the run when the bound may not hold it too, with what holds both', () => {
+    expect(verificationMayNotFit(44, plan)).toBe(
+      '--verify: --max-requests 44 may not hold it too: the run takes about 40 requests and its ' +
+        'verification about 5 more, 45 in all.',
     );
+    expect(verificationMayNotFit(45, plan)).toBeUndefined();
+    expect(verificationMayNotFit(undefined, plan)).toBeUndefined();
+    expect(verificationMayNotFit(20, { requests: 40 })).toBeUndefined();
+    expect(verificationMayNotFit(20, undefined)).toBeUndefined();
+    // Without a bound, a verification stops at one of its own.
+    expect(verificationMayNotFit(undefined, { requests: 9000, verify: 5200 })).toBe(
+      '--verify: it takes about 5200 requests, and stops at 1000 without --max-requests: 14200 ' +
+        'or more holds the run and its verification.',
+    );
+  });
+
+  it('names the line that makes it when the bound left no room for it, or stopped it part way', () => {
+    expect(verificationPastBoundLine(40, { line, takes: 5 })).toBe(
+      '--verify: not made, the run having sent the 40 requests of --max-requests, which hold it ' +
+        `too, and it takes about 5. ${line} makes it, with requests of its own.`,
+    );
+    expect(verificationPastBoundLine(42, { line, takes: 5, stoppedAt: 2 })).toBe(
+      '--verify: stopped at 2 request(s), what the run left of --max-requests 42, and it takes ' +
+        `about 5. ${line} reads every record, with requests of its own.`,
+    );
+    expect(verificationPastBoundLine(undefined, { line, takes: 1200, stoppedAt: 1000 })).toContain(
+      '--verify: stopped at 1000 request(s), and it takes about 1200. ',
+    );
+  });
+
+  it('gives that line a bound of its own where its default would stop it too', () => {
+    expect(verifyBound(undefined)).toBe('');
+    expect(verifyBound(950)).toBe('');
+    expect(verifyBound(951)).toBe(' --max-requests 1100');
+    expect(verifyBound(5200)).toBe(' --max-requests 5300');
   });
 });

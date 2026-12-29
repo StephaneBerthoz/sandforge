@@ -92,7 +92,7 @@ export const VERIFY_IDS_SHOWN = 50;
 const FIELDS_PER_READ = 99;
 
 /** The text types a value kept from a masked field is looked for in. */
-const TEXT_TYPES: ReadonlySet<string> = new Set([
+export const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
   'string',
   'textarea',
   'email',
@@ -695,7 +695,7 @@ export async function verifyMasking(
     if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
     const text = described.filter(
-      (f) => TEXT_TYPES.has(f.type.toLowerCase()) && !readMasked.has(f.name),
+      (f) => VERIFIED_TEXT_TYPES.has(f.type.toLowerCase()) && !readMasked.has(f.name),
     );
     tally.out.textFields = text.length;
     // Whom a record is about: their first name alone is looked for in its texts.

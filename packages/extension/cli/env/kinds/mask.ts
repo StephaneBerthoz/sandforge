@@ -65,6 +65,7 @@ import {
   type EnvState,
   type EnvStepVerification,
   type MaskingVerification,
+  type MaskingVerifiedReads,
 } from '@sandforge/shared';
 import { anonymizationTemplateSavePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { COUNT_FAILED, SNAPSHOT_NOT_TAKEN } from '../../../src/bridge/handlers/DataOpsHandler.js';
@@ -91,6 +92,8 @@ import {
 } from '../../../src/modules/dataops/slices/setReach.js';
 import { bytesWords, diskNeeded } from '../../../src/modules/dataops/slices/slicePlan.js';
 import { slicesReachedWords } from '../../../src/modules/dataops/slices/slicesReached.js';
+import { VERIFY_MAX_REQUESTS } from '../../../src/modules/dataops/maskingVerification.js';
+import { verificationShort } from '../../maskingRequests.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import { isMaskingVerification } from '../../verificationWords.js';
 import { commandOf, typedWord } from '../../invocation.js';
@@ -487,12 +490,15 @@ const coverageSchema = z.object({
       .loose(),
   ),
   // Of a run in slices: the disk its snapshots take, against what the store's disk has free.
-  // And the requests its first slice is reached with, which a bound below refuses the run for.
+  // And the requests its first slice is reached with, which a bound below refuses the run for,
+  // those it sends in all, and those its verification sends more.
   plan: z
     .object({
       diskBytes: countSchema,
       diskFree: countSchema.optional(),
       firstSlice: countSchema.optional(),
+      requests: countSchema.optional(),
+      verify: countSchema.optional(),
     })
     .loose()
     .optional(),
@@ -740,6 +746,34 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
 }
 
 /**
+ * What a plan says of a resource asked to verify itself in slices whose
+ * `maxRequests` may not hold its verification too, which its dry run counts:
+ * applied, it masked every record and ended partial, unverified, each time.
+ * Undefined when it holds both, and where the dry run did not say what they take.
+ */
+export function maskBoundNote(
+  run: Pick<EnvMaskRun, 'verify' | 'slices' | 'maxRequests'>,
+  answer: MaskDryRunAnswer,
+): string | undefined {
+  if (run.verify !== true || run.slices !== true) return undefined;
+  const coverage = coverageSchema.safeParse(
+    postedOf(answer.posted, 'dataops:anonymize:coverage:response'),
+  );
+  const { requests, verify } = (coverage.success ? coverage.data.plan : undefined) ?? {};
+  if (requests === undefined || verify === undefined) return undefined;
+  const short = verificationShort(run.maxRequests, { requests, verify });
+  if (!short) return undefined;
+  return (
+    `the masking takes about ${requests} requests and its verification about ${verify} more, ` +
+    (run.maxRequests !== undefined
+      ? `which maxRequests: ${run.maxRequests} may not hold`
+      : `and without maxRequests it stops at ${VERIFY_MAX_REQUESTS}`) +
+    `: maxRequests: ${short.both} or more holds both, and short of it the resource ends partial, ` +
+    'not verified'
+  );
+}
+
+/**
  * What a mask dry run counted, read as every kind's is: per object the
  * records a run would write over, and in all, and the emails the org sends
  * as they are written over, which the day's email gate sums with the other
@@ -961,9 +995,9 @@ type AttestedTotals = Partial<
 /**
  * Why a masking asked to verify itself is not applied whole, from what its
  * verification found: values left in its fields, elsewhere in its records or
- * in their field history; records it could not read; or a verification that
- * said nothing. Undefined for one that found nothing left and read every
- * record.
+ * in their field history; records it could not read, its bound of requests
+ * named when it stopped there; or a verification that said nothing. Undefined
+ * for one that found nothing left and read every record.
  */
 export function maskVerifiedShort(
   verification: EnvStepVerification | undefined,
@@ -975,6 +1009,7 @@ export function maskVerifiedShort(
   const notRead = totals.notRead ?? 0;
   const notKept = totals.notKept ?? 0;
   const slices = verification.attestation['slices'] as SetShort | undefined;
+  const reads = (verification.attestation['reads'] ?? {}) as Partial<MaskingVerifiedReads>;
   const notReached = notReachedWords(slices);
   const notCounted = lateNotCountedWords(slices);
   const unsaid = verification.attestation['leftUnsaid'] === true || notCounted.length > 0;
@@ -1000,7 +1035,11 @@ export function maskVerifiedShort(
         ? 'not every record was masked and read again'
         : unsaid
           ? 'not every record is known to be masked'
-          : 'not every record it masked was read again')
+          : 'not every record it masked was read again') +
+    (reads.stoppedAtBound === true
+      ? `; it stopped at the ${reads.maxRequests} request(s) it had, maxRequests holding the ` +
+        'masking and its verification together'
+      : '')
   );
 }
 

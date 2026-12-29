@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Transport } from 'jsforce/lib/transport';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SlicePlan, SliceSetResult } from '@sandforge/shared';
+import type { MaskingVerification, SlicePlan, SliceSetResult } from '@sandforge/shared';
 
 const sf = vi.hoisted(() => ({ ran: [] as string[], module: {} as Record<string, unknown> }));
 vi.mock('child_process', async () => {
@@ -94,6 +94,7 @@ describe('what a masking in slices sends its org', () => {
     const said = JSON.parse(stdout) as {
       posted: Array<{ type: string; payload: Record<string, unknown> }>;
       refused?: { code: string; message: string };
+      verification?: MaskingVerification;
     };
     const payload = (type: string) => said.posted.find((m) => m.type === type)?.payload ?? {};
     return {
@@ -103,6 +104,7 @@ describe('what a masking in slices sends its org', () => {
       refused: said.refused,
       set: payload('dataops:anonymize:response').slices as SliceSetResult | undefined,
       plan: payload('dataops:anonymize:coverage:response').plan as SlicePlan | undefined,
+      verification: said.verification,
     };
   }
 
@@ -396,4 +398,91 @@ describe('what a masking in slices sends its org', () => {
       }
     },
   );
+
+  /** A contact as wide as an org makes one: a read by Id takes it in two. */
+  const WIDE: SlicedOrgOptions = {
+    fields: [
+      ...Object.keys(contactsOf(1)[0]!),
+      ...Array.from({ length: 110 }, (_, i) => `Note_${i}__c`),
+    ],
+  };
+  it.each([
+    ['of contacts', {}, {}],
+    ['of contacts whose history the org keeps', TRACKED, {}],
+    ['of contacts read in two', {}, WIDE],
+  ])(
+    'says in a dry run about how many more requests --verify takes, and the run given both is verified whole: %s',
+    async (_which, options, contacts) => {
+      const { plan } = await run(orgOf(450, options, contacts).org, '--dry-run');
+      const both = plan!.requests + plan!.verify!;
+      expect(stderr).toContain(
+        `--verify: about ${plan!.verify} more, which --max-requests holds too: ${both} for the ` +
+          'run and its verification',
+      );
+      const { org, held } = orgOf(450, options, contacts);
+
+      const { counted, verification } = await run(
+        org,
+        ...['--yes', '--verify', '--max-requests', String(both)],
+      );
+
+      expect(inClear(held)).toBe(0);
+      expect(verification?.reads.stoppedAtBound).toBe(false);
+      expect(verification?.totals).toMatchObject({ kept: 450, verified: 450, notRead: 0 });
+      expect(counted).toBeLessThanOrEqual(both);
+      expect(both - counted).toBeLessThanOrEqual(4);
+      expect(stderr).not.toContain('may not hold it too');
+    },
+  );
+
+  it('says before it masks that the bound may not hold --verify too, then what the verification lacked and the line that makes it', async () => {
+    const whole = await run(orgOf(450).org, '--yes');
+    const { verify } = whole.plan!;
+
+    for (const left of [0, 1, 4]) {
+      rmSync(store, { recursive: true, force: true });
+      const { org, held } = orgOf(450);
+      const most = whole.counted + left;
+      const { code, counted, verification } = await run(
+        org,
+        ...['--yes', '--verify', '--max-requests', String(most)],
+      );
+
+      expect({ left, code }).toEqual({ left, code: 1 });
+      expect(inClear(held)).toBe(0);
+      expect(counted).toBeLessThanOrEqual(most);
+      const warned = stderr.indexOf(`--max-requests ${most} may not hold it too`);
+      expect(warned).toBeGreaterThan(-1);
+      expect(warned).toBeLessThan(stderr.indexOf('masking…'));
+      if (left === 0) expect(verification).toBeUndefined();
+      else expect(verification?.totals.verified).toBe(100 * left);
+      const said = stderr.trimEnd().split('\n').at(-1)!;
+      expect(said).toContain(
+        left === 0
+          ? `--verify: not made, the run having sent the ${most} requests of --max-requests`
+          : `--verify: stopped at ${left} request(s), what the run left of --max-requests ${most}`,
+      );
+      expect(said).toContain(`it takes about ${verify}. `);
+
+      // The line it names, with requests of its own.
+      const line = /dataops(?:\.ts)? (verify --org ORG .*?) (?:makes it|reads every record)/.exec(
+        said,
+      )![1]!;
+      process.exitCode = undefined;
+      org.answerAll(Transport);
+      await main(['node', 'sandforge-dataops.ts', ...line.split(' ')]);
+      expect(process.exitCode).toBeUndefined();
+    }
+  });
+
+  it('counts for a resume the verification of the whole set, the slices masked before among it', async () => {
+    const { org } = orgOf(450);
+    const { plan: whole } = await run(org, '--dry-run');
+    await run(org, '--yes', '--max-requests', String(whole!.firstSlice!));
+
+    const { plan } = await run(org, '--dry-run', '--resume');
+
+    expect(plan!.requests).toBeLessThan(whole!.requests);
+    expect(plan!.verify).toBe(whole!.verify);
+  });
 });

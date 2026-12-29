@@ -106,6 +106,7 @@ import {
 } from './envModeLeft.js';
 import {
   drawnCountsOf,
+  boundNoteOf,
   dryRunCountOf,
   targetRefusalOf,
   notesOf,
@@ -1225,9 +1226,14 @@ function countOf(
   // The emails to people are the plan's own gate, summed: never a block of one resource.
   const count = dryRunCountOf(withoutEmailsToPeopleRefusal(answer), drawn);
   const target = resource !== undefined ? targetRefusalOf(resource, answer) : undefined;
+  // What the resource asks beside what its dry run ran: a verification under the same bound.
+  const bound = resource !== undefined ? boundNoteOf(resource, answer) : undefined;
   return {
-    count:
-      target !== undefined && count.refusal === undefined ? { ...count, refusal: target } : count,
+    count: {
+      ...count,
+      ...(target !== undefined && count.refusal === undefined ? { refusal: target } : {}),
+      ...(bound !== undefined ? { notes: [...(count.notes ?? []), bound] } : {}),
+    },
   };
 }
 

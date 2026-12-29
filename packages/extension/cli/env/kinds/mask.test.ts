@@ -25,6 +25,7 @@ import {
   maskHeldOf,
   maskKeptWhy,
   maskingSetsOf,
+  maskBoundNote,
   maskNotes,
   maskObjectsOf,
   maskReplaceWords,
@@ -693,6 +694,33 @@ describe('what the script answers', () => {
     }
   });
 
+  it('counts the verification a resource asks under its maxRequests, and says what holds both', () => {
+    const planned = (requests: number, verify?: number): MaskDryRunAnswer => {
+      const answer = dryAnswer({});
+      const [coverage] = answer.posted;
+      coverage.payload = {
+        objects: [{ objectApiName: 'Contact', count: 450 }],
+        plan: { diskBytes: 1000, firstSlice: 21, requests, ...(verify ? { verify } : {}) },
+      };
+      return { ...answer, slices: true };
+    };
+    const verified = { slices: true, verify: true } as const;
+
+    expect(maskBoundNote({ ...verified, maxRequests: 44 }, planned(40, 5))).toBe(
+      'the masking takes about 40 requests and its verification about 5 more, which ' +
+        'maxRequests: 44 may not hold: maxRequests: 45 or more holds both, and short of it the ' +
+        'resource ends partial, not verified',
+    );
+    expect(maskBoundNote({ ...verified, maxRequests: 45 }, planned(40, 5))).toBeUndefined();
+    expect(maskBoundNote({ slices: true, maxRequests: 30 }, planned(40, 5))).toBeUndefined();
+    expect(maskBoundNote({ ...verified, maxRequests: 30 }, planned(40))).toBeUndefined();
+    // Without maxRequests, a verification stops at a bound of its own.
+    expect(maskBoundNote(verified, planned(40, 5))).toBeUndefined();
+    expect(maskBoundNote(verified, planned(9000, 5200))).toContain(
+      'about 5200 more, and without maxRequests it stops at 1000: maxRequests: 14200 or more',
+    );
+  });
+
   it('blocks a masking in slices that takes more of them than a set holds, or more disk than its store has free, as its run is refused', () => {
     const GB = 1024 ** 3;
     const sliced = (slices: number, diskFree?: number): MaskDryRunAnswer => {
@@ -835,6 +863,23 @@ describe('what the script answers', () => {
       'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
         'records, a run that did not say every record it left as it was: not every record is ' +
         'known to be masked',
+    );
+  });
+
+  it('names in a short the bound of requests a verification stopped at', () => {
+    const verification: MaskingVerification = {
+      ...VERIFICATION,
+      from: 'slices',
+      verdict: 'incomplete',
+      totals: { ...VERIFICATION.totals, valuesLeft: 0, foundElsewhere: 0, notRead: 250 },
+      reads: { ...VERIFICATION.reads, requests: 2, maxRequests: 2, stoppedAtBound: true },
+    };
+
+    expect(maskVerifiedShort(maskVerificationOf(verification))).toBe(
+      'its verification found 0 value(s) left in the fields it masked, 0 found elsewhere in its ' +
+        'records, 250 record(s) not read: not every record it masked was read again; it stopped ' +
+        'at the 2 request(s) it had, maxRequests holding the masking and its verification ' +
+        'together',
     );
   });
 
