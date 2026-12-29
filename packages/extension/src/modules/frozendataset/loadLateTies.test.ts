@@ -27,8 +27,18 @@ describe('LoadLateTies', () => {
   const tie = (): void => {
     const [EmailMessageId, kim, lee] = [EMAIL, KIM, LEE].map((key) => mapping.get(key) as string);
     target.insert('EmailMessageRelation', [
-      { EmailMessageId, RelationId: kim, RelationType: 'ToAddress' },
-      { EmailMessageId, RelationId: lee, RelationType: 'CcAddress' },
+      {
+        EmailMessageId,
+        RelationId: kim,
+        RelationType: 'ToAddress',
+        RelationAddress: 'kim@example.com',
+      },
+      {
+        EmailMessageId,
+        RelationId: lee,
+        RelationType: 'CcAddress',
+        RelationAddress: 'lee@example.com',
+      },
     ]);
   };
   const late = (writes: Partial<LateTiesDeps['writes']> = {}): LoadLateTies =>
@@ -61,7 +71,12 @@ describe('LoadLateTies', () => {
       ])
       .map(({ id }) => id);
     const [email] = target.insert('EmailMessage', [
-      { Subject: 'Hi', ParentId: '500TGT000000009AAA', ToAddress: 'kim@example.com' },
+      {
+        Subject: 'Hi',
+        ParentId: '500TGT000000009AAA',
+        ToAddress: 'kim@example.com',
+        CcAddress: 'lee@example.com',
+      },
     ]);
     [{ id: typed }] = target.insert('Task', [
       { TaskSubtype: 'Email', WhoId: kim, WhatId: '500TGT000000009AAA', Subject: 'Hi', ...TYPED },
@@ -136,7 +151,12 @@ describe('LoadLateTies', () => {
     });
     await ties.about([RELATIONS[1]], mapping, reused);
     target.insert('EmailMessageRelation', [
-      { EmailMessageId: email, RelationId: lee, RelationType: 'CcAddress' },
+      {
+        EmailMessageId: email,
+        RelationId: lee,
+        RelationType: 'CcAddress',
+        RelationAddress: 'lee@example.com',
+      },
     ]);
 
     const said = await ties.settle(mapping, reused);

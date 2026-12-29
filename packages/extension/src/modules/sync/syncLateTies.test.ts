@@ -67,8 +67,18 @@ function copied() {
   ]);
   const copyOf = (id: string): string | undefined => earlier.get(id.slice(0, 15));
   const relations = [
-    { EmailMessageId: EMAIL, RelationId: kim, RelationType: 'ToAddress' },
-    { EmailMessageId: EMAIL, RelationId: lee, RelationType: 'CcAddress' },
+    {
+      EmailMessageId: EMAIL,
+      RelationId: kim,
+      RelationType: 'ToAddress',
+      RelationAddress: 'kim@example.com',
+    },
+    {
+      EmailMessageId: EMAIL,
+      RelationId: lee,
+      RelationType: 'CcAddress',
+      RelationAddress: 'lee@example.com',
+    },
   ];
   const tie = (): void => {
     target.insert(
