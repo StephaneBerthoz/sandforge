@@ -550,6 +550,8 @@ export interface UpdateResult {
    * record a lookup of the update named. See `InsertResult.errorDetails`.
    */
   errorDetails?: SaveErrorDetail[];
+  /** Refused by a call sent again after an answer was lost: that one may have taken it. */
+  afterALostAnswer?: true;
 }
 
 /**

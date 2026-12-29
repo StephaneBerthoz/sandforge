@@ -22,7 +22,9 @@ export type SentAgainFor =
   /** It refused a call whole for one row of it, a relation with no address to give: they go in two calls. */
   | 'address'
   /** It never reached the target. */
-  | 'unreached';
+  | 'unreached'
+  /** Its answer was lost, and it comes to the same sent twice: an update. */
+  | 'answerLost';
 
 /** The calls sent again for one reason. */
 export interface CallsSentAgainFor {

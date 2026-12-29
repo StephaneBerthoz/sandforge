@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph } from '@sandforge/shared';
 
 import {
@@ -27,6 +27,13 @@ vi.mock('../../logger.js', () => ({
  * A retry, against the target as the run it retries left it: what it fills
  * in, what it gives back, and what it leaves as it found it.
  */
+
+// An update the network breaks is waited for: no test waits with it.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  vi.setTimerTickMode('nextTimerAsync');
+});
+afterEach(() => void vi.useRealTimers());
 
 const ACCOUNT = '001000000000001AAA';
 const REPORT = '003000000000001AAA';

@@ -85,8 +85,81 @@ describe('the waits of a run for a target no call reaches', () => {
     expect(answer).toHaveBeenCalledTimes(4);
   });
 
+  // One connection cut for a second left the lookup an update carried empty
+  // for good: sent twice, an update sets the same values.
+  it('sends an update again whose answer was lost, and says which', async () => {
+    const { calls, deps, answer, waited, said, again } = aRun([lost, unreachable]);
+
+    await expect(calls.waitingOut(deps).updateRecords('tgt', 'Account', [])).resolves.toBe('taken');
+
+    expect(answer).toHaveBeenCalledTimes(3);
+    expect(waited).toHaveLength(2);
+    expect(said.map(({ message }) => message.replace(/in \d+ s/, 'in N s'))).toEqual([
+      '[waiting] Account: the answer to an update was lost (socket hang up). Sent again in N s (1 of 3).',
+      '[waiting] Account: a call never reached the target (connect ECONNREFUSED). Sent again in N s (2 of 3).',
+    ]);
+    expect(again.list()).toEqual([
+      { why: 'answerLost', calls: 1 },
+      { why: 'unreached', calls: 1 },
+    ]);
+  });
+
+  it('waits for one update that no send of brings an answer, and not for those after it', async () => {
+    const { calls, deps, answer, waited } = aRun(Array.from({ length: 6 }, () => lost));
+    const { updateRecords } = calls.waitingOut(deps);
+
+    for (const sent of [4, 5, 6]) {
+      await expect(updateRecords('tgt', 'Case', [])).rejects.toThrow('socket hang up');
+      expect(answer).toHaveBeenCalledTimes(sent);
+    }
+    expect(waited).toHaveLength(3);
+  });
+
+  it('waits for an update again once the target answered one', async () => {
+    const answers = Array.from({ length: 4 }, () => lost);
+    const { calls, deps, answer, waited } = aRun(answers);
+    const { updateRecords } = calls.waitingOut(deps);
+    await expect(updateRecords('tgt', 'Case', [])).rejects.toThrow('socket hang up');
+    await updateRecords('tgt', 'Case', []);
+    answers.push(lost);
+
+    await expect(updateRecords('tgt', 'Case', [])).resolves.toBe('taken');
+
+    expect(answer).toHaveBeenCalledTimes(7);
+    expect(waited).toHaveLength(4);
+  });
+
+  it('waits for an update that breaks after an insert whose answer was lost', async () => {
+    const { calls, deps, waited } = aRun([lost, lost]);
+    const writes = calls.waitingOut(deps);
+    await expect(writes.insertRecords('tgt', 'Case', [])).rejects.toThrow('socket hang up');
+    await expect(writes.updateRecords('tgt', 'Case', [])).resolves.toBe('taken');
+    expect(waited).toHaveLength(1);
+  });
+
+  it('says of a record refused by the second send that the first may have written it', async () => {
+    const { calls } = aRun([]);
+    const refused = { id: 'a', success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] };
+    const taken = { id: 'b', success: true, errors: [] };
+    let sent = 0;
+    const deps = {
+      updateRecords: async (..._args: unknown[]) => {
+        sent++;
+        if (sent === 1) throw lost();
+        return [refused, taken];
+      },
+    };
+    const { updateRecords } = calls.waitingOut(deps);
+    await expect(updateRecords('tgt', 'Order', [])).resolves.toEqual([
+      { ...refused, afterALostAnswer: true },
+      taken,
+    ]);
+    await expect(updateRecords('tgt', 'Order', [])).resolves.toEqual([refused, taken]);
+  });
+
   it.each([
-    ['one that may have written', 'updateRecords', lost, {}],
+    ['an insert that may have written', 'insertRecords', lost, {}],
+    ['a file that may have been written', 'insertFile', lost, {}],
     ['a job', 'bulkWriteRecords', unreachable, {}],
     ['a read', 'queryRecords', unreachable, {}],
     ['any once the target was given up on', 'updateRecords', unreachable, { gone: true }],

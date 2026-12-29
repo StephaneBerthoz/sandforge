@@ -1,5 +1,5 @@
 /**
- * Waits for a target no call reaches.
+ * Waits for a target no call reaches, or whose answers are lost on the way.
  *
  * A network that goes for some seconds took nothing from the rows a run
  * inserts: their writer sends a call that never arrived again, three times,
@@ -11,15 +11,24 @@
  * quarter of a minute's wait would have written them.
  * Those calls wait here as a row's do, and both say so.
  *
+ * An update goes again whatever the network did of it: sent twice, it sets the
+ * same values (`sameSentTwice.ts`). Taken for sent, one whose answer was lost
+ * left the lookups it carried empty for good. The other writes go again only
+ * when they never arrived.
+ *
  * A Bulk API job that could not be opened is not waited for: its rows go by
  * REST, whose calls are.
  */
 import type { CallsSentAgain } from '../../core/common/callsSentAgain.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
-import { RetryStrategy } from '../../core/engine/RetryStrategy.js';
+import {
+  BROKEN_CALL_RESEND_DELAY_MS,
+  RESENDS_OF_A_BROKEN_CALL,
+  sendUntilAnswered,
+} from '../../core/engine/sameSentTwice.js';
 import { logger } from '../../logger.js';
-import type { ForgeProgressEvent } from './ForgeExecutor.js';
+import type { ForgeProgressEvent, UpdateResult } from './ForgeExecutor.js';
 
 /**
  * Times a call is sent again when what it threw proves it never reached the
@@ -27,10 +36,10 @@ import type { ForgeProgressEvent } from './ForgeExecutor.js';
  * org is unavailable: the target holds none of its rows, so none can be
  * written twice. See `whatTheWriteLeft`.
  */
-export const RESENDS_OF_AN_UNREACHED_CALL = 3;
+export const RESENDS_OF_AN_UNREACHED_CALL = RESENDS_OF_A_BROKEN_CALL;
 
 /** The wait before the first of those sends: doubled before each next one, up to half of it left to chance. */
-export const RESEND_DELAY_MS = 2_000;
+export const RESEND_DELAY_MS = BROKEN_CALL_RESEND_DELAY_MS;
 
 /** The writes that wait here: every one but the jobs. */
 const EVERY_WRITE: ReadonlySet<PropertyKey> = new Set([
@@ -51,14 +60,18 @@ const WRITTEN: Readonly<Record<string, string>> = {
   publishArticle: 'Articles',
 };
 
-/** Wait `ms` milliseconds. */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+/** Whether what a call threw leaves unknown whether the target carried it out. */
+function answerLost(cause: unknown): boolean {
+  return whatTheWriteLeft(cause) === 'may-have-written';
 }
 
+/** The write that comes to the same sent twice: see `sameSentTwice.ts`. */
+const UPDATE = 'updateRecords';
+
 /**
- * What a run says as it waits before a call that never reached its target
- * goes again: the command line prints it, the panel logs it.
+ * What a run says as it waits before a call the network broke goes again —
+ * one that never reached its target, or an update whose answer was lost: the
+ * command line prints it, the panel logs it.
  *
  * @param what - What the call writes: an object's name, or its kind.
  * @param resends - How many times it was sent again before this one.
@@ -69,8 +82,11 @@ export function waitingForTheTarget(
   delayMs: number,
   resends: number,
 ): ForgeProgressEvent {
+  const happened = answerLost(cause)
+    ? 'the answer to an update was lost'
+    : 'a call never reached the target';
   const message =
-    `[waiting] ${what}: a call never reached the target (${extractErrorMessage(cause)}). ` +
+    `[waiting] ${what}: ${happened} (${extractErrorMessage(cause)}). ` +
     `Sent again in ${Math.ceil(delayMs / 1000)} s (${resends + 1} of ${RESENDS_OF_AN_UNREACHED_CALL}).`;
   logger.warn(`[forge] ${message}`);
   return { objectName: '__target__', status: 'running', progress: 0, message };
@@ -78,9 +94,10 @@ export function waitingForTheTarget(
 
 /** The waits of a run's writes: see the module's header. */
 export class UnreachedCalls {
-  private readonly backoff = new RetryStrategy({ initialDelay: RESEND_DELAY_MS });
   private tell: (event: ForgeProgressEvent) => void = () => undefined;
   private again: CallsSentAgain | undefined;
+  /** Whether the last call that waited went as many times as it may, and the network broke each. */
+  private spent = false;
 
   /**
    * @param gone - Whether the target was given up on: a call sent after that
@@ -90,46 +107,72 @@ export class UnreachedCalls {
   constructor(
     private readonly gone: () => boolean,
     private readonly stopped: () => boolean,
-    private readonly wait: (ms: number) => Promise<void> = sleep,
+    private readonly wait?: (ms: number) => Promise<void>,
   ) {}
 
   /** A run begins: `tell` is where it says that it waits, `again` where it counts what it sends again. */
   begin(tell: (event: ForgeProgressEvent) => void, again?: CallsSentAgain): void {
     this.tell = tell;
     this.again = again;
+    this.spent = false;
   }
 
-  /** `deps`, each of their `writes` sent again while no call reaches the target, three times at most. */
+  /**
+   * `deps`, each of their `writes` sent again while the network breaks it,
+   * three times at most. Once one went so to no answer, those after it go once
+   * each until one is answered: a pass of a thousand calls would wait a
+   * quarter of a minute for every one.
+   */
   waitingOut<D extends object>(deps: D, writes: ReadonlySet<PropertyKey> = EVERY_WRITE): D {
     return new Proxy(deps, {
       get: (target, property, receiver) => {
         const value: unknown = Reflect.get(target, property, receiver);
         if (!writes.has(property) || typeof value !== 'function') return value;
         return async (...args: unknown[]): Promise<unknown> => {
-          const waits = !this.gone();
-          for (let resends = 0; ; resends++) {
-            try {
-              return (await Reflect.apply(value, target, args)) as unknown;
-            } catch (err: unknown) {
-              if (
-                !waits ||
-                resends === RESENDS_OF_AN_UNREACHED_CALL ||
-                whatTheWriteLeft(err) !== 'not-received' ||
-                this.stopped()
-              ) {
-                throw err;
-              }
-              const delay = this.backoff.calculateDelay(resends);
-              const object = typeof args[1] === 'string' ? args[1] : undefined;
-              const what = WRITTEN[String(property)] ?? object ?? 'Records';
-              this.tell(waitingForTheTarget(what, err, delay, resends));
-              await this.wait(delay);
-              if (this.stopped()) throw err;
-              this.again?.count('unreached');
-            }
+          const object = typeof args[1] === 'string' ? args[1] : undefined;
+          const what = WRITTEN[String(property)] ?? object ?? 'Records';
+          const waits = !this.gone() && !this.spent;
+          let lost = false;
+          let resends = 0;
+          try {
+            const answer = await sendUntilAnswered(
+              async (before) => {
+                ({ answerLost: lost, resends } = before);
+                return (await Reflect.apply(value, target, args)) as unknown;
+              },
+              {
+                sameTwice: property === UPDATE,
+                most: waits ? RESENDS_OF_AN_UNREACHED_CALL : 0,
+                stopped: this.stopped,
+                waiting: (cause, delay, before) => {
+                  this.tell(waitingForTheTarget(what, cause, delay, before));
+                },
+                goesAgain: (cause) =>
+                  this.again?.count(answerLost(cause) ? 'answerLost' : 'unreached'),
+                ...(this.wait ? { wait: this.wait } : {}),
+              },
+            );
+            this.spent = false;
+            return lost ? afterALostAnswer(answer) : answer;
+          } catch (err: unknown) {
+            const broken = answerLost(err) || whatTheWriteLeft(err) === 'not-received';
+            this.spent = broken && (this.spent || resends === RESENDS_OF_AN_UNREACHED_CALL);
+            throw err;
           }
         };
       },
     });
   }
+}
+
+/**
+ * The answers to an update sent again after an answer was lost, those it
+ * refused saying so: the call before it may have taken them, and a rule that
+ * lets no one change what is activated refuses the same status twice.
+ */
+function afterALostAnswer(answer: unknown): unknown {
+  if (!Array.isArray(answer)) return answer;
+  return (answer as UpdateResult[]).map((result) =>
+    result.success ? result : { ...result, afterALostAnswer: true as const },
+  );
 }

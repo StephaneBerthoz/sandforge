@@ -2,7 +2,9 @@
  * Sends the updates that give the relations a clone links the source's fields
  * they lack (`DirectRelations`), as the run's other updates go: again after a
  * wait when the target could not lock a record, in smaller calls when a limit
- * of its automation refused them, never again once an answer was lost.
+ * of its automation refused them. A call the network broke, its answer lost or
+ * not, went again before it throws here (`UnreachedCalls`): nothing more goes
+ * after it.
  *
  * Sent once, a relation whose contact another transaction held was refused
  * whole, and the clone then left out a field the target had not refused.

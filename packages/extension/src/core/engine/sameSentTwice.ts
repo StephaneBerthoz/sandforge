@@ -1,0 +1,117 @@
+/**
+ * Sends a call again when the network broke it, where sending it twice comes
+ * to the same as sending it once.
+ *
+ * An update sets the values it carries, whoever sent them before; a delete
+ * takes away what is there, once. A call of either that broke on its way goes
+ * again whatever became of it: never received, it is the first the org hears
+ * of; received and its answer lost, it says again what was said. A run took
+ * the second case for the end of the call, as it must of an insert, which
+ * sent twice is written twice: one connection cut for a second left a lookup
+ * empty, a status in Draft or a record undeleted, and nothing went back to it.
+ *
+ * What an insert may do is unchanged: it goes again only when what it threw
+ * proves the org never had it (`whatTheWriteLeft`).
+ *
+ * A call that writes over what someone may have changed since it was read is
+ * not the same sent later: its sender reads again before it sends again
+ * ({@link SentBefore}).
+ */
+import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { RetryStrategy } from './RetryStrategy.js';
+
+/** Times a call the network broke is sent again, at most. */
+export const RESENDS_OF_A_BROKEN_CALL = 3;
+
+/** The wait before the first of those sends: doubled before each next one, up to half of it left to chance. */
+export const BROKEN_CALL_RESEND_DELAY_MS = 2_000;
+
+/** What became of the sends of a call before this one. */
+export interface SentBefore {
+  /** How many there were. */
+  readonly resends: number;
+  /** Whether the org may have carried one out: its answer was lost. */
+  readonly answerLost: boolean;
+}
+
+/** How a call goes again. */
+export interface SendingAgain {
+  /**
+   * Whether the call comes to the same sent twice. One that does not — an
+   * insert — goes again only when the org never had it.
+   */
+  readonly sameTwice: boolean;
+  /** Times it goes again at most: {@link RESENDS_OF_A_BROKEN_CALL} unless told fewer. */
+  readonly most?: number;
+  /** Whether the run was stopped: nothing more is sent, nor waited for. */
+  readonly stopped?: () => boolean;
+  /** Told what broke the call before each wait, how long it is, and how many sends again came before. */
+  readonly waiting?: (cause: unknown, delayMs: number, resends: number) => void;
+  /** Told what broke the call as it goes again. */
+  readonly goesAgain?: (cause: unknown) => void;
+  /** Waits out the delay. */
+  readonly wait?: (ms: number) => Promise<void>;
+}
+
+const BACKOFF = new RetryStrategy({ initialDelay: BROKEN_CALL_RESEND_DELAY_MS });
+
+/** Wait `ms` milliseconds. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * A call sent again after its answer was lost, and that failed again: the org
+ * may have carried the first one out, whatever the last one came to. It reads
+ * as a call whose answer was lost (`whatTheWriteLeft`), and says both.
+ */
+class AnswerLostError extends Error {
+  readonly code = 'ECONNRESET';
+
+  constructor(lost: unknown, last: unknown) {
+    super(`${extractErrorMessage(lost)}; sent again: ${extractErrorMessage(last)}`, {
+      cause: last,
+    });
+    this.name = 'AnswerLostError';
+  }
+}
+
+/** What a call that broke `last` throws, `lost` being what a send before it threw when its answer was lost. */
+function thrownAfter(lost: { error: unknown } | undefined, last: unknown): unknown {
+  if (!lost || lost.error === last) return last;
+  if (extractErrorMessage(lost.error) === extractErrorMessage(last)) return lost.error;
+  return new AnswerLostError(lost.error, last);
+}
+
+/**
+ * Send a call through `send`, again while the network breaks it, up to
+ * {@link RESENDS_OF_A_BROKEN_CALL} times, after a wait that doubles each time.
+ * Throws what the last send threw; once an answer was lost, what it throws
+ * says so, whatever the sends after it came to.
+ */
+export async function sendUntilAnswered<T>(
+  send: (before: SentBefore) => Promise<T>,
+  how: SendingAgain,
+): Promise<T> {
+  const wait = how.wait ?? sleep;
+  const most = how.most ?? RESENDS_OF_A_BROKEN_CALL;
+  let lost: { error: unknown } | undefined;
+  for (let resends = 0; ; resends++) {
+    try {
+      return await send({ resends, answerLost: lost !== undefined });
+    } catch (err: unknown) {
+      const left = whatTheWriteLeft(err);
+      if (left === 'may-have-written') lost ??= { error: err };
+      const goes = left === 'not-received' || (how.sameTwice && left === 'may-have-written');
+      if (!goes || resends >= most || how.stopped?.() === true) {
+        throw thrownAfter(lost, err);
+      }
+      const delay = BACKOFF.calculateDelay(resends);
+      how.waiting?.(err, delay, resends);
+      await wait(delay);
+      if (how.stopped?.() === true) throw thrownAfter(lost, err);
+      how.goesAgain?.(err);
+    }
+  }
+}

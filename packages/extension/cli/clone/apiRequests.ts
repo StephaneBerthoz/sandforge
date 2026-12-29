@@ -94,6 +94,7 @@ const AGAIN_WORDS: Readonly<Record<SentAgainFor, (target: string) => string>> = 
   limit: (target) => `in smaller calls, for a limit of ${target}'s automation`,
   address: (target) => `for the email relations ${target} refused for one without an address`,
   unreached: (target) => `as they never reached ${target}`,
+  answerLost: (target) => `as the answer of ${target} was lost`,
 };
 
 /**

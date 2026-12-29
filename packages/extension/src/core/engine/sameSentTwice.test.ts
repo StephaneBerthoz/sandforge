@@ -1,0 +1,117 @@
+import { describe, expect, it, vi } from 'vitest';
+import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { sendUntilAnswered, type SentBefore } from './sameSentTwice.js';
+
+const unreachable = (): Error =>
+  Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+const lost = (): Error => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+const refused = (): Error =>
+  Object.assign(new Error('insufficient access rights'), {
+    errorCode: 'INSUFFICIENT_ACCESS_OR_READONLY',
+  });
+
+/** A call that breaks as `threw` says, in turn, then is answered. */
+function aCall(threw: Array<() => Error>) {
+  const before: SentBefore[] = [];
+  const waited: number[] = [];
+  const send = vi.fn(async (sent: SentBefore): Promise<string> => {
+    before.push(sent);
+    const next = threw.shift();
+    if (next) throw next();
+    return 'answered';
+  });
+  const wait = async (ms: number): Promise<void> => void waited.push(ms);
+  return { send, before, waited, wait };
+}
+
+describe('a call the network broke', () => {
+  it('goes again when its answer was lost, for one that comes to the same sent twice', async () => {
+    const { send, before, waited, wait } = aCall([lost, unreachable]);
+
+    await expect(sendUntilAnswered(send, { sameTwice: true, wait })).resolves.toBe('answered');
+
+    expect(before).toEqual([
+      { resends: 0, answerLost: false },
+      { resends: 1, answerLost: true },
+      { resends: 2, answerLost: true },
+    ]);
+    expect(waited).toHaveLength(2);
+    expect(waited[0]).toBeLessThanOrEqual(2_000);
+    expect(waited[1]).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it('goes once when its answer was lost, for an insert, and again when it never arrived', async () => {
+    const insert = aCall([lost]);
+    await expect(
+      sendUntilAnswered(insert.send, { sameTwice: false, wait: insert.wait }),
+    ).rejects.toThrow('socket hang up');
+    expect(insert.send).toHaveBeenCalledTimes(1);
+
+    const never = aCall([unreachable]);
+    await sendUntilAnswered(never.send, { sameTwice: false, wait: never.wait });
+    expect(never.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes four times at most, and then throws what the network said', async () => {
+    const { send, wait } = aCall(Array.from({ length: 9 }, () => lost));
+    await expect(sendUntilAnswered(send, { sameTwice: true, wait })).rejects.toThrow(
+      /^socket hang up$/,
+    );
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('is never sent again once the org refused it', async () => {
+    const { send, wait } = aCall([refused]);
+    await expect(sendUntilAnswered(send, { sameTwice: true, wait })).rejects.toThrow(
+      'insufficient access rights',
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('still says the org may have carried it out when it is refused after an answer was lost', async () => {
+    const { send, wait } = aCall([lost, refused]);
+    const threw: unknown = await sendUntilAnswered(send, { sameTwice: true, wait }).catch(
+      (err: unknown) => err,
+    );
+    expect((threw as Error).message).toBe(
+      'socket hang up; sent again: INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights',
+    );
+    expect(whatTheWriteLeft(threw)).toBe('may-have-written');
+  });
+
+  it('neither waits nor goes again once the run is stopped', async () => {
+    const stoppedFirst = aCall([lost]);
+    await expect(
+      sendUntilAnswered(stoppedFirst.send, {
+        sameTwice: true,
+        wait: stoppedFirst.wait,
+        stopped: () => true,
+      }),
+    ).rejects.toThrow('socket hang up');
+    expect(stoppedFirst.waited).toEqual([]);
+
+    let stopped = false;
+    const stoppedMeanwhile = aCall([lost]);
+    await expect(
+      sendUntilAnswered(stoppedMeanwhile.send, {
+        sameTwice: true,
+        wait: async () => void (stopped = true),
+        stopped: () => stopped,
+      }),
+    ).rejects.toThrow('socket hang up');
+    expect(stoppedMeanwhile.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what broke it before each wait, and that it goes again after', async () => {
+    const said: unknown[] = [];
+    const { send, wait } = aCall([lost]);
+    await sendUntilAnswered(send, {
+      sameTwice: true,
+      wait,
+      waiting: (cause, delayMs, resends) =>
+        said.push([(cause as Error).message, delayMs > 0, resends]),
+      goesAgain: () => said.push('goes'),
+    });
+    expect(said).toEqual([['socket hang up', true, 0], 'goes']);
+  });
+});

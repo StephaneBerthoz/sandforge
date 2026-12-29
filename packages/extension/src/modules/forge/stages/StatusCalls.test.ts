@@ -105,6 +105,15 @@ describe('StatusCalls', () => {
     expect([...before]).toEqual(['a', 'b']);
   });
 
+  it('says of one refused after an answer was lost that the target may have it', async () => {
+    const { settled } = await send(
+      () => [{ id: 'a', success: false, errors: ['NO: activated'], afterALostAnswer: true }],
+      [drafts('a')],
+    );
+
+    expect(settled.get('a')).toEqual({ errors: ['NO: activated'], answerLost: true });
+  });
+
   it('says of a call whose answer was lost that the target may have it, and sends it once', async () => {
     const { calls, settled } = await send(() => {
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });

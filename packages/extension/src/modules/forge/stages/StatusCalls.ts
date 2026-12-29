@@ -8,7 +8,9 @@
  * and for all, and every order of the call stayed as it was. The statuses go
  * as the run's other writes do: again in smaller calls when a limit refused
  * them (`sendSplittingOnLimits`), again after a wait when the target could
- * not lock a record or never had the call (`UpdateResends`).
+ * not lock a record or never had the call (`UpdateResends`). One whose answer
+ * was lost went again already, as the run's every update does
+ * (`UnreachedCalls`): thrown here, no send of it had an answer.
  */
 
 import type { ForgeExecutorDeps, UpdateResult } from '../ForgeExecutor.js';
@@ -200,6 +202,7 @@ export class StatusCalls {
               ...(result?.errors ?? ['No result returned for the status update']),
               ...this.noted(key, notes.get(index)),
             ],
+            ...(result?.afterALostAnswer ? { answerLost: true as const } : {}),
           });
         });
       },

@@ -59,12 +59,16 @@ describe('ForgeExecutor, a target out of reach for some seconds', () => {
 
   // Four calls in a row that never arrived were a target gone for good: a
   // pass of four calls or more met them in one go, without a wait.
+  // Taken for sent, an update whose answer was lost left the lookup it carried
+  // empty for good, and the run said nothing of the way out.
   it.each([
-    ['the lookups', 'Contact'],
-    ['the statuses', 'Order'],
+    ['the lookups', 'Contact', 'ECONNREFUSED', 'a call never reached the target'],
+    ['the statuses', 'Order', 'ECONNREFUSED', 'a call never reached the target'],
+    ['the lookups', 'Contact', 'ECONNRESET', 'the answer to an update was lost'],
+    ['the statuses', 'Order', 'ECONNRESET', 'the answer to an update was lost'],
   ] as const)(
-    'is waited for as %s are given, as it is for a row, and the run says it waits',
-    async (_what, child) => {
+    'is waited for as %s of %s records are given (%s), and the run says it waits',
+    async (_what, child, code, happened) => {
       const org = orgOf(child);
       let calls = 0;
       const said: string[] = [];
@@ -72,9 +76,7 @@ describe('ForgeExecutor, a target out of reach for some seconds', () => {
         ...org.deps,
         updateRecords: async (...args: Parameters<typeof org.deps.updateRecords>) => {
           calls++;
-          if (calls <= 3) {
-            throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
-          }
+          if (calls <= 3) throw Object.assign(new Error(`read ${code}`), { code });
           return org.deps.updateRecords(...args);
         },
       };
@@ -95,7 +97,7 @@ describe('ForgeExecutor, a target out of reach for some seconds', () => {
       expect(said).toHaveLength(3);
       expect(said[0]).toMatch(
         new RegExp(
-          `^\\[waiting\\] ${child}: a call never reached the target \\(connect ECONNREFUSED\\)\\. ` +
+          `^\\[waiting\\] ${child}: ${happened} \\(read ${code}\\)\\. ` +
             'Sent again in [12] s \\(1 of 3\\)\\.$',
         ),
       );
