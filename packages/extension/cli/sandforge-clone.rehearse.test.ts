@@ -482,6 +482,47 @@ describe("a rehearsal's lines", () => {
     );
   });
 
+  it('say of a rule at the top of the page that the run writes the row again in another form of what it reads', () => {
+    const lines = rehearsalLines(
+      {
+        gaps: [
+          {
+            id: 'x',
+            kind: 'rehearsal_refusal',
+            severity: 'warning',
+            source: 'rehearsal',
+            objectApiName: 'Contact',
+            value: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+            rows: 1,
+            detail: {
+              statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+              rule: 'No_Invalid',
+              readsUnreachable: ['Email'],
+            },
+            decisions: ['exclude_object', 'ignore'],
+          },
+        ],
+        rows: 1,
+        sampled: 1,
+        judged: 1,
+        passed: 0,
+        notJudged: 0,
+        notJudgedWhy: [],
+        updates: 0,
+        updatesJudged: 0,
+        updatesPassed: 0,
+        updatesNotRehearsed: 0,
+        calls: 1,
+        plannedCalls: 1,
+      },
+      'TGT',
+    );
+    expect(lines).toContain(
+      '  refused  Contact: FIELD_CUSTOM_VALIDATION_EXCEPTION, 1 row(s) (its rule reads Email, which ' +
+        'the run writes unreachable: a real run writes it again with another form that reaches no one)',
+    );
+  });
+
   it('say a refused value with its record type, the rows of the run it stands for, and what was not judged', () => {
     const lines = rehearsalLines(
       {

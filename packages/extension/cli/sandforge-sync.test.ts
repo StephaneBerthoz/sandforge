@@ -1253,7 +1253,7 @@ describe('what a dry run prints', () => {
       '        Email_Format (Email__c): Bad address',
       '          reads Email__c, which the run writes unreachable: refused, a row goes again with ' +
         'another unreachable form — an address once under .test, a phone number in up to 3 ' +
-        'other layouts of the same fictional number — then without the field',
+        'other layouts of the same fictional number — then without the field, unless the target requires it',
     ]);
   });
 

@@ -257,7 +257,7 @@ describe("sandforge-autopilot — the target's validation rules", () => {
     expect(lines).toContain(
       '      reads Email, which the run writes unreachable: refused, a row goes again with ' +
         'another unreachable form — an address once under .test, a phone number in up to 3 ' +
-        'other layouts of the same fictional number — then without the field\n',
+        'other layouts of the same fictional number — then without the field, unless the target requires it\n',
     );
     expect(lines).toContain(
       'validation rules: those of TGT that may refuse these inserts, read from its metadata; ' +

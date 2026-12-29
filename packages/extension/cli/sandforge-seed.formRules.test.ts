@@ -160,11 +160,11 @@ function orgWith(rules: OrgRule[], held: string[] = [], rulesRefused?: string) {
 const RULE_WORDS = {
   email:
     'reads Email, which the run writes unreachable: refused, a row goes again with another ' +
-    'unreachable form — an address once under .test — then without the field',
+    'unreachable form — an address once under .test — then without the field, unless the target requires it',
   phone:
     'reads Phone, which the run writes unreachable: refused, a row goes again with another ' +
     'unreachable form — a phone number in up to 3 other layouts of the same fictional number — ' +
-    'then without the field',
+    'then without the field, unless the target requires it',
 };
 
 describe('the validation rules a dry run of sandforge seed names', () => {

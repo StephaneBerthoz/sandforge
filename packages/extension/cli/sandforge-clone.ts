@@ -4667,6 +4667,10 @@ export function rehearsalLines(
         (gap.detail?.writtenWithoutTheField === true
           ? ' (a real run writes it again without the field)'
           : '') +
+        (Array.isArray(gap.detail?.readsUnreachable)
+          ? ` (its rule reads ${gap.detail.readsUnreachable.join(', ')}, which the run writes ` +
+            'unreachable: a real run writes it again with another form that reaches no one)'
+          : '') +
         linkWords(gap),
     );
   }

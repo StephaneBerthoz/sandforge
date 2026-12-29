@@ -801,7 +801,7 @@ describe('TargetGapReader — validation rules', () => {
       'validation rule "Email_Format" on Email: "Email_Format message" (reads Email, which the ' +
         'run writes unreachable: refused, a row goes again with another unreachable form — an ' +
         'address once under .test, a phone number in up to 3 other layouts of the same ' +
-        'fictional number — then without the field)',
+        'fictional number — then without the field, unless the target requires it)',
     );
     // A run that keeps them as read writes them as the source holds them.
     expect(
@@ -2202,6 +2202,19 @@ describe('gapLines', () => {
     ]);
   });
 
+  it('says of a rule on another field than the number it reads that the row goes without that field after the other forms', async () => {
+    const read = await readGaps([node('Account')], {
+      rules: [rule(ruleId(1), 'Region_Phone', 'Account', 'Region__c')],
+      formulas: { [ruleId(1)]: 'AND(ISBLANK(Region__c), ISBLANK(Phone))' },
+      targetFields: { Account: [field('Phone'), field('Region__c')] },
+    });
+
+    expect(gapLines(read, 'TGT').join('\n')).toContain(
+      'then without the field, unless the target requires it; once each form is refused, a row ' +
+        'goes again without Region__c first)',
+    );
+  });
+
   it('says each gap per object with its severity, the budget, what was not read and what it cost', async () => {
     const read = await readGaps([node('Account', { recordCount: 450 })], {
       rules: [
@@ -2245,7 +2258,7 @@ describe('gapLines', () => {
       '    warning: validation rule "Phone_Format" on Phone: "Phone_Format message" (not when ' +
         '$Permission.Bypass_VR; reads Phone, which the run writes unreachable: refused, a row ' +
         'goes again with another unreachable form — an address once under .test, a phone ' +
-        'number in up to 3 other layouts of the same fictional number — then without the field)',
+        'number in up to 3 other layouts of the same fictional number — then without the field, unless the target requires it)',
     );
     expect(lines).toContain(
       '    warning: lookup filter on ParentId: not checked before the run; a lookup it refuses is left empty',

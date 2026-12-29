@@ -468,7 +468,8 @@ export function unreachableRuleLines(
 /**
  * What a line says of a rule that reads fields the run makes unreachable, and
  * what the run does if the rule refuses them: tried again under other forms,
- * as unreachable, then written without the field. Empty when it reads none. A
+ * as unreachable, then written without the field unless the target requires
+ * it, whatever field the rule shows its error on. Empty when it reads none. A
  * field of no kind named is said with the forms of both.
  */
 export function contactPointRuleWords(
@@ -485,6 +486,6 @@ export function contactPointRuleWords(
   ].join(', ');
   return (
     `reads ${read.map((r) => r.field).join(', ')}, which the run writes unreachable: ` +
-    `refused, a row goes again with another unreachable form — ${forms} — then without the field`
+    `refused, a row goes again with another unreachable form — ${forms} — then without the field, unless the target requires it`
   );
 }

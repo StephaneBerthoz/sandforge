@@ -124,6 +124,46 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
     }
   });
 
+  it('take a rule at the top of the page as a warning when it reads an address the run wrote unreachable', () => {
+    const error = {
+      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      message: 'This address cannot be used',
+      fields: [],
+    };
+    const row = { LastName: 'Doe', Email: 'jane@acme.com.invalid' };
+    const rule = { objectApiName: 'Contact', name: 'No_Invalid', message: error.message };
+    const gapsWith = (reads?: string[], fields: Record<string, unknown> = row) =>
+      rehearsalGaps([refused('Contact', fields, [error])], new Map(), new Map(), [
+        { ...rule, ...(reads ? { reads } : {}) },
+      ]);
+
+    expect(gapsWith(['email'])).toMatchObject([
+      {
+        severity: 'warning',
+        defaultDecision: 'ignore',
+        detail: { rule: 'No_Invalid', readsUnreachable: ['Email'] },
+      },
+    ]);
+    // One that reads nothing of it, was not read, or a row whose address is as
+    // the source holds it: the run leaves the row refused.
+    for (const gaps of [
+      gapsWith(['LastName']),
+      gapsWith(),
+      gapsWith(['Email'], { ...row, Email: 'jane@acme.com' }),
+    ]) {
+      expect(gaps[0].severity).toBe('blocking');
+      expect(gaps[0].detail).not.toHaveProperty('readsUnreachable');
+    }
+    // Beside another refusal on no field, each is said on its own.
+    const both = rehearsalGaps(
+      [refused('Contact', row, [error]), refused('Contact', row, [{ ...error, message: 'No' }])],
+      new Map(),
+      new Map(),
+      [{ ...rule, reads: ['Email'] }],
+    );
+    expect(both.map((gap) => gap.severity)).toEqual(['blocking', 'warning']);
+  });
+
   it('take a required field refusal as a required field gap per field, with the id the simulation gives it', () => {
     const gaps = rehearsalGaps([
       refused('Opportunity', { Name: 'A' }, [

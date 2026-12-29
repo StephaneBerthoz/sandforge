@@ -14,6 +14,8 @@ import {
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
+import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
+import { drawnContactPointOf } from '../stages/contactPointForms.js';
 import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -113,9 +115,6 @@ const KIND_OF_CODE: ReadonlyMap<
   ],
 ]);
 
-/** The code a validation rule of the target refuses a row with. */
-export const VALIDATION_RULE_REFUSAL = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
-
 /**
  * An active validation rule of the target, as the read of its metadata gives
  * it: what tells the rule a refusal is of, its message being the one the
@@ -129,6 +128,8 @@ export interface TargetValidationRule {
   message: string;
   /** The field it shows its error on; none for the top of the page. */
   field?: string;
+  /** The fields its formula reads, or those of them the run writes unreachable; absent when not read. */
+  reads?: readonly string[];
 }
 
 /**
@@ -148,30 +149,56 @@ export function validationRulesOf(gaps: readonly ForgeGap[]): TargetValidationRu
         name,
         message,
         ...(gap.field !== undefined ? { field: gap.field } : {}),
+        ...(gap.detail?.['readsUnreachable'] !== undefined ? { reads: readsOf(gap) } : {}),
       },
     ];
   });
 }
 
+/** The fields a gap's detail says its rule reads that the run writes unreachable. */
+function readsOf(gap: ForgeGap): string[] {
+  const value = gap.detail?.['readsUnreachable'];
+  return Array.isArray(value) ? value : [];
+}
+
 /**
- * The rule of the target a validation refusal is of: the one rule of the
- * row's object whose message is the refusal's, and whose field, when both
- * name one, is the refusal's. None when no rule, or more than one, answers.
+ * The rules of the target a validation refusal may be of: those of the row's
+ * object whose message is the refusal's, and whose field, when both name one,
+ * is the refusal's.
  */
-function ruleOfRefusal(
+function rulesOfRefusal(
   objectApiName: string,
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
-): string | undefined {
-  if (error.statusCode !== VALIDATION_RULE_REFUSAL || error.message.trim() === '') return undefined;
+): TargetValidationRule[] {
+  if (error.statusCode !== VALIDATION_RULE_REFUSAL || error.message.trim() === '') return [];
   const field = error.fields[0]?.toLowerCase();
-  const matching = rules.filter(
+  return rules.filter(
     (rule) =>
       rule.objectApiName.toLowerCase() === objectApiName.toLowerCase() &&
       rule.message.trim() === error.message.trim() &&
       (rule.field === undefined || field === undefined || rule.field.toLowerCase() === field),
   );
-  return matching.length === 1 ? matching[0].name : undefined;
+}
+
+/**
+ * The fields a refusal that names none has the run write the row again for:
+ * those its rule reads that the row holds an unreachable address or number in
+ * (`refusingRules.ts`). None when no rule of the target says its words.
+ */
+function writtenAgainFor(
+  row: RehearsedRow,
+  error: SaveErrorDetail,
+  rules: readonly TargetValidationRule[],
+): string[] {
+  if (error.fields.length > 0) return [];
+  const reads = new Set(
+    rules.flatMap((rule) => (rule.reads ?? []).map((field) => field.toLowerCase())),
+  );
+  return Object.keys(row.fields).filter(
+    (field) =>
+      reads.has(field.toLowerCase()) && drawnContactPointOf(row.fields[field]) !== undefined,
+  );
 }
 
 /** A count a gap's detail holds; 0 when it holds none. */
@@ -370,7 +397,8 @@ function gapsOfError(
   const message = messageOf(row, error);
   // Named, the rule a mute lifts is told by its name (`gapLiftedBy`): a
   // rehearsal runs without the mute the run takes.
-  const rule = refused.onUpdate ? undefined : ruleOfRefusal(row.objectApiName, error, rules);
+  const ofRules = refused.onUpdate ? [] : rulesOfRefusal(row.objectApiName, error, rules);
+  const rule = ofRules.length === 1 ? ofRules[0].name : undefined;
   const detail = (field?: string): NonNullable<ForgeGap['detail']> => {
     const value = field === undefined ? undefined : row.fields[field];
     return {
@@ -445,22 +473,28 @@ function gapsOfError(
   }
   const field = error.fields[0];
   const writtenAgain = field !== undefined && WRITTEN_AGAIN_WITHOUT_THE_FIELD.has(code);
+  // Read by its words, the rule says what the run writes another way: a gap of
+  // its own, for another refusal on no field leaves the row out.
+  const readsUnreachable = writtenAgainFor(row, error, ofRules);
+  const anotherWay = readsUnreachable.length > 0;
+  const refusal = anotherWay ? `${code} ${rule ?? readsUnreachable.join(' ')}` : code;
   return [
     {
-      id: forgeGapId('rehearsal_refusal', row.objectApiName, field, undefined, code),
+      id: forgeGapId('rehearsal_refusal', row.objectApiName, field, undefined, refusal),
       kind: 'rehearsal_refusal',
-      severity: writtenAgain ? 'warning' : 'blocking',
+      severity: writtenAgain || anotherWay ? 'warning' : 'blocking',
       source: 'rehearsal',
       objectApiName: row.objectApiName,
       ...(field !== undefined ? { field } : {}),
       value: code,
       rows: 1,
-      detail: detail(field),
+      detail: { ...detail(field), ...(anotherWay ? { readsUnreachable } : {}) },
       decisions:
         field !== undefined
           ? ['leave_empty', 'exclude_object', 'ignore']
           : ['exclude_object', 'ignore'],
       ...(writtenAgain ? { defaultDecision: 'leave_empty' as const } : {}),
+      ...(anotherWay ? { defaultDecision: 'ignore' as const } : {}),
     },
   ];
 }

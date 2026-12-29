@@ -408,7 +408,7 @@ describe('a seed from the command line', () => {
     expect(stdout.join('')).toContain(
       '[dry-run] Contact: validation rule Phone_Format reads Phone, which the run writes ' +
         'unreachable: refused, a row goes again with another unreachable form — a phone number ' +
-        'in up to 3 other layouts of the same fictional number — then without the field\n',
+        'in up to 3 other layouts of the same fictional number — then without the field, unless the target requires it\n',
     );
   });
 

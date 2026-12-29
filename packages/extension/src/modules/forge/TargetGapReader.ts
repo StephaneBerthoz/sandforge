@@ -1875,7 +1875,11 @@ function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] =
           ? [contactPointRuleWords(unreachable.map((field) => ({ field })))]
           : []),
         ...(gap.field && !lifted && !unreachable.includes(gap.field)
-          ? [`a row it refuses goes again without ${gap.field}`]
+          ? [
+              unreachable.length > 0
+                ? `once each form is refused, a row goes again without ${gap.field} first`
+                : `a row it refuses goes again without ${gap.field}`,
+            ]
           : []),
       ];
       const message = text(detail.message) ? `: "${text(detail.message)}"` : '';

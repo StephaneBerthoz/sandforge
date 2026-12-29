@@ -9,6 +9,7 @@ import {
   partsOfRecordTypeName,
   type RecordTypeNameParts,
 } from '../../../core/metadata/recordTypeNames.js';
+import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
 import { recordTypesNamed, withSameDeveloperName } from '../stages/SimulationGaps.js';
 import {
   NO_KEY_PREFIX,
@@ -44,7 +45,6 @@ import {
 } from './compositeCalls.js';
 import {
   RESTRICTED_PICKLIST_REFUSAL,
-  VALIDATION_RULE_REFUSAL,
   linkOfRefused,
   rehearsalGaps,
   type RefusedRow,

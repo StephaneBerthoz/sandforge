@@ -248,7 +248,7 @@ describe('contactPointsReadBy and contactPointRuleWords', () => {
   it('says what the run does when such a rule refuses: other forms, then without the field', () => {
     expect(contactPointRuleWords([{ field: 'Email', kind: 'email' }])).toBe(
       'reads Email, which the run writes unreachable: refused, a row goes again with another ' +
-        'unreachable form — an address once under .test — then without the field',
+        'unreachable form — an address once under .test — then without the field, unless the target requires it',
     );
     expect(contactPointRuleWords([])).toBe('');
   });
@@ -277,7 +277,7 @@ describe('drawnFieldsOf and unreachableRuleLines', () => {
     ).toEqual([
       'validation rule Phone_Format reads Phone, which the run writes unreachable: refused, a ' +
         'row goes again with another unreachable form — a phone number in up to 3 other ' +
-        'layouts of the same fictional number — then without the field',
+        'layouts of the same fictional number — then without the field, unless the target requires it',
     ]);
   });
 });

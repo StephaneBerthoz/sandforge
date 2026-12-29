@@ -285,7 +285,7 @@ describe('readPlanValidationRules', () => {
     expect(lines).toContain(
       '      reads Email, which the run writes unreachable: refused, a row goes again with ' +
         'another unreachable form — an address once under .test, a phone number in up to 3 ' +
-        'other layouts of the same fictional number — then without the field',
+        'other layouts of the same fictional number — then without the field, unless the target requires it',
     );
     expect(planValidationRuleLines(list, 'TGT', true).join('\n')).not.toContain('unreachable');
   });
