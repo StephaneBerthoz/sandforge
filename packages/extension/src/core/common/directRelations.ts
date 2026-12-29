@@ -103,6 +103,21 @@ export interface RelationAnswer {
   errorDetails?: readonly SaveErrorDetail[];
 }
 
+/**
+ * An update of relations that did not go to its end — a stop between two of
+ * its calls, or a call whose answer was lost —, with the answers of the calls
+ * before it: they are the first `written.length` relations.
+ */
+export class RelationsUpdateStopped extends Error {
+  constructor(
+    message: string,
+    readonly written: readonly RelationAnswer[],
+  ) {
+    super(message);
+    this.name = 'RelationsUpdateStopped';
+  }
+}
+
 /** The fields of a relation the target takes, as its describe says. */
 export interface RelationFields {
   creatable: ReadonlySet<string>;
@@ -127,6 +142,11 @@ function holds(held: unknown, value: unknown): boolean {
   const [a, b] = [String(held), String(value)];
   if (RECORD_ID.test(a) && RECORD_ID.test(b)) return idKey(a) === idKey(b);
   return a === b;
+}
+
+/** Whether a row read is the relation of a contact with its own account, as its org says. */
+export function isDirectRelation(row: Readonly<Record<string, unknown>>): boolean {
+  return row['IsDirect'] === true && pairOf(row) !== undefined;
 }
 
 /** The fields the rows carry, without what tells a relation. */
@@ -172,6 +192,35 @@ function untouched(held: Readonly<Record<string, unknown>>): boolean {
 }
 
 /**
+ * The direct relations the target holds of these contacts, with `fields`
+ * beside what tells each: {@link RELATION_READS_PER_STATEMENT} contacts a read.
+ *
+ * @throws What the target answered a read it refused.
+ */
+export async function directRelationsOfContacts(
+  query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
+  contacts: readonly string[],
+  fields: readonly string[],
+): Promise<Record<string, unknown>[]> {
+  const columns = [...new Set(['Id', ACCOUNT_FIELD, CONTACT_FIELD, ...fields])].map((field) =>
+    assertSoqlIdentifier(field),
+  );
+  const relations: Record<string, unknown>[] = [];
+  for (let from = 0; from < contacts.length; from += RELATION_READS_PER_STATEMENT) {
+    const named = contacts
+      .slice(from, from + RELATION_READS_PER_STATEMENT)
+      .map((id) => `'${sanitizeSoqlValue(id)}'`)
+      .join(', ');
+    const read = await query(
+      `SELECT ${columns.join(', ')} FROM ${ACCOUNT_CONTACT_RELATION} ` +
+        `WHERE IsDirect = true AND ${CONTACT_FIELD} IN (${named})`,
+    );
+    for (const relation of read) relations.push(relation);
+  }
+  return relations;
+}
+
+/**
  * Of the rows a write would send, those the target holds the direct relation
  * of, by their place. An upsert's row whose relation holds the row's key is
  * left out: the upsert finds that relation itself.
@@ -211,24 +260,15 @@ export async function findDirectRelations(input: {
     }
   }
   if (toRead.size === 0 || !query) return found;
-  const columns = [
-    ...new Set(['Id', ACCOUNT_FIELD, CONTACT_FIELD, ...fields, ...keys, ...(dated ? DATES : [])]),
-  ].map((field) => assertSoqlIdentifier(field));
   const byPair = new Map<string, Record<string, unknown>>();
-  const contacts = [...toRead];
-  for (let from = 0; from < contacts.length; from += RELATION_READS_PER_STATEMENT) {
-    const named = contacts
-      .slice(from, from + RELATION_READS_PER_STATEMENT)
-      .map((id) => `'${sanitizeSoqlValue(id)}'`)
-      .join(', ');
-    const relations = await query(
-      `SELECT ${columns.join(', ')} FROM ${ACCOUNT_CONTACT_RELATION} ` +
-        `WHERE IsDirect = true AND ${CONTACT_FIELD} IN (${named})`,
-    );
-    for (const relation of relations) {
-      const pair = pairOf(relation);
-      if (pair !== undefined && typeof relation['Id'] === 'string') byPair.set(pair, relation);
-    }
+  const relations = await directRelationsOfContacts(
+    query,
+    [...toRead],
+    [...fields, ...keys, ...(dated ? DATES : [])],
+  );
+  for (const relation of relations) {
+    const pair = pairOf(relation);
+    if (pair !== undefined && typeof relation['Id'] === 'string') byPair.set(pair, relation);
   }
   for (const { at, payload } of rows) {
     const pair = pairOf(payload);
@@ -410,7 +450,9 @@ export async function giveRelationsTheirFields(input: {
       toSend = settle(sent, await update(records));
     } catch (err: unknown) {
       // A cancel, or a call that failed: what was answered before it stands.
-      if (err instanceof WriteCancelledError) settle(sent, err.written);
+      if (err instanceof WriteCancelledError || err instanceof RelationsUpdateStopped) {
+        settle(sent, err.written);
+      }
       refusal ??= err instanceof Error ? err.message : String(err);
       break;
     }

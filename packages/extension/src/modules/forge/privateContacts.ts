@@ -54,6 +54,7 @@
 import { FORGE_ROOTS_MAX, type ForgeGraphNode } from '@sandforge/shared';
 import type { FoundGap } from './stages/SimulationGaps.js';
 import type { CleanedRecord } from './stages/RecordCleaner.js';
+import type { SimulatedContact } from './stages/DirectRelations.js';
 import type { ExecutionObjectError } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
@@ -68,6 +69,9 @@ import { uniqueValueKey } from './describeBounds.js';
 
 /** The lookup of a contact at its account, which a private contact goes without. */
 const ACCOUNT_OF_A_CONTACT = 'AccountId';
+
+/** The pass that reads again the relations left to the platform, as its checkpoint is kept under. */
+const ONCE_GIVEN = 'onceTheirAccountIsGiven';
 
 /** The lookup of a relation at its contact. */
 const CONTACT_OF_A_RELATION = 'ContactId';
@@ -390,6 +394,11 @@ export class PrivateContacts {
   private leftToThePlatform = false;
   /** By the target's id, the contacts whose account the target refused the run's update of. */
   private readonly refusedTheirAccount = new Set<string>();
+  private leftCount = 0;
+  /** Whether the second pass gave the contacts the accounts it owed them: `onceTheirAccountIsGiven`. */
+  private accountsGiven = false;
+  /** Of a simulation, by the contact's source id, the target's record it was answered. */
+  private readonly inTheTarget = new Map<string, TargetContact>();
   /** Whether a read of the target's contacts was refused, and said. */
   private notChecked = false;
   /** The accounts outside the clone, and the target's contacts without one, held for so far. */
@@ -591,7 +600,7 @@ export class PrivateContacts {
      */
     const givenFirst = (sent: SentWithout): boolean =>
       sent.owed &&
-      run.readsEverythingFirst &&
+      (run.readsEverythingFirst || this.accountsGiven) &&
       remapper.get(sent.account) !== undefined &&
       !refused(sent);
     rows.forEach((row, index) => {
@@ -700,9 +709,59 @@ export class PrivateContacts {
     return rows.filter((row) => {
       if (!this.toThePlatform.has(row)) return true;
       this.leftToThePlatform = true;
+      this.leftCount++;
       left.leaveOutAs(ACCOUNT_CONTACT_RELATION, String(row['Id']), DIRECT_RELATION_LEFT);
       return false;
     });
+  }
+
+  /**
+   * The relations left to the platform, read again once the second pass gave
+   * their contacts the account they went in without: the platform has made
+   * them by then, active and with no role, and the run links each and gives
+   * it the source's fields it lacks. Left there, the clone lost the role and
+   * the inactivity the source holds. None when the run left none, but for a
+   * run taken up after the relations' turn, whose earlier part may have.
+   *
+   * One whose contact the target refused the account is held back, saying so;
+   * any other the target has no relation of is sent, and refused in its words.
+   */
+  onceTheirAccountIsGiven<N extends Pick<ForgeGraphNode, 'objectApiName' | 'included'>>(run: {
+    graph: { readonly nodes: readonly N[] };
+    remapper: RunWrites;
+    failedObjects: ReadonlySet<string>;
+    leftToThePlatform: { linked(objectApiName: string, id: string): void };
+    config: {
+      dryRun: boolean;
+      stream?: { everything?: boolean; resumeAfter: { has(name: string): boolean } };
+    };
+  }) {
+    const node = run.graph.nodes.find(
+      ({ included, objectApiName }) => included && objectApiName === ACCOUNT_CONTACT_RELATION,
+    );
+    const { stream, dryRun } = run.config;
+    const takenUpAfter =
+      stream?.everything === true && stream.resumeAfter.has(ACCOUNT_CONTACT_RELATION);
+    if (!node || run.failedObjects.has(ACCOUNT_CONTACT_RELATION)) return undefined;
+    if (!this.leftToThePlatform && !takenUpAfter) return undefined;
+    this.accountsGiven = true;
+    const once = `${ACCOUNT_CONTACT_RELATION} once their contact has its account`;
+    return {
+      node,
+      pass: {
+        name: ONCE_GIVEN,
+        where: 'IsDirect = true',
+        keep: (row: Record<string, unknown>): boolean => {
+          const id = String(row['Id']);
+          if (run.remapper.get(id) !== undefined) return false;
+          run.leftToThePlatform.linked(ACCOUNT_CONTACT_RELATION, id);
+          return true;
+        },
+        expected: this.leftCount,
+        stopped: `Stopped ${once}`,
+        end: { label: `${dryRun ? 'Simulated' : 'Completed'} ${once}`, again: true as const },
+      },
+    };
   }
 
   /** Whether the run left a direct relation to the platform: see `withoutWhatThePlatformWrites`. */
@@ -732,8 +791,75 @@ export class PrivateContacts {
       sent !== undefined &&
       idKey(sent.account) === idKey(account) &&
       sent.owed &&
-      run.readsEverythingFirst &&
+      (run.readsEverythingFirst || this.accountsGiven) &&
       run.remapper.get(sent.account) !== undefined
+    );
+  }
+
+  /**
+   * Of a simulation, what it knows of the contact each relation of `rows`
+   * names, by index: created with its account, the platform then making the
+   * relation; or held by the target, under its id, where the source says the
+   * relation is the contact's with its own account (`IsDirect`). None for the
+   * others: a relation with another account, which a run inserts.
+   *
+   * A contact the run would upsert, or link by a value the target holds, is
+   * asked of the target once: its relation there keeps what it holds.
+   */
+  async simulatedContacts(
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    run: {
+      remapper: RunWrites;
+      readsEverythingFirst: boolean;
+      simulated: { has(id: string): boolean } | null;
+      errors?: ExecutionObjectError[];
+    },
+  ): Promise<Map<number, SimulatedContact>> {
+    const known = new Map<number, SimulatedContact>();
+    const asked = new Map<number, string>();
+    rows.forEach((row, index) => {
+      const contact = row[CONTACT_OF_A_RELATION];
+      if (typeof contact !== 'string') return;
+      const id = run.remapper.get(contact);
+      if (id === undefined) return;
+      const key = idKey(contact);
+      if (this.linkedBy.has(key) || this.upsertedBy.has(key)) asked.set(index, contact);
+      else if (this.writtenWithTheirContact(row, run)) known.set(index, 'withTheRun');
+      // A run retried wrote it, or it was matched: the target's own id.
+      else if (run.simulated?.has(id) !== true && this.withItsOwnAccount(row, run)) {
+        known.set(index, { id });
+      }
+    });
+    const contacts = [...new Set(asked.values())];
+    const toAsk = contacts.filter((contact) => !this.inTheTarget.has(idKey(contact)));
+    const answered = await this.askTheTarget(toAsk, run);
+    for (const [index, contact] of asked) {
+      const key = idKey(contact);
+      const found = answered.get(key) ?? this.inTheTarget.get(key);
+      const row = rows[index];
+      if (found) {
+        if (this.withItsOwnAccount(row, run)) known.set(index, { id: found.id });
+      } else if (this.writtenWithTheirContact(row, run)) known.set(index, 'withTheRun');
+    }
+    return known;
+  }
+
+  /**
+   * Whether `row` is the relation of a contact the target holds with its own
+   * account: the source says it is direct, and the simulation would not create
+   * the account it names for a contact there before it.
+   */
+  private withItsOwnAccount(
+    row: Readonly<Record<string, unknown>>,
+    run: { remapper: RunWrites },
+  ): boolean {
+    const contact = row[CONTACT_OF_A_RELATION];
+    const account = row[ACCOUNT_OF_A_CONTACT];
+    return (
+      row['IsDirect'] === true &&
+      typeof contact === 'string' &&
+      typeof account === 'string' &&
+      (this.upsertedBy.has(idKey(contact)) || !run.remapper.isCreated(account))
     );
   }
 
@@ -877,6 +1003,11 @@ export class PrivateContacts {
     } catch (error: unknown) {
       this.sayNotChecked(contacts.length, error, run.errors);
       return new Map();
+    }
+    if (run.simulated) {
+      for (const [contact, found] of answered) {
+        if (this.inTheTarget.size < this.remembered) this.inTheTarget.set(contact, found);
+      }
     }
     return answered;
   }

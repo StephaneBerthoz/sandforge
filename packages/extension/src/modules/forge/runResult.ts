@@ -9,6 +9,7 @@
  */
 import type { ForgeExecutionResult, ForgeFieldsAnonymized, ForgeGraph } from '@sandforge/shared';
 
+import { directRelationsFell } from '../../core/common/directRelations.js';
 import type { ExecutionSummary } from './ForgeExecutor.js';
 import type { CloneToVerify } from './forgeMaskingVerify.js';
 
@@ -45,7 +46,9 @@ export function finishedRunStatus(
     ExecutionSummary,
     'successCount' | 'updatedCount' | 'linkedCount' | 'failedCount' | 'failedReads'
   > &
-    Partial<Pick<ExecutionSummary, 'errors' | 'wouldInsertCount' | 'namesInTexts'>>,
+    Partial<
+      Pick<ExecutionSummary, 'errors' | 'wouldInsertCount' | 'namesInTexts' | 'directRelations'>
+    >,
 ): ForgeRunStatus {
   const errors = summary.errors ?? [];
   const skippedWhole = errors.some((error) => error.skipped === true);
@@ -60,7 +63,11 @@ export function finishedRunStatus(
     !lookupsLeftEmpty &&
     !leftDrafts
   ) {
-    return summary.namesInTexts?.unread?.length ? 'partial' : 'success';
+    // A relation left without a field of the source's the target refused is a
+    // record the clone did not copy whole.
+    return summary.namesInTexts?.unread?.length || directRelationsFell(summary.directRelations)
+      ? 'partial'
+      : 'success';
   }
   // A simulation settles nothing: what it would have created is what a real
   // run of it would have done of its job.
@@ -231,6 +238,9 @@ export function forgeRunResult(
     // The rows the target could not lock a record for, sent again: written,
     // or among the failures.
     ...(summary.sentAgainForALock ? { sentAgainForALock: summary.sentAgainForALock } : {}),
+    // The relations linked to the ones the platform makes of a contact with
+    // its account, and what they were given of the source's fields.
+    ...(summary.directRelations ? { directRelations: summary.directRelations } : {}),
     // The Knowledge articles published, and those left drafts as the source holds them.
     ...(summary.articles ? { articles: summary.articles } : {}),
     // The lookups a lookup filter refused that the run left empty, by record:

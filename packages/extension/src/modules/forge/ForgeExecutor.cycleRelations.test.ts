@@ -3,12 +3,10 @@ import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { forgeGapId } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import {
-  DIRECT_RELATION_LEFT,
   afterTheRelationsReason,
   neverGivenReason,
   outsideTheCloneReason,
 } from './privateContacts.js';
-import { leftToThePlatformReason } from '../../core/common/platformRecords.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import type {
   ExecuteOptions,
@@ -308,6 +306,10 @@ async function clone(
 
 const relationErrors = (summary: ExecutionSummary) =>
   summary.errors.filter((error) => error.objectApiName === 'AccountContactRelation');
+const linesOf = (events: readonly ForgeProgressEvent[]) =>
+  events
+    .filter((event) => event.objectName === 'AccountContactRelation' && event.status === 'done')
+    .map((event) => event.message);
 const lineOf = (events: readonly ForgeProgressEvent[]) =>
   events.filter((event) => event.objectName === 'AccountContactRelation').at(-1)?.message;
 
@@ -394,12 +396,12 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
   );
 
   it.each(WHOLE_TABLES)(
-    'holds back alike, where the account cannot go first, in a clone of whole tables %s, only the relation of a contact to another account, and leaves the direct ones to the platform',
+    'holds back alike, where the account cannot go first, in a clone of whole tables %s, only the relation of a contact to another account, and links the direct ones once the platform made them',
     async (_, wholeTables) => {
       // The account may not go without its contact: the contacts go first,
       // without their account, which the run gives them once every object is
       // written. The platform writes the direct relation as it takes the
-      // account; the other relation goes nowhere.
+      // account, and the run links it then; the other relation goes nowhere.
       const dry = await clone(true, wholeTables, accountsAfter);
       const real = await clone(false, wholeTables, accountsAfter);
 
@@ -421,26 +423,21 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
               },
             ],
           }),
-          // Counted with what the run leaves to the platform, in its summary.
-          expect.objectContaining({
-            stage: 'scope',
-            failedCount: 0,
-            samples: [
-              {
-                recordSummary: 'IsDirect=true (2 records)',
-                messages: [leftToThePlatformReason(DIRECT_RELATION_LEFT)],
-              },
-            ],
-          }),
         ]);
-        expect(lineOf(events)).toContain(
+        expect(linesOf(events)[0]).toContain(
           ", 2 direct relations left out: the platform writes them itself, from the contact's " +
             'AccountId, which the second pass fills in once every object is written',
+        );
+        expect(linesOf(events).at(-1)).toMatch(
+          /2 (would be )?written by the platform with their contact, 0 failed$/,
         );
       }
       expect(relationErrors(real.summary)).toEqual(relationErrors(dry.summary));
       expect(lineOf(real.events)?.replace(/^\w+/, '')).toBe(
-        lineOf(dry.events)?.replace(/^\w+/, '').replace('would be inserted', 'succeeded'),
+        lineOf(dry.events)
+          ?.replace(/^\w+/, '')
+          .replace('would be inserted', 'succeeded')
+          .replace('would be written', 'written'),
       );
       expect(privateGap(dry.summary)).toMatchObject({ severity: 'blocking', rows: 1 });
       expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);

@@ -1,0 +1,430 @@
+/**
+ * The relations the platform makes of a clone's contacts with their accounts,
+ * given the source's fields they lack.
+ *
+ * A clone links the source's relation of a contact with its own account to
+ * the one the target holds of them (`core/common/directRelations.ts`), and
+ * inserts none. The platform makes that one active and with no role: linked
+ * and left so, run for real, the copy of a "Decision Maker" had no role, that
+ * of a former employee was active, and the run said it had succeeded.
+ *
+ * One for a run, shared by the nodes and the pages it writes: what it gave,
+ * what the relations kept and what the target refused are summed here, for
+ * the object's line and the run's summary.
+ */
+
+import type { ForgeDirectRelations, ForgeRelationFilled } from '@sandforge/shared';
+import {
+  directRelationsLines,
+  directRelationsOfContacts,
+  findDirectRelations,
+  fixedFieldsOf,
+  giveRelationsTheirFields,
+  givenFieldsOf,
+  idKey,
+  RelationsUpdateStopped,
+  relationsGiven,
+  type ContactOfTheRun,
+  type DirectRelation,
+  type DirectRelationsSaid,
+  type RelationAnswer,
+  type RelationRow,
+} from '../../../core/common/directRelations.js';
+import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  CONTACT_FIELD,
+  directAccountContactRelations,
+} from '../../../core/common/platformRecords.js';
+import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { PrivateContacts } from '../privateContacts.js';
+import type { CleanedRecord } from './RecordCleaner.js';
+
+/** The relations one update sends: the most a call of the REST API takes. */
+export const RELATIONS_PER_UPDATE = 200;
+
+/**
+ * The relations of contacts the target held whose fields given are kept in
+ * the run's summary: past it they are read from its journal, as its ids are.
+ */
+export const RELATIONS_FILLED_KEPT = 50_000;
+
+/** Why a relation keeps its own value of a field. */
+const KEEPS_ITS_OWN = 'only what it held empty is given to a relation the run did not just make';
+
+/** What a write of relations hands over: see `WriteNodeInput`. */
+export interface RelationsToLink {
+  targetOrgId: string;
+  /** The relations as the write would send them, their lookups at the target's records. */
+  records: readonly Record<string, unknown>[];
+  /** The same, as read from the source, index-aligned. */
+  sources: ReadonlyArray<Record<string, unknown> | undefined>;
+  /** What the run wrote of a contact, by its source id. */
+  contactOf: (sourceId: string) => ContactOfTheRun | undefined;
+  /**
+   * The target's record the source id of a relation is linked to already, by
+   * the run this one retries: kept where the target holds no direct relation
+   * of the two any more, the contact having been given another account since.
+   */
+  linkedTo?: (sourceId: string) => string | undefined;
+  /** Whether the run was cancelled: asked before each update. */
+  stopped?: () => boolean;
+  /**
+   * Told, before the update goes, which fields it fills of the relations of
+   * contacts the target held: what a removal of the run empties again.
+   */
+  onFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+}
+
+/** What a simulation knows of the contact a relation names. */
+export type SimulatedContact =
+  /** The run would create it with its account: the platform makes the relation then. */
+  | 'withTheRun'
+  /** The target holds it, under this id, and the relation is the one with its own account. */
+  | { id: string };
+
+/** The relations a run links to the platform's, summed: see the module's header. */
+export class DirectRelations {
+  private readonly sum = {
+    records: 0,
+    given: 0,
+    refusal: undefined as string | undefined,
+    without: { records: 0, fields: new Set<string>(), refusal: '' },
+    kept: { records: 0, fields: new Set<string>() },
+  };
+  /** Of a simulation: the fields an update would give, and to how many relations. */
+  private readonly would = { records: 0, fields: new Set<string>() };
+  private readonly filled: ForgeRelationFilled[] = [];
+  private filledCount = 0;
+  /** What of it an object's line said already. */
+  private said: DirectRelationsSaid = { records: 0, given: 0 };
+  private wouldSaid = 0;
+
+  constructor(
+    private readonly deps: Partial<
+      Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields'>
+    >,
+  ) {}
+
+  /** The fields the target takes of a relation, as its describe says; nothing when it would not say. */
+  private async fieldsOfTheTarget(targetOrgId: string) {
+    const described = await this.deps
+      .describeFields?.(targetOrgId, ACCOUNT_CONTACT_RELATION)
+      .catch(() => undefined);
+    if (!described) return null;
+    return {
+      creatable: new Set(described.filter((f) => f.createable).map((f) => f.name)),
+      updatable: new Set(described.filter((f) => f.updateable !== false).map((f) => f.name)),
+    };
+  }
+
+  /**
+   * Of the relations about to be written, the target's record each is linked
+   * to, by its index: those the target holds as the direct relation of the
+   * same contact and account, once they were given what they lack.
+   *
+   * Given before they are linked: a run killed in between finds them again as
+   * it is taken up, and gives them what is left. A cancel that came first
+   * leaves out those not given yet, which the run taken up gives; the call
+   * they would go in is the one the cancel stops.
+   */
+  async link(input: RelationsToLink): Promise<Map<number, string>> {
+    const { targetOrgId, records, sources, contactOf, linkedTo, stopped, onFilled } = input;
+    const { queryRecords, updateRecords } = this.deps;
+    if (!queryRecords || records.length === 0) return new Map();
+    const query = (soql: string): Promise<Record<string, unknown>[]> =>
+      queryRecords(targetOrgId, soql);
+    if (!updateRecords) return directAccountContactRelations(query, records);
+    const target = await this.fieldsOfTheTarget(targetOrgId);
+    const rows = records.map((payload, at): RelationRow => ({ at, payload }));
+    const fields = givenFieldsOf(rows, target);
+    const fixedFields = fixedFieldsOf(rows, target);
+    const contactAt = (_: string, at: number): ContactOfTheRun | undefined => {
+      const contact = sources[at]?.[CONTACT_FIELD];
+      return typeof contact === 'string' ? contactOf(contact) : undefined;
+    };
+    const found = await findDirectRelations({
+      rows,
+      fields: [...fields, ...fixedFields],
+      contactOf: contactAt,
+      query,
+    });
+    /** The relations of contacts the target held before the run. */
+    const heldBefore = new Set(
+      [...found].flatMap(([at, { id }]) =>
+        id !== undefined && contactAt('', at)?.created !== true ? [id] : [],
+      ),
+    );
+    const waiting = new Set<string>();
+    let first = true;
+    const said = await giveRelationsTheirFields({
+      rows,
+      found,
+      fields,
+      fixedFields,
+      beforeUpdate: (sent) => {
+        // Sent again without what was refused, the second time: told once.
+        if (!first) return;
+        first = false;
+        for (const record of sent) waiting.add(String(record['Id']));
+        const filled = sent.flatMap((record): ForgeRelationFilled[] => {
+          const id = String(record['Id']);
+          if (!heldBefore.has(id)) return [];
+          return [{ id, fields: Object.keys(record).filter((field) => field !== 'Id') }];
+        });
+        if (filled.length === 0) return;
+        onFilled?.(filled);
+        this.filledCount += filled.length;
+        this.filled.push(
+          ...filled.slice(0, Math.max(0, RELATIONS_FILLED_KEPT - this.filled.length)),
+        );
+      },
+      update: async (sent) => {
+        const answers: RelationAnswer[] = [];
+        for (let from = 0; from < sent.length; from += RELATIONS_PER_UPDATE) {
+          const call = sent.slice(from, from + RELATIONS_PER_UPDATE);
+          if (stopped?.() === true) {
+            throw new RelationsUpdateStopped(
+              'the run was cancelled before it was updated',
+              answers,
+            );
+          }
+          try {
+            answers.push(...(await updateRecords(targetOrgId, ACCOUNT_CONTACT_RELATION, call)));
+          } catch (err: unknown) {
+            throw new RelationsUpdateStopped(extractErrorMessage(err), answers);
+          }
+          for (const record of call) waiting.delete(String(record['Id']));
+        }
+        return answers;
+      },
+    });
+    const leftToTheNextPart = stopped?.() === true ? waiting : new Set<string>();
+    const linked = new Map<number, string>();
+    for (const [at, { id }] of found) {
+      if (id !== undefined && !leftToTheNextPart.has(id)) linked.set(at, id);
+    }
+    sources.forEach((source, at) => {
+      const before = found.has(at) ? undefined : linkedTo?.(String(source?.['Id']));
+      if (before !== undefined) linked.set(at, before);
+    });
+    const { refusal, ...settled } = said;
+    this.add({
+      ...settled,
+      records: found.size - leftToTheNextPart.size,
+      ...(refusal !== undefined && leftToTheNextPart.size === 0 ? { refusal } : {}),
+    });
+    return linked;
+  }
+
+  /**
+   * {@link simulate} for a round of the node being simulated: none for any
+   * other object than the relations.
+   */
+  async simulated(
+    node: { readonly objectApiName: string },
+    round: {
+      records: readonly Record<string, unknown>[];
+      cleaned: ReadonlyArray<Pick<CleanedRecord, 'source'>>;
+    },
+    run: Parameters<PrivateContacts['simulatedContacts']>[1] & {
+      targetOrgId: string;
+      privateContacts: Pick<PrivateContacts, 'simulatedContacts'>;
+    },
+  ): Promise<ReadonlyMap<number, 'withTheRun' | 'held'> | undefined> {
+    if (node.objectApiName !== ACCOUNT_CONTACT_RELATION) return undefined;
+    const sources = round.cleaned.map(({ source }) => source);
+    const linked = await this.simulate({
+      targetOrgId: run.targetOrgId,
+      records: round.records,
+      contacts: await run.privateContacts.simulatedContacts(sources, run),
+    });
+    // Linked by the run this one retries, whatever the target holds of it now.
+    sources.forEach((source, at) => {
+      if (!linked.has(at) && run.remapper.get(String(source['Id'])) !== undefined) {
+        linked.set(at, 'held');
+      }
+    });
+    return linked;
+  }
+
+  /**
+   * Of a simulation, the relations a run would link rather than insert, by
+   * index: those of contacts it would create with their account, and those of
+   * contacts the target holds, read there with what they hold. What an update
+   * would give each is counted for the object's line; nothing is written.
+   *
+   * @param input.contacts - What the simulation knows of the contact each
+   *   relation names, by the relation's index (`PrivateContacts.simulatedContacts`).
+   */
+  async simulate(input: {
+    targetOrgId: string;
+    records: readonly Record<string, unknown>[];
+    contacts: ReadonlyMap<number, SimulatedContact>;
+  }): Promise<Map<number, 'withTheRun' | 'held'>> {
+    const { targetOrgId, records, contacts } = input;
+    const linked = new Map<number, 'withTheRun' | 'held'>();
+    const found = new Map<number, DirectRelation>();
+    /** The rows of contacts the target holds, by the contact's id. */
+    const held = new Map<string, number[]>();
+    for (const [at, contact] of contacts) {
+      if (contact === 'withTheRun') {
+        linked.set(at, 'withTheRun');
+        found.set(at, { ofItsContact: true });
+      } else {
+        const id = idKey(contact.id);
+        held.set(id, [...(held.get(id) ?? []), at]);
+      }
+    }
+    const rows = records.map((payload, at): RelationRow => ({ at, payload }));
+    const fields =
+      linked.size + held.size > 0
+        ? givenFieldsOf(rows, await this.fieldsOfTheTarget(targetOrgId))
+        : [];
+    const { queryRecords } = this.deps;
+    if (queryRecords && held.size > 0) {
+      const query = (soql: string): Promise<Record<string, unknown>[]> =>
+        queryRecords(targetOrgId, soql);
+      for (const relation of await directRelationsOfContacts(query, [...held.keys()], fields)) {
+        for (const at of held.get(idKey(relation[CONTACT_FIELD])) ?? []) {
+          linked.set(at, 'held');
+          found.set(at, { id: String(relation['Id']), held: relation, ofItsContact: false });
+        }
+      }
+    }
+    const { updates, kept } = relationsGiven(rows, found, fields);
+    this.sum.records += linked.size;
+    this.would.records += updates.length;
+    for (const update of updates) {
+      for (const field of Object.keys(update)) if (field !== 'Id') this.would.fields.add(field);
+    }
+    this.keep(kept);
+    return linked;
+  }
+
+  private keep(kept: { records: number; fields: readonly string[] } | undefined): void {
+    if (!kept) return;
+    this.sum.kept.records += kept.records;
+    for (const field of kept.fields) this.sum.kept.fields.add(field);
+  }
+
+  private add(said: DirectRelationsSaid): void {
+    this.sum.records += said.records;
+    this.sum.given += said.given;
+    this.sum.refusal ??= said.refusal;
+    if (said.without) {
+      this.sum.without.records += said.without.records;
+      this.sum.without.refusal ||= said.without.refusal;
+      for (const field of said.without.fields) this.sum.without.fields.add(field);
+    }
+    this.keep(said.kept);
+  }
+
+  /** What the run did with them so far; nothing when it linked none. */
+  private sofar(): DirectRelationsSaid | undefined {
+    const { records, given, refusal, without, kept } = this.sum;
+    if (records === 0) return undefined;
+    return {
+      records,
+      given,
+      ...(refusal !== undefined ? { refusal } : {}),
+      ...(without.records > 0
+        ? {
+            without: {
+              records: without.records,
+              fields: [...without.fields].sort(),
+              refusal: without.refusal,
+            },
+          }
+        : {}),
+      ...(kept.records > 0
+        ? { kept: { records: kept.records, fields: [...kept.fields].sort() } }
+        : {}),
+    };
+  }
+
+  /**
+   * What an object's line says of its relations given the source's fields
+   * since its last line said them: ", 2 of them given the source's fields
+   * they lacked"; nothing when none was given, refused or kept.
+   */
+  note(objectApiName: string): string {
+    if (objectApiName !== ACCOUNT_CONTACT_RELATION) return '';
+    const now = this.sofar();
+    if (!now) return '';
+    const before = this.said;
+    const would = this.would.records - this.wouldSaid;
+    this.said = now;
+    this.wouldSaid = this.would.records;
+    const given = now.given - before.given;
+    const without = (now.without?.records ?? 0) - (before.without?.records ?? 0);
+    const kept = (now.kept?.records ?? 0) - (before.kept?.records ?? 0);
+    const refused = now.refusal !== undefined && before.refusal === undefined;
+    return [
+      ...(would > 0
+        ? [
+            `${would} of the relations linked would be given the source's fields ` +
+              `${would === 1 ? 'it lacks' : 'they lack'} (${[...this.would.fields].sort().join(', ')})`,
+          ]
+        : []),
+      ...(given > 0
+        ? [
+            `${given} of the relations linked given the source's fields ` +
+              `${given === 1 ? 'it' : 'they'} lacked`,
+          ]
+        : []),
+      ...(without > 0 && now.without
+        ? [
+            `${without} linked without ${now.without.fields.join(', ')}, which the target ` +
+              `refused (${now.without.refusal})`,
+          ]
+        : []),
+      ...(refused ? [`the others left as the target holds them (${now.refusal ?? ''})`] : []),
+      ...(kept > 0 && now.kept
+        ? [
+            `${kept} ${kept === 1 ? 'keeps its' : 'keep their'} own value of ` +
+              `${now.kept.fields.join(', ')}, which the source holds another of`,
+          ]
+        : []),
+    ]
+      .map((said) => `, ${said}`)
+      .join('');
+  }
+
+  /** What the run's summary says of them: nothing when none was linked. */
+  summary(): { directRelations?: ForgeDirectRelations } {
+    const said = this.sofar();
+    if (!said) return {};
+    return {
+      directRelations: {
+        ...said,
+        ...(this.would.records > 0
+          ? { wouldGive: { records: this.would.records, fields: [...this.would.fields].sort() } }
+          : {}),
+        ...(this.filledCount > 0
+          ? { filled: { records: this.filledCount, relations: [...this.filled] } }
+          : {}),
+      },
+    };
+  }
+}
+
+/** The lines the command line ends on for the relations a clone linked: nothing when it linked none. */
+export function forgeDirectRelationsLines(said: ForgeDirectRelations | undefined): string[] {
+  if (!said) return [];
+  const { wouldGive } = said;
+  if (wouldGive === undefined && said.given === 0 && !said.refusal && !said.without && !said.kept) {
+    return [];
+  }
+  const words =
+    wouldGive !== undefined
+      ? [
+          `${said.records} record(s) would be linked to the relation the platform makes of their ` +
+            `contact with its account, not inserted; ${wouldGive.records} would be given the ` +
+            `source's fields ${wouldGive.records === 1 ? 'it lacks' : 'they lack'} ` +
+            `(${wouldGive.fields.join(', ')}).`,
+          ...directRelationsLines({ ...said, given: 0 }, KEEPS_ITS_OWN).slice(1),
+        ]
+      : directRelationsLines(said, KEEPS_ITS_OWN);
+  return ['', `${ACCOUNT_CONTACT_RELATION}:`, ...words.map((line) => `  ${line}`)];
+}

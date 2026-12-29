@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
+import type { ForgeRelationFilled } from '@sandforge/shared';
 import type { ReadClock } from '../sync/clockReadings.js';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { HeldRunFile, bytesOf } from './heldRunFile.js';
@@ -291,6 +292,11 @@ export const UNATTRIBUTED_TAG = 'n';
  * `ForgeRunStore.withTheirRecord`.
  */
 export const WITH_THEIR_RECORD_TAG = 't';
+/**
+ * The tag of a line that names the fields an update fills of a relation the
+ * target held before the run: see `ForgeRunStore.filled`.
+ */
+export const FILLED_TAG = 'r';
 /**
  * The tag of a line that counts, of an object, rows a part linked to what the
  * platform wrote itself with a record the run created: see
@@ -1374,6 +1380,20 @@ export class ForgeRunStore {
     this.write(line);
     if (first) this.keep();
     else this.flush();
+  }
+
+  /**
+   * Keep, at once and before the update goes, the fields it fills of the
+   * relations of contacts the target held before the run: a removal of the
+   * run empties them again, of one killed as the update went too.
+   */
+  filled(relations: readonly ForgeRelationFilled[]): void {
+    if (relations.length === 0) return;
+    this.clock?.wrote();
+    for (const { id, fields } of relations) {
+      this.write(JSON.stringify([FILLED_TAG, id, fields]));
+    }
+    this.flush();
   }
 
   /** Whether a part of the run gave back the status owed to `id`, or left it the one it has. */

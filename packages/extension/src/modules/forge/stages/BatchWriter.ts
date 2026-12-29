@@ -49,7 +49,7 @@ import type {
   ForgeProgressEvent,
   InsertResult,
 } from '../ForgeExecutor.js';
-import type { ForgeFieldRefusal, ForgeGraphNode } from '@sandforge/shared';
+import type { ForgeFieldRefusal, ForgeGraphNode, ForgeRelationFilled } from '@sandforge/shared';
 import {
   SELLING_MODEL_OPTION_OBJECT,
   isAlreadyExistsError,
@@ -99,7 +99,6 @@ import {
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
   FLAGS_THE_PLATFORM_LEAVES,
-  directAccountContactRelations,
   existingActivityRelations,
   existingSellingModelOptions,
   relationsLeftWithoutTheirFlags,
@@ -128,6 +127,7 @@ import {
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
+import { DirectRelations } from './DirectRelations.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import {
@@ -365,6 +365,18 @@ export interface WriteNodeInput {
    * with an email, whose relations go with it. Absent, none does.
    */
   goesWithTheRun?: (sourceId: string) => boolean;
+  /**
+   * Whether the record of a source id was created by an earlier part of the
+   * run, or by the run this one retries: the relation the platform made of
+   * such a contact may have been written to by someone since. Absent, only
+   * what the run created in this part is told.
+   */
+  createdEarlier?: (sourceId: string) => boolean;
+  /**
+   * Told, before it goes, what an update fills of the relations of contacts
+   * the target held before the run: a removal of the run empties it again.
+   */
+  onRelationsFilled?: (filled: readonly ForgeRelationFilled[]) => void;
   /** ID of the target Salesforce org. */
   targetOrgId: string;
   /**
@@ -1220,6 +1232,9 @@ export class BatchWriter {
   /** The rows the run sent again for a record lock, its second pass's and its statuses' included. */
   readonly lockedSends = new LockedSends();
 
+  /** The relations of contacts with their own accounts the run links, and what it gives them. */
+  readonly directRelations: DirectRelations;
+
   /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
    * @param splitting - The size each object's calls go at once a limit of the
@@ -1243,6 +1258,7 @@ export class BatchWriter {
     this.batchStrategy = batchStrategy ?? new ForgeBatchStrategyService();
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
     this.ruledRows = new RuledRowsSent(splitting.allowance);
+    this.directRelations = new DirectRelations(deps);
   }
 
   /**
@@ -1267,10 +1283,11 @@ export class BatchWriter {
     // platform, and the relation read from the source is that one: inserted
     // again it is refused — "the contact already has a relationship with
     // this account" — and the refusal names no record to link to. The one
-    // the platform made is found instead, and linked. So is the relation it
+    // the platform made is found instead, given the fields of the source's it
+    // lacks (`DirectRelations`), and linked. So is the relation it
     // wrote for a task's or an event's who as it took the activity, and a
     // selling model option of a product the target already held.
-    const direct = await this.heldBeforeInsert(node.objectApiName, targetOrgId, input.records);
+    const direct = await this.heldBeforeInsert(node.objectApiName, input);
     /** A task's or an event's relation: the lookup that names its activity. */
     const activityOf = ACTIVITY_OF_RELATION[node.objectApiName];
     for (const [index, id] of direct) {
@@ -3286,14 +3303,29 @@ export class BatchWriter {
    */
   private async heldBeforeInsert(
     objectApiName: string,
-    targetOrgId: string,
-    records: readonly Record<string, unknown>[],
+    input: WriteNodeInput,
   ): Promise<Map<number, string>> {
+    const { targetOrgId, records, remapper } = input;
     const query = this.deps.queryRecords;
     if (!query) return new Map();
     const target = (soql: string): Promise<Record<string, unknown>[]> => query(targetOrgId, soql);
     if (objectApiName === ACCOUNT_CONTACT_RELATION) {
-      return directAccountContactRelations(target, records);
+      return this.directRelations.link({
+        targetOrgId,
+        records,
+        sources: input.cleanedRecords.map(({ source }) => source),
+        contactOf: (contact) => {
+          if (remapper.isCreated(contact)) return { created: true };
+          const earlier =
+            remapper.wasCreated(contact) ||
+            input.goesWithTheRun?.(contact) === true ||
+            input.createdEarlier?.(contact) === true;
+          return earlier ? { created: true, earlier } : undefined;
+        },
+        linkedTo: (relation) => remapper.get(relation),
+        ...(input.stopped ? { stopped: input.stopped } : {}),
+        ...(input.onRelationsFilled ? { onFilled: input.onRelationsFilled } : {}),
+      });
     }
     if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
       return existingActivityRelations(target, objectApiName, records);

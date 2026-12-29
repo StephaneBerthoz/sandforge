@@ -335,6 +335,19 @@ export class RowsLeftToThePlatform {
     );
   }
 
+  /**
+   * Take back what was noted of the row of `id`: the run links it after all
+   * to what the platform wrote, as the relations of contacts given their
+   * account once every object is written.
+   */
+  linked(objectApiName: string, id: string): void {
+    if (!this.reasons.delete(id)) return;
+    const groups = this.byObject.get(objectApiName);
+    for (const [key, group] of groups ?? []) {
+      if (group.ids.delete(id) && group.ids.size === 0) groups?.delete(key);
+    }
+  }
+
   /** Whether the row of this id was left to the platform. */
   has(id: string): boolean {
     return this.reasons.has(id);

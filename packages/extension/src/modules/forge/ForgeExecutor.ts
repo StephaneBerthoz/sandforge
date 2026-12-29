@@ -29,6 +29,7 @@ import type {
   ForgeRunRoots,
   ForgeWrittenBetween,
   ForgeArticles,
+  ForgeDirectRelations,
   ForgeSentAgainForALock,
   ForgeWrittenWithoutFields,
   RecordTypeGiven,
@@ -288,6 +289,7 @@ import {
   type OpportunityTeamRows,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { isDirectRelation } from '../../core/common/directRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -1987,6 +1989,8 @@ export interface ExecutionSummary extends UnattributedSaid {
   writtenWithoutFields?: ForgeWrittenWithoutFields[];
   /** What the run sent again for a record lock: see `ForgeExecutionResult.sentAgainForALock`. */
   sentAgainForALock?: ForgeSentAgainForALock[];
+  /** The relations it linked to the platform's: see `ForgeExecutionResult.directRelations`. */
+  directRelations?: ForgeDirectRelations;
   /** The Knowledge articles it published: see `ForgeExecutionResult.articles`. */
   articles?: ForgeArticles[];
   /**
@@ -5182,7 +5186,8 @@ function sentSmallerNote(state: ExecutionState, objectApiName: string): string {
       `, ${rows} sent ${report.to} at a time after the target's automation hit a ` +
       'Salesforce limit';
   }
-  return note + state.batchWriter.lockedSends.note(objectApiName);
+  const { lockedSends, directRelations } = state.batchWriter;
+  return note + lockedSends.note(objectApiName) + directRelations.note(objectApiName);
 }
 
 /** Statuses owed to records written as drafts, by object, in the order they were written. */
@@ -7044,6 +7049,10 @@ export class ForgeExecutor {
       );
     }
     this.target.stopIfUnreached();
+
+    // The relations left to the platform are made by now: linked, and given what they lack.
+    const relations = state.privateContacts.onceTheirAccountIsGiven(state);
+    if (relations) await this.streamNode(relations.node, state, relations.pass);
 
     // Files come after the records they hang on: a file is published on the
     // record the run created, and there is nothing to publish it on before.
@@ -12264,6 +12273,7 @@ export class ForgeExecutor {
           }
         : {}),
       ...state.batchWriter.lockedSends.summary(),
+      ...state.batchWriter.directRelations.summary(),
       ...state.articles.summary(),
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
@@ -18423,6 +18433,7 @@ export class ForgeExecutor {
    *   row meeting a value on one of them is counted refused, never linked.
    * @param sourceFields - The source's fields of the object, by which a
    *   refusal names what to leave out.
+   * @param relations - The relations the run would link, by index: see `DirectRelations`.
    */
   private simulateWrite(
     state: ExecutionState,
@@ -18436,6 +18447,7 @@ export class ForgeExecutor {
     linkedByTheirValue: ReadonlyMap<Record<string, unknown>, string> = new Map(),
     written?: ReadonlySet<string>,
     sourceFields: readonly FieldInfo[] = [],
+    relations?: ReadonlyMap<number, 'withTheRun' | 'held'>,
   ): void {
     const { simulated } = state;
     if (!simulated) return;
@@ -18487,14 +18499,14 @@ export class ForgeExecutor {
       }
       const id = simulated.idFor(keyPrefix);
       const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
-      // The direct relation the platform writes with the run's contact, which
-      // the run links: see `PrivateContacts.writtenWithTheirContact`.
-      if (
-        objectApiName === ACCOUNT_CONTACT_RELATION &&
-        state.privateContacts.writtenWithTheirContact(built.source, state)
-      ) {
+      // The direct relation the platform writes with the run's contact, or the
+      // target holds of one, which the run links: see `DirectRelations.simulate`.
+      const direct = relations?.get(index);
+      if (direct !== undefined) {
         tally.linkedExistingCount++;
-        tally.writtenByThePlatformCount = (tally.writtenByThePlatformCount ?? 0) + 1;
+        if (direct === 'withTheRun') {
+          tally.writtenByThePlatformCount = (tally.writtenByThePlatformCount ?? 0) + 1;
+        }
         if (sourceId !== undefined) state.remapper.addExisting(sourceId, id, objectApiName);
         continue;
       }
@@ -19014,8 +19026,11 @@ export class ForgeExecutor {
     const rows = afterTheirTask ?? read.records;
     state.shortOfRows.read(node.objectApiName, rows);
     // The rows the run this one retries wrote are in the target: linked to,
-    // never written a second time. The others are what this run writes.
-    const writtenBefore = rows.filter((row) => wasWrittenBefore(config, row));
+    // never written a second time. The others are what this run writes, and the
+    // direct relations, linked again for what the target refused of them.
+    const isDone = (row: Record<string, unknown>): boolean =>
+      wasWrittenBefore(config, row) && !isDirectRelation(row);
+    const writtenBefore = rows.filter(isDone);
     state.names?.written(node.objectApiName, writtenBefore);
     // But for the contacts of person accounts, which the platform writes with
     // their account: linked to the one it wrote, never sent — save those the
@@ -19029,7 +19044,7 @@ export class ForgeExecutor {
     const personContacts = new Set(ofPersons.filter((row) => !onTheirOwn.rows.has(row)));
     const records =
       writtenBefore.length > 0 || personContacts.size > 0
-        ? rows.filter((row) => !wasWrittenBefore(config, row) && !personContacts.has(row))
+        ? rows.filter((row) => !isDone(row) && !personContacts.has(row))
         : rows;
     // The rows to write, less those held back for want of their parent.
     let toWrite = records;
@@ -20003,6 +20018,7 @@ export class ForgeExecutor {
               linkedByTheirValue,
               written,
               fieldInfos,
+              await state.batchWriter.directRelations.simulated(node, round, state),
             );
             continue;
           }
@@ -20020,6 +20036,8 @@ export class ForgeExecutor {
               ...(page?.tableKeys ? { tableKeys: page.tableKeys } : {}),
               ...upsert.writes(),
               goesWithTheRun: (sourceId) => isWithTheirRecord(state, sourceId),
+              createdEarlier: (sourceId) => takesFiles(state, sourceId),
+              onRelationsFilled: (filled) => state.store?.filled(filled),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,
               // What tells the writer which picklists' refused values it may

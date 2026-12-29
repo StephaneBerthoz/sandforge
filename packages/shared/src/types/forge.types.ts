@@ -2925,6 +2925,38 @@ export interface ForgeSentAgainForALock extends SentAgainForALock {
   tries: number;
 }
 
+/** A relation the target held before a run, and the fields of it the run filled: ids and names alone. */
+export interface ForgeRelationFilled {
+  id: string;
+  fields: string[];
+}
+
+/**
+ * The relations between contacts and accounts a clone linked to the direct
+ * one the platform makes of a contact with its own account, rather than
+ * insert, and what became of the source's fields they lacked.
+ */
+export interface ForgeDirectRelations {
+  /** The relations linked. */
+  records: number;
+  /** Of them, those an update gave the source's fields they lacked. None in a dry run. */
+  given: number;
+  /** Why some were left as the target holds them, in its words. The run is `partial`. */
+  refusal?: string;
+  /** Those given the other fields without these, which the target refused. The run is `partial`. */
+  without?: { records: number; fields: string[]; refusal: string };
+  /** Those that keep their own value of these fields, which the source holds another of. */
+  kept?: { records: number; fields: string[] };
+  /** Of a dry run, those an update would give the source's fields they lack, and which. */
+  wouldGive?: { records: number; fields: string[] };
+  /**
+   * Those of contacts the target held before the run, whose empty fields it
+   * filled: a removal of the run empties them again. `relations` names the
+   * first of them, and the run's journal every one.
+   */
+  filled?: { records: number; relations: ForgeRelationFilled[] };
+}
+
 /**
  * The rows of one object the target refused on fields it named — a validation
  * rule, a restricted picklist refusing their value, or the lookup filter of a
@@ -3980,6 +4012,12 @@ export interface ForgeExecutionResult {
    * met the lock, and from runs recorded before it was kept.
    */
   sentAgainForALock?: ForgeSentAgainForALock[];
+  /**
+   * The relations of contacts with their own accounts the run linked to the
+   * ones the platform makes, and what it gave them. Absent when it linked
+   * none, and from runs recorded before it was kept.
+   */
+  directRelations?: ForgeDirectRelations;
   /**
    * Per article version object, the Knowledge articles the run published, or,
    * of a dry run, would publish, and those it left drafts as the source holds

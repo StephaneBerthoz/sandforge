@@ -1,0 +1,158 @@
+import { describe, it, expect } from 'vitest';
+import {
+  DirectRelations,
+  forgeDirectRelationsLines,
+  RELATIONS_PER_UPDATE,
+  type RelationsToLink,
+} from './DirectRelations.js';
+import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
+
+const RELATION = 'AccountContactRelation';
+const accountOf = (n: number): string => `001T${String(n).padStart(11, '0')}`;
+const contactOf = (n: number): string => `003T${String(n).padStart(11, '0')}`;
+const relationOf = (n: number): string => `07kT${String(n).padStart(11, '0')}`;
+
+const field = (name: string, updateable = true): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable,
+  isReference: false,
+});
+
+/** A target that holds the direct relation of `count` contacts, and keeps what it is sent. */
+function target(count: number, held: Record<string, unknown> = {}) {
+  const relations = Array.from({ length: count }, (_, n) => ({
+    Id: relationOf(n),
+    AccountId: accountOf(n),
+    ContactId: contactOf(n),
+    IsActive: true,
+    Roles: null,
+    ...held,
+  }));
+  const reads: string[] = [];
+  const calls: Array<Record<string, unknown>[]> = [];
+  const deps: Pick<ForgeExecutorDeps, 'queryRecords' | 'describeFields'> & {
+    updateRecords: NonNullable<ForgeExecutorDeps['updateRecords']>;
+  } = {
+    describeFields: async () => [field('Roles'), field('IsActive')],
+    queryRecords: async (_org, soql) => {
+      reads.push(soql);
+      return relations.filter(({ ContactId }) => soql.includes(`'${ContactId}'`));
+    },
+    updateRecords: async (_org, _object, rows) => {
+      calls.push(rows);
+      return rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] }));
+    },
+  };
+  const rows = relations.map((relation, n) => ({
+    source: { Id: `07kS${n}`, ContactId: `source-${n}` },
+    record: { AccountId: relation.AccountId, ContactId: relation.ContactId, Roles: 'Evaluator' },
+  }));
+  const input: RelationsToLink = {
+    targetOrgId: 'tgt',
+    records: rows.map(({ record }) => record),
+    sources: rows.map(({ source }) => source),
+    contactOf: () => ({ created: true }),
+  };
+  return { deps, input, reads, calls };
+}
+
+describe('DirectRelations, what a clone gives the relations it links', () => {
+  it('reads and updates them two hundred at a time', async () => {
+    const { deps, input, reads, calls } = target(RELATIONS_PER_UPDATE + 1);
+    const relations = new DirectRelations(deps);
+
+    const linked = await relations.link(input);
+
+    expect(linked.size).toBe(RELATIONS_PER_UPDATE + 1);
+    expect(reads).toHaveLength(2);
+    expect(calls.map((rows) => rows.length)).toEqual([RELATIONS_PER_UPDATE, 1]);
+    expect(relations.summary().directRelations).toEqual({
+      records: RELATIONS_PER_UPDATE + 1,
+      given: RELATIONS_PER_UPDATE + 1,
+    });
+  });
+
+  it('leaves out, once cancelled, those it has not given yet, for the part that takes the run up', async () => {
+    const { deps, input, calls } = target(RELATIONS_PER_UPDATE + 1);
+    const relations = new DirectRelations(deps);
+
+    const linked = await relations.link({ ...input, stopped: () => calls.length > 0 });
+
+    expect(calls).toHaveLength(1);
+    expect(linked.size).toBe(RELATIONS_PER_UPDATE);
+    expect(linked.has(RELATIONS_PER_UPDATE)).toBe(false);
+    // Not a refusal of the target's: the part taken up gives it.
+    expect(relations.summary().directRelations).toEqual({
+      records: RELATIONS_PER_UPDATE,
+      given: RELATIONS_PER_UPDATE,
+    });
+  });
+
+  it('says of an update whose answer was lost that the relations are left as they are, with its words', async () => {
+    const { deps, input } = target(2);
+    const relations = new DirectRelations({
+      ...deps,
+      updateRecords: async () => {
+        throw new Error('socket hang up');
+      },
+    });
+
+    expect((await relations.link(input)).size).toBe(2);
+
+    const said = relations.summary().directRelations;
+    expect(said).toEqual({ records: 2, given: 0, refusal: 'socket hang up' });
+    expect(forgeDirectRelationsLines(said).join('\n')).toContain(
+      'the others left as they are (socket hang up)',
+    );
+  });
+
+  it('tells, before the update goes, what it fills of the relations of contacts the target held', async () => {
+    const { deps, input, calls } = target(2);
+    const told: unknown[] = [];
+    const relations = new DirectRelations(deps);
+
+    await relations.link({
+      ...input,
+      contactOf: (contact) => (contact === 'source-0' ? { created: true } : undefined),
+      onFilled: (filled) => told.push([calls.length, filled]),
+    });
+
+    expect(told).toEqual([[0, [{ id: relationOf(1), fields: ['Roles'] }]]]);
+    expect(relations.summary().directRelations?.filled).toEqual({
+      records: 1,
+      relations: [{ id: relationOf(1), fields: ['Roles'] }],
+    });
+  });
+
+  it('sums the pages it is handed, each line saying what came since the last', async () => {
+    const { deps, input } = target(3, { Roles: null });
+    const relations = new DirectRelations(deps);
+    const page = (from: number, to: number): RelationsToLink => ({
+      ...input,
+      records: input.records.slice(from, to),
+      sources: input.sources.slice(from, to),
+    });
+
+    await relations.link(page(0, 2));
+    expect(relations.note(RELATION)).toBe(
+      ", 2 of the relations linked given the source's fields they lacked",
+    );
+    await relations.link(page(2, 3));
+    expect(relations.note(RELATION)).toBe(
+      ", 1 of the relations linked given the source's fields it lacked",
+    );
+    expect(relations.note(RELATION)).toBe('');
+    expect(relations.note('Contact')).toBe('');
+    expect(relations.summary().directRelations).toEqual({ records: 3, given: 3 });
+  });
+
+  it('only links them where nothing can be updated', async () => {
+    const { deps, input } = target(1);
+    const relations = new DirectRelations({ ...deps, updateRecords: undefined });
+
+    expect(await relations.link(input)).toEqual(new Map([[0, relationOf(0)]]));
+    expect(relations.summary()).toEqual({});
+  });
+});
