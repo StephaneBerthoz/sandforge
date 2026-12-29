@@ -440,7 +440,9 @@ function backOf(
  * refused, exit 1, as the removal refuses it, under `OTHER_ORG`. It ends on 1
  * as soon as the removal would be refused, as every dry run (`dryRunExit`),
  * and on 3 while the org may still be running a delete or an update of the
- * run, whose records the removal leaves for the next one, ending so itself.
+ * run, whose records the removal leaves for the next one, ending so itself, or
+ * while a call of the run stays named that a removal without `--sweep`, as
+ * this one, does not settle.
  *
  * With `--sweep`, what the sweep would take is listed as `--sweep-list` lists
  * it, and what fires as its records go is read with the run's own: previewed
@@ -486,7 +488,10 @@ export async function previewRemoval(
     /** Whether a removal has anything to do: its notes say what to do otherwise. */
     left = true,
   ): void => {
-    const leaves = calls.deleting.length + calls.overwriting.length > 0;
+    // A call of the run whose rows no file names stays so but for a sweep that
+    // looks for them: the removal ends on 3 for it, and so does this.
+    const leaves =
+      calls.deleting.length + calls.overwriting.length > 0 || (call !== undefined && !args.sweep);
     endWith(dryRunExit(refusals, leaves ? PARTIAL_EXIT : DONE_EXIT));
     if ((back?.giveBack.length ?? 0) > 0) notes.push(PREVIEW_GIVEN_BACK_UNREAD);
     if ((back?.bringBack.length ?? 0) > 0) notes.push(PREVIEW_BACK_UNREAD);

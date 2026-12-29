@@ -878,6 +878,17 @@ describe('sandforge-seed --remove --preview', () => {
           "file, and stay; --sweep-list shows what the run's user created in the run's window",
       );
       expect(org.deletes).toEqual([]);
+      // As the removal ends: it leaves the call named, too.
+      expect(process.exitCode).toBe(3);
+      process.exitCode = undefined;
+      stdout = '';
+      await expect(main(argv('--remove', runFile, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'process.exit unexpectedly called with "3"',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        inFlightCall: { objectApiName: 'Contact' },
+        result: { status: 'partial' },
+      });
     });
 
     it('never says that a run killed during its first call created nothing', async () => {

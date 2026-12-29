@@ -479,6 +479,135 @@ describe('sandforge-sync --remove --preview', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  /**
+   * A run cut short during an upsert of `keys`, `minutes` ago: killed, its file
+   * then naming the call and no more, or its connection cut, the run going on
+   * to its end. The org had taken the call.
+   */
+  async function cutInItsUpsert(
+    how: 'killed' | 'broke',
+    keys: readonly string[],
+    minutes = 30,
+  ): Promise<string> {
+    engine.run = async (deps, config) => {
+      const result = await deps.dataSync.sync(
+        config.objects[0],
+        keys.map((key, n) => ({ Id: fakeId('001', 90 + n), Ext__c: key, Name: 'After' })),
+      );
+      return {
+        configId: config.id,
+        operationId: 'op-1',
+        status: 'success',
+        objectResults: [result],
+        totalProcessed: keys.length,
+        totalSuccess: keys.length,
+        totalFailed: 0,
+        totalSkipped: 0,
+        duration: 10,
+        timestamp: new Date().toISOString(),
+      };
+    };
+    await main(argv('--source', 'SRC', '--target', 'TGT', '--object', 'Account:Ext__c', '--json'));
+    const [name] = readdirSync(runsDir()).filter((file) => file.endsWith('.ndjson'));
+    const file = join(runsDir(), name);
+    const ago = (at: string): string => new Date(Date.parse(at) - minutes * 60_000).toISOString();
+    const lines = readFileSync(file, 'utf8').split('\n');
+    const sent = lines.findIndex((line) => line.startsWith('{"sending":'));
+    const { at } = (JSON.parse(lines[sent]) as { sending: { at: string } }).sending;
+    const brokeAt = new Date(Date.parse(at) + 1_000).toISOString();
+    const after =
+      how === 'killed'
+        ? []
+        : [
+            JSON.stringify({ overwriteBroke: { object: 'Account', at: brokeAt } }),
+            JSON.stringify({ broken: { object: 'Account', rows: keys.length, at, brokeAt } }),
+            ...lines.filter((line) => line.startsWith('{"end":')),
+          ];
+    writeFileSync(
+      file,
+      `${[...lines.slice(0, sent + 1), ...after].join('\n')}\n`.replace(
+        /"(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
+        (_, date: string) => `"${ago(date)}"`,
+      ),
+    );
+    target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, ago(at));
+    stdout = '';
+    stderr = '';
+    return name.replace(/\.ndjson$/, '');
+  }
+
+  it.each(['killed', 'broke'] as const)(
+    'ends on 0, and so does the removal, for a run cut short (%s) in an upsert of records the target held all of',
+    async (how) => {
+      const runId = await cutInItsUpsert(how, ['K-1']);
+
+      await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+
+      const answer = JSON.parse(stdout) as {
+        preview: { giveBack: { objects: Waiting[] } };
+        notes: string[];
+      };
+      expect(answer.preview.giveBack.objects).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', upTo: 1, toGiveBack: 1 }),
+      ]);
+      expect(answer).not.toHaveProperty('inFlightCall');
+      expect(process.exitCode).toBeUndefined();
+
+      stdout = '';
+      await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+
+      const removed = JSON.parse(stdout) as { result: { status: string; restored: unknown[] } };
+      expect(removed.result.status).toBe('success');
+      expect(removed.result.restored).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', restored: 1 }),
+      ]);
+      expect(removed).not.toHaveProperty('inFlightCall');
+      // Its one account is on the line of what it wrote over: nothing of the
+      // call is out of its file.
+      expect(stderr).not.toContain('are not in its file, and stay');
+      expect(target.all('Account')).toEqual([
+        expect.objectContaining({ Id: HELD, Name: 'Before' }),
+      ]);
+    },
+  );
+
+  it.each(['killed', 'broke'] as const)(
+    'ends on 3, and so does the removal, for a run cut short (%s) in an upsert a row of which the target held none of',
+    async (how) => {
+      const runId = await cutInItsUpsert(how, ['K-1', 'K-2']);
+
+      await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+      expect(process.exitCode).toBe(3);
+
+      stdout = '';
+      process.exitCode = undefined;
+      await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+        'exit 3',
+      );
+      // The account the call may have created is named by no line of the file.
+      expect(stdout).toContain('"inFlightCall"');
+      expect(stderr).toContain('are not in its file, and stay');
+    },
+  );
+
+  it('ends on 3 for an upsert of records the target held all of while the org may still run it, as the removal does', async () => {
+    const runId = await cutInItsUpsert('killed', ['K-1'], 2);
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--preview', '--json'));
+    expect(process.exitCode).toBe(3);
+
+    stdout = '';
+    process.exitCode = undefined;
+    await expect(main(argv('--remove', runId, '--target', 'TGT', '--json'))).rejects.toThrow(
+      'exit 3',
+    );
+    const { result } = JSON.parse(stdout) as { result: { restored: Waiting[] } };
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', underway: 1 }),
+    ]);
+    expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
+  });
+
   it('says it on lines without --json, giving back before deleting', async () => {
     const runId = await runThatWroteOver();
 

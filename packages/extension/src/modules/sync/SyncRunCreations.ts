@@ -66,6 +66,7 @@ import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { WritingTimes, type WritingPause } from './writingTimes.js';
 import { UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
 import { CallsOut, type CallingRun } from './callsOut.js';
+import { UpsertsSent } from './callsWritingOver.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 import {
   RunFileLineError,
@@ -1056,7 +1057,9 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
   firstWrittenAt?: string;
   /**
    * The call the run had under way when it stopped, of a run with no end: its
-   * object and its rows, some of which may be in the target and not here.
+   * object and its rows, some of which may be in the target and not here. None
+   * for an upsert that has ended by now, each row of it on a record it wrote
+   * over: they are all here (`UpsertsSent`).
    */
   inFlight?: SyncRunCall;
   /**
@@ -1249,8 +1252,15 @@ function parseLine(line: string): unknown {
 /**
  * What a run's file says, or undefined when it names no run. Each object's
  * ids once, in the order first written.
+ *
+ * @param now - Now, by this machine's clock: a call that has had the time to
+ *   end and wrote over records it names alone is left open no more
+ *   (`UpsertsSent`).
  */
-export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefined {
+export function readRunFile(
+  text: string,
+  now: number = Date.now(),
+): Omit<SyncRunKept, 'removal'> | undefined {
   let head: SyncRunHead | undefined;
   let end: SyncRunKept['end'];
   let checkpoint: RunCheckpointTaken | undefined;
@@ -1306,6 +1316,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const openDeletes = new UnansweredCalls();
   /** Of its calls that write records over, those no line answers. */
   const openOverwrites = new UnansweredCalls();
+  const upserts = new UpsertsSent();
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
@@ -1466,7 +1477,10 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
         ...(upsert ? { upsert } : {}),
       };
       if (job !== undefined) jobs.set(job, inFlight);
-      if (upsert) openOverwrites.sent(object, at);
+      if (upsert) {
+        upserts.sent(object, at);
+        openOverwrites.sent(object, at);
+      }
       continue;
     }
     const broken = brokenSchema.safeParse(value);
@@ -1573,6 +1587,9 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   const deletesOpen = openDeletes.read();
   const { overwritesOpen, updatesOpen } = openOf(openOverwrites.read(), byObject);
+  /** Whether what a call no line answers may have written is in no line. */
+  const out = (call: SyncRunCall): boolean => !upserts.allNamed(call, openOverwrites.read(), now);
+  const broke = [...brokenCalls.values()].filter(out);
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1582,8 +1599,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
     ...(pauses ? { pauses } : {}),
-    ...(!end && inFlight ? { inFlight } : {}),
-    ...(brokenCalls.size > 0 ? { brokenCalls: [...brokenCalls.values()] } : {}),
+    ...(!end && inFlight && out(inFlight) ? { inFlight } : {}),
+    ...(broke.length > 0 ? { brokenCalls: broke } : {}),
     ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
     ...(jobs.size > 0 ? { jobs: [...jobs.values()] } : {}),
     created: [...byObject].flatMap(([objectApiName, ids]) =>
