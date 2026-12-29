@@ -76,5 +76,5 @@ describe('the history of a pipeline two runs end at once', () => {
       entries: { runId: string }[];
     };
     expect(new Set(kept.entries.map(({ runId }) => runId)).size).toBe(2 * EACH);
-  }, 120_000);
+  }, 180_000);
 });

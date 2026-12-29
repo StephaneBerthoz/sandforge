@@ -128,7 +128,7 @@ describe('wireOfflineReplay', () => {
     // own, without waiting for an offline→online transition.
     manager.enqueue({ id: 'q-3', type: 'sync', orgId: 'org-1', payload: { config: {} } });
 
-    await vi.waitFor(() => expect(replay).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    await vi.waitFor(() => expect(replay).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(manager.getQueueSize()).toBe(0));
     manager.dispose();
   });

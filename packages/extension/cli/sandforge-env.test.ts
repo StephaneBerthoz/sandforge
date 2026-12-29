@@ -915,7 +915,7 @@ describe('destroy --sweep', () => {
     } finally {
       process.execArgv = inherited;
     }
-  }, 120_000);
+  }, 180_000);
 
   it('relays the lines of each script it runs with a count in place of each record Id, as its note and its attestation hold none', async () => {
     // An apply relayed the dry run's preview of a masking, five contact Ids
@@ -952,7 +952,7 @@ describe('destroy --sweep', () => {
       process.execArgv = inherited;
       vi.restoreAllMocks();
     }
-  }, 120_000);
+  }, 180_000);
 
   it('tells each script it runs, when the MCP server relays this command, that the server’s reader reads its lines through this command', async () => {
     // Relayed by env_destroy, which takes no sweep, a removal told this
@@ -975,7 +975,7 @@ describe('destroy --sweep', () => {
       process.execArgv = inherited;
       vi.unstubAllEnvs();
     }
-  }, 120_000);
+  }, 180_000);
 
   it('tells a runner it is given in place of its own, as it tells a script it spawns, the command that relays the script’s lines, and puts the variable back after', async () => {
     // The tests' runner runs each script in this process: told nothing, the

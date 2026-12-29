@@ -272,15 +272,12 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     // The pairs in the store, and the run's file with its third answer and
     // its fourth call: two files, written apart, which a Windows runner's disk
     // took one after the other.
-    await vi.waitFor(
-      async () => {
-        expect((await pairsOnDisk()).size).toBe(7);
-        const kept = await runs.get('run-1');
-        expect(Object.keys(kept?.copies ?? {})).toHaveLength(7);
-        expect(kept?.inFlight).toBeDefined();
-      },
-      { timeout: 5_000 },
-    );
+    await vi.waitFor(async () => {
+      expect((await pairsOnDisk()).size).toBe(7);
+      const kept = await runs.get('run-1');
+      expect(Object.keys(kept?.copies ?? {})).toHaveLength(7);
+      expect(kept?.inFlight).toBeDefined();
+    });
     return watch;
   }
 
@@ -424,14 +421,11 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
     target.state.hang = { object: 'Account', call: 3 };
 
     void runOf(target, 'run-1', source, config).orchestrator.execute(config);
-    await vi.waitFor(
-      async () => {
-        const kept = await runs.get('run-1');
-        expect(kept?.created[0]?.ids).toHaveLength(4);
-        expect(kept?.inFlight).toMatchObject({ objectApiName: 'Account', rows: BATCH });
-      },
-      { timeout: 5_000 },
-    );
+    await vi.waitFor(async () => {
+      const kept = await runs.get('run-1');
+      expect(kept?.created[0]?.ids).toHaveLength(4);
+      expect(kept?.inFlight).toMatchObject({ objectApiName: 'Account', rows: BATCH });
+    });
     await vi.waitFor(async () => expect((await pairsOnDisk(config)).size).toBeGreaterThan(0));
 
     // The parent alone, which waits for nothing.
@@ -486,14 +480,11 @@ describe('SyncOrchestrator — a run killed during a call, then run again', () =
       target.state.hang = { object: 'Contact', call: 2 };
 
       void runOf(target, 'run-1', source, config).orchestrator.execute(config);
-      await vi.waitFor(
-        async () => {
-          const kept = await runs.get('run-1');
-          expect(kept?.inFlight).toMatchObject({ objectApiName: 'Contact' });
-          expect((kept?.created ?? []).flatMap((object) => object.ids)).toHaveLength(3);
-        },
-        { timeout: 5_000 },
-      );
+      await vi.waitFor(async () => {
+        const kept = await runs.get('run-1');
+        expect(kept?.inFlight).toMatchObject({ objectApiName: 'Contact' });
+        expect((kept?.created ?? []).flatMap((object) => object.ids)).toHaveLength(3);
+      });
       await vi.waitFor(async () => expect((await pairsOnDisk(config)).size).toBe(2));
 
       expect((await pairsOnDisk(config)).has(fakeId('001', 1).slice(0, 15))).toBe(false);

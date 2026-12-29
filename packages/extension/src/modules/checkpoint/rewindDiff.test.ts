@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { paced } from '../../test/runnerPace.js';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -808,66 +807,50 @@ const ROWS: Row[] = [
   },
 ];
 
-/**
- * A row runs once for each of the 32 combinations of the facts, a checkpoint
- * taken and diffed each time: about a second here, more under coverage.
- */
-const ROW_TIMEOUT_MS = paced(30_000);
-
 describe('rewindDiff: every row of the classification, under every hypothesis of the facts the probes left open', () => {
-  it.each(ROWS)(
-    '$name',
-    async (row) => {
-      for (const facts of UNKNOWN_FACTS.filter(row.under ?? (() => true))) {
-        const taken = await take(row.scenario, facts);
-        const diff = await diffOf(taken);
-        const expected = row.expect(facts);
-        const extras = row.extras?.(facts) ?? {};
-        const said = JSON.stringify(facts);
-        for (const object of taken.objects) {
-          expect(await classesOf(taken.folder, object.objectApiName), said).toEqual(
-            expected[object.objectApiName] ?? {},
-          );
-        }
-        expect(diff.objects, said).toEqual(
-          taken.objects
-            .map(({ objectApiName }) =>
-              objectOf(objectApiName, expected[objectApiName] ?? {}, extras[objectApiName]),
-            )
-            .filter(({ objectApiName }) => Object.keys(expected[objectApiName] ?? {}).length > 0),
+  it.each(ROWS)('$name', async (row) => {
+    for (const facts of UNKNOWN_FACTS.filter(row.under ?? (() => true))) {
+      const taken = await take(row.scenario, facts);
+      const diff = await diffOf(taken);
+      const expected = row.expect(facts);
+      const extras = row.extras?.(facts) ?? {};
+      const said = JSON.stringify(facts);
+      for (const object of taken.objects) {
+        expect(await classesOf(taken.folder, object.objectApiName), said).toEqual(
+          expected[object.objectApiName] ?? {},
         );
-        expect(diff.unread, said).toEqual([]);
       }
-    },
-    ROW_TIMEOUT_MS,
-  );
+      expect(diff.objects, said).toEqual(
+        taken.objects
+          .map(({ objectApiName }) =>
+            objectOf(objectApiName, expected[objectApiName] ?? {}, extras[objectApiName]),
+          )
+          .filter(({ objectApiName }) => Object.keys(expected[objectApiName] ?? {}).length > 0),
+      );
+      expect(diff.unread, said).toEqual([]);
+    }
+  });
 });
 
 describe('rewindDiff: what it reads, and what it sends', () => {
-  it(
-    'takes every one of 50,001 records stamped since for a candidate, past any cap of a read',
-    async () => {
-      const stampsOnly: Held = { objectApiName: 'Account', fields: STAMPS };
-      const ids = Array.from({ length: 50_001 }, (_, n) => accountId(100_000 + n));
-      const taken = await take({
-        objects: [stampsOnly],
-        background: false,
-        before: (org) => {
-          for (const id of ids) org.add('Account', { Id: id });
-        },
-        since: (org) => {
-          for (const id of ids) org.touch('Account', id, new Date(T0_MS + 60_000).toISOString());
-        },
-      });
+  it('takes every one of 50,001 records stamped since for a candidate, past any cap of a read', async () => {
+    const stampsOnly: Held = { objectApiName: 'Account', fields: STAMPS };
+    const ids = Array.from({ length: 50_001 }, (_, n) => accountId(100_000 + n));
+    const taken = await take({
+      objects: [stampsOnly],
+      background: false,
+      before: (org) => {
+        for (const id of ids) org.add('Account', { Id: id });
+      },
+      since: (org) => {
+        for (const id of ids) org.touch('Account', id, new Date(T0_MS + 60_000).toISOString());
+      },
+    });
 
-      const diff = await diffOf(taken);
+    const diff = await diffOf(taken);
 
-      expect(diff.objects).toEqual([
-        objectOf('Account', { touched: ids.map((id) => ({ Id: id })) }),
-      ]);
-    },
-    ROW_TIMEOUT_MS,
-  );
+    expect(diff.objects).toEqual([objectOf('Account', { touched: ids.map((id) => ({ Id: id })) })]);
+  });
 
   it('names the preview, its moment and its checkpoint, and leaves out an object that holds its checkpoint state', async () => {
     const taken = await take({});
@@ -1544,81 +1527,73 @@ describe('rewindDiff: only the objects something moved in are described', () => 
     });
   });
 
-  it(
-    'sends exactly the requests its estimate counts, three objects moved of thirty, but for the org’s clock its preview reads first: the describes of the three alone',
-    async () => {
-      const moved = [3, 14, 27];
-      const taken = await take({
-        background: false,
-        objects: THIRTY,
-        before: (org) => {
-          THIRTY.forEach(({ objectApiName }, n) =>
-            org.add(objectApiName, { Id: objId(n), Name: `Then ${n}` }),
-          );
-        },
-        since: (org) => {
-          for (const n of moved) org.edit(THIRTY[n].objectApiName, objId(n), { Name: `Now ${n}` });
-        },
-      });
-      const before = taken.org.requests;
+  it('sends exactly the requests its estimate counts, three objects moved of thirty, but for the org’s clock its preview reads first: the describes of the three alone', async () => {
+    const moved = [3, 14, 27];
+    const taken = await take({
+      background: false,
+      objects: THIRTY,
+      before: (org) => {
+        THIRTY.forEach(({ objectApiName }, n) =>
+          org.add(objectApiName, { Id: objId(n), Name: `Then ${n}` }),
+        );
+      },
+      since: (org) => {
+        for (const n of moved) org.edit(THIRTY[n].objectApiName, objId(n), { Name: `Now ${n}` });
+      },
+    });
+    const before = taken.org.requests;
 
-      const diff = await diffOf(taken);
+    const diff = await diffOf(taken);
 
-      const sent = taken.org.requests - before;
-      expect(diff.objects.map(({ objectApiName }) => objectApiName)).toEqual(
-        moved.map((n) => THIRTY[n].objectApiName),
-      );
-      expect(diff.described).toEqual({ first: 3, later: 0 });
-      expect(diff.fieldsNotChecked).toBe(27);
-      const estimated = diffEstimate({ objects: taken.objects, diff }).apiRequests;
-      // Six calls of pre-checks, one of three describes, two of the reads
-      // of what moved and was deleted, six of counts, three of values, one
-      // of names; and the clock.
-      expect(sent).toBe(6 + 1 + 2 + 6 + 3 + 1);
-      expect(estimated).toBe(sent + 1);
-      // Priced as if every object were described, it counts one call more.
-      const asBefore = { ...diff, described: undefined };
-      expect(diffEstimate({ objects: taken.objects, diff: asBefore }).apiRequests).toBe(
-        estimated + 1,
-      );
-    },
-    ROW_TIMEOUT_MS,
-  );
+    const sent = taken.org.requests - before;
+    expect(diff.objects.map(({ objectApiName }) => objectApiName)).toEqual(
+      moved.map((n) => THIRTY[n].objectApiName),
+    );
+    expect(diff.described).toEqual({ first: 3, later: 0 });
+    expect(diff.fieldsNotChecked).toBe(27);
+    const estimated = diffEstimate({ objects: taken.objects, diff }).apiRequests;
+    // Six calls of pre-checks, one of three describes, two of the reads
+    // of what moved and was deleted, six of counts, three of values, one
+    // of names; and the clock.
+    expect(sent).toBe(6 + 1 + 2 + 6 + 3 + 1);
+    expect(estimated).toBe(sent + 1);
+    // Priced as if every object were described, it counts one call more.
+    const asBefore = { ...diff, described: undefined };
+    expect(diffEstimate({ objects: taken.objects, diff: asBefore }).apiRequests).toBe(
+      estimated + 1,
+    );
+  });
 
-  it(
-    'keeps no more than three calls out while it reads, the change reads one at a time, and tells the same diff as when calls answer at once',
-    async () => {
-      const history = {
-        background: false,
-        objects: THIRTY,
-        before: (org: MemoryRemovalOrg) => {
-          THIRTY.forEach(({ objectApiName }, n) =>
-            org.add(objectApiName, { Id: objId(n), Name: `Then ${n}` }),
-          );
-        },
-        since: (org: MemoryRemovalOrg) => {
-          for (const n of [0, 9, 18, 29]) {
-            org.edit(THIRTY[n].objectApiName, objId(n), { Name: `Now ${n}` });
-          }
-        },
-      };
-      const answeringLater = await take(history);
-      const kept = keeping(answeringLater.org, true);
-      const atOnce = await take(history);
+  it('keeps no more than three calls out while it reads, the change reads one at a time, and tells the same diff as when calls answer at once', async () => {
+    const history = {
+      background: false,
+      objects: THIRTY,
+      before: (org: MemoryRemovalOrg) => {
+        THIRTY.forEach(({ objectApiName }, n) =>
+          org.add(objectApiName, { Id: objId(n), Name: `Then ${n}` }),
+        );
+      },
+      since: (org: MemoryRemovalOrg) => {
+        for (const n of [0, 9, 18, 29]) {
+          org.edit(THIRTY[n].objectApiName, objId(n), { Name: `Now ${n}` });
+        }
+      },
+    };
+    const answeringLater = await take(history);
+    const kept = keeping(answeringLater.org, true);
+    const atOnce = await take(history);
 
-      const diff = await diffOf(answeringLater, { conn: kept.conn });
-      const same = await diffOf(atOnce);
+    const diff = await diffOf(answeringLater, { conn: kept.conn });
+    const same = await diffOf(atOnce);
 
-      expect(diff.objects).toEqual(same.objects);
-      expect(Math.max(...kept.sent.map(({ out }) => out))).toBe(3);
-      const changeReads = kept.sent.filter(({ urls }) =>
-        urls.some((url) => url.includes('WHERE SystemModstamp >=') || /describe$/.test(url)),
-      );
-      expect(changeReads.length).toBeGreaterThan(0);
-      expect(changeReads.every(({ out }) => out === 1)).toBe(true);
-    },
-    ROW_TIMEOUT_MS,
-  );
+    expect(diff.objects).toEqual(same.objects);
+    expect(Math.max(...kept.sent.map(({ out }) => out))).toBe(3);
+    const changeReads = kept.sent.filter(({ urls }) =>
+      urls.some((url) => url.includes('WHERE SystemModstamp >=') || /describe$/.test(url)),
+    );
+    expect(changeReads.length).toBeGreaterThan(0);
+    expect(changeReads.every(({ out }) => out === 1)).toBe(true);
+  });
 });
 
 describe('rewindDiff: what it says beside the classes', () => {

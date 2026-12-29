@@ -1154,7 +1154,7 @@ describe('a replay of thousands of contacts with their accounts', () => {
     expect(held(world)).toEqual({ accounts: 35, contacts: 3_500 });
     expect(world.target.org.all('AccountContactRelation')).toHaveLength(3_500);
     expect(world.asked.filter((soql) => wireLength(soql) > MOST_WIRE_CHARS)).toEqual([]);
-  }, 60_000);
+  });
 
   /** What an account's and a contact's deletes take along, as the org's describes list it. */
   const CASCADES: ReplayTargetOptions['children'] = {
@@ -1182,7 +1182,7 @@ describe('a replay of thousands of contacts with their accounts', () => {
 
     expect(again('frozen:load:preview:error').map((error) => error.payload.code)).toEqual([]);
     expect(again('frozen:load:preview:response')).toHaveLength(1);
-  }, 60_000);
+  });
 
   // Once in a while the run above was refused, REPLACE_LEAVES_RECORDS, when
   // this machine's clock turned a second as the org saved the last contacts.
@@ -1209,7 +1209,6 @@ describe('a replay of thousands of contacts with their accounts', () => {
       expect(again('frozen:load:preview:error').map((error) => error.payload.message)).toEqual([]);
       expect(again('frozen:load:preview:response')).toHaveLength(1);
     },
-    60_000,
   );
 });
 

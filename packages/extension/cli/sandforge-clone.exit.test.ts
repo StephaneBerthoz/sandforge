@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PARTIAL_EXIT } from './exitCodes.js';
 import { forgeRunLockFileOf } from '../src/modules/forge/ForgeRunLock.js';
 import { pipelineRunLockFileOf } from '../src/modules/automation/PipelineRunLock.js';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * The locks a command holds, as it ends with `process.exit`, in a process of
@@ -35,7 +36,7 @@ const WITHOUT_EXIT_RELEASE = `data:text/javascript,${encodeURIComponent(
     ' ? process : once(event, listener);',
 )}`;
 /** Long enough for tsx to start on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 const made: string[] = [];
 afterEach(() => {

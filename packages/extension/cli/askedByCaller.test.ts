@@ -10,6 +10,7 @@ import {
   type AskCaller,
 } from './askedByCaller.js';
 import { spawnRunner, type CommandRun, type CommandRunner } from './scriptRunner.js';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * One run of a script asks the command that started it, and goes on with what
@@ -21,7 +22,7 @@ import { spawnRunner, type CommandRun, type CommandRunner } from './scriptRunner
 const PROBE = join(__dirname, 'testing', 'stopProbe.ts');
 
 /** Long enough for tsx to start on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 const ENDED: CommandRun = { code: 0, stdout: 'ended', stderr: '' };
 

@@ -186,7 +186,7 @@ async function compose(
     ...extra,
   } as unknown as ForgeCompositionDeps;
   await initForgeComposition(deps);
-  await vi.waitFor(() => expect(setForgeOrchestrator).toHaveBeenCalled(), { timeout: 5_000 });
+  await vi.waitFor(() => expect(setForgeOrchestrator).toHaveBeenCalled());
   const [orchestrator, services] = setForgeOrchestrator.mock.calls[0] as [
     ForgeOrchestrator,
     ForgeServices,

@@ -1073,7 +1073,7 @@ describe('what an activation costs before a SandForge view opens', () => {
     expect(wired()).toEqual([]);
 
     registeredCommands.get('sandforge.openMonitor')?.();
-    await vi.waitFor(() => expect(wired()).toHaveLength(3), { timeout: 10_000 });
+    await vi.waitFor(() => expect(wired()).toHaveLength(3));
   });
 });
 

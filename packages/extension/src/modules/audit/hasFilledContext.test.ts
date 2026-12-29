@@ -355,7 +355,7 @@ describe('watchDiskTrail', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       // The trail's file does not exist yet: a first run makes it.
       appendDiskAuditEntry(folder, entry({ id: 'from-terminal' }), 'cli');
-      await vi.waitFor(() => expect(told).toHaveBeenCalled(), { timeout: 2000, interval: 10 });
+      await vi.waitFor(() => expect(told).toHaveBeenCalled(), { interval: 10 });
 
       stop();
       told.mockClear();

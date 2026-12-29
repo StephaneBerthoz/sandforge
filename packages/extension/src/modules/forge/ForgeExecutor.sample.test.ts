@@ -457,7 +457,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(deps.insertRecords).not.toHaveBeenCalled();
     expect(deps.updateRecords).not.toHaveBeenCalled();
     expect(summary.sample).toBeUndefined();
-  }, 60_000);
+  });
 
   it('writes exactly the records of its plan, as Bulk API jobs, every contact under its account, and names the plan in its journal', async () => {
     const source = sourceOf(2_600);
@@ -498,7 +498,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
       ['Account', plan.countOf('Account'), plan.countOf('Account')],
       ['Contact', plan.countOf('Contact'), plan.countOf('Contact')],
     ]);
-  }, 60_000);
+  });
 
   it('reads the names of the records of its plan alone, by their ids, before it writes the first', async () => {
     const source = sourceOf(150);
@@ -522,7 +522,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     const [first] = await planIds(plan, 'Account');
     const names = read.filter((soql) => soql.startsWith('SELECT Id, Name FROM Account WHERE'));
     expect(names[0]).toContain(`Id IN ('${first}'`);
-  }, 60_000);
+  });
 
   it('takes up the plan a dry run drew, reading none of the roots again, and writes its ids', async () => {
     const source = sourceOf(150);
@@ -550,7 +550,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(after.some((soql) => soql.startsWith('SELECT COUNT() FROM'))).toBe(false);
     expect(writtenIds(summary).get('Account')).toEqual(await planIds(plan, 'Account'));
     expect(writtenIds(summary).get('Contact')).toEqual(await planIds(plan, 'Contact'));
-  }, 60_000);
+  });
 
   it('resumes after the last id it wrote, on the same plan, and the two parts write the plan once', async () => {
     const source = sourceOf(150);
@@ -608,7 +608,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(summary.sample?.objects.find((o) => o.objectApiName === 'Account')?.written).toBe(
       plan.countOf('Account'),
     );
-  }, 60_000);
+  });
 
   it('refuses, writing nothing, a sample its budget holds not one root of, rather than succeed with none', async () => {
     for (const options of [{}, { floor: 0 }]) {
@@ -636,7 +636,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
         expect(message).toMatch(/--fit-floor 0/);
       }
     }
-  }, 60_000);
+  });
 
   /*
    * Its gate prices by Bulk API jobs the objects the target's duplicate rules
@@ -668,7 +668,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(plan.countOf('Account')).toBe(2_600);
     expect(plan.countOf('Contact')).toBe(2_600);
     expect(gate[0]?.wholeOrg?.restOnly?.has('Account')).toBe(false);
-  }, 60_000);
+  });
 
   it('hands the cut what the source has left and how the run reads each object it may write', async () => {
     const { executor } = orgs(sourceOf(150));
@@ -699,7 +699,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
         ],
       },
     });
-  }, 60_000);
+  });
 
   it('says what held a sample that cannot fit, and offers to take more only of a bound that can give it', async () => {
     // Held by the data storage the target has left, the refusal proposed to
@@ -784,7 +784,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
       limitedBy: 'maxTotal',
       heaviest: expect.arrayContaining(['Account']),
     });
-  }, 60_000);
+  });
 
   it('refuses, writing nothing and keeping no plan, a sample whose drawing reads more records than it holds at once, and says how many', async () => {
     const keepAt = join(plansDir(), 'too-large');
@@ -819,7 +819,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
       code: 'SAMPLE_TOO_LARGE',
       sample: { rows: read, most: 40 },
     });
-  }, 60_000);
+  });
 
   it('refuses to resume a run whose plan is gone, writing nothing', async () => {
     const source = sourceOf(150);
@@ -853,7 +853,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     await expect(resumed).rejects.toMatchObject({ code: 'SAMPLE_PLAN_GONE' });
     expect(deps.insertRecords).not.toHaveBeenCalled();
     expect(deps.bulkWriteRecords).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 
   it('holds back, counted failed and never sent, a row whose parent changed since the plan, and says gone a record the source no longer holds', async () => {
     const source = sourceOf(150);
@@ -900,7 +900,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(contacts?.changedSinceTheSample).toBe(1);
     expect(accounts?.goneSinceTheSample).toBe(1);
     expect(summary.failedCount).toBe(1);
-  }, 60_000);
+  });
 
   it('weighs at its gate the text of the plan’s emails alone, read by their ids', async () => {
     const source = new SampleSourceOrg();
@@ -948,7 +948,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
       0,
     );
     expect(gate[0]?.wholeOrg?.emailTextBytes).toBe(planned);
-  }, 60_000);
+  });
 
   it('weighs each email it draws at the size of the text of two hundred emails of the source, not at nothing', async () => {
     const source = new SampleSourceOrg();
@@ -991,7 +991,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
         /^SELECT Id, Subject, TextBody FROM EmailMessage LIMIT 200$/.test(soql),
       ),
     ).toHaveLength(1);
-  }, 60_000);
+  });
 
   it('writes empty, owed to no second pass and failing nothing, an optional lookup at a record outside the plan', async () => {
     const source = sourceOf(150);
@@ -1017,7 +1017,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     expect(summary.sample?.leftEmpty).toEqual([
       { objectApiName: 'Account', field: 'ParentId', rows: naming.length },
     ]);
-  }, 60_000);
+  });
 
   it('counts one contact the platform writes for every person account it writes whole, those of contacts its plan does not draw too, at its dry run and its run, says each on the line that ends Contact, and keeps each in its journal', async () => {
     // Run for real, a sample copied 70 person accounts whole and drew 10 of
@@ -1178,7 +1178,7 @@ describe('a clone of the whole org that copies a sample of it', () => {
     const countsOfContact = store.countsByObject().find((c) => c.objectApiName === 'Contact');
     expect(countsOfContact?.linked).toBe(PERSONS);
     expect(summary.failedCount).toBe(0);
-  }, 60_000);
+  });
 });
 
 /*
@@ -1333,7 +1333,7 @@ describe('a sample of the whole org whose roots are chosen', () => {
       strataFields: ['Account.RecordTypeId'],
     });
     expect(JSON.stringify(summary.sample)).not.toMatch(/A1'|Business|Partner/);
-  }, 60_000);
+  });
 
   it('names the floors of the strata among what a sample that cannot fit takes, and fewer strata among the ways out', async () => {
     const { executor, deps } = chosenOrgs(chosenSource());
@@ -1355,7 +1355,7 @@ describe('a sample of the whole org whose roots are chosen', () => {
       ),
     });
     expect(deps.insertRecords).not.toHaveBeenCalled();
-  }, 60_000);
+  });
 
   it('refuses a stratum the describe says is text before any read of the roots, and keeps no plan', async () => {
     const source = chosenSource();
@@ -1375,7 +1375,7 @@ describe('a sample of the whole org whose roots are chosen', () => {
     });
     expect(source.sent.some(({ soql }) => soql.includes('COUNT'))).toBe(false);
     await expect(SamplePlan.open(keepAt)).rejects.toMatchObject({ refusal: 'gone' });
-  }, 60_000);
+  });
 });
 
 /*
@@ -1597,7 +1597,7 @@ describe('a sample of the whole org that draws its price catalog', () => {
       expect(summary.failedCount).toBe(0);
       expect(summary.errors.filter((e) => e.objectApiName === '__pass2__')).toEqual([]);
     });
-  }, 60_000);
+  });
 
   it('writes no standard price the source made since the plan, and holds back, never sent, the price that needed the one it replaced', async () => {
     const source = catalogSource();
@@ -1648,7 +1648,7 @@ describe('a sample of the whole org that draws its price catalog', () => {
       expect(entries?.changedSinceTheSample).toBe(1);
       expect(summary.failedCount).toBe(2);
     });
-  }, 60_000);
+  });
 
   it('takes into its plan, counted, the price a price in a currency the target lacks goes as, and writes no price beyond the plan', async () => {
     const source = catalogSource();
@@ -1710,7 +1710,7 @@ describe('a sample of the whole org that draws its price catalog', () => {
       }
       expect(summary.failedCount).toBe(0);
     });
-  }, 60_000);
+  });
 
   it('writes a price its plan holds in a currency the target no longer does converted, never the source’s other price beyond the plan', async () => {
     const source = catalogSource();
@@ -1752,7 +1752,7 @@ describe('a sample of the whole org that draws its price catalog', () => {
       );
       expect(summary.failedCount).toBe(0);
     });
-  }, 60_000);
+  });
 
   it('into a target of one currency, sends one price per product and book, the one in the target’s currency, counts at its dry run what it sends, and writes every line', async () => {
     // A source pricing each product in USD, EUR and GBP, into a target of
@@ -1873,5 +1873,5 @@ describe('a sample of the whole org that draws its price catalog', () => {
       }
       expect(summary.failedCount).toBe(0);
     });
-  }, 60_000);
+  });
 });

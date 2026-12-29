@@ -358,7 +358,7 @@ describe.skipIf(process.platform === 'win32')('a run of a process of its own', (
 
     expect(ended.out).toContain('stopping on SIGINT\nsummary printed\n');
     expect(ended).toMatchObject({ code: 130, signal: null });
-  }, 20_000);
+  });
 
   it('ends at once on a second Ctrl-C past the time a relay takes', async () => {
     const ended = await interrupted(10_000, [0, RELAY_WINDOW_MS + 300]);
@@ -366,5 +366,5 @@ describe.skipIf(process.platform === 'win32')('a run of a process of its own', (
     expect(ended.out).toContain('stopping on SIGINT\n');
     expect(ended.out).not.toContain('summary printed');
     expect(ended).toMatchObject({ code: null, signal: 'SIGINT' });
-  }, 20_000);
+  });
 });

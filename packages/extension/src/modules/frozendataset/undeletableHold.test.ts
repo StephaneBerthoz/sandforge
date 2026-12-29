@@ -457,7 +457,7 @@ describe('keptUnderDeactivated', () => {
     expect(kept).toEqual({ Account: 100_000 });
     expect([...residuals]).toEqual([['Account', ['a01000000000001AAA']]]);
     expect(took).toBeLessThan(10_000);
-  }, 30_000);
+  });
 
   it('asks for two hundred parents at most in a statement', async () => {
     const accounts = Array.from({ length: 201 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`);

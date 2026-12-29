@@ -384,5 +384,5 @@ describe('sync:execute — the update that sets the lookups an earlier run left 
     // Ordinary: the locked row sent again, and set.
     expect(seen.ordinary.calls).toEqual([1, 1]);
     expect(seen.ordinary.answer.set).toEqual({ records: 1, fields: ['Primary_Contact__c'] });
-  }, 120_000);
+  }, 180_000);
 });

@@ -39,7 +39,7 @@ describe('an sf that prints nothing', () => {
       noOutput: true,
       timeLimit: false,
     });
-  }, 30_000);
+  });
 
   it('is said by the browser sign-in in words the report reads', async () => {
     const failure = await new SfdxBridge().loginWeb('dev', 'https://test.salesforce.com').then(
@@ -47,5 +47,5 @@ describe('an sf that prints nothing', () => {
       (err: unknown) => (err as Error).message,
     );
     expect(connectionSymptomsOf(failure, 'OAUTH_WEB_FAILED').noOutput).toBe(true);
-  }, 30_000);
+  });
 });

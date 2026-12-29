@@ -54,11 +54,10 @@ vi.mock('./i18n/englishNamespaces', async (original) => {
 
 import { PanelRouter, preloadPage } from './PanelRouter';
 
-/** Wait until `selector` is in `container`: ten seconds is a page that never comes. */
+/** Wait until `selector` is in `container`, looked for often. */
 async function comes(container: HTMLElement, selector: string): Promise<void> {
   await vi.waitFor(() => expect(container.querySelector(selector)).not.toBeNull(), {
     interval: 5,
-    timeout: 10_000,
   });
 }
 

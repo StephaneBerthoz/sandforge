@@ -81,9 +81,7 @@ describe('useCsvImport', () => {
     });
     // Read and parsed once the hook holds its headers: a fixed 50 ms ran out on a
     // slow runner, as it did for the 50 000-row tests below.
-    await waitFor(() => expect(result.current.headers).toEqual(['Name', 'Email']), {
-      timeout: 10_000,
-    });
+    await waitFor(() => expect(result.current.headers).toEqual(['Name', 'Email']));
     expect(result.current.previewRows.length).toBe(2);
     expect(result.current.parsedRows.length).toBe(2);
     expect(result.current.file).toBe(file);
@@ -116,7 +114,7 @@ describe('useCsvImport', () => {
     act(() => {
       result.current.handleFileSelected(file);
     });
-    await waitFor(() => expect(result.current.headers).toEqual(['Name']), { timeout: 10_000 });
+    await waitFor(() => expect(result.current.headers).toEqual(['Name']));
 
     expect(result.current.file).not.toBeNull();
 
@@ -402,10 +400,8 @@ describe('useCsvImport', () => {
     });
     // Read and parsed once the hook holds its headers or says why it cannot:
     // a fixed 50 ms ran out on 50 000 rows under coverage.
-    await waitFor(
-      () =>
-        expect(result.current.headers.length > 0 || result.current.fileRefusal !== null).toBe(true),
-      { timeout: 10_000 },
+    await waitFor(() =>
+      expect(result.current.headers.length > 0 || result.current.fileRefusal !== null).toBe(true),
     );
   }
 

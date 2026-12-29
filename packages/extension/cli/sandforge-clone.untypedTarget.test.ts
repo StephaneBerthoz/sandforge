@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * A clone whose target will not say what org it is, run as a CI step runs
@@ -25,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const EXTENSION = resolve(__dirname, '..');
 /** Long enough for tsx to start the script on a loaded runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 /** What one run of the clone came to. */
 interface Ran {

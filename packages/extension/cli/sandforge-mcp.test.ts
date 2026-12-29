@@ -1850,7 +1850,7 @@ describe("sandforge-mcp: a script's answer", () => {
     } finally {
       process.execArgv = inherited;
     }
-  }, 120_000);
+  }, 180_000);
 });
 
 describe('sandforge-mcp: a dry run whose run would be refused', () => {
@@ -3083,7 +3083,7 @@ describe('sandforge-mcp over the pipes of a process of its own', () => {
     // Its own lines, and the script's, on stderr.
     expect(stderr).toContain('sandforge mcp: 29 tools on stdio');
     expect(stderr).toContain('No checkpoint of DEV is kept in');
-  }, 60_000);
+  });
 });
 
 describe('sandforge-mcp: a seed fitted to the storage', () => {

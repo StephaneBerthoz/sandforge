@@ -4,6 +4,7 @@ import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isMainThread } from 'node:worker_threads';
 import { afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { paced } from './runnerPace';
 
 /**
  * Global test-isolation guard.
@@ -30,10 +31,11 @@ afterEach(() => {
  * `vi.waitFor` and `vi.waitUntil` give up after one second unless they are told
  * otherwise. A runner busy with the rest of the suite can take that long over
  * what a test alone gets in a few milliseconds, and the test fails on the
- * machine's pace. Fifteen seconds is something that does not come; a wait that
- * names its own bound keeps it.
+ * machine's pace. Fifteen seconds is something that does not come, three times
+ * that on Windows, as a test is given there; a wait that names its own bound
+ * keeps it.
  */
-const PATIENT = { timeout: 15_000 };
+const PATIENT = { timeout: paced(15_000) };
 const { waitFor, waitUntil } = vi;
 vi.waitFor = (callback, options) =>
   waitFor(callback, typeof options === 'number' ? options : { ...PATIENT, ...options });

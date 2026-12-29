@@ -5874,5 +5874,5 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
     const paged = await runWith();
     expect(paged.updated).toEqual([2_000]);
     expect(paged.restUpdates).toBe(COUNT - 1 - 2_000);
-  }, 60_000);
+  });
 });

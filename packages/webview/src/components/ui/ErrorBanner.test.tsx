@@ -130,12 +130,9 @@ describe('ErrorBanner', () => {
       fireEvent.click(screen.getByTestId('error-banner-copy'));
       await screen.findByRole('button', { name: 'Copied!' });
 
-      await waitFor(
-        () => {
-          expect(screen.getByRole('button', { name: 'Copy' })).toBeDefined();
-        },
-        { timeout: 3000 },
-      );
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Copy' })).toBeDefined();
+      });
     });
 
     it('should not claim a copy when the clipboard rejects', async () => {

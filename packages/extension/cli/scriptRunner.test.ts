@@ -10,6 +10,7 @@ import {
   type CommandRun,
   type RunnableScript,
 } from './scriptRunner.js';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * How the MCP server, and an environment, start a script and stop it, on a
@@ -24,7 +25,7 @@ const PROBE = join(__dirname, 'testing', 'stopProbe.ts');
 /** Says a line it does not end (`testing/openLineProbe.ts`). */
 const OPEN_LINE_PROBE = join(__dirname, 'testing', 'openLineProbe.ts');
 /** Long enough for tsx to start on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 let inherited: string[];
 

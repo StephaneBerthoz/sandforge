@@ -83,7 +83,6 @@ describe('a Frozen load killed as a call goes', () => {
       );
       expect(refused).toMatchObject({ code: FROZEN_EARLIER_LOAD_OPEN });
     },
-    60_000,
   );
 
   it('names a job the load closed as it was killed, which a removal or a reload reads back by its id', async () => {
@@ -116,7 +115,7 @@ describe('a Frozen load killed as a call goes', () => {
     expect(load?.mapping.size).toBe(202);
     await expect(storeOf().stoppedCalls()).resolves.toEqual([]);
     await expect(earlierLoadOpenBefore(storeOf, 'TGT')).resolves.toBeUndefined();
-  }, 60_000);
+  });
 
   it('names no call of a load killed as its job was created: the org writes nothing of a job never closed', async () => {
     const { code, sasDir } = await killedAt('create');
@@ -127,7 +126,7 @@ describe('a Frozen load killed as a call goes', () => {
     // Its account is named all the same, for a removal to take.
     const [load] = await store.recordedLoads();
     expect(load?.created).toEqual([{ objectApiName: 'Account', referenceIds: ['Account-000001'] }]);
-  }, 60_000);
+  });
 });
 
 describe('a Frozen load whose connection dropped once a call was out', () => {
@@ -154,5 +153,5 @@ describe('a Frozen load whose connection dropped once a call was out', () => {
 
     await storeOf().settleCall(stopped.call, stopped.loadedAt, 'sweep', new Date().toISOString());
     await expect(earlierLoadOpenBefore(storeOf, 'TGT')).resolves.toBeUndefined();
-  }, 60_000);
+  });
 });

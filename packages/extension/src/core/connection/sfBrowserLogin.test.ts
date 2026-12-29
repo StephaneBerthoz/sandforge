@@ -45,7 +45,7 @@ const isHeld = (port: number): Promise<boolean> =>
 
 /** The port the stand-in holds, once it holds it. */
 async function heldPort(): Promise<number> {
-  await vi.waitFor(() => expect(existsSync(portFile)).toBe(true), { timeout: 15_000 });
+  await vi.waitFor(() => expect(existsSync(portFile)).toBe(true));
   await vi.waitFor(() => expect(readFileSync(portFile, 'utf8')).not.toBe(''));
   return Number(readFileSync(portFile, 'utf8'));
 }
@@ -69,7 +69,7 @@ describe('runBrowserLogin', () => {
     const run = await runBrowserLogin(['org', 'login', 'web'], { timeoutMs: 20_000 });
 
     expect(run).toEqual({ stdout: '["org","login","web"]', stderr: '' });
-  }, 30_000);
+  });
 
   it('ends sf and the Node it started when it is cancelled, and frees the port', async () => {
     sfRuns(WAITS_ON_A_PORT(portFile));
@@ -87,8 +87,8 @@ describe('runBrowserLogin', () => {
       message: 'The sign-in was cancelled.',
       killed: true,
     });
-    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false), { timeout: 10_000 });
-  }, 40_000);
+    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false));
+  });
 
   it('ends them at its time limit too', async () => {
     sfRuns(WAITS_ON_A_PORT(portFile));
@@ -96,8 +96,8 @@ describe('runBrowserLogin', () => {
     const port = await heldPort();
 
     expect((await running).failure?.killed).toBe(true);
-    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false), { timeout: 10_000 });
-  }, 40_000);
+    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false));
+  });
 
   it('starts nothing for a sign-in cancelled before it ran', async () => {
     sfRuns(WAITS_ON_A_PORT(portFile));
@@ -118,5 +118,5 @@ describe('runBrowserLogin', () => {
 
     expect(run.failure?.code).toBe(3);
     expect(run.failure?.message).toContain('exit code 3 and printed nothing');
-  }, 30_000);
+  });
 });

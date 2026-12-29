@@ -25,11 +25,10 @@ function mount(element: ReactElement): HTMLElement {
   return container;
 }
 
-/** Wait until `selector` is in `container`: ten seconds is a part that never comes. */
+/** Wait until `selector` is in `container`, looked for often. */
 async function comes(container: HTMLElement, selector: string): Promise<void> {
   await vi.waitFor(() => expect(container.querySelector(selector)).not.toBeNull(), {
     interval: 5,
-    timeout: 10_000,
   });
 }
 
@@ -82,9 +81,8 @@ describe('PartSuspense', () => {
     );
 
     expect(container.querySelector('#wait')?.closest('.invisible')).not.toBeNull();
-    await vi.waitFor(
-      () => expect(container.querySelector('#wait')?.closest('.invisible')).toBeNull(),
-      { timeout: 10_000 },
+    await vi.waitFor(() =>
+      expect(container.querySelector('#wait')?.closest('.invisible')).toBeNull(),
     );
     come();
     await comes(container, '#part');
@@ -104,7 +102,7 @@ describe('PartSuspense', () => {
       </PartSuspense>,
     );
     come();
-    await vi.waitFor(() => expect(drawn).toHaveBeenCalled(), { interval: 5, timeout: 10_000 });
+    await vi.waitFor(() => expect(drawn).toHaveBeenCalled(), { interval: 5 });
     letGo = holdForADay();
     inner.come();
 

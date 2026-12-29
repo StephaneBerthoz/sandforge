@@ -105,7 +105,7 @@ async function compose(): Promise<ForgeServices> {
     piiDetector: { detectPII: () => ({ piiFields: [] }) },
     log: vi.fn(),
   } as unknown as ForgeCompositionDeps);
-  await vi.waitFor(() => expect(setForgeOrchestrator).toHaveBeenCalled(), { timeout: 5_000 });
+  await vi.waitFor(() => expect(setForgeOrchestrator).toHaveBeenCalled());
   return setForgeOrchestrator.mock.calls[0][1] as ForgeServices;
 }
 

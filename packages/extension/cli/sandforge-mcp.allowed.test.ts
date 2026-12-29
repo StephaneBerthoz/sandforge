@@ -594,7 +594,7 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     );
     // What it retained is said on stderr alone: stdout holds the two answers.
     expect(stdout.trim().split('\n')).toHaveLength(2);
-  }, 60_000);
+  });
 
   it('writes to the orgs both its line and its environment name', async () => {
     const { code, answers, stderr } = await started(
@@ -625,7 +625,7 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
       `sandforge mcp: writes to SB alone (--write-orgs on its line and ${WRITE_ORGS_VARIABLE} in ` +
         'its environment, the orgs both name)',
     );
-  }, 60_000);
+  });
 
   it('writes to no org with --read-only, a list on the same line not applied', async () => {
     const { code, answers, stderr } = await started(['--read-only', '--write-orgs', 'DEV'], {}, [
@@ -646,7 +646,7 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     });
     expect(stderr).toContain('sandforge mcp: writes to no org (--read-only on its line)');
     expect(stderr).toContain('sandforge mcp: --write-orgs on its line is not applied');
-  }, 60_000);
+  });
 
   it('marks no tool for the person to approve with --unattended, and says so on stderr', async () => {
     const list = { method: 'tools/list', params: {} };
@@ -671,7 +671,7 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     expect(unattended.stderr).toContain(
       'sandforge mcp: unattended (--unattended on its line): no tool asks the person',
     );
-  }, 60_000);
+  });
 
   it('does not start on a list that names no org, or a read-only variable it cannot read, saying why on stderr alone', async () => {
     const empty = await started([], { [WRITE_ORGS_VARIABLE]: ' , ' }, [INITIALIZE]);
@@ -688,5 +688,5 @@ describe('sandforge-mcp: the orgs it may write to, set where the client starts i
     expect(unattended.code).toBe(2);
     expect(unattended.stdout).toBe('');
     expect(unattended.stderr).toContain(`${UNATTENDED_VARIABLE} is "yes"`);
-  }, 60_000);
+  });
 });

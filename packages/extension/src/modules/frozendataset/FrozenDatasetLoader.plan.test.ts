@@ -423,7 +423,7 @@ describe('FrozenDatasetLoader — preview of a load', () => {
     expect(plan.perObject.find((o) => o.objectApiName === 'Contact')?.toPurge).toBe(100_000);
     // Copied at each record it takes, the list alone took a minute at this count.
     expect(took).toBeLessThan(10_000);
-  }, 60_000);
+  });
 
   it('is refused as the load would be by an entry guard, before reading anything else', async () => {
     const s = scenario();

@@ -149,7 +149,7 @@ describe('foundUnderThePurge', () => {
     expect(along).toEqual([{ objectApiName: 'Contact', count: 100_000, under: ['Account'] }]);
     // Copied at each record, the list alone took a minute at this count.
     expect(took).toBeLessThan(10_000);
-  }, 30_000);
+  });
 });
 
 describe('ReloadTakesAlongError', () => {

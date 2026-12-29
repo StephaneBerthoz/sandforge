@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stubSf } from '../src/test/stubSf.js';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * What a command that ends while `sf` is still writing an org's token to a
@@ -15,7 +16,7 @@ import { stubSf } from '../src/test/stubSf.js';
 
 const PROBE = join(__dirname, 'testing', 'sfReadProbe.ts');
 /** Long enough for tsx to start on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 /**
  * An sf whose pipe brings nothing. It writes the token at once, and ends when

@@ -34,7 +34,7 @@ const ANSWERS_WITHIN = 90_000;
  */
 const CLOSES_WITHIN = 10_000;
 /** Long enough for a test that runs one script: its bound, then what the test reads. */
-const STARTS_WITHIN = ANSWERS_WITHIN + CLOSES_WITHIN + 20_000;
+const STARTS_WITHIN = paced(ANSWERS_WITHIN + CLOSES_WITHIN + 20_000);
 /** How many scripts run at once. */
 const AT_ONCE = 3;
 
@@ -805,8 +805,6 @@ describe('a script that gives no answer', () => {
    * paced three times slower.
    */
   const SHORT: Bounds = { answers: paced(15_000), closes: 1_000 };
-  /** Long enough for a test that waits for both bounds. */
-  const WAITS_WITHIN = paced(30_000);
 
   /** A script of the test's, written in its folder. */
   function script(name: string, text: string): string {
@@ -825,69 +823,61 @@ describe('a script that gives no answer', () => {
     }
   }
 
-  it(
-    'is killed at its bound and named with what it printed, where it held the hook before',
-    async () => {
-      const hangs = script(
-        'hangs.mjs',
-        "process.stdout.write(`started ${process.pid}\\n`);\nprocess.stderr.write('waiting\\n');\n" +
-          'setInterval(() => undefined, 1_000);\n',
-      );
+  it('is killed at its bound and named with what it printed, where it held the hook before', async () => {
+    const hangs = script(
+      'hangs.mjs',
+      "process.stdout.write(`started ${process.pid}\\n`);\nprocess.stderr.write('waiting\\n');\n" +
+        'setInterval(() => undefined, 1_000);\n',
+    );
 
-      const failure = await runNode('hangs.mjs --json', [hangs], noSf, SHORT).then(
+    const failure = await runNode('hangs.mjs --json', [hangs], noSf, SHORT).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+
+    expect(failure).toBeInstanceOf(Error);
+    const message = (failure as Error).message;
+    const pid = Number(/started (\d+)/.exec(message)?.[1]);
+    expect(message).toBe(
+      `hangs.mjs --json gave no answer within ${SHORT.answers / 1000} s, and was killed. ` +
+        `Its stdout: ${JSON.stringify(`started ${pid}\n`)}. Its stderr: "waiting\\n".`,
+    );
+    expect(runs(pid)).toBe(false);
+  });
+
+  it('is named once the test closes its output, where it ended and a process it started held that output open', async () => {
+    const holds = script(
+      'holds.mjs',
+      // Detached: on Windows, Node's documentation says, only a process
+      // started so goes on running once the script that started it exits.
+      // It lives past both bounds, and the test kills it once it is named.
+      "import { spawn } from 'node:child_process';\n" +
+        "const holder = spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 60_000)'], {\n" +
+        "  stdio: ['ignore', 'inherit', 'inherit'],\n" +
+        '  detached: true,\n' +
+        '  windowsHide: true,\n' +
+        '});\n' +
+        'process.stdout.write(`holder ${holder.pid}\\n`);\n' +
+        'holder.unref();\n',
+    );
+    let holder: number | undefined;
+    try {
+      const failure = await runNode('holds.mjs', [holds], noSf, SHORT).then(
         () => undefined,
         (error: unknown) => error,
       );
 
       expect(failure).toBeInstanceOf(Error);
       const message = (failure as Error).message;
-      const pid = Number(/started (\d+)/.exec(message)?.[1]);
+      holder = Number(/holder (\d+)/.exec(message)?.[1]);
       expect(message).toBe(
-        `hangs.mjs --json gave no answer within ${SHORT.answers / 1000} s, and was killed. ` +
-          `Its stdout: ${JSON.stringify(`started ${pid}\n`)}. Its stderr: "waiting\\n".`,
+        `holds.mjs ended (exit 0), but its output was still open ${SHORT.answers / 1000} s ` +
+          'after it started: a process it started holds it; its output still open ' +
+          `${SHORT.closes / 1000} s on, closed by the test. ` +
+          `Its stdout: ${JSON.stringify(`holder ${holder}\n`)}. Its stderr: "".`,
       );
-      expect(runs(pid)).toBe(false);
-    },
-    WAITS_WITHIN,
-  );
-
-  it(
-    'is named once the test closes its output, where it ended and a process it started held that output open',
-    async () => {
-      const holds = script(
-        'holds.mjs',
-        // Detached: on Windows, Node's documentation says, only a process
-        // started so goes on running once the script that started it exits.
-        // It lives past both bounds, and the test kills it once it is named.
-        "import { spawn } from 'node:child_process';\n" +
-          "const holder = spawn(process.execPath, ['-e', 'setTimeout(() => undefined, 60_000)'], {\n" +
-          "  stdio: ['ignore', 'inherit', 'inherit'],\n" +
-          '  detached: true,\n' +
-          '  windowsHide: true,\n' +
-          '});\n' +
-          'process.stdout.write(`holder ${holder.pid}\\n`);\n' +
-          'holder.unref();\n',
-      );
-      let holder: number | undefined;
-      try {
-        const failure = await runNode('holds.mjs', [holds], noSf, SHORT).then(
-          () => undefined,
-          (error: unknown) => error,
-        );
-
-        expect(failure).toBeInstanceOf(Error);
-        const message = (failure as Error).message;
-        holder = Number(/holder (\d+)/.exec(message)?.[1]);
-        expect(message).toBe(
-          `holds.mjs ended (exit 0), but its output was still open ${SHORT.answers / 1000} s ` +
-            'after it started: a process it started holds it; its output still open ' +
-            `${SHORT.closes / 1000} s on, closed by the test. ` +
-            `Its stdout: ${JSON.stringify(`holder ${holder}\n`)}. Its stderr: "".`,
-        );
-      } finally {
-        if (holder !== undefined && runs(holder)) process.kill(holder);
-      }
-    },
-    WAITS_WITHIN,
-  );
+    } finally {
+      if (holder !== undefined && runs(holder)) process.kill(holder);
+    }
+  });
 });

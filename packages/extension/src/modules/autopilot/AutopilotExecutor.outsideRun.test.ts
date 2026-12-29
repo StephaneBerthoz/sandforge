@@ -826,5 +826,5 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
       expect.objectContaining({ statusCode: PARENT_WRITTEN_AFTER, count: N }),
     ]);
     expect(result.lookups?.['Opportunity']?.leftEmpty).toBe(N);
-  }, 120_000);
+  }, 180_000);
 });

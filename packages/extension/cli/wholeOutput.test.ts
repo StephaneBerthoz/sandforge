@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { spawnRunner } from './scriptRunner.js';
+import { paced } from '../src/test/runnerPace.js';
 
 /*
  * A script's answer read through a pipe, as `sandforge-env`, the MCP server
@@ -21,7 +22,7 @@ const SIZE = 300_000;
 /** Past what a pipe and the stream that reads it hold together, on any system: nothing reads it until its writer is gone. */
 const PAST_EVERY_BUFFER = 8_000_000;
 /** Long enough for tsx to start on a loaded Windows runner. */
-const STARTS_WITHIN = 120_000;
+const STARTS_WITHIN = paced(120_000);
 
 let inherited: string[];
 

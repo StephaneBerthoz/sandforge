@@ -251,7 +251,7 @@ describe('a clone from the records a query chooses', () => {
       ),
       { numRuns: 25 },
     );
-  }, 60_000);
+  });
 
   it('reads 1 200 roots and what is under them in statements the org takes, five hundred ids at most each', async () => {
     const org = new QueryRootsOrg();
@@ -284,7 +284,7 @@ describe('a clone from the records a query chooses', () => {
     expect(org.statementsOf('Contact').length).toBeGreaterThanOrEqual(3);
     expect(org.answered.get('Contact')?.size).toBe(1_200);
     expect(summary?.roots).toMatchObject({ asked: 1_200, read: 1_200, cap: 1_200 });
-  }, 30_000);
+  });
 
   it('refuses a query that chooses more than the run takes, having sent the source its one statement', async () => {
     const org = new QueryRootsOrg();

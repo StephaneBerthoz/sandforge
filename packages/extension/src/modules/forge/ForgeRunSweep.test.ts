@@ -1385,7 +1385,7 @@ describe('listSweep: what the platform writes with a record counts against no bo
     expect(sweepOrg.statements.length).toBeLessThan(2 * (SIZE / 2_000 + 1) + 20);
     // Nothing per record but the reading: a slow runner has ample room.
     expect(took).toBeLessThan(20_000);
-  }, 60_000);
+  });
 
   it('counts for another part of the run neither the contact of its person account nor the post of its case’s creation, and still what a flow hung under them', async () => {
     // The loop that counts another part's records read neither flag: the

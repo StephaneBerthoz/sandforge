@@ -98,7 +98,7 @@ describe('a store two commands write at once', () => {
     expect(readdirSync(dir).filter((name) => name.startsWith('snapshots.json'))).toEqual([
       'snapshots.json',
     ]);
-  }, 120_000);
+  }, 180_000);
 
   it('is written at once after a command was killed as it held it', async () => {
     const killed = child('killed');
@@ -117,5 +117,5 @@ describe('a store two commands write at once', () => {
     expect(waited).toBeLessThan(100);
     expect(store.getKeysByPrefix('backup:')).toEqual(['backup:after']);
     expect(existsSync(join(dir, 'snapshots.json.lock'))).toBe(false);
-  }, 120_000);
+  }, 180_000);
 });

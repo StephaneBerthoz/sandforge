@@ -55,8 +55,6 @@ describe('holdForADay', () => {
 
     const { container, come } = plainSuspense();
     come();
-    await vi.waitFor(() => expect(container.querySelector('#part')).not.toBeNull(), {
-      timeout: 10_000,
-    });
+    await vi.waitFor(() => expect(container.querySelector('#part')).not.toBeNull());
   });
 });

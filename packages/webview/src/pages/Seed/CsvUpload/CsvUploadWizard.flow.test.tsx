@@ -90,7 +90,7 @@ async function pickFile(content: BlobPart, shows: string | RegExp): Promise<void
   fireEvent.change(screen.getByTestId('file-input'), {
     target: { files: [new File([content], 'export.csv', { type: 'text/csv' })] },
   });
-  await screen.findByText(shows, undefined, { timeout: 10_000 });
+  await screen.findByText(shows);
 }
 
 /** Map a column to a field, or to none with ''. */

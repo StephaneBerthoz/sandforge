@@ -75,14 +75,14 @@ describe('the sign-ins still waiting as the window closes or reloads', () => {
         payload: { orgId: '', authMethod: 'oauth_web' },
       }),
     );
-    await vi.waitFor(() => expect(existsSync(portFile)).toBe(true), { timeout: 20_000 });
+    await vi.waitFor(() => expect(existsSync(portFile)).toBe(true));
     await vi.waitFor(() => expect(readFileSync(portFile, 'utf8')).not.toBe(''));
     const port = Number(readFileSync(portFile, 'utf8'));
     expect(await isHeld(port)).toBe(true);
 
     handler.stopSignIns();
 
-    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false), { timeout: 10_000 });
+    await vi.waitFor(async () => expect(await isHeld(port)).toBe(false));
     await signIn;
     expect(postToWebview).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -90,7 +90,7 @@ describe('the sign-ins still waiting as the window closes or reloads', () => {
         payload: expect.objectContaining({ code: 'CANCELLED' }),
       }),
     );
-  }, 60_000);
+  });
 
   it('are none once each ended: nothing is stopped twice', () => {
     const handler = new OrgHandler({ log: vi.fn() } as unknown as HandlerDeps);

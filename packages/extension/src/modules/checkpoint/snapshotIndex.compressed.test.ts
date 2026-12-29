@@ -184,7 +184,7 @@ describe('the index of a compressed snapshot', () => {
       ),
       { numRuns: 40, seed: 4402, endOnFailure: true },
     );
-  }, 120_000);
+  }, 180_000);
 
   it('finds each of 5,000 records in its own member and line, an object of no record as an empty index of an empty file', async () => {
     const folder = await folderOf();

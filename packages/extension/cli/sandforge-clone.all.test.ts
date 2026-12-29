@@ -1148,7 +1148,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         const accepted = argv('--dry-run', '--json', '--max-total', '20000', '--accept-staging');
         expect(await run(accepted)).toBeUndefined();
         expect(JSON.parse(stdout.join('')).wholeOrg.question).toMatch(/^Write 10009 record/);
-      }, 30_000);
+      });
 
       it('says so in the one question it asks at a terminal, and writes nothing once declined', async () => {
         const orgs = large();
@@ -1165,7 +1165,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
           expect.stringMatching(/^TGT is a sandbox marked Staging, .* data\. Write 10009 record/),
         ]);
         expect(orgs.TGT.creates).toEqual([]);
-      }, 30_000);
+      });
     });
 
     it('stops at a Ctrl-C while its question waits on the terminal: nothing written, no journal left, the exit of a signal', async () => {
@@ -1297,7 +1297,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
       // Each record the job wrote, the one no row was sent for among them.
       expect(ticketIds).toHaveLength(2_001);
       expect(new Set(ticketIds).size).toBe(2_001);
-    }, 30_000);
+    });
 
     it('is taken up from its journal once stopped part way, each record written once', async () => {
       const first = withFakeOrgs({ target: { interruptOn: 'Contact' } });

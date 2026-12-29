@@ -195,9 +195,7 @@ describe('askSf', () => {
 
     const pid = Number(readFileSync(held, 'utf8'));
     // Signal 0 stops nothing: it asks whether the process is there.
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/), {
-      timeout: paced(5_000),
-    });
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(/ESRCH/));
   });
 
   it('hears an sf out that gives up on a dead network after 32 s, where it was stopped at 30', async () => {
@@ -213,7 +211,7 @@ describe('askSf', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const asked = askSf(DISPLAY);
-      await vi.waitFor(() => expect(stub.starts()).toHaveLength(1), { timeout: paced(8_000) });
+      await vi.waitFor(() => expect(stub.starts()).toHaveLength(1));
       // What sf took behind a proxy that is down: two calls, each tried six times.
       await vi.advanceTimersByTimeAsync(32_300);
       writeFileSync(givenUp, '');
@@ -356,13 +354,10 @@ describe('askSf', () => {
           leftOut,
         );
         // Three displays and two tokens: the slow display alone still runs.
-        await vi.waitFor(
-          () => {
-            expect(stub.starts()).toHaveLength(2 + 5);
-            expect(readdirSync(temp)).toHaveLength(1);
-          },
-          { timeout: paced(8_000) },
-        );
+        await vi.waitFor(() => {
+          expect(stub.starts()).toHaveLength(2 + 5);
+          expect(readdirSync(temp)).toHaveLength(1);
+        });
         await vi.advanceTimersByTimeAsync(SF_READ_TIMEOUT_MS);
 
         expect((await found).map(({ org }) => org.username)).toEqual([

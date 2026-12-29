@@ -553,6 +553,6 @@ describe.skipIf(process.platform === 'win32')(
         run: join(journal, 'seed-runs', 'seed-1.ndjson'),
         preview: true,
       });
-    }, 120_000);
+    }, 180_000);
   },
 );

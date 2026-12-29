@@ -87,7 +87,7 @@ describe('the file of a run at a hundred thousand lines', () => {
     expect(read()).toBeLessThan(WITHIN_MS);
     expect(run?.created[0]?.ids).toHaveLength(CALLS);
     expect(run?.inFlight).toBeUndefined();
-  }, 60_000);
+  });
 
   it('is written so by a Seed run too, which holds the ids it noted and no more', async () => {
     const recorder = new SeedRunCreations(new SyncRunCreations(disk())).recorder({
@@ -109,7 +109,7 @@ describe('the file of a run at a hundred thousand lines', () => {
     expect(readRunFile(readFileSync(join(folder, 'run'), 'utf8'))?.created[0]?.ids).toHaveLength(
       CALLS,
     );
-  }, 60_000);
+  });
 
   it('is read back in linear time when each call broke, and when a sweep settled each', () => {
     // Each looked for among all the calls that broke, twenty thousand of them
@@ -144,5 +144,5 @@ describe('the file of a run at a hundred thousand lines', () => {
     ]);
 
     expect(worked()).toBeLessThan(2 * WITHIN_MS);
-  }, 60_000);
+  });
 });

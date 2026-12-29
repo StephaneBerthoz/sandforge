@@ -181,15 +181,12 @@ async function killedLoad(table: OrgTable, hangsAt: number): Promise<string> {
   void new FrozenDatasetLoader(depsOf(writer, store))
     .load({ orgId: '00D-target', orgTier: 'development', dataset: dataset(), sasDir })
     .catch(() => undefined);
-  await vi.waitFor(
-    () => {
-      const name = fs.readdirSync(sasDir).find((file) => file.endsWith('.ndjson'));
-      const text = name ? fs.readFileSync(path.join(sasDir, name), 'utf8') : '';
-      expect(text.match(/"sending":/g)?.length ?? 0).toBe(hangsAt);
-      expect(writer.creates).toBe(hangsAt);
-    },
-    { timeout: 10_000 },
-  );
+  await vi.waitFor(() => {
+    const name = fs.readdirSync(sasDir).find((file) => file.endsWith('.ndjson'));
+    const text = name ? fs.readFileSync(path.join(sasDir, name), 'utf8') : '';
+    expect(text.match(/"sending":/g)?.length ?? 0).toBe(hangsAt);
+    expect(writer.creates).toBe(hangsAt);
+  });
   return sasDir;
 }
 

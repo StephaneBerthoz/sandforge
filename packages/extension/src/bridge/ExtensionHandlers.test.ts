@@ -1312,7 +1312,7 @@ describe('ExtensionHandlers', () => {
       (getJsforceConnection as ReturnType<typeof vi.fn>).mockResolvedValue(mockConnection);
 
       broker['dispatch'](msg('backup:execute', { orgId: 'org-1', objects: ['Account'] }));
-      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(4), { timeout: 10000 });
+      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(4));
 
       const response = posted.find((p) => p.type === 'dataops:backup:response');
       expect(response).toBeDefined();
@@ -1388,7 +1388,7 @@ describe('ExtensionHandlers', () => {
           variables: {},
         }),
       );
-      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1), { timeout: 10000 });
+      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
 
       // Pipeline execution should produce a response (empty steps = immediate
       // completion); without injected services the run fails via the single
@@ -1502,9 +1502,8 @@ describe('ExtensionHandlers', () => {
           variables: {},
         }),
       );
-      await vi.waitFor(
-        () => expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
-        { timeout: 10000 },
+      await vi.waitFor(() =>
+        expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
       );
 
       const run = answeredRun(answers);
@@ -1564,9 +1563,8 @@ describe('ExtensionHandlers', () => {
             variables: {},
           }),
         );
-        await vi.waitFor(
-          () => expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
-          { timeout: 10000 },
+        await vi.waitFor(() =>
+          expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
         );
         return answeredRun(answers).error;
       };
@@ -1593,9 +1591,8 @@ describe('ExtensionHandlers', () => {
           variables: {},
         }),
       );
-      await vi.waitFor(
-        () => expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
-        { timeout: 10000 },
+      await vi.waitFor(() =>
+        expect(answers.find((p) => p.type === 'pipeline:run:response')).toBeDefined(),
       );
 
       const run = answeredRun(answers);
@@ -1611,7 +1608,7 @@ describe('ExtensionHandlers', () => {
   describe('backup:execute handler', () => {
     it('should send error when no org connection available', async () => {
       broker['dispatch'](msg('backup:execute', { orgId: 'nonexistent', objects: ['Account'] }));
-      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1), { timeout: 10000 });
+      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
 
       // Should fail since org is not connected - sends operation:started then operation:failed + dataops:error
       const errorMsg = posted.find(
@@ -1888,7 +1885,7 @@ describe('ExtensionHandlers', () => {
       // The handler is async and dispatched fire-and-forget — we need to flush microtasks
       await new Promise((resolve) => setTimeout(resolve, 50));
       // Then wait for the full chain
-      await vi.waitFor(() => logs.length >= 2, { timeout: 5000 });
+      await vi.waitFor(() => logs.length >= 2);
 
       const errLog = logs.find((l) => l.includes('[ERR]'));
       if (errLog) {
@@ -1939,14 +1936,13 @@ describe('ExtensionHandlers', () => {
       vi.mocked(getJsforceConnection).mockResolvedValue(mockConn as never);
 
       broker['dispatch'](msg('seed:describe-object', { orgId: 'org1', objectApiName: 'Account' }));
-      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1), { timeout: 3000 });
+      await vi.waitFor(() => expect(posted.length).toBeGreaterThanOrEqual(1));
 
       // The control for the rejection above: a valid name reaches the org and
       // is answered. Accepting "a response or some other error" let the guard
       // refuse every name while this test stayed green.
-      await vi.waitFor(
-        () => expect(posted.some((p) => p.type === 'seed:describe-object:response')).toBe(true),
-        { timeout: 3000 },
+      await vi.waitFor(() =>
+        expect(posted.some((p) => p.type === 'seed:describe-object:response')).toBe(true),
       );
       expect(posted.filter((p) => p.type === 'seed:error')).toEqual([]);
       expect(mockConn.describe).toHaveBeenCalledWith('Account');
@@ -2564,9 +2560,8 @@ describe('ExtensionHandlers', () => {
       );
 
       broker['dispatch'](msg('seed:clone:execute', { ...picked, previewId: 'test-preview' }));
-      await vi.waitFor(
-        () => expect(posted.some((p) => p.type === 'seed:clone:execute:response')).toBe(true),
-        { timeout: 10000 },
+      await vi.waitFor(() =>
+        expect(posted.some((p) => p.type === 'seed:clone:execute:response')).toBe(true),
       );
 
       const response = posted.find((p) => p.type === 'seed:clone:execute:response');
@@ -2687,9 +2682,8 @@ describe('ExtensionHandlers', () => {
           ],
         }),
       );
-      await vi.waitFor(
-        () => expect(posted.some((p) => p.type === 'seed:csv:execute:response')).toBe(true),
-        { timeout: 10000 },
+      await vi.waitFor(() =>
+        expect(posted.some((p) => p.type === 'seed:csv:execute:response')).toBe(true),
       );
 
       const response = posted.find((p) => p.type === 'seed:csv:execute:response');

@@ -604,9 +604,7 @@ describe('a run whose ids are in its journal', () => {
     expect(plan[0]?.ids[contacts - 1]).toBe(targetOf('003', 1));
     // The account it linked to is never the run's to remove.
     expect(plan[1]?.ids).toEqual([targetOf('001', 1)]);
-    // Two hundred thousand mappings through the journal and back: a few
-    // seconds here, several times that on a slow runner.
-  }, 60_000);
+  });
 
   it('keeps in its journal, not in the history, the ids of a run of a few thousand records', async () => {
     // Under the command line's bound of 50 000, a run of 20 000 records put

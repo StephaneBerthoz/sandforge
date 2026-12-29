@@ -153,12 +153,12 @@ describe('the correlation gate itself', () => {
   it('flags every bypass of the probe, each on its own line and rule', () => {
     const { findings } = run({ [PROBE]: BYPASSES });
     expect(located(findings)).toEqual(unique(expectedRules(BYPASSES)));
-  }, 60_000);
+  });
 
   it('stays green on legitimate handler code, comments and log strings included', () => {
     const { findings } = run({ [PROBE]: LEGITIMATE });
     expect(findings).toEqual([]);
-  }, 60_000);
+  });
 
   it('gives every production file to exactly one part, and each part to a test file', () => {
     const parts = treeParts();
@@ -170,7 +170,7 @@ describe('the correlation gate itself', () => {
       Number(/describeTreePart\((\d+)\)/.exec(readFileSync(join(__dirname, name), 'utf8'))?.[1]),
     );
     expect(walked.sort()).toEqual(Array.from({ length: TREE_PARTS }, (_, i) => i + 1));
-  }, 60_000);
+  });
 
   it('holds each part to what its own files name, together to more than the whole tree was held to', () => {
     // A floor fixed per part failed a part once a few files changed size and
@@ -189,5 +189,5 @@ describe('the correlation gate itself', () => {
     // Dealt otherwise, the same files are held to the same: only rounding moves.
     expect(whole.sinkChannels - sum('sinkChannels')).toBeLessThan(TREE_PARTS);
     expect(whole.handlerErrors - sum('handlerErrors')).toBeLessThan(TREE_PARTS);
-  }, 60_000);
+  });
 });

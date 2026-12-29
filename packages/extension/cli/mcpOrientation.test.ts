@@ -427,7 +427,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(slow.ended).toEqual({ timedOutAfterMs: 300 });
       expect(failed.ended).toEqual({ exitCode: 1 });
       expect(failed.stdout).toContain('"name":"X"');
-    }, 20_000);
+    });
 
     it('says sf is missing where cmd.exe knows no sf, whatever code it ends on, as sfIsMissing reads its stderr', async () => {
       // On Windows sf is sf.cmd, which cmd.exe starts: one that knows no sf says
@@ -450,7 +450,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(windows.ended).toEqual({ missing: true });
       expect((answer.structuredContent.refusal as { code: string }).code).toBe('SF_MISSING');
       expect(linux.ended).toEqual({ exitCode: 1 });
-    }, 20_000);
+    });
 
     it('stops sf as the server stops, and says so; a server already stopped never starts it', async () => {
       const started = join(folder, 'started');
