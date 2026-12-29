@@ -8,11 +8,13 @@
  */
 
 import type {
+  ForgeRelationsGivenBack,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
   SyncRestoreObjectResult,
   SyncUndeleteObjectResult,
 } from '@sandforge/shared';
+import { ACCOUNT_CONTACT_RELATION } from '../../src/core/common/platformRecords.js';
 import { commandOf, typedWord } from '../invocation.js';
 import { relayedBy } from '../relayWords.js';
 
@@ -20,6 +22,8 @@ import { relayedBy } from '../relayWords.js';
 export interface StoppedRemoval {
   status: ForgeUndoStatus;
   objects: readonly ForgeUndoObjectResult[];
+  /** Of a clone: what it did with the relations whose empty fields the run had filled. */
+  relations?: ForgeRelationsGivenBack | undefined;
   /** Of a Sync run: what it gave back of what the run wrote over. */
   restored?: readonly SyncRestoreObjectResult[] | undefined;
   /** Of a Sync run: what it brought back from the recycle bin. */
@@ -54,6 +58,12 @@ export function removalStoppedLine(
   if (removal.status !== 'cancelled') return undefined;
   const left = [
     leftWords('left to remove', removal.objects),
+    leftWords('left to empty again', [
+      {
+        objectApiName: ACCOUNT_CONTACT_RELATION,
+        notReached: removal.relations?.notReached,
+      },
+    ]),
     leftWords('left to give their values back', removal.restored ?? []),
     leftWords('left to bring back', removal.undeleted ?? []),
   ].filter((each) => each !== undefined);

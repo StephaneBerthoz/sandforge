@@ -54,6 +54,27 @@ describe('the last line of a removal a stop cut', () => {
     expect(line).toMatch(/--remove ['"]my runs\/seed\.json['"] --target TGT$/);
   });
 
+  it('counts the relations a clone had filled that the stop kept from being emptied again', () => {
+    const line = removalStoppedLine(
+      'clone',
+      {
+        status: 'cancelled',
+        objects: [],
+        relations: {
+          planned: 3,
+          givenBack: 1,
+          alreadyEmpty: 0,
+          keptChanged: 0,
+          refused: 0,
+          notReached: 2,
+          reasons: [],
+        },
+      },
+      ['--remove', 'run.json'],
+    );
+    expect(line).toContain(', with 2 record(s) left to empty again (AccountContactRelation 2); ');
+  });
+
   it('counts apart what a Sync removal had left to give back and to bring back', () => {
     const line = removalStoppedLine(
       'sync',

@@ -2430,7 +2430,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   }
   const keptIn = removals && !failure ? removalsFile : undefined;
   output(status, objects, org.id, keptIn, sweep, relations);
-  const cut = removalStoppedLine('clone', { status, objects }, argv.slice(2));
+  const cut = removalStoppedLine('clone', { status, objects, relations }, argv.slice(2));
   if (cut !== undefined) process.stderr.write(`${saidLine(cut)}\n`);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
