@@ -67,6 +67,25 @@ describe('linkDirectRelations', () => {
     });
   });
 
+  it('links the relation of a contact the target held with another account, and gives it nothing', async () => {
+    const other = { AccountId: id('001', 2), ContactId: CONTACT, Roles: 'Influencer' };
+    const update = vi.fn(async (records: Record<string, unknown>[]) => taken(records));
+
+    const direct = await linkDirectRelations({
+      page: [{ Id: 'src', ...other }],
+      created: new ContactsCreated(),
+      query: async (soql) =>
+        soql.includes('IsDirect = true')
+          ? []
+          : [{ ...other, Id: RELATION, Roles: null, IsDirect: false }],
+      update,
+    });
+
+    expect([...direct.linked]).toEqual([[0, RELATION]]);
+    expect(direct.said).toBeUndefined();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('says as refused those a stop came before', async () => {
     const { linked, said } = await linkDirectRelations({
       page,

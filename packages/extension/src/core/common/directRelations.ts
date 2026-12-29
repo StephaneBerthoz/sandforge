@@ -263,16 +263,19 @@ export async function relationWritesOf(
  * The direct relations the target holds of these contacts, with `fields`
  * beside what tells each: {@link RELATION_READS_PER_STATEMENT} contacts a read.
  *
+ * @param all - Whether the relations of the contacts with other accounts are
+ *   read too, told apart by `IsDirect`.
  * @throws What the target answered a read it refused.
  */
 export async function directRelationsOfContacts(
   query: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>,
   contacts: readonly string[],
   fields: readonly string[],
+  all = false,
 ): Promise<Record<string, unknown>[]> {
-  const columns = [...new Set(['Id', ACCOUNT_FIELD, CONTACT_FIELD, ...fields])].map((field) =>
-    assertSoqlIdentifier(field),
-  );
+  const columns = [
+    ...new Set(['Id', ACCOUNT_FIELD, CONTACT_FIELD, ...fields, ...(all ? ['IsDirect'] : [])]),
+  ].map((field) => assertSoqlIdentifier(field));
   const relations: Record<string, unknown>[] = [];
   for (let from = 0; from < contacts.length; from += RELATION_READS_PER_STATEMENT) {
     const named = contacts
@@ -281,7 +284,7 @@ export async function directRelationsOfContacts(
       .join(', ');
     const read = await query(
       `SELECT ${columns.join(', ')} FROM ${ACCOUNT_CONTACT_RELATION} ` +
-        `WHERE IsDirect = true AND ${CONTACT_FIELD} IN (${named})`,
+        `WHERE ${all ? '' : 'IsDirect = true AND '}${CONTACT_FIELD} IN (${named})`,
     );
     for (const relation of read) relations.push(relation);
   }
@@ -300,6 +303,10 @@ export async function directRelationsOfContacts(
  * @param input.ownWrites - When the parts of the run before this one, or the
  *   run it retries, wrote to relations: one they were the last to write to is
  *   the run's still.
+ * @param input.others - Given, takes the target's relation of each row whose
+ *   contact the run did not just create and joins an account that is not the
+ *   contact's own, by the row's place: sent, the target refuses it as a
+ *   duplicate it does not name.
  * @param input.simulated - Whether nothing is written: the relation of a
  *   contact the run would write is told from the account it would go in with.
  * @throws What the target answered a read it refused.
@@ -311,17 +318,20 @@ export async function findDirectRelations(input: {
   keys?: readonly string[];
   query?: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
   ownWrites?: readonly ForgeRelationWrites[];
+  others?: Map<number, string>;
   simulated?: boolean;
 }): Promise<Map<number, DirectRelation>> {
   const { rows, fields, contactOf, keys = [], query, ownWrites = [], simulated = false } = input;
   const found = new Map<number, DirectRelation>();
   const toRead = new Set<string>();
   let dated = false;
+  let heldBefore = false;
   for (const { at, payload } of rows) {
     if (pairOf(payload) === undefined) continue;
     const contact = String(payload[CONTACT_FIELD]);
     const written = contactOf(contact, at);
     dated ||= written?.earlier === true;
+    heldBefore ||= written?.created !== true || written.earlier === true;
     if (!simulated || !written || (!written.created && written.account === undefined)) {
       toRead.add(contact);
     } else if (
@@ -333,18 +343,24 @@ export async function findDirectRelations(input: {
   }
   if (toRead.size === 0 || !query) return found;
   const byPair = new Map<string, Record<string, unknown>>();
+  const otherByPair = new Map<string, string>();
   const relations = await directRelationsOfContacts(
     query,
     [...toRead],
     [...fields, ...keys, ...(dated ? DATES : []), ...(ownWrites.length > 0 ? LAST_WRITE : [])],
+    input.others !== undefined && heldBefore,
   );
   for (const relation of relations) {
     const pair = pairOf(relation);
-    if (pair !== undefined && typeof relation['Id'] === 'string') byPair.set(pair, relation);
+    if (pair === undefined || typeof relation['Id'] !== 'string') continue;
+    if (relation['IsDirect'] === false) otherByPair.set(pair, relation['Id']);
+    else byPair.set(pair, relation);
   }
   for (const { at, payload } of rows) {
     const pair = pairOf(payload);
     const held = pair === undefined || found.has(at) ? undefined : byPair.get(pair);
+    const other = pair === undefined ? undefined : otherByPair.get(pair);
+    if (!held && other !== undefined) input.others?.set(at, other);
     if (!held) continue;
     const byItsKey =
       keys.length > 0 && keys.every((key) => isFilled(held[key]) && holds(held[key], payload[key]));

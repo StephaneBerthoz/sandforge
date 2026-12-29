@@ -47,7 +47,8 @@ export interface ClonedDirectRelations {
 /**
  * Of the relations about to be written, their lookups at the target's
  * records, those the target holds as the direct relation of the same contact
- * and account.
+ * and account, or, of a contact it held before, as its relation with another
+ * account, which is linked as it is.
  *
  * @param input.created - Whether the clone created the contact of this id.
  * @param input.fixed - The relation's fields no update sets, as the target describes it.
@@ -65,14 +66,19 @@ export async function directRelationsOfTheClone(input: {
   const target = relationFieldsBut(rows, input.fixed);
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
+  const others = new Map<number, string>();
   const found = await findDirectRelations({
     rows,
+    others,
     fields: [...fields, ...fixedFields],
     contactOf: (contactId) => ({ created: input.created(contactId) }),
     query: input.query,
   });
   return {
-    linked: new Map([...found].map(([at, relation]) => [at, String(relation.id)])),
+    linked: new Map([
+      ...others,
+      ...[...found].map(([at, relation]) => [at, String(relation.id)] as const),
+    ]),
     isOfTheClone: (at) => found.get(at)?.ofItsContact === true,
     give: (update, wrote) =>
       giveRelationsOfItsContacts({

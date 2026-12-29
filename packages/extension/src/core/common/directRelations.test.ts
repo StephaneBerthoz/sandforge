@@ -136,6 +136,49 @@ describe('the relation of a contact the run created before it was taken up', () 
   });
 });
 
+describe('the relation the target holds of a contact with another account', () => {
+  const OTHER = id('001', 2);
+  const relations = [
+    held({ IsDirect: true }),
+    held({ Id: id('07k', 2), AccountId: OTHER, IsDirect: false }),
+  ];
+  const rows = [row(0), row(1, { AccountId: OTHER })];
+
+  /** What the read of `rows` finds, the run knowing `contact`, and what it asked. */
+  const read = async (contact: ContactOfTheRun | undefined) => {
+    const asked: string[] = [];
+    const others = new Map<number, string>();
+    const found = await findDirectRelations({
+      rows,
+      fields: ['Roles'],
+      contactOf: () => contact,
+      query: async (soql) => {
+        asked.push(soql);
+        return soql.includes('IsDirect = true') ? relations.slice(0, 1) : relations;
+      },
+      others,
+    });
+    return { asked, direct: [...found.keys()], others: [...others] };
+  };
+
+  it('is told apart from the direct one, by the same read', async () => {
+    const { asked, direct, others } = await read(undefined);
+
+    expect(asked).toEqual([
+      'SELECT Id, AccountId, ContactId, Roles, IsDirect FROM AccountContactRelation ' +
+        `WHERE ContactId IN ('${CONTACT}')`,
+    ]);
+    expect([direct, others]).toEqual([[0], [[1, id('07k', 2)]]]);
+  });
+
+  it('is not looked for of a contact the run has just created: it writes the others', async () => {
+    const { asked, others } = await read({ created: true });
+
+    expect(asked[0]).toContain('WHERE IsDirect = true AND ContactId IN');
+    expect(others).toEqual([]);
+  });
+});
+
 describe('the fields of a relation no update sets', () => {
   const rows = [row(0, { Roles: 'Buyer', Once__c: 'x' })];
   const target = {

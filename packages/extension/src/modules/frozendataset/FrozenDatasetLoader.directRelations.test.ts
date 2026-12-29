@@ -340,6 +340,42 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
     expect(ofRelations(report.perObject)?.writtenByThePlatform).toBe(1);
   });
 
+  it('links the relation a contact it reuses holds with another account, and sends none', async () => {
+    // Sent, it was refused as a duplicate the refusal does not name: a failed
+    // record, and a load that ended with errors, each time it was played.
+    const target = new RelatingTarget();
+    const one = target.add('Account', '001', { Name: 'One', ExternalId__c: 'A1' });
+    const two = target.add('Account', '001', { Name: 'Two', ExternalId__c: 'A2' });
+    const contact = target.add('Contact', '003', { AccountId: one, Key__c: 'C1' });
+    target.add(RELATION, '07k', {
+      AccountId: two,
+      ContactId: contact,
+      IsDirect: false,
+      Roles: 'Influencer',
+    });
+    const data = dataset([{ IsActive: true }]);
+    data.objects[0].records.push({
+      referenceId: 'Account-000002',
+      fields: { Name: 'Two', ExternalId__c: 'A2' },
+    });
+    data.objects[2].records.push({
+      referenceId: `${RELATION}-000002`,
+      fields: { AccountId: 'Account-000002', ContactId: 'Contact-000001', Roles: 'Evaluator' },
+    });
+    const { loader, options } = setup(data, target, {
+      identityKeys: { Account: ['ExternalId__c'], Contact: ['Key__c'] },
+    });
+
+    const report = await loader.load(options({ linkByKeys: true }));
+
+    expect(target.sent).toEqual([]);
+    expect(report.status).toBe('completed');
+    expect(ofRelations(report.perObject)).toMatchObject({ inserted: 0, reused: 2, failed: [] });
+    // One of them only is of a contact with its own account.
+    expect(ofRelations(report.perObject)?.directRelations?.records).toBe(1);
+    expect(target.relations().at(-1)).toMatchObject({ Roles: 'Influencer' });
+  });
+
   it('stops at the cancel before the update, and says the relations kept what the target made', async () => {
     const target = new RelatingTarget();
     const stop = new AbortController();

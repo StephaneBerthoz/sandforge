@@ -45,6 +45,22 @@ describe('directRelationsOfTheClone', () => {
     expect([0, 1, 2].map(relations.isOfTheClone)).toEqual([false, true, false]);
   });
 
+  it('links the relation of a contact the target held with another account, and leaves it as it is', async () => {
+    const other = '001000000000009AAA';
+    const relations = await directRelationsOfTheClone({
+      rows: [{ AccountId: other, ContactId: HELD, Roles: 'Influencer' }],
+      created: () => false,
+      query: async (soql) =>
+        soql.includes('IsDirect = true')
+          ? []
+          : [{ Id: '07k000000000009AAA', AccountId: other, ContactId: HELD, IsDirect: false }],
+      fixed: new Set(),
+    });
+
+    expect([...relations.linked]).toEqual([[0, '07k000000000009AAA']]);
+    expect(relations.isOfTheClone(0)).toBe(false);
+  });
+
   it('gives those of its contacts what they lack, as the rows stand when it does, and leaves the others', async () => {
     const sent = rows();
     const updates: Row[][] = [];

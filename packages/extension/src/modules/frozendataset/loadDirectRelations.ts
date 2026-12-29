@@ -59,7 +59,8 @@ const CANCELLED = 'the load was cancelled before the update';
 /**
  * Link each relation of the dataset that joins a contact to its own account
  * to the one the target holds of them, and give those of the contacts the
- * load wrote the fields they lack.
+ * load wrote the fields they lack. One of a contact it reuses with another
+ * account is linked to the one the target holds, as it is.
  *
  * @param input.contacts - The dataset's contacts, which tell their account.
  * @param input.update - Updates relations, judged by Production Guard first.
@@ -91,8 +92,9 @@ export async function linkDirectRelationsOfTheLoad(input: {
   for (const [at, relation] of relations.entries()) {
     const { [CONTACT_FIELD]: contact, [ACCOUNT_FIELD]: account } = relation.fields;
     if (typeof contact !== 'string' || typeof account !== 'string') continue;
-    // Direct: it joins a contact to the account it was created with.
-    if (accountOfContact.get(contact) !== account) continue;
+    // Direct: it joins a contact to the account it was created with. Another
+    // may be there already for a contact the load reuses.
+    if (accountOfContact.get(contact) !== account && !reused.has(contact)) continue;
     const contactId = mapping.get(contact);
     if (contactId === undefined || !mapping.has(account)) continue;
     if (!reused.has(contact)) written.add(idKey(contactId));
@@ -105,12 +107,18 @@ export async function linkDirectRelationsOfTheLoad(input: {
   const target = relationFieldsBut(rows, input.fixedAtInsert);
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
+  const others = new Map<number, string>();
   const found = await findDirectRelations({
     rows,
     fields: [...fields, ...fixedFields],
     contactOf: (contactId) => ({ created: written.has(idKey(contactId)) }),
     query: input.query,
+    others,
   });
+  for (const [at, id] of others) {
+    mapping.set(relations[at].referenceId, id);
+    reused.add(relations[at].referenceId);
+  }
   if (found.size === 0) return undefined;
   for (const [at, relation] of found) {
     const { referenceId, fields: row } = relations[at];

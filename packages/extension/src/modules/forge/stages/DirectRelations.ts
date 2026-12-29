@@ -146,7 +146,9 @@ export class DirectRelations {
   /**
    * Of the relations about to be written, the target's record each is linked
    * to, by its index: those the target holds as the direct relation of the
-   * same contact and account, once they were given what they lack.
+   * same contact and account, once they were given what they lack; and those
+   * it holds of a contact it held before with another account, as they are,
+   * as any record the target refuses a second of is linked.
    *
    * Given before they are linked: a run killed in between finds them again as
    * it is taken up, and gives them what is left. A cancel that came first
@@ -169,12 +171,14 @@ export class DirectRelations {
       const contact = sources[at]?.[CONTACT_FIELD];
       return typeof contact === 'string' ? contactOf(contact) : undefined;
     };
+    const others = new Map<number, string>();
     const found = await findDirectRelations({
       rows,
       fields: [...fields, ...fixedFields, ...LAST_WRITE],
       contactOf: contactAt,
       query,
       ownWrites: this.earlierWrites,
+      others,
     });
     /** The relations of contacts the target held before the run, as they were read. */
     const heldBefore = new Map(
@@ -246,7 +250,9 @@ export class DirectRelations {
       if (id !== undefined && !leftToTheNextPart.has(id)) linked.set(at, id);
     }
     sources.forEach((source, at) => {
-      const before = found.has(at) ? undefined : linkedTo?.(String(source?.['Id']));
+      const before = found.has(at)
+        ? undefined
+        : (linkedTo?.(String(source?.['Id'])) ?? others.get(at));
       if (before !== undefined) linked.set(at, before);
     });
     const { refusal, ...settled } = said;

@@ -187,7 +187,12 @@ function twoOrgs(
   const PREFIX: Record<string, string> = { Account: '001', Contact: '003', [RELATION]: '07k' };
   const insert = (object: string, row: Row): string => {
     const created = id(PREFIX[object], 'T', ++next);
-    target[object].push({ ...row, Id: created });
+    target[object].push({
+      ...row,
+      Id: created,
+      // Of a contact and its own account, the platform's alone is there.
+      ...(object === RELATION ? { IsDirect: false } : {}),
+    });
     if (object === 'Contact') directOf(created, row['AccountId']);
     return created;
   };
@@ -716,6 +721,29 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       expect(forgeDirectRelationsWords(real.summary.directRelations).join('\n')).toContain(
         '2 of them keep their own value of IsActive, Roles',
       );
+    },
+  );
+
+  it.each(WAYS)(
+    'is linked, and left as it is, when it is one with another account, in a clone %s',
+    async (_, way) => {
+      // Sent again, it came back refused as a duplicate the refusal does not
+      // name: a failure, and a partial run, each time the clone was replayed.
+      const orgs = twoOrgs();
+      await orgs.clone({ upsertMode: 'auto' });
+      Object.assign(orgs.relationOf('Buyer', false) ?? {}, { Roles: 'Evaluator' });
+      orgs.inserted[RELATION] = [];
+      orgs.updated[RELATION] = [];
+
+      const { summary, line } = await orgs.clone({ ...way, upsertMode: 'auto' });
+
+      expect(orgs.inserted[RELATION]).toEqual([]);
+      expect(orgs.updated[RELATION]).toEqual([]);
+      expect(orgs.relationOf('Buyer', false)).toMatchObject({ Roles: 'Evaluator' });
+      expect(finishedRunStatus(summary)).toBe('success');
+      expect(line).toContain('0 succeeded, 5 linked to records already in the target, 0 failed');
+      // Those of the contacts with their own accounts, and no other.
+      expect(summary.directRelations).toEqual({ records: 4, given: 0 });
     },
   );
 

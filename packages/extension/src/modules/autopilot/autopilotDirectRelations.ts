@@ -53,7 +53,8 @@ export class ContactsCreated {
  * Of a page of relations about to be written, those the target holds as the
  * direct relation of the same contact and account, once each was given what
  * it lacks: every field of the source's when the run created its contact,
- * and only those it holds empty when the target held the contact before.
+ * and only those it holds empty when the target held the contact before. One
+ * the target holds of such a contact with another account is linked as it is.
  *
  * The page is given as the write would send it: its lookups at the target's
  * records, its emails and phone numbers already made unreachable.
@@ -80,15 +81,16 @@ export async function linkDirectRelations(input: {
   const target = fixed ? relationFieldsBut(rows, fixed) : null;
   const fields = givenFieldsOf(rows, target);
   const fixedFields = fixedFieldsOf(rows, target);
+  const linked = new Map<number, string>();
   const found = await findDirectRelations({
     rows,
     fields: [...fields, ...fixedFields],
     contactOf: (contactId) => ({ created: created.has(contactId) }),
     query,
+    others: linked,
   });
-  const linked = new Map<number, string>();
   for (const [at, { id }] of found) if (id !== undefined) linked.set(at, id);
-  if (linked.size === 0) return { linked };
+  if (found.size === 0) return { linked };
   const said = await giveRelationsTheirFields({
     rows,
     found,
