@@ -448,8 +448,8 @@ const STEPS: readonly Line[] = [
   ],
   [
     LOADER,
-    "'Purging what earlier loads created'",
-    'Purging what earlier loads created',
+    "'Deleting what earlier loads created'",
+    'Deleting what earlier loads created',
     'frozen.phase.reload',
   ],
   [LOADER, '`Purge: ${', 'Purge: 3 deleted, 0 deactivated, 1 failed', 'frozen.step.purged'],

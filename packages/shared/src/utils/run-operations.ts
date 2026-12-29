@@ -134,7 +134,7 @@ const STEPS: readonly Wording[] = [
   wording('monitor.liveOps.frozen.phase.reload', 'Reusing reference data'),
   ...opening('monitor.liveOps.frozen.step.referenceReused', 'Reference data: {{done}} reused'),
   wording('monitor.liveOps.frozen.step.referenceNotReused', 'Reference data not reused{{why}}'),
-  wording('monitor.liveOps.frozen.phase.reload', 'Purging what earlier loads created'),
+  wording('monitor.liveOps.frozen.phase.reload', 'Deleting what earlier loads created'),
   ...opening(
     'monitor.liveOps.frozen.step.purged',
     'Purge: {{done}} deleted, {{number}} deactivated, {{failed}} failed',
