@@ -23,7 +23,11 @@ export const cloneReportsSchema = z.array(
 
 export type CloneReports = z.infer<typeof cloneReportsSchema>;
 
-const sampleSchema = z.object({ recordSummary: z.string(), messages: z.array(z.string()) });
+/** A sample of a report: the record or the field it is about, and what is said of it. */
+export const reportSampleSchema = z.object({
+  recordSummary: z.string(),
+  messages: z.array(z.string()),
+});
 
 /** `AccountId → Account (2 records)`, as `ForgeExecutor.ts` writes it: the object when it is told. */
 const SUMMARY = /^(\w+)(?: → (\w+))? \((\d+) records?\)$/;
@@ -87,7 +91,7 @@ export function linksLeftEmptyNotes(reports: CloneReports | undefined, dryRun: b
   for (const { objectApiName, failedCount, samples = [] } of reports ?? []) {
     if (failedCount > 0 || !API_NAME_RE.test(objectApiName)) continue;
     for (const each of samples) {
-      const sample = sampleSchema.safeParse(each);
+      const sample = reportSampleSchema.safeParse(each);
       if (!sample.success) continue;
       const { recordSummary, messages } = sample.data;
       const kind = KINDS.findIndex(({ starts }) => starts.test(messages[0] ?? ''));

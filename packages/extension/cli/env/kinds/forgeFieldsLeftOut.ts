@@ -12,7 +12,8 @@
  * no more. The plan names those the dry run knows, the apply names them all
  * under the step that ran the clone, and its `--json` keeps them there. With
  * them, the Knowledge articles it published, or would
- * (`clone/publishedArticles.ts`).
+ * (`clone/publishedArticles.ts`), and the orders it gave their status without
+ * all of their products (`clone/statusGivenShort.ts`).
  */
 import { z } from 'zod';
 import type { ForgeFieldNotWritten, ForgeFieldNotWrittenReason } from '@sandforge/shared';
@@ -26,6 +27,7 @@ import {
 import { fieldsNotWrittenNotes } from '../../clone/fieldsNotWritten.js';
 import { cloneReportsSchema, linksLeftEmptyNotes } from '../../clone/linksLeftEmpty.js';
 import { articleNotes, articlesSchema } from '../../clone/publishedArticles.js';
+import { statusGivenShortNotes } from '../../clone/statusGivenShort.js';
 import { countSchema } from './common.js';
 
 /** Each reason a clone gives, all of them: one added to its type is one to add here. */
@@ -71,6 +73,7 @@ const notesOf = (result: z.infer<typeof resultSchema>, dryRun: boolean): string[
   ...fieldsNotWrittenNotes(result.fieldsNotWritten, dryRun),
   ...fieldsLeftEmptyNotes(result, dryRun),
   ...linksLeftEmptyNotes(result.errors, dryRun),
+  ...statusGivenShortNotes(result.errors),
   ...articleNotes(result.articles, dryRun),
 ];
 

@@ -182,6 +182,30 @@ describe('the fields an org took no value of from a forge resource', () => {
     ]);
   });
 
+  it('are named beside the orders given their status short of a product the org refused', () => {
+    const errors = [
+      {
+        objectApiName: 'Order',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [
+          {
+            recordSummary: 'Order 801000000000001AAA Status=Activated',
+            messages: [
+              'Given this status without 1 of the OrderItem records it has in the source, which did ' +
+                'not go in: it is not whole. Settle why, then retry.',
+            ],
+          },
+        ],
+      },
+    ];
+    expect(said(ran({ errors }))).toContain(
+      '      Order: 1 given its status without every OrderItem record it has in the source, ' +
+        'which the org refused or the clone held back',
+    );
+  });
+
   it('are read of a run’s answer alone', () => {
     expect(forgeFieldLines({ tool: 'sandforge-seed', result: { objectResults: [] } })).toEqual([]);
     expect(forgeFieldLines(undefined)).toEqual([]);
