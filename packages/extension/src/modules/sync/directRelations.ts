@@ -33,9 +33,7 @@ import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutra
 import type { OperationOutcome } from './DataSync.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
 import type { SyncRunLinks, WrittenContact } from './syncRowPreparation.js';
-import { createOnlyFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { personContactsCheckLines, personContactsLines } from './personContacts.js';
-import { WriteCancelledError } from './WriteCancelledError.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 export {
