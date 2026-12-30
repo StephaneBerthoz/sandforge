@@ -834,6 +834,7 @@ describe('sandforge-seed --remove --preview', () => {
       foreseen: () => ({
         status: 'partial',
         objects: [{ objectApiName: 'Task', keptChanged: 1, refused: 0 }],
+        unread: [],
       }),
     } as unknown as SweepParts);
 

@@ -85,8 +85,9 @@ describe('the org a dry run reads, typed as the run it stands for types it', () 
     ).rejects.toThrow('exit 1');
 
     expect(out.stderr()).toBe(
-      'refused (ORG_UNTYPED): TGT did not say what org it is (socket hang up), and sandforge ' +
-        'seed writes to no org it cannot tell from a production one. Nothing was written.\n',
+      'refused (ORG_UNTYPED): TGT did not answer (socket hang up), and sandforge ' +
+        'seed writes to no org it cannot tell from a production one. Run the command again once ' +
+        'it answers. Nothing was written.\n',
     );
     expect(out.stdout()).toBe('');
   });
@@ -104,7 +105,7 @@ describe('the org a dry run reads, typed as the run it stands for types it', () 
       dryRun: true,
       refused: {
         code: 'ORG_UNTYPED',
-        message: expect.stringContaining('TGT did not say what org it is'),
+        message: expect.stringContaining('TGT did not answer (socket hang up)'),
       },
       elapsedMs: 12,
     });

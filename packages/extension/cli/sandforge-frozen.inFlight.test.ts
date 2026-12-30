@@ -823,12 +823,13 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       // Those the mark rests on: the reads of the call's object, those that
       // date the load's records, in the org and its recycle bin, and the one
       // that tells whether the user it is read as sees them all.
+      // Not the count of that object: cut, its records are read all the same.
       const resting = reads.filter(
         (soql) =>
-          /\bFROM\s+(Contact|UserPermissionAccess)\b/i.test(soql) ||
+          /^SELECT (?!COUNT\(\)).*\bFROM\s+(Contact|UserPermissionAccess)\b/i.test(soql) ||
           /^SELECT Id, CreatedDate FROM (Account|Case) WHERE Id IN/i.test(soql),
       );
-      expect(resting.length).toBeGreaterThanOrEqual(4);
+      expect(resting.length).toBeGreaterThanOrEqual(3);
       for (const soql of resting) {
         // Written again, the journal names the call open.
         killedJournal(dir, QUICK_LINES);
@@ -1351,7 +1352,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       });
 
       it.each([
-        ['counted', /^SELECT COUNT\(\) FROM Contact\b/],
+        ['counted nor read', /^SELECT (COUNT\(\)|Id,.*) FROM Contact WHERE Created/],
         ['read', /^SELECT Id,.* FROM Contact WHERE Created/],
       ])(
         'refuses the word, nothing written, while what the call left cannot be %s, and says to ask again',
@@ -1361,7 +1362,8 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           killedJournal(dir, QUICK_LINES);
           failingOn(failed);
 
-          expect(await remove('--sweep-list', '--json')).toBe(0);
+          // What a sweep would end on: what Contact holds is not known.
+          expect(await remove('--sweep-list', '--json')).toBe(3);
           expect(JSON.parse(stdout).inFlightCall).not.toHaveProperty('unchecked');
           expect(stderr).toContain('UNKNOWN_EXCEPTION: the read failed');
           expect(stderr).toContain('run the same command again');

@@ -854,7 +854,7 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     }) as never;
 
     await expect(main(argv('--object', 'Lead', '--dry-run', '--json'))).rejects.toThrow('exit 1');
-    expect(err.join('')).toContain('refused (ORG_UNTYPED): TGT did not say what org it is');
+    expect(err.join('')).toContain('refused (ORG_UNTYPED): TGT did not answer (socket hang up)');
     expect(JSON.parse(out.join(''))).toMatchObject({
       tool: 'sandforge-autopilot',
       dryRun: true,

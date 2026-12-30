@@ -211,8 +211,9 @@ describe('a seed’s dry run against the org a real run would write to', () => {
     await expect(main(argv('--json'))).rejects.toThrow('exit 1');
 
     expect(stderr).toContain(
-      'refused (ORG_UNTYPED): TGT did not say what org it is (socket hang up), and sandforge ' +
-        'seed writes to no org it cannot tell from a production one. Nothing was written.',
+      'refused (ORG_UNTYPED): TGT did not answer (socket hang up), and sandforge ' +
+        'seed writes to no org it cannot tell from a production one. Run the command again once ' +
+        'it answers. Nothing was written.',
     );
     expect(JSON.parse(stdout)).toMatchObject({
       tool: 'sandforge-seed',
