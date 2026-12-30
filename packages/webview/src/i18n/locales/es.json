@@ -106,7 +106,7 @@
     "details": "Detalles",
     "optional": "Opcional",
     "runStopping": "Deteniendo: la ejecución termina antes de su siguiente llamada a la org.",
-    "noWayBack": "SandForge no puede quitar lo que escribe esta ejecución: pruébela en una scratch org o en un sandbox que pueda actualizar.",
+    "noWayBack": "Esta página no puede eliminar lo que crea esta ejecución: cuando haya terminado, la pestaña En esta org de Informes da la línea de comandos que lo elimina. Pruebe primero la ejecución en una scratch org o en un sandbox que pueda actualizar.",
     "runCancelRefused": "No se pudo detener la ejecución",
     "runCancelRefusedDetail": "La ejecución ya no está en curso o no se inició desde esta ventana.",
     "frozenSalt": {
@@ -10690,7 +10690,7 @@
         "costAtPreview": "Simular dice lo que contendría y costaría — registros, solicitudes de API, tiempo, espacio en este equipo. La carga lo toma sin preguntar.",
         "refused": "Un punto de control rechazado, o que no se pudo tomar, rechaza la ejecución: no se escribe nada. Un reintento o una reanudación no toma ninguno: nombra el de la ejecución que retoma.",
         "notOffered": "No disponible: SandForge no toma ningún punto de control de {{org}}, que no sabe si es un sandbox, una scratch org o una Developer Edition.",
-        "wayBack": "SandForge no puede quitar lo que escribe esta ejecución: el punto de control tomado primero es el camino de vuelta.",
+        "wayBack": "Esta página no puede eliminar lo que escribe esta ejecución: el punto de control tomado primero es el camino de vuelta.",
         "more": "Qué deja fuera y cuánto cuesta"
       },
       "estimate": {

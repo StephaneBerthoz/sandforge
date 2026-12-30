@@ -180,7 +180,7 @@ function removability() {
   assert.doesNotMatch(
     read(...handlers, 'AutopilotHandler.ts'),
     /remov|RunCreations/i,
-    'Autopilot keeps or removes what a run created now: the docs say a run cannot be removed',
+    'the Autopilot page removes what a run created now: the docs say that only a command line does',
   );
   assert.ok(
     !readdirSync(join(repoRoot, ...EXT_SRC, 'modules', 'autopilot')).some((f) => /remov/i.test(f)),
@@ -214,13 +214,17 @@ test('the FAQ says which tool copies data, and how each run is taken back, and b
   const seed = row(body, 'Seed');
   assert.ok(seed.includes(`**${labels.seed}**`), `${where}: Seed's removal`);
   assert.ok(seed.includes(`**${labels.seedResults}**`), `${where}: Seed's results removal`);
-  assert.match(row(body, 'Autopilot'), /cannot be removed/, `${where}: Autopilot's run`);
-  // "None" read as: nothing takes an Autopilot run back. A checkpoint taken
-  // before it does, and the row names the page's own button.
+  // Its page deletes nothing of a run: the command line does, by the run's
+  // file, and a checkpoint taken before the run goes back to before it.
+  const autopilot = row(body, 'Autopilot');
   assert.ok(
-    row(body, 'Autopilot').includes(
-      `A run cannot be removed; **${label('checkpoint.list.rewind')}** to a checkpoint taken before it`,
+    autopilot.includes(
+      'Not removable from its page: in a terminal, `sandforge sync --remove <run file>` deletes what it created',
     ),
+    `${where}: Autopilot's row does not say what deletes a run`,
+  );
+  assert.ok(
+    autopilot.includes(`**${label('checkpoint.list.rewind')}** to a checkpoint taken before it`),
     `${where}: Autopilot's row does not point to a checkpoint taken before the run`,
   );
   assert.ok(row(body, 'the ALL depth').includes(`**${labels.forge}**`), `${where}: the ALL depth`);

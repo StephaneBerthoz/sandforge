@@ -11,8 +11,7 @@
  * again once it lets go, the row goes in, and once. Forge sent its rows again
  * (`BatchWriter`); a Sync, a Seed or an Autopilot run left them refused, and
  * the lock's hint said to run again: an insert run again whole wrote every
- * other row of it a second time, and an Autopilot run has no removal to take
- * the first ones back.
+ * other row of it a second time.
  *
  * A row a call answered for is sent again here, never a call that threw: the
  * retry of a call that failed whole is `RetryableOperation`'s.

@@ -106,7 +106,7 @@
     "details": "Details",
     "optional": "Optional",
     "runStopping": "Wird gestoppt: Der Lauf endet vor seinem nächsten Aufruf an die Org.",
-    "noWayBack": "SandForge kann nicht entfernen, was dieser Lauf schreibt: Probieren Sie ihn in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
+    "noWayBack": "Diese Seite kann nicht löschen, was dieser Lauf erstellt: Sobald er beendet ist, zeigt der Tab „In dieser Org“ unter Berichte die Befehlszeile, die es löscht. Probieren Sie den Lauf zuerst in einer Scratch-Org oder einer Sandbox aus, die Sie aktualisieren können.",
     "runCancelRefused": "Lauf konnte nicht gestoppt werden",
     "runCancelRefusedDetail": "Der Lauf ist nicht mehr aktiv oder wurde nicht in diesem Fenster gestartet.",
     "frozenSalt": {
@@ -10690,7 +10690,7 @@
         "costAtPreview": "Simulieren sagt, was er halten und kosten würde — Datensätze, API-Anfragen, Zeit, Platz auf diesem Rechner. Der Ladevorgang erstellt ihn ohne eigene Frage.",
         "refused": "Ein abgelehnter oder nicht erstellbarer Prüfpunkt lehnt den Lauf ab: Es wird nichts geschrieben. Ein erneuter Versuch oder eine Fortsetzung erstellt keinen: Sie nennt den Prüfpunkt des Laufs, den sie fortsetzt.",
         "notOffered": "Nicht angeboten: SandForge erstellt keinen Prüfpunkt von {{org}}, da nicht bekannt ist, dass es eine Sandbox, eine Scratch-Org oder eine Developer Edition ist.",
-        "wayBack": "SandForge kann nicht entfernen, was dieser Lauf schreibt: Der zuerst erstellte Prüfpunkt ist der Weg zurück.",
+        "wayBack": "Diese Seite kann nicht löschen, was dieser Lauf schreibt: Der zuerst erstellte Prüfpunkt ist der Weg zurück.",
         "more": "Was er auslässt und was er kostet"
       },
       "estimate": {

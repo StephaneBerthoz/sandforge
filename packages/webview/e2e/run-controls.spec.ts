@@ -10,8 +10,8 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
  * Operations as the extension pushes it; the Cancel of a backup, a restore, a
  * masking run, a CSV import and a clone; the masking run's snapshot; a seed
  * still writing, and the CSV imports and clones Seed's History keeps beside
- * the seeds; a Sync run cut during a call; before Autopilot writes, that
- * SandForge cannot take it back; and the removal a CSV import and a clone
+ * the seeds; a Sync run cut during a call; before Autopilot writes, that its
+ * page deletes nothing of it; and the removal a CSV import and a clone
  * offer of what they wrote. Each state is scanned with axe under VS Code's
  * default themes and the two they replaced, painted as the host paints a
  * webview.

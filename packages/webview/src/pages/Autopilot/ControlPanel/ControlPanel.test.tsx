@@ -78,7 +78,7 @@ describe('ControlPanel', () => {
       useOrgStore.setState({ orgs: [developerOrg()], selectedOrgId: 'org-dev' });
     });
 
-    it('names it, and says it is the way back of a run with no removal', () => {
+    it('names it, and says it is the way back of a run the page has no removal of', () => {
       mockStoreState = {
         ...mockStoreState,
         runEnd: {

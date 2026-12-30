@@ -203,8 +203,8 @@ export interface AutopilotState {
   muteAutomation: boolean;
   /**
    * Whether the run takes a checkpoint of what it writes before its first
-   * write: off unless ticked on the review step, which recommends it. An
-   * Autopilot run has no removal: the checkpoint is its way back.
+   * write: off unless ticked on the review step, which recommends it. The
+   * page has no removal of a run: the checkpoint is its way back there.
    */
   checkpointFirst: boolean;
   /** The last run that ended, once it has; null before, and from Execute on. */

@@ -40,7 +40,7 @@ export function namedObjects(
 /**
  * What the way back of a run is beside its checkpoint: a removal of the
  * run's records (Forge's, Sync's, Seed's), of the load's (Frozen Dataset's),
- * or none (Autopilot), whose checkpoint is then the only way back.
+ * or none in the panel (Autopilot), where its checkpoint is the only way back.
  */
 export type RewindBeside = 'run' | 'load' | 'none';
 

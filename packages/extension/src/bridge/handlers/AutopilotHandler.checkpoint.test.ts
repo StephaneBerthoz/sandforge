@@ -48,8 +48,8 @@ const mockGetConn = vi.mocked(getJsforceConnection);
  * first write (Checkpoint first), from the panel: scoped before its gate from
  * the objects of its plan and what still runs as it writes them, its cost in
  * the gate's question, taken once that is answered and before the mute's
- * lease, kept when the run wrote and deleted when it wrote nothing. An
- * Autopilot run has no removal: the checkpoint is the one way back.
+ * lease, kept when the run wrote and deleted when it wrote nothing. The panel
+ * has no removal of an Autopilot run: the checkpoint is the one way back there.
  */
 
 const SET = '0PSxx0000000001AAA';

@@ -3670,9 +3670,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * every record of it refused with what it threw, and none sent again.
    *
    * Sent once, a record refused so kept its lookup empty or stayed a draft,
-   * and the lock's hint said to run again: an Autopilot run has no removal,
-   * and run again whole it wrote every record a second time to give one
-   * lookup back.
+   * and the lock's hint said to run again: run again whole, it wrote every
+   * record a second time to give one lookup back.
    *
    * @param what - What the records sent are, for the log: `lookup update(s)`.
    */

@@ -792,8 +792,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   const sourceConn = makeConn(sourceSession);
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say
-  // what it is: nothing keeps what an Autopilot run creates, and its write
-  // gate held it to volumes alone. --dry-run only reads: it reads a
+  // what it is: its write gate held it to volumes alone, and no removal
+  // deletes there what it would have created. --dry-run only reads: it reads a
   // production org, and says the refusal its run meets there, where it said
   // a real run would go and gave the command.
   const refusing = {
@@ -810,8 +810,8 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     : undefined;
   const typedTarget =
     dryRunTarget?.org ?? (await refuseProductionTarget(targetConn, args.target, refusing));
-  // A target sf showed no id for is told by its Organization record: a run
-  // has no removal, and it copied every selected record again beside itself.
+  // A target sf showed no id for is told by its Organization record: the run
+  // copied every selected record again beside itself.
   refuseOneOrgTwice(
     sourceSession,
     { alias: args.target, orgId: typedTarget.id },

@@ -455,7 +455,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </div>
       )}
 
-      {/* The way back of a run with no removal, and that it was taken. */}
+      {/* The way back of a run this page has no removal of, and that it was taken. */}
       {runEnd?.checkpoint && (
         <div className="flex flex-col gap-1 px-4 py-2 border-b border-(--sf-border)">
           <RewindBeforeRun

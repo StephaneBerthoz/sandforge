@@ -403,8 +403,8 @@ describe('what the hints say, in English', () => {
 
   /*
    * Forge alone sends again the rows a lock refused. Told to run again in a
-   * moment, a Quick Sync inserted every record a second time, and an
-   * Autopilot run, which has no removal, could not take the first ones back.
+   * moment, a Quick Sync inserted every record a second time, and so did an
+   * Autopilot run.
    */
   it('says outside Forge that an insert run again whole writes again what it wrote', () => {
     expect(errors.rowLocked.action).not.toMatch(/^Run again in a moment/);

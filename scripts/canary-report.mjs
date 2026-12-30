@@ -19,8 +19,9 @@ import { maskIds } from './canary-mask.mjs';
 /**
  * The modules the canary writes with: the step and the count that say what
  * each wrote, and the ones that say what was left once it was taken back. A
- * module with no removal has its records deleted by the canary (`deletedBy`):
- * the table is public, and says so rather than give the module one.
+ * module whose removal the canary does not play has its records deleted by the
+ * canary (`deletedBy`): the table is public, and says so, since that proves
+ * nothing of the module's removal.
  */
 export const MODULES = [
   {
@@ -40,7 +41,7 @@ export const MODULES = [
     module: 'Autopilot',
     wrote: ['autopilot run', 'written'],
     left: [['autopilot remove', 'left']],
-    deletedBy: 'this run: Autopilot has no removal',
+    deletedBy: 'this run, by the ids the copy gave',
   },
   { module: 'Seed', wrote: ['seed run', 'written'], left: [['seed remove', 'left']] },
   {

@@ -456,11 +456,7 @@ describe('ClonePreviewPanel', () => {
   it('no longer says before Execute that SandForge cannot take back what the clone writes', () => {
     render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
     expect(screen.queryByTestId('clone-no-way-back')).toBeNull();
-    expect(
-      screen.queryByText(
-        'SandForge cannot remove what this run writes: try it on a scratch org or a sandbox you can refresh.',
-      ),
-    ).toBeNull();
+    expect(screen.queryByText(en.common.noWayBack)).toBeNull();
   });
 
   it('names no lookup when the clone leaves none to a second pass', () => {

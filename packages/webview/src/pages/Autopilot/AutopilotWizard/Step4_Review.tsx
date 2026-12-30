@@ -255,9 +255,9 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         />
       )}
 
-      {/* The run's gate says what it costs in its question, and an Autopilot
-          run has no removal: off unless ticked, as it reads whole tables, and
-          recommended here, where the choice is made. */}
+      {/* The run's gate says what it costs in its question, and this page
+          deletes nothing of a run: off unless ticked, as it reads whole
+          tables, and recommended here, where the choice is made. */}
       <CheckpointFirstOption
         checked={checkpointFirst}
         onChange={setCheckpointFirst}
@@ -548,8 +548,8 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         </div>
       </div>
 
-      {/* Said before the write, as the FAQ said it alone: no list of what a
-          run writes is kept, and nothing in SandForge takes it back. */}
+      {/* Said before the write: this page deletes nothing of a run, whose
+          file a command line deletes what it created from. */}
       <p
         id="step4-no-way-back"
         className="text-xs text-text-secondary"

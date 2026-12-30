@@ -4,10 +4,10 @@
  *
  * The run's inserts let a match be saved, so a rule that reports gathers the
  * records it finds alike in a duplicate record set. Its items go with their
- * records; the set stays, empty. Autopilot has no removal, and neither its
- * plan nor its result named a rule: whoever deleted what a run wrote found
- * those sets, and nothing said where they came from. A rewind to the
- * checkpoint taken first deletes them (`checkpoint/rewindDuplicateSets.ts`).
+ * records; the set stays, empty. Neither the plan nor the result named a
+ * rule: whoever deleted what a run wrote found those sets, and nothing said
+ * where they came from. A rewind to the checkpoint taken first deletes them
+ * (`checkpoint/rewindDuplicateSets.ts`).
  *
  * Whether a rule alerts, reports or blocks is in its metadata alone, which is
  * not read: the plan names the rules, and says what each kind does.

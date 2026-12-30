@@ -208,7 +208,7 @@ export const AutopilotPage: React.FC = () => {
 
   // A run that died once its checkpoint was through says what became of it
   // beside its error: deleted, as it wrote nothing — its mute refused —, or
-  // kept for what it wrote, the one way back of a run with no removal. The
+  // kept for what it wrote, the one way back this page gives a run. The
   // mutation keeps the words and the code alone; the review says it.
   useMessageListener<AutopilotRunError>('autopilot:error', (msg) => {
     if (msg.correlationId === executeMutation.requestId) {

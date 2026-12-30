@@ -143,8 +143,8 @@ export interface CheckpointFirstOptionProps {
    */
   estimate?: { of: RunCheckpointEstimate; lead: string } | null;
   /**
-   * Said beside the box while it is unticked: the run has no removal, and the
-   * checkpoint is the only way to take it back (Autopilot).
+   * Said beside the box while it is unticked: the page has no removal of the
+   * run, and the checkpoint is the only way to take it back there (Autopilot).
    */
   recommendation?: string;
   /** Test id of the option; its checkbox takes `-toggle`. */

@@ -165,13 +165,15 @@ describe('Step4_Review', () => {
     expect(screen.queryByTestId('step4-no-framework')).toBeNull();
   });
 
-  it('says before Execute that SandForge cannot take back what the run writes', () => {
-    // Only the FAQ said it: a run keeps no list of what it writes.
+  it('says before Execute that this page deletes nothing of the run, and where the line that does is', () => {
+    // It said SandForge could not, though the file of the run says what it created.
     render(<Step4Review {...defaultProps} />);
 
     const note = screen.getByTestId('step4-no-way-back');
     expect(note.textContent).toBe(
-      'SandForge cannot remove what this run writes: try it on a scratch org or a sandbox you can refresh.',
+      'This page cannot delete what this run creates: once it has ended, the In this org tab of ' +
+        'Reports gives the command line that does. Try the run first on a scratch org or a ' +
+        'sandbox you can refresh.',
     );
     expect(screen.getByTestId('execute-button').getAttribute('aria-describedby')).toBe(note.id);
   });
@@ -663,7 +665,9 @@ describe('Step4_Review', () => {
         'is said in the question before the first write',
       );
       expect(screen.getByTestId('step4-no-way-back').textContent).toBe(
-        'SandForge cannot remove what this run writes: try it on a scratch org or a sandbox you can refresh.',
+        'This page cannot delete what this run creates: once it has ended, the In this org tab of ' +
+          'Reports gives the command line that does. Try the run first on a scratch org or a ' +
+          'sandbox you can refresh.',
       );
     });
 
@@ -696,7 +700,7 @@ describe('Step4_Review', () => {
       expect(useAutopilotStore.getState().checkpointFirst).toBe(true);
       expect(screen.queryByTestId('step4-checkpoint-first-recommended')).toBeNull();
       expect(screen.getByTestId('step4-no-way-back').textContent).toBe(
-        'SandForge cannot remove what this run writes: the checkpoint taken first is the way back.',
+        'This page cannot delete what this run writes: the checkpoint taken first is the way back.',
       );
     });
   });

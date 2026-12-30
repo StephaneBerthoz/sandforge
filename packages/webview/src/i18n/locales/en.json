@@ -106,7 +106,7 @@
     "details": "Details",
     "optional": "Optional",
     "runStopping": "Stopping: the run ends before its next call to the org.",
-    "noWayBack": "SandForge cannot remove what this run writes: try it on a scratch org or a sandbox you can refresh.",
+    "noWayBack": "This page cannot delete what this run creates: once it has ended, the In this org tab of Reports gives the command line that does. Try the run first on a scratch org or a sandbox you can refresh.",
     "runCancelRefused": "Could not stop the run",
     "runCancelRefusedDetail": "The run is no longer in progress, or it was not started from this window.",
     "frozenSalt": {
@@ -10690,7 +10690,7 @@
         "costAtPreview": "Simulate says what it would hold and cost — records, API requests, time, space on this machine. The load takes it with no question of its own.",
         "refused": "A checkpoint refused, or that could not be taken, refuses the run: nothing is written. A retry or a resume takes none: it names the checkpoint of the run it takes up.",
         "notOffered": "Not offered: SandForge takes no checkpoint of {{org}}, which it does not know to be a sandbox, a scratch org or a Developer Edition.",
-        "wayBack": "SandForge cannot remove what this run writes: the checkpoint taken first is the way back.",
+        "wayBack": "This page cannot delete what this run writes: the checkpoint taken first is the way back.",
         "more": "What it leaves out and what it costs"
       },
       "estimate": {

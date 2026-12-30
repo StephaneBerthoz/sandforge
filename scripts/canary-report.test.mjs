@@ -52,7 +52,7 @@ test('never says 0 for a module that did not run, or whose records were not coun
   assert.match(table, /^\| Autopilot \| not run \| not run \|$/m);
 });
 
-test("says a removal was the weekly run's own where the module has none, and reads DataOps on the restore, not on the contacts deleted after it", () => {
+test("says a deletion was the weekly run's own where it plays no removal of the module, and reads DataOps on the restore, not on the contacts deleted after it", () => {
   const table = moduleTable({
     'autopilot run': { written: 16 },
     'autopilot remove': { left: 0 },
@@ -64,7 +64,7 @@ test("says a removal was the weekly run's own where the module has none, and rea
 
   assert.match(
     table,
-    /^\| Autopilot \| 16 \| 0, deleted by this run: Autopilot has no removal \|$/m,
+    /^\| Autopilot \| 16 \| 0, deleted by this run, by the ids the copy gave \|$/m,
   );
   assert.match(table, /^\| DataOps masking \| 3 \| 1 \|$/m);
   assert.match(moduleTable({}), /^\| Autopilot \| not run \| not run \|$/m);

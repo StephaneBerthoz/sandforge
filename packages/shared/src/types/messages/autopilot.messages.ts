@@ -386,8 +386,8 @@ export interface AutopilotCompleted extends BaseMessage {
     /**
      * The checkpoint of what the run writes, when it was asked to take one
      * before its first write (`checkpointFirst`): taken, or deleted as the
-     * run wrote nothing. An Autopilot run has no removal: it is the way
-     * back. Absent when it was not asked.
+     * run wrote nothing. The page has no removal of an Autopilot run: it is
+     * the way back there. Absent when it was not asked.
      */
     checkpoint?: RunCheckpointInfo;
     /**
