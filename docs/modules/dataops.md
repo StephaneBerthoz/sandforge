@@ -606,7 +606,8 @@ mask:
   back, and says so (`changedUnsure`, and `unsure` of a restore); an export of
   the backup lists both, under `changedSince`. One request more, for each page
   of records changed so, asks who changed them, where such automation runs or
-  another masking of the object ran since. When this machine cannot write its store, the
+  another masking of the object ran since, or the run masks person accounts as
+  contacts too. When this machine cannot write its store, the
   run stops before it writes over them
 - **Keep the values first.** Apply's confirmation offers **Keep the values
   first, so Restore can put them back**, ticked unless you untick it, as the
@@ -1538,7 +1539,10 @@ mask:
   contacts: planned from its rules alone, the CCPA template, whose rules name
   Contact and Lead, masked every contact and left every person account
   unmasked. Its business accounts, which hold none of it, are neither counted,
-  read nor kept in that backup
+  read nor kept in that backup. A run that masks both takes the contacts first, whatever
+  the order you name them in, and tells what it wrote on a person as a contact
+  from what someone types on their account before it comes to it: that is kept
+  with the backup of both, and given back
 - **Preview before Apply.** **Preview** reads the first five records of each
   object the template masks, in `Id` order -- the ones a run masks first --
   and shows each masked field as the org holds it beside the value Apply
@@ -2013,7 +2017,9 @@ sends no Bulk API batch.
   masked ones. **Restore all** puts the object masked last back first, so the
   values from before go last. A slice of it restored alone, or once the other
   object's slices were put back, leaves them masked: the result says so, and
-  names the slices to restore after it
+  names the slices to restore after it. The backup of a run of whole objects goes
+  back in that order too: what someone typed on the person between the two
+  maskings, kept with the contact, goes last
 - **A masking set still open is not restored**: resumed, its run would mask
   again what a restore puts back. Resume it to its end, or abandon it, first
 - **Another backup restored while a masking set is open** puts its values

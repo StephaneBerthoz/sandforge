@@ -41,6 +41,21 @@ export function slicesToRestore(set: BackupSet): SliceOfObject[] {
     : taken.flat().sort((a, b) => a.slice.index - b.slice.index);
 }
 
+/**
+ * The objects of the snapshot of a masking of whole objects, in the order a
+ * restore writes them back: the contacts after the accounts. What someone
+ * typed on a person account during the masking is kept with its contact
+ * (`personMaskedTwice.ts`), whichever of the two they typed it on: written
+ * last, it stands.
+ */
+export function contactsLast<T extends { objectApiName: string }>(objects: readonly T[]): T[] {
+  const at = (name: string): number => objects.findIndex((object) => isObject(object, name));
+  const [contacts, accounts] = [at(CONTACT), at(ACCOUNT)];
+  if (contacts < 0 || accounts < contacts) return [...objects];
+  const rest = objects.filter((_, index) => index !== contacts);
+  return [...rest.slice(0, accounts), objects[contacts], ...rest.slice(accounts)];
+}
+
 /** A slice's backup, as a restore reads it. */
 interface PartOfSet {
   objectApiName: string;
@@ -77,7 +92,7 @@ export function slicesLeftOut(
 }
 
 /** Whether an object is `name`, whatever the case a run was asked for it in. */
-function isObject(object: BackupSetObject, name: string): boolean {
+function isObject(object: { objectApiName: string }, name: string): boolean {
   return object.objectApiName.toLowerCase() === name.toLowerCase();
 }
 

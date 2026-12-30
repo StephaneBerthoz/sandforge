@@ -67,6 +67,7 @@ import {
   sliceStoppedIn,
 } from '../../modules/dataops/changesOfAMasking.js';
 import { latestGivenBack } from '../../modules/dataops/keptSince.js';
+import { peopleTwiceIn } from '../../modules/dataops/personMaskedTwice.js';
 import {
   AUTO_PERSONAL_TEMPLATE,
   automaticObjectsOf,
@@ -220,6 +221,7 @@ import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import * as backupStops from '../../modules/dataops/slices/backupStopped.js';
 import {
+  contactsLast,
   leftMaskedByOrder,
   leftMaskedSentence,
   slicesLeftOut,
@@ -269,7 +271,7 @@ import {
   sameObject,
   whereOfObject,
 } from '../../modules/dataops/maskedRows.js';
-import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, CONTACT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { withGivenAnswer, type SafetyTier } from '../../core/precheck/ProductionGuard.js';
@@ -1715,7 +1717,9 @@ export class DataOpsHandler implements DomainHandler {
       .map((r) => r.fieldApiName)
       .filter((field, i, list) => field !== 'Id' && list.indexOf(field) === i);
     const flag = persons && masked.length > 0 && !masked.includes(PERSON_ACCOUNT_FLAG);
-    const flags = flag ? [PERSON_ACCOUNT_FLAG] : copyFlagRead(objectApiName, masked);
+    // And which contact it is: masked as one too, it holds what that masking left.
+    const contact = byName.has(PERSON_CONTACT_FIELD) ? [PERSON_CONTACT_FIELD] : [];
+    const flags = flag ? [PERSON_ACCOUNT_FLAG, ...contact] : copyFlagRead(objectApiName, masked);
     return {
       rules: all,
       select: ['Id', ...masked, ...flags].join(', '),
@@ -3189,7 +3193,7 @@ export class DataOpsHandler implements DomainHandler {
       /** What the restore reads, each from its own snapshot: a backup's objects, or a set's slices. */
       const parts: RestorePart[] =
         asSet.parts ??
-        backupMeta.objects.map((o) => ({
+        (backupMeta.masking ? contactsLast(backupMeta.objects) : backupMeta.objects).map((o) => ({
           snapshotId: payload.operationId,
           objectApiName: o.objectApiName,
           recordCount: o.recordCount,
@@ -4550,6 +4554,7 @@ export class DataOpsHandler implements DomainHandler {
         progress: { objectApiName, done: total === 0, refused: [] },
       });
     }
+    await peopleTwiceIn(work, () => orgHasPersonAccounts(described, this.deps.log));
     const uncovered = await this.uncoveredBy(described, template, planned, work);
     if (uncovered) throw refused(uncovered.code, uncovered.message);
     const alone = nothingToChange(work.map(countedOf), { onPage: false });
@@ -5777,6 +5782,8 @@ export class DataOpsHandler implements DomainHandler {
         });
       }
       const grandTotal = tallies.reduce((sum, t) => sum + t.total, 0);
+      const hasPersons = () => orgHasPersonAccounts(described, this.deps.log);
+      const twice = await peopleTwiceIn(work, hasPersons, resumed?.objects);
 
       // A run masks every field its template names on the rows it reads, or
       // nothing. Before the guard is asked and before anything is written.
@@ -6234,7 +6241,7 @@ export class DataOpsHandler implements DomainHandler {
         ...{ orgId, conn, kept: this.kept, config: this.deps.configStore, resumed, runUser },
         ...{ automation: gated.answer.automation, clock: orgClock, asked: noteApiUsage },
         may: (requests) => !halted() && room.has(requests),
-        ...{ keeps: Boolean(copies ?? sliceSet), takenAt: copies?.takenAt ?? sliceSet?.startedAt },
+        ...{ copies, sliceSet, twice },
       });
       if (copies) forCheckpoints.heldToCopies();
       if (sliceSet && since) keepRecognizedSince(sliceSet, since);

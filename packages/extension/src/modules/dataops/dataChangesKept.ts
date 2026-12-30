@@ -17,6 +17,7 @@
  */
 
 import { COPY_FLAG } from '../../core/common/calendarRows.js';
+import { PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { markDataChange, maskedLeftOf, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -128,8 +129,13 @@ export async function maskingLeftOf(
   }
 }
 
-/** What a masking reads beside the fields it writes: the Id, and the flags of a person account and of an event's copy. */
-const READ_ALONE: ReadonlySet<string> = new Set(['Id', 'IsPersonAccount', COPY_FLAG]);
+/** What a masking reads beside the fields it writes: the Id, what tells a person account and its contact, and the flag of an event's copy. */
+const READ_ALONE: ReadonlySet<string> = new Set([
+  'Id',
+  'IsPersonAccount',
+  PERSON_CONTACT_FIELD,
+  COPY_FLAG,
+]);
 
 /** The `Object.Field` a masking writes of an object, from what it reads of it. */
 function fieldsOf(objectApiName: string, select: string): string[] {

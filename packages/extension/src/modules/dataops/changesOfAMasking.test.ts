@@ -8,6 +8,7 @@ import {
   lastChangeField,
   latestInSlice,
   sliceStoppedIn,
+  type MaskingOfChanges,
   type SliceMasked,
 } from './changesOfAMasking.js';
 import type { SinceLine } from './keptSince.js';
@@ -18,6 +19,8 @@ import type { BackupSlice } from './slices/backupSet.js';
 const RUN_USER = '005000000000001AAA';
 const idOf = (n: number): string => `003${String(n).padStart(12, '0')}AAA`;
 const TAKEN = '2026-12-01T09:00:00.000Z';
+/** Of a run of whole objects that masks no person twice. */
+const ALONE = { sliceSet: undefined, twice: undefined };
 
 /** An org that answers each statement with the next of `answers`, the statements noted. */
 function orgOf(...answers: Array<Array<Record<string, unknown>>>) {
@@ -54,7 +57,8 @@ async function resumedOver(
   const store = new Map<string, unknown>(Object.entries(others));
   const resumed = { id: 'run-1', savedAt: '2026-12-01T09:05:00.000Z' };
   const changes = changesOfAMasking({
-    ...{ orgId: 'org-1', conn, resumed: resumed as MaskingCheckpoint, takenAt: TAKEN },
+    ...{ orgId: 'org-1', conn, resumed: resumed as MaskingCheckpoint },
+    ...{ copies: { snapshotId: 'run-1-snapshot', takenAt: TAKEN }, ...ALONE },
     kept: {
       since: async () => (async function* () {})(),
       keepSince: async (_id, _object, lines) => void kept.push(...lines),
@@ -68,7 +72,6 @@ async function resumedOver(
     runUser: async () => RUN_USER,
     may: () => may,
     asked: vi.fn(),
-    keeps: true,
   });
   if (!changes) throw new Error('nothing told of it');
   const read = await changes.of('run-1-snapshot', 'Contact', () => ['Phone'], [], true);
@@ -121,8 +124,8 @@ describe('what a masking knows of who changed its records', () => {
 
   it('is told nothing of a run that keeps no value it writes over', () => {
     const { conn } = orgOf();
-    const of = { orgId: 'org-1', conn, keeps: false } as Parameters<typeof changesOfAMasking>[0];
-    expect(changesOfAMasking(of)).toBeUndefined();
+    const of = { ...{ orgId: 'org-1', conn, copies: undefined }, ...ALONE };
+    expect(changesOfAMasking(of as unknown as MaskingOfChanges)).toBeUndefined();
   });
 });
 
@@ -147,7 +150,8 @@ describe('the rows a slice is masked from', () => {
     const { conn, asked } = orgOf(...answers);
     const { broken, ...given } = of;
     const changes = changesOfAMasking({
-      ...{ orgId: 'org-1', conn, clock: { aheadMs: async () => 0 } as OrgClock, keeps: true },
+      ...{ orgId: 'org-1', conn, clock: { aheadMs: async () => 0 } as OrgClock },
+      ...{ copies: { snapshotId: 's-1' }, ...ALONE },
       kept: { since: async () => (async function* () {})(), keepSince: async () => undefined },
       config: { get: () => undefined, getKeysByPrefix: () => [] },
       runUser: async () => RUN_USER,

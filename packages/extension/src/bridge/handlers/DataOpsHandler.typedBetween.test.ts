@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -16,7 +16,7 @@ import type { RunKeyStore } from '../../modules/dataops/slices/runKeyStore.js';
 import { orgStamp } from '../../test/memoryRemovalOrg.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
-import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { asOneOrg, SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -170,15 +170,18 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
   }
 
   /** The masking taken up where the last one stopped, by a process of its own. */
-  async function resumed(options: { files?: boolean; slices?: boolean } = {}) {
+  async function resumed(
+    options: { files?: boolean; slices?: boolean } = {},
+    objects = MASK.objects,
+  ) {
     const { send } = processOver(options);
-    const { orgId, templateId, objects } = MASK;
+    const { orgId, templateId } = MASK;
     const coverage = await send('dataops:anonymize:coverage', { orgId, templateId, objects });
     const resumeFrom = (coverage.checkpoint as { id: string } | undefined)?.id;
     expect(coverage).toMatchObject({ checkpoint: { id: 'run-1' } });
     // A resume of whole objects takes no snapshot again.
     const more = options.slices ? { slices: true, snapshot: true } : { snapshot: undefined };
-    return send('dataops:anonymize', { ...MASK, ...more, resumeFrom }, 'run-2');
+    return send('dataops:anonymize', { ...MASK, objects, ...more, resumeFrom }, 'run-2');
   }
 
   /** The snapshot of the first run given back whole, once no call of it can land any more. */
@@ -533,5 +536,227 @@ describe('DataOpsHandler — what someone types between the stop of a masking an
       }
       expect(org.row(idOf(301))).toMatchObject({ FirstName: 'First301', Phone: '+33 1 00 00 01' });
     });
+  });
+
+  describe('of person accounts, masked as contacts and as accounts', () => {
+    /** The fields of a contact, by the name its person account has them under. */
+    const SHARED: Record<string, string> = {
+      ...{ FirstName: 'FirstName', LastName: 'LastName', Phone: 'Phone', Email: 'PersonEmail' },
+      ...{ MailingStreet: 'PersonMailingStreet', MailingCity: 'PersonMailingCity' },
+      MailingPostalCode: 'PersonMailingPostalCode',
+      ...{ LastModifiedDate: 'LastModifiedDate', LastModifiedById: 'LastModifiedById' },
+    };
+    const PEOPLE = { ...MASK, objects: ['Account', 'Contact'] };
+    const accountId = (n: number): string => idOf(n).replace(/^003/, '001');
+
+    /** An org of `count` people, one value behind the two names of each field. */
+    function people(
+      count: number,
+      options: {
+        accounts?: ConstructorParameters<typeof SlicedOrg>[1];
+        contacts?: ConstructorParameters<typeof SlicedOrg>[1];
+      } = {},
+    ) {
+      const rows = Array.from({ length: count }, (_, i) => contact(i + 1));
+      const accounts = new SlicedOrg(
+        rows.map((row, i) => ({
+          ...{ Id: accountId(i + 1), Name: `First${i + 1} Last${i + 1}` },
+          ...{ IsPersonAccount: true, PersonContactId: row.Id, BillingStreet: `${i + 1} quai` },
+          CreatedDate: LONG_AGO,
+          ...Object.fromEntries(Object.entries(SHARED).map(([of, on]) => [on, row[of]])),
+        })),
+        {
+          objectApiName: 'Account',
+          fields: [
+            ...['Id', 'Name', 'IsPersonAccount', 'PersonContactId', 'BillingStreet', 'CreatedDate'],
+            ...Object.values(SHARED),
+          ],
+          ...{ runUser: RUN_USER, ...options.accounts },
+        },
+      );
+      const contacts = new SlicedOrg(rows, {
+        ...{ fields: FIELDS, runUser: RUN_USER, ...options.contacts },
+      });
+      contacts.rows.forEach((row, i) => {
+        for (const [of, on] of Object.entries(SHARED)) {
+          Object.defineProperty(row, of, {
+            enumerable: true,
+            get: () => accounts.rows[i][on],
+            set: (value: unknown) => {
+              accounts.rows[i][on] = value;
+            },
+          });
+        }
+      });
+      vi.mocked(getJsforceConnection).mockResolvedValue(asOneOrg([contacts, accounts]) as never);
+      const values = (n: number) =>
+        Object.fromEntries(
+          Object.entries(accounts.rows[n - 1]).filter(([field]) => !/^LastModified/.test(field)),
+        );
+      const before = accounts.rows.map((_, i) => values(i + 1));
+      return { contacts, accounts, values, before };
+    }
+
+    /** Neither object says that someone changed anything. */
+    const saysNothing = (masked: Record<string, unknown>): void => {
+      for (const object of masked.objects as object[]) {
+        expect(object).not.toHaveProperty('changedSince');
+        expect(object).not.toHaveProperty('changedUnsure');
+      }
+    };
+
+    it.each([
+      ['whole objects', {}, 'run-1-snapshot', false],
+      ['whole objects, a trigger on the contacts', {}, 'run-1-snapshot', true],
+      ['slices', { slices: true }, 'run-1', false],
+    ])(
+      'takes for nobody\u2019s what masking the contacts put on the accounts: %s',
+      async (_how, more, back, trigger) => {
+        runs = automation(trigger);
+        const { values, before } = people(3);
+        const masked = await processOver().send(
+          'dataops:anonymize',
+          { ...PEOPLE, ...more },
+          'run-1',
+        );
+        expect(masked).toMatchObject({ status: 'success', recordsProcessed: 6 });
+        saysNothing(masked);
+        expect(values(2)).not.toMatchObject({ PersonEmail: 'person2@example.com' });
+        expect(values(2)).not.toMatchObject({ BillingStreet: '2 quai' });
+
+        const given = await restored(back);
+        expect(given).toMatchObject({ status: 'success' });
+        expect(given).not.toHaveProperty('changedSince');
+        expect([1, 2, 3].map(values)).toEqual(before);
+      },
+    );
+
+    it.each([
+      ['whole objects', {}, 'run-1-snapshot'],
+      ['slices', { slices: true }, 'run-1'],
+    ])(
+      'gives back what a colleague typed on an account between its two maskings: %s',
+      async (_how, more, back) => {
+        let typed = false;
+        const { accounts, values, before } = people(3, {
+          contacts: {
+            afterUpdate: () => {
+              if (typed) return;
+              typed = true;
+              Object.assign(accounts.rows[1], {
+                ...{ PersonEmail: 'typed2@example.com', LastModifiedById: COLLEAGUE },
+                LastModifiedDate: orgStamp(Date.now()),
+              });
+            },
+          },
+        });
+        const masked = await processOver().send(
+          'dataops:anonymize',
+          { ...PEOPLE, ...more },
+          'run-1',
+        );
+        expect(masked).toMatchObject({ status: 'success' });
+        expect(JSON.stringify(masked.objects)).toContain('"changedSince":1');
+        expect(values(2)).not.toMatchObject({ PersonEmail: 'typed2@example.com' });
+
+        expect(await restored(back)).toMatchObject({ status: 'success' });
+        expect(values(2)).toEqual({ ...before[1], PersonEmail: 'typed2@example.com' });
+        expect(values(3)).toEqual(before[2]);
+      },
+    );
+
+    it('gives the first values back over a run an earlier version stopped, which kept nothing of its contacts', async () => {
+      const { values, before } = people(450, { accounts: losing(2) });
+      await processOver().send('dataops:anonymize', PEOPLE, 'run-1');
+      const backups = path.join(folder, 'backups');
+      const kept = readdirSync(backups).filter((name) => name.includes('_since_Contact'));
+      expect(kept).toHaveLength(1);
+      for (const name of kept) rmSync(path.join(backups, name));
+      vi.setSystemTime(minutes(20));
+
+      const masked = await resumed({}, PEOPLE.objects);
+      expect(JSON.stringify(masked.objects)).toMatch(/"changedUnsure":\d+/);
+      expect(JSON.stringify(masked.objects)).not.toContain('"changedSince"');
+      expect(await restored()).toMatchObject({ status: 'success' });
+      for (const n of [1, 201, 450]) expect(values(n)).toEqual(before[n - 1]);
+    });
+
+    it('gives back what was typed on a contact before its page was read, over the first value of its account', async () => {
+      let reads = 0;
+      const org = people(3, {
+        contacts: {
+          beforeQuery: (soql) => {
+            if (!/^SELECT Id, .* FROM Contact\b/.test(soql)) return;
+            reads += 1;
+            if (reads === 2) types(org.contacts, 3, TYPED, COLLEAGUE);
+          },
+        },
+      });
+      const { values, before } = org;
+      const masked = await processOver().send('dataops:anonymize', PEOPLE, 'run-1');
+      expect(JSON.stringify(masked.objects)).toContain('"changedSince":1');
+
+      expect(await restored()).toMatchObject({ changedSince: { latest: 1 } });
+      expect(values(3)).toEqual({ ...before[2], ...TYPED });
+      expect(values(1)).toEqual(before[0]);
+    });
+
+    it.each([
+      ['whole objects', {}, 'run-1-snapshot'],
+      ['slices', { slices: true }, 'run-1'],
+    ])(
+      'gives back what was typed on the person it left between the two: %s',
+      async (_how, more, back) => {
+        const { accounts, values, before } = people(450, { accounts: losing(2) });
+        const first = await processOver().send(
+          'dataops:anonymize',
+          { ...PEOPLE, ...more },
+          'run-1',
+        );
+        expect(first).toMatchObject({ maskingStopped: { resume: { id: 'run-1' } } });
+        vi.setSystemTime(minutes(10));
+        for (const n of [300, 440]) {
+          Object.assign(accounts.rows[n - 1], {
+            ...{ Phone: TYPED.Phone, LastModifiedById: RUN_USER },
+            LastModifiedDate: orgStamp(Date.now()),
+          });
+        }
+        vi.setSystemTime(minutes(20));
+        const masked = await resumed({ slices: 'slices' in more }, PEOPLE.objects);
+        expect(masked).toMatchObject({ status: 'success' });
+        expect(JSON.stringify(masked.objects)).toContain('"changedSince":2');
+        expect(values(440)).not.toMatchObject(TYPED);
+
+        expect(await restored(back)).toMatchObject({ status: 'success' });
+        for (const n of [300, 440]) expect(values(n)).toEqual({ ...before[n - 1], ...TYPED });
+        for (const n of [1, 299, 450]) expect(values(n)).toEqual(before[n - 1]);
+      },
+    );
+
+    it.each([
+      ['whole objects', {}, 'run-1-snapshot'],
+      ['slices', { slices: true }, 'run-1'],
+    ])(
+      'gives the first values back of a contact tried again once its account was masked: %s',
+      async (_how, more, back) => {
+        const { contacts, values, before } = people(3);
+        contacts.refuse.set(idOf(2), 'This contact is locked.');
+        const first = await processOver().send(
+          'dataops:anonymize',
+          { ...PEOPLE, ...more },
+          'run-1',
+        );
+        expect(first).toMatchObject({ status: 'partial', recordsNotMasked: 1 });
+        saysNothing(first);
+        contacts.refuse.clear();
+        vi.setSystemTime(minutes(20));
+        const masked = await resumed({ slices: 'slices' in more }, PEOPLE.objects);
+        expect(masked).toMatchObject({ status: 'success' });
+        saysNothing(masked);
+
+        expect(await restored(back)).toMatchObject({ status: 'success' });
+        expect([1, 2, 3].map(values)).toEqual(before);
+      },
+    );
   });
 });

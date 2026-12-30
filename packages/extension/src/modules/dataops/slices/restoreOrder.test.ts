@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parentsAmong, PartsBroughtBack } from '../restoreBin.js';
 import type { BackupSet, BackupSlice } from './backupSet.js';
 import {
+  contactsLast,
   leftMaskedByOrder,
   leftMaskedSentence,
   slicesLeftOut,
@@ -47,6 +48,24 @@ const order = (set: BackupSet): number[] => slicesToRestore(set).map((s) => s.sl
 /** The slices of the set of these numbers. */
 const some = (set: BackupSet, ...indexes: number[]) =>
   slicesToRestore(set).filter((s) => indexes.includes(s.slice.index));
+
+describe('contactsLast', () => {
+  const ordered = (...names: string[]): string[] =>
+    contactsLast(names.map((objectApiName) => ({ objectApiName }))).map((o) => o.objectApiName);
+
+  it('puts the contacts right after the accounts, and leaves every other object where it is', () => {
+    expect(ordered('Contact', 'Account')).toEqual(['Account', 'Contact']);
+    expect(ordered('Case', 'contact', 'Lead', 'account', 'Task')).toEqual([
+      ...['Case', 'Lead', 'account', 'contact', 'Task'],
+    ]);
+  });
+
+  it('changes nothing of a backup in that order already, or that holds one of the two', () => {
+    expect(ordered('Account', 'Lead', 'Contact')).toEqual(['Account', 'Lead', 'Contact']);
+    expect(ordered('Contact', 'Lead')).toEqual(['Contact', 'Lead']);
+    expect(ordered('Lead', 'Account')).toEqual(['Lead', 'Account']);
+  });
+});
 
 describe('slicesToRestore', () => {
   it('undoes a masking the object masked last first, each object in the order of its slices', () => {

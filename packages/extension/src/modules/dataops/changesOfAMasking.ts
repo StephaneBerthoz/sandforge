@@ -18,8 +18,10 @@ import {
   type ChangesOfARun,
 } from './changedSinceSnapshot.js';
 import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
+import { sameObject } from './maskedRows.js';
 import { maskingPage } from './maskingPages.js';
-import type { BackupSlice } from './slices/backupSet.js';
+import { PersonMaskedTwice, type PeopleTwice } from './personMaskedTwice.js';
+import type { BackupSet, BackupSlice } from './slices/backupSet.js';
 
 type Row = Record<string, unknown>;
 
@@ -40,11 +42,17 @@ export interface MaskingOfChanges {
   asked: (what: string) => void;
   /** The run it carries on. */
   resumed?: MaskingCheckpoint;
-  /** Whether it keeps the values it writes over: nothing is told of one that does not. */
-  keeps: boolean;
-  /** When its snapshot, or the first of its slices, began to be read. */
-  takenAt?: string;
+  /** The snapshot it keeps the values it writes over in: nothing is told of a run that keeps none. */
+  copies: { snapshotId: string; takenAt?: string } | undefined;
+  /** The same of a run in slices, a snapshot a slice. */
+  sliceSet: BackupSet | undefined;
+  /** Its contacts and its accounts, when it masks both in an org with person accounts. */
+  twice: PeopleTwice | undefined;
 }
+
+/** When the snapshot of a masking, or the first of its slices, began to be read. */
+const takenAtOf = ({ copies, sliceSet }: MaskingOfChanges): string | undefined =>
+  copies?.takenAt ?? sliceSet?.startedAt;
 
 /** What a snapshot says of itself, as far as another masking's is told by it. */
 interface SnapshotKept {
@@ -57,18 +65,31 @@ interface SnapshotKept {
 
 /** What tells, for a masking run, what someone changed on its records since its snapshot was read. */
 export function changesOfAMasking(of: MaskingOfChanges): ChangedSinceSnapshot | undefined {
-  if (!of.keeps) return undefined;
-  const { conn, resumed, clock } = of;
+  const { conn, resumed, clock, copies, sliceSet, twice } = of;
+  if (!copies && !sliceSet) return undefined;
+  const slicesOf = (name: string): readonly BackupSlice[] =>
+    sliceSet?.objects.find((o) => sameObject(o.objectApiName, name))?.slices ?? [];
+  const people =
+    twice &&
+    new PersonMaskedTwice({
+      twice,
+      lines: (...asked) => of.kept.since(...asked),
+      keep: (...asked) => of.kept.keepSince(...asked),
+      held: () => (copies ? [{ snapshotId: copies.snapshotId }] : slicesOf(twice.first)),
+      carriesOn: resumed !== undefined,
+    });
   return new ChangedSinceSnapshot({
+    ...(people ? { people } : {}),
     lines: (...asked) => of.kept.since(...asked),
     keep: (...asked) => of.kept.keepSince(...asked),
-    automated: of.automation === undefined || mayWriteOthers(of.automation),
+    // An update of a contact writes its person account, and the other way round.
+    automated: !!twice || of.automation === undefined || mayWriteOthers(of.automation),
     runUser: of.runUser,
     startedAt: Date.now(),
     aheadMs: () => clock.aheadMs(),
     lastChanges: async (objectApiName, ids) => {
       if (!of.may(2)) return undefined;
-      const taken = Date.parse(of.takenAt ?? '');
+      const taken = Date.parse(takenAtOf(of) ?? '');
       const since = Number.isFinite(taken)
         ? soqlDateTimeOf(new Date(taken + (await clock.aheadMs()) - 60_000).toISOString())
         : undefined;
@@ -96,10 +117,12 @@ export function changesOfAMasking(of: MaskingOfChanges): ChangedSinceSnapshot | 
 
 /** Whether a snapshot of another masking of the object was taken here since this one's was. */
 function maskedByAnother(
-  { config, orgId, takenAt }: MaskingOfChanges,
+  of: MaskingOfChanges,
   resumed: MaskingCheckpoint,
   objectApiName: string,
 ): boolean {
+  const { config, orgId } = of;
+  const takenAt = takenAtOf(of);
   return config.getKeysByPrefix('backup:').some((key) => {
     const id = key.slice('backup:'.length);
     if (id.includes(':') || id === `${resumed.id}-snapshot`) return false;

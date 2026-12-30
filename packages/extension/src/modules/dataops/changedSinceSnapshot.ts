@@ -36,6 +36,7 @@ import {
   type UnconfirmedRow,
 } from './MaskingCheckpointStore.js';
 import type { MaskingTally } from './maskingTally.js';
+import type { ContactOfPerson, PersonMaskedTwice } from './personMaskedTwice.js';
 import type { BackupSlice } from './slices/backupSet.js';
 
 type Row = Record<string, unknown>;
@@ -68,7 +69,10 @@ export interface ChangesOfARun {
   lines: (snapshotId: string, objectApiName: string) => Promise<AsyncIterable<readonly Row[]>>;
   /** Keep lines beside a snapshot's rows of an object. */
   keep: (snapshotId: string, objectApiName: string, lines: readonly SinceLine[]) => Promise<void>;
-  /** Whether the org runs something that could write other records as the run updates its own. */
+  /**
+   * Whether something could write other records as the run updates its own:
+   * what the org runs, or the run itself, of a person account.
+   */
   automated: boolean;
   /** Who last changed these records, by {@link idKey}; undefined when the run may not ask, or the org would not say. */
   lastChanges: (
@@ -83,6 +87,8 @@ export interface ChangesOfARun {
   aheadMs: () => Promise<number>;
   /** Of a resume alone. */
   resumed?: ResumedMasking;
+  /** Set when it masks the person accounts of its org as contacts, and as accounts. */
+  people?: PersonMaskedTwice;
 }
 
 /** How long after a run stopped what its writes started may still write: the org's asynchronous work. */
@@ -140,6 +146,8 @@ export class ChangedSinceSnapshot {
     if (objectApiName !== this.objectApiName) {
       this.counted = { typed: new Set(), unsure: new Set() };
     }
+    await this.run.people?.sayTheRest();
+    if (whole) await this.run.people?.load(objectApiName);
     this.snapshotId = snapshotId;
     this.objectApiName = objectApiName;
     this.fieldsOf = fieldsOf;
@@ -154,7 +162,7 @@ export class ChangedSinceSnapshot {
         if (this.held.size === 0) this.held = new Set(Object.keys(row));
         const key = idKey(String(row.Id));
         if (this.asked.has(key)) this.asked.set(key, row);
-        if (whole) this.standing.set(key, digestOf(row, this.compared(row)));
+        if (whole) this.standing.set(key, digestOf(row, this.compared(row, this.contactOf(row))));
       }
     };
   }
@@ -200,15 +208,20 @@ export class ChangedSinceSnapshot {
     sent: readonly UnconfirmedRow[] = [],
     only?: readonly string[],
   ): Promise<void> {
-    if (only)
-      return this.keep(
-        tally,
-        rows.filter(({ Id }) => only.includes(String(Id))),
-        sent,
-      );
     if (this.held.size === 0) this.held = new Set(rows.flatMap((row) => Object.keys(row)));
+    const { snapshotId, objectApiName } = this;
+    const { people } = this.run;
+    if (only) {
+      const [left, done] = [true, false].map((of) =>
+        rows.filter(({ Id }) => only.includes(String(Id)) === of),
+      );
+      await people?.readBack(snapshotId, objectApiName, done, (row) => this.compared(row));
+      return this.keep(tally, left, sent);
+    }
     // Read again while they are written, rows are those of the batch before still.
-    if (!rows.some((row) => this.last.has(idKey(String(row.Id))))) this.last = new Map();
+    const again = rows.some((row) => this.last.has(idKey(String(row.Id))));
+    if (!again) this.last = new Map();
+    await people?.load(objectApiName, rows);
     const sentOf = new Map(sent.map((row) => [idKey(row.id), row]));
     const changed = rows.flatMap((row) => this.changeOf(row, sentOf.get(idKey(String(row.Id)))));
     const whose = await this.whose(changed.filter(({ fields }) => fields.length > 0));
@@ -224,25 +237,41 @@ export class ChangedSinceSnapshot {
     });
     if (lines.length > 0) await this.write(lines);
     this.count(tally, lines);
+    const rowOf = new Map(changed.map(({ row }) => [String(row.Id), row]));
+    for (const line of lines) {
+      const contact = this.contactOf(rowOf.get(line.Id) ?? {});
+      if (contact) await people?.alsoOnContact(contact, line);
+    }
+    await people?.read(snapshotId, objectApiName, rows, (row) => this.compared(row), again);
     for (const row of rows) this.last.set(idKey(String(row.Id)), row);
   }
 
   /**
    * Of an update the org answered, the rows that may hold what it sent though
    * it refused them: what it sent of each field is kept, for the resume that
-   * reads them again to know it from what someone typed.
+   * reads them again to know it from what someone typed. Of contacts, what
+   * each one holds is, for its person account to be told by.
    *
    * @param answers - The org's, row by row.
    * @param halves - The records a text alone of which it wrote.
    */
   async mayHold(
     sentRows: readonly Row[],
-    answers: ReadonlyArray<{ errors?: unknown } | undefined>,
+    answers: ReadonlyArray<{ success?: boolean; errors?: unknown } | undefined>,
     halves: readonly string[],
   ): Promise<void> {
-    const rows = sentRows.filter(
-      ({ Id }, at) => mayHoldWhatWasSent(answers[at]?.errors) || halves.includes(String(Id)),
+    const may = ({ Id }: Row, at: number): boolean =>
+      mayHoldWhatWasSent(answers[at]?.errors) || halves.includes(String(Id));
+    await this.run.people?.answered(
+      this.objectApiName,
+      sentRows,
+      (at) => {
+        const done = answers[at]?.success === true;
+        return { done, wrote: done || may(sentRows[at], at) };
+      },
+      (id) => this.last.get(idKey(id)),
     );
+    const rows = sentRows.filter(may);
     if (rows.length === 0) return;
     const sentOf = ({ Id: _id, ...values }: Row): SentValues =>
       Object.fromEntries(
@@ -251,22 +280,41 @@ export class ChangedSinceSnapshot {
     await this.write(rows.map((row) => ({ Id: String(row.Id), sent: sentOf(row) })));
   }
 
-  /** The fields of a row that are compared: those the run writes, that the snapshot holds. */
-  private compared(row: Row): string[] {
-    return this.fieldsOf(row).filter((field) => this.held.has(field));
+  /**
+   * The fields of a row that are compared: those the run writes, that the
+   * snapshot holds. Of a person whose contact is given, those the run left
+   * nothing in under its other name.
+   */
+  private compared(row: Row, contact?: ContactOfPerson): string[] {
+    const fields = this.fieldsOf(row).filter((field) => this.held.has(field));
+    return contact ? fields.filter((field) => contact.left(field) === undefined) : fields;
+  }
+
+  private contactOf(row: Row): ContactOfPerson | undefined {
+    return this.run.people?.contactOf(this.objectApiName, row);
   }
 
   /** What `row` holds that the snapshot does not, nor a line kept since; nothing when nothing does. */
   private changeOf(row: Row, unconfirmed: UnconfirmedRow | undefined): Changed[] {
     const key = idKey(String(row.Id));
-    const before = this.last.get(key) ?? this.asked.get(key);
+    const again = this.last.get(key);
+    const before = again ?? this.asked.get(key);
     const digest = this.standing.get(key);
-    const compared = this.compared(row);
-    if (before === undefined && (digest === undefined || digest === digestOf(row, compared))) {
-      return [];
-    }
+    const contact = again ? undefined : this.contactOf(row);
+    const compared = this.compared(row, contact);
     // Known by a digest alone, every field is kept: those that did not change say the same.
-    const differ = before ? compared.filter((field) => !same(before[field], row[field])) : compared;
+    const known = digest === undefined || digest === digestOf(row, compared) ? [] : compared;
+    const ofPerson = contact
+      ? this.compared(row).filter((field) => {
+          const left = contact.left(field);
+          return left !== undefined && left !== valueDigest(row[field]);
+        })
+      : [];
+    const differ = [
+      ...(before ? compared.filter((field) => !same(before[field], row[field])) : known),
+      ...ofPerson,
+    ];
+    if (differ.length === 0) return [];
     const noted = this.noted.get(key);
     const sent = { ...noted?.sent, ...sentIn(unconfirmed) };
     const own = differ.filter((field) => sent[field] === valueDigest(row[field]));
@@ -282,7 +330,10 @@ export class ChangedSinceSnapshot {
         row,
         fields,
         sent: Object.fromEntries(newly.map((field) => [field, sent[field]])),
-        ...(unconfirmed && unconfirmed.each === undefined ? { untold: true as const } : {}),
+        ...((unconfirmed && unconfirmed.each === undefined) ||
+        (!contact && !again && this.run.people?.mayBeTheRuns(this.objectApiName, row, fields))
+          ? { untold: true as const }
+          : {}),
       },
     ];
   }

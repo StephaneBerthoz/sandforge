@@ -77,7 +77,7 @@ import {
 
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { COPY_FLAG } from '../../core/common/calendarRows.js';
-import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { holdsLetterOrDigit } from '../../core/common/redrawnText.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
@@ -153,6 +153,7 @@ const NOT_MASKED_COLUMNS: ReadonlySet<string> = new Set([
   'id',
   'attributes',
   PERSON_ACCOUNT_FLAG.toLowerCase(),
+  PERSON_CONTACT_FIELD.toLowerCase(),
   COPY_FLAG.toLowerCase(),
 ]);
 

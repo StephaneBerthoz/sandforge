@@ -30,6 +30,15 @@ describe('what a snapshot keeps of records changed since', () => {
     expect(isSideName('Contact')).toBe(false);
   });
 
+  it('is nothing of a contact a line says only what the run left on', async () => {
+    const kept = await keptOf(
+      { Id: ONE, left: { Email: 'a' }, refused: true },
+      { Id: TWO, left: { Email: 'b' } },
+      { Id: TWO, now: { Email: 'c' } },
+    );
+    expect([...kept]).toEqual([[TWO, { Id: TWO, now: { Email: 'c' } }]]);
+  });
+
   it('is what the last line of a record says of each field, whichever length its Id is written in', async () => {
     const kept = await keptOf(
       { Id: `${ONE}AAA`, now: { Phone: '1', LastName: 'Ash' }, sent: { Email: 'a' } },

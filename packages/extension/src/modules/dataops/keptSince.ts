@@ -30,6 +30,14 @@ export interface SinceLine {
   unsure?: Row;
   /** What the run had sent of it, and may have left there. */
   sent?: SentValues;
+  /**
+   * Of a contact, digests of what each field the run masks held once it was
+   * done with it, for its person account to be told by
+   * (`personMaskedTwice.ts`), `refused` when the org refused it: it is tried
+   * again. Nothing else reads them.
+   */
+  left?: SentValues;
+  refused?: true;
 }
 
 /** The object under which a snapshot keeps, beside an object's rows, what they held since. */
@@ -52,7 +60,7 @@ export async function keptSinceIn(
   const kept = new Map<string, SinceLine>();
   for await (const batch of lines ?? []) {
     for (const line of batch as unknown as readonly SinceLine[]) {
-      if (typeof line.Id !== 'string') continue;
+      if (typeof line.Id !== 'string' || !(line.now ?? line.unsure ?? line.sent)) continue;
       const key = idKey(line.Id);
       const before = kept.get(key);
       kept.set(key, withLine(before, line));
