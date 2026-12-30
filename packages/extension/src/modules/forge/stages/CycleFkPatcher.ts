@@ -105,6 +105,7 @@ import {
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
 import { setByOthersNote } from './LookupsLeftOwed.js';
+import { CANCELLED_BEFORE_THEM } from './lookupsAtTheStop.js';
 import { LookupsOwed, recordToName, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
@@ -1314,7 +1315,7 @@ export class CycleFkPass {
           ? [
               {
                 recordSummary: `${[...this.notSentObjects].join(', ')}: ${notSent} lookup${notSent === 1 ? '' : 's'} not sent`,
-                messages: ['The run was cancelled before they were filled in: they stay empty.'],
+                messages: [CANCELLED_BEFORE_THEM],
               },
             ]
           : [];

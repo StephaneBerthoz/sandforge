@@ -13,6 +13,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
 import { loadOrg, makeConn } from './sfSession.js';
 import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
+import { STOPPED_BEFORE_THEM } from '../src/modules/forge/stages/lookupsAtTheStop.js';
 import { callsOutIn } from '../src/modules/sync/callsOut.js';
 import { typedWord } from './invocation.js';
 import { failureAnswer } from './jsonFailure.js';
@@ -354,11 +355,17 @@ describe('sandforge clone, the network gone as it sets its last lookup', () => {
       );
       if (mode.length > 0) {
         const { result } = JSON.parse(said.find((line) => line.startsWith('{')) ?? '{}') as {
-          result: { errors: Array<{ lookupsOwed?: unknown }> };
+          result: {
+            errors: Array<{ lookupsOwed?: unknown; samples: Array<{ messages: string[] }> }>;
+          };
         };
         expect(result.errors.flatMap(({ lookupsOwed }) => lookupsOwed ?? [])).toEqual([
           { objectApiName: 'Contact', field: 'ReportsToId', count: 1, recordIds: [REPORT_THERE] },
         ]);
+        // Every note of the lookup says what fills it in: none that it stays empty for good.
+        expect(
+          result.errors.flatMap(({ samples }) => samples.flatMap(({ messages }) => messages)),
+        ).toEqual(result.errors.map(() => STOPPED_BEFORE_THEM));
       }
 
       // The line given sets the lookup, and writes nothing else.

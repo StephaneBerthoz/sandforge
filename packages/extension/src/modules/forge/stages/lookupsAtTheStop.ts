@@ -21,6 +21,10 @@ const OWED_PAGE = 2_000;
 export const STOPPED_BEFORE_THEM =
   'The run stopped before they were filled in: they stay empty until it is taken up, which fills them in.';
 
+/** What a pass a cancel stopped says of the lookups it did not send, nothing taking its run up. */
+export const CANCELLED_BEFORE_THEM =
+  'The run was cancelled before they were filled in: they stay empty.';
+
 /** The run that stops. */
 export interface RunStopping {
   /** Its journal; none of a run nothing takes up. */
@@ -73,7 +77,15 @@ export function nameLookupsLeft(
     .filter(({ sourceRefId }) => remapper.get(sourceRefId) !== undefined)
     .forEach(take);
   if (owed.count === 0) return;
-  for (const report of errors) delete report.lookupsOwed;
+  for (const report of errors) {
+    delete report.lookupsOwed;
+    // The pass said for good of them what the run that takes this one up undoes.
+    report.samples = report.samples.map((sample) =>
+      sample.messages.includes(CANCELLED_BEFORE_THEM)
+        ? { ...sample, messages: [STOPPED_BEFORE_THEM] }
+        : sample,
+    );
+  }
   errors.push(
     ...owed.list().map((lookup): ExecutionObjectError => ({
       objectApiName: lookup.objectApiName,

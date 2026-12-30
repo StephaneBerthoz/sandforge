@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { STOPPED_BEFORE_THEM, nameLookupsLeft } from './lookupsAtTheStop.js';
+import { CANCELLED_BEFORE_THEM, STOPPED_BEFORE_THEM, nameLookupsLeft } from './lookupsAtTheStop.js';
 import { lookupsOwedIn } from './lookupsOwed.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -94,6 +94,34 @@ describe('nameLookupsLeft', () => {
     expect(lookupsOwedIn(run.errors)).toEqual([
       { ...owed[0], count: 2, recordIds: [id('003', 901), id('003', 902)] },
     ]);
+  });
+
+  it('says of those a cancel kept its pass from sending that they are filled in once it is taken up', () => {
+    const cancelled = (): ExecutionObjectError => ({
+      objectApiName: '__pass2__',
+      stage: 'insert',
+      failedCount: 3,
+      attemptedCount: 3,
+      samples: [
+        { recordSummary: 'Contact: 2 lookups not sent', messages: [CANCELLED_BEFORE_THEM] },
+        { recordSummary: 'Contact 1', messages: ['refused by the target'] },
+      ],
+    });
+    const run = stopping([reportsTo(1, 9), reportsTo(2, 9)], [cancelled()]);
+
+    nameLookupsLeft(run, every);
+
+    expect(run.errors[0]).toEqual({
+      ...cancelled(),
+      samples: [
+        { recordSummary: 'Contact: 2 lookups not sent', messages: [STOPPED_BEFORE_THEM] },
+        { recordSummary: 'Contact 1', messages: ['refused by the target'] },
+      ],
+    });
+    // Nothing takes up a run that keeps no journal: they stay empty.
+    const unkept = [cancelled()];
+    nameLookupsLeft({ ...run, store: undefined, errors: unkept }, every);
+    expect(unkept).toEqual([cancelled()]);
   });
 
   it('leaves out what no run sets: one only an insert sets, one at a record left out, one someone set since', () => {
