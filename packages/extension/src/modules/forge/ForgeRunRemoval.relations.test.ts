@@ -287,7 +287,12 @@ describe('removing accounts whose contacts are related to other accounts', () =>
 
     const outcome = await removeRunRecords(org, PLAN, options({ includeChanged: true }));
 
-    expect(outcome.objects[1]).toMatchObject({ deleted: 0, refused: 0, heldUnread: 1 });
+    expect(outcome.objects[1]).toMatchObject({
+      deleted: 0,
+      refused: 0,
+      keptDependents: 1,
+      reasons: [expect.stringMatching(/^Kept: the org did not give all the AccountContactRelation/)],
+    });
     expect(org.all('Account')).toHaveLength(2);
     expect(org.all(RELATION).map((row) => row.Id)).toContain(id('07k', 4));
   });
