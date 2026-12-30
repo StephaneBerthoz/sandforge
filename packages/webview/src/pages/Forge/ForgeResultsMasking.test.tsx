@@ -208,7 +208,7 @@ describe('ForgeResultsMasking', () => {
     ).toEqual([
       'Not looked for: the names of 1,200 Contact records that the Case records point at, ' +
         'which could not be read (INVALID_FIELD).',
-      'Not looked for: the people the Account records lead to through Contact, which could not ' +
+      'Not looked for: the names the Account records lead to through Contact, which could not ' +
         'be read (INVALID_FIELD).',
     ]);
     const said = (testId: string): string => screen.getByTestId(testId).textContent ?? '';

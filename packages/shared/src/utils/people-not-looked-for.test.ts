@@ -17,7 +17,7 @@ describe('peopleNotLookedForWords', () => {
         '(INVALID_FIELD)',
       'the name of 1 Lead record the Case records point at, which could not be read ' +
         '(RECORD_NOT_VISIBLE)',
-      'the people the Case records lead to through CaseContactRole, which could not be read ' +
+      'the names the Case records lead to through CaseContactRole, which could not be read ' +
         '(INSUFFICIENT_ACCESS). A text may still hold one of these names: give the user who reads ' +
         'them access to these records and to the fields that hold their names, then verify again',
     ]);

@@ -5104,7 +5104,7 @@
     "totals": "Guardados: {{kept}} · Verificados: {{verified}} · Sumidos desde então: {{gone}} · Não lidos: {{notRead}} · Solicitações: {{requests}} · {{seconds}} s",
     "peopleNotRead_one": "Não procurado: o nome de {{formatted}} registro de {{object}} para o qual apontam os registros de {{from}}, que não pôde ser lido ({{code}}).",
     "peopleNotRead_other": "Não procurados: os nomes de {{formatted}} registros de {{object}} para os quais apontam os registros de {{from}}, que não puderam ser lidos ({{code}}).",
-    "peopleNotReadThrough": "Não procuradas: as pessoas a que os registros de {{from}} levam por meio de {{object}}, que não pôde ser lido ({{code}}).",
+    "peopleNotReadThrough": "Não procurados: os nomes a que os registros de {{from}} levam por meio de {{object}}, que não pôde ser lido ({{code}}).",
     "peopleNotReadNext": "Um texto ainda pode conter um desses nomes. Dê ao usuário que os lê acesso a esses registros e aos campos que contêm o nome deles, e verifique de novo.",
     "ownersKept": "Os nomes dos usuários não foram procurados: a execução manteve os mesmos proprietários.",
     "stoppedAtBound": "Parou no limite de {{max}} solicitações: na linha de comando, verify com um --max-requests maior lê o restante.",

@@ -722,7 +722,7 @@ describe('the attestation of a clone', () => {
         'not be read (INVALID_FIELD).\n',
     );
     expect(markdown).toContain(
-      '\nNot looked for: the people the Case records lead to through CaseContactRole, which ' +
+      '\nNot looked for: the names the Case records lead to through CaseContactRole, which ' +
         'could not be read (INSUFFICIENT_ACCESS). A text may still hold one of these names',
     );
     expect(markdown).toContain(

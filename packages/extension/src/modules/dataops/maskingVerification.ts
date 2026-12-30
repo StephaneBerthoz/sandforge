@@ -26,7 +26,9 @@
  *   writes, and a contact's composed `Name` read as another record's. Of a
  *   masking that replaces the recognized personal fields, the people its
  *   records point at and that it did not mask are read in the org, and looked
- *   for in the same texts (`PeopleAMaskingLeft`).
+ *   for in the same texts (`PeopleAMaskingLeft`). In the texts it redacted of
+ *   the records tied to an account it masked, or to any for such a masking,
+ *   the company it is (`CompaniesAMaskingLeft`).
  * The words that may be such a name or a sentence's, "please mark stone", are
  * said for someone to read, and the verdict does not count them.
  * A record the org no longer gives back by Id, and one not read, are counted
@@ -89,6 +91,7 @@ import { isFilledValue } from './personalDataFields.js';
 import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince.js';
 import type { MaskingRunKept } from './MaskingCheckpointStore.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
+import { CompaniesAMaskingLeft } from './companiesAMaskingLeft.js';
 import { keptPeople, type KeptPeople, type NamesFound } from './keptPeople.js';
 import { PeopleAMaskingLeft } from './peopleAMaskingLeft.js';
 import { fieldsSomeoneWrites } from './runFullNames.js';
@@ -668,20 +671,35 @@ export async function verifyMasking(
     const batches = await reads.kept(snapshotId, objectApiName, size);
     return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
   };
-  /** Of a masking of the recognized personal fields, those its records point at and that it did not mask. */
-  const others =
-    toVerify.from !== 'clone' && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID
-      ? new PeopleAMaskingLeft({
-          describe: (objectApiName) => asked(() => reads.describe(objectApiName)),
-          query: counted,
-          byId: (objectApiName) => byIdReads(counted, objectApiName),
+  const everyone = toVerify.from !== 'clone' && toVerify.template?.id === AUTO_PERSONAL_TEMPLATE_ID;
+  /** The companies the texts it redacted are to name no more. */
+  const companies = isOfAClone
+    ? undefined
+    : new CompaniesAMaskingLeft(
+        {
+          describe: (name) => asked(() => reads.describe(name)),
+          rows: async (name, soql) => (await byIdReads(counted, name).query(soql)).records,
           hasRoom: () => requests() < maxRequests,
           onBound: () => {
             stoppedAtBound = true;
           },
-          stopped: () => options.signal?.aborted === true,
-        })
-      : undefined;
+        },
+        everyone,
+      );
+  /** Of a masking of the recognized personal fields, those its records point at and that it did not mask. */
+  const others = everyone
+    ? new PeopleAMaskingLeft({
+        companies: (accounts) => companies?.take(accounts),
+        describe: (objectApiName) => asked(() => reads.describe(objectApiName)),
+        query: counted,
+        byId: (objectApiName) => byIdReads(counted, objectApiName),
+        hasRoom: () => requests() < maxRequests,
+        onBound: () => {
+          stoppedAtBound = true;
+        },
+        stopped: () => options.signal?.aborted === true,
+      })
+    : undefined;
   const people =
     toVerify.from === 'clone'
       ? undefined
@@ -695,6 +713,14 @@ export async function verifyMasking(
           (object, id) => others?.masked(object, id),
           everyForm,
         );
+
+  const overACompany = (rule: MaskingRuleKept): boolean =>
+    rule.objectApiName.toLowerCase() === 'account' &&
+    rule.fieldApiName.toLowerCase() === 'name' &&
+    rule.method !== 'redact';
+  if (toVerify.rules.some(overACompany)) {
+    await companies?.takeKept(readable, toVerify.parts, (name, id) => others?.masked(name, id));
+  }
 
   // The people first: what each is named now tells a name left from one the masking wrote.
   const inOrder = [
@@ -861,7 +887,11 @@ export async function verifyMasking(
     // Whom its texts may name, though the masking did not mask them.
     const mayNameOthers =
       others !== undefined && text.some((f) => written.has(f.name.toLowerCase()));
-    const pointed = mayNameOthers ? others.lookupsOf(describe) : [];
+    const redacts = masked.some(({ rule }) => rule.method === 'redact');
+    const pointed = [
+      ...(mayNameOthers ? others.lookupsOf(describe) : []),
+      ...((redacts && companies?.lookupsOf(describe)) || []),
+    ];
     const columns = [
       ...new Set([
         ...masked.map((f) => f.name),
@@ -917,13 +947,12 @@ export async function verifyMasking(
           notRead(ids.length, unreadCodeOf(err));
           continue;
         }
-        if (mayNameOthers) {
-          const rows = ids.flatMap((id) => {
-            const current = held.get(keyOf(id));
-            return current ? [{ ...current, Id: id }] : [];
-          });
-          await others.readFor(objectApiName, describe, rows);
-        }
+        const readBackRows = ids.flatMap((id) => {
+          const current = held.get(keyOf(id));
+          return current ? [{ ...current, Id: id }] : [];
+        });
+        if (mayNameOthers) await others.readFor(objectApiName, describe, readBackRows);
+        if (redacts) await companies?.readFor(objectApiName, describe, readBackRows, others);
         for (const row of batch) {
           if (!isRecordId(row.Id)) continue;
           const id = row.Id;
@@ -988,7 +1017,7 @@ export async function verifyMasking(
           const named = people !== undefined && !people.empty;
           const isNothingSought =
             needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named;
-          if (isNothingSought && !others) continue;
+          if (isNothingSought && !others && !(redacts && companies?.areSought)) continue;
           // Its own names, where its rules write them as they were.
           const keptAs = (name: string): unknown =>
             takenAway.some((field) => field.name.toLowerCase() === name.toLowerCase())
@@ -1030,6 +1059,12 @@ export async function verifyMasking(
                   ? others?.heldIn(value, record)
                   : undefined;
             if (other === 'name') found.push('name');
+            if (
+              rule?.method === 'redact' &&
+              companies?.leftIn(value, record, valueOf(row, field.name))
+            ) {
+              found.push('company');
+            }
             const names = looked ? people.foundIn(value, record, beside) : undefined;
             const doubts = looked ? people.doubtsIn(value, record, beside) : undefined;
             if (found.length === 0 && !inALink && !names && !doubts && other === undefined)
@@ -1123,7 +1158,8 @@ export async function verifyMasking(
   };
   const unseen = said.some((o) => (o.fieldsUnseen ?? o.textsNotRead ?? []).length > 0);
   if (history.some((h) => h.unread === 'MAX_REQUESTS')) stoppedAtBound = true;
-  const peopleNotRead = others?.notRead() ?? {};
+  const notNamed = [...(others?.notRead().peopleNotRead ?? []), ...(companies?.notRead ?? [])];
+  const peopleNotRead = notNamed.length > 0 ? { peopleNotRead: notNamed } : {};
   const verdict: MaskingVerdict =
     totals.valuesLeft + totals.foundElsewhere + totals.historyLeft + (totals.feedLeft ?? 0) > 0
       ? 'left'

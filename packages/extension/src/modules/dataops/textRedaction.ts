@@ -239,6 +239,8 @@ export interface NamesAround {
   loginOf?: (login: string, isSaid?: boolean) => LoginHeld | undefined;
   /** Whether a word is the first or the last name of someone the run copies, and no word of a sentence. */
   isAName?: (word: string) => boolean;
+  /** Set where the record's own names are not among those {@link foundIn} finds. */
+  withoutItsOwn?: true;
 }
 
 /** A login made of the names of someone: what it becomes, and whose it is. */

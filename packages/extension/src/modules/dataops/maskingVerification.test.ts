@@ -646,6 +646,45 @@ describe('verifyMasking', () => {
       expect(typed.verdict).toBe('left');
     });
 
+    it('counts the company of the account it left, named still in a text it redacted', async () => {
+      const ACCOUNT = '001000000000001AAA';
+      const verified = async (now: string, seen = true) => {
+        const org = casesOf(now, { AccountId: ACCOUNT });
+        const { describe, query } = org;
+        const kept = { attributes: { type: 'Case' }, Id: CASE, Description: 'Quorvath Reliures' };
+        org.kept = async () =>
+          (async function* () {
+            yield [kept];
+          })();
+        org.describe = async (name) => {
+          const described = (await describe(name)) as { fields: unknown[] };
+          const lookup = { name: 'AccountId', type: 'reference', referenceTo: ['Account'] };
+          return name === 'Case' ? { fields: [...described.fields, lookup] } : described;
+        };
+        org.query = async (soql) => {
+          if (!/ FROM Account /.test(soql)) return query(soql);
+          org.soql.push(soql);
+          const account = { Id: ACCOUNT, Name: 'Quorvath Reliures' };
+          return { totalSize: seen ? 1 : 0, records: seen ? [account] : [] };
+        };
+        return { org, verified: await verifyMasking(org, ofCases(), OPTIONS) };
+      };
+
+      const left = await verified('Quorvath Reliures');
+      expect(left.verified.objects[0]!.elsewhere).toEqual([
+        { fieldApiName: 'Description', as: 'company', records: 1, ids: [CASE] },
+      ]);
+      expect(left.verified.verdict).toBe('left');
+      expect(left.org.soql.filter((soql) => / FROM Account /.test(soql))).toHaveLength(1);
+
+      expect((await verified('Global Tech')).verified.verdict).toBe('clean');
+      const unseen = (await verified('Global Tech', false)).verified;
+      expect(unseen.verdict).toBe('incomplete');
+      expect(unseen.peopleNotRead).toEqual([
+        { objectApiName: 'Account', code: 'RECORD_NOT_VISIBLE', people: 1, from: ['Case'] },
+      ]);
+    });
+
     it('looks for none of a masking of chosen fields, and asks nothing more', async () => {
       const org = casesOf('PARCEL OF JEANNE MARTINEZ FOR THE FAIR');
       const verified = await verifyMasking(org, ofCases('tpl-gdpr-standard'), OPTIONS);

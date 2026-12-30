@@ -8,6 +8,7 @@
 import type { MaskingTiedObject } from '@sandforge/shared';
 
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
+import { readsOfCompanies } from './companiesOfTheRows.js';
 import { feedOf } from './maskingFeed.js';
 import { historyFieldNames, historyOf, namesPerStatement } from './maskingHistory.js';
 import { mayHoldAValueKept, readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
@@ -62,7 +63,8 @@ export function slicesHeld(
  * @param everyone - Whether the masking replaces the recognized personal
  *   fields: whom the records point at and it does not mask is read too, for
  *   the texts someone writes: whom a relation ties to them past its first page
- *   is not counted.
+ *   is not counted. So are the companies they are tied to, looked for in the
+ *   texts of any masking that writes over the names of the accounts.
  * @param tied - The records of other objects tied to those, as the plan
  *   counted them: read for the values the masking takes away (`tiedRequests`).
  */
@@ -72,6 +74,9 @@ export function verificationRequests(
 ): number {
   const names = new Set(objects.map((o) => o.objectApiName.toLowerCase()));
   const whole = new Set(objects.filter((o) => !o.where?.trim()).map((o) => o.objectApiName));
+  const masksNamesOfAccounts = objects.some(
+    ({ objectApiName, masked }) => objectApiName === 'Account' && masked.includes('Name'),
+  );
   let sent = 0;
   let encrypted = false;
   for (const { objectApiName, described, masked, slices } of objects) {
@@ -92,6 +97,15 @@ export function verificationRequests(
     const batches = slices.reduce((sum, rows) => sum + Math.ceil(rows / RECORDS_PER_CALL), 0);
     sent += batches * Math.max(1, readGroups([...columns]).length);
     if (people) sent += batches * readsOfPeopleNotMasked(objectApiName, fields, whole);
+    // The companies its texts may name: those of the accounts a lookup names are read with the people.
+    const companies = everyone || masksNamesOfAccounts;
+    if (companies && fields.some((field) => isText(field) && written.includes(field.name))) {
+      const { through, accounts } = readsOfCompanies(
+        fields,
+        everyone && !whole.has('Account') ? 1 : 0,
+      );
+      sent += batches * (through > 0 ? through + accounts : 0);
+    }
     encrypted ||= batches > 0 && fields.some(({ type }) => type === ENCRYPTED_FIELD_TYPE);
     const rows = slices.reduce((sum, each) => sum + each, 0);
     if (historyOf(described)) {

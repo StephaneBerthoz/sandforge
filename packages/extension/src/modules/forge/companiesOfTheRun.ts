@@ -20,6 +20,18 @@ import { namesCompany, type KnownValue } from '../dataops/textRedaction.js';
 
 type SourceRow = Readonly<Record<string, unknown>>;
 
+/**
+ * Whether a text names a company the run wrote no name of on a record, one of
+ * those it makes up in its place aside: "Evergreen Co" for "Evergreen Inc".
+ */
+export function namesCompanyAsIs(text: string, company: KnownValue): boolean {
+  const rest = MADE_UP_COMPANIES.reduce(
+    (kept, name) => (name === company.original.trim() ? kept : kept.split(name).join(' ')),
+    text,
+  );
+  return namesCompany(rest, company, true);
+}
+
 /** The companies of a run: see the module's comment. */
 export class CompaniesOfTheRun {
   private readonly names = new RunNames();
@@ -93,18 +105,9 @@ export class CompaniesOfTheRun {
         text,
       );
       // One of those the run makes up may be there for a company it did not copy.
-      const madeUp = companies.some((company) => this.outside.has(company))
-        ? MADE_UP_COMPANIES
-        : [];
+      const someOutside = companies.some((company) => this.outside.has(company));
       return companies.filter((company) =>
-        namesCompany(
-          madeUp.reduce(
-            (kept, name) => (name === company.original.trim() ? kept : kept.split(name).join(' ')),
-            rest,
-          ),
-          company,
-          true,
-        ),
+        someOutside ? namesCompanyAsIs(rest, company) : namesCompany(rest, company, true),
       );
     };
     const named = left();

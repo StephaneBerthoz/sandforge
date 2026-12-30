@@ -258,7 +258,7 @@ function hasNoSuchObject(err: unknown): boolean {
 }
 
 /** The lookups of an object's records at accounts, by name. */
-function lookupsAtAccounts(fields: readonly PointingField[]): string[] {
+export function lookupsAtAccounts(fields: readonly PointingField[]): string[] {
   return fields.flatMap(({ name, queryable, referenceTo }) =>
     queryable !== false && referenceTo?.includes(ACCOUNT) ? [name] : [],
   );

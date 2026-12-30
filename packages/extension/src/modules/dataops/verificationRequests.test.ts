@@ -51,6 +51,7 @@ describe('verificationRequests', () => {
     const lookups = [
       { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
       { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
+      { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
     ];
     const cases: ObjectToVerify = {
       objectApiName: 'Case',
@@ -61,10 +62,10 @@ describe('verificationRequests', () => {
     // The tasks, events and emails tied to them are read either way: what is asked besides is told apart.
     const besides = (...objects: ObjectToVerify[]): number =>
       verificationRequests(objects, { everyone: true }) - verificationRequests(objects);
-    // Of each two hundred, past the cases themselves: their roles, their contacts and their owners.
-    expect(besides(cases)).toBe(2 * 3);
+    // Of each two hundred, past the cases themselves: their roles, their contacts, their owners and their accounts.
+    expect(besides(cases)).toBe(2 * 4);
     // Of a masking that wrote none of its texts too: they may name them.
-    expect(besides({ ...cases, masked: ['Id', 'Rank__c'] })).toBe(2 * 3);
+    expect(besides({ ...cases, masked: ['Id', 'Rank__c'] })).toBe(2 * 4);
     // A text the org composes says nothing of its own.
     const composed = { ...description, createable: false, updateable: false };
     expect(
@@ -76,7 +77,30 @@ describe('verificationRequests', () => {
       slices: [],
       where: "LastName LIKE 'Q%'",
     });
-    expect(besides(cases, people)).toBe(2 * 3);
+    expect(besides(cases, people)).toBe(2 * 4);
+  });
+
+  it('counts the records an email is read through, for the company its text may name', () => {
+    const reference = (name: string, ...referenceTo: string[]) => ({
+      name,
+      type: 'reference',
+      referenceTo,
+    });
+    const body = { name: 'TextBody', type: 'textarea' };
+    const emails: ObjectToVerify = {
+      objectApiName: 'EmailMessage',
+      described: { fields: [body, reference('ParentId', 'Case')] },
+      masked: ['Id', 'TextBody'],
+      slices: [250],
+    };
+    const accounts = invoices({ objectApiName: 'Account', masked: ['Id', 'Name'], slices: [] });
+    const alone = verificationRequests([emails]);
+
+    // Of each two hundred, their cases; and the accounts of those, where the masking leaves them.
+    expect(verificationRequests([emails, accounts]) - alone).toBe(2);
+    const everyone = (...objects: ObjectToVerify[]): number =>
+      verificationRequests(objects, { everyone: true });
+    expect(everyone(emails) - everyone({ ...emails, described: { fields: [body] } })).toBe(2 * 2);
   });
 
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {

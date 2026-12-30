@@ -13,9 +13,12 @@
  * is replaced in any text, as is their last name after a civility; their first
  * or their last name alone, in those about them.
  *
+ * The companies those records are tied to are looked for with them, each by
+ * the name the run writes on its account (`CompaniesOfTheRows`).
+ *
  * What it takes is a name as the org holds it now: the objects with a text go
- * before the people ({@link textsFirst}), whose names a run resumed would else
- * find made up already. Someone the run leaves as they are, by its filter or
+ * before the people and the accounts ({@link textsFirst}), whose names a run
+ * resumed would else find made up already. Someone the run leaves as they are, by its filter or
  * its template, keeps their name in the texts too; but in a masking that
  * replaces the recognized personal fields, whose texts name nobody whatever
  * their own record keeps (`PeopleNotMasked`).
@@ -38,6 +41,7 @@ import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlVal
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
+import { CompaniesOfTheRows, masksACompany } from './companiesOfTheRows.js';
 import { feedOf } from './maskingFeed.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
 import { isOtherFirstNameField } from './firstNameFields.js';
@@ -119,8 +123,10 @@ const withTheirFirstName = (select: string, fields: ReadonlyArray<{ name: string
 
 /**
  * The objects of a masking, in the order it masks them: those that are people
- * last, where another has a text to redact, whose records' people are read by
- * the names the org still holds.
+ * last, and the accounts that are none before them, where another has a text
+ * to redact, whose records' people and companies are read by the names the org
+ * still holds. A text of a person names their company, one of an account its
+ * people: the people go last, since the run holds the companies it masked.
  *
  * @param rulesOf - The template's rules for an object, its person accounts' among them.
  */
@@ -133,11 +139,13 @@ export function textsFirst<T>(
       field: fieldPattern.slice(fieldPattern.indexOf('.') + 1),
       redacts: ruleType === 'redact',
     }));
-    return { object, people: masksAPerson(rules), redacts: rules.some((rule) => rule.redacts) };
+    const [name = ''] = rulesOf(object).map(({ fieldPattern }) => fieldPattern.split('.')[0]);
+    const last = masksAPerson(rules) ? 2 : masksACompany(name, rules) ? 1 : 0;
+    return { object, last, redacts: rules.some((rule) => rule.redacts) };
   });
-  if (!read.some(({ people, redacts }) => redacts && !people)) return [...objects];
-  return [...read.filter(({ people }) => !people), ...read.filter(({ people }) => people)].map(
-    ({ object }) => object,
+  if (!read.some(({ last, redacts }) => redacts && last < 2)) return [...objects];
+  return [0, 1, 2].flatMap((turn) =>
+    read.filter(({ last }) => last === turn).map(({ object }) => object),
   );
 }
 
@@ -172,13 +180,50 @@ export class PeopleOfTheRows {
   /** Reads the people the run does not mask; undefined where their names stay in the texts too. */
   private notMasked: PeopleNotMasked | undefined;
 
+  /** The objects the org refused a read of, for the companies the texts are about. */
+  private readonly refusedForCompanies = new Set<string>();
+
+  private readonly companies: CompaniesOfTheRows;
+
   constructor(private readonly reads: PeopleReads) {
     this.notMasked = this.others();
+    const accounts = reads.objects.find(({ objectApiName }) => sameName(objectApiName, 'Account'));
+    this.companies = new CompaniesOfTheRows({
+      engine: reads.engine,
+      everyone: reads.automatic !== undefined,
+      describe: (name) => this.asked(name, () => reads.describe(name), this.refusedForCompanies),
+      rows: (name, ids, statement) =>
+        this.inParts(name, ids, (part) => statement(listed(part)), this.refusedForCompanies),
+      masked: async () => {
+        const masked = accounts && (await this.asked('Account', accounts.masked));
+        const rules = (masked?.rules ?? []).map(({ fieldApiName, method }) => ({
+          field: fieldApiName,
+          redacts: method === 'redact',
+        }));
+        return masked && masksACompany('Account', rules)
+          ? { ...masked, where: accounts.where }
+          : undefined;
+      },
+      notGiven: (name, err) => {
+        if (!this.refusedForCompanies.has(name)) this.leftOut(name, err);
+      },
+    });
+  }
+
+  /** Note an object some of whose people or companies the org did not give, told once. */
+  private leftOut(objectApiName: string, err: unknown): void {
+    if (this.notGiven.has(objectApiName)) return;
+    this.notGiven.add(objectApiName);
+    const { about, log } = this.reads;
+    log(
+      `[WARN] ${about}: ${objectApiName} was not read whole for whom the texts are about, whose ` +
+        `name may stay in them: ${extractErrorMessage(err)}`,
+    );
   }
 
   /** How the people the run does not mask are read, into the names it holds now. */
   private others(): PeopleNotMasked | undefined {
-    const { automatic, describe, conn, engine, about, log, asked, halted } = this.reads;
+    const { automatic, describe, conn, engine, about, asked, halted } = this.reads;
     if (!automatic) return undefined;
     return new PeopleNotMasked({
       names: this.names,
@@ -187,20 +232,13 @@ export class PeopleOfTheRows {
       engine,
       asked: (name) => asked?.(`${about} query ${name}`),
       halted: () => halted?.() === true,
-      refused: (name, err) => {
-        if (this.notGiven.has(name)) return;
-        this.notGiven.add(name);
-        log(
-          `[WARN] ${about}: ${name} was not read whole for whom the texts are about, whose name ` +
-            `may stay in them: ${extractErrorMessage(err)}`,
-        );
-      },
+      refused: (name, err) => this.leftOut(name, err),
     });
   }
 
   /** The objects the org refused to give the lookups or the people of, whose names may stay in texts. */
   get notRead(): string[] {
-    return [...new Set([...this.refusedObjects, ...this.notGiven])];
+    return [...new Set([...this.refusedObjects, ...this.notGiven, ...this.refusedForCompanies])];
   }
 
   /**
@@ -226,7 +264,7 @@ export class PeopleOfTheRows {
   /**
    * What the texts of rows about to be masked are read for, row by row:
    * undefined for a row none of whose texts is redacted, or where the run
-   * masks no person's name.
+   * masks the name of no person and no company.
    *
    * @param rulesOf - The rules a row is masked by.
    * @returns Undefined when the run was stopped as it read them: the rows are
@@ -242,8 +280,13 @@ export class PeopleOfTheRows {
         ({ method, fieldApiName }) => method === 'redact' && isFilledValue(row[fieldApiName]),
       ),
     );
+    // Of the accounts, those without a text among them: the texts of their contacts say them.
+    await this.companies.take(objectApiName, rows);
     const people = texts.length > 0 ? await this.peopleObjects() : [];
-    if (texts.length === 0 || (people.length === 0 && !this.notMasked)) return () => undefined;
+    const ofNobody = people.length === 0 && !this.notMasked;
+    if (texts.length === 0 || (ofNobody && !(await this.companies.areSought()))) {
+      return () => undefined;
+    }
     if (this.known.size > PEOPLE_MOST || this.names.room === 0) {
       this.names = new RunNames();
       this.known.clear();
@@ -252,22 +295,36 @@ export class PeopleOfTheRows {
     // Of an object that is people itself, those of the rows, as they are read.
     const own = people.find((each) => sameName(each.objectApiName, objectApiName));
     let lookups: Map<string, Row>;
+    let companiesOf: Awaited<ReturnType<CompaniesOfTheRows['of']>>;
+    /** A row, with whom and what it points at. */
+    const withLookups = (row: Row): Row => ({ ...lookups.get(idKey(String(row['Id']))), ...row });
     try {
       if (own) this.take(own, await this.withFirstNames(own, rows));
-      lookups = await this.lookupsOf(objectApiName, texts, people);
+      const atPeople = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
+      const atCompanies = await this.companies.lookupsOf(objectApiName);
+      lookups = await this.lookupsOf(objectApiName, texts, [
+        ...new Set([...atPeople, ...atCompanies]),
+      ]);
       await this.read(
         people,
-        [...lookups.values()].flatMap((row) => Object.values(row)),
+        [...lookups.values()].flatMap((row) => atPeople.map((field) => row[field])),
       );
       await this.readNotMasked(objectApiName, texts, lookups);
+      companiesOf = await this.companies.of(objectApiName, texts.map(withLookups));
     } catch (err: unknown) {
       if (err instanceof StoppedShort) return undefined;
       throw err;
     }
     if (this.reads.halted?.() === true) return undefined;
     const { names } = this;
-    return (row) =>
-      names.empty ? undefined : names.around({ ...lookups.get(idKey(String(row['Id']))), ...row });
+    return (row) => {
+      const read = withLookups(row);
+      const companies = companiesOf(read);
+      if (!names.empty) return { ...names.around(read), companies };
+      return companies.length > 0
+        ? { companies, foundIn: () => [], withoutItsOwn: true }
+        : undefined;
+    };
   }
 
   /** Read who the rows point at and the run does not mask, where their names go too. */
@@ -289,7 +346,8 @@ export class PeopleOfTheRows {
   /**
    * About how many requests the texts of the rows of one statement send beside
    * their update: the reads of {@link of}, their lookups, then the people each
-   * may point at, those a relation ties to them past its first page left out;
+   * may point at, those a relation ties to them past its first page left out,
+   * and the companies, with the records they are read through;
    * of people whose first name the run leaves, that name; and, of an object the
    * org follows in the feed of its records, the call the texts go in apart
    * (`UpdatesWithoutPost.update`).
@@ -311,12 +369,18 @@ export class PeopleOfTheRows {
       this.notMasked && described
         ? readsOfPeopleNotMasked(objectApiName, described.fields, whole)
         : 0;
-    if (at.length === 0) return ofTheirOwn + notMasked + apart;
+    const ofCompanies = await this.companies.readsPerBatch(objectApiName);
+    if (at.length === 0) {
+      return ofTheirOwn + notMasked + apart + ofCompanies + (ofCompanies > 0 ? 1 : 0);
+    }
     // Every id goes to an object whose ids start as the org did not say.
     const reads = people.map(({ objectApiName: name, prefix }) =>
       prefix ? at.filter(({ to }) => to.some((each) => sameName(each, name))).length : at.length,
     );
-    return reads.reduce((sum, each) => sum + each, 1 + ofTheirOwn + notMasked + apart);
+    return reads.reduce(
+      (sum, each) => sum + each,
+      1 + ofTheirOwn + notMasked + apart + ofCompanies,
+    );
   }
 
   /** The objects of the run whose records are people. */
@@ -374,14 +438,13 @@ export class PeopleOfTheRows {
     });
   }
 
-  /** The lookups of rows at people, by the first fifteen characters of each row's id. */
+  /** The lookups of rows, by the first fifteen characters of each row's id. */
   private async lookupsOf(
     objectApiName: string,
     rows: readonly Row[],
-    people: readonly People[],
+    lookups: readonly string[],
   ): Promise<Map<string, Row>> {
     const held = new Map<string, Row>();
-    const lookups = (await this.lookupsAt(objectApiName, people)).map(({ field }) => field);
     if (lookups.length === 0) return held;
     const ids = rows.map(({ Id }) => Id).filter(mayBeAnId);
     const from = assertSoqlIdentifier(objectApiName);
@@ -471,22 +534,27 @@ export class PeopleOfTheRows {
   /**
    * The rows of ids, a statement's worth at a time.
    *
+   * @param refused - Where an object the org refuses is noted, as {@link asked} says.
    * @throws StoppedShort when the run is to make no call more before the last.
    */
   private async inParts(
     objectApiName: string,
     ids: readonly string[],
     statement: (part: readonly string[]) => string,
+    refused = this.refusedObjects,
   ): Promise<Row[]> {
     const { conn, asked, halted } = this.reads;
     const rows: Row[] = [];
     for (let at = 0; at < ids.length; at += IDS_PER_READ) {
       if (halted?.() === true) throw new StoppedShort();
       const soql = statement(ids.slice(at, at + IDS_PER_READ));
-      const read = await this.asked(objectApiName, () =>
-        rowsById(conn, objectApiName, soql).finally(() =>
-          asked?.(`${this.reads.about} query ${objectApiName}`),
-        ),
+      const read = await this.asked(
+        objectApiName,
+        () =>
+          rowsById(conn, objectApiName, soql).finally(() =>
+            asked?.(`${this.reads.about} query ${objectApiName}`),
+          ),
+        refused,
       );
       if (!read) break;
       rows.push(...read);
@@ -498,11 +566,17 @@ export class PeopleOfTheRows {
    * What a read answers, asked again on a failure that may pass; undefined for
    * one the org refuses, of an object not asked for again.
    *
+   * @param refused - Where that object is noted: a case whose account the user
+   *   does not see gives its other lookups all the same.
    * @throws StoppedShort when the run was stopped as it was asked again; the
    *   failure itself, when it may be gone by the next run.
    */
-  private async asked<T>(objectApiName: string, read: () => Promise<T>): Promise<T | undefined> {
-    if (this.refusedObjects.has(objectApiName)) return undefined;
+  private async asked<T>(
+    objectApiName: string,
+    read: () => Promise<T>,
+    refused = this.refusedObjects,
+  ): Promise<T | undefined> {
+    if (refused.has(objectApiName)) return undefined;
     const { about, log, halted } = this.reads;
     const stopped = (): boolean => halted?.() === true;
     try {
@@ -512,7 +586,7 @@ export class PeopleOfTheRows {
         if (stopped()) throw new StoppedShort();
         throw err;
       }
-      this.refusedObjects.add(objectApiName);
+      refused.add(objectApiName);
       log(
         `[WARN] ${about}: ${objectApiName} was not read for whom the texts are about, whose ` +
           `name may stay in them: ${extractErrorMessage(err)}`,

@@ -15,7 +15,7 @@ export function peopleNotLookedForWords({
   const lines = peopleNotRead.map(({ objectApiName, code, people, from }) => {
     const records = `the ${from.join(', ')} records`;
     return people === undefined
-      ? `the people ${records} lead to through ${objectApiName}, which could not be read (${code})`
+      ? `the names ${records} lead to through ${objectApiName}, which could not be read (${code})`
       : `the name${people === 1 ? '' : 's'} of ${people} ${objectApiName} ` +
           `record${people === 1 ? '' : 's'} ${records} point at, which could not be read (${code})`;
   });
