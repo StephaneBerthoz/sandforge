@@ -231,10 +231,11 @@ describe('findByKeys, as the target types its fields', () => {
 describe('findByKeys, of a key the dataset holds otherwise than its source', () => {
   const ADA = '003000000000001AAA';
   const BOB = '003000000000002AAA';
-  const written = { referenceId: 'Contact-1', fields: { Email: 'ada@x.test.invalid' } };
-  const other = { referenceId: 'Contact-2', fields: { Email: 'bob@x.test' } };
-  const asHeld = (masked: boolean): ReadonlyMap<string, KeyAsHeld> =>
-    new Map([['Contact-1', { fields: { Email: 'ada@x.test' }, masked }]]);
+  const written = { referenceId: 'Contact-1', fields: { Email: 'ada@acme.com.invalid' } };
+  const other = { referenceId: 'Contact-2', fields: { Email: 'bob@acme.com' } };
+  const asHeld: ReadonlyMap<string, KeyAsHeld> = new Map([
+    ['Contact-1', { fields: { Email: 'ada@acme.com' } }],
+  ]);
   const lookup = (rows: Row[], by: KeyedLookupBy): Promise<Map<string, string>> =>
     findByKeys(
       holding(rows),
@@ -245,31 +246,67 @@ describe('findByKeys, of a key the dataset holds otherwise than its source', () 
       new Map<string, string>(),
       by,
     );
+  /** The first contact looked up by one field, held as `held` and written as `made`. */
+  const lookedUp = (field: string, held: string, made: string, inTarget: string) =>
+    findByKeys(
+      holding([{ Id: ADA, [field]: inTarget }]),
+      undefined,
+      'Contact',
+      [field],
+      [{ referenceId: 'Contact-1', fields: { [field]: made } }],
+      new Map<string, string>(),
+      { asHeld: new Map([['Contact-1', { fields: { [field]: held } }]]) },
+    );
 
   it('finds the record by what its source held, and others by what they write', async () => {
     const found = await lookup(
       [
-        { Id: ADA, Email: 'ada@x.test' },
-        { Id: BOB, Email: 'bob@x.test' },
+        { Id: ADA, Email: 'ada@acme.com' },
+        { Id: BOB, Email: 'bob@acme.com' },
       ],
-      { asHeld: asHeld(false) },
+      { asHeld },
     );
 
     expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA, 'Contact-2': BOB });
   });
 
   it('then by the address made unreachable that an earlier run wrote', async () => {
-    const found = await lookup([{ Id: ADA, Email: 'ada@x.test.invalid' }], {
-      asHeld: asHeld(false),
-    });
+    const found = await lookup([{ Id: ADA, Email: 'ada@acme.com.invalid' }], { asHeld });
 
     expect(Object.fromEntries(found)).toEqual({ 'Contact-1': ADA });
   });
 
-  it('never by the value a masking made up, which may be someone else’s there', async () => {
-    const found = await lookup([{ Id: ADA, Email: 'ada@x.test.invalid' }], {
-      asHeld: asHeld(true),
-    });
+  it('never by a number or an address drawn for the run, nor by the value a masking made up', async () => {
+    // Drawn with a salt of the run's own, it is another one's there: a fictional number, a pseudonym.
+    for (const [field, held, made] of [
+      ['Phone', '+33123456789', '+33639981234'],
+      ['Email', `${'a'.repeat(70)}@acme.com`, 'user-0a1b2c@example.invalid'],
+      ['Email', 'ada@acme.com', 'mira.stone@example.invalid'],
+      ['LastName', 'Lovelace', 'Marsh'],
+    ] as const) {
+      expect((await lookedUp(field, held, made, made)).size).toBe(0);
+    }
+  });
+
+  it('nor by a key of which one field alone is the same from one run to the next', async () => {
+    const found = await findByKeys(
+      holding([{ Id: ADA, Email: 'ada@acme.com.invalid', Phone: '+33639981234' }]),
+      undefined,
+      'Contact',
+      ['Email', 'Phone'],
+      [
+        {
+          referenceId: 'Contact-1',
+          fields: { Email: 'ada@acme.com.invalid', Phone: '+33639981234' },
+        },
+      ],
+      new Map<string, string>(),
+      {
+        asHeld: new Map([
+          ['Contact-1', { fields: { Email: 'ada@acme.com', Phone: '+33123456789' } }],
+        ]),
+      },
+    );
 
     expect(found.size).toBe(0);
   });
@@ -309,7 +346,7 @@ describe('leftToAsk', () => {
     expect(
       leftToAsk([asWritten('Quote-1', 'Made up')], [inDataset('Quote-1', 'Made up')], ['Name'], {
         unasked: new Set(['Quote-1']),
-        asHeld: new Map([['Quote-1', { fields: { Name: 'Atlas' }, masked: true }]]),
+        asHeld: new Map([['Quote-1', { fields: { Name: 'Atlas' } }]]),
       }),
     ).toEqual([asWritten('Quote-1', 'Atlas')]);
   });

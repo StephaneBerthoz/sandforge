@@ -10,6 +10,7 @@ import {
 } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
 import type { FrozenKeysShared } from '@sandforge/shared';
+import { INVALID_TLD } from '../forge/stages/contactPointForms.js';
 import type { TargetObjectDescribe } from './loadTypes.js';
 
 /** What {@link findByKeys} reads of the target. */
@@ -31,8 +32,6 @@ export interface KeyedRecord {
 export interface KeyAsHeld {
   /** The key fields whose value changed, each with the source's. */
   fields: Readonly<Record<string, unknown>>;
-  /** Whether masking changed one: what it wrote is made up, and may be the value of someone else there. */
-  masked: boolean;
 }
 
 /** A record with what the source held of its key, where the dataset holds something else. */
@@ -45,19 +44,35 @@ function withKeyAsHeld(
 }
 
 /**
+ * Whether each value of a key the dataset holds otherwise than its source is
+ * the source's address with `.invalid` after it: written so by every run, it
+ * names in the target the record an earlier one wrote. A phone number, an
+ * address too long for `.invalid` and a masked value are drawn with the salt
+ * of the run: the number another run or another record was given, and linked
+ * by one, a record went to somebody else's.
+ */
+function writtenAlikeByEveryRun({ fields: made }: KeyedRecord, held: KeyAsHeld): boolean {
+  return Object.entries(held.fields).every(
+    ([name, value]) => typeof value === 'string' && made[name] === `${value.trim()}${INVALID_TLD}`,
+  );
+}
+
+/**
  * What `records` are looked up by, one lookup after the other, a record found
- * by the first left out of the second: the value the source held, then, where
- * contact points alone changed it, the one written — the same from one run to
- * the next, so that the target holds what an earlier run wrote under it.
- * Never the value a masking made up. Looked up by what they write alone, a
- * replay linked by email found none of the contacts the target holds, their
- * addresses made unreachable first, and created every one again.
+ * by the first left out of the second: the value the source held, then the one
+ * written, where it is the same in every run ({@link writtenAlikeByEveryRun}).
+ * Looked up by what they write alone, a replay linked by email found none of
+ * the contacts the target holds, their addresses made unreachable first, and
+ * created every one again.
  */
 function lookupsOf(
   records: readonly KeyedRecord[],
   asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
 ): KeyedRecord[][] {
-  const again = records.filter(({ referenceId }) => asHeld?.get(referenceId)?.masked === false);
+  const again = records.filter((record) => {
+    const held = asHeld?.get(record.referenceId);
+    return held !== undefined && writtenAlikeByEveryRun(record, held);
+  });
   return [
     records.map((record) => withKeyAsHeld(record, asHeld)),
     ...(again.length > 0 ? [again] : []),

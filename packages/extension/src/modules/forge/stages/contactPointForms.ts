@@ -41,6 +41,12 @@ import { LOCALE_DATA, isReservedEmailDomain } from '../../seed/LocaleData.js';
 /** The most characters an email field takes: 80, whatever the object. */
 const EMAIL_LENGTH = 80;
 
+/**
+ * The top-level domain an address goes under first, after the whole of it, so
+ * the same in every run: no address under it is ever delivered to.
+ */
+export const INVALID_TLD = '.invalid';
+
 /** The top-level domain an address goes under once the target refused the first form. */
 export const TEST_TLD = '.test';
 

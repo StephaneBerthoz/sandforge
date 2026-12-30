@@ -1515,7 +1515,6 @@ export async function checkpointToDataset(
     const { texts, keys } = plan;
     for (const { name } of texts) shortTexts.push(`${objectApiName}.${name}`);
     if (plan.fields.length + redact.length + texts.length + keys.length === 0) continue;
-    keysHeld.masks(objectApiName, [...plan.fields, ...texts]);
     toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact, texts, keys });
   }
   const namesOf =
