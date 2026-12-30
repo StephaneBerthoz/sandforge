@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import {
   ALIAS_PLACEHOLDER,
   SYNC_CONFIG_FILE_MAX_CHARS,
+  TRANSFORM_RULE_BAD_PATTERN,
+  TRANSFORM_RULE_NO_FIELD,
   aliasWordOf,
   freeSyncConfigName,
   orgDisplayName,
@@ -141,6 +143,13 @@ interface PickedFile {
   config: Record<string, unknown>;
 }
 
+/** What the extension refuses a configuration by before it keeps anything of it. */
+const REFUSED: ReadonlySet<string> = new Set([
+  'INVALID_PAYLOAD',
+  TRANSFORM_RULE_NO_FIELD,
+  TRANSFORM_RULE_BAD_PATTERN,
+]);
+
 /**
  * Import…: a configuration's file, read and saved among the saved
  * configurations between the two orgs picked here, whatever orgs the file
@@ -223,9 +232,14 @@ export const SyncConfigImport: React.FC<{
     if (done) setPicked(null);
   }, [done]);
 
+  // Why it is refused is said as for any request: what was not done is said here.
+  const refused =
+    saving.error !== null && REFUSED.has(saving.errorCode ?? '')
+      ? [saving.error, t('syncParts.savedConfigs.importRefused')].join(' ')
+      : saving.error;
   const refusal =
     notRead ??
-    saving.error ??
+    refused ??
     (answer && !answer.success ? t('syncParts.savedConfigs.importNameTaken') : null);
   return (
     <div className="flex flex-col gap-(--sf-space-2)" data-testid="sync-config-import">

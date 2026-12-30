@@ -179,6 +179,27 @@ describe('useSyncHistoryStore', () => {
     expect(state.error).toBe('Network error');
   });
 
+  it('says why a run is not played again when its configuration is one no run takes', async () => {
+    const message =
+      'Invalid payload — config.objects.0: Account cannot be matched on Id: … The sync was not started.';
+    useSyncHistoryStore.getState().handleMessage({
+      type: 'sync:history:error',
+      payload: {
+        message,
+        code: 'INVALID_PAYLOAD',
+        issues: [
+          { path: 'config.name', message: 'Invalid input: expected string, received undefined' },
+        ],
+      },
+    });
+    expect(useSyncHistoryStore.getState().error).toBe(message);
+    await vi.waitFor(() =>
+      expect(useSyncHistoryStore.getState().error).toMatch(
+        /^SandForge refused this before it started\. name: /,
+      ),
+    );
+  });
+
   it('fetchDetail sets loading to true', () => {
     useSyncHistoryStore.getState().fetchDetail('h-1');
     expect(useSyncHistoryStore.getState().loading).toBe(true);

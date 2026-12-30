@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PayloadOf, SyncHistoryEntry } from '@sandforge/shared';
+import { sayHandlerError } from '../hooks/useMessageResponse';
 import { saveRefusedWords } from '../utils/saveRefused';
 import { isExtensionMessage } from '../bridge/extensionMessage';
 import { sendBridgeMessage } from '../bridge/sendBridgeMessage';
@@ -173,7 +174,12 @@ export const useSyncHistoryStore = create<SyncHistoryState>((set, get) => ({
         break;
       }
       case 'sync:history:error': {
-        set({ loading: false, error: message.payload?.message ?? 'Unknown error' });
+        const { payload } = message;
+        set({ loading: false, error: payload?.message ?? 'Unknown error' });
+        // A run whose configuration a run refuses is said why in the language of the page.
+        sayHandlerError('sync:history:rerun', 'sync:history:error', payload, (error) => {
+          set((now) => (now.error === payload?.message ? { error } : {}));
+        });
         break;
       }
       default:

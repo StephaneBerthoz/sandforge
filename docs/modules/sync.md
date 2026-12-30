@@ -275,8 +275,9 @@ Before execution, the Review step shows:
   exported here or by a teammate, asks the two orgs it runs between on this
   machine, whatever orgs the file names, and saves it among the saved
   configurations, checked as a save is: a file that is not JSON, that holds no
-  configuration, or that a run would refuse is refused, with where, and
-  nothing is saved. So is one with a key no run reads -- `filter` where an
+  configuration, or that a run would refuse is refused, with where and why in
+  the language of the page, and that the file was not imported: nothing is
+  saved. So is one with a key no run reads -- `filter` where an
   object takes `where` --, here as by `--config-file`, naming the object, the
   key and what goes there; a key starting with `_` is a note, and is let
   through, but for one beside the `type` of a transform rule, which takes none

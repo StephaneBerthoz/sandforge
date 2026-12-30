@@ -88,7 +88,6 @@ const SOURCES: readonly string[] = [
 ];
 
 const BY_ITS_CODE = 'the page says it by its code, with what the refusal names beside it';
-const BY_ITS_ISSUES = 'each of its issues goes with it, and is said as a schema’s';
 const NEVER_MET = 'the extension broke a rule of its own: no reader can do anything about it';
 const BY_PAGE_ONLY = 'the page builds the request, and never this one';
 const CAUGHT = 'caught where it is thrown: another sentence says what came of it';
@@ -269,7 +268,6 @@ const NOT_WORDED: Readonly<Record<string, string>> = {
   'its list of objects was not read': CAUGHT,
   'the scan kept no connection to the target': CAUGHT,
   'the source gave no way to its next page': CAUGHT,
-  '□ Nothing was saved.': BY_ITS_ISSUES,
   '□ answered a SystemModstamp that is not a date.': CAUGHT,
   'Cannot open Apex Jobs for "□": □.': IN_PARTS,
   'Cannot open "□": □.': IN_PARTS,

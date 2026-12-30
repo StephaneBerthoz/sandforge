@@ -769,9 +769,46 @@ describe('SyncOpsHandler', () => {
         },
       ]);
       expect(response.payload.message).toContain('Write externalIdField in its place');
-      expect(response.payload.message).toContain('Nothing was saved.');
+      expect(response.payload.message).toMatch(/The file was not imported\.$/);
       expect(deps.configStore.set).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['sync:config:save', true, 'The file was not imported.'],
+      ['sync:config:save', false, 'The configuration was not saved.'],
+      ['sync:simulate', false, 'Nothing was simulated.'],
+      ['sync:write-order', false, 'Nothing was simulated.'],
+      ['sync:execute', false, 'The sync was not started.'],
+    ])(
+      'says of a configuration refused what was not done of it, %s with a file %s',
+      async (type, fromFile, undone) => {
+        const config = { ...validSyncConfig(), mode: 'incremental' };
+        await handler.handle(
+          inboundRequest({
+            id: 'req-refused',
+            type,
+            timestamp: Date.now(),
+            payload: {
+              config,
+              configId: 'cfg-1',
+              ...(fromFile ? { file: JSON.parse(JSON.stringify(config)) } : {}),
+            },
+          } as BaseMessage & { payload: Record<string, unknown> }),
+        );
+
+        const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+        const { payload } = postToWebview.mock.calls[0]![0] as {
+          payload: { code: string; message: string; issues: Array<{ path: string }> };
+        };
+        const said =
+          'Sync runs a full or a delta sync only: mode "incremental" is not implemented. ' +
+          'Set mode to "full" or "delta".';
+        expect(payload.code).toBe('INVALID_PAYLOAD');
+        expect(payload.message).toBe(`Invalid payload — config.mode: ${said} ${undone}`);
+        // The page words the same reason, which it finds under the code.
+        expect(payload.issues).toMatchObject([{ path: 'config.mode' }]);
+      },
+    );
 
     it.each([
       ['direction', 'target_to_source'],

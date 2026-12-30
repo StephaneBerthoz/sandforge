@@ -52,6 +52,7 @@ import {
   unreadablePatternRules,
   SEED_TEMPLATE_FILE_MAX_CHARS,
   SYNC_MATCH_KEY_MAX_FIELDS,
+  syncMatchKeyOf,
   syncMatchKeyRefusal,
 } from '@sandforge/shared';
 import type {
@@ -510,7 +511,13 @@ export const syncConfigPayloadSchema = syncConfigSchema
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['objects', index],
-            message: `${key.refused} Turn deletions off, or carry a source field onto the key. The sync was not started.`,
+            message:
+              `${key.refused} Turn deletions off, or ` +
+              // No field carried ties what is deleted to an object matched on fields.
+              (syncMatchKeyOf(object) === undefined
+                ? 'carry a source field onto the key'
+                : 'write it by upsert on an External ID') +
+              `. The sync was not started.`,
           });
         });
       }
@@ -2788,16 +2795,19 @@ function unreadablePatternsOf(error: z.ZodError): unknown[] | undefined {
  * @param msg - The request whose payload is validated (its origin, if it fails).
  * @param responseType - Error message type to post back on failure.
  * @param deps - Handler dependencies (log, broker, nextId).
+ * @param refusedAs - How the message says the refusal, when the first issues do
+ *   not say it as it should be. The page words the issues, sent beside it.
  */
 export function validatePayload<T>(
   schema: z.ZodType<T>,
   msg: InboundRequest & { readonly payload?: unknown },
   responseType: string,
   deps: Pick<HandlerDeps, 'log' | 'broker' | 'nextId'>,
+  refusedAs?: (error: z.ZodError) => string,
 ): T | null {
   const result = schema.safeParse(msg.payload);
   if (!result.success) {
-    const summary = payloadIssues(result.error);
+    const summary = (refusedAs ?? payloadIssues)(result.error);
     const rules = unreadablePatternsOf(result.error);
     sendHandlerError(
       deps,

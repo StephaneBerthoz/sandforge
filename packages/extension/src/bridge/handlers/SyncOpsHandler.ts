@@ -101,6 +101,12 @@ import {
   syncRunControlPayloadSchema,
   syncCannotCopy,
 } from '../validatePayload.js';
+import {
+  SYNC_CONFIG_UNDONE,
+  syncConfigRefusedAs,
+  syncConfigSentFor,
+  syncFileKeysRefused,
+} from '../syncConfigRefused.js';
 import { FieldTypeValidator } from '../../modules/sync/FieldTypeValidator.js';
 import { notSentAsRead } from '../../modules/sync/FieldMapping.js';
 import { SyncRunFailure, SyncRunRefused } from '../../modules/sync/SyncRunFailure.js';
@@ -1014,13 +1020,19 @@ export class SyncOpsHandler implements DomainHandler {
    */
   private async handleConfigSave(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(syncConfigSavePayloadSchema, msg, 'sync:error', this.deps);
+    const asked = syncConfigSentFor(msg);
+    const parsed = validatePayload(
+      syncConfigSavePayloadSchema,
+      msg,
+      'sync:error',
+      this.deps,
+      syncConfigRefusedAs(asked),
+    );
     if (!parsed) return;
     // A file imported is held to its keys: the save drops one no run reads.
     const unread = parsed.file === undefined ? [] : syncConfigKeyIssues(parsed.file);
     if (unread.length > 0) {
-      const said = unread.map(({ message }) => message).join(' ');
-      const refusal = new Error(`${said} Nothing was saved.`);
+      const refusal = new Error(syncFileKeysRefused(unread));
       const issues = unread.map(({ path, message }) => ({ path: path.join('.'), message }));
       sendHandlerError(this.deps, 'sync:config:save', 'sync:error', msg, refusal, {
         // The code whose issues a page says in its language, as a schema's.
@@ -1035,7 +1047,7 @@ export class SyncOpsHandler implements DomainHandler {
         parsed.config,
         'sync:config:save',
         'sync:error',
-        'Nothing was saved.',
+        SYNC_CONFIG_UNDONE[asked],
       )
     ) {
       return;
@@ -1557,7 +1569,13 @@ export class SyncOpsHandler implements DomainHandler {
    */
   private async handleWriteOrder(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(syncSimulatePayloadSchema, msg, 'sync:error', this.deps);
+    const parsed = validatePayload(
+      syncSimulatePayloadSchema,
+      msg,
+      'sync:error',
+      this.deps,
+      syncConfigRefusedAs('simulation'),
+    );
     if (!parsed) return;
     const config = parsed.config as unknown as SyncConfig;
     try {
@@ -1675,7 +1693,13 @@ export class SyncOpsHandler implements DomainHandler {
 
   private async handleExecute(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(syncExecutePayloadSchema, msg, 'sync:error', this.deps);
+    const parsed = validatePayload(
+      syncExecutePayloadSchema,
+      msg,
+      'sync:error',
+      this.deps,
+      syncConfigRefusedAs('run'),
+    );
     if (!parsed) return;
     if (this.refusedFieldless(msg, parsed.config, 'sync:execute', 'sync:error', NOTHING_DONE)) {
       return;
@@ -1703,7 +1727,13 @@ export class SyncOpsHandler implements DomainHandler {
    */
   private async handleSimulate(msg: InboundRequest): Promise<void> {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const parsed = validatePayload(syncSimulatePayloadSchema, msg, 'sync:error', this.deps);
+    const parsed = validatePayload(
+      syncSimulatePayloadSchema,
+      msg,
+      'sync:error',
+      this.deps,
+      syncConfigRefusedAs('simulation'),
+    );
     if (!parsed) return;
     if (this.refusedFieldless(msg, parsed.config, 'sync:simulate', 'sync:error', NOTHING_READ)) {
       return;
@@ -2496,6 +2526,7 @@ export class SyncOpsHandler implements DomainHandler {
       { ...msg, payload: { config: snapshot } },
       'sync:history:error',
       this.deps,
+      syncConfigRefusedAs('run'),
     );
     if (!parsed) return;
     if (

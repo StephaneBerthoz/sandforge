@@ -145,7 +145,7 @@ describe('SyncOpsHandler — a transform rule that names no field', () => {
         type: 'sync:error',
         payload: expect.objectContaining({
           code: 'TRANSFORM_RULE_NO_FIELD',
-          message: `${WORDS} Nothing was saved.`,
+          message: `${WORDS} The configuration was not saved.`,
         }),
       }),
     ]);

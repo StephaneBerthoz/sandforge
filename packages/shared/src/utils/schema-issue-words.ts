@@ -206,6 +206,10 @@ const SYNC: readonly Wording[] = [
     'schemaIssues.deletionsWayOut',
     'Turn deletions off, or carry a source field onto the key.',
   ),
+  wording(
+    'schemaIssues.deletionsWayOutMatched',
+    'Turn deletions off, or write it by upsert on an External ID.',
+  ),
 ];
 
 /** What a seed template is refused for. */

@@ -290,7 +290,7 @@ describe('a Sync configuration refused as it is saved', () => {
       'deletions of an object matched on fields',
       { mode: 'delta', propagateDeletes: true },
       [{ ...object, externalIdField: undefined, matchKey: ['Name'] }],
-      ['deletionsMatched', 'deletionsWayOut'],
+      ['deletionsMatched', 'deletionsWayOutMatched'],
     ],
     [
       'deletions on a key an add-on writes',

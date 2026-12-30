@@ -278,4 +278,21 @@ describe('SyncConfigImport', () => {
       'config.objects.0.objectApiName',
     );
   });
+
+  it.each(['INVALID_PAYLOAD', 'TRANSFORM_RULE_NO_FIELD', 'TRANSFORM_RULE_BAD_PATTERN'])(
+    'says that the file was not imported when what it holds is refused: %s',
+    (errorCode) => {
+      mutations['sync:config:save'] = { ...mutation(), error: 'A rule names no field.', errorCode };
+      render(<SyncConfigImport saved={[]} disabled={false} />);
+      expect(screen.getByTestId('sync-config-import-error').textContent).toBe(
+        'A rule names no field. The file was not imported.',
+      );
+    },
+  );
+
+  it('does not say so of a save whose answer never came', () => {
+    mutations['sync:config:save'] = { ...mutation(), error: 'No answer came.', errorCode: null };
+    render(<SyncConfigImport saved={[]} disabled={false} />);
+    expect(screen.getByTestId('sync-config-import-error').textContent).toBe('No answer came.');
+  });
 });
