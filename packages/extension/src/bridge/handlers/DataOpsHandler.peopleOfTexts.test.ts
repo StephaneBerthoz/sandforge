@@ -407,7 +407,11 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
       org.contacts.rows.map(({ Title }) => String(Title));
 
     /** A run stopped once its accounts are masked and no contact is, then its resume, in another window. */
-    async function resumed(org: CasesAndContacts, how: Record<string, unknown>) {
+    async function resumed(
+      org: CasesAndContacts,
+      how: Record<string, unknown>,
+      between?: () => void,
+    ) {
       const what = { templateId: companies, objects: COMPANIES, ...how };
       org.before = (soql) => {
         if (/FROM Contact WHERE .*ORDER BY Id|FROM Contact ORDER BY Id/.test(soql)) {
@@ -415,9 +419,12 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         }
       };
       expect(await mask(what)).toMatchObject({ cancelled: true });
-      expect(org.accounts.rows.filter(({ Name }) => /Quorvath/.test(String(Name)))).toEqual([]);
+      const { refuse, rows } = org.accounts;
+      const inClear = rows.filter(({ Name }) => /Quorvath/.test(String(Name)));
+      expect(inClear.map(({ Id }) => Id)).toEqual([...refuse.keys()]);
       expect(titlesOf(org).filter((title) => !/Quorvath/.test(title))).toEqual([]);
       org.before = () => undefined;
+      between?.();
       handler = newHandler(config, keys);
       await send('dataops:anonymize:coverage', {
         orgId: 'org-1',
@@ -443,6 +450,58 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
       const names = org.accounts.rows.map(({ Name }) => `Buyer of ${String(Name)}`);
       expect(titlesOf(org)).toEqual(names);
     });
+
+    it.each([
+      ['in slices', 250, { snapshot: true, slices: true }],
+      ['of whole objects', 80, { snapshot: true }],
+    ])(
+      '%s: an account given another name before its resume leaves neither name in the titles',
+      async (_what, count, how) => {
+        const org = orgOfCompanies(count);
+        // Locked as the run reaches it: the resume tries it again.
+        org.accounts.refuse.set(accountId(1), 'This account is locked.');
+        const renamed = (): void => {
+          org.accounts.refuse.clear();
+          const [account] = org.accounts.rows;
+          expect(account.Name).toBe('Quorvatha Reliures SARL');
+          account.Name = 'Brouvelin Papiers SARL';
+          org.contacts.rows[0].Title = 'Buyer of Brouvelin Papiers, once Quorvatha Reliures';
+        };
+
+        const answer = await resumed(org, how, renamed);
+
+        expect(answer).toMatchObject({ status: 'success' });
+        const [{ Name }] = org.accounts.rows;
+        expect(Name).not.toMatch(/Brouvelin|Quorvath/);
+        expect(titlesOf(org)[0]).toBe(`Buyer of ${String(Name)}, once ${String(Name)}`);
+      },
+    );
+
+    it.each([
+      ['in slices', 250, { snapshot: true, slices: true }],
+      ['of whole objects', 80, { snapshot: true }],
+    ])(
+      '%s, never stopped: an account renamed once its values were kept leaves neither name',
+      async (_what, count, how) => {
+        const org = orgOfCompanies(count);
+        const [account] = org.accounts.rows;
+        // Read as its slice, or its object, is about to be masked: its values are kept.
+        let reads = 0;
+        org.before = (soql) => {
+          if (!/SELECT Id, Name\b.* FROM Account\b/.test(soql) || (reads += 1) !== 2) return;
+          expect(account.Name).toBe('Quorvatha Reliures SARL');
+          account.Name = 'Brouvelin Papiers SARL';
+          account.LastModifiedDate = new Date().toISOString();
+        };
+
+        const answer = await mask({ templateId: companies, objects: COMPANIES, ...how });
+
+        expect(answer).toMatchObject({ status: 'success' });
+        expect(reads).toBeGreaterThan(1);
+        expect(account.Name).not.toMatch(/Brouvelin|Quorvath/);
+        expect(titlesOf(org)[0]).toBe(`Buyer of ${String(account.Name)}`);
+      },
+    );
 
     it('that kept no value: its resume ends partial, and says the names it does not know', async () => {
       const org = orgOfCompanies(3);

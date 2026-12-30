@@ -542,7 +542,7 @@ describe('verifyMasking', () => {
 
   it('finds the company the record itself named, in a text it redacted, without its legal form', async () => {
     const LEAD = '00Q000000000001AAA';
-    const verified = async (company: string, title: string, now = title) => {
+    const verified = async (company: string, title: string, now = title, first = company) => {
       const org = orgOf(
         { [LEAD]: { Id: LEAD, Company: 'Nova Industries', Title: now } },
         { leads: [{ Id: LEAD, Company: company, Title: title }] },
@@ -554,6 +554,9 @@ describe('verifyMasking', () => {
           { name: 'Title', type: 'string' },
         ],
       });
+      const asRead = { Id: LEAD, Company: first, Title: title };
+      org.firstOfChanged = async () =>
+        new Map(first === company ? [] : [[LEAD.slice(0, 15), asRead]]);
       const rule = (fieldApiName: string, method: 'fake' | 'redact') => ({
         objectApiName: 'Lead',
         fieldApiName,
@@ -578,6 +581,15 @@ describe('verifyMasking', () => {
     const written = ['Gérante de Quorvath Reliures', 'Gérante de Nova Industries'] as const;
     expect((await verified('Quorvath Reliures SARL', ...written)).verdict).toBe('clean');
     expect((await verified('Global SAS', 'Global account manager')).verdict).toBe('clean');
+
+    // Of a lead someone gave another company before it was masked, both.
+    const title = 'Gérante de Quorvath Reliures';
+    for (const names of [
+      ['Quorvath Reliures SARL', 'Brouvelin Papiers'],
+      ['Brouvelin Papiers', 'Quorvath Reliures SARL'],
+    ] as const) {
+      expect((await verified(names[0], title, title, names[1])).verdict).toBe('left');
+    }
   });
 
   it('finds it on the record of someone with no first name, whose rules wrote nothing else as it was', async () => {

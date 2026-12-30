@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { accountsBefore } from './accountsBefore.js';
+import { accountsBefore, accountsRenamed } from './accountsBefore.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
 import type { BackupSet } from './slices/backupSet.js';
 import type { SnapshotRows } from './snapshotRows.js';
@@ -104,5 +104,42 @@ describe('the accounts masked before a run that carries another on', () => {
       names: ['Company 1', 'Company 3'],
       why: 'its file holds 1 of the 2 Account record(s) it kept',
     });
+  });
+});
+
+describe('the accounts renamed before they were masked', () => {
+  const ACCOUNTS = [{ objectApiName: 'Case' }, { objectApiName: 'Account' }];
+  const held: Record<string, ReadonlyMap<string, readonly unknown[]>> = {
+    's-1': new Map([['001a', ['Quorvath', 'Brouvelin']]]),
+    's-2': new Map([['001b', ['Acme', 'Zenith']]]),
+    's-3': new Map([['001c', ['Never', 'Read']]]),
+  };
+  const heldOf = async (snapshotId: string, objectApiName: string, field: string) => {
+    expect([objectApiName, field]).toEqual(['Account', 'Name']);
+    return held[snapshotId] ?? new Map();
+  };
+
+  it('are given by every name their snapshot holds', async () => {
+    const renamed = accountsRenamed(ACCOUNTS, { snapshotId: 's-1' }, heldOf);
+
+    expect(await renamed!()).toEqual(held['s-1']);
+  });
+
+  it('are given of each slice begun, a slice more once it is', async () => {
+    const pending = { snapshotId: 's-2', rows: 1, state: 'pending' };
+    const set = setOf({ snapshotId: 's-1', rows: 1, state: 'masked' }, pending);
+    const renamed = accountsRenamed(ACCOUNTS, { set }, heldOf);
+    expect(await renamed!()).toEqual(held['s-1']);
+
+    set.objects[0]!.slices[1]!.state = 'masking';
+
+    expect(await renamed!()).toEqual(new Map([...held['s-1']!, ...held['s-2']!]));
+  });
+
+  it('are not asked for of a run that kept no value, or that masks no account', () => {
+    expect(accountsRenamed(ACCOUNTS, {}, heldOf)).toBeUndefined();
+    expect(accountsRenamed([{ objectApiName: 'Case' }], { snapshotId: 's-1' }, heldOf)).toBe(
+      undefined,
+    );
   });
 });

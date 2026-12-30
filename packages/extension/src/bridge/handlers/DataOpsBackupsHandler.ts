@@ -760,6 +760,15 @@ export class DataOpsBackupsHandler implements DomainHandler {
     return this.rows.since(operationId, objectApiName, RESTORE_BATCH_SIZE);
   }
 
+  /** What a backup holds of a field, of the records {@link keepSince} kept another value of (`KeptRows.heldOf`). */
+  heldOf(
+    operationId: string,
+    objectApiName: string,
+    field: string,
+  ): Promise<ReadonlyMap<string, readonly unknown[]>> {
+    return this.rows.heldOf(operationId, objectApiName, field, RESTORE_BATCH_SIZE);
+  }
+
   /** How many records of `parts` changed after they were read, as {@link keepSince} kept them; none, undefined. */
   async changedSince(
     parts: ReadonlyArray<{ snapshotId: string; objectApiName: string }>,

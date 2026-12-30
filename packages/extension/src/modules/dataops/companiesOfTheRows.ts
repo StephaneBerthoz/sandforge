@@ -16,8 +16,9 @@
  * An account is read by its id with the name the org holds, so the texts go
  * before the accounts (`textsFirst`). Those of the people go after them, a
  * contact's title: the names the accounts had are held for them, as many as a
- * run holds, for the time of the run and never written, said nor logged. A run
- * resumed once its accounts are masked reads them in the values that were kept
+ * run holds, for the time of the run and never written, said nor logged; every
+ * one of an account renamed before it was masked. A run resumed once its
+ * accounts are masked reads them in the values that were kept
  * (`accountsBefore.ts`). Where none were, where they no longer read whole, or
  * past the names a run holds, it does not know what the texts call those
  * accounts: it says so ({@link CompaniesOfTheRowsReads.lost}).
@@ -27,7 +28,7 @@ import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
-import type { AccountsBefore } from './accountsBefore.js';
+import type { AccountsBefore, ValuesHeld } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { asATextNames, shortNameOf } from './companyShortNames.js';
 import { everythingKindOf } from './everyPersonalField.js';
@@ -134,6 +135,8 @@ export interface CompaniesOfTheRowsReads extends CompaniesReads {
   notGiven: (objectApiName: string, err: unknown) => void;
   /** The accounts masked before this run, which carries another on; undefined where none were. */
   before?: AccountsBefore | undefined;
+  /** The names of the accounts someone renamed before they were masked; undefined where nothing kept them. */
+  renamed?: (() => Promise<ValuesHeld>) | undefined;
   /** Told that a text is tied to an account whose name before it was masked is not known, and why. */
   lost: (why: string) => void;
 }
@@ -149,6 +152,13 @@ const companyNamed = (original: string, written: unknown): KnownValue => ({
   ...asATextNames(original),
 });
 
+/** A company by the other names it had, each to take the name the run writes on its account. */
+const otherNamesOf = ({ original, masked }: KnownValue, names: readonly unknown[]): KnownValue[] =>
+  [...new Set(names)].flatMap((name) => {
+    if (typeof name !== 'string' || name.trim() === '') return [];
+    return name === original || name === masked ? [] : [companyNamed(name, masked)];
+  });
+
 /** The companies of a masking's records: see the module's comment. */
 export class CompaniesOfTheRows {
   private readonly accounts: AccountsOfRecords;
@@ -161,6 +171,9 @@ export class CompaniesOfTheRows {
 
   /** The names the accounts had before the run this one carries on masked them. */
   private was: Promise<ReadonlyMap<string, string>> | undefined;
+
+  /** Every name of those renamed before they were masked, as far as the run went over them. */
+  private renamed: Promise<ValuesHeld> | undefined;
 
   /** Those it masks that the run this one carries on may have masked already: named as they were, or not. */
   private readonly doubtful = new Set<string>();
@@ -187,6 +200,7 @@ export class CompaniesOfTheRows {
     const masked = await this.reads.masked();
     if (!masked) return;
     const was = await this.namesBefore();
+    this.renamed = undefined;
     for (const row of rows) {
       const id = row['Id'];
       if (!mayBeAnId(id) || this.before.has(idKey(id))) continue;
@@ -265,10 +279,12 @@ export class CompaniesOfTheRows {
     const described = await this.reads.describe(objectApiName);
     await this.accounts.readFor(described?.fields ?? [], rows);
     await this.readAccounts(rows.flatMap((row) => this.accounts.of(row)));
+    const renamed = await (this.renamed ??= this.reads.renamed?.());
     return (row) =>
       this.accounts.of(row).flatMap((id) => {
         const key = idKey(id);
-        return this.before.get(key) ?? this.read.get(key) ?? [];
+        const company = this.before.get(key) ?? this.read.get(key);
+        return company ? [company, ...otherNamesOf(company, renamed?.get(key) ?? [])] : [];
       });
   }
 

@@ -9,6 +9,10 @@
  * backup of each slice of the accounts. A run that kept none, or whose file no
  * longer gives back what it kept, leaves names the resume does not know: it
  * says so, and ends partial.
+ *
+ * An account can have been given another name between the read of its backup
+ * and its masking: the titles of its contacts say the one or the other, and
+ * both are looked for ({@link accountsRenamed}).
  */
 
 import type { MaskingCheckpoint, MaskingProgress } from './MaskingCheckpointStore.js';
@@ -33,6 +37,15 @@ export interface AccountsBefore {
   again?: true;
 }
 
+/** Where a run keeps the values it writes over: its set, or its snapshot. */
+export interface KeptIn {
+  set?: Pick<BackupSet, 'objects'> | undefined;
+  snapshotId?: string | undefined;
+}
+
+/** The values a backup holds of one field, by record. */
+export type ValuesHeld = ReadonlyMap<string, readonly unknown[]>;
+
 /** Where the values of the accounts were kept: the backups that hold them, and how many each does. */
 type Kept = ReadonlyArray<{ snapshotId: string; rows: number | undefined }>;
 
@@ -52,7 +65,7 @@ const isBegun = ({ done, afterId, refused, unconfirmed }: MaskingProgress): bool
  */
 export function accountsBefore(
   resumed: Pick<MaskingCheckpoint, 'objects' | 'rebuilt'> | undefined,
-  keptIn: { set?: Pick<BackupSet, 'objects'> | undefined; snapshotId?: string | undefined },
+  keptIn: KeptIn,
   rowsOf: (snapshotId: string) => SnapshotRows,
 ): AccountsBefore | undefined {
   const { set, snapshotId } = keptIn;
@@ -70,6 +83,36 @@ export function accountsBefore(
   if (snapshotId === undefined) return again;
   const whole = [{ snapshotId, rows: rowsOf(snapshotId).kept(objectApiName) }];
   return { ...again, kept: () => everyPart(whole, objectApiName, rowsOf) };
+}
+
+/**
+ * The other names of the accounts someone renamed before they were masked, by
+ * {@link idKey}: what their backups hold of each, the first name and those
+ * found since. Read each time: a run finds some as it goes over the accounts.
+ *
+ * @param objects - The objects of the run.
+ * @param keptIn - As of {@link accountsBefore}.
+ * @param heldOf - What a backup holds of a field, of the records changed since it was read.
+ * @returns Undefined for a run that kept no value, or that masks no account.
+ */
+export function accountsRenamed(
+  objects: ReadonlyArray<{ objectApiName: string }>,
+  { set, snapshotId }: KeptIn,
+  heldOf: (snapshotId: string, objectApiName: string, field: string) => Promise<ValuesHeld>,
+): (() => Promise<ValuesHeld>) | undefined {
+  const accounts = objects.find(isTheAccounts);
+  if (!accounts || (!set && snapshotId === undefined)) return undefined;
+  const { objectApiName } = accounts;
+  return async () => {
+    const slices = set?.objects.find(isTheAccounts)?.slices ?? [];
+    const parts = set ? slices.filter(({ state }) => state !== 'pending') : [{ snapshotId }];
+    const names = new Map<string, readonly unknown[]>();
+    for (const part of parts) {
+      const held = await heldOf(String(part.snapshotId), objectApiName, 'Name');
+      for (const [key, values] of held) names.set(key, [...(names.get(key) ?? []), ...values]);
+    }
+    return names;
+  };
 }
 
 /** The rows of every part, one that comes back short said once the others were given. */

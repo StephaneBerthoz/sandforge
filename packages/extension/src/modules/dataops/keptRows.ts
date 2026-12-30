@@ -72,6 +72,26 @@ export class KeptRows {
     return first;
   }
 
+  /** Of one field, what is kept of the records it changed on, by {@link idKey}: the value first read, then those found since. */
+  async heldOf(
+    operationId: string,
+    objectApiName: string,
+    field: string,
+    size: number,
+  ): Promise<ReadonlyMap<string, readonly unknown[]>> {
+    const held = new Map<string, unknown[]>();
+    for (const [key, { now, unsure }] of await this.keptSince(operationId, objectApiName, size)) {
+      const found = [now, unsure].flatMap((of) => (of && field in of ? [of[field]] : []));
+      if (found.length > 0) held.set(key, found);
+    }
+    // As for those above, the file is read again for them alone.
+    if (held.size === 0) return held;
+    for await (const rows of (await this.asFirstRead(operationId, objectApiName, size)) ?? []) {
+      for (const row of rows) held.get(idKey(String(row.Id)))?.unshift(row[field]);
+    }
+    return held;
+  }
+
   /** Every record, and again as each value kept of it since has it: to look for someone, not to count. */
   async everyValue(
     operationId: string,

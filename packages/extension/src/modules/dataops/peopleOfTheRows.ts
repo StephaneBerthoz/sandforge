@@ -39,7 +39,7 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { askedAgain, mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
-import type { AccountsBefore } from './accountsBefore.js';
+import type { AccountsBefore, ValuesHeld } from './accountsBefore.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
@@ -94,6 +94,8 @@ export interface PeopleReads {
   automatic?: object;
   /** The accounts masked before this run, which carries another on. */
   accountsBefore?: AccountsBefore | undefined;
+  /** The names of the accounts someone renamed before they were masked. */
+  accountsRenamed?: (() => Promise<ValuesHeld>) | undefined;
   /** What the log names the run by. */
   about: string;
   log: (line: string) => void;
@@ -215,6 +217,7 @@ export class PeopleOfTheRows {
         if (!this.refusedForCompanies.has(name)) this.leftOut(name, err);
       },
       before: reads.accountsBefore,
+      renamed: reads.accountsRenamed,
       lost: (why) => {
         if (this.namesLost !== undefined) return;
         this.namesLost = why;

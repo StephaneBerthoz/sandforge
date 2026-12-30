@@ -372,7 +372,7 @@ import {
   rowsOfTheRun,
   type IdPage,
 } from '../../modules/dataops/maskingPages.js';
-import { accountsBefore } from '../../modules/dataops/accountsBefore.js';
+import { accountsBefore, accountsRenamed } from '../../modules/dataops/accountsBefore.js';
 import {
   damageOfLeft,
   SNAPSHOT_DAMAGED,
@@ -6680,11 +6680,12 @@ export class DataOpsHandler implements DomainHandler {
       const about = `dataops:anonymize ${operationId}`;
       const valuesIn = { set: sliceSet, snapshotId: copies?.snapshotId };
       const before = accountsBefore(resumed, valuesIn, (id) => this.snapshotRows(id));
+      const renamed = accountsRenamed(tallies, valuesIn, (...of) => this.kept.heldOf(...of));
       const reads = { conn, engine, automatic, asked: noteApiUsage, halted: spent };
       const { people, inOrder } = await this.peopleOf(
         work,
         described,
-        { ...reads, about, accountsBefore: before },
+        { ...reads, about, accountsBefore: before, accountsRenamed: renamed },
         runKey,
       );
       for (const { objectName, where: objectWhere, objectRules, tally, progress } of inOrder) {

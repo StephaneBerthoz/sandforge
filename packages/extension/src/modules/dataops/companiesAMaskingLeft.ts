@@ -61,7 +61,8 @@ export interface CompaniesAMaskingLeftReads {
 
 /** The companies of a verified masking: see the module's comment. */
 export class CompaniesAMaskingLeft {
-  private readonly companies = new Map<string, KnownValue>();
+  /** By the first fifteen characters of the account's id: more than one of an account renamed before it was masked. */
+  private readonly companies = new Map<string, readonly KnownValue[]>();
 
   private readonly accounts: AccountsOfRecords;
 
@@ -111,8 +112,11 @@ export class CompaniesAMaskingLeft {
     for (const { Id, Name, LastName } of accounts) {
       if (!mayBeAnId(Id) || typeof Name !== 'string' || Name.trim() === '' || LastName) continue;
       const key = idKey(Id);
-      if (this.companies.size < this.most) this.companies.set(key, companyNamed(Name));
-      else this.past.add(key);
+      const taken = this.companies.get(key) ?? [];
+      if (taken.length === 0 && this.companies.size >= this.most) this.past.add(key);
+      else if (!taken.some(({ original }) => original === Name)) {
+        this.companies.set(key, [...taken, companyNamed(Name)]);
+      }
     }
   }
 

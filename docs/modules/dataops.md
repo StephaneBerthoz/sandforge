@@ -1133,7 +1133,9 @@ mask:
   hundred a request, then each person and each account once, and leaves the name of anyone its
   own filter leaves as they are, but for the automatic template, which looks
   for them too. It holds in memory the names of the accounts it masked, for
-  the titles of their contacts, 200,000 at most. A run resumed after its
+  the titles of their contacts, 200,000 at most. Of an account someone gave
+  another name between the read of its values and its masking, in a run that
+  keeps them first, the titles are read for both names. A run resumed after its
   accounts were masked reads them in the values that were kept first, in the
   snapshot or the slices, a request more for two hundred accounts. Where none
   were kept, where they no longer read whole, or past those 200,000, it

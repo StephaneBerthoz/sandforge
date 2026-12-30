@@ -113,6 +113,20 @@ describe('the companies the texts a masking redacted name', () => {
     expect(companies.leftIn('Vu avec Evergreen Co', about, 'Vu avec Evergreen Inc')).toBe(false);
   });
 
+  it('are looked for by each name an account had, of one renamed before it was masked', async () => {
+    const kept = ['Brouvelin Papiers', 'Quorvath Reliures SARL', 'Brouvelin Papiers'].map(
+      (Name) => ({ Id: QUORVATH, Name }),
+    );
+    const { companies } = await reading({ kept, most: 1 });
+    const about = { Id: CASE, AccountId: QUORVATH };
+    await companies.readFor('Case', DESCRIBED['Case'], [about], undefined);
+
+    for (const text of ['Devis Quorvath Reliures', 'Devis Brouvelin Papiers']) {
+      expect(companies.leftIn(text, about, text)).toBe(true);
+    }
+    expect(companies.notRead).toEqual([]);
+  });
+
   it('are said not looked for past the names it holds, where a record is tied to one', async () => {
     const kept = [1, 2, 3, 4].map((n) => ({ Id: id('001', n), Name: `Quorvath${n} Reliures` }));
     const about = (n: number): Row => ({ Id: id('500', n), AccountId: id('001', n) });

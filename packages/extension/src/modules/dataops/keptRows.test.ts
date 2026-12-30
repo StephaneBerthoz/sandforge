@@ -74,6 +74,24 @@ describe('the records a backup keeps', () => {
     },
   );
 
+  it.each(['files', 'list'] as const)(
+    'say what a field held first and since, of those it changed on alone, of its %s',
+    async (where) => {
+      const rows = await keptIn(where);
+
+      expect(await rows.heldOf('b-1', 'Contact', 'Phone', 1)).toEqual(
+        new Map([
+          [ONE.Id.slice(0, 15), ['1', '11']],
+          [TWO.Id.slice(0, 15), ['2', '22']],
+        ]),
+      );
+      expect(await rows.heldOf('b-1', 'Contact', 'LastName', 10)).toEqual(
+        new Map([[ONE.Id.slice(0, 15), ['Ash', 'Yew']]]),
+      );
+      expect((await rows.heldOf('b-1', 'Contact', 'Email', 1)).size).toBe(0);
+    },
+  );
+
   it('are none, and nothing changed, where it keeps none', async () => {
     const rows = await keptIn('files');
     expect(await rows.latest('b-1', 'Lead', 10)).toBeNull();
