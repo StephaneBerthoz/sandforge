@@ -119,7 +119,7 @@ import {
   type FrozenSalt,
   type FrozenSaltKeeper,
 } from '../frozendataset/FrozenSalt.js';
-import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import { MOVES_ITS_SOURCE, fieldReadFor, notSentAsRead } from './FieldMapping.js';
 import { keysAsReadLines, type KeysToLeave } from './keysAsRead.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
@@ -818,6 +818,8 @@ export class SyncRunAnonymizer {
   private readonly textsLeft = new Map<string, number>();
   /** By object and field, the records whose text left as read holds personal data. */
   private readonly heldInKeys = new Map<string, Map<string, number>>();
+  /** By object, the fields its selection chose that no row carries: see {@link noteLeftOut}. */
+  private readonly leftOut = new Map<string, ReadonlySet<string>>();
 
   private constructor(
     salt: string,
@@ -1057,6 +1059,56 @@ export class SyncRunAnonymizer {
   }
 
   /**
+   * Note the encrypted fields taken out of an object's rows, which the
+   * source's user reads masked. Of the fields the run anonymizes, reads or
+   * leaves as read, those they alone give are in no row, and nothing says the
+   * run did anything of them: chosen from the target's describe, they were
+   * named as anonymized or read beside the line that says they were left out.
+   *
+   * @param encrypted - Those fields, by the source's name.
+   * @param rows - The rows as mapped: a field another mapping writes is in them.
+   */
+  noteLeftOut(
+    { objectApiName, fieldMappings }: Pick<SyncObjectConfig, 'objectApiName' | 'fieldMappings'>,
+    encrypted: readonly string[],
+    rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ): void {
+    const selected = this.objects.get(objectApiName);
+    if (encrypted.length === 0 || !selected) return;
+    const unread = new Set(encrypted.map((name) => name.toLowerCase()));
+    const carried = new Set<string>();
+    for (const row of rows) for (const name of Object.keys(row)) carried.add(name.toLowerCase());
+    const { fields, texts = [], matchedAsRead = [], keysAsRead = [] } = selected;
+    const chosen = [
+      ...[...fields, ...texts].map(({ name }) => name),
+      ...matchedAsRead,
+      ...keysAsRead,
+    ];
+    const gone = chosen.filter((name) => {
+      const from = fieldReadFor(fieldMappings, name)?.toLowerCase();
+      return from !== undefined && unread.has(from) && !carried.has(name.toLowerCase());
+    });
+    this.leftOut.set(objectApiName, new Set(gone));
+  }
+
+  /** What the run says of an object, in its result and in its file: its selection, less what no row carries. */
+  private saidOf(objectApiName: string): SyncObjectAnonymization | undefined {
+    const selected = this.objects.get(objectApiName);
+    const gone = this.leftOut.get(objectApiName);
+    if (!selected || !gone || gone.size === 0) return selected;
+    const names = (list: readonly string[]): string[] => list.filter((name) => !gone.has(name));
+    const { fields, texts, matchedAsRead, keysAsRead, externalIds, ...rest } = selected;
+    return {
+      ...rest,
+      fields: fields.filter(({ name }) => !gone.has(name)),
+      ...(texts ? { texts: texts.filter(({ name }) => !gone.has(name)) } : {}),
+      ...(matchedAsRead ? { matchedAsRead: names(matchedAsRead) } : {}),
+      ...(keysAsRead ? { keysAsRead: names(keysAsRead) } : {}),
+      ...(externalIds && names(externalIds).length > 0 ? { externalIds: names(externalIds) } : {}),
+    };
+  }
+
+  /**
    * What the run leaves as read whatever it holds, told before its first
    * write: the personal fields and the texts each object is matched on, and
    * the texts earlier runs of the configuration matched on. An object the
@@ -1095,7 +1147,7 @@ export class SyncRunAnonymizer {
    */
   keptAsReadOf(objectApiName: string): readonly string[] {
     return [
-      ...(this.objects.get(objectApiName)?.matchedAsRead ?? []),
+      ...(this.saidOf(objectApiName)?.matchedAsRead ?? []),
       ...this.keysHolding(objectApiName).flatMap(({ name, by }) =>
         by === 'configuration' ? [name] : [],
       ),
@@ -1109,7 +1161,7 @@ export class SyncRunAnonymizer {
    * before its first rows.
    */
   chosenOf(objectApiName: string): FieldsNotAsRead {
-    const selected = this.objects.get(objectApiName);
+    const selected = this.saidOf(objectApiName);
     const asRead = [
       ...(selected?.matchedAsRead ?? []),
       ...(selected?.keysAsRead ?? []),
@@ -1191,7 +1243,8 @@ export class SyncRunAnonymizer {
     const heldInKeys: Record<string, Record<string, number>> = {};
     const matchedBefore: Record<string, string[]> = {};
     const unread: string[] = [];
-    for (const [objectApiName, selected] of this.objects) {
+    for (const [objectApiName, chosen] of this.objects) {
+      const selected = this.saidOf(objectApiName) ?? chosen;
       if (selected.fields.length > 0) {
         fields[objectApiName] = selected.fields.map((field) => field.name).sort();
       }

@@ -7456,6 +7456,7 @@ export class SyncOrchestrator {
         mapped,
         sourceRecords,
       );
+      anonymizer.noteLeftOut(objectConfig, encryptedLeftOut, mapped);
     }
     const mappedRecords = mapped.map((record) =>
       this.deps.transformPipeline.transformRecord(record, objectConfig),
