@@ -7,12 +7,15 @@ import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 /** Props for {@link NodePrices}. */
 export interface NodePricesProps {
   /** What the write of the node's records said of their amounts and prices. */
-  node: Pick<AutopilotNode, 'currenciesReplaced' | 'pricesSettled' | 'listPricesLeftOut'>;
+  node: Pick<
+    AutopilotNode,
+    'currenciesReplaced' | 'pricesSettled' | 'listPricesLeftOut' | 'pricesAtStandard'
+  >;
 }
 
 /** What became of the amounts and of the prices of a node's records, once they are written. */
 export const NodePrices: React.FC<NodePricesProps> = ({
-  node: { currenciesReplaced = [], pricesSettled = [], listPricesLeftOut },
+  node: { currenciesReplaced = [], pricesSettled = [], listPricesLeftOut, pricesAtStandard },
 }) => (
   <>
     {/* The records written in another currency, said as Forge's results say them. */}
@@ -21,9 +24,10 @@ export const NodePrices: React.FC<NodePricesProps> = ({
     {/* The prices read in a currency the target lacks, and how each went. */}
     {pricesSettled.length > 0 && <PriceCurrenciesResult entries={pricesSettled} />}
 
-    {/* The order products that take the list price of the target's price. */}
+    {/* The order products and the prices that take an amount of the target's. */}
     <ListPricesLeftOutLine
       lines={listPricesLeftOut}
+      prices={pricesAtStandard}
       testId="node-list-prices-left-out"
       className="text-xs text-text-secondary"
     />

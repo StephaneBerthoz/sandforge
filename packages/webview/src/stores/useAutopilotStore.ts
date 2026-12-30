@@ -43,6 +43,7 @@ export type NodeOutcome = Partial<
     | 'currenciesReplaced'
     | 'pricesSettled'
     | 'listPricesLeftOut'
+    | 'pricesAtStandard'
     | 'picklistValuesChanged'
     | 'cutSinceFit'
     | 'recordTypeGiven'
@@ -519,6 +520,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.pricesSettled !== undefined) carried.pricesSettled = outcome.pricesSettled;
       if (outcome.listPricesLeftOut !== undefined) {
         carried.listPricesLeftOut = outcome.listPricesLeftOut;
+      }
+      if (outcome.pricesAtStandard !== undefined) {
+        carried.pricesAtStandard = outcome.pricesAtStandard;
       }
       if (outcome.picklistValuesChanged !== undefined) {
         carried.picklistValuesChanged = outcome.picklistValuesChanged;

@@ -406,6 +406,16 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the prices that go at the amount of the standard price of the target', () => {
+    const result = { pricesAtStandard: 2 };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(screen.getByTestId('lines-listPricesLeftOut-standard').textContent).toContain(
+      '2 prices that use the standard price go in at the amount the target org holds that one at',
+    );
+  });
+
   it('says the value written in place of one the list of a field the target requires does not hold', () => {
     const refused = {
       refusedBy: 'restricted-picklist' as const,

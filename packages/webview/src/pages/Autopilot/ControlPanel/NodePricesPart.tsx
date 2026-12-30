@@ -16,7 +16,8 @@ const LoadedPrices = lazyPart(() =>
 export const NodePricesPart: React.FC<NodePricesProps> = ({ node }) =>
   !node.currenciesReplaced?.length &&
   !node.pricesSettled?.length &&
-  !node.listPricesLeftOut ? null : (
+  !node.listPricesLeftOut &&
+  !node.pricesAtStandard ? null : (
     <PartBoundary>
       <PartSuspense fallback={null}>
         <LoadedPrices node={node} />

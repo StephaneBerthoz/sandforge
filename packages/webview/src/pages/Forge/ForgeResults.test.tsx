@@ -3414,12 +3414,15 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('forge-results-picklists')).toBeNull();
   });
 
-  it('says the order products that take the list price of the price they point to', () => {
-    mockResult = Object.assign(makeMockResult(), { listPricesLeftOut: 2 });
+  it('says the order products and the prices that take an amount of the target', () => {
+    mockResult = Object.assign(makeMockResult(), { listPricesLeftOut: 2, pricesAtStandard: 3 });
     const { unmount } = render(<ForgeResults />);
 
     expect(screen.getByTestId('forge-list-prices-left-out').textContent).toContain(
       '2 order products go in without the list price that was read',
+    );
+    expect(screen.getByTestId('forge-list-prices-left-out-standard').textContent).toContain(
+      '3 prices that use the standard price go in at the amount the target org holds that one at',
     );
     unmount();
 

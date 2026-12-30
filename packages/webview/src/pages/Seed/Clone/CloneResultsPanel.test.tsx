@@ -1235,6 +1235,7 @@ describe('CloneResultsPanel', () => {
                     { from: 'GBP', to: 'USD', how: 'replaced', forLines: false, prices: 1 },
                   ],
                   listPricesLeftOut: 2,
+                  pricesAtStandard: 2,
                   writtenWithoutFields: {
                     rows: 1,
                     fields: [
@@ -1255,6 +1256,9 @@ describe('CloneResultsPanel', () => {
 
     expect(screen.getByTestId('clone-list-prices-left-out').textContent).toContain(
       '2 order products go in without the list price that was read',
+    );
+    expect(screen.getByTestId('clone-list-prices-left-out-standard').textContent).toContain(
+      '2 prices that use the standard price go in at the amount the target org holds that one at',
     );
     expect(screen.getByTestId('clone-results-written-without-Account').textContent).toMatch(
       /^Account1 record written again without the fields .*INVALID_EMAIL_ADDRESS$/,

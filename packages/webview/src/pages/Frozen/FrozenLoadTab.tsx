@@ -1512,6 +1512,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 <ListPricesLeftOutLine
                   key={o.objectApiName}
                   lines={o.listPricesLeftOut}
+                  prices={o.pricesAtStandard}
                   testId="frozen-preview-list-prices"
                   className="text-[11px] text-text-secondary"
                 />
@@ -1895,6 +1896,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                 <ListPricesLeftOutLine
                   key={o.objectApiName}
                   lines={o.listPricesLeftOut}
+                  prices={o.pricesAtStandard}
                   testId="frozen-report-list-prices"
                   className="text-[11px] text-text-secondary"
                 />

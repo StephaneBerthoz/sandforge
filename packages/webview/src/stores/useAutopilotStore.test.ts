@@ -333,6 +333,7 @@ describe('useAutopilotStore', () => {
       currenciesReplaced: [currency],
       pricesSettled: [prices],
       listPricesLeftOut: 1,
+      pricesAtStandard: 2,
       picklistValuesChanged: [picklist],
     });
 
@@ -349,6 +350,7 @@ describe('useAutopilotStore', () => {
       currenciesReplaced: [currency],
       pricesSettled: [prices],
       listPricesLeftOut: 1,
+      pricesAtStandard: 2,
       picklistValuesChanged: [picklist],
     });
     expect(getState().graph?.nodes.find((n) => n.objectApiName === 'Account')?.refusals).toBe(

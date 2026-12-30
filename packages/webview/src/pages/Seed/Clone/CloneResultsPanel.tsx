@@ -720,6 +720,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         {pricesSettled.length > 0 && <PriceCurrenciesResult entries={pricesSettled} />}
         <ListPricesLeftOutLine
           lines={result.objectResults.reduce((sum, o) => sum + (o.listPricesLeftOut ?? 0), 0)}
+          prices={result.objectResults.reduce((sum, o) => sum + (o.pricesAtStandard ?? 0), 0)}
           testId="clone-list-prices-left-out"
           className="text-xs text-text-secondary"
         />

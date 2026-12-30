@@ -10841,6 +10841,8 @@
     },
     "listPricesLeftOut_one": "{{count}} order product goes in without the list price that was read: it takes the amount of the price it points to in the target org, as Salesforce requires.",
     "listPricesLeftOut_other": "{{count}} order products go in without the list price that was read: each takes the amount of the price it points to in the target org, as Salesforce requires.",
+    "pricesAtStandard_one": "{{count}} price that uses the standard price goes in at the amount the target org holds that one at, not the amount that was read, as Salesforce requires.",
+    "pricesAtStandard_other": "{{count}} prices that use the standard price go in at the amount the target org holds that one at, not the amount that was read, as Salesforce requires.",
     "emailRelationsUntied": {
       "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",

@@ -50,6 +50,7 @@ type WrittenResult = Pick<
   | 'writtenWithoutFields'
   | 'createOnlyKept'
   | 'listPricesLeftOut'
+  | 'pricesAtStandard'
   | 'encryptedLeftOut'
   | 'encryptedUnread'
   | 'recordTypeGiven'
@@ -95,6 +96,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.writtenWithoutFields !== undefined ||
     result.createOnlyKept !== undefined ||
     result.listPricesLeftOut !== undefined ||
+    result.pricesAtStandard !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
     (result.sentAgainForALock?.rows ?? 0) > 0
@@ -356,6 +358,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       <ListPricesLeftOutLine
         as="li"
         lines={result.listPricesLeftOut}
+        prices={result.pricesAtStandard}
         testId={`${testId}-listPricesLeftOut`}
       />
       <SentAgainForALockLine

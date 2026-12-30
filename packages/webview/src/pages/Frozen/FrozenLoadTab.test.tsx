@@ -1218,6 +1218,15 @@ describe('FrozenLoadTab', () => {
               failed: [],
               listPricesLeftOut: 1,
             },
+            {
+              objectApiName: 'PricebookEntry',
+              fromFiles: 3,
+              inserted: 3,
+              reused: 0,
+              skippedDuplicates: [],
+              failed: [],
+              pricesAtStandard: 3,
+            },
           ],
           pass2: { resolved: 0, unresolved: [] },
           personContact: { restored: 0, unresolved: [] },
@@ -1235,6 +1244,9 @@ describe('FrozenLoadTab', () => {
       expect(said).toContain('the target org held the contact before the run');
       expect(screen.getByTestId('frozen-report-list-prices').textContent).toContain(
         '1 order product goes in without the list price that was read',
+      );
+      expect(screen.getByTestId('frozen-report-list-prices-standard').textContent).toContain(
+        '3 prices that use the standard price go in at the amount the target org holds that one at',
       );
     });
 

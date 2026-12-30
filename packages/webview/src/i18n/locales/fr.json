@@ -10841,6 +10841,8 @@
     },
     "listPricesLeftOut_one": "{{count}} produit de commande est écrit sans le prix catalogue lu : il prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
     "listPricesLeftOut_other": "{{count}} produits de commande sont écrits sans le prix catalogue lu : chacun prend le montant du prix vers lequel il pointe dans l'org cible, comme Salesforce l'exige.",
+    "pricesAtStandard_one": "{{count}} prix qui utilise le prix standard est écrit au montant de celui-ci dans l'org cible, et non au montant lu, comme Salesforce l'exige.",
+    "pricesAtStandard_other": "{{count}} prix qui utilisent le prix standard sont écrits au montant de celui-ci dans l'org cible, et non au montant lu, comme Salesforce l'exige.",
     "emailRelationsUntied": {
       "target": "Parmi eux, relations d'e-mail rattachées à personne, aucune correspondance n'ayant été trouvée dans la cible pour leur contact, leur lead ou leur utilisateur : {{count}}",
       "dataset": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans le jeu de données : {{count}}",

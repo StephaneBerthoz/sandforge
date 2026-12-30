@@ -301,6 +301,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
             )}
             <ListPricesLeftOutLine
               lines={o.listPricesLeftOut}
+              prices={o.pricesAtStandard}
               testId={`sync-simulation-list-prices-${o.objectApiName}`}
               className="mt-2 text-xs text-text-secondary"
             />

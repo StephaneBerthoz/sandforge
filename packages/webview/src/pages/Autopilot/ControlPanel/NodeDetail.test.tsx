@@ -92,17 +92,22 @@ describe('NodeDetail', () => {
     ).toContain('INVALID_EMAIL_ADDRESS');
   });
 
-  it('says the order products that take the list price of the price they point to', async () => {
+  it('says the order products and the prices that take an amount of the target', async () => {
     const store = useAutopilotStore.getState();
     store.setGraph(graphOf());
     store.selectNode('Opportunity');
     render(<NodeDetail />);
     expect(screen.queryByTestId('node-list-prices-left-out')).toBeNull();
 
-    act(() => store.updateNodeOutcome('Opportunity', { listPricesLeftOut: 3 }));
+    act(() =>
+      store.updateNodeOutcome('Opportunity', { listPricesLeftOut: 3, pricesAtStandard: 2 }),
+    );
 
     expect((await screen.findByTestId('node-list-prices-left-out')).textContent).toContain(
       '3 order products go in without the list price that was read',
+    );
+    expect(screen.getByTestId('node-list-prices-left-out-standard').textContent).toContain(
+      '2 prices that use the standard price go in at the amount the target org holds that one at',
     );
   });
 

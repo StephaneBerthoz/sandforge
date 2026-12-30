@@ -13,6 +13,15 @@ describe('ListPricesLeftOutLine', () => {
     expect(line.textContent).toContain('list price');
   });
 
+  it('counts the prices that go at the amount of the target’s standard price', () => {
+    render(<ListPricesLeftOutLine lines={1} prices={2} testId="line" />);
+
+    expect(screen.getByTestId('line').textContent).toContain('1 order product');
+    expect(screen.getByTestId('line-standard').textContent).toContain(
+      '2 prices that use the standard price',
+    );
+  });
+
   it('says nothing of none', () => {
     const { container } = render(<ListPricesLeftOutLine lines={undefined} testId="line" />);
 

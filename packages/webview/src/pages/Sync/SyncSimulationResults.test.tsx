@@ -672,6 +672,7 @@ describe('SyncSimulationResults', () => {
               ...account,
               createOnlyKept: { records: 5, fields: ['Master__c'] },
               listPricesLeftOut: 2,
+              pricesAtStandard: 2,
             },
             contact,
           ],
@@ -682,6 +683,11 @@ describe('SyncSimulationResults', () => {
 
     expect(screen.getByTestId('sync-simulation-list-prices-Account').textContent).toContain(
       '2 order products go in without the list price that was read',
+    );
+    expect(
+      screen.getByTestId('sync-simulation-list-prices-Account-standard').textContent,
+    ).toContain(
+      '2 prices that use the standard price go in at the amount the target org holds that one at',
     );
 
     expect(screen.getByTestId('sync-simulation-create-only-Account').textContent).toContain(

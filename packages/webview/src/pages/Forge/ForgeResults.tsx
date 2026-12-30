@@ -1714,9 +1714,10 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
             {result?.currenciesReplaced && result.currenciesReplaced.length > 0 && (
               <ForgeCurrenciesResult entries={result.currenciesReplaced} />
             )}
-            {/* The order products that take the list price of the target's price. */}
+            {/* The order products and the prices that take an amount of the target's. */}
             <ListPricesLeftOutLine
               lines={result?.listPricesLeftOut}
+              prices={result?.pricesAtStandard}
               testId="forge-list-prices-left-out"
               className="text-xs text-text-secondary"
             />
