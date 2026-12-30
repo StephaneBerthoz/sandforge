@@ -919,6 +919,8 @@ export interface AutopilotNodeFailedEvent extends AutopilotEvent {
   readonly linkedCount: number;
   /** Why the records were refused */
   readonly refusals: AutopilotRefusal[];
+  /** Records it was to write and kept from the target, its read or a call of it having thrown; absent when none */
+  readonly notSent?: number;
   /** Elapsed time in milliseconds; absent when the object failed before it was timed */
   readonly elapsedMs?: number;
 }

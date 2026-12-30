@@ -98,17 +98,29 @@ describe('leftOutOfTheAutopilot', () => {
   it('says what stopped an object, or the run itself', () => {
     const left = leftOutOfTheAutopilot({
       fatalError: 'the target went away',
-      failedObjects: ['Asset', 'Task'],
+      failedObjects: ['Asset', 'Task', 'Case'],
       nodeErrors: { Asset: 'INVALID_TYPE: no such object' },
       objectOutcomes: {
-        Task: { written: 1, linked: 0, failed: 0, refusals: [], threw: 'socket hang up' },
+        Task: {
+          written: 1,
+          linked: 0,
+          failed: 3,
+          refusals: [],
+          notSent: 4,
+          unanswered: 3,
+          threw: 'socket hang up',
+        },
+        Case: { written: 0, linked: 0, failed: 0, refusals: [], notSent: 2, threw: 'LIMIT' },
       },
     });
 
     expect(left.flatMap(({ lines }) => lines)).toEqual([
       '  the run died with: the target went away',
-      '  Task: 1 written, 0 refused',
+      '  Task: 1 written, 3 refused, 4 not sent',
       '      FAILED part way: socket hang up',
+      '      of the refused, 3 in a call no answer came for: the target may hold them',
+      '  Case: 0 written, 0 refused, 2 not sent',
+      '      FAILED: LIMIT',
       '  Asset: failed, INVALID_TYPE: no such object',
     ]);
   });

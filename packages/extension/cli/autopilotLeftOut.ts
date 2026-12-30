@@ -9,7 +9,7 @@ import { refusalAdviceLines } from '@sandforge/shared';
 import type { AutopilotPlanValidationRules, AutopilotRefusal } from '@sandforge/shared';
 import { directRelationsFell, directRelationsLines } from '../src/core/common/directRelations.js';
 import { linkedWithoutNote } from '../src/core/common/platformRecords.js';
-import type { ExecutionResult } from '../src/modules/autopilot/AutopilotExecutor.js';
+import type { ExecutionResult, ObjectOutcome } from '../src/modules/autopilot/AutopilotExecutor.js';
 import { refusedByRuleLine } from '../src/modules/autopilot/autopilotValidationRules.js';
 import { namesInTextsLines } from '../src/modules/dataops/namesInTexts.js';
 import type { LeftOutOfTheRun } from './partialRun.js';
@@ -36,6 +36,27 @@ export function autopilotRefusalLines(
       ...refusalAdviceLines([refusal.message]).map((line) => `        ${line}`),
     ];
   });
+}
+
+/**
+ * How an object whose read or call threw failed, and on what: part way once
+ * some of its records were counted, whole otherwise. Under it, that the org
+ * may hold those of a call no answer came for.
+ */
+export function cutShortLines(
+  outcome: Pick<ObjectOutcome, 'written' | 'linked' | 'failed' | 'unanswered' | 'threw'>,
+): string[] {
+  const { written, linked, failed, unanswered = 0, threw } = outcome;
+  return [
+    ...(threw !== undefined
+      ? [`      FAILED${written + linked + failed > 0 ? ' part way' : ''}: ${threw}`]
+      : []),
+    ...(unanswered > 0
+      ? [
+          `      of the refused, ${unanswered} in a call no answer came for: the target may hold them`,
+        ]
+      : []),
+  ];
 }
 
 /** What of its records a run of whole objects did not leave in the target as the source holds them. */
@@ -71,9 +92,10 @@ export function leftOutOfTheAutopilot(
         objectApiName: name,
         count: outcome.failed,
         lines: [
-          `  ${name}: ${outcome.written} written, ${outcome.failed} refused`,
+          `  ${name}: ${outcome.written} written, ${outcome.failed} refused` +
+            (outcome.notSent ? `, ${outcome.notSent} not sent` : ''),
           ...autopilotRefusalLines(outcome.refusals, rules, name),
-          ...(outcome.threw !== undefined ? [`      FAILED part way: ${outcome.threw}`] : []),
+          ...cutShortLines(outcome),
         ],
       });
     }

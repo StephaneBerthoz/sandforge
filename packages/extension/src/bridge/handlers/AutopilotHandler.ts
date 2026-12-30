@@ -17,6 +17,7 @@ import type {
   ExecutionPlan,
   ComplianceProfile,
   AutopilotAnonymizationRule,
+  AutopilotObjectCutShort,
   AutopilotStopLeftover,
   EmailRelationMissing,
   ForgeContactPointsReport,
@@ -2018,7 +2019,11 @@ export class AutopilotHandler implements DomainHandler {
             ...emptyCounts(name),
             ...(event.type === 'node-completed'
               ? { created: event.successCount, failed: event.failureCount }
-              : { created: event.partialSuccessCount, failed: event.failureCount ?? 0 }),
+              : {
+                  created: event.partialSuccessCount,
+                  failed: event.failureCount ?? 0,
+                  ...(event.notSent ? { notSent: event.notSent } : {}),
+                }),
           });
           // Live Operations shows the run's records as its nodes settle.
           const processed = [...written.values()].reduce((s, c) => s + c.created + c.failed, 0);
@@ -2046,6 +2051,7 @@ export class AutopilotHandler implements DomainHandler {
               failureCount: event.failureCount,
               linkedCount: event.linkedCount,
               refusals: event.refusals,
+              ...(event.notSent ? { notSent: event.notSent } : {}),
               // The first refusal; the rest are in `refusals`, counted by code.
               // Joined, a node of five hundred refused records sent five
               // hundred messages as one line.
@@ -2120,6 +2126,8 @@ export class AutopilotHandler implements DomainHandler {
       /** What the end of the run left a draft in the records written, per object. */
       const statusesNotApplied: AutopilotStatusesNotApplied[] = [];
       const statusesGivenShort: Array<StatusesGivenShort & { objectApiName: string }> = [];
+      /** The objects cut short by what their read or a call of theirs threw. */
+      const cutShort: AutopilotObjectCutShort[] = [];
 
       for (const wave of plan.waves) {
         for (const objectApiName of wave.objects) {
@@ -2203,8 +2211,27 @@ export class AutopilotHandler implements DomainHandler {
               ...settled,
             });
           } else if (failedSet.has(name)) {
+            // Cut short by what its read or a call of it threw: the records it
+            // kept from the target count, for the audit too, as a stop's do.
+            const notSent = outcome?.notSent ? { notSent: outcome.notSent } : {};
+            if (outcome?.threw !== undefined) {
+              const { unanswered } = outcome;
+              cutShort.push({
+                objectApiName: name,
+                reason: outcome.threw,
+                ...notSent,
+                ...(unanswered ? { unanswered } : {}),
+              });
+              written.set(name, {
+                ...emptyCounts(name),
+                created: outcome.written,
+                failed: outcome.failed,
+                ...notSent,
+              });
+            }
             settledOn(name, 'failed', wave.order, {
               ...settled,
+              ...notSent,
               // The Salesforce message is the only actionable part; the generic
               // line is a fallback for a failure the executor could not
               // attribute to the node.
@@ -2253,6 +2280,10 @@ export class AutopilotHandler implements DomainHandler {
               created: outcome?.written ?? 0,
               failed: outcome?.failed ?? 0,
             };
+          // Of the failed, those of a call no answer came for: the org may hold them.
+          if (outcome?.unanswered) {
+            written.set(name, { ...counted(), mayHaveBeenWritten: outcome.unanswered });
+          }
           // Written without an address the target takes for none.
           if (outcome?.writtenWithoutFields) {
             const { rows } = outcome.writtenWithoutFields;
@@ -2336,8 +2367,10 @@ export class AutopilotHandler implements DomainHandler {
       const line = await this.again.end(kept, ending, operation.targetOrgId);
       const takeBack = wrote ? line : undefined;
 
+      const cutOff = new Set([...stoppedSet, ...cutShort.map((object) => object.objectApiName)]);
       const response = buildResponse(this.deps, msg, 'autopilot:completed', {
         status,
+        ...(cutShort.length > 0 ? { cutShort } : {}),
         // What a run that died was cut by: what it wrote is in the target.
         ...(result.fatalError !== undefined ? { diedWith: result.fatalError } : {}),
         ...(takeBack !== undefined ? { takeBack } : wrote ? { deleteInOrg: true } : {}),
@@ -2366,7 +2399,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.stopped || result.fatalError !== undefined
           ? {
               ...(result.stopped ? { stopped: true } : {}),
-              notWritten: result.stoppedObjects ?? [],
+              notWritten: [...waveOf.keys()].filter((name) => cutOff.has(name)),
               ...(leftByStop.length > 0 ? { leftByStop } : {}),
               ...(emailsHeldForTheirTask > 0 ? { emailsHeldForTheirTask } : {}),
             }

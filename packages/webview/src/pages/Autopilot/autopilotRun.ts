@@ -168,13 +168,14 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     store.recordNodeFinish(msg.payload.objectName, mappedStatus, msg.timestamp);
   }
   if (msg.payload.recordCount !== undefined) {
-    // A node a skip or a stop cut short did not go through: a recordCount
-    // alone drew a skipped node's bar full. Its bar says what it wrote of
-    // what it had to.
+    // A node a skip, a stop or an error of its own cut short did not go
+    // through: a recordCount alone drew a skipped node's bar full. Its bar
+    // says what it wrote of what it had to.
     const written = msg.payload.recordCount;
-    const toWrite = written + (msg.payload.notSent ?? 0);
-    const went =
-      mappedStatus !== 'skipped' ? 100 : toWrite > 0 ? Math.round((100 * written) / toWrite) : 0;
+    const { notSent = 0 } = msg.payload;
+    const toWrite = written + notSent;
+    const cut = mappedStatus === 'skipped' || notSent > 0;
+    const went = !cut ? 100 : toWrite > 0 ? Math.round((100 * written) / toWrite) : 0;
     store.updateNodeProgress(msg.payload.objectName, went, written);
   }
   // Why records were refused, by code and fields, what the target already

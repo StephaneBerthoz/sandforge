@@ -540,6 +540,35 @@ describe('ControlPanel', () => {
       expect(screen.getByTestId('control-run-status').getAttribute('role')).toBe('status');
     });
 
+    it('says of a run partial for an object cut short that its copy was, and that records were refused once any other was', async () => {
+      mockStoreState.executionStatus = 'completed';
+      mockStoreState.graph = {
+        nodes: [
+          { objectApiName: 'Account', status: 'completed', successCount: 4 },
+          { objectApiName: 'Contact', status: 'failed', successCount: 0 },
+        ],
+      };
+      // Three of its records in a call no answer came for: counted failed, and none refused.
+      const cutShort = [
+        { objectApiName: 'Contact', reason: 'ETIMEDOUT', notSent: 2, unanswered: 3 },
+      ];
+      const { rerender } = render(
+        <ControlPanel runStatus="partial" cutShort={cutShort} failureCount={3} />,
+      );
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartialCutShort,
+      );
+      const lines = await screen.findByTestId('control-objects-cut-short');
+      expect(lines.textContent).toContain('The copy of Contact was cut short: ETIMEDOUT');
+      expect(lines.textContent).toContain('Account (4)');
+      expect(lines.textContent).toContain('Not written: Contact (2).');
+
+      rerender(<ControlPanel runStatus="partial" cutShort={cutShort} failureCount={4} />);
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartial,
+      );
+    });
+
     it('says records were refused of a run partial for them and for names it could not read', () => {
       mockStoreState.executionStatus = 'completed';
       const namesInTexts = {

@@ -9222,6 +9222,7 @@
       "stoppedEmailsHeld_one": "{{count}} E-Mail zu einem Kundenvorgang wurde nie gesendet: Sie wartete darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",
       "stoppedEmailsHeld_other": "{{count}} E-Mails zu Kundenvorgängen wurden nie gesendet: Sie warteten darauf, dass ihre Aufgabe geschrieben wird, und der Lauf wurde vorher gestoppt.",
       "runPartial": "Teilweise abgeschlossen: Datensätze wurden abgelehnt, behalten ein leeres Nachschlagefeld oder bleiben Entwürfe. Die Details jedes Objekts nennen welche und warum.",
+      "runPartialCutShort": "Teilweise abgeschlossen: Die Kopie einiger Objekte wurde abgebrochen. Die Zeilen unten nennen welche und warum.",
       "runPartialNames": "Teilweise abgeschlossen: Namen konnten in der Quelle nicht gelesen werden, und ein Text kann noch einen davon nennen. Der Abschnitt „Einzeilige Texte“ unten sagt, welche.",
       "runPartialRelations": "Teilweise abgeschlossen: Alle Datensätze wurden geschrieben, aber Beziehungen von Kontakten fehlt ein Feld der Quelle, das die Ziel-Org abgelehnt hat. Die Zeilen unten nennen welches und warum.",
       "runPartialInvitations": "Teilweise abgeschlossen: Alle Datensätze wurden geschrieben, aber Beziehungen von Ereignissen fehlt ein Feld der Quelle: eine Einladung oder ihre Antwort. Die Zeilen unten nennen welches und warum.",
@@ -9238,6 +9239,9 @@
       "cutShortUnanswered_one": "Die Org hat auf einen Aufruf mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
       "cutShortUnanswered_other": "Die Org hat auf Aufrufe mit Datensätzen von {{objects}} nie geantwortet: Was sie davon geschrieben hat, ist nicht bekannt.",
       "cutShortLeftTitle": "Geschrieben und unvollendet gelassen:",
+      "objectCutShort": "Die Kopie von {{object}} wurde abgebrochen: {{reason}}",
+      "writtenStillThere": "In {{org}} geschrieben und weiterhin dort: {{objects}}.",
+      "recordsNotWritten": "Nicht geschrieben: {{objects}}.",
       "deleteFromTerminal": "Um zu löschen, was dieser Lauf erstellt hat, führen Sie diese Zeile in einem Terminal aus. Sie zählt die Datensätze und löscht keinen; dieselbe Zeile ohne --preview löscht sie:",
       "deleteInOrg": "Was dieser Lauf erstellt hat, bleibt in {{org}}, bis Sie es in der Org selbst löschen."
     },

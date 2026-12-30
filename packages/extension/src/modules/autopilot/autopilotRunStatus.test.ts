@@ -140,4 +140,8 @@ describe('recordsOfRun', () => {
     // Stopped as its last write went in: nothing was kept from the target.
     expect(recordsOfRun({ ...run, stopped: true })).toBe(32);
   });
+
+  it('counts the whole plan of a run that went to its end, an object of it cut short on its way', () => {
+    expect(recordsOfRun({ ...run, totalNotSent: 6 })).toBe(38);
+  });
 });

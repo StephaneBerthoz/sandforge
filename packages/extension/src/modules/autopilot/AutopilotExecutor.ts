@@ -378,8 +378,10 @@ export interface ObjectOutcome {
    */
   leftToThePlatform?: RowsLeftOut[];
   /**
-   * Records the run had to write and never sent: it was stopped before it
-   * reached them. Neither written nor failed. Absent when there are none.
+   * Records the run had to write and kept from the target: it was stopped
+   * before it reached them, or a read or a call of the object threw, those of
+   * a call the org refused whole among them. Neither written nor failed.
+   * Absent when there are none.
    */
   notSent?: number;
   /**
@@ -389,9 +391,11 @@ export interface ObjectOutcome {
   threw?: string;
   /**
    * Set when an insert call of the object lost its answer once it was out: the
-   * target may hold records of it that no count here holds.
+   * target may hold records of it, counted as failed.
    */
   mayHaveWritten?: true;
+  /** Of the failed, the records of such calls, in the target or not. Absent when there are none. */
+  unanswered?: number;
   /**
    * Set when the run was stopped: records it wrote without a lookup its
    * second pass would have filled — the record pointed at is in the target,
@@ -639,9 +643,9 @@ export interface ExecutionResult {
    */
   stoppedObjects?: string[];
   /**
-   * The records of the plan a stop, or what the run died with, kept from the
-   * target, over every object: neither written, refused, skipped nor linked.
-   * Absent when there are none.
+   * The records of the plan a stop, what the run died with, or what cut an
+   * object short kept from the target, over every object: neither written,
+   * refused, skipped nor linked. Absent when there are none.
    */
   totalNotSent?: number;
   /**
@@ -1048,10 +1052,12 @@ interface ObjectState {
   apiCallsUsed: number;
   /** Lookups left to the target's default → records that held a value. */
   defaulted: Map<string, number>;
-  /** Records the stop kept from the target, once the run was stopped. */
+  /** Records the stop kept from the target, once the run was stopped, or what the object threw. */
   notSent?: number;
   /** And those of a batch the stop cut between two of its calls. */
   notSentOfABatch: number;
+  /** The emails read that wait for the task each names, to go in after it. */
+  waiting: number;
   /** Records that stayed out with a record the fit cut. */
   cutSinceFit: number;
   /**
@@ -1109,6 +1115,7 @@ function emptyObjectState(): ObjectState {
     apiCallsUsed: 0,
     defaulted: new Map(),
     notSentOfABatch: 0,
+    waiting: 0,
     cutSinceFit: 0,
     heldForRecordType: new Map(),
     sentAgainForALock: { rows: 0, written: 0, stillLocked: 0 },
@@ -1202,7 +1209,7 @@ interface ObjectResult {
   apiCallsUsed: number;
   elapsedMs: number;
   leftToDefault: DefaultedLookup[];
-  /** Set when the stop cut the object short: the records it never sent. */
+  /** Set when the stop, or what it threw, cut the object short: the records it never sent. */
   notSent?: number;
   cutSinceFit: number;
   /**
@@ -1261,8 +1268,15 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private skippedObjects = new Set<string>();
   /** The run's stop, when its caller gave one. */
   private signal: AbortSignal | undefined;
-  /** The objects an insert call of which lost its answer once it was out (`mayHaveWritten`). */
-  private readonly lostInserts = new Set<string>();
+  /**
+   * The objects an insert call of which lost its answer once it was out
+   * (`mayHaveWritten`): what the last such call threw, its rows, and those of
+   * them all.
+   */
+  private readonly lostInserts = new Map<
+    string,
+    { thrown: unknown; rows: number; inAll: number }
+  >();
   /** What sends the run's writes, in smaller calls where a limit of the target asks for them. */
   private calls = new AutopilotCalls();
   /** The contacts the run created: what their direct relations hold is the platform's alone. */
@@ -2173,8 +2187,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         };
 
         // Cut short by the stop: neither completed nor failed, and said so
-        // once the run ends, with what it wrote and what it never sent.
-        if (objResult.notSent !== undefined) {
+        // once the run ends, with what it wrote and what it never sent. One
+        // whose read or write threw failed.
+        const { threw } = objResult;
+        if (objResult.notSent !== undefined && threw === undefined) {
           stoppedObjects.push(objectApiName);
           return;
         }
@@ -2182,7 +2198,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         // A node that wrote nothing is still whole when every record it
         // holds is in the target: linked to, its children point at it. One
         // whose read or write threw is not, whatever went before it.
-        const { threw } = objResult;
         if (
           threw !== undefined ||
           (objResult.errors.length > 0 && objResult.success + objResult.linked === 0)
@@ -2204,6 +2219,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
               failureCount: objResult.failure,
               linkedCount: objResult.linked,
               refusals: objResult.refusals,
+              ...(objResult.notSent ? { notSent: objResult.notSent } : {}),
               elapsedMs: objResult.elapsedMs,
             }),
           );
@@ -2231,6 +2247,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         this.notWritten.set(objectApiName, 'failed');
         const errorMsg = extractErrorMessage(err);
         nodeErrors[objectApiName] = errorMsg;
+        // None of its records was read: every one of them is not sent.
+        const notSent = totalRecords > 0 ? { notSent: totalRecords } : {};
+        objectOutcomes[objectApiName] ??= {
+          written: 0,
+          linked: 0,
+          failed: 0,
+          refusals: [],
+          ...notSent,
+          threw: errorMsg,
+        };
         this.emit(
           'node-failed',
           this.makeEvent({
@@ -2242,6 +2268,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             failureCount: 0,
             linkedCount: 0,
             refusals: [],
+            ...notSent,
           }),
         );
       }
@@ -2369,7 +2396,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       leaveUnreached();
       this.countEmailsTheStopHeld(result, stoppedObjects, objectOutcomes);
       this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
-      sayNotSent(result, objectOutcomes);
       if (stoppedObjects.length > 0) result.stoppedObjects = stoppedObjects;
       if (Object.keys(lookups).length > 0) result.lookups = lookups;
       await this.afterTheWrites(objectOutcomes);
@@ -2803,8 +2829,44 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // state, and a run whose second page timed out said it wrote no record
       // — and a run that wrote nothing else had the checkpoint taken before
       // it deleted, the one way back for the records it had written.
+      const platforms = this.leftToThePlatform.counts(objectApiName);
+      const left = platforms.reduce((sum, { count }) => sum + count, 0);
+      this.countTheThrow(objectApiName, totalRecords - left, err, state);
       return { ...finish(), threw: extractErrorMessage(err) };
     }
+  }
+
+  /**
+   * Count the records an object kept from the target as a read or a call of it
+   * threw. Those of a call no answer came for are refused with what it threw,
+   * as those of a later call of a batch are: the org may hold them
+   * (`mayHaveWritten`). Every other it was to write and that no count holds was
+   * never sent. Counted nowhere, they left a run that wrote 5 of its 6 records
+   * reading "5 of 5".
+   *
+   * @param planned - The records it was to write, those left to the platform aside.
+   * @param thrown - What the read or the call threw.
+   */
+  private countTheThrow(
+    objectApiName: string,
+    planned: number,
+    thrown: unknown,
+    state: ObjectState,
+  ): void {
+    const lost = this.lostInserts.get(objectApiName);
+    if (lost && lost.thrown === thrown) {
+      const { statusCode, fields, message } = saveErrorDetail(extractErrorMessage(thrown));
+      state.failed += lost.rows;
+      state.refusals.addCounted({ statusCode, fields: [...fields], count: lost.rows, message });
+    }
+    const counted =
+      state.written +
+      state.linked +
+      state.failed +
+      state.cutSinceFit +
+      state.waiting +
+      state.notSentOfABatch;
+    state.notSent = Math.max(0, planned - counted);
   }
 
   /** The reads and writes of {@link executeObject}, counted into `state` as they go. */
@@ -3219,7 +3281,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // task it names, which the platform deletes as it ties the email.
     const tied =
       objectApiName === EMAIL_MESSAGE ? await this.emailsToBeTied(rows, state) : new Set<string>();
-    if (objectApiName === EMAIL_MESSAGE) rows = this.holdEmailsForTheirTask(rows, tied);
+    if (objectApiName === EMAIL_MESSAGE) {
+      const read = rows.length;
+      rows = this.holdEmailsForTheirTask(rows, tied);
+      state.waiting += read - rows.length;
+    }
     // A person account's contact is the platform's, written with its account:
     // linked to, never sent.
     if (objectApiName === CONTACT) rows = await this.linkPersonContacts(rows, state, mappings);
@@ -3526,7 +3592,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     try {
       return await (this.kept?.insert(objectApiName, records, send) ?? send());
     } catch (err: unknown) {
-      if (whatTheWriteLeft(err) === 'may-have-written') this.lostInserts.add(objectApiName);
+      if (whatTheWriteLeft(err) === 'may-have-written') {
+        const rows = records.length;
+        const inAll = (this.lostInserts.get(objectApiName)?.inAll ?? 0) + rows;
+        this.lostInserts.set(objectApiName, { thrown: err, rows, inAll });
+      }
       throw err;
     }
   }
@@ -3576,14 +3646,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
 
   /**
    * What the run's calls came to, what a limit of the target's automation cost
-   * it, and whether one lost its answer — said of a run the user stopped too:
-   * its checkpoint was deleted while the target held a record.
+   * it, how many records never went in one, and whether one lost its answer —
+   * said of a run the user stopped too: its checkpoint was deleted while the
+   * target held a record.
    */
   private reportCalls(result: ExecutionResult): void {
+    sayNotSent(result);
     if (this.lostInserts.size > 0) result.mayHaveWritten = true;
-    for (const objectApiName of this.lostInserts) {
+    for (const [objectApiName, { inAll }] of this.lostInserts) {
       const outcome = result.objectOutcomes?.[objectApiName];
-      if (outcome) outcome.mayHaveWritten = true;
+      if (outcome) Object.assign(outcome, { mayHaveWritten: true, unanswered: inAll });
     }
     result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls + this.picklists.requests;
     const smallerCalls = this.calls.smallerCalls();
@@ -4058,6 +4130,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // (`executeObject`): thrown on, a call the org refused whole ended the
       // run without a word of the records of every object already written.
       threw = extractErrorMessage(err);
+      this.countTheThrow(EMAIL_MESSAGE, emails.length, err, state);
     }
     this.emailsHeldAndNotSent += state.notSentOfABatch;
     result.apiCallsUsed = (result.apiCallsUsed ?? 0) + state.apiCallsUsed;
@@ -4075,6 +4148,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     for (const [field, count] of state.defaulted) {
       defaulted.set(field, (defaulted.get(field) ?? 0) + count);
     }
+    const notSent = (known?.notSent ?? 0) + (state.notSent ?? 0);
     const outcome: ObjectOutcome = {
       ...known,
       written: (known?.written ?? 0) + state.written,
@@ -4085,6 +4159,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ? { leftToDefault: [...defaulted].map(([field, count]) => ({ field, count })) }
         : {}),
       ...this.picklists.outcomeOf(EMAIL_MESSAGE),
+      ...(notSent > 0 ? { notSent } : {}),
       ...(threw !== undefined ? { threw } : {}),
     };
     outcomes[EMAIL_MESSAGE] = outcome;
@@ -4107,6 +4182,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           failureCount: outcome.failed,
           linkedCount: outcome.linked,
           refusals: outcome.refusals,
+          ...(notSent > 0 ? { notSent } : {}),
         }),
       );
       return;
@@ -4971,7 +5047,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (stoppedObjects.length === 0 && this.leftByStop.size === 0 && !lost) return;
     result.stopped = true;
     result.stoppedObjects = stoppedObjects;
-    sayNotSent(result, outcomes);
   }
 
   /**

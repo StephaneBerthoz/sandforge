@@ -111,7 +111,7 @@ import {
   type AcceptUnreadClassificationArgs,
 } from './acceptUnreadClassification.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
-import { autopilotRefusalLines, leftOutOfTheAutopilot } from './autopilotLeftOut.js';
+import { autopilotRefusalLines, cutShortLines, leftOutOfTheAutopilot } from './autopilotLeftOut.js';
 import { sayPartialRun } from './partialRun.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -2626,9 +2626,9 @@ export function outcomeLines(
     lines.push(...autopilotRefusalLines(refusals, rules, objectApiName));
   };
   for (const [name, outcome] of Object.entries(result.objectOutcomes ?? {})) {
-    // What a stop kept from the target, as the audit counts it: an object
-    // cut short or never reached read as one written whole, its line
-    // counting what it wrote and nothing it did not send.
+    // What a stop, or its own error, kept from the target, as the audit counts
+    // it: an object cut short or never reached read as one written whole, its
+    // line counting what it wrote and nothing it did not send.
     const notSent = outcome.notSent ?? 0;
     lines.push(
       `  ${name.padEnd(28)} written ${outcome.written}  linked ${outcome.linked}  ` +
@@ -2652,8 +2652,8 @@ export function outcomeLines(
     if (outcome.writtenWithoutFields) {
       lines.push(`      ${fieldsLeftOutNote(outcome.writtenWithoutFields)}`);
     }
-    // Its read or write threw part way: failed, beside what went before it.
-    if (outcome.threw !== undefined) lines.push(`      FAILED part way: ${outcome.threw}`);
+    // Its read or write threw: failed, beside what went before it.
+    lines.push(...cutShortLines(outcome));
     // Written, and left unfinished by a stop: the panel and the audit said
     // them, and a Ctrl-C's summary named neither.
     if (outcome.lookupsLeftEmpty !== undefined) {

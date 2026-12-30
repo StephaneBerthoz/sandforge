@@ -8,7 +8,7 @@ import {
 } from './AutopilotExecutor.js';
 import { RecordIdRemapper } from './RecordIdRemapper.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
-import { autopilotRunStatus } from './autopilotRunStatus.js';
+import { autopilotRunStatus, recordsOfRun } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import {
@@ -290,6 +290,10 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
     expect(result.completedObjects).not.toContain('EmailMessage');
     expect(result.nodeErrors?.['EmailMessage']).toBe('LIMIT_EXCEEDED: too many requests');
     expect(autopilotRunStatus(result)).toBe('partial');
+    // The email that stayed out is of the plan: "5 of 5" read as every record in.
+    expect(result.objectOutcomes?.['EmailMessage']?.notSent).toBe(1);
+    expect(result.totalNotSent).toBe(1);
+    expect(recordsOfRun(result)).toBe(6);
   });
 
   it('keeps the tasks of an email whose relations could not be read', async () => {

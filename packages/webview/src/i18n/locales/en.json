@@ -9222,6 +9222,7 @@
       "stoppedEmailsHeld_one": "{{count}} email on a case was never sent: it waited for its task to be written, and the run stopped first.",
       "stoppedEmailsHeld_other": "{{count}} emails on a case were never sent: they waited for their task to be written, and the run stopped first.",
       "runPartial": "Partially complete: records were refused, keep a lookup empty or stay drafts. Each object's details say which and why.",
+      "runPartialCutShort": "Partially complete: the copy of some objects was cut short. The lines below say which and why.",
       "runPartialNames": "Partially complete: names could not be read in the source, and a text may still say one of them. One-line texts, below, says which.",
       "runPartialRelations": "Partially complete: every record went in, but relations of contacts lack a field of the source that the target org refused. The lines below say which and why.",
       "runPartialInvitations": "Partially complete: every record went in, but relations of events lack a field of the source: an invitation, or its answer. The lines below say which and why.",
@@ -9238,6 +9239,9 @@
       "cutShortUnanswered_one": "The org never answered a call with records of {{objects}}: what it wrote of them is not known.",
       "cutShortUnanswered_other": "The org never answered calls with records of {{objects}}: what it wrote of them is not known.",
       "cutShortLeftTitle": "Written, and left unfinished:",
+      "objectCutShort": "The copy of {{object}} was cut short: {{reason}}",
+      "writtenStillThere": "Written to {{org}}, and still there: {{objects}}.",
+      "recordsNotWritten": "Not written: {{objects}}.",
       "deleteFromTerminal": "To delete what this run created, run this in a terminal. It counts the records and deletes none; the same line without --preview deletes them:",
       "deleteInOrg": "What this run created stays in {{org}} until you delete it in the org itself."
     },

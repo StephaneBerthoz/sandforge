@@ -9222,6 +9222,7 @@
       "stoppedEmailsHeld_one": "{{count}} e-mail de um caso nunca foi enviado: aguardava a gravação da sua tarefa, e a execução parou antes.",
       "stoppedEmailsHeld_other": "{{count}} e-mails de casos nunca foram enviados: aguardavam a gravação da sua tarefa, e a execução parou antes.",
       "runPartial": "Parcialmente concluída: registros foram recusados, mantêm um campo de pesquisa vazio ou continuam como rascunhos. Os detalhes de cada objeto dizem quais e por quê.",
+      "runPartialCutShort": "Parcialmente concluída: a cópia de alguns objetos foi interrompida. As linhas abaixo dizem quais e por quê.",
       "runPartialNames": "Parcialmente concluída: não foi possível ler nomes na origem, e um texto ainda pode citar um deles. A parte Textos de uma linha, abaixo, diz quais.",
       "runPartialRelations": "Parcialmente concluída: todos os registros foram gravados, mas falta a relações de contatos um campo da origem que a org de destino recusou. As linhas abaixo dizem qual e por quê.",
       "runPartialInvitations": "Parcialmente concluída: todos os registros foram gravados, mas falta a relações de eventos um campo da origem: um convite ou sua resposta. As linhas abaixo dizem qual e por quê.",
@@ -9238,6 +9239,9 @@
       "cutShortUnanswered_one": "A org nunca respondeu a uma chamada com registros de {{objects}}: não se sabe quais ela gravou.",
       "cutShortUnanswered_other": "A org nunca respondeu a chamadas com registros de {{objects}}: não se sabe quais ela gravou.",
       "cutShortLeftTitle": "Gravados, e deixados inacabados:",
+      "objectCutShort": "A cópia de {{object}} foi interrompida: {{reason}}",
+      "writtenStillThere": "Gravados em {{org}}, e ainda lá: {{objects}}.",
+      "recordsNotWritten": "Não gravados: {{objects}}.",
       "deleteFromTerminal": "Para excluir o que esta execução criou, execute esta linha em um terminal. Ela conta os registros e não exclui nenhum; a mesma linha sem --preview os exclui:",
       "deleteInOrg": "O que esta execução criou fica em {{org}} até que você o exclua na própria org."
     },

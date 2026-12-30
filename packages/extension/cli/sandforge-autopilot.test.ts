@@ -743,7 +743,7 @@ describe('sandforge-autopilot — the run summary', () => {
     // The deal written before the read threw is counted on its line, the
     // error under it: the line said FAILED and nothing of the deal written.
     expect(outcomeLines(result)).toEqual([
-      `  ${'Opportunity'.padEnd(28)} written 1  linked 0  refused 0`,
+      `  ${'Opportunity'.padEnd(28)} written 1  linked 0  refused 0  not sent 1`,
       '      FAILED part way: QUERY_TIMEOUT: Your query request was running for too long.',
       `  ${'OpportunityLineItem'.padEnd(28)} written 1  linked 0  refused 1`,
       '      PARENT_NOT_WRITTEN [OpportunityId] x1: the Opportunity record its OpportunityId ' +

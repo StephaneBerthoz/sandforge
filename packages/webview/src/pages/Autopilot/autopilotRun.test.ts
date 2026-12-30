@@ -241,6 +241,17 @@ describe('the progress of an Autopilot run', () => {
     expect(currentWave()).toBe(4);
   });
 
+  it('draws the bar of an object cut short by an error as far as it went, and that of one refused whole at its end', () => {
+    const barOf = (name: string): number | undefined =>
+      useAutopilotStore.getState().graph?.nodes.find((node) => node.objectApiName === name)
+        ?.progress;
+    progress('Account', 'failed', 0, { recordCount: 3, notSent: 1 });
+    expect(barOf('Account')).toBe(75);
+
+    progress('Contact', 'failed', 1, { recordCount: 0, failureCount: 3 });
+    expect(barOf('Contact')).toBe(100);
+  });
+
   it('keeps how long each object took, which the end of the run does not say again', () => {
     progress('Account', 'completed', 0, { recordCount: 4, elapsedMs: 5200 });
     progress('Account', 'completed', 0, { recordCount: 4 });

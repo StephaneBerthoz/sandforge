@@ -9222,6 +9222,7 @@
       "stoppedEmailsHeld_one": "{{count}} correo electrónico de un caso nunca se envió: esperaba a que se escribiera su tarea, y la ejecución se detuvo antes.",
       "stoppedEmailsHeld_other": "{{count}} correos electrónicos de casos nunca se enviaron: esperaban a que se escribiera su tarea, y la ejecución se detuvo antes.",
       "runPartial": "Parcialmente completada: hay registros rechazados, con un campo de búsqueda vacío o que siguen siendo borradores. Los detalles de cada objeto indican cuáles y por qué.",
+      "runPartialCutShort": "Parcialmente completada: la copia de algunos objetos se interrumpió. Las líneas de abajo indican cuáles y por qué.",
       "runPartialNames": "Parcialmente completada: no se pudieron leer nombres en el origen, y un texto aún puede decir uno. La parte Textos de una línea, más abajo, indica cuáles.",
       "runPartialRelations": "Parcialmente completada: todos los registros se escribieron, pero a relaciones de contactos les falta un campo del origen que la org de destino rechazó. Las líneas de abajo indican cuál y por qué.",
       "runPartialInvitations": "Parcialmente completada: todos los registros se escribieron, pero a relaciones de eventos les falta un campo del origen: una invitación o su respuesta. Las líneas de abajo indican cuál y por qué.",
@@ -9238,6 +9239,9 @@
       "cutShortUnanswered_one": "La org nunca respondió a una llamada con registros de {{objects}}: no se sabe cuáles escribió.",
       "cutShortUnanswered_other": "La org nunca respondió a unas llamadas con registros de {{objects}}: no se sabe cuáles escribió.",
       "cutShortLeftTitle": "Escritos, y dejados sin terminar:",
+      "objectCutShort": "La copia de {{object}} se interrumpió: {{reason}}",
+      "writtenStillThere": "Escritos en {{org}}, y todavía allí: {{objects}}.",
+      "recordsNotWritten": "No escritos: {{objects}}.",
       "deleteFromTerminal": "Para eliminar lo que creó esta ejecución, ejecute esta línea en una terminal. Cuenta los registros y no elimina ninguno; la misma línea sin --preview los elimina:",
       "deleteInOrg": "Lo que creó esta ejecución se queda en {{org}} hasta que lo elimine en la propia org."
     },

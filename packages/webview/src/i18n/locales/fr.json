@@ -9222,6 +9222,7 @@
       "stoppedEmailsHeld_one": "{{count}} e-mail d'une requête n'a jamais été envoyé : il attendait que sa tâche soit écrite, et l'exécution s'est arrêtée avant.",
       "stoppedEmailsHeld_other": "{{count}} e-mails de requêtes n'ont jamais été envoyés : ils attendaient que leur tâche soit écrite, et l'exécution s'est arrêtée avant.",
       "runPartial": "Partiellement terminé : des enregistrements ont été refusés, gardent un champ de référence vide ou restent des brouillons. Le détail de chaque objet dit lesquels et pourquoi.",
+      "runPartialCutShort": "Partiellement terminé : la copie de certains objets a été interrompue. Les lignes ci-dessous disent lesquels et pourquoi.",
       "runPartialNames": "Partiellement terminé : des noms n'ont pas pu être lus dans la source, et un texte peut encore en dire un. La partie Textes d'une ligne, ci-dessous, dit lesquels.",
       "runPartialRelations": "Partiellement terminé : tous les enregistrements sont écrits, mais il manque à des relations de contacts un champ de la source que l'org cible a refusé. Les lignes ci-dessous disent lequel et pourquoi.",
       "runPartialInvitations": "Partiellement terminé : tous les enregistrements sont écrits, mais il manque à des relations d'événements un champ de la source : une invitation, ou sa réponse. Les lignes ci-dessous disent lequel et pourquoi.",
@@ -9238,6 +9239,9 @@
       "cutShortUnanswered_one": "L'org n'a jamais répondu à un appel portant des enregistrements de {{objects}} : ce qu'elle en a écrit n'est pas connu.",
       "cutShortUnanswered_other": "L'org n'a jamais répondu à des appels portant des enregistrements de {{objects}} : ce qu'elle en a écrit n'est pas connu.",
       "cutShortLeftTitle": "Écrits, et laissés inachevés :",
+      "objectCutShort": "La copie de {{object}} a été interrompue : {{reason}}",
+      "writtenStillThere": "Écrits dans {{org}}, et toujours présents : {{objects}}.",
+      "recordsNotWritten": "Non écrits : {{objects}}.",
       "deleteFromTerminal": "Pour supprimer ce que cette exécution a créé, lancez cette ligne dans un terminal. Elle compte les enregistrements et n'en supprime aucun ; la même ligne sans --preview les supprime :",
       "deleteInOrg": "Ce que cette exécution a créé reste dans {{org}} tant que vous ne le supprimez pas depuis l'org elle-même."
     },

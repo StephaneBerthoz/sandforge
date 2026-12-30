@@ -277,7 +277,10 @@ export interface AutopilotNodeProgress extends BaseMessage {
     emailRelationsWithoutAddress?: number;
     /** Beside those, the records not written for the user each names, whom Autopilot does not copy. */
     namingUsers?: number;
-    /** Records a stopped run never sent, or those of an object skipped. */
+    /**
+     * Records a stopped run never sent, those of an object skipped, or those an
+     * object that failed on what its read or a call of it threw kept from the target.
+     */
     notSent?: number;
     /** Records written in another currency than they were read in, and their amounts. */
     currenciesReplaced?: CurrencyReplaced[];
@@ -355,6 +358,20 @@ export interface AutopilotStopLeftover {
 }
 
 /**
+ * An object a read or a call of which threw, the run going on without the
+ * rest of its records: none was refused one by one.
+ */
+export interface AutopilotObjectCutShort {
+  objectApiName: string;
+  /** What it was cut short on, in the org's words. */
+  reason: string;
+  /** Records of the plan it kept from the target. Absent when there are none. */
+  notSent?: number;
+  /** Of its records counted as failed, those of a call no answer came for. Absent when there are none. */
+  unanswered?: number;
+}
+
+/**
  * What the run left empty in the records it wrote to one object: the lookups a
  * second pass could not fill, its update refused, or the record they name
  * never written.
@@ -387,7 +404,7 @@ export interface AutopilotCompleted extends BaseMessage {
     takeBack?: string;
     /** Set when the run wrote and no line deletes it: it is deleted in the org itself. */
     deleteInOrg?: true;
-    /** The records the run went through; of one stopped or cut short, those of its plan. */
+    /** The records the run went through; of one stopped, or cut short whole or on an object, those of its plan. */
     totalRecords: number;
     totalSuccessCount: number;
     totalFailureCount: number;
@@ -401,6 +418,11 @@ export interface AutopilotCompleted extends BaseMessage {
     stopped?: boolean;
     /** The objects a run stopped, or cut by {@link diedWith}, did not write whole, in plan order. */
     notWritten?: string[];
+    /**
+     * In plan order, the objects cut short by what their read or a call of
+     * theirs threw, in a run that ended however it did. Absent when none was.
+     */
+    cutShort?: AutopilotObjectCutShort[];
     /**
      * Per object of such a run, in plan order, the records it wrote and
      * left unfinished: what the user has to fix. Absent when there are none.

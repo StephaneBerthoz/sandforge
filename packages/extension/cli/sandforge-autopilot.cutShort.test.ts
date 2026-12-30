@@ -101,6 +101,8 @@ interface Answer {
   result: {
     status: string;
     totalSuccess: number;
+    totalFailure: number;
+    totalNotSent?: number;
     fatalError?: string;
     stoppedObjects?: string[];
     objectOutcomes: Record<string, { written: number; threw?: string; notSent?: number }>;
@@ -151,14 +153,24 @@ describe('sandforge-autopilot: a run the org cuts after its first write', () => 
     expect(answer.result).toMatchObject({
       status: 'partial',
       totalSuccess: 3,
-      objectOutcomes: { Account: { written: 3 }, Contact: { written: 0 } },
+      totalFailure: 0,
+      // Refused with their call and not one by one: of the plan, and not in.
+      totalNotSent: 2,
+      objectOutcomes: { Account: { written: 3 }, Contact: { written: 0, notSent: 2 } },
     });
     expect(answer.created['Account']).toHaveLength(3);
     expect(answer.runFile).toBeDefined();
     expect(process.exitCode).toBe(3);
     const said = err.join('');
     expect(said).toContain('REQUEST_LIMIT_EXCEEDED');
+    expect(said).toContain('Contact: 0 written, 0 refused, 2 not sent');
     expect(said.slice(said.lastIndexOf('to delete what the run created'))).toContain(deletes());
+
+    out = [];
+    await main(argv('--accept-second-copy'));
+    expect(out.join('') + err.join('')).toContain(
+      'written: 3   linked: 0   refused: 0   skipped: 0   not sent: 2',
+    );
   });
 
   it('answers a run that died between two waves with its counts, the objects it did not reach and what deletes them, on 1', async () => {

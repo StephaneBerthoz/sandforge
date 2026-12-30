@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type {
   AutopilotCompleted,
   AutopilotLookupsNotFilled,
+  AutopilotObjectCutShort,
   AutopilotPlanDuplicateRules,
   AutopilotRunStatus,
   AutopilotStatusesNotApplied,
@@ -25,6 +26,7 @@ import { LiveStats } from './LiveStats';
 import { NodeDetailPart } from './NodeDetailPart';
 import { AnonymizationPreview } from './AnonymizationPreview';
 import { ComplianceStatus } from './ComplianceStatus';
+import { ObjectsCutShortPart } from './ObjectsCutShortPart';
 import { RunFieldsKeptPart } from './RunFieldsKeptPart';
 import { RunRelationsPart } from './RunRelationsPart';
 import { SmallerCallsPart } from './SmallerCallsPart';
@@ -62,6 +64,8 @@ export interface ControlPanelProps {
   notWritten?: string[];
   /** What cut the run short once it had written, in the org's words. */
   diedWith?: string;
+  /** Once the run ended, the objects cut short by what their read or a call of theirs threw. */
+  cutShort?: readonly AutopilotObjectCutShort[];
   /** Once the run ended, the command line that deletes what it created. */
   takeBack?: string;
   /** Set when the run wrote and no line deletes it: it is deleted in the org itself. */
@@ -118,6 +122,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   runOperationId,
   notWritten,
   diedWith,
+  cutShort = [],
   takeBack,
   deleteInOrg = false,
   leftByStop = [],
@@ -165,28 +170,37 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const setExecutionStatus = useAutopilotStore((s) => s.setExecutionStatus);
   const selectedNodeName = useAutopilotStore((s) => s.selectedNodeName);
   const complianceFramework = useAutopilotStore((s) => s.complianceFramework);
+  const cutObjects = new Set(cutShort.map((object) => object.objectApiName));
   const nodeFailed = useAutopilotStore(
-    (s) => s.graph?.nodes.some((node) => node.status === 'failed') ?? false,
+    (s) =>
+      s.graph?.nodes.some(
+        (node) => node.status === 'failed' && !cutObjects.has(node.objectApiName),
+      ) ?? false,
   );
-  /** Whether every record of the run went in, whole: the sentence of the others says records were refused. */
+  /** The records of calls that broke, which the lines of their object say: none was refused. */
+  const unansweredCount = cutShort.reduce((sum, object) => sum + (object.unanswered ?? 0), 0);
+  /** Whether every record sent went in, whole: the sentence of the others says records were refused. */
   const allWritten =
-    failureCount === 0 &&
+    failureCount <= unansweredCount &&
     !nodeFailed &&
     lookupsNotFilled.length === 0 &&
     statusesNotApplied.length === 0;
   /**
-   * Why the run is partial: the names it could not read and nothing else, or
-   * the relations of contacts, or of events, that went without a field.
+   * Why the run is partial: an object cut short, the names it could not read
+   * and nothing else, or the relations of contacts, or of events, that went
+   * without a field.
    */
   const partialFor = !allWritten
     ? 'autopilot.control.runPartial'
-    : (namesInTexts?.unread ?? []).length > 0
-      ? 'autopilot.control.runPartialNames'
-      : directRelations?.refusal !== undefined || directRelations?.without !== undefined
-        ? 'autopilot.control.runPartialRelations'
-        : linkedWithout.length > 0
-          ? 'autopilot.control.runPartialInvitations'
-          : 'autopilot.control.runPartial';
+    : cutShort.length > 0
+      ? 'autopilot.control.runPartialCutShort'
+      : (namesInTexts?.unread ?? []).length > 0
+        ? 'autopilot.control.runPartialNames'
+        : directRelations?.refusal !== undefined || directRelations?.without !== undefined
+          ? 'autopilot.control.runPartialRelations'
+          : linkedWithout.length > 0
+            ? 'autopilot.control.runPartialInvitations'
+            : 'autopilot.control.runPartial';
   // Read once the run has stopped: before, each step of a node would draw the panel again.
   const nodesAtTheStop = useAutopilotStore((s) => (notWritten ? s.graph?.nodes : undefined)) ?? [];
   /** The objects a call of which the org never answered: it may hold records the run did not count. */
@@ -439,6 +453,14 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           {runStatus === 'failure' ? t('autopilot.control.runFailure') : t(partialFor)}
         </p>
       )}
+
+      {/* The run went on without the rest of each: why, and how many stayed
+          out, where the sentence above says records were refused one by one. */}
+      <ObjectsCutShortPart
+        objects={cutShort}
+        org={orgDisplayName(target, targetOrgId ?? '')}
+        {...(stopped ? { saidOfTheRun: diedWith === undefined ? 'stopped' : 'died' } : {})}
+      />
 
       {/* Written, and left without a lookup, for good: unlike a stop's, no
           run sends what they lack. Each object's detail says what to do. */}

@@ -212,6 +212,61 @@ describe('AutopilotHandler — execution failures', () => {
     });
   });
 
+  it.each([
+    ['went on to its end', {}, undefined],
+    ['the user stopped', { stopped: true, stoppedObjects: ['Case'] }, ['Contact', 'Case']],
+  ])(
+    'answers a run an object of which was cut short, and that %s, out of its plan, with why and how many stayed out',
+    async (_, ending, notWritten) => {
+      const LIMIT = 'LIMIT_EXCEEDED: too many requests';
+      const none = { linked: 0, failed: 0, refusals: [] };
+      const orchestrator = createMockOrchestrator(
+        vi.fn().mockResolvedValue({
+          totalSuccess: 7,
+          totalFailure: 2,
+          totalSkipped: 0,
+          totalNotSent: 6,
+          elapsedMs: 12,
+          completedObjects: ['Account'],
+          failedObjects: ['Contact'],
+          skippedObjects: [],
+          objectOutcomes: {
+            Account: { written: 4, ...none },
+            Contact: { ...none, written: 3, failed: 2, unanswered: 2, notSent: 6, threw: LIMIT },
+          },
+          ...ending,
+        }),
+      );
+      vi.mocked(orchestrator.generatePlan).mockReturnValue({
+        ...PLAN,
+        waves: [
+          ...PLAN.waves,
+          { order: 1, objects: ['Contact'], dependsOn: [0] },
+          { order: 2, objects: ['Case'], dependsOn: [1] },
+        ],
+      } as never);
+      await scanAndPlan(orchestrator);
+
+      await handler.handle(executeMsg());
+
+      const posted = postedMessages(deps);
+      const answer = posted.find((m) => m.type === 'autopilot:completed')?.payload;
+      expect(answer).toMatchObject({
+        status: 'partial',
+        totalRecords: 15,
+        totalSuccessCount: 7,
+        cutShort: [{ objectApiName: 'Contact', reason: LIMIT, notSent: 6, unanswered: 2 }],
+      });
+      expect((answer as { notWritten?: string[] }).notWritten).toEqual(notWritten);
+      const contact = posted
+        .filter((m) => m.type === 'autopilot:node-progress')
+        .map((m) => m.payload as { objectName: string; status: string })
+        .filter((node) => node.objectName === 'Contact')
+        .at(-1);
+      expect(contact).toMatchObject({ status: 'failed', recordCount: 3, notSent: 6 });
+    },
+  );
+
   it('reports the failing node with the error the executor recorded', async () => {
     const orchestrator = createMockOrchestrator(
       vi.fn().mockResolvedValue({

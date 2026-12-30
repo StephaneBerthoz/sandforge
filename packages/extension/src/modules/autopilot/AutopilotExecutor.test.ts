@@ -5092,6 +5092,8 @@ describe('AutopilotExecutor — a record whose parent the run was to write and d
       linked: 0,
       failed: 0,
       refusals: [],
+      // The deal of the page that was not read.
+      notSent: 1,
       threw: 'QUERY_TIMEOUT: Your query request was running for too long.',
     });
     // Two accounts, two deals and the line under the first.

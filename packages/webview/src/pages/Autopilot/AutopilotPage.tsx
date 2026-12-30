@@ -399,6 +399,7 @@ export const AutopilotPage: React.FC = () => {
               runOperationId={run?.requestId ?? executeMutation.requestId}
               notWritten={cutBeforeItsEnd ? (outcome?.notWritten ?? []) : undefined}
               diedWith={outcome?.diedWith}
+              cutShort={outcome?.cutShort}
               takeBack={outcome?.takeBack}
               deleteInOrg={outcome?.deleteInOrg}
               leftByStop={cutBeforeItsEnd ? outcome?.leftByStop : undefined}

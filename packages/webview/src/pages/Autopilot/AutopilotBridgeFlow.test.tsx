@@ -763,6 +763,46 @@ describe('Autopilot bridge flow', () => {
     );
   });
 
+  it('counts out of its plan a run an object of which the org cut short, and says which, why and how many stayed out', async () => {
+    render(<AutopilotPage />);
+    driveToReview();
+    fireEvent.click(screen.getByTestId('execute-button'));
+    const { id } = lastRequestOfType('autopilot:execute');
+    const reason = 'LIMIT_EXCEEDED: too many requests';
+    for (const [wave, objectName, over] of [
+      [0, 'Account', { status: 'completed', recordCount: 100 }],
+      [1, 'Contact', { status: 'failed', recordCount: 60, notSent: 20, error: reason }],
+    ] as const) {
+      dispatchBridgeMessage(
+        'autopilot:node-progress',
+        { nodeId: objectName, objectName, wave, ...over },
+        id,
+      );
+    }
+    dispatchBridgeMessage(
+      'autopilot:completed',
+      {
+        status: 'partial',
+        totalRecords: 180,
+        totalSuccessCount: 160,
+        totalFailureCount: 0,
+        totalElapsedMs: 900,
+        totalApiCalls: 4,
+        cutShort: [{ objectApiName: 'Contact', reason, notSent: 20 }],
+      },
+      id,
+    );
+
+    expect(screen.getByTestId('live-stats').textContent).toContain('160 / 180');
+    expect(screen.getByTestId('control-run-status').textContent).toBe(
+      en.autopilot.control.runPartialCutShort,
+    );
+    const lines = (await screen.findByTestId('control-objects-cut-short')).textContent;
+    expect(lines).toContain(`The copy of Contact was cut short: ${reason}`);
+    expect(lines).toContain('Account (100) and Contact (60)');
+    expect(lines).toContain('Not written: Contact (20).');
+  });
+
   it('stops the run by the id of its execute request, and says what the stop left unwritten', () => {
     render(<AutopilotPage />);
     driveToReview();
