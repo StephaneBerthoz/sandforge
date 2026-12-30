@@ -592,6 +592,36 @@ describe('the Anonymize step', () => {
     expect(JSON.stringify(result.output)).not.toContain('003000000000001AAA');
   });
 
+  it('fails on copies of events that keep their values, counted apart from those the org refused, and names none', async () => {
+    const event = { objectApiName: 'Event', total: 5, processed: 2, failed: 1 };
+    const flows = runners({
+      anonymize: vi.fn(async () => ({
+        operationId: 'op',
+        result: maskingResult({
+          status: 'partial',
+          recordsProcessed: 2,
+          recordsFailed: 1,
+          recordsNotMasked: 3,
+          objects: [
+            { ...event, notMasked: 3, copiesLeft: 2, copiesLeftIds: ['00U000000000010AAA'] },
+          ],
+          errors: [{ objectApiName: 'Event', message: 'Locked.' }],
+        }),
+      })),
+    });
+
+    const result = await executorWith(flows).execute(step('anonymize', MASK), context());
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain(
+      '3 of Event still hold their values, refused by the org: Event: Locked.; 2 of them copies ' +
+        "of events in invitees' calendars, which Salesforce writes with their event alone: mask " +
+        'the event itself, or widen the filter of the step',
+    );
+    expect(result.output).toMatchObject({ objects: [{ objectApiName: 'Event', copiesLeft: 2 }] });
+    expect(JSON.stringify(result.output)).not.toContain('00U000000000010AAA');
+  });
+
   it('fails on records created during the run, counted apart from those the org refused, and names none', async () => {
     const flows = runners({
       anonymize: vi.fn(async () => ({

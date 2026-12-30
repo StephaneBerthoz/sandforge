@@ -698,54 +698,64 @@ describe('AnonymizePanel', () => {
       ).toBeTruthy();
     });
 
-    it('says how many of the rows Salesforce archived, which a run masks with the others, and how many are copies of an event, which it does not write', () => {
-      const { rerender } = render(
-        <AnonymizePanel
-          orgName="dev1"
-          templates={templates}
-          selectedTemplateId="tpl-1"
-          coverage={{
-            ...coverage,
-            objects: [
-              {
-                objectApiName: 'Event',
-                count: 3000,
-                archived: 1200,
-                copies: 850,
-                backedUp: 0,
-                truncated: false,
-              },
-              { objectApiName: 'Task', count: 40, archived: null, backedUp: 0, truncated: false },
-            ],
-          }}
-        />,
-      );
-      expect(screen.getByTestId('restore-coverage-archived').textContent).toBe(
-        'Records Salesforce archived are among them, and the run masks them too: Event 1,200, ' +
-          'Task (Not counted).',
-      );
-      expect(screen.getByTestId('restore-coverage-copies').textContent).toBe(
-        'Copies of events in invitees’ calendars are among them, and the run does not write them: ' +
-          'Salesforce writes them with the event: Event 850.',
-      );
+    it.each([
+      [undefined, ''],
+      [
+        true as const,
+        ' A copy whose event the filter leaves out keeps what it holds: mask the event itself, or widen the filter.',
+      ],
+    ])(
+      'says how many of the rows Salesforce archived, which a run masks with the others, and how many are copies of an event, which it does not write (under a filter: %s)',
+      (under, keeps) => {
+        const { rerender } = render(
+          <AnonymizePanel
+            orgName="dev1"
+            templates={templates}
+            selectedTemplateId="tpl-1"
+            coverage={{
+              ...coverage,
+              objects: [
+                {
+                  objectApiName: 'Event',
+                  count: 3000,
+                  archived: 1200,
+                  copies: 850,
+                  copiesUnderFilter: under,
+                  backedUp: 0,
+                  truncated: false,
+                },
+                { objectApiName: 'Task', count: 40, archived: null, backedUp: 0, truncated: false },
+              ],
+            }}
+          />,
+        );
+        expect(screen.getByTestId('restore-coverage-archived').textContent).toBe(
+          'Records Salesforce archived are among them, and the run masks them too: Event 1,200, ' +
+            'Task (Not counted).',
+        );
+        expect(screen.getByTestId('restore-coverage-copies').textContent).toBe(
+          'Copies of events in invitees’ calendars are among them, and the run does not write them: ' +
+            `Salesforce writes them with the event: Event 850.${keeps}`,
+        );
 
-      rerender(
-        <AnonymizePanel
-          orgName="dev1"
-          templates={templates}
-          selectedTemplateId="tpl-1"
-          coverage={{
-            ...coverage,
-            objects: [
-              { objectApiName: 'Task', count: 3000, archived: 0, backedUp: 0, truncated: false },
-              { objectApiName: 'Contact', count: 5, backedUp: 5, truncated: false },
-            ],
-          }}
-        />,
-      );
-      expect(screen.queryByTestId('restore-coverage-archived')).toBeNull();
-      expect(screen.queryByTestId('restore-coverage-copies')).toBeNull();
-    });
+        rerender(
+          <AnonymizePanel
+            orgName="dev1"
+            templates={templates}
+            selectedTemplateId="tpl-1"
+            coverage={{
+              ...coverage,
+              objects: [
+                { objectApiName: 'Task', count: 3000, archived: 0, backedUp: 0, truncated: false },
+                { objectApiName: 'Contact', count: 5, backedUp: 5, truncated: false },
+              ],
+            }}
+          />,
+        );
+        expect(screen.queryByTestId('restore-coverage-archived')).toBeNull();
+        expect(screen.queryByTestId('restore-coverage-copies')).toBeNull();
+      },
+    );
 
     it('names the fields the backup keeps and a restore leaves as the org holds them', () => {
       const panel = (notWritable?: string[]) => (

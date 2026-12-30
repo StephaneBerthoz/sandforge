@@ -53,6 +53,7 @@ describe('countedApart', () => {
     expect(await countedApart(conn, 'Event', "Subject = 'Visit'")).toEqual({
       archived: 5,
       copies: 2,
+      copiesUnderFilter: true,
     });
     expect(conn.query).toHaveBeenLastCalledWith(
       "SELECT COUNT() FROM Event WHERE (Subject = 'Visit') AND IsDeleted = false AND IsChild = true",
@@ -86,6 +87,30 @@ describe('apartWords', () => {
     expect(apartWords({ copies: null })).toContain('which it would not count');
     expect(apartWords({ archived: 0, copies: 0 })).toBeUndefined();
     expect(apartWords({})).toBeUndefined();
+  });
+});
+
+describe('what a dry run says of the copies under a filter', () => {
+  it('says what a copy keeps when the filter leaves its event out, and what masks it', () => {
+    expect(apartWords({ copies: 2, copiesUnderFilter: true })).toBe(
+      "2 of them copies of events in invitees' calendars, which a run does not write: Salesforce " +
+        'writes them with the event, and one whose event the filter leaves out keeps what it ' +
+        'holds: mask the event itself, or widen the filter',
+    );
+  });
+
+  it('says it of a count the org would not give too, and of no other', async () => {
+    const refused = counting(new Error('QUERY_TIMEOUT'));
+    expect(await countedApart(refused, 'Event', "Subject = 'a'")).toMatchObject({
+      copies: null,
+      copiesUnderFilter: true,
+    });
+    expect(apartWords({ copies: null, copiesUnderFilter: true })).toContain('widen the filter');
+    expect(await countedApart(counting(0), 'Event', "Subject = 'a'")).toEqual({
+      archived: 0,
+      copies: 0,
+    });
+    expect(await countedApart(counting(3), 'Event')).toEqual({ archived: 0, copies: 3 });
   });
 });
 

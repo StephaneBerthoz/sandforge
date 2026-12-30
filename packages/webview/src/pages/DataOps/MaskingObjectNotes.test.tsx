@@ -84,6 +84,20 @@ describe('MaskingObjectNotes', () => {
     );
   });
 
+  it('says which copies of events kept what they held, or were not read again, and what masks them', () => {
+    const left = { objectApiName: 'Event', copies: 5, copiesLeft: 3, copiesNotRead: 1 };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes({ objects: [left] })} />);
+
+    const said = [...screen.getByTestId('anonymize-object-notes').children].map(
+      (line) => line.textContent,
+    );
+    expect(said.slice(1)).toEqual([
+      '2 copies of events in invitees’ calendars still hold what the masking was to replace: Salesforce writes a copy with its event alone. Mask the event itself, or widen the filter to take it in.',
+      '1 copy of an event in an invitee’s calendar was not read again once the events were written, and may still hold what the masking was to replace. Verify the masking, or mask the events again.',
+    ]);
+  });
+
   it('names the objects the org refused to say whom the masked texts are about in, with what finds and takes out the names', () => {
     const answer = { status: 'partial', namesNotRead: ['Case', 'Contact', 3], objects: [] };
 

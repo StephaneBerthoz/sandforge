@@ -29,8 +29,9 @@ export interface MaskingStopped extends MaskingCounts, WhyCallFailed {
    * slices, `rebuilt` when where it stopped was made again from the rest of
    * what this computer holds; `objects`, those with records the org would
    * refuse again, or masked but for a field, which it does not mask again, or
-   * masked with their history and posts still to delete.
-   * Absent when this computer cannot carry it on.
+   * masked with their history and posts still to delete, or with copies of
+   * events it could not tell masked, which it does not read again. Absent when
+   * this computer cannot carry it on.
    */
   resume?: {
     id: string;
@@ -38,7 +39,10 @@ export interface MaskingStopped extends MaskingCounts, WhyCallFailed {
     slices?: true;
     rebuilt?: true;
     objects?: Array<
-      Pick<MaskingResumeObject, 'objectApiName' | 'refusedToStay' | 'keepAValue' | 'historyOf'>
+      Pick<
+        MaskingResumeObject,
+        'objectApiName' | 'refusedToStay' | 'keepAValue' | 'copiesLeft' | 'historyOf'
+      >
     >;
   };
 }

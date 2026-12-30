@@ -537,7 +537,15 @@ mask:
   line's dry run and a pipeline's simulation say how many there are, the result
   counts them with the records that had nothing to mask and names them, and a
   verification reads them too: a copy that kept its value is a value left. A
-  restore writes the events and says the copies it left the same way
+  restore writes the events and says the copies it left the same way. Once the
+  events are written, the run reads the copies again: one that still holds a
+  value to mask is counted as not masked (`copiesLeft`, with its Id), and the
+  run ends partial. A filter does that when it takes a copy and leaves its
+  event out, as `OwnerId` does with the calendar of one invited user: mask the
+  event itself, or widen the filter. The dry run says so when the run has a
+  filter; which copies it would be is not known before. A copy that could not
+  be read again, or that a run read before it was stopped, counts as not masked
+  too (`copiesNotRead`): verify the masking, or mask the events again
 - **What a run reads and writes.** It reads the `Id` and the fields the
   template names. It writes those fields where they hold a value, and nothing
   else of the record: an empty field stays empty rather than being given a

@@ -1542,7 +1542,7 @@ const MASKING_REASONS_SAID = 3;
  * values, where the page's answer gave the rule's message. Beside a refusal,
  * the rows left because the snapshot holds no copy of them, or created too
  * late for the run to mask them, are counted apart: the org refused nothing
- * of those.
+ * of those. So are the copies of events Salesforce did not write.
  */
 function maskingLeftWhy(
   result: Pick<
@@ -1557,6 +1557,7 @@ function maskingLeftWhy(
   const more = reasons.length - MASKING_REASONS_SAID;
   const during = result.objects.reduce((sum, object) => sum + (object.createdDuring ?? 0), 0);
   const own = result.objects.reduce((sum, object) => sum + (object.createdByRunUser ?? 0), 0);
+  const copies = result.objects.reduce((sum, object) => sum + (object.copiesLeft ?? 0), 0);
   return (
     `, refused by the org: ${reasons.slice(0, MASKING_REASONS_SAID).join('; ')}` +
     (more > 0 ? `; and ${counted(more, 'other reason')}` : '') +
@@ -1574,6 +1575,10 @@ function maskingLeftWhy(
         (result.mutedAutomation
           ? 'turn off what the mute left running'
           : 'muteAutomation in the step keeps quiet what the org has a bypass for')
+      : '') +
+    (copies > 0
+      ? `; ${copies} of them copies of events in invitees' calendars, which Salesforce writes ` +
+        'with their event alone: mask the event itself, or widen the filter of the step'
       : '') +
     (result.lateNotCounted ? `; ${maskingUntold(result.lateNotCounted)}` : '')
   );
@@ -1696,6 +1701,7 @@ function anonymizeHandler(runners: PipelineStepRunners): StepHandler {
           notInSnapshotIds: _ids,
           createdDuringIds: _late,
           contactPointIds: _points,
+          copiesLeftIds: _copies,
           ...counts
         }) => counts,
       ),

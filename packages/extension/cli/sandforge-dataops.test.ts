@@ -2918,6 +2918,23 @@ describe('sandforge-dataops', () => {
       expect(
         resultLines({ message: 'said', objects: [{ ...contact, notAllowed }] }, (id) => id)[1],
       ).toContain('still original 2, 2 of them refused under INVALID_OPERATION');
+      // A copy of an event is Salesforce's to write: a resume masks none.
+      expect(resumeOfferLines(2, [{ ...contact, failed: 0, copiesLeft: 2 }])).toEqual([]);
+    });
+
+    it('says per object how many of the records not masked are copies of events', () => {
+      const event = { objectApiName: 'Event', total: 5, processed: 3, failed: 0 };
+      const lines = resultLines(
+        {
+          message: 'said',
+          objects: [{ ...event, notMasked: 2, nothingToMask: 1, copies: 3, copiesLeft: 2 }],
+        },
+        (id) => id,
+      );
+      expect(lines[1]).toBe(
+        '  Event                        counted 5  masked 2  refused 0  still original 2, 2 of ' +
+          "them copies in invitees' calendars  nothing to mask 1  copies left to Salesforce 3",
+      );
     });
 
     it('says per object how many of the records left have a text redacted', () => {
@@ -2983,12 +3000,15 @@ describe('sandforge-dataops', () => {
             keepAValue: 1,
           },
           { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 0, keepAValue: 2 },
+          { objectApiName: 'Event', done: true, toReadBack: 0, toRetry: 0, copiesLeft: 3 },
         ],
       });
-      expect(lines.slice(1, 3)).toEqual([
+      expect(lines.slice(1, 4)).toEqual([
         '  Contact: masks the 400 record(s) past where it stopped; leaves the 1 record(s) it ' +
           'masked but for a field as they are, and ends saying which',
         '  Lead: leaves the 2 record(s) it masked but for a field as they are, and ends saying which',
+        "  Event: leaves the 3 copies of events in invitees' calendars it could not tell masked, " +
+          'which Salesforce writes, and ends saying which',
       ]);
     });
 

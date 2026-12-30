@@ -12,7 +12,7 @@ import type {
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
-import { copiesNotWritten } from './invitedCopies.js';
+import type { CopiesLeft } from './copiesReadAgain.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
 import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
@@ -29,6 +29,8 @@ export interface MaskingTally extends ReadBackCount {
   nothingToMask: number;
   /** Of those, the copies of an event in its invitees' calendars, written with the event. */
   copies?: number;
+  /** Of those copies, the ones that hold, or may hold, what they held: their event was not masked. */
+  copiesLeft?: CopiesLeft;
   /** Rows the org refused to update: they keep their original values. */
   refused: number;
   /**
@@ -155,9 +157,21 @@ function keptOfThoseCounted(tally: MaskingTally): number {
   return keepAValue(tally) - (tally.values?.keepBefore ?? 0);
 }
 
+/** The copies of events that may hold their values still: those of the runs before a resume too. */
+function copiesLeft(tally: MaskingTally): number {
+  return tally.copiesLeft?.records ?? 0;
+}
+
+/** Of those, the ones the run counted, among the rows it had nothing to write to. */
+function copiesLeftOfThoseCounted(tally: MaskingTally): number {
+  return copiesLeft(tally) - (tally.copiesLeft?.before ?? 0);
+}
+
 /** The rows the run counted that are masked whole, or hold nothing to mask. */
 function processed(tally: MaskingTally): number {
-  return tally.masked - keptOfThoseCounted(tally) + tally.nothingToMask;
+  return (
+    tally.masked - keptOfThoseCounted(tally) + tally.nothingToMask - copiesLeftOfThoseCounted(tally)
+  );
 }
 
 /**
@@ -181,17 +195,19 @@ export function notReached(tally: MaskingTally): number {
 /**
  * Rows of an object that may still hold an original value: refused, never
  * reached, sent in a call whose answer never came back, left for want of a
- * copy, written but for a field the org took no other value in, or that no one
- * may change.
+ * copy, written but for a field the org took no other value in, that no one may
+ * change, or, copies of an event, left to Salesforce, which did not write them.
  */
 export function notMasked(tally: MaskingTally): number {
-  return leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally) + leftForGood(tally);
+  const leftAlone = leftForGood(tally) + copiesLeft(tally);
+  return leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally) + leftAlone;
 }
 
 /**
  * Of those, the rows a resume masks: not the ones its snapshot holds no copy
  * of, nor those written but for a field, which it would mask a second time,
- * nor those the org would refuse for good.
+ * nor those the org would refuse for good, nor the copies of events, which
+ * nothing writes but Salesforce.
  */
 function leftToResume(tally: MaskingTally): number {
   const refused = tally.refused - (tally.refusedForGood?.records ?? 0);
@@ -221,10 +237,14 @@ function doneWith(tallies: readonly MaskingTally[]): number {
 
 /**
  * Rows that held nothing to mask: read, and not written. Not those a resume
- * read back holding what a call had sent, which are counted apart.
+ * read back holding what a call had sent, which are counted apart, nor the
+ * copies of events that may hold their values still.
  */
 function heldNothing(tally: MaskingTally): number {
-  return Math.max(0, tally.nothingToMask - (tally.alreadyMasked ?? 0));
+  return Math.max(
+    0,
+    tally.nothingToMask - (tally.alreadyMasked ?? 0) - copiesLeftOfThoseCounted(tally),
+  );
 }
 
 /**
@@ -309,9 +329,16 @@ export function ranSentence(
   );
 }
 
-/** How many rows of every object are left to mask, by a resume or by a new run: not those masked but for a field, nor those the org lets no one change. */
+/**
+ * How many rows of every object are left to mask, by a resume or by a new run:
+ * not those masked but for a field, nor those the org lets no one change, nor
+ * the copies of events.
+ */
 export function stillToMask(tallies: readonly MaskingTally[]): number {
-  return tallies.reduce((sum, t) => sum + notMasked(t) - keepAValue(t) - leftForGood(t), 0);
+  return tallies.reduce(
+    (sum, t) => sum + notMasked(t) - keepAValue(t) - leftForGood(t) - copiesLeft(t),
+    0,
+  );
 }
 
 /** How many rows of every object a resume of the run would mask. */
@@ -406,12 +433,6 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
     .join(', ');
 }
 
-/** What a run's message says of the copies of events it read and did not write; empty when none. */
-export function copiesSentence(tallies: readonly MaskingTally[]): string {
-  const copies = tallies.reduce((sum, t) => sum + (t.copies ?? 0), 0);
-  return copies === 0 ? '' : ` ${copiesNotWritten(copies)}.`;
-}
-
 /** What a result says of a field: the records that keep a value there are named whatever the field. */
 function withoutItsIds({ keptIds: _, ...said }: ValueInstead): MaskedValueInstead {
   return said;
@@ -435,6 +456,9 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   notMasked: number;
   nothingToMask?: number;
   copies?: number;
+  copiesLeft?: number;
+  copiesLeftIds?: string[];
+  copiesNotRead?: number;
   alreadyMasked?: number;
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
@@ -461,6 +485,13 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     notMasked: notMasked(t),
     ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
     ...(t.copies ? { copies: t.copies } : {}),
+    ...(t.copiesLeft
+      ? {
+          copiesLeft: t.copiesLeft.records,
+          copiesLeftIds: t.copiesLeft.ids,
+          ...(t.copiesLeft.unread > 0 ? { copiesNotRead: t.copiesLeft.unread } : {}),
+        }
+      : {}),
     ...(t.readBack ? { alreadyMasked: t.alreadyMasked ?? 0 } : {}),
     ...(t.notInSnapshot
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }
@@ -498,14 +529,15 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
  * updated, the rows the org refused as failed, and the rows the run never
  * reached — a cancel, the API limit or the failure it ended on kept them from
  * the org — or left for want of a copy, or created too late, or that no one may
- * change, as not sent. An
+ * change, or left to Salesforce, which did not write them, as not sent. An
  * object with no row to mask, and none left, is left out.
  */
 export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjectCounts[] {
   return tallies
     .filter((t) => t.total > 0 || t.masked + notMasked(t) > 0)
     .map((t) => {
-      const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t) + (t.neverChanged ?? 0);
+      const leftAlone = (t.neverChanged ?? 0) + copiesLeft(t);
+      const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t) + leftAlone;
       return {
         ...emptyCounts(t.objectApiName),
         updated: t.masked,

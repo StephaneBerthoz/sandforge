@@ -508,7 +508,8 @@ export function checkpointOfJournal(
         o.refused.length > 0 ||
         (o.unconfirmed?.length ?? 0) > 0 ||
         // Killed before it ended, the run told no one of them: its resume does.
-        o.keepsAValue !== undefined,
+        o.keepsAValue !== undefined ||
+        o.copies !== undefined,
     ) || (pending ?? []).some((p) => p.ids.length > 0);
   if (!left) return { sent };
   return {

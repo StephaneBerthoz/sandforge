@@ -1037,6 +1037,8 @@ interface ResultObject {
   nothingToMask?: number;
   /** Of an event, those of them that are copies in invitees' calendars, written with the event. */
   copies?: number;
+  /** Of those not masked, the copies whose event was not: they hold, or may hold, what they held. */
+  copiesLeft?: number;
   /** Of a resume that read rows back by Id, those that already held what the call had sent. */
   alreadyMasked?: number;
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
@@ -1127,8 +1129,9 @@ export function resultLines(
           ? `, ${o.notAllowed.records} of them refused under ${o.notAllowed.codes.join(', ')}`
           : '') +
         (o.textsAlone ? `, ${o.textsAlone.records} of them with a text redacted` : '') +
+        (o.copiesLeft ? `, ${o.copiesLeft} of them copies in invitees' calendars` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
-        (o.copies ? `, ${o.copies} of them copies in invitees' calendars` : '') +
+        (o.copies ? `  copies left to Salesforce ${o.copies}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
         (o.leftSince ? `  gone or out of the filter since the snapshot ${o.leftSince}` : '') +
@@ -1165,9 +1168,10 @@ export function resultLines(
  * the org would refuse each of them again for the reason it gave, which the
  * message says with what lets it take them. Nothing where a resume masks
  * none: a record masked but for one field is not masked a second time, and one
- * the org lets no one change is not masked at all; but where the run left
- * field history or posts it was asked to delete, which the resume then
- * deletes. Exported so it can be tested.
+ * the org lets no one change is not masked at all, nor is a copy of an event,
+ * which Salesforce alone writes; but where the run left field history or posts
+ * it was asked to delete, which the resume then deletes. Exported so it can be
+ * tested.
  *
  * @param left - The records the run left that its snapshot holds.
  * @param history - Whether it left some of that history.
@@ -1182,8 +1186,8 @@ export function resumeOfferLines(
   const toResume =
     left -
     sum(
-      ({ keepAValue = 0, neverChanged = 0, notAllowed }) =>
-        keepAValue + neverChanged + (notAllowed?.records ?? 0),
+      ({ keepAValue = 0, copiesLeft = 0, neverChanged = 0, notAllowed }) =>
+        keepAValue + copiesLeft + neverChanged + (notAllowed?.records ?? 0),
     );
   const again = 'the same line with --resume, in place of the snapshot it does not take again.';
   if (toResume <= 0) {
@@ -1396,6 +1400,8 @@ interface CoveredObject {
   neverChanged?: number;
   /** Of an event, those of `count` that are copies in invitees' calendars; null when it would not say. */
   copies?: number | null;
+  /** Set when a filter may leave out the event of one, which then keeps what it holds. */
+  copiesUnderFilter?: true;
   /** How a run in slices cuts it: planned when asked, or when it holds more than a snapshot does. */
   slicePlan?: SlicePlanObject;
   /** The fields whose rule the org does not take on every record, a fixed value in a unique one among them. */
@@ -1878,6 +1884,12 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
     if (o.historyOf) {
       does.push(
         `deletes what field history and the feed still hold of ${o.historyOf} record(s) it masked`,
+      );
+    }
+    if (o.copiesLeft) {
+      does.push(
+        `leaves the ${o.copiesLeft} copies of events in invitees' calendars it could not tell ` +
+          'masked, which Salesforce writes, and ends saying which',
       );
     }
     lines.push(

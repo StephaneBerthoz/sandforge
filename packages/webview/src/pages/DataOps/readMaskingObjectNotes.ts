@@ -19,6 +19,9 @@ export interface MaskingObjectNotesSaid {
   leftSince: ReadonlyArray<{ object: string; records: number }>;
   /** The copies of events in invitees' calendars, which Salesforce writes with the event. */
   copies: number;
+  /** Of them, those that hold what they held, their event not masked; and those not read again. */
+  copiesLeft: number;
+  copiesUnread: number;
   /** The objects the org refused to give whom the masked texts are about in. */
   namesNotRead: readonly string[];
   /** The objects whose names it masked, which records that pointed at them may keep. */
@@ -61,6 +64,11 @@ export function readMaskingObjectNotes(
       .map((of) => ({ object: String(of.objectApiName), records: count(of.leftSince) }))
       .filter((of) => of.records > 0),
     copies: objects.reduce((sum, of) => sum + count(of.copies), 0),
+    copiesLeft: objects.reduce(
+      (sum, of) => sum + count(of.copiesLeft) - count(of.copiesNotRead),
+      0,
+    ),
+    copiesUnread: objects.reduce((sum, of) => sum + count(of.copiesNotRead), 0),
     namesNotRead: names(answer?.namesNotRead),
     namesElsewhere: names(answer?.namesElsewhere),
     activitiesElsewhere: names(answer?.activitiesElsewhere),

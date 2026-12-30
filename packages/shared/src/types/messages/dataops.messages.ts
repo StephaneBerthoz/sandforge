@@ -409,6 +409,11 @@ export interface AnonymizeCoverageObject {
    * with the event. Null when the org did not say; absent for any other object.
    */
   copies?: number | null;
+  /**
+   * Set when there may be some and a filter holds the masking: one whose event
+   * the filter leaves out keeps what it holds.
+   */
+  copiesUnderFilter?: true;
   /** Rows of it the latest backup holds: 0 when it holds none, or there is no backup. */
   backedUp: number;
   /** Whether the backup stopped at its cap of rows per object while the object held more. */
@@ -466,6 +471,12 @@ export interface MaskingResumeObject {
    * resume does not write them again, and says them. Absent when none.
    */
   keepAValue?: number;
+  /**
+   * The copies of events in invitees' calendars the run read and could not
+   * tell masked: Salesforce writes them, and the resume says them. Absent
+   * when none.
+   */
+  copiesLeft?: number;
   /** Of a run in slices, the rows put back since a slice masked them, masked again. Absent when none. */
   putBack?: number;
   /**
@@ -1260,6 +1271,17 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       nothingToMask?: number;
       /** Of an event, those of them that are copies in invitees' calendars, which Salesforce writes with the event. */
       copies?: number;
+      /**
+       * Of those not masked, the copies that hold, or may hold, what they
+       * held: Salesforce did not write them, their event left out by the
+       * filter or refused. Of a resume, those the runs before it could not
+       * tell masked are among them.
+       */
+      copiesLeft?: number;
+      /** Their Ids, the first 2,000. */
+      copiesLeftIds?: string[];
+      /** Of them, those the run could not read again once the events were written. */
+      copiesNotRead?: number;
       alreadyMasked?: number;
       notInSnapshot?: number;
       notInSnapshotIds?: string[];

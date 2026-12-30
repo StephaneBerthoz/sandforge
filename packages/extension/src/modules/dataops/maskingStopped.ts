@@ -42,18 +42,21 @@ export interface StoppedRun {
 /** The run a resume carries on, as the page asks for it. */
 function resumeOf(stoppedAt: MaskingCheckpoint): MaskingStopped['resume'] {
   const { id, savedAt, setId, rebuilt } = stoppedAt;
-  const objects = stoppedAt.objects.flatMap(({ objectApiName, refusedToStay, keepsAValue }) => {
-    const historyOf = historyToDeleteOf(stoppedAt, objectApiName);
-    if (refusedToStay === undefined && keepsAValue === undefined && historyOf === 0) return [];
-    return [
-      {
-        objectApiName,
-        ...(refusedToStay ? { refusedToStay } : {}),
-        ...(keepsAValue ? { keepAValue: keepsAValue.records } : {}),
-        ...(historyOf > 0 ? { historyOf } : {}),
-      },
-    ];
-  });
+  const objects = stoppedAt.objects.flatMap(
+    ({ objectApiName, refusedToStay, keepsAValue, copies }) => {
+      const historyOf = historyToDeleteOf(stoppedAt, objectApiName);
+      if (!refusedToStay && !keepsAValue && !copies && historyOf === 0) return [];
+      return [
+        {
+          objectApiName,
+          ...(refusedToStay ? { refusedToStay } : {}),
+          ...(keepsAValue ? { keepAValue: keepsAValue.records } : {}),
+          ...(copies ? { copiesLeft: copies.records } : {}),
+          ...(historyOf > 0 ? { historyOf } : {}),
+        },
+      ];
+    },
+  );
   return {
     id,
     savedAt,
@@ -158,7 +161,10 @@ export function whyRecordsLeft(
   if (maskingTotals(tallies).recordsFailed > 0) return 'refused by the org';
   if (rowsToResume(tallies) > 0) return 'not reached';
   if (keptAValue(tallies) > 0) return 'masked but for a value the org took no other of';
-  return tallies.some((t) => (t.neverChanged ?? 0) > 0)
-    ? 'left as Salesforce lets no one change them'
+  if (tallies.some((t) => (t.neverChanged ?? 0) > 0)) {
+    return 'left as Salesforce lets no one change them';
+  }
+  return tallies.some((t) => t.copiesLeft)
+    ? 'copies of events Salesforce did not write'
     : 'left without a copy';
 }

@@ -6,8 +6,9 @@
  * and writes it with the event: it takes no update of it but of its reminder.
  * A masking that read three rows sent three updates, had two refused, and
  * counted one meeting three times. So the event alone is written, and the
- * copies are counted apart. They stay in the snapshot of a masking: its
- * verification reads them again, and says the one that kept a value.
+ * copies are counted apart, then read again once the events are written
+ * (`copiesReadAgain.ts`). They stay in the snapshot of a masking: its
+ * verification reads them too, and says the one that kept a value.
  */
 
 import { COPY_FLAG, EVENT, isCopyForAnInvitee } from '../../core/common/calendarRows.js';
@@ -43,6 +44,8 @@ export interface CountedApart {
   archived?: number | null;
   /** Of an event, the copies in invitees' calendars; null when the org would not say. */
   copies?: number | null;
+  /** Set when there may be some and a filter holds the masking: it may leave out the event of one. */
+  copiesUnderFilter?: true;
 }
 
 /** Count {@link CountedApart} of an object, under the filter a masking holds it to. */
@@ -62,7 +65,11 @@ export async function countedApart(
       // The run tells them as it reads them: only this figure is missing.
       () => null,
     );
-  return { ...(archived === undefined ? {} : { archived }), copies };
+  return {
+    ...(archived === undefined ? {} : { archived }),
+    copies,
+    ...(where !== undefined && copies !== 0 ? { copiesUnderFilter: true as const } : {}),
+  };
 }
 
 /** `count` copies, in words. */
@@ -71,21 +78,33 @@ const inWords = (count: number): string =>
     ? "copy of an event in an invitee's calendar"
     : "copies of events in invitees' calendars";
 
+/** `2 copies of events in invitees' calendars`. */
+export const copiesOf = (count: number): string => `${count} ${inWords(count)}`;
+
 /** What a dry run says of the copies among the rows it counts; nothing when there are none. */
-function copiesWords(copies: number | null | undefined): string | undefined {
+function copiesWords({ copies, copiesUnderFilter }: CountedApart): string | undefined {
+  // No row says which event a copy is of: which of them the filter leaves out is not known.
+  const kept = copiesUnderFilter
+    ? 'one whose event the filter leaves out keeps what it holds: mask the event itself, or ' +
+      'widen the filter'
+    : undefined;
   if (copies === null) {
-    return "the copies of events in invitees' calendars among them, which it would not count";
+    return (
+      "the copies of events in invitees' calendars among them, which it would not count" +
+      (kept ? `, and ${kept}` : '')
+    );
   }
   if (copies === undefined || copies <= 0) return undefined;
   return (
     `${copies} of them ${inWords(copies)}, which a run does not write: ` +
-    `Salesforce writes ${copies === 1 ? 'it' : 'them'} with the event`
+    `Salesforce writes ${copies === 1 ? 'it' : 'them'} with the event` +
+    (kept ? `, and ${kept}` : '')
   );
 }
 
 /** What a dry run says of the rows it counts with the others, archived or copies; nothing when none is. */
-export function apartWords({ archived, copies }: CountedApart): string | undefined {
-  const said = [archivedWords(archived), copiesWords(copies)].filter(
+export function apartWords(apart: CountedApart): string | undefined {
+  const said = [archivedWords(apart.archived), copiesWords(apart)].filter(
     (words) => words !== undefined,
   );
   return said.length > 0 ? said.join(', ') : undefined;
@@ -94,7 +113,7 @@ export function apartWords({ archived, copies }: CountedApart): string | undefin
 /** What the end of a run says of the `count` copies it read and did not write. */
 export function copiesNotWritten(count: number): string {
   return (
-    `${count} ${inWords(count)} ${count === 1 ? 'was' : 'were'} not written: ` +
+    `${copiesOf(count)} ${count === 1 ? 'was' : 'were'} not written: ` +
     `Salesforce writes ${count === 1 ? 'it' : 'them'} with the event`
   );
 }

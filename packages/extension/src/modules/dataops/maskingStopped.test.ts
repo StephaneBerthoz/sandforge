@@ -108,6 +108,11 @@ describe('maskingStoppedOf', () => {
       objects: [
         { ...lead, refusedToStay: 2, keepsAValue },
         { ...lead, objectApiName: 'Contact' },
+        {
+          ...lead,
+          objectApiName: 'Event',
+          copies: { records: 2, ids: ['00U000000000001AAA', '00U000000000002AAA'] },
+        },
       ],
     };
     const { resume } = maskingStoppedOf(new Error('socket hang up'), [LEADS], {
@@ -117,7 +122,10 @@ describe('maskingStoppedOf', () => {
     expect(resume).toEqual({
       id: STOPPED_AT.id,
       savedAt: STOPPED_AT.savedAt,
-      objects: [{ objectApiName: 'Lead', refusedToStay: 2, keepAValue: 3 }],
+      objects: [
+        { objectApiName: 'Lead', refusedToStay: 2, keepAValue: 3 },
+        { objectApiName: 'Event', copiesLeft: 2 },
+      ],
     });
   });
 
@@ -255,6 +263,10 @@ describe('a masking that ended by itself', () => {
     );
     expect(why([{ ...KEPT, total: 3, refused: 0, done: true }])).toBe(
       'masked but for a value the org took no other of',
+    );
+    const copiesLeft = { records: 1, unread: 0, before: 0, ids: ['00U000000000002AAA'] };
+    expect(why([{ ...DONE, total: 4, nothingToMask: 1, copies: 1, copiesLeft }])).toBe(
+      'copies of events Salesforce did not write',
     );
   });
 

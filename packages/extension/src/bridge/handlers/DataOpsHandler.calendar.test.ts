@@ -61,6 +61,8 @@ class InvitingOrg {
   copiesFollow = true;
   /** Whether the org refuses to count the copies alone. */
   countsNoCopy = false;
+  /** Whether it refuses to read a row by its Id. */
+  readsNoneById = false;
   readonly events: CalendarRow[] = anEventThatInvites()['Event'].map((row) => ({
     ...row,
     IsDeleted: false,
@@ -77,6 +79,9 @@ class InvitingOrg {
       return { records: [{ Id: '00D000000000001AAA' }], done: true, totalSize: 1 };
     }
     if (this.countsNoCopy && soql.includes('IsChild = true')) throw new Error('QUERY_TIMEOUT');
+    if (this.readsNoneById && soql.includes('Id IN (')) {
+      throw Object.assign(new Error('no'), { errorCode: 'QUERY_TIMEOUT' });
+    }
     const rows = readCalendar({ Event: this.events }, soql);
     return { records: soql.includes('COUNT()') ? [] : rows, done: true, totalSize: rows.length };
   }
@@ -210,6 +215,77 @@ describe('DataOpsHandler — an event and its copies in the calendars of the use
     );
   });
 
+  /** The calendar of one user it invites: their copy is in the filter, and the event is not. */
+  const inOneCalendar = { ...masking, where: `OwnerId = '${CALENDAR.ada}'` };
+
+  it('ends in part when a copy keeps what it held, its event outside the filter, and says what masks it', async () => {
+    const result = await ask('dataops:anonymize', inOneCalendar);
+
+    expect(org.sent).toEqual([]);
+    expect(org.subjects()).toEqual(['Visit', 'Visit', 'Visit']);
+    expect(result).toMatchObject({
+      status: 'partial',
+      recordsProcessed: 0,
+      recordsFailed: 0,
+      recordsNotMasked: 1,
+      objects: [
+        {
+          objectApiName: 'Event',
+          total: 1,
+          processed: 0,
+          failed: 0,
+          notMasked: 1,
+          copies: 1,
+          copiesLeft: 1,
+          copiesLeftIds: [COPIES[0]],
+        },
+      ],
+    });
+    expect(result['message']).toContain(
+      "1 copy of an event in an invitee's calendar still holds what the masking was to replace " +
+        `(${COPIES[0]}): Salesforce writes a copy with its event alone. Mask the event itself, or ` +
+        'widen the filter to take it in.',
+    );
+  });
+
+  it('counts as masked no copy it could not read again, and says so', async () => {
+    org.readsNoneById = true;
+
+    const result = await ask('dataops:anonymize', masking);
+
+    expect(org.sent.map((row) => row['Id'])).toEqual([CALENDAR.event]);
+    expect(result).toMatchObject({
+      status: 'partial',
+      recordsNotMasked: 2,
+      objects: [{ processed: 1, notMasked: 2, copies: 2, copiesLeft: 2, copiesNotRead: 2 }],
+    });
+    expect(result['message']).toContain(
+      "2 copies of events in invitees' calendars were not read again once the events were written " +
+        '(QUERY_TIMEOUT), and may still hold what the masking was to replace: verify the masking, ' +
+        'or mask the events again.',
+    );
+  });
+
+  it('counts as done a copy that holds nothing a masking would change', async () => {
+    for (const row of org.events) row['Subject'] = null;
+
+    const result = await ask('dataops:anonymize', inOneCalendar);
+
+    expect(result).toMatchObject({
+      status: 'success',
+      objects: [{ processed: 1, notMasked: 0, nothingToMask: 1, copies: 1 }],
+    });
+  });
+
+  it('says before a run held to a filter that a copy whose event it leaves out keeps its value', async () => {
+    const held = await ask('dataops:anonymize:coverage', inOneCalendar);
+    const whole = await ask('dataops:anonymize:coverage', masking);
+
+    expect(held['objects']).toMatchObject([{ count: 1, copies: 1, copiesUnderFilter: true }]);
+    expect(whole['objects']).toMatchObject([{ count: 3, copies: 2 }]);
+    expect(JSON.stringify(whole['objects'])).not.toContain('copiesUnderFilter');
+  });
+
   it('says before the run how many of the rows it counts are copies, and shows the event alone', async () => {
     const coverage = await ask('dataops:anonymize:coverage', masking);
     const preview = await ask('dataops:anonymize:preview', masking);
@@ -231,7 +307,9 @@ describe('DataOpsHandler — an event and its copies in the calendars of the use
 
   it('has the verification of the masking find a copy that kept what its event held', async () => {
     org.copiesFollow = false;
-    const { snapshot } = await ask('dataops:anonymize', { ...masking, snapshot: true });
+    const masked = await ask('dataops:anonymize', { ...masking, snapshot: true });
+    expect(masked).toMatchObject({ status: 'partial', recordsProcessed: 1, recordsNotMasked: 2 });
+    const { snapshot } = masked;
 
     const found = await ask('dataops:anonymize:verify', {
       orgId: 'org-1',

@@ -533,6 +533,8 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
       {copies.length > 0 && (
         <span className="text-xs text-text-primary" data-testid="restore-coverage-copies">
           {t('dataops.coverage.copies', { objects: copies.join(', ') })}
+          {coverage.objects.some((o) => o.copiesUnderFilter) &&
+            ` ${t('dataops.coverage.copiesUnderFilter')}`}
         </span>
       )}
       {short.length > 0 && (
@@ -927,12 +929,14 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
    */
   const keptRules =
     selectedCoverage?.checkpoint?.automatic ?? (stoppedHere !== undefined ? drawn : undefined);
-  const resumeCount = (of: 'refusedToStay' | 'keepAValue'): number =>
+  const resumeCount = (of: 'refusedToStay' | 'keepAValue' | 'copiesLeft'): number =>
     (checkpoint?.objects ?? []).reduce((sum, object) => sum + (object[of] ?? 0), 0);
   /** Of the records a resume would try again, those the org would refuse again. */
   const refusedToStay = resumeCount('refusedToStay');
   /** The records it would not write again, which hold a value still. */
   const keepAValue = resumeCount('keepAValue');
+  /** The copies of events it does not read again, whose values it could not tell masked. */
+  const copiesLeft = resumeCount('copiesLeft');
   /** The rules the act being confirmed masks with. */
   const confirmedRules = selectedTemplate?.automatic
     ? ((confirming === 'resume' ? keptRules : drawn)?.rules ?? [])
@@ -1120,6 +1124,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                       ` ${t('dataops.resumeKeepsAValue', {
                         count: keepAValue,
                         formatted: formatNumber(keepAValue),
+                      })}`}
+                    {copiesLeft > 0 &&
+                      ` ${t('dataops.resumeCopiesLeft', {
+                        count: copiesLeft,
+                        formatted: formatNumber(copiesLeft),
                       })}`}
                   </span>
                 )}

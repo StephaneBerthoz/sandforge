@@ -208,6 +208,18 @@ export const progressSchema = z.object({
     })
     .optional(),
   /**
+   * The copies of events the run read and could not tell masked, over the run
+   * and the ones it carries on (`copiesReadAgain.ts`): how many, and the last
+   * of them, the last one first. A resume does not know what they held, and
+   * says them; one it reads again itself, it counts itself.
+   */
+  copies: z
+    .object({
+      records: z.number().int().positive(),
+      ids: z.array(z.string().regex(RECORD_ID)).max(MAX_NOT_IN_SNAPSHOT_NAMED),
+    })
+    .optional(),
+  /**
    * What tells, as a run ends, the records created while it and the runs it
    * carries on went, and that none of them read (`createdMeanwhile.ts`): the
    * org's time as the first of them began, and, of a run that keeps no value,
@@ -552,6 +564,7 @@ export async function resumeSaidOf(
       toRetry,
       ...(refusedToStay > 0 ? { refusedToStay } : {}),
       ...(o.keepsAValue ? { keepAValue: o.keepsAValue.records } : {}),
+      ...(o.copies ? { copiesLeft: o.copies.records } : {}),
       ...(putBack > 0 ? { putBack } : {}),
       ...(historyOf > 0 ? { historyOf } : {}),
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),

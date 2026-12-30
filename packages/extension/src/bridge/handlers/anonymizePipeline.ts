@@ -113,6 +113,8 @@ export interface PipelineMaskingPreview {
     neverChanged?: number;
     /** Of an event, those of `records` that are copies in invitees' calendars; null when it would not say. */
     copies?: number | null;
+    /** Set when the filter of the run may leave out the event of one, which then keeps what it holds. */
+    copiesUnderFilter?: true;
     fields: string[];
   }>;
   /** The rows of every object together: what the run's snapshot would hold before its first write. */

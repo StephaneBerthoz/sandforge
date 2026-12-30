@@ -68,7 +68,12 @@ function shown(given: Partial<ComponentProps<typeof AnonymizePanel>> = {}): void
 
 describe('the records a resume tries again', () => {
   const refused = (
-    objects: Array<{ toRetry: number; refusedToStay?: number; keepAValue?: number }>,
+    objects: Array<{
+      toRetry: number;
+      refusedToStay?: number;
+      keepAValue?: number;
+      copiesLeft?: number;
+    }>,
   ) => ({
     ...COVERAGE,
     checkpoint: {
@@ -127,6 +132,14 @@ describe('the records a resume tries again', () => {
     const hint = screen.getByTestId('resume-hint');
     expect(hint).toHaveTextContent('The org refused 2 of the records it left');
     expect(hint).toHaveTextContent('It masked 1 record but for a field');
+  });
+
+  it('says how many copies of events the run could not tell masked, which Resume leaves and names', () => {
+    shown({ coverage: refused([{ toRetry: 0, copiesLeft: 2 }]) });
+
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent(
+      'It read 2 copies of events in invitees’ calendars it could not tell masked: Resume does not read them again, and names them as it ends.',
+    );
   });
 });
 

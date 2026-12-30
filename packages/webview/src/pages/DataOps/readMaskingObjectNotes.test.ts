@@ -5,6 +5,8 @@ const NOTHING = {
   contactPoints: [],
   leftSince: [],
   copies: 0,
+  copiesLeft: 0,
+  copiesUnread: 0,
   namesNotRead: [],
   namesElsewhere: [],
   activitiesElsewhere: [],
@@ -45,12 +47,14 @@ describe('readMaskingObjectNotes', () => {
     });
   });
 
-  it('counts the copies of events left to Salesforce, over the objects', () => {
-    const events = { objectApiName: 'Event', copies: 4 };
+  it('counts the copies of events left to Salesforce, those that kept what they held apart from those not read again', () => {
+    const events = { objectApiName: 'Event', copies: 4, copiesLeft: 3, copiesNotRead: 1 };
     const others = { objectApiName: 'Task' };
     expect(readMaskingObjectNotes({ objects: [events, others] })).toEqual({
       ...NOTHING,
       copies: 4,
+      copiesLeft: 2,
+      copiesUnread: 1,
       objects: [events, others],
     });
   });

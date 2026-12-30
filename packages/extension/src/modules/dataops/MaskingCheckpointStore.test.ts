@@ -369,6 +369,12 @@ describe('resumeSaidOf', () => {
               ],
             },
           },
+          {
+            objectApiName: 'Event',
+            done: true,
+            refused: [],
+            copies: { records: 2, ids: [recordId(4)] },
+          },
         ],
       }),
       async () => 40,
@@ -387,6 +393,7 @@ describe('resumeSaidOf', () => {
         toRead: 40,
       },
       { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 1, keepAValue: 3 },
+      { objectApiName: 'Event', done: true, toReadBack: 0, toRetry: 0, copiesLeft: 2 },
     ]);
     // Asked of the object with rows to read back alone.
     expect(held).toEqual([{ objectApiName: 'Contact', ids: [recordId(1), recordId(2)] }]);

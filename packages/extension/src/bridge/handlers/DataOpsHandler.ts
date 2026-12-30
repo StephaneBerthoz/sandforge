@@ -168,6 +168,11 @@ import {
   followsItsEvent,
 } from '../../modules/dataops/invitedCopies.js';
 import {
+  CopiesReadAgain,
+  copiesSentence,
+  takeUpCopies,
+} from '../../modules/dataops/copiesReadAgain.js';
+import {
   fieldsToRestore,
   restoreDenied,
   rowToRestore,
@@ -270,7 +275,6 @@ import {
   withRefusedToStay,
 } from '../../modules/dataops/refusedToStay.js';
 import {
-  copiesSentence,
   leftByObject,
   maskingAuditCounts,
   maskingAuditOutcome,
@@ -5660,6 +5664,7 @@ export class DataOpsHandler implements DomainHandler {
           )),
         };
         takeUpKept({ tally, progress });
+        takeUpCopies({ tally, progress });
         const byId = (soql: string) => rowsById(conn, safeObj, soql);
         if (resumed) await countedOnce({ rules: objectRules }, { tally, progress }, byId);
         tallies.push(tally);
@@ -6620,6 +6625,23 @@ export class DataOpsHandler implements DomainHandler {
             );
           },
         });
+        // The copies of events, which Salesforce writes, or not: read again once those are written.
+        const invited = new CopiesReadAgain({ tally, progress }, maskedRules, {
+          rows: async (ids) => {
+            const named = ids.map((id) => `'${id}'`).join(', ');
+            const soql = `SELECT ${fields} FROM ${safeObj} WHERE Id IN (${named})`;
+            const rows = await rowsById(conn, safeObj, soql);
+            noteApiUsage(`dataops:anonymize query ${safeObj}`);
+            return rows;
+          },
+          may: async () => !halted() && room.has(1 + (await people.readsPerBatch(safeObj))),
+          redacted: async (rows, rules) => {
+            const around = await people.of(safeObj, rows, () => rules);
+            return (
+              around && rows.map((row) => engine.anonymize([row], rules, lengths, around(row))[0])
+            );
+          },
+        });
         await copies?.of(tally);
         if (inSet) {
           await this.sliceRowsOf(safeObj, replies.voice).stillWhole(inSet.slices, progress);
@@ -6659,6 +6681,7 @@ export class DataOpsHandler implements DomainHandler {
             (record, index) =>
               engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
           );
+          invited.read(records);
           // The names drawn for the page, kept before any row of it is sent with one.
           journal?.page();
 
@@ -6813,6 +6836,7 @@ export class DataOpsHandler implements DomainHandler {
           // The field history of what it masked, deleted after each page: a
           // stop keeps what it did not reach for a resume.
           await purge?.flush(safeObj, purgeStops);
+          await invited.pageWritten();
           return false;
         };
 
@@ -6907,6 +6931,7 @@ export class DataOpsHandler implements DomainHandler {
             texts,
             writeBack,
           });
+          await (ended === 'done' ? invited.end() : invited.stopped());
           if (ended !== 'done') break;
           continue;
         }
@@ -6977,6 +7002,7 @@ export class DataOpsHandler implements DomainHandler {
           afterId = nextAfterId;
           progress.afterId = nextAfterId;
         }
+        await (tally.done ? invited.end() : invited.stopped());
         if (cancelled || usageAtStop()) break;
         copies?.toItsEnd(tally);
       }
