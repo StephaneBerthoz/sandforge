@@ -1,7 +1,14 @@
 import { StrictMode } from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { questionAsked, questionConfirmed, questionLeft, useOutcomeFocus } from './useOutcomeFocus';
+import {
+  actStarted,
+  questionAsked,
+  questionConfirmed,
+  questionLeft,
+  useOutcomeFocus,
+  useWorkFocus,
+} from './useOutcomeFocus';
 
 /** A card that asks, and says how it went once `result` is known. */
 function Card({
@@ -173,5 +180,179 @@ describe('useOutcomeFocus', () => {
     questionLeft(null);
     rerender(<Card asking={false} result="Removed 3 records" />);
     expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+});
+
+describe('useWorkFocus', () => {
+  /** A card that asks or starts, says what is under way, then how it went. */
+  function Act({
+    work = null,
+    result = null,
+    button = 'there',
+    beside = null,
+  }: {
+    work?: string | null;
+    result?: string | null;
+    button?: 'there' | 'disabled' | 'gone';
+    beside?: string | null;
+  }) {
+    const line = useWorkFocus<HTMLParagraphElement>(work);
+    const second = useWorkFocus<HTMLParagraphElement>(beside);
+    const heading = useOutcomeFocus<HTMLHeadingElement>(result);
+    return (
+      <section tabIndex={-1} aria-label="Step">
+        {button !== 'gone' && <button disabled={button === 'disabled'}>Remove</button>}
+        <button>Elsewhere</button>
+        {work !== null && (
+          <p ref={line} role="status" tabIndex={-1}>
+            {work}
+          </p>
+        )}
+        {beside !== null && (
+          <p ref={second} role="status" tabIndex={-1}>
+            {beside}
+          </p>
+        )}
+        {result !== null && (
+          <h4 ref={heading} tabIndex={-1}>
+            {result}
+          </h4>
+        )}
+      </section>
+    );
+  }
+
+  const button = (name: string): HTMLElement => screen.getByRole('button', { name });
+  const said = (text: string): HTMLElement => screen.getByText(text);
+
+  it('holds the keyboard from the confirmation to the outcome, without scrolling to either', () => {
+    const { rerender } = render(<Act />);
+    const opener = button('Remove');
+    confirmAndLeave();
+    rerender(<Act button="disabled" work="Removing" />);
+    expect(document.activeElement).toBe(document.body);
+
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      questionLeft(opener);
+      expect(document.activeElement).toBe(said('Removing'));
+      rerender(<Act button="gone" result="Removed 3 records" />);
+      expect(document.activeElement).toBe(screen.getByRole('heading'));
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }], [{ preventScroll: true }]]);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('takes it from the line even while the button that asked still answers', () => {
+    const { rerender } = render(<Act />);
+    const opener = button('Remove');
+    confirmAndLeave();
+    rerender(<Act work="Removing" />);
+    questionLeft(opener);
+    expect(document.activeElement).toBe(said('Removing'));
+
+    rerender(<Act work="Removing" result="Removed 3 records" />);
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('takes it late, from the button or from nowhere, when what is under way is said late', () => {
+    const { rerender } = render(<Act />);
+    confirmAndLeave();
+    questionLeft(button('Remove'));
+    expect(document.activeElement).toBe(button('Remove'));
+    rerender(<Act work="Removing" />);
+    expect(document.activeElement).toBe(said('Removing'));
+
+    // A button that stops answering loses the focus in a browser; jsdom leaves it there.
+    rerender(<Act />);
+    button('Remove').focus();
+    actStarted();
+    rerender(<Act button="disabled" work="Reading" />);
+    expect(document.activeElement).toBe(said('Reading'));
+  });
+
+  it('leaves it to the person who moved it, and to the outcome once what they were on is gone', () => {
+    const { rerender } = render(<Act />);
+    confirmAndLeave();
+    rerender(<Act button="gone" work="Removing" />);
+    questionLeft(null);
+    act(() => button('Elsewhere').focus());
+
+    // The next stage of the act takes nothing from them, nor does its outcome.
+    rerender(<Act button="gone" work="Stopping" />);
+    expect(document.activeElement).toBe(button('Elsewhere'));
+    rerender(<Act button="gone" result="Removed 3 records" />);
+    expect(document.activeElement).toBe(button('Elsewhere'));
+
+    // On the act's own Stop, which goes with it, the outcome has the keyboard.
+    rerender(<Act work="Removing" />);
+    button('Remove').focus();
+    actStarted();
+    rerender(<Act button="gone" result="Removed 4 records" />);
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('takes nothing for an act neither confirmed nor started from the page', () => {
+    render(<Act work="Removing" />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('goes to the first of two lines drawn at once, and stays there', () => {
+    const { rerender } = render(<Act />);
+    button('Remove').focus();
+    actStarted();
+    rerender(<Act button="gone" work="Removing" beside="Reading the org" />);
+    expect(document.activeElement).toBe(said('Removing'));
+
+    // And the same when the question is still leaving as both are drawn.
+    rerender(<Act />);
+    confirmAndLeave();
+    rerender(<Act button="gone" work="Removing" beside="Reading the org" />);
+    questionLeft(null);
+    expect(document.activeElement).toBe(said('Removing'));
+  });
+
+  it('takes it from the step a wizard shows, which holds the line, then the outcome', () => {
+    const { rerender } = render(<Act />);
+    button('Remove').focus();
+    actStarted();
+    act(() => screen.getByRole('region', { name: 'Step' }).focus());
+    rerender(<Act button="gone" work="Copying" />);
+    expect(document.activeElement).toBe(said('Copying'));
+
+    act(() => screen.getByRole('region', { name: 'Step' }).focus());
+    rerender(<Act button="gone" result="Copied 3 records" />);
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('gives it back to the line when a question asked meanwhile is closed and its button is gone', () => {
+    const { rerender } = render(<Act />);
+    const opener = button('Remove');
+    confirmAndLeave();
+    questionLeft(opener);
+    questionAsked();
+    opener.blur();
+    rerender(<Act button="gone" work="Removing" />);
+    questionLeft(opener);
+    expect(document.activeElement).toBe(said('Removing'));
+  });
+
+  it('keeps an act confirmed by a question as that question’s, started as it closes', () => {
+    const { rerender } = render(<Act />);
+    const opener = button('Remove');
+    confirmAndLeave();
+    actStarted();
+    rerender(<Act work="Removing" />);
+    questionLeft(opener);
+    expect(document.activeElement).toBe(said('Removing'));
+  });
+
+  it('takes it once under StrictMode, whose effects run twice', () => {
+    const { rerender } = render(<Act />, { wrapper: StrictMode });
+    button('Remove').focus();
+    actStarted();
+    rerender(<Act button="gone" work="Removing" />);
+    expect(document.activeElement).toBe(said('Removing'));
   });
 });

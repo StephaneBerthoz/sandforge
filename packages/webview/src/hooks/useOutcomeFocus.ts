@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-/** What was confirmed last, until something on the page says how it went. */
+/** What was confirmed or started last, until something on the page says how it went. */
 interface Awaited {
   /** The button that asked: it may stay on the page while the act goes on. */
   readonly opener: HTMLElement | null;
+  /** What says the act is under way: it holds the keyboard until its outcome does. */
+  work: HTMLElement | null;
   /** What said how it went while a question held the keyboard. */
   outcome: HTMLElement | null;
 }
@@ -19,9 +21,22 @@ let question: 'open' | 'confirmed' | null = null;
 /** The outcome that took the keyboard as the page drew it, until that drawing is over. */
 let drawnWith: HTMLElement | null = null;
 
-/** The focus is nowhere: what held it went with what the page redrew. */
+/**
+ * The focus is nowhere: what held it went with what the page redrew, or is a
+ * button that stopped answering, which the browser takes the focus from.
+ */
 function nowhere(focused: Element | null): boolean {
-  return focused === null || focused === document.body;
+  return focused === null || focused === document.body || focused.matches(':disabled');
+}
+
+/** The focus is on the part of the page that holds `target`, such as the step a wizard shows. */
+function onItsPart(focused: Element | null, target: HTMLElement): boolean {
+  return (
+    focused instanceof HTMLElement &&
+    focused.tabIndex < 0 &&
+    focused !== target &&
+    focused.contains(target)
+  );
 }
 
 /** A question took the keyboard. */
@@ -30,38 +45,67 @@ export function questionAsked(): void {
   drawnWith = null;
 }
 
-/** The question asked from `opener` was confirmed: what says how it went takes the keyboard. */
+/**
+ * The question asked from `opener` was confirmed: what says the act is under
+ * way takes the keyboard, then what says how it went.
+ */
 export function questionConfirmed(opener: HTMLElement | null): void {
   question = 'confirmed';
-  awaited = { opener, outcome: null };
+  awaited = { opener, work: null, outcome: null };
 }
 
 /**
- * The question has left the page. The keyboard goes back to `opener`, the
- * button that asked, while that is on the page; to what already says how the
- * act went, once confirmed, or when the button is gone. Something else that
- * took it as the question closed keeps it.
+ * The button that holds the keyboard started an act without asking anything:
+ * what says it is under way takes the keyboard, then what says how it went.
+ * Called from the confirmation of a question, it changes nothing: the act is
+ * that question's.
+ */
+export function actStarted(): void {
+  if (question !== null) return;
+  const focused = document.activeElement;
+  const opener = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+  awaited = { opener, work: null, outcome: null };
+}
+
+/**
+ * The question has left the page. Once confirmed, the keyboard goes to what
+ * already says how the act went, else to what says it is under way. It goes
+ * back to `opener`, the button that asked, when nothing says either, or when
+ * the question was closed and that button is still there to take it.
+ * Something else that took it as the question closed keeps it.
  */
 export function questionLeft(opener: HTMLElement | null): void {
   const confirmed = question === 'confirmed';
-  const outcome = awaited?.outcome ?? null;
+  const { work = null, outcome = null } = awaited ?? {};
   question = null;
   if (outcome) awaited = null;
   if (!nowhere(document.activeElement)) return;
-  if (outcome?.isConnected && (confirmed || !opener?.isConnected)) {
-    outcome.focus({ preventScroll: true });
-  } else if (opener?.isConnected) {
-    opener.focus();
-  }
+  const answers = opener !== null && opener.isConnected && !opener.matches(':disabled');
+  const said = [outcome, work].find((element) => element?.isConnected);
+  if (said && (confirmed || !answers)) said.focus({ preventScroll: true });
+  else if (answers) opener.focus();
 }
 
-/** Whether `outcome` is the one to go to of two drawn at once: the first on the page says it. */
-function comesFirst(outcome: HTMLElement, other: HTMLElement | null): boolean {
+/** Whether `element` is the one to go to of two drawn at once: the first on the page says it. */
+function comesFirst(element: HTMLElement, other: HTMLElement | null): boolean {
   if (!other?.isConnected) return true;
-  return (outcome.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  return (element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
-/** Hand `outcome` the keyboard, when a confirmation waits for it and nobody moved it since. */
+/** Hand `work` the keyboard while the act awaited goes on, unless somebody moved it since. */
+function waitOn(work: HTMLElement): void {
+  if (!awaited) return;
+  if (question !== null) {
+    if (comesFirst(work, awaited.work)) awaited.work = work;
+    return;
+  }
+  const focused = document.activeElement;
+  if (!nowhere(focused) && focused !== awaited.opener && !onItsPart(focused, work)) return;
+  awaited.work = work;
+  work.focus({ preventScroll: true });
+}
+
+/** Hand `outcome` the keyboard, when an act waits for it and nobody moved it since. */
 function takeTheKeyboard(outcome: HTMLElement): void {
   if (drawnWith) {
     // A part of the result inside another is drawn before the one that holds it.
@@ -75,10 +119,12 @@ function takeTheKeyboard(outcome: HTMLElement): void {
     if (comesFirst(outcome, awaited.outcome)) awaited.outcome = outcome;
     return;
   }
-  const { opener } = awaited;
+  const { opener, work } = awaited;
   awaited = null;
   const focused = document.activeElement;
-  if (!nowhere(focused) && focused !== opener) return;
+  const free =
+    nowhere(focused) || focused === opener || focused === work || onItsPart(focused, outcome);
+  if (!free) return;
   drawnWith = outcome;
   queueMicrotask(() => {
     drawnWith = null;
@@ -87,15 +133,45 @@ function takeTheKeyboard(outcome: HTMLElement): void {
 }
 
 /**
- * The focus of what says how a confirmed act went: the heading or the card of
- * its outcome, which gets the ref and a `tabIndex={-1}`.
+ * The focus of what says an act is under way: the line or the title of its
+ * step at work, which gets the ref and a `tabIndex={-1}`.
+ *
+ * The button that confirmed or started it goes, or stops answering, for as
+ * long as the act lasts, minutes for a large one: the focus fell to `<body>`,
+ * where the next Tab started over at the top of the panel and a screen reader
+ * said no more where one was. The focus stays on `work` until the outcome
+ * takes it (`useOutcomeFocus`). Only what a confirmation, or a button that
+ * says so ({@link actStarted}), waits for does: a page opened on an act
+ * already under way, or a person who moved on, keeps the focus where it is.
+ *
+ * @param work - What the element says, new with each stage; `null` or
+ *   `undefined` while nothing is under way.
+ * @param held - The element's ref, when its component holds one already.
+ */
+export function useWorkFocus<T extends HTMLElement>(
+  work: unknown,
+  held?: RefObject<T | null>,
+): RefObject<T | null> {
+  const own = useRef<T>(null);
+  const ref = held ?? own;
+  useEffect(() => {
+    if (work === null || work === undefined || !ref.current) return;
+    waitOn(ref.current);
+  }, [work, ref]);
+  return ref;
+}
+
+/**
+ * The focus of what says how an act went: the heading or the card of its
+ * outcome, which gets the ref and a `tabIndex={-1}`.
  *
  * The button that asked goes with what the act changed — the run is removed,
  * the preview answered — and the focus fell to `<body>`: the next Tab started
  * over at the top of the panel, and a screen reader said nothing of how it
  * went. Once `outcome` is there, its element takes the focus, without
- * scrolling to it. Only what a confirmation waits for does: an outcome drawn
- * with a page, or after the person moved on, takes nothing.
+ * scrolling to it. Only what a confirmation, or a button that says so
+ * ({@link actStarted}), waits for does: an outcome drawn with a page, or
+ * after the person moved on, takes nothing.
  *
  * @param outcome - What the element says, new with each act; `null` or
  *   `undefined` until it is known.

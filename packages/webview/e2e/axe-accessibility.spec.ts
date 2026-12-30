@@ -6,6 +6,7 @@ import {
   askByKeyboard,
   confirmByKeyboard,
   expectOutcomeFocused,
+  expectWorkFocused,
 } from './helpers/confirmByKeyboard';
 import { themeContrastShortfalls } from './helpers/theme-contrast';
 import { NEWEST_WHATS_NEW, WHATS_NEW_RELEASES } from './helpers/whatsNewReleases';
@@ -9091,8 +9092,10 @@ for (const theme of SCANNED_THEMES) {
       );
       await confirmByKeyboard(page, QA_SANDBOX.alias);
       await bridge.waitForMessage('forge:undo', { timeout: 10_000 });
-      // Under way, under the run, with its Stop.
-      await expect(page.getByTestId('forge-history-removing-stop')).toBeVisible();
+      // Under way, under the run, with its Stop: the next Tab goes to it.
+      await expectWorkFocused(page.getByTestId('forge-history-removing'));
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId('forge-history-removing-stop')).toBeFocused();
       expectNoViolations(await checkAccessibility(page));
       await answerAll(page, 'forge:undo', 'forge:undo:response', {
         result: FORGE_REMOVAL_RESULT,

@@ -29,6 +29,7 @@ import { wholeOrgSampleResult } from './testing/wholeOrg';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /**
  * The re-use affordance over the runs the extension persisted.
@@ -622,6 +623,18 @@ describe('ForgeHistoryPanel — removing the records a run created', () => {
 
     expect(sent('execution:abort')?.payload).toEqual({ operationId: request?.id });
     expect(screen.getByTestId('forge-history-removing').textContent).toContain('Stopping');
+  });
+
+  it('hands the keyboard to the line of the removal while it runs, then to its report', async () => {
+    // Its button stops answering as it starts, and the focus fell to the page.
+    render(<ForgeHistoryPanel entries={[REMOVABLE_RUN]} error={null} onReuseConfig={vi.fn()} />);
+    pressFromTheKeyboard(screen.getByTestId('forge-history-remove-forge-removable'));
+    await confirmFromTheKeyboard(DEV.alias);
+
+    expect(keyboardOn()).toBe('forge-history-removing');
+
+    answerLast('forge:undo', 'forge:undo:error', { message: 'The org did not answer.' });
+    expect(keyboardOn()).toBe('forge-history-remove-error');
   });
 
   it('sends a sweep with the removal once it is ticked, and none unticked', () => {

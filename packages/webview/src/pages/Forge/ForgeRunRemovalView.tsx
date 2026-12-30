@@ -28,7 +28,7 @@ import { removalReasonText } from '../../utils/removalReason';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
-import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
+import { useOutcomeFocus, useWorkFocus } from '../../hooks/useOutcomeFocus';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
@@ -694,9 +694,16 @@ export const ForgeRunRemovalRunning: React.FC<ForgeRunRemovalRunningProps> = ({
     title: t('runRemoval.stopRefused'),
     message: t('runRemoval.stopRefusedDetail'),
   });
+  const line = useWorkFocus<HTMLParagraphElement>(requested ? 'stopping' : 'removing');
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <p role="status" data-testid={testId} className="text-xs text-text-secondary">
+      <p
+        ref={line}
+        role="status"
+        tabIndex={-1}
+        data-testid={testId}
+        className="text-xs text-text-secondary focus:outline-hidden"
+      >
         {requested ? t('runRemoval.stopping') : t('runRemoval.removing')}
       </p>
       {requestId && (

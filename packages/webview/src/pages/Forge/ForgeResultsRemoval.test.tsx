@@ -22,6 +22,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { REMOVAL_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
+import { confirmFromTheKeyboard, keyboardOn, pressFromTheKeyboard } from '../../test/keyboardFocus';
 
 /*
  * The removal of the run on screen, from its results: the removal and the
@@ -435,6 +436,36 @@ describe('ForgeResultsRemoval', () => {
     ]);
     expect(screen.getByTestId('forge-results-removing').textContent).toBe(
       'Stopping: the removal ends once the call under way is answered. What it deleted by then is listed; the rest stays in the org, and a later removal deletes it.',
+    );
+  });
+
+  it('hands the keyboard to the line of the removal while it runs, then to its report', async () => {
+    // The button that asked stops answering as the removal starts: the focus
+    // fell to the page until the report, seconds or minutes later.
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    pressFromTheKeyboard(screen.getByTestId('forge-results-remove'));
+    await confirmFromTheKeyboard(DEV.alias);
+
+    expect(keyboardOn()).toBe('forge-results-removing');
+
+    answer('forge:undo', 'forge:undo:response', { result: PARTIAL_ANSWER });
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('forge-removal-result')).getAllByRole('heading')[0],
+    );
+  });
+
+  it('leaves the keyboard on the Stop someone moved it to, until that button goes', async () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    pressFromTheKeyboard(screen.getByTestId('forge-results-remove'));
+    await confirmFromTheKeyboard(DEV.alias);
+
+    pressFromTheKeyboard(screen.getByTestId('forge-results-removing-stop'));
+    expect(screen.getByTestId('forge-results-removing').textContent).toContain('Stopping');
+    expect(keyboardOn()).toBe('forge-results-removing-stop');
+
+    answer('forge:undo', 'forge:undo:response', { result: PARTIAL_ANSWER });
+    expect(document.activeElement).toBe(
+      within(screen.getByTestId('forge-removal-result')).getAllByRole('heading')[0],
     );
   });
 

@@ -23,6 +23,15 @@ export async function confirmByKeyboard(page: Page, word: string): Promise<void>
 }
 
 /**
+ * What says the act is under way holds the keyboard for as long as it lasts:
+ * the button that asked stopped answering, or went, and the focus fell to
+ * `<body>` until the outcome.
+ */
+export async function expectWorkFocused(line: Locator): Promise<void> {
+  await expect(line).toBeFocused({ timeout: 10_000 });
+}
+
+/**
  * What says how the confirmed act went holds the keyboard, and the next Tab
  * goes on from it: on `<body>`, it started over at the top of the panel.
  */
