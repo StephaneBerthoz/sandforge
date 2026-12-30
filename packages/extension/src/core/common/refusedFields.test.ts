@@ -36,6 +36,19 @@ describe('refusedFields', () => {
     );
   });
 
+  it('does not say a value a restricted picklist refused that reaches a person', () => {
+    const words = (value: string) =>
+      refusedFields([picklist('Sent_By__c', value)], { Sent_By__c: value }, undefined)?.[0]?.reason;
+    const refused = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist';
+
+    expect(words('help@example.com')).toBe(`${refused} field: <value>`);
+    expect(words('+33 1 42 68 53 00')).toBe(`${refused} field: <value>`);
+    // A word of a list, a code, an amount and an address made up are said, for someone to add them.
+    for (const value of ['Gold', '2026-Q1', '10 000', 'made-up@example.invalid']) {
+      expect(words(value)).toBe(`${refused} field: ${value}`);
+    }
+  });
+
   it('names a field as the payload spells it, whatever case the target named it in', () => {
     expect(refusedFields([rule('phone')], { Phone: '0100' }, undefined)).toEqual([
       {

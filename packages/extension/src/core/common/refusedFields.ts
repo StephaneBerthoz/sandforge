@@ -42,6 +42,7 @@
  */
 
 import type { ForgeFieldRefusal, ForgeRefusedField } from '@sandforge/shared';
+import { reachesSomeone } from '../../modules/frozendataset/schemaWords.js';
 import { codeAndMessage, quotesADuplicate, type SaveErrorDetail } from './existingRecordMatch.js';
 
 /**
@@ -263,18 +264,23 @@ export function formsInAMessage(value: string): string[] {
 /**
  * The words of a refusal, as a result says them. Those of an address the
  * target does not take go without it: the whole value, or the one of a list
- * they quote.
+ * they quote. So do those of a restricted picklist for a value that reaches a
+ * person; its other values are said, for someone to add them to the list.
  */
 function reasonOf(
   detail: SaveErrorDetail,
   payload: Readonly<Record<string, unknown>>,
   held: readonly string[],
 ): string {
+  const values = held.map((field) => payload[field]);
+  if (detail.statusCode === RESTRICTED_PICKLIST_REFUSAL) {
+    const reaching = values.filter(
+      (value) => typeof value === 'string' && reachesSomeone(value) !== undefined,
+    );
+    return codeAndMessage({ ...detail, message: wordsWithoutValues(detail.message, reaching) });
+  }
   if (detail.statusCode !== INVALID_EMAIL_REFUSAL) return codeAndMessage(detail);
-  const words = wordsWithoutValues(
-    detail.message,
-    held.map((field) => payload[field]),
-  );
+  const words = wordsWithoutValues(detail.message, values);
   return codeAndMessage({
     ...detail,
     message: words.replace(/[^\s:;,"'[\]()]*@[^\s;,"'[\]()]*/g, VALUE),
