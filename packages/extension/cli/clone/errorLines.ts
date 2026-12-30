@@ -60,12 +60,29 @@ export function cloneErrorLines(reports: readonly ForgeExecutionError[]): string
  * many records and the target's words, without the values that name a record.
  * Records written whose lookup or status the target would not take are in the
  * org: said, and counted among no refused ones. Reference data matched by
- * name is nothing the clone was to write.
+ * name is nothing the clone was to write. The rows an earlier part of the run
+ * lost are counted: they may be all that makes this part end partial.
  */
 export function leftOutOfTheClone(errors: readonly ForgeExecutionError[]): LeftOutOfTheRun[] {
   return errors
-    .filter((e) => e.referenceData !== true && (e.failedCount > 0 || e.skipped === true))
+    .filter(
+      (e) =>
+        e.referenceData !== true &&
+        (e.failedCount > 0 || e.skipped === true || e.refusedEarlier !== undefined),
+    )
     .map((e) => {
+      if (e.refusedEarlier) {
+        const { rows, codes } = e.refusedEarlier;
+        const why = 'why is in the summary that part ended on';
+        return {
+          objectApiName: e.objectApiName,
+          count: rows,
+          lines: [
+            `  ${e.objectApiName}: ${rows} refused or held back by an earlier part of this run, not sent again`,
+            `      ${codes.length > 0 ? `${codes.join(', ')}: ` : ''}${why}`,
+          ],
+        };
+      }
       const secondPass = e.objectApiName === SECOND_PASS;
       const met = [...new Set(e.samples.flatMap((sample) => sample.messages))];
       const what = secondPass

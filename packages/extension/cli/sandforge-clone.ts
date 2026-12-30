@@ -592,9 +592,8 @@ import { windowToVerify } from './clone/windowToVerify.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
-import { cloneErrorLines, leftOutOfTheClone, sayPartialClone } from './clone/errorLines.js';
+import { cloneErrorLines, sayPartialClone } from './clone/errorLines.js';
 import { orphanParentsCopiedLines } from './clone/orphanParentsCopiedLines.js';
-import { sayPartialRun } from './partialRun.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of

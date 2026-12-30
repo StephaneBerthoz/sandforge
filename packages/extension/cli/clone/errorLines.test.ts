@@ -108,6 +108,31 @@ describe('leftOutOfTheClone', () => {
   });
 });
 
+describe('leftOutOfTheClone, a run taken up', () => {
+  it('counts the rows an earlier part lost, the only reason this one ends partial', () => {
+    const left = leftOutOfTheClone([
+      {
+        stage: 'scope',
+        objectApiName: 'OrderItem',
+        failedCount: 0,
+        attemptedCount: 0,
+        samples: [{ recordSummary: '(of an earlier part)', messages: ['said below'] }],
+        refusedEarlier: { rows: 2, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] },
+      },
+    ]);
+    expect(left).toEqual([
+      {
+        objectApiName: 'OrderItem',
+        count: 2,
+        lines: [
+          '  OrderItem: 2 refused or held back by an earlier part of this run, not sent again',
+          '      FIELD_CUSTOM_VALIDATION_EXCEPTION: why is in the summary that part ended on',
+        ],
+      },
+    ]);
+  });
+});
+
 describe('sayPartialClone', () => {
   afterEach(() => {
     vi.restoreAllMocks();
