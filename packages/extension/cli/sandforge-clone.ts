@@ -111,6 +111,7 @@ import {
 import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
 import { cloneClassificationRefusal } from './clone/classificationRefusal.js';
+import { askOfTheMet } from './clone/objectsMet.js';
 import * as fieldsTakenUp from './clone/fieldsTakenUp.js';
 import { graphOfTheRunTakenUp, sinceJson, sinceLines } from './clone/graphTakenUp.js';
 import { planReplayed } from './clone/planReplayed.js';
@@ -197,6 +198,8 @@ import {
 } from '../src/modules/forge/uniquePersonalFields.js';
 import { ForgePlanGenerator, ordersOfTheRun } from '../src/modules/forge/ForgePlanGenerator.js';
 import { forgeExecuteOptions } from '../src/modules/forge/ForgeOrchestrator.js';
+import { anonymizingTheMet, type ClassifyMet } from '../src/modules/forge/objectsMet.js';
+import { CLASSIFICATION_UNREAD } from '../src/core/precheck/unreadClassification.js';
 import type { GlobalObject } from '../src/modules/checkpoint/checkpointScope.js';
 import {
   WholeOrgDryRunStop,
@@ -889,6 +892,7 @@ export function tablesExecuteOptions(
   graph: ForgeGraph,
   recordTypeMappings: RecordTypeMapping[],
   personalFieldsOf: (fields: PIIFieldInfo[]) => string[],
+  classifyMet?: ClassifyMet,
 ): ExecuteOptions {
   const options =
     forgeExecuteOptions(
@@ -896,6 +900,7 @@ export function tablesExecuteOptions(
       config,
       {
         recordTypeMappings,
+        ...(classifyMet ? { classifyMet } : {}),
         anonymizationRules: args.anonymizationRules,
         ...(args.files ? { files: args.files } : {}),
         stream: {
@@ -1057,6 +1062,7 @@ export function wholeOrgOptions(
   recordTypeMappings: RecordTypeMapping[],
   personalFieldsOf: (fields: PIIFieldInfo[]) => string[],
   sample?: ForgeSampleStream,
+  classifyMet?: ClassifyMet,
 ): ExecuteOptions {
   const options =
     forgeExecuteOptions(
@@ -1064,6 +1070,7 @@ export function wholeOrgOptions(
       config,
       {
         recordTypeMappings,
+        ...(classifyMet ? { classifyMet } : {}),
         anonymizationRules: args.anonymizationRules,
         ...(args.files ? { files: args.files } : {}),
         stream: {
@@ -3985,6 +3992,8 @@ const REFUSED_FOR_THE_LINE: ReadonlySet<string> = new Set([
   'ROOTS_QUERY_REFUSED',
   'ROOTS_PLAN_MISMATCH',
   'ROOTS_PLAN_GONE',
+  // Of an object met as the records were read: accepted by name, as one of the graph.
+  CLASSIFICATION_UNREAD,
 ]);
 
 /**
@@ -3994,7 +4003,8 @@ const REFUSED_FOR_THE_LINE: ReadonlySet<string> = new Set([
  * `ROOTS_PLAN_GONE`, `ROOTS_PLAN_MISMATCH`) —, for a query that cannot
  * choose the records a clone takes (`ROOTS_QUERY_REFUSED`), and for a draw
  * whose window, filters of the roots or strata the source cannot take
- * (`SAMPLE_DRAW_INVALID`), a line to give otherwise; 1 for one the orgs
+ * (`SAMPLE_DRAW_INVALID`), a line to give otherwise, and for an object met
+ * whose classification the source did not give (`CLASSIFICATION_UNREAD`); 1 for one the orgs
  * refuse — a storage unread, a sample that cannot fit, too large to draw, a
  * draw that leaves no root (`SAMPLE_DRAW_EMPTY`), a query that chooses no
  * record or more than the run takes. Exported so it can be tested.
@@ -4122,6 +4132,7 @@ export function executeOptions(
   recordTypeMappings: RecordTypeMapping[],
   personalFieldsOf?: (fields: PIIFieldInfo[]) => string[],
   handed: RootsHanded = {},
+  classifyMet?: ClassifyMet,
 ): ExecuteOptions {
   const roots = rootsOptionsOf(args, graph, handed);
   return {
@@ -4153,12 +4164,17 @@ export function executeOptions(
     // `--anonymize` had discovery select each object's PII fields, and every
     // record was then written as the source held it. The selected fields go,
     // each with its category's default method.
-    anonymization: runAnonymization(
-      args.anonymize,
+    anonymization: anonymizingTheMet(
       graph,
-      args.anonymizationRules,
-      personalFieldsOf,
-      args.anonymizationMode,
+      (of) =>
+        runAnonymization(
+          args.anonymize,
+          of,
+          args.anonymizationRules,
+          personalFieldsOf,
+          args.anonymizationMode,
+        ),
+      classifyMet,
     ),
     // Off, every email address and phone number the run writes is neutralized.
     keepContactPoints: args.keepContactPoints,
@@ -8291,6 +8307,14 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       },
     };
   };
+  const personalFieldsOf = (fields: PIIFieldInfo[]): string[] => discovery.personalFields(fields);
+  // The objects it meets only as it reads its records, before one of them is anonymized.
+  const classifyMet = askOfTheMet(
+    args,
+    (objects) => discovery.readClassification(config.sourceOrgId, objects, args.anonymizationMode),
+    say,
+    (refusal) => void dryRunRefusals.push(refusal),
+  );
   try {
     const executed = await executor
       .execute(
@@ -8314,19 +8338,26 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
                   runConfig,
                   graph,
                   recordTypeMappings,
-                  (fields) => discovery.personalFields(fields),
+                  personalFieldsOf,
                   sampleStream,
+                  classifyMet,
                 )
               : args.tables
-                ? tablesExecuteOptions(args, runConfig, graph, recordTypeMappings, (fields) =>
-                    discovery.personalFields(fields),
+                ? tablesExecuteOptions(
+                    args,
+                    runConfig,
+                    graph,
+                    recordTypeMappings,
+                    personalFieldsOf,
+                    classifyMet,
                   )
                 : executeOptions(
                     args,
                     graph,
                     recordTypeMappings,
-                    (fields) => discovery.personalFields(fields),
+                    personalFieldsOf,
                     rootsHanded,
+                    classifyMet,
                   )),
             // A bypass the mute may lend is not known on a dry run: a rule that
             // tests it refuses no lookup there.

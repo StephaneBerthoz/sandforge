@@ -1392,6 +1392,7 @@ describe('ForgeHandler', () => {
       );
 
       expect(vi.mocked(orchestrator.execute).mock.calls[0][2]).toEqual({
+        classifyMet: expect.any(Function),
         beforeWrite: expect.any(Function),
         stream: { ceiling: 50_000 },
         recordTypeMappings: undefined,

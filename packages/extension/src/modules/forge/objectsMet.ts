@@ -7,11 +7,16 @@
  */
 
 import {
+  forgeClassificationInMode,
   withForgeClassification,
+  type ForgeClassificationRead,
   type ForgeClassificationResult,
+  type ForgeExecutionResult,
   type ForgeGraph,
+  type RunAnonymizationMode,
 } from '@sandforge/shared';
 
+import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import type { ForgeRunAnonymization } from './ForgeAnonymizer.js';
 import { nodeTheRunAdds } from './nodeTheRunAdds.js';
 
@@ -22,7 +27,12 @@ import { nodeTheRunAdds } from './nodeTheRunAdds.js';
  */
 export type ClassifyMet = (
   objectApiNames: readonly string[],
-) => Promise<ForgeClassificationResult | undefined>;
+) => Promise<ClassificationOfTheMet | undefined>;
+
+/** What the org said of them, and the fields of theirs the run was asked to leave as read, by object. */
+export type ClassificationOfTheMet = ForgeClassificationResult & {
+  asRead?: Readonly<Record<string, readonly string[]>>;
+};
 
 /**
  * What a run anonymizes, the objects it meets asked about as it does
@@ -51,10 +61,84 @@ export function anonymizingTheMet(
     if (!read || read.objects.length === 0) return;
     const nodes = new Set(known.nodes.map((node) => node.objectApiName));
     const added = met.filter((name) => !nodes.has(name)).map((name) => nodeTheRunAdds(name, [], 0));
-    known = withForgeClassification({ ...known, nodes: [...known.nodes, ...added] }, read, true);
+    const graphOfAll = { ...known, nodes: [...known.nodes, ...added] };
+    known = withForgeClassification(graphOfAll, read, true, read.asRead);
     Object.assign(run, anonymizationOf(known));
   };
   return run;
+}
+
+/** What a run says it did not hear of the source org, in the question before its first write. */
+type Asked = Pick<WriteConfirmation, 'classificationNotRead'>;
+
+/**
+ * The objects a run of the panel meets: those the org does not say the
+ * classification of are asked about with the rest, in the one question before
+ * its first write, and named in its result.
+ */
+export class ObjectsMetByARun {
+  /** What the read sent, and what a result names of it: the fields it designates are anonymized. */
+  private readonly said: ForgeClassificationRead = { requests: 0, refused: [] };
+  /** The objects asked about: what a run it takes up said of them is said again. */
+  private readonly asked = new Set<string>();
+
+  /**
+   * @param read - How the source org classifies the fields of the objects named.
+   * @param mode - The run's mode, which says whether a checkbox is unticked.
+   */
+  constructor(
+    private readonly read: (
+      objectApiNames: readonly string[],
+    ) => Promise<ForgeClassificationResult | undefined>,
+    private readonly mode: RunAnonymizationMode | undefined,
+  ) {}
+
+  /** See `ForgeRunOptions.classifyMet`. */
+  readonly classify: ClassifyMet = async (objectApiNames) => {
+    const read = await this.read(objectApiNames);
+    if (!read) return undefined;
+    for (const name of objectApiNames) this.asked.add(name);
+    const said = forgeClassificationInMode(read, this.mode);
+    this.said.requests += said.requests;
+    this.said.refused.push(...said.refused);
+    if (said.hidden) (this.said.hidden ??= []).push(...said.hidden);
+    if (said.copied) (this.said.copied ??= []).push(...said.copied);
+    return said;
+  };
+
+  /** What the run asks before its first write, those the org did not say it of among them. */
+  asking<A extends Asked>(ask: A | undefined): (A & Asked) | Asked | undefined {
+    if (this.said.refused.length === 0) return ask;
+    return {
+      ...ask,
+      classificationNotRead: [...this.ofOthers(ask?.classificationNotRead), ...this.said.refused],
+    };
+  }
+
+  /** Of what was said, what is of an object not asked about here. */
+  private ofOthers<T extends { objectApiName: string }>(said: readonly T[] = []): T[] {
+    return said.filter(({ objectApiName }) => !this.asked.has(objectApiName));
+  }
+
+  /** The run's result, its graph saying of them what it says of its own objects. */
+  inResult(result: ForgeExecutionResult): ForgeExecutionResult {
+    const { requests, refused, hidden = [], copied = [] } = this.said;
+    if (requests === 0) return result;
+    const of = result.graph.classification;
+    return {
+      ...result,
+      graph: {
+        ...result.graph,
+        classification: {
+          ...of,
+          requests: (of?.requests ?? 0) + requests,
+          refused: [...this.ofOthers(of?.refused), ...refused],
+          ...(hidden.length > 0 ? { hidden: [...this.ofOthers(of?.hidden), ...hidden] } : {}),
+          ...(copied.length > 0 ? { copied: [...this.ofOthers(of?.copied), ...copied] } : {}),
+        },
+      },
+    };
+  }
 }
 
 /** The objects of the rows a run holds, once it has read them. */

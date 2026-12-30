@@ -18,6 +18,7 @@ import type { TargetAutomationReader } from '../../modules/forge/TargetAutomatio
 import { cursorPages } from '../../modules/forge/queryAllPages.js';
 import type { ClassifiedField } from '../../core/precheck/fieldClassification.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import {
   ProductionGuard,
   type RunConfirmation,
@@ -71,7 +72,11 @@ const FIELDS: Readonly<Record<string, FieldInfo[]>> = {
     field('AccountId', 'reference', { referenceTo: ['Account'] }),
   ],
 };
-const PREFIX: Readonly<Record<string, string>> = { Account: '001', Contact: '003' };
+const PREFIX: Readonly<Record<string, string>> = {
+  Account: '001',
+  Contact: '003',
+  Region__c: 'a0R',
+};
 
 const ACCOUNT = '001S00000000001AAA';
 const CONTACTS = [
@@ -83,7 +88,7 @@ const CONTACTS = [
 const NAMES = /Ingrid|Lindqvist|Tomas|Okonedo/;
 
 const QUIET: ForgeTargetAutomation = {
-  objectsRead: ['Account', 'Contact'],
+  objectsRead: ['Account', 'Contact', 'Region__c'],
   objects: [],
   unread: [],
   conditionsNotRead: 0,
@@ -145,6 +150,8 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
   let answer: boolean;
   /** Whether the source org says how it classifies its fields. */
   let classifies: boolean;
+  /** What it says of an object it classifies a field of, or refuses to say it of. */
+  let saidOf: Map<string, ObjectClassification>;
   /** The fields each object has, in both orgs, and the source's records. */
   let fields: Readonly<Record<string, FieldInfo[]>>;
   let source: SampleSourceOrg;
@@ -154,6 +161,7 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     asked = [];
     answer = true;
     classifies = true;
+    saidOf = new Map();
     contacts = 'taken';
     files = new Map();
     locks = windowJournalLocks();
@@ -237,7 +245,10 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
       readFieldClassification: async (_org, objects) => {
         if (!classifies) throw new Error('INVALID_SESSION_ID');
         const none = { fields: new Map<string, ClassifiedField>() };
-        return { requests: 1, objects: new Map(objects.map((object) => [object, none])) };
+        return {
+          requests: 1,
+          objects: new Map(objects.map((object) => [object, saidOf.get(object) ?? none])),
+        };
       },
       describeGlobal: async () =>
         Object.entries(PREFIX).map(([name, keyPrefix]) => ({ name, keyPrefix })),
@@ -269,7 +280,10 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
     handler = new ForgeHandler(deps);
     handler.setForgeOrchestrator(new ForgeOrchestrator({ discoveryService, executor }), {
       planGenerator: new ForgePlanGenerator(),
-      targetAutomation: { readForGraph: async () => QUIET } as unknown as TargetAutomationReader,
+      targetAutomation: {
+        readForGraph: async () => QUIET,
+        read: async () => QUIET,
+      } as unknown as TargetAutomationReader,
       runJournal: journalOn(files),
       journalLocks: locks.opened(),
     });
@@ -517,5 +531,93 @@ describe('a run of an earlier version that anonymized nothing it was asked to, t
 
     expect(sent).toEqual([]);
     expect(result.status).toBe('success');
+  });
+
+  describe('whose contacts each name a region, met only as they are read', () => {
+    const REGION = 'a0RS00000000001AAA';
+    const STEWARD = 'Zelda Quartz';
+    beforeEach(() => {
+      const region = field('Region__c', 'reference', { referenceTo: ['Region__c'] });
+      fields = {
+        ...FIELDS,
+        Contact: [...FIELDS['Contact']!, { ...region, nillable: false }],
+        Region__c: [field('Id', 'id'), field('Name', 'string'), field('Origin_Note__c', 'string')],
+      };
+      for (const [object, held] of Object.entries(fields)) {
+        source.columns.set(object, ['IsDeleted', ...held.map(({ name }) => name)]);
+      }
+      source.add('Region__c', {
+        Id: REGION,
+        IsDeleted: false,
+        Name: 'North',
+        Origin_Note__c: STEWARD,
+      });
+      const contacts = source.rows.get('Contact') ?? [];
+      source.rows.set(
+        'Contact',
+        contacts.map((row) => ({ ...row, Region__c: REGION })),
+      );
+    });
+    const regionSent = (): Row | undefined =>
+      sent.find(({ object }) => object === 'Region__c')?.row;
+    const graphOfTheAccount = async (): Promise<ForgeGraph> => {
+      const graph = await nothingSelected();
+      expect(graph.nodes.map((node) => node.objectApiName)).not.toContain('Region__c');
+      return graph;
+    };
+
+    it('anonymizes the field of it the org alone classifies as personal', async () => {
+      saidOf.set('Region__c', {
+        fields: new Map([
+          [
+            'origin_note__c',
+            {
+              name: 'Origin_Note__c',
+              classification: { classification: 'PII', complianceGroups: ['GDPR'] },
+            },
+          ],
+        ]),
+      });
+      const graph = await graphOfTheAccount();
+      await answered('forge:execute', { graph, config: CONFIG }, 'forge:execute:response');
+      expect(regionSent()).toMatchObject({ Name: 'North' });
+      expect(JSON.stringify(sent)).not.toContain(STEWARD);
+      expect(asked).toEqual([]);
+    });
+
+    it('asks before it writes when the org does not say it, names it in its results, and writes nothing once told no', async () => {
+      saidOf.set('Region__c', { fields: new Map(), refused: 'INSUFFICIENT_ACCESS' });
+      const notRead = [{ objectApiName: 'Region__c', message: 'INSUFFICIENT_ACCESS' }];
+      const graph = await graphOfTheAccount();
+      answer = false;
+      const { code } = await answered<{ code: string }>(
+        'forge:execute',
+        { graph, config: CONFIG },
+        'forge:execute:error',
+      );
+      expect(code).toBe('WRITE_DECLINED');
+      expect(writeQuestion()?.classificationNotRead).toEqual(notRead);
+      expect(sent).toEqual([]);
+
+      answer = true;
+      const { result } = await answered<{ result: ForgeExecutionResult }>(
+        'forge:execute',
+        { graph, config: CONFIG },
+        'forge:execute:response',
+      );
+      expect(regionSent()).toMatchObject({ Origin_Note__c: STEWARD });
+      expect(result.graph.classification?.refused).toEqual(notRead);
+    });
+
+    it('asks of it a run that anonymizes, and no other', async () => {
+      saidOf.set('Region__c', { fields: new Map(), refused: 'INSUFFICIENT_ACCESS' });
+      const graph = await graphOfTheAccount();
+      await answered(
+        'forge:execute',
+        { graph, config: { ...CONFIG, anonymizePII: false } },
+        'forge:execute:response',
+      );
+      expect(writeQuestion()?.classificationNotRead).toBeUndefined();
+    });
   });
 });

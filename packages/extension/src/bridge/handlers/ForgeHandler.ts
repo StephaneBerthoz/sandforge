@@ -467,6 +467,7 @@ import {
 } from '../../modules/forge/ForgeInFlight.js';
 import { CALL_UNDERWAY } from '../../core/common/callStillRunning.js';
 import * as takingUp from '../../modules/forge/anonymizationTakenUp.js';
+import { ObjectsMetByARun } from '../../modules/forge/objectsMet.js';
 import {
   JOB_UNDERWAY,
   jobsHeldFacts,
@@ -3281,6 +3282,11 @@ export class ForgeHandler implements DomainHandler {
       graph = takenUp.graph;
       lookup.requests += takenUp.requests;
       if (takenUp.copied) copiedBefore = { copiedAsReadBefore: takenUp.copied };
+      const met = new ObjectsMetByARun(async (objects) => {
+        const read = await reads.readClassification(config.sourceOrgId, objects, signal);
+        lookup.requests += read?.requests ?? 0;
+        return read;
+      }, config.anonymizationMode);
       // What the target runs as the run inserts its records, put to the user
       // before anything is read: Review's read of this graph while it stands,
       // a read of the run's own otherwise. Run into a sandbox, a clone fired
@@ -3769,7 +3775,7 @@ export class ForgeHandler implements DomainHandler {
           return { running, mute: muteLeaseRequests(runMute?.plan, boundary.typesReadAgain) };
         },
         mayBeInTarget,
-        ...(takenUp.ask ? { takenUp: takenUp.ask } : {}),
+        takenUp: () => met.asking(takenUp.ask),
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         // A run that takes another up was asked as that one began.
@@ -3886,6 +3892,7 @@ export class ForgeHandler implements DomainHandler {
         .execute(graph, config, {
           recordTypeMappings,
           anonymizationRules,
+          ...(config.anonymizePII ? { classifyMet: met.classify } : {}),
           files,
           writtenBefore,
           ...(retried ? { retried } : {}),
@@ -3959,7 +3966,8 @@ export class ForgeHandler implements DomainHandler {
         });
       // A retry names the run it retried, which the history walks back to
       // before a later retry is built on it.
-      const counted = withSampleWhy(withCallsBefore(executed, lookup.requests), sample);
+      const ended = met.inResult(executed);
+      const counted = withSampleWhy(withCallsBefore(ended, lookup.requests), sample);
       // A run whose ids stayed in its journal names it, and keeps it. So does
       // a sample's run that did not write every record of its plan, under the
       // bound too: its plan goes with its journal, and a run that ended with
@@ -5451,8 +5459,8 @@ export class ForgeHandler implements DomainHandler {
      * question names the job and when to resume again.
      */
     jobsUnderway?: readonly InFlightJobUnderway[];
-    /** What of the run it takes up it says before it writes. */
-    takenUp?: takingUp.AnonymizationTakenUp['ask'];
+    /** What of the run it takes up it says before it writes, and of what the source org did not say. */
+    takenUp?: () => takingUp.AnonymizationTakenUp['ask'];
     /** What the last simulation of the run's case counted to write, when this window ran one. */
     simulated?: SimulatedWrite;
     /** Looks for the last clone that copied the same rows, its copies still in the target (`earlierClonesOf`). */
@@ -5902,6 +5910,7 @@ export class ForgeHandler implements DomainHandler {
           simulated: simulated.total,
         });
       }
+      const takenUp = run.takenUp?.();
       if (
         aboveRecords === undefined &&
         storage.verdict === 'fits' &&
@@ -5909,7 +5918,7 @@ export class ForgeHandler implements DomainHandler {
         unreadEmails.length === 0 &&
         uncounted === undefined &&
         uncertain.length === 0 &&
-        run.takenUp === undefined &&
+        takenUp === undefined &&
         simulated?.farAbove !== true &&
         earlierCopies?.asked !== true &&
         !requests.asks
@@ -5942,7 +5951,7 @@ export class ForgeHandler implements DomainHandler {
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
           : {}),
-        ...run.takenUp,
+        ...takenUp,
         ...(boundary.capped ? { capped: boundary.capped } : {}),
         ...(simulated ? { simulated } : {}),
         ...(earlierCopies ? { earlierCopies } : {}),

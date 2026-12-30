@@ -175,6 +175,59 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
     expect(run.updateRecords).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['anonymizes the field the org alone classifies', true, 1],
+    ['asks nothing of the org, of a run that does not anonymize,', false, 0],
+  ])('%s on an object met only as the rows are read', async (_what, anonymizePII, asks) => {
+    const run = reads();
+    const REGION = id('a0R', 1);
+    const region = { isReference: true, referenceTo: ['Region__c'], nillable: false };
+    vi.mocked(run.describeFields).mockImplementation(async (_org, object) =>
+      object === 'Region__c'
+        ? [field('Id'), field('Name'), field('Origin_Note__c')]
+        : [
+            ...(FIELDS[object] ?? []),
+            ...(object === 'Contact' ? [field('Region__c', region)] : []),
+          ],
+    );
+    const { queryRecords } = reads();
+    vi.mocked(run.queryRecords).mockImplementation(async (org, soql) =>
+      org === 'src' && /FROM Region__c\b/.test(soql)
+        ? [{ Id: REGION, Name: 'North', Origin_Note__c: 'Zelda Quartz' }]
+        : (await queryRecords(org, soql)).map((row) =>
+            /FROM Contact\b/.test(soql) ? { ...row, Region__c: REGION } : row,
+          ),
+    );
+    const readClassification = vi.fn(async () => ({
+      objects: [
+        {
+          objectApiName: 'Region__c',
+          fields: {
+            Origin_Note__c: { classification: 'PII' as const, complianceGroups: ['GDPR'] },
+          },
+        },
+      ],
+      requests: 1,
+      refused: [],
+    }));
+    const composite = everyRowPasses();
+    const result = await new ForgeRehearser({
+      reads: run,
+      discoveryService: {
+        personalFields: vi.fn(() => []),
+        readClassification,
+      } as unknown as GraphDiscoveryService,
+      composite,
+      apiPath: async () => '/services/data/v66.0',
+    }).rehearse(GRAPH, { ...CONFIG, anonymizePII }, { confirm: async () => {} });
+
+    expect(result.rows).toBe(3);
+    expect(readClassification).toHaveBeenCalledTimes(asks);
+    const sent = JSON.stringify(composite.mock.calls);
+    expect(sent).toContain('North');
+    expect(sent.includes('Zelda Quartz')).toBe(!anonymizePII);
+  });
+
   it('goes through the write stage of a config that asks for a simulation', async () => {
     const composite = everyRowPasses();
     const result = await rehearser(reads(), composite).rehearse(

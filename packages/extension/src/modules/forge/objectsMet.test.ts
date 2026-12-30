@@ -1,12 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ForgeClassificationResult, ForgeGraph } from '@sandforge/shared';
+import type {
+  ForgeClassificationResult,
+  ForgeExecutionResult,
+  ForgeGraph,
+} from '@sandforge/shared';
 import {
   fieldsAnonymizedOn,
   runAnonymization,
   type ForgeRunAnonymization,
 } from './ForgeAnonymizer.js';
 import { nodeTheRunAdds } from './nodeTheRunAdds.js';
-import { anonymizingTheMet, objectsRead, objectsWritten, type ClassifyMet } from './objectsMet.js';
+import {
+  ObjectsMetByARun,
+  anonymizingTheMet,
+  objectsRead,
+  objectsWritten,
+  type ClassifyMet,
+} from './objectsMet.js';
 
 const node = (objectApiName: string, more: Partial<ForgeGraph['nodes'][number]> = {}) => ({
   ...nodeTheRunAdds(objectApiName, [], 0),
@@ -92,6 +102,18 @@ describe('anonymizingTheMet', () => {
     expect(run.fields['Product2']).toEqual(['Inventor__c']);
   });
 
+  it('leaves as read the field its caller was asked to leave, not redacted either', async () => {
+    const classify = classifying();
+    const run = runOf(async (objects) => {
+      const read = await classify(objects);
+      return read && { ...read, asRead: { Product2: ['Inventor__c'] } };
+    }, 'everything');
+    await run.meet?.(['Product2']);
+    expect(fieldsAnonymizedOn(run, 'Product2', DESCRIBED)).toEqual(['Mobile__c']);
+    const texts = run.shortTextsOf?.('Product2', DESCRIBED) ?? [];
+    expect(texts.map((field) => field.name)).not.toContain('Inventor__c');
+  });
+
   it('goes on by the names of the fields where the org refuses, or no session reads it', async () => {
     const refused = runOf(classifying(['Product2']));
     await refused.meet?.(['Product2']);
@@ -111,6 +133,80 @@ describe('anonymizingTheMet', () => {
   it('asks nothing of a run handed no way to, nor of one that anonymizes nothing', () => {
     expect(runOf(undefined)).not.toHaveProperty('meet');
     expect(anonymizingTheMet(GRAPH, () => undefined, classifying())).toBeUndefined();
+  });
+});
+
+describe('ObjectsMetByARun', () => {
+  const refusal = { objectApiName: 'Product2', message: 'no' };
+  const checkbox = {
+    objectApiName: 'Product2',
+    fieldApiName: 'Is_Insured__c',
+    classification: { classification: 'PII' as const, complianceGroups: ['GDPR'] },
+    kind: 'checkbox' as const,
+  };
+  const RESULT = {
+    status: 'success',
+    graph: {
+      ...GRAPH,
+      classification: { requests: 2, refused: [{ ...refusal, objectApiName: 'Case' }] },
+    },
+  } as ForgeExecutionResult;
+
+  it('asks about those the org did not say it of with the rest of the question, and names them in the result', async () => {
+    const met = new ObjectsMetByARun(classifying(['Product2']), 'standard');
+    expect(met.asking(undefined)).toBeUndefined();
+    expect(met.inResult(RESULT)).toBe(RESULT);
+    await met.classify(['Product2', 'PricebookEntry']);
+    const copied = { objects: [{ objectApiName: 'Case', fields: ['SSN__c'] }] };
+    expect(met.asking({ copiedAsReadBefore: copied, classificationNotRead: [] })).toEqual({
+      copiedAsReadBefore: copied,
+      classificationNotRead: [refusal],
+    });
+    expect(met.asking(undefined)).toEqual({ classificationNotRead: [refusal] });
+    expect(met.inResult(RESULT).graph.classification).toEqual({
+      requests: 3,
+      refused: [{ ...refusal, objectApiName: 'Case' }, refusal],
+    });
+  });
+
+  it('names once an object the run it takes up was told of already', async () => {
+    const met = new ObjectsMetByARun(classifying(['Product2']), 'standard');
+    await met.classify(['Product2']);
+    const before = [{ ...refusal, message: 'then' }];
+    expect(met.asking({ classificationNotRead: before })).toEqual({
+      classificationNotRead: [refusal],
+    });
+    const { graph } = RESULT;
+    const earlier = {
+      ...RESULT,
+      graph: { ...graph, classification: { requests: 1, refused: before } },
+    };
+    expect(met.inResult(earlier).graph.classification?.refused).toEqual([refusal]);
+  });
+
+  it('unticks a checkbox the org classifies in the mode everything alone, and names it copied in the other', async () => {
+    const read = async (): Promise<ForgeClassificationResult> => ({
+      objects: [],
+      requests: 1,
+      refused: [],
+      copied: [checkbox],
+    });
+    const standard = new ObjectsMetByARun(read, 'standard');
+    expect((await standard.classify(['Product2']))?.objects).toEqual([]);
+    expect(standard.asking(undefined)).toBeUndefined();
+    expect(standard.inResult(RESULT).graph.classification?.copied).toEqual([checkbox]);
+
+    const everything = new ObjectsMetByARun(read, 'everything');
+    expect((await everything.classify(['Product2']))?.objects).toEqual([
+      { objectApiName: 'Product2', fields: { Is_Insured__c: checkbox.classification } },
+    ]);
+    expect(everything.inResult(RESULT).graph.classification).not.toHaveProperty('copied');
+  });
+
+  it('says nothing where the session reads no classification', async () => {
+    const met = new ObjectsMetByARun(async () => undefined, 'standard');
+    expect(await met.classify(['Product2'])).toBeUndefined();
+    expect(met.inResult(RESULT)).toBe(RESULT);
   });
 });
 

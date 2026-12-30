@@ -9,6 +9,7 @@ import { forgeWriteHeaders } from '@sandforge/shared';
 import { ForgeExecutor, type ForgeExecutorDeps } from '../ForgeExecutor.js';
 import { ForgeOrchestrator, type ForgeRunOptions } from '../ForgeOrchestrator.js';
 import type { GraphDiscoveryService } from '../GraphDiscoveryService.js';
+import type { ClassifyMet } from '../objectsMet.js';
 import type { ForgeAnonymizationMethods } from '../ForgeAnonymizer.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import { rehearsalExecutorDeps, type RehearsalWriter } from './RehearsalWriter.js';
@@ -110,14 +111,20 @@ export class ForgeRehearser {
     config: ForgeConfig,
     options: RehearseOptions,
   ): Promise<ForgeRehearsal> {
-    const { targetOrgId } = config;
-    const { runningUser, validationRules } = this.deps;
+    const { sourceOrgId, targetOrgId, anonymizationMode } = config;
+    const { runningUser, validationRules, discoveryService } = this.deps;
+    // An object met only as the rows are read is sent as the run writes it. One
+    // the org does not say the classification of goes by the names of its
+    // fields: every call is rolled back, and the run asks before it writes.
+    const classifyMet: ClassifyMet = (objects) =>
+      discoveryService.readClassification(sourceOrgId, objects, anonymizationMode, options.signal);
     const recordTypeNames = new Map(
       (options.recordTypeMappings ?? []).map((m) => [m.targetId.slice(0, 15), m.developerName]),
     );
     const targetRecordTypes = targetRecordTypesOf(this.deps.reads, targetOrgId);
     return rehearse({
-      prepare: (writer) => prepareRows(this.deps, writer, graph, config, options),
+      prepare: (writer) =>
+        prepareRows(this.deps, writer, graph, config, { ...options, classifyMet }),
       keyPrefixOf: async (objectApiName) =>
         (await this.deps.reads.describeObject?.(targetOrgId, objectApiName))?.keyPrefix ?? null,
       ...(runningUser ? { runningUser: () => runningUser(targetOrgId) } : {}),
