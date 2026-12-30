@@ -11,6 +11,7 @@ import {
   SCENARIO_COMPANION_SUFFIX,
   SYNC_RUNS_DIR,
   SyncRunCreations,
+  configOrgsOf,
   configTargetOf,
   readRemovalState,
   createdCount,
@@ -1209,6 +1210,34 @@ describe('configTargetOf — the target as a run’s configuration keeps it', ()
   it('names the target as the run names it where it keeps no alias: the panel’s registered id, or the alias a command line’s file written before kept there', () => {
     expect(configTargetOf({ targetOrgId: 'tgt-org' })).toBe('tgt-org');
     expect(configTargetOf({ targetOrgId: 'dev' })).toBe('dev');
+  });
+});
+
+describe('configOrgsOf — the two orgs of a run as its configuration keeps them', () => {
+  const [SOURCE, TARGET, LIVE] = [1, 2, 3].map((n) => fakeId('00D', n));
+
+  it('are the aliases of a command line, each with the org’s own id, one its file names the target by among them', () => {
+    const line = { sourceOrgId: 'prod', sourceOrganizationId: SOURCE, targetAlias: 'dev' };
+    const orgs = {
+      sourceOrgId: 'prod',
+      sourceOrganizationId: SOURCE,
+      targetOrgId: 'dev',
+      targetOrganizationId: TARGET,
+    };
+    expect(configOrgsOf({ ...line, targetOrgId: TARGET, targetOrganizationId: TARGET })).toEqual(
+      orgs,
+    );
+    expect(configOrgsOf({ ...line, targetOrgId: TARGET })).toEqual(orgs);
+  });
+
+  it('are the names of the panel’s registry, none of them given for the id of the org that answers', () => {
+    const panel = { sourceOrgId: SOURCE, targetOrgId: TARGET };
+    expect(configOrgsOf(panel)).toEqual(panel);
+    // A pipeline's run says the id its target answered with.
+    expect(configOrgsOf({ ...panel, targetOrganizationId: LIVE })).toEqual({
+      ...panel,
+      targetOrganizationId: LIVE,
+    });
   });
 });
 

@@ -24,27 +24,43 @@ export function organizationIdOfRun(
   );
 }
 
-/** An org as a run, or what is kept of one, names it: an alias or the registry's id, its Organization Id beside it where known. */
+/**
+ * An org as a run, or what is kept of one, names it: an alias, or the id the
+ * page's registry knows it by, its Organization Id beside it where known. The
+ * registry's id is the Organization Id the org was first registered with, and
+ * stays its name there once a refresh gave it another.
+ */
 export interface OrgNamed {
   name: string;
   id: string | undefined;
 }
 
-/** That org's Organization Id: the one kept beside its name, or the name itself where it is one. */
+/** The Organization Id an org goes by among other names: the one kept beside its name, or the name itself where it is one. */
 function idOf({ name, id }: OrgNamed): string | undefined {
   return id ?? (ORGANIZATION_ID.test(name) ? name : undefined);
 }
 
 /**
  * Whether two names are of one org: by its Organization Id when both say it;
- * by the name itself otherwise. An org has as many aliases as one gives it,
- * and the alias of a sandbox refreshed since names another org.
+ * by the name itself where both give it one, and either no id beside it. An
+ * org has as many aliases as one gives it, and the alias of a sandbox
+ * refreshed since names another org. The registry's name of an org is no id
+ * to hold against the one the org answers with: read as one, the page had
+ * two orgs of each sandbox refreshed since it was registered.
  */
 export function sameOrg(a: OrgNamed, b: OrgNamed): boolean {
+  if (a.name === b.name && (a.id === undefined || b.id === undefined)) return true;
   const [first, second] = [idOf(a), idOf(b)];
-  return first !== undefined && second !== undefined
-    ? first.slice(0, 15) === second.slice(0, 15)
-    : a.name === b.name;
+  return first !== undefined && second !== undefined && first.slice(0, 15) === second.slice(0, 15);
+}
+
+/**
+ * Whether what is kept under two names is of one org: {@link sameOrg}, or one
+ * org of the page's registry, whichever ids it answered with. A refresh marks,
+ * or forgets, what was kept of it before (`SyncConfigStore.forgetOrg`).
+ */
+function keptOfOne(a: OrgNamed, b: OrgNamed): boolean {
+  return sameOrg(a, b) || (a.name === b.name && ORGANIZATION_ID.test(a.name));
 }
 
 /** A run's source, by the names its file gives it. */
@@ -81,13 +97,13 @@ const targetOf = ({ targetOrgId, targetOrganizationId }: RunOrgs): OrgNamed => (
 });
 
 /**
- * Whether two runs went from the same org to the same org ({@link sameOrg} of
- * each). Told by their names alone, a configuration run again under another
+ * Whether two runs went from the same org to the same org ({@link keptOfOne}
+ * of each). Told by their names alone, a configuration run again under another
  * alias of its two orgs found nothing of what its runs had written, and wrote
  * it all a second time.
  */
 export function betweenSameOrgs(a: RunOrgs, b: RunOrgs): boolean {
-  return sameSourceOrg(a, b) && sameOrg(targetOf(a), targetOf(b));
+  return keptOfOne(sourceOf(a), sourceOf(b)) && keptOfOne(targetOf(a), targetOf(b));
 }
 
 /**
@@ -98,9 +114,10 @@ export function betweenSameOrgs(a: RunOrgs, b: RunOrgs): boolean {
  * it whatever their source is called.
  */
 export function mayBeOfRemoval(kept: RunOrgs, run: RunOrgs): boolean {
-  if (!sameOrg(targetOf(kept), targetOf(run))) return false;
-  const known = idOf(sourceOf(kept)) !== undefined && idOf(sourceOf(run)) !== undefined;
-  return !known || sameSourceOrg(kept, run);
+  if (!keptOfOne(targetOf(kept), targetOf(run))) return false;
+  const [source, removed] = [sourceOf(kept), sourceOf(run)];
+  const known = idOf(source) !== undefined && idOf(removed) !== undefined;
+  return !known || keptOfOne(source, removed);
 }
 
 /** Whether two runs named their orgs alike, whichever orgs these were. */

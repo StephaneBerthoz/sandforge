@@ -5,6 +5,7 @@ import {
   mayBeOfRemoval,
   organizationIdOfRun,
   sameNames,
+  sameOrg,
   sameSourceOrg,
 } from './runOrganization.js';
 
@@ -23,6 +24,24 @@ describe('the org a run’s file says the run wrote to', () => {
   it('is unknown of a file that names its org by an alias alone', () => {
     expect(organizationIdOfRun({ targetOrgId: 'TGT' })).toBeUndefined();
     expect(organizationIdOfRun({ targetOrgId: '00D-sandbox' })).toBeUndefined();
+  });
+});
+
+describe('whether two names are of one org', () => {
+  const other = '00D000000000002AAA';
+
+  it('goes by the id each has beside its name, or that its name is', () => {
+    expect(sameOrg({ name: 'uat', id: ORG }, { name: 'ci-uat', id: ORG.slice(0, 15) })).toBe(true);
+    expect(sameOrg({ name: 'uat', id: ORG }, { name: ORG, id: undefined })).toBe(true);
+    expect(sameOrg({ name: 'uat', id: ORG }, { name: 'uat', id: other })).toBe(false);
+    expect(sameOrg({ name: 'uat', id: ORG }, { name: other, id: undefined })).toBe(false);
+  });
+
+  it('goes by a name both give it where one has no id beside it, an id of the registry too', () => {
+    expect(sameOrg({ name: 'uat', id: ORG }, { name: 'uat', id: undefined })).toBe(true);
+    // The registry goes on naming a sandbox by the id it had before its refresh.
+    expect(sameOrg({ name: ORG, id: other }, { name: ORG, id: undefined })).toBe(true);
+    expect(sameOrg({ name: 'uat', id: undefined }, { name: 'ci-uat', id: ORG })).toBe(false);
   });
 });
 
@@ -75,6 +94,17 @@ describe('whether two runs went between the same two orgs', () => {
     expect(mayBeOfRemoval(renamed, run)).toBe(true);
     expect(mayBeOfRemoval({ ...run, sourceOrganizationId: other }, run)).toBe(false);
     expect(mayBeOfRemoval({ ...run, targetOrganizationId: other }, summary)).toBe(false);
+  });
+
+  it('goes by the registry’s name of an org, whichever ids it answered with', () => {
+    const panel = { sourceOrgId: source, targetOrgId: target };
+    const refreshed = { ...panel, sourceOrganizationId: other, targetOrganizationId: other };
+    for (const kept of [refreshed, { ...refreshed, targetOrganizationId: target }]) {
+      expect(betweenSameOrgs(kept, panel)).toBe(true);
+      expect(betweenSameOrgs(kept, { ...panel, sourceOrganizationId: source })).toBe(true);
+      expect(mayBeOfRemoval(kept, { ...panel, sourceOrganizationId: source })).toBe(true);
+    }
+    expect(betweenSameOrgs(refreshed, { ...panel, targetOrgId: '00D000000000009AAA' })).toBe(false);
   });
 
   it('is not whether they named them alike', () => {

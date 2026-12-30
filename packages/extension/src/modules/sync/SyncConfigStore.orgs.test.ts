@@ -14,6 +14,7 @@ import type { SyncCopiedFile } from './SyncFiles.js';
 import { SYNC_FILE_MAP_MAX } from './SyncFiles.js';
 import type { OwnWrite } from './ownWrites.js';
 import type { RunOrgs } from './runOrganization.js';
+import { configOrgsOf } from './SyncRunCreations.js';
 
 const [SOURCE, TARGET, OTHER] = [1, 2, 3].map((n) => fakeId('00D', n));
 const IDS = { sourceOrganizationId: SOURCE, targetOrganizationId: TARGET };
@@ -210,5 +211,80 @@ describe('what a configuration keeps between two orgs, under other aliases of th
 
     expect(filesOf(REPOINTED)).toHaveLength(1);
     expect(filesOf(RUN)).toEqual([]);
+  });
+});
+
+describe('what a configuration of the panel keeps, whose registry names an org by an id a refresh leaves', () => {
+  /** The names of the two orgs in the registry, and the ids they answer with. */
+  const [FROM, TO, LIVE_FROM, LIVE_TO] = [4, 5, 6, 7].map((n) => fakeId('00D', n));
+  const PANEL: RunOrgs = { sourceOrgId: FROM, targetOrgId: TO };
+  const AT = '2026-10-15T08:00:00.000Z';
+  const textsOwed = { since: '2026-10-13T09:00:00.000Z', names: ['Contact'] };
+  let store: SyncConfigStore;
+  const kept = () => {
+    const load = store.loadDelta('cfg-1');
+    return load.kind === 'stored' ? load.state.entries : [];
+  };
+
+  beforeEach(() => {
+    store = new SyncConfigStore(memoryStore());
+    store.save({ id: 'cfg-1', name: 'Nightly', objects: [] } as unknown as SyncConfig);
+  });
+
+  // The org refreshed since it was registered: the id it answers with is not its name.
+  describe.each([
+    ['the target', { sourceOrganizationId: FROM, targetOrganizationId: LIVE_TO }],
+    ['the source', { sourceOrganizationId: LIVE_FROM, targetOrganizationId: TO }],
+    ['both orgs', { sourceOrganizationId: LIVE_FROM, targetOrganizationId: LIVE_TO }],
+  ])('%s refreshed', (_, ids) => {
+    beforeEach(() => {
+      store.deltaStore().record('cfg-1', watermark(PANEL, { ...ids, textsOwed }));
+    });
+
+    it.each([
+      ['the id its source answers with', ids.sourceOrganizationId],
+      // Signed in again outside the panel, which holds the id of before still.
+      ['the id its source had before', FROM],
+      ['no id of its source', undefined],
+    ])('has an object read whole after the removal of a run that says %s', (_how, sourceId) => {
+      const removed = configOrgsOf({
+        ...PANEL,
+        ...(sourceId !== undefined ? { sourceOrganizationId: sourceId } : {}),
+      });
+
+      expect(store.markRemoved('cfg-1', removed, ['Account'], AT)).toEqual(['Account']);
+
+      expect(kept()).toEqual([expect.objectContaining({ removedAt: AT })]);
+    });
+
+    it('has the texts owed settled by a run that read the object whole', () => {
+      store.deltaStore().settleTexts?.('cfg-1', PANEL, 'Account');
+
+      expect(kept()).toHaveLength(1);
+      expect(kept()[0]).not.toHaveProperty('textsOwed');
+    });
+
+    it('keeps one watermark of an object, whether or not the orgs said their ids', () => {
+      const later = watermark(PANEL, { watermark: '2026-10-15T08:00:00.000Z' });
+      store.deltaStore().record('cfg-1', later);
+      expect(kept()).toEqual([later]);
+
+      store.deltaStore().record('cfg-1', { ...later, ...ids });
+      expect(kept()).toEqual([{ ...later, ...ids }]);
+
+      // Nor of the orgs that answered before, which the registry names alike.
+      const before = { ...later, sourceOrganizationId: FROM, targetOrganizationId: TO };
+      store.deltaStore().record('cfg-1', before);
+      expect(kept()).toEqual([before]);
+    });
+  });
+
+  it('is of two orgs still where the registry names two', () => {
+    store.deltaStore().record('cfg-1', watermark(PANEL, { targetOrganizationId: LIVE_TO }));
+    const other = { ...PANEL, targetOrgId: OTHER };
+
+    expect(store.markRemoved('cfg-1', other, ['Account'], AT)).toEqual([]);
+    store.deltaStore().record('cfg-1', watermark(other));
+    expect(kept()).toHaveLength(2);
   });
 });

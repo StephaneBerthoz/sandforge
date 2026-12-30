@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { SyncConfig } from '@sandforge/shared';
 import { ConfigStore } from '../../core/storage/ConfigStore';
+import { SyncConfigStore } from './SyncConfigStore';
 import { heldBeforeTheRun, removeSyncRun, type SyncRemovalConfigs } from './SyncRunRemoval';
 import type { SyncRunKept, SyncRunRemovalState } from './SyncRunCreations';
 import { syncRemovalPlan, syncRestorePlan } from './SyncRunCreations';
@@ -229,6 +231,36 @@ describe('removeSyncRun', () => {
       result.finishedAt,
     );
     expect(result).toMatchObject({ readWhole: ['Contact', 'Account'], filesForgotten: 1 });
+  });
+
+  it('has the next run read whole what it took from a sandbox refreshed since the panel registered it', async () => {
+    // The registry's names of the two orgs, and the id the target answers with since its refresh.
+    const [source, registered, live] = [1, 2, 3].map((n) => fakeId('00D', n));
+    const kept = new SyncConfigStore(new ConfigStore(new InMemoryConfigStoreBackend()));
+    kept.save({ id: 'cfg-1', name: 'Accounts', objects: [] } as unknown as SyncConfig);
+    kept.recordWatermark('cfg-1', {
+      sourceOrgId: source,
+      targetOrgId: registered,
+      objectApiName: 'Account',
+      watermark: minutesAgo(10),
+      fingerprint: 'a'.repeat(64),
+      recordedAt: minutesAgo(10),
+      sourceOrganizationId: source,
+      targetOrganizationId: live,
+    });
+
+    const { result } = await removeSyncRun({
+      run: { ...run(), sourceOrgId: source, targetOrgId: registered },
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      configs: kept,
+    });
+
+    expect(result.readWhole).toEqual(['Account']);
+    expect(kept.loadDelta('cfg-1')).toMatchObject({
+      state: { entries: [{ removedAt: result.finishedAt }] },
+    });
   });
 
   it('leaves a configuration no longer saved alone', async () => {

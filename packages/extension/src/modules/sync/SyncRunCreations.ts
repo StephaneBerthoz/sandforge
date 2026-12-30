@@ -2089,6 +2089,8 @@ export function configTargetOf(run: Pick<SyncRunKept, 'targetOrgId' | 'targetAli
  * wrote under them ({@link configTargetOf}), with the Organization Ids its
  * file gives: what a removal, or a verification, finds the configuration's
  * pairs, watermarks and copied files by, whatever alias a later run was given.
+ * The target's name in a file is its id where the file has its alias too; the
+ * panel's is its registry's, which a sandbox refreshed no longer answers with.
  */
 export function configOrgsOf(
   run: Pick<
@@ -2096,10 +2098,12 @@ export function configOrgsOf(
     'sourceOrgId' | 'sourceOrganizationId' | 'targetOrgId' | 'targetAlias' | 'targetOrganizationId'
   >,
 ): RunOrgs {
+  const target =
+    run.targetAlias !== undefined ? organizationIdOfRun(run) : run.targetOrganizationId;
   return {
     sourceOrgId: run.sourceOrgId,
     targetOrgId: configTargetOf(run),
-    ...idsBesideNames({ source: run.sourceOrganizationId, target: organizationIdOfRun(run) }),
+    ...idsBesideNames({ source: run.sourceOrganizationId, target }),
   };
 }
 
