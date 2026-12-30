@@ -115,6 +115,10 @@ const SAID_ONCE_A_PART_IS_IN: Readonly<
     ],
     '../../shared/src/utils/resume-refusals.ts': ['dataops.noResume.'],
   },
+  'pages/Monitor/MonitorPage.tsx': {
+    // Why a run was not cancelled, or taken up: asked for on the panel that lists the runs.
+    'pages/Monitor/MonitorPage.tsx': ['monitor.liveOps.'],
+  },
 };
 
 /**

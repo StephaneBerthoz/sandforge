@@ -103,9 +103,12 @@ export const ENGLISH_PIECES = {
     'tlsFailed',
     'unreadJobs',
   ],
-  // What takes a load, or a replay, back out of its org: its card on the Load
-  // tab and on a replay of a checkpoint, which the page's first screen has not.
-  'frozen-removal': ['reloadRefused', 'removal'],
+  // A load and a replay of a checkpoint: what their preview and their report
+  // say, and what takes them back out of their org. The page opens on Extract.
+  'frozen-load': ['preview', 'reloadRefused', 'removal', 'report'],
+  // The line of a run and the step it is at, with the notes that end it: said
+  // by the panel that lists the runs, and by the pages that follow one of theirs.
+  'monitor-liveOps': ['liveOps'],
   // What a run wrote, left out and had refused, listed once it has ended. What
   // is said before one, or on a page's first screen, stays in the namespace.
   'runResults-written': [

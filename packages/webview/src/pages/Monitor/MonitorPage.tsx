@@ -31,7 +31,6 @@ import { AlertsPanel } from './AlertsPanel';
 import { PredictionsTile } from './PredictionsTile';
 import { useMonitorPageData } from './useMonitorPageData';
 import { useRunPause } from './useRunPause';
-import { LiveOperationsPanel } from './LiveOperationsPanel';
 import { StorageBreakdownPanel } from './StorageBreakdownPanel';
 import { DeploymentTimeline } from './DeploymentTimeline';
 import { ApiUsagePanel } from './ApiUsagePanel';
@@ -60,11 +59,27 @@ import type {
 } from '@sandforge/shared';
 import { bannerHintOf, registeredOrgType, orgDisplayName, translateError } from '@sandforge/shared';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
+import { PartBoundary } from '../../components/ui/PartBoundary';
+import { PartSuspense } from '../../components/ui/PartSuspense';
+import { withEnglish } from '../../i18n/englishNamespaces';
+import { lazyPart } from '../../utils/loadOnce';
 import { jobInsightWords } from './jobInsightWords';
 import { keyboardGoesOn } from '../../hooks/useOutcomeFocus';
 
 /* Re-export so existing importers (`JobsTable`, `useMonitorPageData`) keep working. */
 export type { JobDisplayInfo } from './monitorUtils';
+
+/*
+ * The runs under way, with the words of their lines and of the notes that end
+ * them: fetched by the first run listed, as the page has none to show otherwise.
+ */
+const LiveOperationsPanel = lazyPart(() =>
+  withEnglish(() => import('./LiveOperationsPanel'), ['home', 'monitor-liveOps'])().then(
+    (module) => ({
+      default: module.LiveOperationsPanel,
+    }),
+  ),
+);
 
 /** How long a Forge run taken up from Live Operations is waited on: its answer comes once it ends. */
 const RESUMED_RUN_WAIT_MS = 24 * 60 * 60 * 1000;
@@ -813,16 +828,20 @@ export const MonitorPage: React.FC = () => {
               className="rounded-lg border border-status-info/20 bg-surface-1 p-4"
               data-testid="live-ops-section"
             >
-              <LiveOperationsPanel
-                operations={liveOperations}
-                onCancel={(opId) => abortMutation.mutate({ operationId: opId })}
-                onPause={runPause.pause}
-                onResume={runPause.resume}
-                onResumeRun={(forgeId) => {
-                  resumeForgeRun({ forgeId });
-                  refetchLiveOps();
-                }}
-              />
+              <PartBoundary>
+                <PartSuspense fallback={null}>
+                  <LiveOperationsPanel
+                    operations={liveOperations}
+                    onCancel={(opId) => abortMutation.mutate({ operationId: opId })}
+                    onPause={runPause.pause}
+                    onResume={runPause.resume}
+                    onResumeRun={(forgeId) => {
+                      resumeForgeRun({ forgeId });
+                      refetchLiveOps();
+                    }}
+                  />
+                </PartSuspense>
+              </PartBoundary>
             </div>
           )}
 

@@ -63,7 +63,7 @@ const LoadedEmptyPanel = lazyPart(() =>
       'dataops-acts',
       'dataopsEmpty',
       'maskingsAhead',
-      'monitor',
+      'monitor-liveOps',
       'removalReasons',
       'runResults',
     ],
@@ -88,7 +88,7 @@ const LoadedAnonymizePanel = lazyPart(() =>
       'maskedValues',
       'maskingVerify',
       // The step it is at, in the words Live Operations has for it.
-      'monitor',
+      'monitor-liveOps',
       'runResults',
     ],
   )().then((module) => ({

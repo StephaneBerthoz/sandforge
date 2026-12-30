@@ -1,5 +1,5 @@
 import { beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
 import i18n from '../../i18n';
 import { OrgSafetyTier } from '@sandforge/shared';
 import type { LiveOperationSnapshot, SalesforceOrg } from '@sandforge/shared';
@@ -200,6 +200,15 @@ beforeAll(async () => {
 });
 
 describe('MonitorPage live-operation controls', () => {
+  // The panel comes in a chunk of its own with the first run listed, and is drawn at once from then on.
+  beforeAll(async () => {
+    useOrgStore.setState({ selectedOrgId: 'org-1', orgs: [mockOrg] });
+    render(<MonitorPage />);
+    expect(screen.queryByTestId('live-ops-panel')).toBeNull();
+    await screen.findByTestId('live-ops-panel');
+    cleanup();
+  });
+
   beforeEach(() => {
     mockLiveOpsRefetch.mockClear();
     mockAbortMutate.mockClear();

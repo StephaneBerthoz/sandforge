@@ -53,9 +53,11 @@ const loadReview = loadOnce(() =>
 /** Execution: the run, written as it goes. */
 const loadExecution = loadOnce(() =>
   // The lines of its log, in the words Live Operations has for them.
-  withEnglish(() => import('./ForgeExecution'), ['forgeRun', 'monitor'])().then((module) => ({
-    default: module.ForgeExecution,
-  })),
+  withEnglish(() => import('./ForgeExecution'), ['forgeRun', 'monitor-liveOps'])().then(
+    (module) => ({
+      default: module.ForgeExecution,
+    }),
+  ),
 );
 
 /** Results: what the run wrote, and what it left. */
@@ -74,7 +76,7 @@ const loadResults = loadOnce(() =>
       'list',
       'maskingVerify',
       // The lines of its log, in the words Live Operations has for them.
-      'monitor',
+      'monitor-liveOps',
       'orgAutomation',
       'removalReasons',
       'runRemoval',

@@ -99,7 +99,6 @@ const panelComponents: Record<string, PanelPage> = {
   monitor: page(() => import('./pages/Monitor/MonitorPage'), 'MonitorPage', [
     'emptyState',
     'errors-told',
-    'home',
     'howTo',
     'monitor',
   ]),

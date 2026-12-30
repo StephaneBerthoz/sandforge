@@ -36,7 +36,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
       'asCode',
       'checkpointNotes',
       'frozen',
-      'frozen-removal',
+      'frozen-load',
       'orgAutomation',
       'productionEndpoints',
       'removalReasons',
@@ -51,7 +51,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
 
 const LoadedTakeCheckpoint = lazyPart(() =>
   // With the step it is at, in the words Live Operations has for it.
-  withEnglish(() => import('./TakeCheckpoint'), ['checkpointNotes', 'monitor'])().then(
+  withEnglish(() => import('./TakeCheckpoint'), ['checkpointNotes', 'monitor-liveOps'])().then(
     (module) => ({
       default: module.TakeCheckpoint,
     }),
@@ -70,7 +70,7 @@ const LoadedRewindRun = lazyPart(() =>
   // With the step it is at, as the take has it.
   withEnglish(
     () => import('./RewindRun'),
-    ['monitor', 'orgAutomation', 'removalReasons', 'runRemoval'],
+    ['monitor-liveOps', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({
     default: module.RewindRun,
   })),
