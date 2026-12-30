@@ -2023,7 +2023,23 @@ export class SyncOrchestrator {
     }
     if (open.refusal !== undefined) throw refuse(open.refusal, SYNC_EARLIER_RUN_OPEN);
     // Nor an upsert on a field an earlier run anonymized: see `earlierKeys`.
-    const lost = await this.keysLost(config, sortedObjects, deltaLoad, earlierKeys);
+    let lost: string | undefined;
+    try {
+      lost = await this.keysLost(config, sortedObjects, deltaLoad, earlierKeys);
+    } catch (err: unknown) {
+      if (!this.deps.signal?.aborted) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new SyncRunFailure(
+          message,
+          { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
+          err,
+        );
+      }
+    }
+    // Stopped meanwhile, whether the read broke on it or not: a stopped run.
+    if (this.deps.signal?.aborted) {
+      return stoppedResult(config.id, operationId, [], startTime, sortedObjects);
+    }
     if (lost !== undefined) throw refuse(lost, SYNC_KEY_ANONYMIZED);
     // What it leaves as read whatever it holds, said before the first write.
     const { describeTargetFields, onKeysToLeave } = this.deps;
@@ -5047,8 +5063,13 @@ export class SyncOrchestrator {
     if (open.refusal !== undefined) {
       return answer({ error: open.refusal, errorCode: SYNC_EARLIER_RUN_OPEN });
     }
-    const lost = await this.keysLost(config, ordered, deltaLoad, earlierKeys);
-    if (lost !== undefined) return answer({ error: lost, errorCode: SYNC_KEY_ANONYMIZED });
+    try {
+      const lost = await this.keysLost(config, ordered, deltaLoad, earlierKeys);
+      if (lost !== undefined) return answer({ error: lost, errorCode: SYNC_KEY_ANONYMIZED });
+    } catch (err: unknown) {
+      if (this.deps.signal?.aborted) return answer({ cancelled: true });
+      return answer({ error: err instanceof Error ? err.message : String(err) });
+    }
     try {
       matched = await this.matchedParentsOf(config, ordered, lookups);
     } catch (err: unknown) {
