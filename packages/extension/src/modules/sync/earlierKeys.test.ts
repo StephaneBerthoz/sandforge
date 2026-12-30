@@ -123,6 +123,18 @@ describe('EarlierKeys, an upsert on a field an earlier run anonymized', () => {
     expect(await keysOf([kept()], []).refusal()).toBeUndefined();
   });
 
+  it('is not for a row whose key is empty now: the write holds it back itself', async () => {
+    for (const Name of [null, '', undefined, '  ']) {
+      const { refusal, query } = keysOf([kept()]);
+      expect(await refusal(opportunity(), { Name })).toBeUndefined();
+      expect(query).not.toHaveBeenCalled();
+    }
+    const both = opportunity({ externalIdField: undefined, matchKey: ['Name', 'AccountId'] });
+    expect(
+      await keysOf([kept()]).refusal(both, { Name: 'Contrat Marie Dupont', AccountId: null }),
+    ).toBeUndefined();
+  });
+
   it('is not, when another record of the target holds the value: that one is written over', async () => {
     const { refusal } = keysOf(
       [kept()],
