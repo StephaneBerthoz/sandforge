@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTOPILOT_RUNS_DROPPED_FILE,
   autopilotRunDropped,
@@ -20,6 +20,8 @@ async function run(
   deleted: boolean,
   ...more: [Parameters<typeof autopilotRuns>[1]?, Parameters<typeof autopilotRuns>[2]?]
 ): Promise<void> {
+  // Each a minute after the one before: begun in the same millisecond, neither is the oldest.
+  vi.setSystemTime(Date.now() + 60_000);
   const runs = autopilotRuns(folder, ...more);
   const keeper = new AutopilotRunKeeper(runs, {
     runId,
@@ -56,6 +58,13 @@ const bytesOf = (folder: string): number =>
   );
 
 describe('the Autopilot runs the bound on their files dropped', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T10:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('keeps of one with nothing left that it was settled, once the soft bound dropped its file', async () => {
     const folder = store();
     const onDropped = vi.fn();
