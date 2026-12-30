@@ -3573,9 +3573,9 @@ interface OwedLookup {
  * yet, and the second pass says which it could not fill, as Forge's does. A
  * lookup at a record of the object itself goes in empty when the clone writes
  * that record, which the insert writing both cannot name yet; one at a record
- * the clone does not write goes as it was read, as any lookup at a record the
- * clone did not copy does — the target takes it when it holds that record,
- * as two sandboxes of one production can, or refuses it and says why.
+ * the clone does not write is left in place here, as any lookup at a record
+ * the clone did not copy: `cloneParents.ts` settles it next, by asking the
+ * target whether it holds that record, as two sandboxes of one production can.
  *
  * @param payloads - The records to write, index-aligned with `sourceRecords`;
  *   the lookups owed are removed from them.
