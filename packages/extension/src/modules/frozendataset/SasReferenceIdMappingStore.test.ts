@@ -315,6 +315,8 @@ describe('SasReferenceIdMappingStore', () => {
         first: '2026-09-24T10:59:00.000Z',
         last: '2026-09-24T11:00:10.000Z',
         userId: '005XX0000001AAA',
+        // Theirs for the next removal too, though dated within this one.
+        changedAsItWrote: [ACCOUNT],
       };
       const mark = {
         removedAt: '2026-09-24T11:00:00.000Z',

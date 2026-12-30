@@ -1958,6 +1958,31 @@ describe('sweepRunRecords', () => {
     expect(result.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0 });
   });
 
+  it('keeps what the removal’s own user changed as a call of an earlier removal waited for the connection to come back', async () => {
+    const org = orgAfterRun();
+    const during = { at: '2026-10-15T10:00:05.000+0000', by: RUN_USER };
+    org.add(
+      'Task',
+      onCase(1, 'Theirs', RUN_USER, DURING, during),
+      onCase(2, 'Restamped by the removal', RUN_USER, DURING, during),
+    );
+    const removalSpans = [
+      {
+        first: '2026-10-15T10:00:00.000Z',
+        last: '2026-10-15T10:00:30.000Z',
+        userId: RUN_USER,
+        changedAsItWrote: [id('00T', 1)],
+      },
+    ];
+
+    const { found } = await listSweep(org, input(), removalSpans);
+    expect(found).toMatchObject([{ objectApiName: 'Task', count: 2, classes: { changed: 1 } }]);
+
+    const result = await sweepRunRecords(org, input(), { includeChanged: false, removalSpans });
+    expect(result.objects[0]).toMatchObject({ found: 2, deleted: 1, keptChanged: 1 });
+    expect(org.ids('Task')).toEqual([id('00T', 1)]);
+  });
+
   it('ties a record to one of the run’s past the first page of those that point at it', async () => {
     // 2,000 contacts someone else had linked to the case come first; read by
     // them alone, the case the target made for the run's contact was left as

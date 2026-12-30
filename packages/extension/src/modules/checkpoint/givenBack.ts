@@ -28,7 +28,9 @@
  * The list also says when the rewind ran and as which user: what the org made
  * in answer to it — the feed item of a value given back — is no person's, as
  * it is none when an earlier removal of the run made the org write it
- * (`RunRemovalOptions.removalSpans`).
+ * (`RunRemovalOptions.removalSpans`). But for what the rewind was told someone
+ * changed while a call of it waited to go again: theirs, though the org names
+ * the rewind's user on it, and named with when it ran.
  *
  * Ids and dates, never a value.
  */
@@ -38,10 +40,12 @@ import { open, rename, rm, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as z from 'zod';
 import type { ForgeRemovalSpan, OrgCheckpoint } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fileLines } from '../../core/common/fileLines.js';
 import { sayUnknownLine } from '../../core/storage/unreadKept.js';
 import { datedByTheOrgAs } from '../../core/common/updateUnlessChanged.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { changedAsItWroteSchema } from '../forge/journalChanges.js';
 import type { OrgRow } from './compositeQueries.js';
 import { CHECKPOINT_FILE_MODE, rewindDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
 import { liveSpoolOf, spooledRows } from './orgStreams.js';
@@ -72,7 +76,14 @@ const lineSchema = z.union([
     now: dateSchema,
     nowBy: idSchema.optional(),
   }),
-  z.object({ span: z.object({ first: dateSchema, last: dateSchema, userId: idSchema }) }),
+  z.object({
+    span: z.object({
+      first: dateSchema,
+      last: dateSchema,
+      userId: idSchema,
+      changedAsItWrote: changedAsItWroteSchema.optional(),
+    }),
+  }),
 ]);
 
 /** A line of such a list, as it is kept. */
@@ -183,7 +194,7 @@ export class GivenBack {
   private take(line: GivenBackLine): void {
     if ('span' in line) {
       const { first, last, userId } = line.span;
-      this.ran.set(`${first}|${last}|${userId}`, { first, last, userId });
+      this.ran.set(`${first}|${last}|${userId}`, line.span);
       return;
     }
     this.records.set(keyOf(line.id), datesOf(line));
@@ -325,8 +336,26 @@ export interface RewindThrough {
   readDir: string;
   /** Whether the last write on a record, dated `at`, is the rewind's own. */
   isOwn: (id: string, row: { by?: string; at: string }) => boolean;
-  /** When it ran, and as which user. */
+  /**
+   * When it wrote, from an instant of the org's clock to a date of it; as which
+   * user, empty when the org did not say; and the records it was told someone
+   * changed meanwhile (`core/engine/changedAsItWrote.ts`).
+   */
+  ran: { from: number; until: string; userId: string; changedAsItWrote: readonly string[] };
+  /** When its removals ran, and as which user. */
   spans: readonly ForgeRemovalSpan[];
+}
+
+/** The org dates to the second: what is written within one may be dated at its start. */
+const ORG_DATE_GRAIN_MS = 1_000;
+
+/** When a rewind wrote, as a removal reads it: its own removals, then the whole of it. */
+function spansOf({ ran, spans }: RewindThrough): readonly ForgeRemovalSpan[] {
+  const { from, until, userId, changedAsItWrote } = ran;
+  if (userId === '') return spans;
+  const own: ForgeRemovalSpan = { first: isoOf(from - ORG_DATE_GRAIN_MS), last: until, userId };
+  if (changedAsItWrote.length > 0) own.changedAsItWrote = [...changedAsItWrote];
+  return [...spans, own];
 }
 
 /**
@@ -335,12 +364,31 @@ export interface RewindThrough {
  * no different from it (`touched`), in the fields it sets aside either, the
  * last write on them its own. They are read a chunk at a time: a rewind may
  * give back every record of an org.
+ *
+ * @returns What the rewind says when they could not be; nothing once they are.
  */
-export async function keepGivenBack(rewind: RewindThrough): Promise<void> {
+export async function keepGivenBack(rewind: RewindThrough): Promise<string | undefined> {
+  try {
+    await listGivenBack(rewind);
+    return undefined;
+  } catch (err: unknown) {
+    return (
+      `What the rewind gave back could not be listed (${extractErrorMessage(err)}): a removal ` +
+      'of the run that made those records reads them as changed since, and keeps them.'
+    );
+  }
+}
+
+/** What {@link keepGivenBack} does. */
+async function listGivenBack(rewind: RewindThrough): Promise<void> {
   const { folder, checkpoint, readDir } = rewind;
+  const theirs = new RecordKeySet();
+  for (const id of rewind.ran.changedAsItWrote) theirs.add(id);
   await writtenWhole(givenBackOfRewind(folder, rewind.rewindId), async (add) => {
-    for (const { first, last, userId } of rewind.spans)
-      await add({ span: { first, last, userId } });
+    for (const { first, last, userId, changedAsItWrote } of spansOf(rewind))
+      await add({
+        span: { first, last, userId, ...(changedAsItWrote ? { changedAsItWrote } : {}) },
+      });
     for (const { objectApiName } of checkpoint.objects) {
       const asHeld = new RecordKeySet();
       const newVersion = new RecordKeySet();
@@ -348,7 +396,8 @@ export async function keepGivenBack(rewind: RewindThrough): Promise<void> {
         if (typeof Id === 'string') newVersion.add(Id);
       }
       for await (const { Id, aside } of rowsOf(classFileOf(readDir, objectApiName, 'touched'))) {
-        if (typeof Id === 'string' && aside !== true && !newVersion.has(Id)) asHeld.add(Id);
+        if (typeof Id !== 'string' || aside === true) continue;
+        if (!newVersion.has(Id) && !theirs.has(Id)) asHeld.add(Id);
       }
       if (asHeld.size === 0) continue;
       const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, objectApiName);

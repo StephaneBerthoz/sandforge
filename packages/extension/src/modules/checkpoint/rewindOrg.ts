@@ -2727,7 +2727,7 @@ class Rewind {
       // the one Undo reaches, its journal kept rather than deleted by a
       // rewind that changed nothing.
       const lastRewind = undoable ? { rewindId: journal.rewindId, endedAt, undoUntil } : earlier;
-      if (undoable && verify) await this.keepGivenBack(journal.rewindId, verify, begun);
+      if (undoable && verify) await this.keepGivenBack(journal, verify, begun);
       try {
         await this.deps.store.update(checkpoint.checkpointId, (held) => {
           expiresAt = held.expiresAt;
@@ -4973,27 +4973,21 @@ class Rewind {
   }
 
   /** Keep what the rewind left as the checkpoint holds it: a removal of the run that made it takes it as the run's. */
-  private async keepGivenBack(rewindId: string, last: DiffRead, begun: number): Promise<void> {
+  private async keepGivenBack(journal: RewindJournal, last: DiffRead, from: number): Promise<void> {
     const { folder, checkpoint } = this.request;
-    const first = new Date(begun - ORG_DATE_GRAIN_MS).toISOString();
-    const own = { first, last: last.diff.readAt, userId: this.userId };
-    try {
-      await keepGivenBack({
-        folder,
-        checkpoint,
-        rewindId,
-        readDir: last.dir,
-        // Stamped by it, a part stopped before this one included, or written by its user since.
-        isOwn: (id, { by, at }) =>
-          this.isOwn(id, { at }) || (dateMs(at) > this.before && this.isOwn(id, { by, at })),
-        spans: this.userId === '' ? this.spans : [...this.spans, own],
-      });
-    } catch (err: unknown) {
-      this.notes.push(
-        `What the rewind gave back could not be listed (${extractErrorMessage(err)}): a removal ` +
-          'of the run that made those records reads them as changed since, and keeps them.',
-      );
-    }
+    const { rewindId, changedAsItWrote } = journal;
+    const unlisted = await keepGivenBack({
+      folder,
+      checkpoint,
+      rewindId,
+      readDir: last.dir,
+      // Stamped by it, a part stopped before this one included, or written by its user since.
+      isOwn: (id, { by, at }) =>
+        this.isOwn(id, { at }) || (dateMs(at) > this.before && this.isOwn(id, { by, at })),
+      ran: { from, until: last.diff.readAt, userId: this.userId, changedAsItWrote },
+      spans: this.spans,
+    });
+    if (unlisted !== undefined) this.notes.push(unlisted);
   }
 
   /** Dates the rewind's writes left on records: its own doing, whoever the org names. */

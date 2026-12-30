@@ -28,6 +28,7 @@ import {
   type RewindTestOrg,
   type Taken,
 } from '../../test/rewindTestOrg.js';
+import { GivenBack, givenBackOfRewind } from './givenBack.js';
 import { readRewindJournal } from './rewindJournal.js';
 
 /*
@@ -115,11 +116,13 @@ const AS_IT_RAN = {
 
 describe('a rewind whose own user changes a record while a call of it waits for the connection', () => {
   /** Their industry changed since the checkpoint, given back by an update the network breaks. */
-  async function givenBack(): Promise<{ t: Taken; result: Awaited<ReturnType<typeof rewind>> }> {
+  async function givenBack(
+    industry: string | null = null,
+  ): Promise<{ t: Taken; result: Awaited<ReturnType<typeof rewind>> }> {
     const t = await taken(accounts);
     clock.now = SINCE;
     for (const Id of IDS) t.org.edit('Account', Id, { Industry: 'Since' }, COLLEAGUE);
-    updateCut(t.org, null);
+    updateCut(t.org, industry);
     return { t, result: await rewind(t) };
   }
 
@@ -130,6 +133,21 @@ describe('a rewind whose own user changes a record while a call of it waits for 
     expect(result.status).toBe('unstable');
     expect(result.residual).toEqual([AS_IT_RAN]);
   });
+
+  it.each([
+    ['emptied', null],
+    ['typed again as the checkpoint holds it', 'Energy'],
+  ])(
+    'tells the removal of the run that made its records that what they %s is theirs',
+    async (_, industry) => {
+      const { t, result } = await givenBack(industry);
+
+      const list = await GivenBack.read(givenBackOfRewind(t.folder, result.rewindId));
+
+      expect(list?.size).toBe(OTHERS.length);
+      expect(list?.spans).toMatchObject([{ userId: MEMORY_ORG_USER, changedAsItWrote: [THEIRS] }]);
+    },
+  );
 
   it('is undone but for that record, twice, which the undo counts and names', async () => {
     const { t, result } = await givenBack();

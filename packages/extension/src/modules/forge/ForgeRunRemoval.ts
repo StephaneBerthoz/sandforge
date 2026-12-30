@@ -1363,18 +1363,37 @@ function linkedLaterOf(
 /**
  * The records of a run someone changed as it wrote, by key, whichever of its
  * parts told it: a part taken up writes to the records of those before it. An
- * earlier removal of the run was told of some too, as it wrote.
+ * earlier removal of the run was told of some too, as it wrote: theirs until a
+ * later one, asked to, gave them back, and left its own date on them.
  */
 function changedAsTheyWrote(
   run: Pick<
     RunRemovalOptions,
-    'changedAsItWrote' | 'laterParts' | 'withParts' | 'otherParts' | 'removalSpans'
+    | 'changedAsItWrote'
+    | 'laterParts'
+    | 'withParts'
+    | 'otherParts'
+    | 'removalSpans'
+    | 'removalStamps'
   >,
 ): Set<string> {
   const parts = [...(run.withParts ?? []), ...(run.otherParts ?? [])];
   const later = [run, ...parts].flatMap(({ laterParts }) => laterParts ?? []);
-  const spans = [run, ...[...parts, ...later].map(({ span }) => span), ...(run.removalSpans ?? [])];
-  return new Set(spans.flatMap(({ changedAsItWrote = [] }) => changedAsItWrote.map(recordKey)));
+  const spans = [run, ...[...parts, ...later].map(({ span }) => span)];
+  const told = new Set(
+    spans.flatMap(({ changedAsItWrote = [] }) => changedAsItWrote.map(recordKey)),
+  );
+  const ofRemovals = (run.removalSpans ?? []).flatMap(({ last, changedAsItWrote = [] }) =>
+    changedAsItWrote.map((id) => ({ key: recordKey(id), last: epochOf(last) })),
+  );
+  if (ofRemovals.length === 0) return told;
+  const stamps = new Map(
+    Object.entries(run.removalStamps ?? {}).map(([id, at]) => [recordKey(id), epochOf(at)]),
+  );
+  for (const { key, last } of ofRemovals) {
+    if (!((stamps.get(key) ?? Number.NaN) > last)) told.add(key);
+  }
+  return told;
 }
 
 /** The keys of the records of `parts`, as one: see {@link DependentsContext.otherPartRecords}. */

@@ -797,6 +797,7 @@ const removalSpansSchema = z.array(
     userId: z.string(),
     // Read as anything else, it is left out alone: the next removal keeps more.
     counted: removalCountSchema.optional().catch(undefined),
+    changedAsItWrote: z.array(z.string().regex(RECORD_ID)).optional().catch(undefined),
   }),
 );
 /** Keys of the mapping, each with the key of the record it goes with. */

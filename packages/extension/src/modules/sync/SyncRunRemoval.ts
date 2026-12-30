@@ -824,8 +824,8 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       : new Map<string, ChangedBetween>();
   const earlierStamped: Array<{ runId: string; records: number }> = [];
   // When it ran, without what it counted: that is of this run's records.
-  const ranAs =
-    outcome.span && (({ first, last, userId }) => ({ first, last, userId }))(outcome.span);
+  const ranAs = outcome.span && { ...outcome.span };
+  delete ranAs?.counted;
   for (const { runId, keys } of earlier) {
     const { theirs, asItWrote } = changedBetween.get(runId) ?? {};
     const picked = Object.fromEntries(

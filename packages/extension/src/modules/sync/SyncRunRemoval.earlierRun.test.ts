@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeSyncRun } from './SyncRunRemoval';
 import { readRemovalState, type SyncRunKept, type SyncRunRemovalState } from './SyncRunCreations';
 import type { BackupReader } from './SyncRunRestore';
+import { changedAsItWrote } from '../../core/engine/changedAsItWrote';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 
@@ -282,6 +283,21 @@ describe('the removal of the later of two runs over the same records, then of th
       ['Account', 24, [[INTEGRATION, 24]]],
     ]);
     expect(counts(await remove(earlier()))).toMatchObject({ status: 'success', back: 24 });
+  });
+
+  it('tells the earlier run of a record its own user changed as a call of the removal waited', async () => {
+    wroteAgain();
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementationOnce(async (...call) => {
+      const answers = await update(...call);
+      changedAsItWrote('Account', [ACCOUNTS[0]]);
+      return answers;
+    });
+
+    await remove(later(), [earlier()]);
+
+    const [span] = earlier().removal?.removalSpans ?? [];
+    expect(span?.changedAsItWrote).toEqual([ACCOUNTS[0]]);
   });
 
   it('gives everything back in an org whose integration reacts to each case alone', async () => {

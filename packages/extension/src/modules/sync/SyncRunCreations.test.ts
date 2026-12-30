@@ -987,6 +987,26 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     );
   });
 
+  it('keeps with when a removal ran the records someone changed as it waited for the connection', async () => {
+    const store = new SyncRunCreations(memoryDisk().deps);
+    const recorder = store.recorder(start('run-1'));
+    recorder.note('Account', [fakeId('001', 1), fakeId('001', 2)]);
+    await recorder.end({ status: 'success' });
+    const span = {
+      first: '2026-10-14T09:00:00.000Z',
+      last: '2026-10-14T09:01:00.000Z',
+      userId: fakeId('005', 1),
+    };
+    const told = { ...span, changedAsItWrote: [fakeId('001', 2)] };
+    await store.updateRemoval('run-1', () => ({ removalSpans: [told] }));
+    expect((await store.get('run-1'))?.removal?.removalSpans).toEqual([told]);
+
+    // Read as anything else, it is left out alone.
+    expect(
+      readRemovalState({ version: 1, removalSpans: [{ ...told, changedAsItWrote: [7] }] }),
+    ).toEqual({ removalSpans: [span] });
+  });
+
   describe('within their bounds', () => {
     /** A run of `count` accounts, its removal settled or not. */
     async function seedRun(

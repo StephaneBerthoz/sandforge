@@ -1019,6 +1019,36 @@ describe('removeRunRecords', () => {
     expect(org.has('Contact', id('003', 2))).toBe(true);
   });
 
+  it('keeps what a removal was told someone changed, and takes it again once a later one was asked to give it back', async () => {
+    const [theirs, givenBack] = [id('001', 1), id('001', 2)];
+    const later = '2026-09-21T10:00:30.000+0000';
+    const org = new FakeOrg();
+    const during = '2026-09-21T08:00:20.000+0000';
+    org.add('Account', runRow(theirs, { LastModifiedDate: during, LastModifiedById: USER }));
+    org.add('Account', runRow(givenBack, { LastModifiedDate: later, LastModifiedById: USER }));
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'Account', ids: [theirs, givenBack] }],
+      options({
+        // Stamped by the removal's last calls, after the one it told them of.
+        removalStamps: { [theirs]: during, [givenBack]: later },
+        removalSpans: [
+          {
+            first: '2026-09-21T08:00:00.000Z',
+            last: '2026-09-21T08:01:00.000Z',
+            userId: USER,
+            changedAsItWrote: [theirs, givenBack],
+          },
+        ],
+      }),
+    );
+
+    expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptChanged: 1 });
+    expect(org.has('Account', theirs)).toBe(true);
+    expect(org.has('Account', givenBack)).toBe(false);
+  });
+
   it.each([
     ['as its account was, by a later run', AFTER_RUN, 1, 0],
     ['after its account', '2026-09-20T12:00:00.000+0000', 0, 1],

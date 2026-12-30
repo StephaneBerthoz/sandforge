@@ -61,7 +61,13 @@ import {
 } from '../../core/storage/ownerOnlyFiles.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { sayUnknownLine, sayUnread, unreadWords } from '../../core/storage/unreadKept.js';
-import { CALL_PRINTS, CALL_PRINTS_SUFFIX, CallPrintsOfRun, readCallPrints, type WithCallPrints } from '../../core/common/callPrints.js';
+import {
+  CALL_PRINTS,
+  CALL_PRINTS_SUFFIX,
+  CallPrintsOfRun,
+  readCallPrints,
+  type WithCallPrints,
+} from '../../core/common/callPrints.js';
 import type { PrintedRow } from '../../core/common/rowPrints.js';
 import { ChangedAsItWrote } from '../../core/engine/changedAsItWrote.js';
 import { lastModifiedSchema, removalCountSchema } from '../forge/changedWhileWriting.js';
@@ -947,6 +953,7 @@ const removalSchema = z.object({
         userId: idSchema,
         // Read as anything else, it is left out alone: the next removal keeps more.
         counted: removalCountSchema.optional().catch(undefined),
+        changedAsItWrote: z.array(idSchema).optional().catch(undefined),
       }),
     )
     .optional(),

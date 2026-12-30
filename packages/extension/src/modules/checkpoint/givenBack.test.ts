@@ -197,6 +197,22 @@ describe('the list of what a rewind gave back', () => {
     expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 
+  it('keeps with when a rewind ran the records someone changed as a call of it waited to go again', async () => {
+    const span = {
+      first: REWOUND,
+      last: LATER,
+      userId: MEMORY_ORG_USER,
+      changedAsItWrote: [account(1)],
+    };
+    const list = await listOf({ span });
+    const file = join(dir, GIVEN_BACK_FILE);
+
+    await list.write(file);
+
+    expect((await GivenBack.read(file))?.spans).toEqual([span]);
+    expect((await GivenBack.gathered(file)).spans).toEqual([span]);
+  });
+
   it('is none without its file, and refused whole when a line of it does not read', async () => {
     expect(await GivenBack.read(join(dir, 'none.ndjson'))).toBeUndefined();
     await expect(

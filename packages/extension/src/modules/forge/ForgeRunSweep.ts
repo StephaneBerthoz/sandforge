@@ -2319,7 +2319,9 @@ function byRemoval(row: SweepRow, removalSpans: readonly ForgeRemovalSpan[]): bo
       (span) =>
         recordKey(modifiedBy) === recordKey(span.userId) &&
         row.modified >= epochOf(span.first) &&
-        row.modified <= epochOf(span.last),
+        row.modified <= epochOf(span.last) &&
+        // Someone's, signed in as that user while a call of the removal waited to go again.
+        !span.changedAsItWrote?.some((id) => recordKey(id) === recordKey(row.id)),
     )
   );
 }
