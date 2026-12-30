@@ -109,7 +109,10 @@ describe('forgeOutcomeSentence', () => {
 
   it('says a run a cancel or an error stopped stopped, after how many', () => {
     expect(forgeOutcomeSentence(t, { ...COPIED, stopped: true, written: 120, toWrite: 400 })).toBe(
-      'Stopped after copying 120 records into QASandbox.',
+      'Stopped after copying 120 records into QASandbox, of the 400 it had read.',
+    );
+    expect(forgeOutcomeSentence(t, { ...COPIED, stopped: true, written: 1, toWrite: 1 })).toBe(
+      'Stopped after copying 1 record into QASandbox.',
     );
     expect(forgeOutcomeSentence(t, { ...COPIED, stopped: true, written: 0 })).toBe(
       'Stopped: nothing was written to QASandbox.',

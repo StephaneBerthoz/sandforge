@@ -6,6 +6,7 @@
  * refused records of, and its journal as one that had ended.
  */
 import { rmSync } from 'node:fs';
+import type { ForgeGraphNode } from '@sandforge/shared';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
 import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import { RUN_FILE_UNWRITTEN } from '../src/core/engine/callLines.js';
@@ -298,16 +299,46 @@ export function setSinceLines(errors: Reports): string[] {
 }
 
 /**
- * What a run that stopped part way leaves undone of the records it wrote, a
- * line each: the lookups it still owes, and the drafts. Said above the line
- * that says how it goes on, which spoke of "what is left" and named none.
+ * The objects of a run a stop came before, of which it had read nothing: no
+ * count of its summary holds them. Nothing when it had reached every one.
+ *
+ * @param reached - Those its progress named.
+ */
+export function notReachedOf(
+  { nodes }: { nodes: ReadonlyArray<Pick<ForgeGraphNode, 'objectApiName' | 'included'>> },
+  reached: ReadonlySet<string>,
+): { notReached?: string[] } {
+  const notReached = nodes
+    .filter(({ included, objectApiName }) => included && !reached.has(objectApiName))
+    .map(({ objectApiName }) => objectApiName);
+  return notReached.length > 0 ? { notReached } : {};
+}
+
+/**
+ * What a run that stopped part way leaves undone, a line each: the records it
+ * read and never sent, by object, and the objects it did not reach, then of
+ * those it wrote the lookups it still owes, and the drafts. Said above the line that says how it goes on, which spoke of
+ * "what is left" and named none.
  */
 export function leftAtTheStop(
-  { errors }: Pick<ExecutionSummary, 'errors'>,
+  {
+    errors,
+    notSentByObject = [],
+    readByObject = [],
+    notReached = [],
+  }: Pick<ExecutionSummary, 'errors' | 'notSentByObject'> &
+    Partial<Pick<ExecutionSummary, 'readByObject'>> & { notReached?: string[] },
   target: string,
 ): string[] {
   const { still, perhaps } = draftsIn(errors);
+  const read = new Map(readByObject.map((object) => [object.objectApiName, object.read]));
   return [
+    ...notSentByObject.map(
+      ({ objectApiName, notSent }) =>
+        `never sent to ${target}: ${objectApiName}: ${notSent}` +
+        (read.has(objectApiName) ? ` of the ${read.get(objectApiName)} record(s) read` : ''),
+    ),
+    ...(notReached.length > 0 ? [`not reached: ${notReached.join(', ')}`] : []),
     ...lookupsOwedIn(errors).map((lookup) => `still to set: ${lookupOf(lookup)}`),
     ...(still ? [`still in Draft in ${target}: ${still}`] : []),
     ...(perhaps ? [`with their status, or still in Draft, ${target} did not say: ${perhaps}`] : []),

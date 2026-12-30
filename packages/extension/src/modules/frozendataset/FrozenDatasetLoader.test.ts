@@ -4534,6 +4534,10 @@ describe('FrozenDatasetLoader — a cancel', () => {
     expect((error as FrozenLoadCancelledError).written.perObject).toEqual([
       expect.objectContaining({ objectApiName: 'Account', inserted: 1 }),
     ]);
+    // ...with what the stop came before: read alone, the account was the dataset...
+    expect((error as FrozenLoadCancelledError).written.notReached).toEqual([
+      { objectApiName: 'Contact', records: 1 },
+    ]);
     // ...and kept where a reload looks for it.
     expect(await keptMapping(deps.sasDir)).toEqual(new Map([['Account-000001', 'REAL-Account-1']]));
   });
@@ -4589,6 +4593,8 @@ describe('FrozenDatasetLoader — a cancel', () => {
     expect((error as FrozenLoadCancelledError).written.perObject).toEqual([
       expect.objectContaining({ objectApiName: 'Account', inserted: 0 }),
     ]);
+    // Nothing went in: there is no part of the dataset to tell from the rest.
+    expect((error as FrozenLoadCancelledError).written.notReached).toBeUndefined();
   });
 
   it('keeps the residuals it had not purged yet when the cancel comes during a reload', async () => {

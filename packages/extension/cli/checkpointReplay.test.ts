@@ -966,7 +966,10 @@ describe('sandforge checkpoint replay', () => {
       expect(answer).toMatchObject({
         action: 'replay',
         status: 'failure',
-        objects: [{ objectApiName: 'Account', inserted: 3 }],
+        objects: [
+          { objectApiName: 'Account', inserted: 3 },
+          { objectApiName: 'Contact', inserted: 0, notSent: 6 },
+        ],
         error: { code: 'LOAD_ERROR', message: expect.stringContaining('Session expired') },
         removeWith: expect.stringContaining('--remove'),
         exit: 1,

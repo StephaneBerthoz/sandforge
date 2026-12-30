@@ -52,6 +52,19 @@ describe('objectErrorLines', () => {
 });
 
 describe('objectCountsLine', () => {
+  it('counts what a stop kept from an object, which those sent leave out', () => {
+    expect(
+      objectCountsLine({
+        objectApiName: 'Account',
+        processed: 26,
+        success: 26,
+        failed: 0,
+        skipped: 0,
+        notSent: 9,
+      }),
+    ).toBe('Account: 26 processed, 26 succeeded, 0 failed, 0 skipped, 9 never sent');
+  });
+
   it('counts the contact roles linked to the ones the platform wrote as linked, not skipped, as its line under it says', () => {
     // On a scratch org: "OpportunityContactRole: 0 processed, 0 succeeded, 0
     // failed, 1 skipped", over "1 record(s) linked to the contact role the

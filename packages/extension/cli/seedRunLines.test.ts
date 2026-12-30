@@ -119,6 +119,30 @@ describe('the lines a seed’s summary ends on', () => {
       ),
     ).toEqual(['\nstatus:  partial', 'created: 28', '  Task: 28 created, 2 failed']);
   });
+
+  it('counts what a stopped seed created out of all it set out to, the object it cut and those it never reached among it', () => {
+    // It read "created: 26" and "Task: 6 created, 0 failed", as a seed of 26 records would.
+    expect(
+      seedResultLines(
+        {
+          status: 'partial',
+          totalRecordsCreated: 26,
+          objectResults: [{ ...task(20), objectApiName: 'Account' }, task(6)],
+          notSent: [
+            { objectApiName: 'Task', recordCount: 4 },
+            { objectApiName: 'Event', recordCount: 5 },
+          ],
+        },
+        false,
+      ),
+    ).toEqual([
+      '\nstatus:  partial',
+      'created: 26 of 35, 9 never sent',
+      '  Account: 20 created, 0 failed',
+      '  Task: 6 created, 0 failed, 4 never sent',
+      '  Event: 5 never sent',
+    ]);
+  });
 });
 
 describe('the relations and roles a seed links rather than writes', () => {

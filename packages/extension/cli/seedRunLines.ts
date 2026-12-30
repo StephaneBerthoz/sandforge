@@ -41,28 +41,54 @@ export function refusalLines(errors: readonly string[]): string[] {
  * and what it could not plan is what a real run would fail on.
  */
 export function seedResultLines(
-  result: Pick<SeedExecutionResult, 'status' | 'totalRecordsCreated' | 'objectResults'>,
+  result: Pick<SeedExecutionResult, 'status' | 'totalRecordsCreated' | 'objectResults' | 'notSent'>,
   dryRun: boolean,
 ): string[] {
   const lines = [
     `\nstatus:  ${result.status}`,
     dryRun
       ? `would create: ${result.totalRecordsCreated} (dry run, nothing written)`
-      : `created: ${result.totalRecordsCreated}`,
+      : `created: ${createdOfAll(result)}`,
   ];
+  const notSent = new Map(result.notSent?.map((o) => [o.objectApiName, o.recordCount]));
   for (const entry of result.objectResults) {
     lines.push(
       dryRun
         ? `  ${entry.objectApiName}: ${entry.recordsCreated} would be created` +
             (entry.recordsFailed > 0 ? `, ${entry.recordsFailed} would fail` : '')
-        : `  ${entry.objectApiName}: ${entry.recordsCreated} created, ${entry.recordsFailed} failed`,
+        : `  ${entry.objectApiName}: ${entry.recordsCreated} created, ${entry.recordsFailed} failed` +
+            neverSent(notSent.get(entry.objectApiName)),
     );
+    notSent.delete(entry.objectApiName);
     const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform, entry.objectApiName);
     if (byThePlatform !== undefined) lines.push(`      ${byThePlatform}`);
     for (const line of refusalLines(entry.errors)) lines.push(`      ${line}`);
     for (const note of entry.notes ?? []) lines.push(`      ${note}`);
   }
+  // Each object the stop came before.
+  for (const [objectApiName, count] of notSent)
+    lines.push(`  ${objectApiName}: ${count} never sent`);
   return lines;
+}
+
+/** What a stop kept from an object, after its counts; nothing when it kept none. */
+function neverSent(count: number | undefined): string {
+  return count === undefined ? '' : `, ${count} never sent`;
+}
+
+/**
+ * The records a seed created: out of all it set out to when a stop kept some
+ * from it, which its count alone would read as whole.
+ */
+function createdOfAll({
+  totalRecordsCreated,
+  objectResults,
+  notSent = [],
+}: Pick<SeedExecutionResult, 'totalRecordsCreated' | 'objectResults' | 'notSent'>): string {
+  const kept = notSent.reduce((sum, { recordCount }) => sum + recordCount, 0);
+  if (kept === 0) return String(totalRecordsCreated);
+  const failed = objectResults.reduce((sum, { recordsFailed }) => sum + recordsFailed, 0);
+  return `${totalRecordsCreated} of ${totalRecordsCreated + failed + kept}, ${kept} never sent`;
 }
 
 /**

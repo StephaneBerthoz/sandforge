@@ -559,6 +559,20 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     return byObject;
   }, [rows, failures, t]);
 
+  // The objects a stop came before: in no count, as those whose read failed.
+  // A run stopped once its first object was in read "100%".
+  const notReachedNote = useMemo(() => {
+    if (!stoppedBeforeItsEnd || !readByObject) return '';
+    const unread = new Set(result?.failedReads);
+    const objects = nodes
+      .filter((node) => node.included && node.status === 'idle' && !leftOutAsEmptyTable(node))
+      .map((node) => node.objectApiName)
+      .filter((name) => !readByObject.has(name) && !unread.has(name));
+    return objects.length > 0
+      ? t('common.runOutcome.notReached', { objects: objects.join(', ') })
+      : '';
+  }, [stoppedBeforeItsEnd, readByObject, result?.failedReads, nodes, t]);
+
   // Objects, not records: the run keeps no count of the records of an object
   // it skips, and the count a node carries is discovery's, of its whole table.
   // The card added those up, and a clone of one record read as having skipped
@@ -1063,6 +1077,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           // The sentence is of the records read: said alone, a run short of
           // an object it could not read was heard as complete.
           readFailedNote,
+          notReachedNote,
         ]
           .filter(Boolean)
           .join(' ')}
@@ -1119,6 +1134,15 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                 data-testid="forge-results-read-failed"
               >
                 {readFailedNote}
+              </div>
+            )}
+            {notReachedNote && (
+              <div
+                className="rounded-sm border border-(--sf-border) px-4 py-2 text-xs text-text-secondary"
+                role="status"
+                data-testid="forge-results-not-reached"
+              >
+                {notReachedNote}
               </div>
             )}
             {/* Nor does any count hold what an earlier part of the run lost. */}

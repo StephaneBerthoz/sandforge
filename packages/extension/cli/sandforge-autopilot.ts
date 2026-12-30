@@ -60,6 +60,7 @@ import {
 } from './secondCopyAsk.js';
 import { lostCallLines } from './autopilotLostCalls.js';
 import { countInTargetOver } from '../src/core/common/earlierCopies.js';
+import { autopilotAuditObjects } from '../src/modules/autopilot/autopilotAudit.js';
 import { autopilotRunDroppedWords } from '../src/modules/autopilot/autopilotRunsDropped.js';
 import {
   AutopilotRunKeeper,
@@ -1996,10 +1997,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       ...(interrupted || result.stopped === true
         ? stoppedRunOutcome(result.totalSuccess + result.totalFailure > 0)
         : { outcome: status }),
-      objects: [...created].map(([objectApiName, ids]) => ({
-        ...emptyCounts(objectApiName),
-        created: ids.length,
-      })),
+      objects: autopilotAuditObjects(created, result.objectOutcomes),
     },
     { target: targetSession },
   );

@@ -74,6 +74,7 @@ import { ChangedAsItWrote } from '../src/core/engine/changedAsItWrote.js';
 import { RetryableOperation } from '../src/core/engine/RetryableOperation.js';
 import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedInsert.js';
 import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
+import { seedAuditObjects } from '../src/modules/seed/seedAudit.js';
 import { runFileStopOf, seedWrites } from './runFileStop.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../src/core/common/platformRecords.js';
@@ -3186,11 +3187,7 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             result.objectResults.some((o) => o.createdIds.length + o.recordsFailed > 0),
           )
         : { outcome: result.status }),
-      objects: result.objectResults.map((o) => ({
-        ...emptyCounts(o.objectApiName),
-        created: o.createdIds.length,
-        failed: o.recordsFailed,
-      })),
+      objects: seedAuditObjects(result),
       ...(orgReaction ? { orgReaction: auditOrgReactionOf(orgReaction) } : {}),
     };
     noteRunWritten(ended);

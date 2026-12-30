@@ -1015,6 +1015,28 @@ describe('CloneResultsPanel', () => {
       expect(screen.getByTestId('clone-results-cancelled').textContent).toBe(
         'The clone was cancelled before it finished. By then it had created 16 records in the target org; they stay there.',
       );
+      expect(screen.queryByTestId('clone-results-not-reached')).toBeNull();
+    });
+
+    it('counts what it created out of the records it had read, and names the objects it never reached', () => {
+      render(
+        <CloneResultsPanel
+          result={{
+            ...cancelled,
+            totalSourceRecords: 25,
+            objectResults: [{ ...cancelled.objectResults[0], sourceCount: 25 }],
+            notReached: ['Contact', 'Case'],
+          }}
+          onDone={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByTestId('clone-result-sentence').textContent).toBe(
+        'Stopped after creating 16 records in the org, of the 25 it had read.',
+      );
+      expect(screen.getByTestId('clone-results-not-reached').textContent).toBe(
+        'Not reached before the run stopped: Contact, Case.',
+      );
     });
 
     it('says so when it was cancelled before it created any record', () => {

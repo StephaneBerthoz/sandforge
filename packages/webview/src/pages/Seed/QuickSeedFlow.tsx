@@ -443,6 +443,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                   <div className="flex flex-col gap-2">
                     <SeedRefusals
                       results={result.objectResults}
+                      notSent={result.notSent}
                       stoppedByFile={result.stoppedByFile}
                     />
                     {/* A run that did not do all it set out to, reported in a
@@ -537,6 +538,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
             >
               <SeedObjectsTable
                 results={result.objectResults}
+                notSent={result.notSent}
                 testIds={{
                   table: 'quick-seed-result-objects',
                   notes: (objectApiName) => `quick-seed-result-notes-${objectApiName}`,

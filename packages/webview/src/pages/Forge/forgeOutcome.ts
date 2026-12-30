@@ -153,7 +153,8 @@ export interface ForgeOutcomeSentenceInput {
 /**
  * The run's results, in one sentence: what it wrote and where, and how many
  * records failed. "Of" only when it wrote fewer than it set out to, so a run
- * that wrote all it read does not read short. A run that wrote nothing because
+ * that wrote all it read does not read short; one that stopped says of how many
+ * it had read, what it never reached being none of them. A run that wrote nothing because
  * the target held the records already says how many it linked: run a second
  * time, it read as one that had done nothing. One that copied files, or gave
  * the records of the run it takes up what they lacked, says that.
@@ -182,7 +183,9 @@ export function forgeOutcomeSentence(
   const nothingNew = takenUp || files + completed > 0;
   const said = stopped
     ? written > 0
-      ? t('forgeRun.outcome.stopped', count)
+      ? written < toWrite
+        ? t('forgeRun.outcome.stoppedOfRead', { ...count, total: formatNumber(toWrite) })
+        : t('forgeRun.outcome.stopped', count)
       : t(nothingNew ? 'forgeRun.outcome.stoppedNothingNew' : 'forgeRun.outcome.stoppedNothing', {
           org: where,
         })

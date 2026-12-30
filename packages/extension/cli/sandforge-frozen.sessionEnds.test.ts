@@ -113,7 +113,10 @@ describe('load into an org that ends its session at the last call', () => {
     const answer = JSON.parse(loaded.stdout) as Record<string, unknown>;
     expect(answer).toMatchObject({
       status: 'failure',
-      objects: [expect.objectContaining({ objectApiName: 'Account', inserted: 3 })],
+      objects: [
+        { objectApiName: 'Account', inserted: 3 },
+        { objectApiName: 'Contact', inserted: 0, notSent: 3 },
+      ],
     });
     expect(readFileSync(String(answer['mapping']), 'utf8')).toContain('Account-000001');
     expect(loaded.stderr).toContain('To delete what it created: ');

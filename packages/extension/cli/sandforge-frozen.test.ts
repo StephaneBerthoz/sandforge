@@ -2152,6 +2152,16 @@ describe('messageLines', () => {
             failed: 1,
             deleted: 0,
             deactivated: 0,
+            notSent: 4,
+          },
+          {
+            objectApiName: 'Contact',
+            inserted: 0,
+            placeholders: 0,
+            failed: 0,
+            deleted: 0,
+            deactivated: 0,
+            notSent: 9,
           },
           {
             objectApiName: 'Opportunity',
@@ -2175,7 +2185,8 @@ describe('messageLines', () => {
 
     expect(lines.slice(1)).toEqual([
       'before the load ended, it had written this:',
-      '  Account: 2 inserted, 1 placeholder(s) created, 1 refused by the target',
+      '  Account: 2 inserted, 1 placeholder(s) created, 1 refused by the target, 4 never sent',
+      '  Contact: 9 never sent',
       '  Opportunity: 3 deleted by the purge',
       '  Product2: 1 deactivated by the purge',
     ]);

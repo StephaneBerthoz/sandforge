@@ -207,6 +207,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
           refusals={
             <SeedRefusals
               results={executionResult.objectResults}
+              notSent={executionResult.notSent}
               stoppedByFile={executionResult.stoppedByFile}
             />
           }
@@ -291,6 +292,7 @@ export const SeedResultsStep: React.FC<SeedResultsStepProps> = ({
         >
           <SeedObjectsTable
             results={executionResult.objectResults}
+            notSent={executionResult.notSent}
             testIds={{
               table: 'seed-result-objects',
               notes: (objectApiName) => `seed-result-notes-${objectApiName}`,

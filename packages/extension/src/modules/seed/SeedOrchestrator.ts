@@ -16,6 +16,7 @@ import type {
   SeedKnowledgeOutcome,
   SeedLimitCost,
   SeedObjectConfig,
+  SeedObjectRecords,
   SeedRow,
 } from '@sandforge/shared';
 import {
@@ -25,6 +26,7 @@ import {
   relationFor,
   seedDependencies,
   seedEntriesByObject,
+  seedObjectRecords,
   seedSharesOf,
   seedsStandardPricebook,
   filterInWords,
@@ -1352,10 +1354,12 @@ export class SeedOrchestrator {
     startTime: number,
   ): SeedExecutionResult {
     const reached = buildSuccessResult(template.id, operationId, run, startTime, this.deps.now());
+    const notSent = notSentOf(template.objects, run.objectResults);
     return {
       ...reached,
       status: reached.status === 'success' ? 'partial' : reached.status,
       cancelled: true,
+      ...(notSent.length > 0 ? { notSent } : {}),
       ...(run.stoppedByFile !== undefined && this.deps.signal?.aborted !== true
         ? { stoppedByFile: run.stoppedByFile }
         : {}),
@@ -2048,6 +2052,26 @@ function buildSuccessResult(
     duration: Date.now() - startTime,
     timestamp,
   };
+}
+
+/**
+ * The records of a template a stopped run never sent, by object: what is left
+ * of each once what it wrote, was refused and linked to the platform's is
+ * taken off its count. Nothing of an optional object the org did not take.
+ */
+function notSentOf(
+  objects: readonly SeedObjectConfig[],
+  results: readonly SeedObjectResult[],
+): SeedObjectRecords[] {
+  const reached = new Map(results.map((result) => [result.objectApiName, result]));
+  return seedObjectRecords(objects).flatMap(({ objectApiName, recordCount }) => {
+    const result = reached.get(objectApiName);
+    if (result?.optional === true) return [];
+    const settled = result
+      ? result.recordsCreated + result.recordsFailed + (result.writtenByThePlatform?.records ?? 0)
+      : 0;
+    return recordCount > settled ? [{ objectApiName, recordCount: recordCount - settled }] : [];
+  });
 }
 
 /** Determine the overall status from created/failed counts and skipped objects */

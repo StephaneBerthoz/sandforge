@@ -195,7 +195,8 @@ ForgeOrchestrator.execute(graph, config)
                     readByObject[], failedReads[], files?,
                     fileContentFieldsLeftOut?, picklistValuesChanged?,
                     writtenWithoutFields?, sentAgainForALock?, articles?,
-                    directRelations?, contactPoints, writtenBetween? }
+                    directRelations?, contactPoints, writtenBetween?,
+                    notSentByObject? }
 ```
 
 ### Emails and phone numbers
@@ -256,6 +257,11 @@ prices it adds counted in. The results measure what the run wrote against
 these, not against the graph's counts: discovery counts each whole table, of
 which a record-scoped clone reads a few rows. An object the run did not read —
 left out, skipped before its read, or whose read failed — is not listed.
+
+A run stopped before its end names, under `notSentByObject`, the records of each
+object it had read and never sent. The results and `sandforge clone` say them, and
+the objects the run did not reach, of which it had read nothing (`notReached` in
+the `result` of `--json`).
 
 A dry run goes through the write stage as a real run does, with a writer that
 writes nothing: each object ends on `Simulated Account: 3 would be inserted, 0

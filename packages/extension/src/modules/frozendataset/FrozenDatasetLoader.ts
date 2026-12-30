@@ -603,7 +603,10 @@ export function loadRecordsRefusal(
 export type LoadWritten = Pick<
   FrozenLoadReport,
   'perObject' | 'placeholders' | 'purge' | 'sentAgainForALock' | 'mayHaveBeenWritten'
->;
+> & {
+  /** The objects of the dataset it stopped before, with the records it was to insert. Absent when none. */
+  notReached?: ReadonlyArray<{ objectApiName: string; records: number }>;
+};
 
 /**
  * Raised when the load's cancel stops it between two writes. The mapping is
@@ -2498,10 +2501,17 @@ export class FrozenDatasetLoader {
      */
     const writtenSoFar = (): LoadWritten => {
       const sentAgainForALock = lockResent.list(purgeCounts(purge));
+      // Without them, what went in read as the whole dataset. Nothing written, there is no part of it.
+      const notReached = [...alignedByObject].flatMap(([objectApiName, rows]) => {
+        const records = rows.filter((r) => !reused.has(r.referenceId)).length;
+        const reached = perObject.some((o) => o.objectApiName === objectApiName);
+        return !reached && records > 0 && wroteSome() ? [{ objectApiName, records }] : [];
+      });
       return {
         perObject,
         placeholders,
         purge,
+        ...(notReached.length > 0 ? { notReached } : {}),
         ...(sentAgainForALock.length > 0 ? { sentAgainForALock } : {}),
         ...mayHaveBeenWrittenPart(this.journal),
       };

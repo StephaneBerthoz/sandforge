@@ -24,7 +24,9 @@ import type { OperationOutcome, PendingLookup } from './DataSync.js';
  * lookups each was to be given once the records they name were written —
  * at a row of the same write, or of an object a cycle writes after it —:
  * an insert's run keeps them owed with the pairs of those records
- * (`owedLookups`), or the next run left them unset for good.
+ * (`owedLookups`), or the next run left them unset for good. `notSent` counts
+ * the records after them, once the write that was handed them all says it:
+ * counted alone, those sent read as the whole object.
  *
  * It lives in a module of its own, importing nothing at run time, for the
  * reason `SyncRunFailure` does: the writer that throws it and the
@@ -38,6 +40,7 @@ export class WriteCancelledError extends Error {
     readonly lookupsLeftOut: SyncLookupsLeftOut[] = [],
     readonly writtenWithoutFields?: SyncWrittenWithoutFields,
     readonly lookupsToSet: PendingLookup[] = [],
+    readonly notSent = 0,
   ) {
     super(
       written.length === 0

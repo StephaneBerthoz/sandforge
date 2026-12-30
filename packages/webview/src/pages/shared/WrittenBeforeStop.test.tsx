@@ -38,6 +38,24 @@ describe('WrittenBeforeStop', () => {
     ]);
   });
 
+  it('counts beside what was written the records the stop kept from the target, objects it never reached among them', () => {
+    const never = { ...ACCOUNT, objectApiName: 'Case', inserted: 0, failed: 0, notSent: 5 };
+    render(
+      <WrittenBeforeStop
+        written={writtenAfterErrorOf([ACCOUNT, never])}
+        title="Before it ended:"
+        testId="written"
+      />,
+    );
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toContain(
+      'Not sent',
+    );
+    expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      ...['Account', '2', '1', '0'],
+      ...['Case', '0', '0', '5'],
+    ]);
+  });
+
   it('draws nothing of a run that had written nothing', () => {
     render(<WrittenBeforeStop written={[]} title="Before it ended:" testId="written" />);
     expect(screen.queryByTestId('written')).toBeNull();

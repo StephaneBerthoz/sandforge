@@ -28,6 +28,19 @@ describe('frozenAuditObjects', () => {
       expect.objectContaining({ objectApiName: 'Case', deleted: 1 }),
     ]);
   });
+
+  it('counts whole each object of the dataset a stop came before', () => {
+    expect(
+      frozenAuditObjects({ ...LOADED, notReached: [{ objectApiName: 'Order', records: 5 }] }),
+    ).toContainEqual({
+      objectApiName: 'Order',
+      created: 0,
+      updated: 0,
+      deleted: 0,
+      failed: 0,
+      notSent: 5,
+    });
+  });
 });
 
 /** A load whose contacts were refused for an address, a phone and a picklist. */
@@ -90,7 +103,15 @@ describe('the records a load wrote again without a field, or with another form o
 });
 
 describe('loadedRecords', () => {
-  it('counts every record a load went through, those it found and kept with the others, and none it never sent', () => {
-    expect(loadedRecords(LOADED)).toEqual({ records: 8 });
+  it('counts every record a load went through, those it found and kept with the others', () => {
+    const whole = { ...LOADED, perObject: LOADED.perObject.slice(0, 1) };
+    expect(loadedRecords(whole)).toEqual({ records: 7 });
+  });
+
+  it('counts them out of what a stopped load was to go through, the objects it never reached among it', () => {
+    expect(loadedRecords(LOADED)).toEqual({ records: 8, of: 12 });
+    expect(
+      loadedRecords({ ...LOADED, notReached: [{ objectApiName: 'Order', records: 5 }] }),
+    ).toEqual({ records: 8, of: 17 });
   });
 });

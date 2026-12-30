@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SeedObjectResult } from '@sandforge/shared';
+import type { SeedExecutionResult, SeedObjectResult } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { useRunNoteText } from '../../utils/useRunNotes';
 
@@ -79,8 +79,15 @@ export const SeedWrittenByThePlatformLine: React.FC<{
  * platform wrote with its opportunity read the same green "0/0": it says
  * linked, as its card does, and warns as a refusal does when the target
  * refused some linked role the fields generated for it.
+ *
+ * One a stop cut, or never reached, counts out of all it was to create and
+ * warns: cut after 6 of its 10 records, it read a green "6/6".
  */
-export const SeedObjectBadge: React.FC<{ result: SeedObjectResult }> = ({ result }) => {
+export const SeedObjectBadge: React.FC<{
+  result: SeedObjectResult;
+  /** The records of it a stop kept from being sent. */
+  notSent?: number;
+}> = ({ result, notSent = 0 }) => {
   const { t } = useTranslation();
   const linked = linkedOnly(result);
   if (linked > 0) {
@@ -98,8 +105,30 @@ export const SeedObjectBadge: React.FC<{ result: SeedObjectResult }> = ({ result
     );
   }
   return (
-    <Badge variant={result.recordsFailed > 0 ? 'warning' : 'success'}>
-      {result.recordsCreated}/{result.recordsCreated + result.recordsFailed}
+    <Badge variant={result.recordsFailed + notSent > 0 ? 'warning' : 'success'}>
+      {result.recordsCreated}/{result.recordsCreated + result.recordsFailed + notSent}
     </Badge>
   );
 };
+
+/**
+ * A seed's objects as its results list them: each it reached, with how many
+ * of its records a stop kept from being sent, then each the stop came before,
+ * which wrote nothing. Listed alone, those it reached read as the whole seed.
+ */
+export function seedObjectsOf(
+  results: readonly SeedObjectResult[],
+  notSent: SeedExecutionResult['notSent'] = [],
+): Array<{ result: SeedObjectResult; notSent?: number }> {
+  const kept = new Map(notSent.map((object) => [object.objectApiName, object.recordCount]));
+  const names = new Set(results.map((result) => result.objectApiName));
+  return [
+    ...results.map((result) => ({ result, notSent: kept.get(result.objectApiName) })),
+    ...notSent
+      .filter(({ objectApiName }) => !names.has(objectApiName))
+      .map(({ objectApiName, recordCount }) => ({
+        result: { objectApiName, recordsCreated: 0, recordsFailed: 0, createdIds: [], errors: [] },
+        notSent: recordCount,
+      })),
+  ];
+}

@@ -424,6 +424,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
               (result.totalLeftToThePlatform ?? 0),
             result.totalInserted + result.totalFailed,
           ),
+          plannedAsRead: true,
           unanswered: result.mayHaveWritten === true,
           org: orgName,
         })}
@@ -433,7 +434,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             {/* What the removal below, or History's, took of it since. */}
             <RunDeletedLine runId={result.runId} testId="clone-result-deleted" />
             {/* What a cancelled clone created stays in the target until it is
-                removed below, and the objects it never reached are not listed. */}
+                removed below, and the objects it never reached are named. */}
             {stopped && !unansweredAlone && (
               <div
                 className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
@@ -447,6 +448,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                       ? t('seed.clone.results.cancelled', { count: result.totalInserted })
                       : t('seed.clone.results.cancelledNothing')}
                 </p>
+                {/* Listed nowhere below: it read as a clone of the others alone. */}
+                {(result.notReached ?? []).length > 0 && (
+                  <p className="mt-1" data-testid="clone-results-not-reached">
+                    {t('common.runOutcome.notReached', { objects: result.notReached?.join(', ') })}
+                  </p>
+                )}
                 {/* Which call it was, and what the disk said. */}
                 {result.stoppedByFile !== undefined && (
                   <p className="mt-1">{runFileStopWords(t, result.stoppedByFile)}</p>

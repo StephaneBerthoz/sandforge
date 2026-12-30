@@ -592,7 +592,17 @@ describe('SeedCsvHandler', () => {
         expect(new AuditTrailStore(store).list().entries).toEqual([
           expect.objectContaining({
             outcome: 'cancelled',
-            objects: [{ objectApiName: 'Account', created: 1, updated: 0, deleted: 0, failed: 0 }],
+            // Beta never went: read without it, the file held Acme alone.
+            objects: [
+              {
+                objectApiName: 'Account',
+                created: 1,
+                updated: 0,
+                deleted: 0,
+                failed: 0,
+                notSent: 1,
+              },
+            ],
             details: { startedAt: expect.any(String) },
           }),
         ]);
@@ -844,6 +854,7 @@ describe('SeedCsvHandler', () => {
           failedCount: 0,
           errors: [],
           cancelled: true,
+          notSent: 1,
         });
       });
 
@@ -872,17 +883,24 @@ describe('SeedCsvHandler', () => {
           ]);
         });
 
-        await handler.handle(buildMsg('seed:csv:execute', csvPayload()));
+        await handler.handle(
+          buildMsg(
+            'seed:csv:execute',
+            csvPayload({ records: ['Acme', 'Beta', 'Gamma', 'Delta'].map((name) => ({ name })) }),
+          ),
+        );
 
         expect(posted(deps, 'operation:completed')[0].payload as unknown).toEqual({
           operationId: OPERATION_ID,
           result: { aborted: true, insertedCount: 1, failedCount: 1 },
         });
+        // And the two of the file that never went.
         expect(posted(deps, 'seed:csv:execute:response')[0].payload as unknown).toEqual({
           insertedCount: 1,
           failedCount: 1,
           errors: ['REQUIRED_FIELD_MISSING: Name'],
           cancelled: true,
+          notSent: 2,
         });
       });
 

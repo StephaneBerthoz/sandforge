@@ -32,7 +32,8 @@ export function objectErrorLines(errors: readonly string[]): string[] {
  * counted linked, as the lines under it say them, not among the records
  * skipped: on a scratch org it read "0 processed, 0 succeeded, 0 failed, 1
  * skipped" over "1 record(s) linked to the contact role the platform wrote".
- * The result keeps them among its `skipped`.
+ * The result keeps them among its `skipped`. Those a stop kept from an object
+ * are counted last, never sent.
  */
 export function objectCountsLine(
   result: Pick<SyncObjectResult, 'objectApiName'> &
@@ -43,6 +44,7 @@ export function objectCountsLine(
         | 'success'
         | 'failed'
         | 'skipped'
+        | 'notSent'
         | 'writtenByThePlatform'
         | 'directRelations'
         | 'linkedToExisting'
@@ -55,7 +57,8 @@ export function objectCountsLine(
   return (
     `${result.objectApiName}: ${result.processed ?? 0} processed, ${result.success ?? 0} ` +
     `succeeded, ${result.failed ?? 0} failed, ${skipped} skipped` +
-    (linked > 0 ? `, ${linked} linked` : '')
+    (linked > 0 ? `, ${linked} linked` : '') +
+    (result.notSent ? `, ${result.notSent} never sent` : '')
   );
 }
 

@@ -1411,6 +1411,12 @@ export interface SyncObjectResult {
   success: number;
   failed: number;
   skipped: number;
+  /**
+   * Of an object a stop cut part way, the records read to be written that were
+   * never sent, which `processed` leaves out: without them the object read as
+   * written whole. Absent otherwise.
+   */
+  notSent?: number;
   /** Of the records written, those the target held with other values: see `conflictsSettled`. */
   conflictCount: number;
   errors: string[];

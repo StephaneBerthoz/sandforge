@@ -5,12 +5,14 @@
 
 import type { AuditObjectCounts } from '@sandforge/shared';
 import { emptyCounts } from '../../modules/audit/auditTrail.js';
+import type { LoadWritten } from '../../modules/frozendataset/FrozenDatasetLoader.js';
 import type { FrozenLoadReport } from '../../modules/frozendataset/index.js';
 import type { EndCount } from '../../modules/monitor/LiveOperationTracker.js';
 import { wentThrough } from './liveRun.js';
 
 /** What a load wrote before its end, or by the time it stopped. */
-type Loaded = Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>;
+type Loaded = Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'> &
+  Pick<LoadWritten, 'notReached'>;
 
 /** The records a load wrote, removed or had refused, per object. */
 export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
@@ -30,6 +32,9 @@ export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
     if (rows > otherFormOnly) {
       counts.writtenWithoutFields = (counts.writtenWithoutFields ?? 0) + rows - otherFormOnly;
     }
+  }
+  for (const { objectApiName, records } of report.notReached ?? []) {
+    countsOf(objectApiName).notSent = records;
   }
   for (const placeholder of report.placeholders) {
     countsOf(placeholder.placeholderObjectApiName).created += 1;
@@ -66,8 +71,14 @@ export function frozenContactPointsAudit({
     : {};
 }
 
-/** The records a load went through: those above, and those it found in the target and kept. */
+/**
+ * The records a load went through: those above, and those it found in the
+ * target and kept — out of those it was to go through, when a stop kept some.
+ */
 export function loadedRecords(report: Loaded): EndCount {
+  const objects = frozenAuditObjects(report);
   const reused = report.perObject.reduce((sum, object) => sum + object.reused, 0);
-  return { records: wentThrough(frozenAuditObjects(report)).records + reused };
+  const notSent = objects.reduce((sum, object) => sum + (object.notSent ?? 0), 0);
+  const records = wentThrough(objects).records + reused;
+  return notSent > 0 ? { records, of: records + notSent } : { records };
 }

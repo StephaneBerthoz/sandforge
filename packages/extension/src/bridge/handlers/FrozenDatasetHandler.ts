@@ -37,7 +37,6 @@ import type {
   FrozenSelectionSummary,
   FrozenSentAgainForALock,
   FrozenStatusInfo,
-  FrozenWrittenBeforeStop,
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
   GuardDecision,
@@ -389,6 +388,7 @@ import {
 import { gateLoadTier } from '../../modules/frozendataset/loadTierGate.js';
 import { lockResentOfAStoppedLoad } from '../../modules/frozendataset/lockResentWrites.js';
 import { recordsWritten, wroteOrMayHave } from '../../modules/frozendataset/loadWrote.js';
+import { writtenPerObjectPart } from '../../modules/frozendataset/writtenBeforeStop.js';
 import { makeFolderOf } from '../../modules/frozendataset/sasFolder.js';
 import { newDatasetDir, newSasDir, sasRefusalDetail } from './frozenSasPlace.js';
 import {
@@ -1298,55 +1298,6 @@ function lockResentPart(
 ): { sentAgainForALock: FrozenSentAgainForALock[] } | Record<string, never> {
   const sentAgainForALock = lockResentOfAStoppedLoad(written);
   return sentAgainForALock.length > 0 ? { sentAgainForALock } : {};
-}
-
-/**
- * What a load a cancel or a failure stopped had written per object before
- * it, as its error carries it (`writtenPerObject`): the records it inserted,
- * the placeholders it created, the records the target refused, and what its
- * reload's purge deleted or deactivated, in the order the load reached them.
- * No report follows such a load: what it created per object was in its
- * English message alone, and the panel said its count. Nothing when it wrote
- * and was refused nothing.
- */
-function writtenPerObjectPart(
-  written: LoadWritten,
-): { writtenPerObject: FrozenWrittenBeforeStop[] } | Record<string, never> {
-  const byObject = new Map<string, FrozenWrittenBeforeStop>();
-  const of = (objectApiName: string): FrozenWrittenBeforeStop => {
-    let counts = byObject.get(objectApiName);
-    if (!counts) {
-      counts = {
-        objectApiName,
-        inserted: 0,
-        placeholders: 0,
-        failed: 0,
-        deleted: 0,
-        deactivated: 0,
-      };
-      byObject.set(objectApiName, counts);
-    }
-    return counts;
-  };
-  for (const object of written.perObject) {
-    const counts = of(object.objectApiName);
-    counts.inserted += object.inserted;
-    counts.failed += object.failed.length;
-  }
-  for (const placeholder of written.placeholders)
-    of(placeholder.placeholderObjectApiName).placeholders++;
-  for (const [objectApiName, rows] of Object.entries(written.purge.deleted)) {
-    of(objectApiName).deleted += rows;
-  }
-  for (const [objectApiName, rows] of Object.entries(written.purge.deactivated)) {
-    of(objectApiName).deactivated += rows;
-  }
-  const writtenPerObject = [...byObject.values()].filter(
-    (counts) =>
-      counts.inserted + counts.placeholders + counts.failed + counts.deleted + counts.deactivated >
-      0,
-  );
-  return writtenPerObject.length > 0 ? { writtenPerObject } : {};
 }
 
 /**

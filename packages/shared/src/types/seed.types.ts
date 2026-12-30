@@ -1,5 +1,6 @@
 import type { MutedAutomation, MutePlan } from '../utils/automation-mute.js';
 import type { RequiredFieldUnmapped } from '../utils/required-fields.js';
+import type { SeedObjectRecords } from '../utils/seed-objects.js';
 import type { UUID, ISODateString, ApiName, StorageFitBudget } from './common.types.js';
 import type {
   ForgeCalledFlowUnread,
@@ -262,6 +263,14 @@ export interface SeedExecutionResult {
    * in the org; its status is never `success`.
    */
   cancelled?: boolean;
+  /**
+   * Set beside `cancelled`: the records the run was to create and never sent,
+   * by object, of the one the stop cut and of each it never reached, or had
+   * skipped. Counted out of what it reached alone, a seed stopped at 26 of
+   * its 35 records read as one that wrote its 26. Absent when the stop kept
+   * none from it.
+   */
+  notSent?: SeedObjectRecords[];
   /**
    * Set beside `cancelled` when nobody asked for the stop: the run's own file
    * could not take the line of a call, so the call was not sent, nor any

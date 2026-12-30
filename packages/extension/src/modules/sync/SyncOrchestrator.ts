@@ -8048,19 +8048,22 @@ function createEmptyResult(objectConfig: SyncObjectConfig): SyncObjectResult {
   };
 }
 
-/** The result of an object whose write a stop cut short: the records it wrote before. */
+/** The result of an object whose write a stop cut short: the records it wrote before, and how many it never sent. */
 function resultOfStopped(
   objectConfig: SyncObjectConfig,
   err: WriteCancelledError,
 ): SyncObjectResult {
-  return buildObjectResult(
-    objectConfig.objectApiName,
-    objectConfig.operation,
-    err.written,
-    err.notes,
-    err.lookupsLeftOut,
-    err.writtenWithoutFields,
-  );
+  return {
+    ...buildObjectResult(
+      objectConfig.objectApiName,
+      objectConfig.operation,
+      err.written,
+      err.notes,
+      err.lookupsLeftOut,
+      err.writtenWithoutFields,
+    ),
+    ...(err.notSent > 0 ? { notSent: err.notSent } : {}),
+  };
 }
 
 /**

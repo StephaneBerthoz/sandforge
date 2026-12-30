@@ -11,6 +11,7 @@ import {
   journalStopOf,
   journalStoppedLine,
   leftAtTheStop,
+  notReachedOf,
   leftToTakeUp,
   removalNotKept,
   stoppedByJournal,
@@ -142,6 +143,40 @@ describe('how a clone whose rows were not all sent goes on', () => {
         'Contact.A__c on 1 record(s): 003C',
     ]);
     expect(leftAtTheStop({ errors: [orders] }, 'TGT')).toEqual([]);
+  });
+
+  it('counts the records a stop kept from the target out of those the run had read, by object', () => {
+    // "success: 26" alone read as a clone of 26 records, where it had read 35.
+    expect(
+      leftAtTheStop(
+        {
+          errors: [],
+          readByObject: [
+            { objectApiName: 'Account', read: 20 },
+            { objectApiName: 'Contact', read: 15 },
+          ],
+          notSentByObject: [{ objectApiName: 'Contact', notSent: 9 }],
+          notReached: ['Case', 'Task'],
+        },
+        'TGT',
+      ),
+    ).toEqual([
+      'never sent to TGT: Contact: 9 of the 15 record(s) read',
+      'not reached: Case, Task',
+    ]);
+  });
+
+  it('names the objects a stop came before, and neither those it began nor those left out of the run', () => {
+    const nodes = [
+      { objectApiName: 'Account', included: true },
+      { objectApiName: 'Contact', included: true },
+      { objectApiName: 'Case', included: true },
+      { objectApiName: 'Lead', included: false },
+    ];
+    expect(notReachedOf({ nodes }, new Set(['Account', 'Contact']))).toEqual({
+      notReached: ['Case'],
+    });
+    expect(notReachedOf({ nodes }, new Set(['Account', 'Contact', 'Case']))).toEqual({});
   });
 
   it('names the orders and contracts left as drafts, and what gives them their status back', () => {

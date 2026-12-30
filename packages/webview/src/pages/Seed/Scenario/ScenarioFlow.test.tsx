@@ -493,7 +493,7 @@ describe('ScenarioFlow — a scenario from its review to its test file', () => {
     });
 
     const spoken = screen.getByTestId('scenario-result-status').textContent;
-    expect(spoken).toMatch(/^Stopped after creating \d+ records? in /);
+    expect(spoken).toMatch(/^Stopped after creating \d+ of \d+ records in /);
     expect(spoken).toContain('Free some disk space, or restore the right to write there.');
     const summary = screen.getByTestId('scenario-result-summary').textContent;
     expect(summary).toContain('Stopped');

@@ -981,6 +981,8 @@ export class SeedCsvHandler implements DomainHandler {
       const failedCount = outcomes.length - insertedCount;
       /** The rows it went through, for Live Operations: its last progress was before its last call. */
       const wentThrough = { records: outcomes.length, of: sentRows.length + notSent.length };
+      /** The rows a stop kept from the org, neither written nor refused. */
+      const neverSent = cancelled ? wentThrough.of - wentThrough.records : 0;
       /** The rows kept back that the errors name, for the page to say them in its language. */
       const rowsNotSent = notSent
         .map((kept) => ({ said: kept.errors[0], ...kept.notSent }))
@@ -1050,6 +1052,7 @@ export class SeedCsvHandler implements DomainHandler {
                 ? { upserted: insertedCount }
                 : { created: insertedCount }),
               failed: failedCount,
+              ...(neverSent > 0 ? { notSent: neverSent } : {}),
               ...(withoutAddress ? { writtenWithoutFields: withoutAddress.rows } : {}),
             },
           ],
@@ -1072,6 +1075,7 @@ export class SeedCsvHandler implements DomainHandler {
         errors,
         ...(rowsNotSent.length > 0 ? { rowsNotSent } : {}),
         ...(cancelled ? { cancelled: true } : {}),
+        ...(neverSent > 0 ? { notSent: neverSent } : {}),
         ...(stoppedByItsFile ? { stoppedFor: stops.said() } : {}),
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
         ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),

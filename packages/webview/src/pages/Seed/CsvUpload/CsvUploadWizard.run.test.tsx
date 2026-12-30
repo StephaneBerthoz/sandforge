@@ -386,8 +386,26 @@ describe('CsvUploadWizard, once the import is asked to run', () => {
       'Cancelled: 2 records imported before the stop stay in the org',
     );
     expect(screen.queryByText('2 records inserted')).toBeNull();
+    expect(screen.queryByTestId('csv-never-sent')).toBeNull();
     expect(screen.getByTestId('csv-cancel-button')).toBeDefined();
     expect(onRunningChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('says how many rows of the file a stop kept from being sent, beside those it let in', () => {
+    // Read alone, the two imported were the whole file.
+    csvState = executeStep({
+      executionStatus: 'complete',
+      executionResult: {
+        insertedCount: 2,
+        failedCount: 1,
+        errors: ['REQUIRED_FIELD_MISSING: Name'],
+        cancelled: true,
+        notSent: 7,
+      },
+    });
+    render(<CsvUploadWizard onBack={vi.fn()} />);
+
+    expect(screen.getByTestId('csv-never-sent').textContent).toBe('7 rows of the file never sent');
   });
 
   it('says an import its own file stopped was stopped, and why, where it read as cancelled by the person', () => {

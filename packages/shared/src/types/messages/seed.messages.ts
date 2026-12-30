@@ -583,6 +583,8 @@ export interface SeedCsvExecuteResponse extends BaseMessage {
     rowsNotSent?: CsvRowNotSent[];
     /** Set when the import stopped before all its rows were written, by a cancel or by itself. */
     cancelled?: boolean;
+    /** Set beside `cancelled`: the rows of the file it never sent. Absent when it had sent them all. */
+    notSent?: number;
     /**
      * Why it stopped with nobody cancelling it: the file that keeps what it
      * creates could not be written. Among {@link errors} too, first.

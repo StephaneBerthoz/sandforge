@@ -1790,7 +1790,7 @@ describe('QuickSeedFlow', () => {
       render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
 
       expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
-        'Stopped after creating 20 records in the org.',
+        'Stopped after creating 20 of 150 records in the org.',
       );
     });
 
@@ -1824,10 +1824,10 @@ describe('QuickSeedFlow', () => {
       render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
 
       const spoken = screen.getByTestId('quick-seed-result-status').textContent;
-      expect(spoken).toMatch(/^Stopped after creating 50 records in the org\./);
+      expect(spoken).toMatch(/^Stopped after creating 50 of 150 records in the org\./);
       expect(spoken).toContain('Free some disk space, or restore the right to write there.');
       expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
-        'Stopped after creating 50 records in the org.',
+        'Stopped after creating 50 of 150 records in the org.',
       );
       const note = screen.getByTestId('quick-seed-result-stopped-by-file');
       expect(note.textContent).toContain('The seed stopped by itself');

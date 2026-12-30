@@ -781,6 +781,7 @@ describe('DataSync — a record type the running user cannot use', () => {
     expect(stopped).toBeInstanceOf(WriteCancelledError);
     // Acme was held, Globex written, Hooli never reached.
     expect((stopped as WriteCancelledError).written.map((o) => o.success)).toEqual([false, true]);
+    expect((stopped as WriteCancelledError).notSent).toBe(1);
     expect((stopped as WriteCancelledError).notes).toEqual([
       expect.stringMatching(/^RECORD_TYPE_UNAVAILABLE: 1 Account record uses record type Partner/),
     ]);

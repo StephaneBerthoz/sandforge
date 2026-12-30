@@ -1057,6 +1057,12 @@ describe('sandforge-clone summary', () => {
     ];
 
     expect(jsonResult(summary({ readByObject })).readByObject).toEqual(readByObject);
+    // Of a clone a stop cut, those of them never sent; no such key on one that went to its end.
+    const notSentByObject = [{ objectApiName: 'Contact', notSent: 9 }];
+    expect(jsonResult(summary({ readByObject, notSentByObject })).notSentByObject).toEqual(
+      notSentByObject,
+    );
+    expect(jsonResult(summary({ readByObject }))).not.toHaveProperty('notSentByObject');
   });
 
   it('does not call a dry run that found records to insert a failure', () => {

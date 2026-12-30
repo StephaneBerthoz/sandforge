@@ -16,7 +16,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { SyncEarlierCopiesNotice } from '../SyncEarlierCopies';
 import { SyncRunRemoval } from '../syncRemovalParts';
-import { SyncObjectNotes, SyncRunOutcome, syncNotesOf } from '../SyncOutcome';
+import { SyncObjectNotes, SyncRunOutcome, syncNotesOf, writtenOfObject } from '../SyncOutcome';
 import { SyncWrittenLines, hasWrittenLines } from '../SyncWrittenLines';
 import { stillRanOf } from '../../shared/RecordTypeGivenLine';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -182,7 +182,7 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
             <Card key={obj.objectApiName}>
               <CardHeader
                 title={obj.objectApiName}
-                subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
+                subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${writtenOfObject(obj)}`}
               />
               {(readCutOf(result, obj.objectApiName) !== undefined ||
                 obj.standardPricebookMatched ||

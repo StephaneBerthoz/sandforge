@@ -88,6 +88,7 @@ import {
   journalStoppedLine,
   leftAtTheStop,
   leftToTakeUp,
+  notReachedOf,
   setSinceLines,
   stoppedByJournal,
   stoppedOnAnErrorLine,
@@ -2521,7 +2522,10 @@ export function dryRunAdminChanges(
  * @param readCeiling - The most rows one read of an object took
  *   (`--max-records-per-object`), for `truncatedObjects`.
  */
-export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
+export function jsonResult(
+  summary: ExecutionSummary & { notReached?: string[] },
+  readCeiling?: number,
+) {
   const truncated = truncatedObjectsOf(summary, readCeiling);
   return {
     successCount: summary.successCount,
@@ -2593,6 +2597,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
     // Per object, the rows the run read to clone: the size of the clone,
     // where discovery counted each whole table.
     readByObject: summary.readByObject,
+    ...(summary.notSentByObject ? { notSentByObject: summary.notSentByObject } : {}),
+    ...(summary.notReached ? { notReached: summary.notReached } : {}),
     // The objects whose read failed: a failure of the run each, though none
     // counts in failedCount, as the clone never learned how many rows it held.
     failedReads: summary.failedReads,
@@ -7710,7 +7716,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    *   its counts, and a CI job reading the summary took it for a success.
    */
   const runDocument = (
-    counted: ExecutionSummary,
+    counted: Parameters<typeof jsonResult>[0],
     at: Date,
     state: { running?: true; interrupted?: true; error?: string } = {},
     ended?: ForgeRunStatus,
@@ -8158,6 +8164,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
 
   let summary: ExecutionSummary;
   const outcomeLine = objectOutcomePrinter(graph);
+  /** The objects the run began, or settled without: a stop came before the others. */
+  const reached = new Set<string>();
   const zeros = zeroObjectsFold(args.dryRun);
   const executor = new ForgeExecutor({
     ...executorDeps,
@@ -8292,6 +8300,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         (event) => {
           const line = outcomeLine(event);
           if (line && !zeros.holds(line)) say(line);
+          reached.add(event.objectName);
           if (args.summary && OBJECT_ENDS.has(event.status)) keepSoFar();
         },
         withTheJournal(
@@ -8434,7 +8443,10 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       endRefused(refused, gate ? alsoRefusedAtGate : [], sampleRefusalExit(refusedBefore.code));
     }
     if (unkept?.sentNothing) endRefused(journalNotBegun(journalPath ?? storagePath, err));
-    const partial = stoppedPartial && (await whatItLeft(stoppedPartial));
+    const partial = stoppedPartial && {
+      ...(await whatItLeft(stoppedPartial)),
+      ...notReachedOf(graph, reached),
+    };
     const byTheUser = cancelled;
     // Its target gone part way, or its journal full, the run says what it wrote
     // as a cancelled one does, and how it is taken up: a stack trace said neither.

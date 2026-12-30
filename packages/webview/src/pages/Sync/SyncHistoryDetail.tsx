@@ -17,7 +17,7 @@ import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
 import { syncRunWroteRecords } from './syncRunWrote';
 import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
 import { SyncEarlierCopiesNotice } from './SyncEarlierCopies';
-import { SyncObjectNotes, syncNotesOf } from './SyncOutcome';
+import { SyncObjectNotes, syncNotesOf, writtenOfObject } from './SyncOutcome';
 import { useSyncNoteText } from './syncNoteParts';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
@@ -215,7 +215,7 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
           <Card key={obj.objectApiName} data-testid={`object-result-${obj.objectApiName}`}>
             <CardHeader
               title={obj.objectApiName}
-              subtitle={`${t(`syncParts.operations.${obj.operation}`)} - ${obj.success}/${obj.processed}`}
+              subtitle={`${t(`syncParts.operations.${obj.operation}`)} - ${writtenOfObject(obj)}`}
             />
             <CardBody>
               <div
@@ -239,6 +239,11 @@ export const SyncHistoryDetail: React.FC<SyncHistoryDetailProps> = ({ rewound })
                 {linkedOf(obj) > 0 && (
                   <span>
                     {t('sync.history.linkedCount')}: {linkedOf(obj)}
+                  </span>
+                )}
+                {(obj.notSent ?? 0) > 0 && (
+                  <span className="text-status-warning">
+                    {t('sync.history.notSentCount')}: {obj.notSent}
                   </span>
                 )}
               </div>

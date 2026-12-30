@@ -1421,6 +1421,11 @@ describe('SeedOrchestrator — a cancel stops the run', () => {
     expect(result.totalRecordsCreated).toBe(2);
     // What it reached was written, and the run is still not a success.
     expect(result.status).toBe('partial');
+    // And what the stop kept from it, by object.
+    expect(result.notSent).toEqual([
+      { objectApiName: 'Contact', recordCount: 2 },
+      { objectApiName: 'Case', recordCount: 2 },
+    ]);
   });
 
   it('inserts nothing of an object whose records were being generated when the cancel came', async () => {
@@ -1475,6 +1480,12 @@ describe('SeedOrchestrator — a cancel stops the run', () => {
     expect(insert).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ cancelled: true, status: 'partial', totalRecordsCreated: 1 });
     expect(result.objectResults.map((r) => r.objectApiName)).toEqual(['Account']);
+    // Account was cut after its first record: the other is said with the objects never reached.
+    expect(result.notSent).toEqual([
+      { objectApiName: 'Account', recordCount: 1 },
+      { objectApiName: 'Contact', recordCount: 2 },
+      { objectApiName: 'Case', recordCount: 2 },
+    ]);
     // The Grappe view is told the run is over.
     expect(events.at(-1)).toBe('grappe:completed');
   });

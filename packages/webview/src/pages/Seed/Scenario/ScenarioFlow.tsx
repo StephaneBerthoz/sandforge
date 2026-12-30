@@ -24,7 +24,7 @@ import { orgOptionLabel } from '../../../utils/orgFormatters';
 import { useRunNoteText } from '../../../utils/useRunNotes';
 import { SeedAutomationNotice } from '../SeedAutomationNotice';
 import { SeedContactPointRulesNotice } from '../SeedContactPointRulesNotice';
-import { SeedObjectBadge, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';
+import { SeedObjectBadge, seedObjectsOf, SeedWrittenByThePlatformLine } from '../SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
@@ -118,9 +118,9 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
   /** Whether a removal left nothing of the run on screen. */
   const deleted = deletion?.whole === true;
 
-  const outcomeSpoken = result
-    ? seedEndSpoken(t, result, seedPlannedOf(preparation?.objects ?? [], result), runOrgName)
-    : '';
+  /** The records the run set out to create, which the page and the announcer both say. */
+  const planned = result ? seedPlannedOf(preparation?.objects ?? [], result) : 0;
+  const outcomeSpoken = result ? seedEndSpoken(t, result, planned, runOrgName) : '';
 
   return (
     <div ref={flowRef} className="flex flex-col gap-(--sf-space-3)" data-testid="scenario-flow">
@@ -434,7 +434,12 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
               </Badge>
             )}
             <span className="text-(--sf-text-primary)">
-              {t('seed.recordsCreated')}: <strong>{result.totalRecordsCreated}</strong>
+              {t('seed.recordsCreated')}:{' '}
+              <strong>
+                {result.totalRecordsCreated}
+                {/* Of all it was to create, for one a stop cut: alone, it read as the whole run. */}
+                {result.notSent && `/${planned}`}
+              </strong>
             </span>
             {result.totalRecordsFailed > 0 && (
               <span className="text-status-error">
@@ -455,41 +460,43 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
             testId="scenario-result-muted"
           />
 
-          {result.objectResults.map((object) => {
-            const refusals = refusalsOf(object, result.stoppedByFile);
-            return (
-              <Card key={object.objectApiName}>
-                <CardHeader
-                  title={object.objectApiName}
-                  action={<SeedObjectBadge result={object} />}
-                />
-                {(refusals.length > 0 || object.writtenByThePlatform || hasNotes(object)) && (
-                  <CardBody>
-                    {/* The contact roles linked to the one the platform wrote
+          {seedObjectsOf(result.objectResults, result.notSent).map(
+            ({ result: object, notSent }) => {
+              const refusals = refusalsOf(object, result.stoppedByFile);
+              return (
+                <Card key={object.objectApiName}>
+                  <CardHeader
+                    title={object.objectApiName}
+                    action={<SeedObjectBadge result={object} notSent={notSent} />}
+                  />
+                  {(refusals.length > 0 || object.writtenByThePlatform || hasNotes(object)) && (
+                    <CardBody>
+                      {/* The contact roles linked to the one the platform wrote
                       with their opportunity, which the badge alone said. */}
-                    <SeedWrittenByThePlatformLine
-                      result={object}
-                      testId={`scenario-result-written-by-the-platform-${object.objectApiName}`}
-                    />
-                    <SeedObjectNotes
-                      result={object}
-                      testId={`scenario-result-notes-${object.objectApiName}`}
-                    />
-                    {refusals.length > 0 && (
-                      <RecordErrorGroups
-                        objectApiName={object.objectApiName}
-                        errors={refusals}
-                        skips={object.skipped}
-                        recordsFailed={object.recordsFailed}
-                        module="seed"
-                        testIdPrefix="scenario-result"
+                      <SeedWrittenByThePlatformLine
+                        result={object}
+                        testId={`scenario-result-written-by-the-platform-${object.objectApiName}`}
                       />
-                    )}
-                  </CardBody>
-                )}
-              </Card>
-            );
-          })}
+                      <SeedObjectNotes
+                        result={object}
+                        testId={`scenario-result-notes-${object.objectApiName}`}
+                      />
+                      {refusals.length > 0 && (
+                        <RecordErrorGroups
+                          objectApiName={object.objectApiName}
+                          errors={refusals}
+                          skips={object.skipped}
+                          recordsFailed={object.recordsFailed}
+                          module="seed"
+                          testIdPrefix="scenario-result"
+                        />
+                      )}
+                    </CardBody>
+                  )}
+                </Card>
+              );
+            },
+          )}
 
           <ScenarioKnowledgeResult
             knowledge={result.knowledge}

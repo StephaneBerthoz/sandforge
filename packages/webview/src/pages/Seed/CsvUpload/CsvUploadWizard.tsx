@@ -543,6 +543,12 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                       {t('seed.csv.wizard.failed', { count: csv.executionResult.failedCount })}
                     </Badge>
                   )}
+                  {/* Neither imported nor failed: without them, what a stop let in read as the file. */}
+                  {(csv.executionResult.notSent ?? 0) > 0 && (
+                    <Badge variant="warning" data-testid="csv-never-sent">
+                      {t('seed.csv.wizard.neverSent', { count: csv.executionResult.notSent })}
+                    </Badge>
+                  )}
                 </div>
                 {/* What stopped it, when nobody did, apart from what refused rows. */}
                 {stoppedFor.length > 0 && (

@@ -10,12 +10,12 @@ const RUN = { totalRecordsCreated: 20, totalRecordsFailed: 0 };
 describe('seedEndSpoken', () => {
   it('says why a seed its own file stopped stopped, and nothing more of one a person did', () => {
     expect(seedEndSpoken(i18n.t, { ...RUN, cancelled: true, stoppedByFile: WHY }, 50, 'dev1')).toBe(
-      'Stopped after creating 20 records in dev1. The seed stopped by itself: the file on this ' +
+      'Stopped after creating 20 of 50 records in dev1. The seed stopped by itself: the file on this ' +
         'machine that lists what it creates could not be written, so nothing was sent after ' +
         'that. Free some disk space, or restore the right to write there.',
     );
     expect(seedEndSpoken(i18n.t, { ...RUN, cancelled: true }, 50, 'dev1')).toBe(
-      'Stopped after creating 20 records in dev1.',
+      'Stopped after creating 20 of 50 records in dev1.',
     );
   });
 

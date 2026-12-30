@@ -66,10 +66,14 @@ describe('seedOutcomeSentence', () => {
     ).toBe('Nothing was created in dev1. 25 records failed.');
   });
 
-  it('says a seed a cancel stopped stopped, after how many', () => {
+  it('says a seed a cancel stopped stopped, after how many of all it set out to create', () => {
     expect(
       seedOutcomeSentence(t, { stopped: true, created: 20, failed: 0, planned: 150, org: 'dev1' }),
-    ).toBe('Stopped after creating 20 records in dev1.');
+    ).toBe('Stopped after creating 20 of 150 records in dev1.');
+    // Stopped as its articles were linked: every record was in.
+    expect(
+      seedOutcomeSentence(t, { stopped: true, created: 150, failed: 0, planned: 150, org: 'dev1' }),
+    ).toBe('Stopped after creating 150 records in dev1.');
     expect(
       seedOutcomeSentence(t, { stopped: true, created: 0, failed: 0, planned: 150, org: 'dev1' }),
     ).toBe('Stopped: nothing was created in dev1.');
@@ -85,8 +89,8 @@ describe('seedOutcomeSentence', () => {
       'A call to dev1 was never answered: what it wrote there is not known. ' +
         'No other new record was written. 25 records failed.',
     );
-    expect(seedOutcomeSentence(t, { ...lost, created: 5, stopped: true })).toBe(
-      'Stopped after creating 5 records in dev1. 25 records failed.',
+    expect(seedOutcomeSentence(t, { ...lost, created: 5, planned: 30, stopped: true })).toBe(
+      'Stopped after creating 5 of 30 records in dev1. 25 records failed.',
     );
   });
 
@@ -261,6 +265,22 @@ describe('SeedObjectsTable', () => {
     const rows = screen.getAllByTestId('objects-row');
     expect(rows.map((row) => row.textContent)).toEqual(['Account25/25', 'Contact50/50']);
     expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('counts what a stop let each object write out of all it was to, those it never reached among them', () => {
+    render(
+      <SeedObjectsTable
+        results={[object(), object({ objectApiName: 'Contact', recordsCreated: 6 })]}
+        notSent={[
+          { objectApiName: 'Contact', recordCount: 44 },
+          { objectApiName: 'Case', recordCount: 5 },
+        ]}
+        testIds={TEST_IDS}
+      />,
+    );
+
+    const rows = screen.getAllByTestId('objects-row');
+    expect(rows.map((row) => row.textContent)).toEqual(['Account25/25', 'Contact6/50', 'Case0/5']);
   });
 
   it('opens under an object the notes of how it was written, and only under one that has some', () => {

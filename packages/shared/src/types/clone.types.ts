@@ -335,6 +335,12 @@ export interface CloneExecutionResult {
    */
   cancelled?: boolean;
   /**
+   * Set beside `cancelled`: the objects the stop came before, none of whose
+   * records was read, in the order the clone would have written them. Absent
+   * when it had come to them all.
+   */
+  notReached?: string[];
+  /**
    * Set beside `cancelled` when nobody asked for the stop: the clone's own
    * file could not take the line of a call, so neither that call nor any after
    * it was sent. Why, in the run's words, with what the disk said.

@@ -36,6 +36,13 @@ describe('SeedObjectBadge', () => {
     expect(screen.getByText('48/50')).toBeTruthy();
   });
 
+  it('counts what a stop let an object write out of all it was to, never as one it wrote whole', () => {
+    // Cut after 6 of its 10 records, it read a green "6/6".
+    render(<SeedObjectBadge result={result({ recordsCreated: 6 })} notSent={4} />);
+    const badge = screen.getByText('6/10');
+    expect(badge.className).toContain('status-warning');
+  });
+
   it('says an object the run wrote nothing of was skipped, not 0/0', () => {
     render(<SeedObjectBadge result={result({ errors: [SKIP], optional: true })} />);
     expect(screen.getByText('Skipped')).toBeTruthy();

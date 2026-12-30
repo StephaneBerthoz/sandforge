@@ -30,6 +30,14 @@ describe('syncAuditObjects', () => {
     ]);
   });
 
+  it('counts the records of an object a stop kept from being sent', () => {
+    expect(
+      syncAuditObjects([result({ operation: 'update', success: 6, failed: 1, notSent: 8 })]),
+    ).toEqual([
+      { objectApiName: 'Account', created: 0, updated: 6, deleted: 0, failed: 1, notSent: 8 },
+    ]);
+  });
+
   it('names the fields an object matched on fields found its records by, and no value', () => {
     const [counted] = syncAuditObjects([
       result({

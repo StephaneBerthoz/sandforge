@@ -52,6 +52,8 @@ export interface CsvExecutionResult {
   writtenWithoutFields?: SyncWrittenWithoutFields;
   /** Set when the import stopped before its end: the rows it wrote stay in the org. */
   cancelled?: boolean;
+  /** The rows of the file a stop kept from being sent. Absent when it had sent them all. */
+  notSent?: number;
   /** Why it stopped with nobody cancelling it, each among its errors too. */
   stoppedFor?: string[];
   /**

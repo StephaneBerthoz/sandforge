@@ -19,6 +19,15 @@ function sumOf(result: SyncExecutionResult, count: (object: SyncObjectResult) =>
 }
 
 /**
+ * The records of an object the run wrote, of all it was to: of one a stop cut
+ * part way, those never sent among them. Counted of those sent alone, an
+ * object stopped at 26 of its 35 records read "26/26".
+ */
+export function writtenOfObject(object: SyncObjectResult): string {
+  return `${object.success}/${object.processed + (object.notSent ?? 0)}`;
+}
+
+/**
  * What a run wrote and what the target refused of it. The totals of a result
  * count neither the records a delta run deleted as the source had, nor the
  * deletes refused, nor the records an earlier run left without a lookup that
@@ -29,6 +38,8 @@ function countsOf(result: SyncExecutionResult): {
   synced: number;
   /** Of the records it sent to be written, those refused. */
   unwritten: number;
+  /** The records a stop kept from the object it cut. */
+  notSent: number;
   /** The records of the objects its configuration deletes. */
   removed: number;
   /** The records it deleted because the source had. */
@@ -45,6 +56,7 @@ function countsOf(result: SyncExecutionResult): {
   return {
     synced: written > 0 ? written : set,
     unwritten: written > 0 ? result.totalFailed - deletes('failed') : 0,
+    notSent: sumOf(result, (object) => (object.operation === 'delete' ? 0 : (object.notSent ?? 0))),
     removed,
     deleted: sumOf(result, (object) => object.delta?.deleted ?? 0),
     failed: result.totalFailed + sumOf(result, (object) => object.delta?.deleteFailed ?? 0),
@@ -58,14 +70,14 @@ const stoppedEarly = (result: SyncExecutionResult): boolean =>
 /**
  * The run in one sentence: what it wrote and where, what it deleted, as its
  * configuration asks or as the source had, and how many records failed. "Of" only when the target refused
- * some: what a run skips, an earlier run copied, or the target held.
+ * some, or a stop kept some from the object it cut: what a run skips, an earlier run copied, or the target held.
  */
 export function syncOutcomeSentence(
   t: TFunction,
   result: SyncExecutionResult,
   org: string,
 ): string {
-  const { synced, unwritten, removed, deleted, failed } = countsOf(result);
+  const { synced, unwritten, notSent, removed, deleted, failed } = countsOf(result);
   const where = org || t('syncParts.outcome.theTarget');
   const count = { count: synced, formatted: formatNumber(synced), org: where };
   const said: string[] = [];
@@ -74,7 +86,12 @@ export function syncOutcomeSentence(
   } else if (stoppedEarly(result)) {
     said.push(
       synced > 0
-        ? t('syncParts.outcome.stopped', count)
+        ? notSent > 0
+          ? t('syncParts.outcome.stoppedOfRead', {
+              ...count,
+              total: formatNumber(synced + unwritten + notSent),
+            })
+          : t('syncParts.outcome.stopped', count)
         : removed + deleted > 0
           ? t('syncParts.outcome.stoppedEarly')
           : t('syncParts.outcome.stoppedNothing', { org: where }),
@@ -205,7 +222,9 @@ const SyncRunOutcomeLines: React.FC<SyncRunOutcomeLinesProps> = ({ result, org, 
   const short = syncObjectsShort(result);
   const owed = objectsOf(result, deletionsOwed);
   const leftOut = objectsOf(result, leftOutWhole);
-  const why = useRunErrorText(result.cancelled ? undefined : result.error);
+  // Of a run a person stopped, the objects it had not come to: its sentence
+  // counts none of them. Nothing more than the sentence says, it is left out.
+  const why = useRunErrorText(result.error === 'Cancelled.' ? undefined : result.error);
   const line = (id: string, text: string): React.ReactNode => (
     <p className="text-xs text-text-primary" data-testid={`${testId}-${id}`}>
       {text}

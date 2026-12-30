@@ -14,6 +14,7 @@ import {
   syncNotesOf,
   syncObjectsShort,
   syncOutcomeSentence,
+  writtenOfObject,
 } from './SyncOutcome';
 
 /** An object of 100 accounts, all written. */
@@ -149,6 +150,15 @@ describe('syncOutcomeSentence', () => {
       'one a cancel stopped',
       runOf([ACCOUNT], { status: 'partial', cancelled: true }),
       'Stopped after syncing 100 records into UAT.',
+    ],
+    [
+      // Its first 26 sent of the 35 it had read, it read "after syncing 26 records", and "26/26" under it.
+      'one a cancel stopped part way through an object',
+      runOf([{ ...ACCOUNT, processed: 26, success: 26, notSent: 9 }], {
+        status: 'partial',
+        cancelled: true,
+      }),
+      'Stopped after syncing 26 records into UAT, of the 35 it had read.',
     ],
     [
       // Its error says why; the sentence read as that of a run that went through.
@@ -461,23 +471,31 @@ describe('SyncRunOutcome', () => {
     expect(screen.queryByTestId('sync-result-refusals')).toBeNull();
   });
 
-  it('leaves the reason of a run the person cancelled to the sentence', () => {
-    render(
+  it('names the objects a run the person cancelled had not come to, which its sentence counts none of', () => {
+    const cancelledWith = (error: string): React.JSX.Element => (
       <SyncRunOutcome
-        result={runOf([ACCOUNT], {
-          status: 'partial',
-          cancelled: true,
-          error: 'Cancelled before Case was synced.',
-        })}
+        result={runOf([ACCOUNT], { status: 'partial', cancelled: true, error })}
         org="UAT"
         testId="sync-result"
       >
         <p />
-      </SyncRunOutcome>,
+      </SyncRunOutcome>
     );
-    expect(screen.getByTestId('sync-result-header').textContent).toBe(
+    const { rerender } = render(cancelledWith('Cancelled before Case was synced.'));
+    expect(screen.getByTestId('sync-result-sentence').textContent).toBe(
       'Stopped after syncing 100 records into UAT.',
     );
+    expect(screen.getByTestId('sync-result-why').textContent).toBe(
+      'Cancelled before Case was synced.',
+    );
+    // Said by the sentence whole, it is not said again.
+    rerender(cancelledWith('Cancelled.'));
+    expect(screen.queryByTestId('sync-result-why')).toBeNull();
+  });
+
+  it('counts an object a stop cut out of all the records read of it', () => {
+    expect(writtenOfObject({ ...ACCOUNT, processed: 26, success: 25, notSent: 9 })).toBe('25/35');
+    expect(writtenOfObject(ACCOUNT)).toBe('100/100');
   });
 
   it.each<[string, SyncExecutionResult, string]>([

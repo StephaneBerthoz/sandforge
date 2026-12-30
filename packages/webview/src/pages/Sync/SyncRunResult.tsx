@@ -15,7 +15,7 @@ import { SyncDeltaLine } from './SyncDeltaLine';
 import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
-import { SyncObjectNotes, SyncRunOutcome, syncNotesOf } from './SyncOutcome';
+import { SyncObjectNotes, SyncRunOutcome, syncNotesOf, writtenOfObject } from './SyncOutcome';
 import { SyncPricebookLine } from './SyncPricebookLine';
 import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
 import { SyncRelatedLines } from './SyncRelatedLines';
@@ -104,7 +104,7 @@ export const SyncRunResult: React.FC<SyncRunResultProps> = ({ result, targetOrg,
         <Card key={obj.objectApiName}>
           <CardHeader
             title={obj.objectApiName}
-            subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
+            subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${writtenOfObject(obj)}`}
           />
           {(readCutOf(result, obj.objectApiName) !== undefined ||
             obj.delta ||

@@ -190,7 +190,8 @@ import {
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { seedLocaleOf } from '../../modules/seed/seedLocale.js';
 import { ownObjectsOrgOf, readOrgOwnObjects } from '../../modules/seed/orgOwnObjects.js';
-import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { seedAuditObjects } from '../../modules/seed/seedAudit.js';
 import { RUN_CANCELLED } from '../../modules/forge/forgeAudit.js';
 import { removalOrg } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn } from '../../modules/forge/movedDates.js';
@@ -3117,11 +3118,7 @@ export class SeedOpsHandler implements DomainHandler {
             ? { code: RUN_CANCELLED }
             : {}),
         guard: guardDecision,
-        objects: result.objectResults.map((object) => ({
-          ...emptyCounts(object.objectApiName),
-          created: object.recordsCreated,
-          failed: object.recordsFailed,
-        })),
+        objects: seedAuditObjects(result),
         source,
         ...(result.mutedAutomation ? { muted: auditMutedOf(result.mutedAutomation) } : {}),
         ...(result.checkpoint?.state === 'taken'

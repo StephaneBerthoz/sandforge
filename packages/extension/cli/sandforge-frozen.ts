@@ -1965,13 +1965,14 @@ function writtenBeforeStopLines(
   run: string,
 ): string[] {
   const lines = entries.flatMap(
-    ({ objectApiName, inserted, placeholders, failed, deleted, deactivated }) => {
+    ({ objectApiName, inserted, placeholders, failed, deleted, deactivated, notSent }) => {
       const parts = [
         ...(inserted > 0 ? [`${inserted} inserted`] : []),
         ...(placeholders > 0 ? [`${placeholders} placeholder(s) created`] : []),
         ...(failed > 0 ? [`${failed} refused by the target`] : []),
         ...(deleted > 0 ? [`${deleted} deleted by the purge`] : []),
         ...(deactivated > 0 ? [`${deactivated} deactivated by the purge`] : []),
+        ...(notSent ? [`${notSent} never sent`] : []),
       ];
       return parts.length > 0 ? [`  ${objectApiName}: ${parts.join(', ')}`] : [];
     },

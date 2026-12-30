@@ -4965,17 +4965,37 @@ describe('ForgeResults', () => {
       ).toBe(true);
     });
 
-    it('says a run a cancel stopped stopped, after how many records', () => {
+    it('says a run a cancel stopped stopped, after how many of the records it had read, and what it never reached', () => {
+      // Cut on its first object, it read "Stopped after copying 3 records" over a rate of what it had read alone.
+      const graph = makeMockGraph();
+      mockGraph = {
+        ...graph,
+        nodes: graph.nodes.map((node, at) => ({
+          ...node,
+          status: at === 0 ? ('stopped' as const) : ('idle' as const),
+        })),
+      };
       mockResult = Object.assign(COPIED(), {
         status: 'partial' as const,
         cancelled: true,
         createdCount: 3,
+        readByObject: [{ objectApiName: 'Account', read: 10 }],
       }) as typeof mockResult;
       render(<ForgeResults />);
 
       expect(screen.getByTestId('forge-results-outcome-sentence').textContent).toBe(
-        'Stopped after copying 3 records into QA-SANDBOX.',
+        'Stopped after copying 3 records into QA-SANDBOX, of the 10 it had read.',
       );
+      // Not an object left out of the run, which it was never to reach.
+      const others = graph.nodes
+        .slice(1)
+        .filter((node) => node.included)
+        .map((node) => node.objectApiName);
+      expect(others.length).toBeLessThan(graph.nodes.length - 1);
+      expect(screen.getByTestId('forge-results-not-reached').textContent).toBe(
+        `Not reached before the run stopped: ${others.join(', ')}.`,
+      );
+      expect(screen.getByTestId('forge-results-status').textContent).toContain('Not reached');
     });
 
     it('opens the copy of the record the run cloned with the one primary button, under the sentence', () => {

@@ -6,7 +6,12 @@ import { seedObjectRecords } from '@sandforge/shared';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { formatNumber } from '../../utils/formatters';
 import { unansweredSentence } from '../../utils/unansweredRun';
-import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
+import {
+  SeedObjectBadge,
+  seedObjectsOf,
+  SeedWrittenByThePlatformLine,
+  wasSkipped,
+} from './SeedObjectBadge';
 import { hasNotes, SeedObjectNotes } from './SeedObjectNotes';
 import { refusalsOf } from './SeedRunStop';
 
@@ -28,6 +33,11 @@ export interface SeedOutcomeSentenceInput {
   failed: number;
   /** The records it set out to create ({@link seedPlannedOf}). */
   planned: number;
+  /**
+   * `planned` counts the records of the objects it read alone, a clone's: one
+   * a stop cut knows no more of what it had left to read.
+   */
+  plannedAsRead?: boolean;
   /** The org never answered a call of the run: it may hold records none of these counts. */
   unanswered?: boolean;
   /** The org it wrote to, as the user knows it; empty when the page does not know it. */
@@ -38,28 +48,43 @@ export interface SeedOutcomeSentenceInput {
  * The seed's results, in one sentence: what it created and where, and how
  * many records failed. "Of" only when it created fewer than it set out to,
  * so a seed that created all it sent does not read short, and one that
- * skipped an object does, though no record failed.
+ * skipped an object, or that a stop cut, does, though no record failed.
  */
 export function seedOutcomeSentence(
   t: TFunction,
-  { stopped, created, failed, planned, unanswered, org }: SeedOutcomeSentenceInput,
+  {
+    stopped,
+    created,
+    failed,
+    planned,
+    plannedAsRead = false,
+    unanswered,
+    org,
+  }: SeedOutcomeSentenceInput,
 ): string {
   const where = org || t('seed.results.outcome.theOrg');
   const count = { count: created, formatted: formatNumber(created), org: where };
-  const counted = stopped
-    ? created > 0
-      ? t('seed.results.outcome.stopped', count)
-      : t('seed.results.outcome.stoppedNothing', { org: where })
-    : created === 0
-      ? t('seed.results.outcome.nothing', { org: where })
-      : created < planned
-        ? t('seed.results.outcome.createdOf', {
-            count: planned,
-            created: formatNumber(created),
-            total: formatNumber(planned),
-            org: where,
-          })
-        : t('seed.results.outcome.created', count);
+  const ofAll = {
+    count: planned,
+    created: formatNumber(created),
+    total: formatNumber(planned),
+    org: where,
+  };
+  const short = created < planned;
+  const counted =
+    created === 0
+      ? t(stopped ? 'seed.results.outcome.stoppedNothing' : 'seed.results.outcome.nothing', {
+          org: where,
+        })
+      : stopped
+        ? !short
+          ? t('seed.results.outcome.stopped', count)
+          : plannedAsRead
+            ? t('seed.results.outcome.stoppedOfRead', { ...count, total: ofAll.total })
+            : t('seed.results.outcome.stoppedOf', ofAll)
+        : short
+          ? t('seed.results.outcome.createdOf', ofAll)
+          : t('seed.results.outcome.created', count);
   const said = created === 0 && unanswered ? unansweredSentence(t, stopped, where) : counted;
   return failed > 0
     ? `${said} ${t('seed.results.outcome.failed', { count: failed, formatted: formatNumber(failed) })}`
@@ -100,23 +125,25 @@ export function seedPlannedOf(
  */
 export const SeedRefusals: React.FC<{
   results: readonly SeedObjectResult[];
+  /** The records a stop kept from it, by object. */
+  notSent?: SeedExecutionResult['notSent'];
   stoppedByFile?: string;
-}> = ({ results, stoppedByFile }) => {
+}> = ({ results, notSent, stoppedByFile }) => {
   const { t } = useTranslation();
-  const refused = results
-    .map((result) => ({ result, errors: refusalsOf(result, stoppedByFile) }))
+  const refused = seedObjectsOf(results, notSent)
+    .map((object) => ({ ...object, errors: refusalsOf(object.result, stoppedByFile) }))
     .filter(({ errors }) => errors.length > 0);
   if (refused.length === 0) return null;
   return (
     <div className="flex flex-col gap-3" data-testid="seed-result-refusals">
-      {refused.map(({ result, errors }) => (
+      {refused.map(({ result, notSent: kept, errors }) => (
         <div
           key={result.objectApiName}
           className="flex flex-col gap-1 rounded-sm border border-status-error/30 px-3 py-2"
         >
           <div className="flex items-center gap-2 text-xs">
             <span className="font-mono text-(--sf-text-primary)">{namedOf(t, result)}</span>
-            <SeedObjectBadge result={result} />
+            <SeedObjectBadge result={result} notSent={kept} />
           </div>
           <RecordErrorGroups
             objectApiName={result.objectApiName}
@@ -153,8 +180,10 @@ function hasLines(result: SeedObjectResult): boolean {
  */
 export const SeedObjectsTable: React.FC<{
   results: readonly SeedObjectResult[];
+  /** The records a stop kept from it, by object: each row counts out of all it was to create. */
+  notSent?: SeedExecutionResult['notSent'];
   testIds: SeedObjectsTableTestIds;
-}> = ({ results, testIds }) => {
+}> = ({ results, notSent, testIds }) => {
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto rounded-sm border border-(--sf-border)">
@@ -166,7 +195,7 @@ export const SeedObjectsTable: React.FC<{
           </tr>
         </thead>
         <tbody>
-          {results.map((result) => (
+          {seedObjectsOf(results, notSent).map(({ result, notSent: kept }) => (
             <React.Fragment key={result.objectApiName}>
               <tr
                 className="border-b border-(--sf-border) last:border-b-0"
@@ -176,7 +205,7 @@ export const SeedObjectsTable: React.FC<{
                   {namedOf(t, result)}
                 </td>
                 <td className="px-3 py-1.5">
-                  <SeedObjectBadge result={result} />
+                  <SeedObjectBadge result={result} notSent={kept} />
                 </td>
               </tr>
               {hasLines(result) && (

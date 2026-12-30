@@ -3145,6 +3145,8 @@ export class SeedCloneHandler implements DomainHandler {
       );
       taken = undefined;
       stops.tell(objectResults);
+      const cameTo = new Set(objectResults.map((r) => r.objectApiName));
+      const notReached = insertOrder.filter((name) => cancelled && !cameTo.has(name));
       const result: CloneExecutionResult = {
         status,
         objectResults,
@@ -3159,6 +3161,7 @@ export class SeedCloneHandler implements DomainHandler {
         ...(secondPass ? { secondPass } : {}),
         durationMs: Date.now() - startedAt,
         ...(cancelled ? { cancelled: true } : {}),
+        ...(notReached.length > 0 ? { notReached } : {}),
         ...(stoppedByFile !== undefined ? { stoppedByFile } : {}),
         contactPoints: said,
         ...(keptAll && created > 0 ? { runId: operationId } : {}),
@@ -3178,7 +3181,7 @@ export class SeedCloneHandler implements DomainHandler {
             ? 'cancelled'
             : result.status;
       recordWriteRun(this.deps, {
-        ...cloneRun(run, audited, objectResults, said),
+        ...cloneRun(run, audited, objectResults, said, cancelled),
         ...(audited === 'stopped' || stoppedByFile !== undefined
           ? { code: stops.code(RUN_CANCELLED) }
           : {}),
@@ -3238,7 +3241,7 @@ export class SeedCloneHandler implements DomainHandler {
       );
       if (unrecorded) {
         recordWriteRun(this.deps, {
-          ...cloneRun(run, 'failure', objectResults, contactPointsReport()),
+          ...cloneRun(run, 'failure', objectResults, contactPointsReport(), false),
           ...(settled?.state === 'taken' ? { checkpointId: settled.checkpointId } : {}),
         });
       }
@@ -3303,18 +3306,28 @@ function cloneEmailsRefusal(figures: SeedEmailRefusalFigures, also?: string): st
   );
 }
 
+/** The records of an object a stopped clone had read and never sent; nothing when it sent them all. */
+function notSentOf(result: CloneObjectResult): { notSent?: number } {
+  const { sourceCount, insertedCount, failedCount, linkedCount = 0 } = result;
+  const notSent =
+    sourceCount - insertedCount - failedCount - linkedCount - (result.leftToThePlatform ?? 0);
+  return notSent > 0 ? { notSent } : {};
+}
+
 /**
  * A clone as the audit trail records it: per object, what it wrote and what the
  * org refused, and — from its own source→target mappings, linked records
  * included — how many records it gave a counterpart in the target.
  *
  * @param contactPoints - What it did with the email addresses and phone numbers.
+ * @param cancelled - Whether a stop cut it: the records it had read and never sent are counted.
  */
 function cloneRun(
   run: WriteRun,
   outcome: AuditOutcome,
   objectResults: readonly CloneObjectResult[],
   contactPoints: ForgeContactPointsReport,
+  cancelled: boolean,
 ): WriteRun {
   return {
     ...run,
@@ -3325,6 +3338,7 @@ function cloneRun(
       ...emptyCounts(result.objectApiName),
       created: result.insertedCount,
       failed: result.failedCount,
+      ...(cancelled ? notSentOf(result) : {}),
       ...(result.writtenWithoutFields
         ? { writtenWithoutFields: result.writtenWithoutFields.rows }
         : {}),

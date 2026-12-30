@@ -2056,6 +2056,8 @@ describe('SeedCloneHandler', () => {
           cancelled: true,
           status: 'partial',
           totalInserted: 1,
+          // And before what: read alone, its accounts were the whole clone.
+          notReached: ['Contact'],
         });
       });
 
@@ -2091,6 +2093,9 @@ describe('SeedCloneHandler', () => {
                 { Id: '003SRC3', LastName: 'Poe' },
               ],
         );
+        const store = new ConfigStore(new InMemoryConfigStoreBackend());
+        store.initialize();
+        deps.configStore = store;
         writer.insert.mockImplementation(async (name: string) => {
           if (name === 'Contact') {
             registry.abort(OPERATION_ID);
@@ -2123,6 +2128,16 @@ describe('SeedCloneHandler', () => {
           idMappings: [{ sourceId: '003SRC1', targetId: '003TGT1' }],
           errors: [{ sourceId: '003SRC2', message: 'REQUIRED_FIELD_MISSING: LastName' }],
         });
+        // The third contact, read and never sent: Home and Reports counted two of two.
+        expect(new AuditTrailStore(store).list().entries[0]?.objects).toEqual([
+          expect.not.objectContaining({ notSent: expect.anything() }),
+          expect.objectContaining({
+            objectApiName: 'Contact',
+            created: 1,
+            failed: 1,
+            notSent: 1,
+          }),
+        ]);
       });
 
       it('is recorded cancelled once it wrote, and stopped under the code of a cancel when it had not', async () => {

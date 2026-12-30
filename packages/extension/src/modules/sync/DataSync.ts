@@ -869,6 +869,7 @@ export class DataSync {
         ],
         err.writtenWithoutFields,
         waited,
+        sourceRecords.length - sent.length,
       );
     }
 

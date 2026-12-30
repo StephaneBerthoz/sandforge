@@ -1016,6 +1016,8 @@ export interface FrozenWrittenBeforeStop {
   deleted: number;
   /** And those it deactivated, of an object the platform does not delete. */
   deactivated: number;
+  /** Records of the dataset the stop kept from the target. Absent when none. */
+  notSent?: number;
 }
 
 /**
