@@ -222,6 +222,7 @@ import { settleUnreadJobs, withUnreadJobFlag } from '../../modules/sync/settledJ
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import {
   RESTORE_CALL_UNDERWAY,
+  RESTORE_RUN_UNREAD,
   changesSince,
   syncRunOfBackup,
 } from '../../modules/sync/syncRunOfBackup.js';
@@ -3318,7 +3319,11 @@ export class DataOpsHandler implements DomainHandler {
         });
       };
       await settleUnreadJobs(payload.acceptUnreadJobs, jsforceBulk(conn));
-      const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
+      const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn);
+      if (ofRun.unread !== undefined) {
+        refuseBeforeWrite(RESTORE_RUN_UNREAD, ofRun.unread, run);
+        return;
+      }
       const records = {
         parts,
         batches: (id: string, object: string) => this.kept.batches(id, object),

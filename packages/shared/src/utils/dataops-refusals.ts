@@ -127,6 +127,30 @@ const REFUSALS: readonly Wording[] = [
         `taken from, ${end}`,
     ),
   ),
+  // The backup of a Sync run kept here that does not read.
+  ...(
+    [
+      [
+        'dataops.refused.syncRemovalsUnread',
+        'What the removals of the run {{_}} did is kept in {{path}}, which does not read ' +
+          '({{why}}). Put that file back as it was; without it, move it away, and the run is ' +
+          'read as one no removal deleted anything of.',
+      ],
+      [
+        'dataops.refused.syncRunUnread',
+        '{{path}} is kept for the run {{_}} and does not read as the file of a run. Put that ' +
+          'file back as it was, or use the version of SandForge that wrote it; without it, move ' +
+          'it away, and the run is read as one no longer kept.',
+      ],
+      ['dataops.refused.syncRunNotRead', 'It could not be read: {{why}}.'],
+    ] as const
+  ).map(([key, said]) =>
+    wording(
+      key,
+      'The restore needs what this machine keeps of the Sync run {{_}}, to tell the records ' +
+        `changed since from those it wrote. ${said} Nothing was restored.`,
+    ),
+  ),
   wording(
     'dataops.refused.restoreElsewhere',
     `The records of backup {{_}} are not on this host: ${ON_EACH_HOST} Nothing was written. ` +

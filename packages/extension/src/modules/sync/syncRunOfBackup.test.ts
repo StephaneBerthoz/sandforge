@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreHeldWords } from '@sandforge/shared';
-import type { SyncRunKept } from './SyncRunCreations.js';
+import { writtenEarlier } from '../../test/writtenBy.js';
+import { nodeSyncRunCreations, type SyncRunKept } from './SyncRunCreations.js';
 import { changesSince, syncRunOfBackup } from './syncRunOfBackup.js';
 
 const C1 = '003000000000001AAA';
 const JOB = '750000000000001AAA';
+const SYNC_RUN = 'sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3';
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 const getServerTimestamp = async () => ({ timestamp: new Date().toISOString() });
 
@@ -32,29 +37,55 @@ const runsOf = (more: Partial<SyncRunKept> = {}) => ({
 describe('syncRunOfBackup', () => {
   it('hands back the run kept here, and asks the org nothing of one whose calls were answered', async () => {
     const asked = vi.fn(getServerTimestamp);
-    const log = vi.fn();
     const org = connection({ getServerTimestamp: asked });
-    expect((await syncRunOfBackup(runsOf(), backupOf('run-1'), org, log)).run).toMatchObject({
+    expect((await syncRunOfBackup(runsOf(), backupOf('run-1'), org)).run).toMatchObject({
       runId: 'run-1',
     });
-    expect(await syncRunOfBackup(runsOf(), backupOf('run-2'), org, log)).toEqual({});
-    expect(await syncRunOfBackup(runsOf(), backupOf(), org, log)).toEqual({});
-    expect(await syncRunOfBackup(undefined, backupOf('run-1'), org, log)).toEqual({});
+    expect(await syncRunOfBackup(runsOf(), backupOf('run-2'), org)).toEqual({});
+    expect(await syncRunOfBackup(runsOf(), backupOf(), org)).toEqual({});
+    expect(await syncRunOfBackup(undefined, backupOf('run-1'), org)).toEqual({});
     const masking = { origin: 'anonymize', runId: 'run-1' };
-    expect(await syncRunOfBackup(runsOf(), masking, org, log)).toEqual({});
+    expect(await syncRunOfBackup(runsOf(), masking, org)).toEqual({});
     expect(asked).not.toHaveBeenCalled();
-    expect(log).not.toHaveBeenCalled();
   });
 
-  it('takes a run it cannot read for one no longer kept, and logs why', async () => {
-    const log = vi.fn();
-    const runs = {
-      get: async () => {
-        throw new Error('EACCES: permission denied');
-      },
-    };
-    expect(await syncRunOfBackup(runs, backupOf('run-1'), connection(), log)).toEqual({});
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('EACCES: permission denied'));
+  describe('of a run kept here that does not read', () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'sf-sync-backup-'));
+      mkdirSync(join(dir, 'sync-runs'));
+      copyFileSync(writtenEarlier('syncRun'), runFile());
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+    const runFile = (): string => join(dir, 'sync-runs', `${SYNC_RUN}.ndjson`);
+    const removalFile = (): string => join(dir, 'sync-runs', `${SYNC_RUN}.removal.json`);
+    const read = () => syncRunOfBackup(nodeSyncRunCreations(dir), backupOf(SYNC_RUN), connection());
+
+    it('says which file says what its removals did, and restores once that file is moved away', async () => {
+      const whole = readFileSync(writtenEarlier('syncRemoval'), 'utf8');
+      writeFileSync(removalFile(), whole.slice(0, 60));
+      const { run, unread } = await read();
+      expect(run).toBeUndefined();
+      expect(unread).toContain(`${removalFile()}, which does not read (it is not JSON)`);
+      expect(unread).toContain('move it away, and the run is read as one no removal');
+      expect(unread).toMatch(/\. Nothing was restored\.$/);
+
+      rmSync(removalFile());
+      expect((await read()).run?.runId).toBe(SYNC_RUN);
+      writeFileSync(removalFile(), whole);
+      expect(await read()).toMatchObject({ run: { runId: SYNC_RUN, removal: {} } });
+    });
+
+    it('says its own file, where it is there and is not that of a run, and takes it for gone once moved away', async () => {
+      writeFileSync(runFile(), '{"run":{"runId":1}}\n{"end":{}}\n');
+      const { run, unread } = await read();
+      expect(run).toBeUndefined();
+      expect(unread).toContain(runFile());
+      expect(unread).toMatch(/\. Nothing was restored\.$/);
+
+      rmSync(runFile());
+      expect(await read()).toEqual({});
+    });
   });
 
   it('says what the restore waits for while the org may still be writing the records over', async () => {
@@ -63,7 +94,6 @@ describe('syncRunOfBackup', () => {
       runsOf({ overwritesOpen }),
       backupOf('run-1'),
       connection(),
-      () => undefined,
     );
     expect(run?.runId).toBe('run-1');
     expect(wait?.message).toMatch(
@@ -82,12 +112,7 @@ describe('syncRunOfBackup', () => {
       },
     });
     const overwritesOpen = [{ objectApiName: 'Contact', ids: [C1], at: ago(300), job: JOB }];
-    const { wait } = await syncRunOfBackup(
-      runsOf({ overwritesOpen }),
-      backupOf('run-1'),
-      org,
-      () => undefined,
-    );
+    const { wait } = await syncRunOfBackup(runsOf({ overwritesOpen }), backupOf('run-1'), org);
     expect(wait?.message).toContain('insufficient access rights');
     expect(wait?.unreadJobs).toEqual([JOB]);
     // Every word of it known to the page, which says it in its own language.
@@ -111,7 +136,6 @@ describe('syncRunOfBackup', () => {
       runsOf({ overwritesOpen, clock }),
       backupOf('run-1'),
       org,
-      () => undefined,
     );
     expect(wait).toBeUndefined();
     expect(run?.lastWriteAt).toBe(ended);
@@ -143,7 +167,6 @@ describe('syncRunOfBackup', () => {
       }),
       backupOf('run-1'),
       org,
-      () => undefined,
     );
     expect(late?.stamps).toEqual({ [C1]: landed });
     await wroteOver?.judge('Contact', [row(C2, ago(32), colleague)]);

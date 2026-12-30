@@ -360,7 +360,7 @@ That look has four limits:
 
 SandForge leaves it where it is: an entry stays in its file, beside those written after it, and a file that has to be written again is first kept beside it, its name ending in `.unread-` and a number. What says only that a step was done, or when a schedule starts next, is written anew the next time. The plans and the answers the [MCP server](mcp.md) keeps are the exception: they last a day, whether they read or not.
 
-What says which records a run wrote or deleted is not gone without. Deleting the run, verifying it, taking it up again, loading into the folder of a Frozen Dataset and `sandforge env state recover` then stop before they write anything, and name the file:
+What says which records a run wrote or deleted is not gone without. Deleting the run, verifying it, taking it up again, restoring the DataOps backup a Sync run took, loading into the folder of a Frozen Dataset and `sandforge env state recover` then stop before they write anything, and name the file:
 
 1. If a later version of SandForge wrote it, update SandForge, or run the command with that version: `npx sandforge@<version>`
 2. If you have a copy of the file, put it back in its place

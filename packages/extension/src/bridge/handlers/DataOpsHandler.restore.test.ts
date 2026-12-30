@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +29,8 @@ import {
 import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { writeRefusal } from '../../test/realDescribes.js';
 import { CallsOut, callsOutIn } from '../../modules/sync/callsOut.js';
+import { nodeSyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import { writtenEarlier } from '../../test/writtenBy.js';
 import { CLOSED_TO_ALL, describedAccess, type AccessDescribe } from '../../test/closedFields.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -1669,6 +1672,40 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       }
       expect(org.sent).toEqual([]);
       expect(last('dataops:rollback:response')).toBeUndefined();
+    });
+
+    it('are not touched by the restore of what a Sync run wrote over while the file of what its removals did does not read, which it names', async () => {
+      const { org, tasks } = await backedUp();
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      const runId = 'sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3';
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId }, 'backups');
+      for (const task of tasks) task.Subject = 'as the run wrote it';
+      const folder = mkdtempSync(join(tmpdir(), 'sf-restore-sync-run-'));
+      try {
+        mkdirSync(join(folder, 'sync-runs'));
+        copyFileSync(writtenEarlier('syncRun'), join(folder, 'sync-runs', `${runId}.ndjson`));
+        const removals = join(folder, 'sync-runs', `${runId}.removal.json`);
+        writeFileSync(removals, '{"version":1,"undo":{');
+        handler.setSyncRuns(nodeSyncRunCreations(folder));
+
+        for (const includeChanged of [false, true]) {
+          const id = `rb-${includeChanged}`;
+          await send('dataops:rollback', { operationId: 'bk-1', includeChanged }, id);
+          expect(last('dataops:error')).toMatchObject({
+            code: 'RUN_UNREAD',
+            message: expect.stringContaining(removals),
+          });
+        }
+        expect(org.sent).toEqual([]);
+        expect(last('dataops:rollback:response')).toBeUndefined();
+
+        // The way out its message gives.
+        rmSync(removals);
+        await send('dataops:rollback', { operationId: 'bk-1', includeChanged: true }, 'rb-1');
+        expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
     });
 
     it('are not restored while the org may still be masking them for a run that stopped during a call, and are once it can no longer', async () => {

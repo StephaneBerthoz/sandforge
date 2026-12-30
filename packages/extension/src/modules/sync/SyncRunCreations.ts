@@ -3039,18 +3039,28 @@ export class SyncRunCreations {
   }
 
   /**
-   * What one run kept, or undefined when nothing of it is.
+   * What one run kept, or undefined when nothing of it is: a file cut within
+   * its first line names no run, as {@link list} takes it.
    *
-   * @throws When what its removals did is kept and does not read.
+   * @throws When its file is there and does not read, or what its removals did.
    */
   async get(runId: string): Promise<SyncRunKept | undefined> {
+    const file = this.runPath(runId);
     let text: string;
     try {
-      text = await this.deps.readFile(this.runPath(runId));
-    } catch {
-      return undefined;
+      text = await this.deps.readFile(file);
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return undefined;
+      throw err;
     }
     const run = readRunFile(text);
+    if (!run && text.includes('\n')) {
+      throw new Error(
+        `${file} is kept for the run ${runId} and does not read as the file of a run. Put that ` +
+          'file back as it was, or use the version of SandForge that wrote it; without it, move ' +
+          'it away, and the run is read as one no longer kept.',
+      );
+    }
     if (!run || run.runId !== runId) return undefined;
     const removal = await this.readRemoval(runId);
     return removal ? asMadeAgain({ ...run, removal }) : run;

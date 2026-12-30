@@ -248,7 +248,11 @@ Restore data from a previously saved backup:
   an update of the run that got no answer wrote in the ten minutes after it is
   the run's, not a change since: it is put back, and the result says how many
   records were read so. A run no longer kept on this machine has no known last
-  write: every record of its backup reads as changed since
+  write: every record of its backup reads as changed since. One kept here whose
+  file does not read, or the file of what its removals did, is not taken for
+  gone: the restore is refused before it writes (`RUN_UNREAD`, exit 1 from the
+  command line), and names the file and [what to do of
+  it](../faq.md#sandforge-says-a-file-it-kept-does-not-read)
 
 What a restore does, in order:
 

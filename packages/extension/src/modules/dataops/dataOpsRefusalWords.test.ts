@@ -1,4 +1,13 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
@@ -15,8 +24,10 @@ import {
 
 import { RequestBoundError } from '../../core/connection/requestTally.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { writtenEarlier } from '../../test/writtenBy.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
 import { CALLS_OUT_FOLDER } from '../sync/callsOut.js';
+import { nodeSyncRunCreations } from '../sync/SyncRunCreations.js';
 import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
 import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
@@ -109,6 +120,26 @@ const minutesAgo = (minutes: number): string =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 const soap = { getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }) };
 
+/** What the restore of a Sync run's backup is refused with, a file of the run not read. */
+async function syncUnread(what: 'removals' | 'run' | 'machine'): Promise<string> {
+  const runId = 'sandforge-sync-44ecec1b-b6ab-48f8-bbcb-e5cd61e2ebb3';
+  const dir = mkdtempSync(path.join(tmpdir(), 'sf-refusal-words-'));
+  try {
+    const at = (name: string): string => path.join(dir, 'sync-runs', name);
+    mkdirSync(at(what === 'machine' ? `${runId}.ndjson` : ''), { recursive: true });
+    if (what === 'run') writeFileSync(at(`${runId}.ndjson`), '{"run":7}\n');
+    if (what === 'removals') {
+      copyFileSync(writtenEarlier('syncRun'), at(`${runId}.ndjson`));
+      writeFileSync(at(`${runId}.removal.json`), '{"version":1,');
+    }
+    const runs = nodeSyncRunCreations(dir);
+    const conn = {} as Parameters<typeof syncRunOfBackup>[2];
+    return (await syncRunOfBackup(runs, { origin: 'sync', runId }, conn)).unread ?? '';
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** What the restore of a Sync run's backup waits with, each update a REST call or a job in its state. */
 async function syncWaits(
   states: ReadonlyArray<string | undefined>,
@@ -137,7 +168,6 @@ async function syncWaits(
     { get: async () => kept } as unknown as Parameters<typeof syncRunOfBackup>[0],
     { origin: 'sync', runId: 'run-1' },
     { soap, bulk2: { job } } as unknown as Parameters<typeof syncRunOfBackup>[2],
-    () => undefined,
   );
   return wait?.message ?? '';
 }
@@ -370,6 +400,17 @@ const WRITTEN: readonly Written[] = [
     'a job not read whose run does not say when it began',
     () => syncWaits(['unread'], 'undated'),
     ['restoreSync', 'nothingRestored', 'jobUnread'],
+  ],
+  [
+    'a Sync run whose file of what its removals did does not read',
+    () => syncUnread('removals'),
+    ['syncRemovalsUnread'],
+  ],
+  ['a Sync run whose own file does not read', () => syncUnread('run'), ['syncRunUnread']],
+  [
+    'a Sync run whose file the machine refuses to read',
+    () => syncUnread('machine'),
+    ['syncRunNotRead'],
   ],
   [
     'a call of a masking without its answer',
@@ -973,6 +1014,7 @@ describe('what the DataOps page is refused, as the page is told it', () => {
     // Their sentences are not in the handler: one more is to be written there too.
     const asked = [...beforeRestoring().matchAll(/refuseBeforeWrite\(([\w.]+),/g)];
     expect(asked.map(([, code]) => code)).toEqual([
+      'RESTORE_RUN_UNREAD',
       'RESTORE_CALL_UNDERWAY',
       'gateRefused.code',
       'holding.refused.code',

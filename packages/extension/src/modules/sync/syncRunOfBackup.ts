@@ -25,6 +25,9 @@ import type { WrittenOverChanges } from './writtenOverChanges.js';
 /** The code of a restore refused while the org may still run a call of the run it takes back. */
 export const RESTORE_CALL_UNDERWAY = 'RESTORE_CALL_UNDERWAY';
 
+/** The code of a restore refused while a file of the run it takes back does not read. */
+export const RESTORE_RUN_UNREAD = 'RUN_UNREAD';
+
 /** Why a restore must wait, and until when, in words. */
 export interface RestoreWait {
   message: string;
@@ -42,6 +45,11 @@ export interface SyncRunOfBackup {
   wroteOver?: WrittenOverChanges;
   /** Why the restore must wait; absent when nothing holds it. */
   wait?: RestoreWait;
+  /**
+   * Why nothing is restored, of a run kept here whose file, or the one that
+   * says what its removals did, does not read: that file, and the way out.
+   */
+  unread?: string;
 }
 
 /**
@@ -49,21 +57,33 @@ export interface SyncRunOfBackup {
  * org what it still runs of it: before anything is asked of the user, or of
  * the org. Nothing is known of a backup no Sync took.
  *
- * @param runs - The runs kept here; a run it cannot read is told to `log`, and
- *   taken for one no longer kept.
+ * A run kept here that does not read is `unread`, never taken for one no
+ * longer kept: every record then read as changed since, was left, and the
+ * reason given was that nothing of the run was on this machine.
+ *
+ * @param runs - The runs kept here.
  * @param conn - The org the backup is restored to.
  */
 export async function syncRunOfBackup(
   runs: Pick<SyncRunCreations, 'get'> | undefined,
   { origin, runId }: { origin?: string; runId?: string },
   conn: ClockedConnection & Pick<Connection, 'bulk2' | 'query'>,
-  log: (line: string) => void,
 ): Promise<SyncRunOfBackup> {
   if (origin !== 'sync' || runId === undefined) return {};
-  const kept = await runs?.get(runId).catch((err: unknown) => {
-    log(`[WARN] Rollback: the Sync run ${runId} could not be read — ${extractErrorMessage(err)}`);
-    return undefined;
-  });
+  let kept: SyncRunKept | undefined;
+  try {
+    kept = await runs?.get(runId);
+  } catch (err: unknown) {
+    const why = extractErrorMessage(err).replace(/\.$/, '');
+    // The disk's own words say nothing of what was being read.
+    const refused = (err as NodeJS.ErrnoException | undefined)?.code !== undefined;
+    return {
+      unread:
+        `The restore needs what this machine keeps of the Sync run ${runId}, to tell the records ` +
+        `changed since from those it wrote. ${refused ? 'It could not be read: ' : ''}${why}. ` +
+        'Nothing was restored.',
+    };
+  }
   if (!kept) return {};
   const serverTime = async (): Promise<string> => (await conn.soap.getServerTimestamp()).timestamp;
   const { run, overwriting, overwrote } = await runCallsNow(kept, {
