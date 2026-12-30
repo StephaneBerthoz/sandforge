@@ -925,6 +925,29 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     expect((await store.list()).map((run) => run.runId)).toEqual(['run-2', 'run-1']);
   });
 
+  it('tells without reading a file that a run was added or went on since, but for the one left out', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const noted = async (runId: string, n: number): Promise<void> => {
+      const recorder = store.recorder(start(runId));
+      recorder.note('Account', [fakeId('001', n)]);
+      await recorder.flush();
+    };
+    const none = await store.stamp();
+    await noted('session-1', 1);
+    expect(await store.stamp('session-1')).toBe(none);
+
+    await noted('run-1', 2);
+    const added = await store.stamp('session-1');
+    expect(added).not.toBe(none);
+    expect(await store.stamp('session-1')).toBe(added);
+    expect(await store.stamp()).not.toBe(added);
+
+    await noted('run-1', 3);
+    expect(await store.stamp('session-1')).not.toBe(added);
+    expect(deps.readFile).not.toHaveBeenCalled();
+  });
+
   it('keeps what the removals of a run did beside it, read back with it', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);

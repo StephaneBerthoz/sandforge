@@ -444,13 +444,13 @@ Before execution, the Review step shows:
   read: the session looks for the record by its Id, and a change or a deletion
   of a record the target holds under another Id is reported as not written,
   naming those fields. A record a Sync run copied between the same two orgs,
-  and whose external id it anonymized, or holds an email or a phone number it
-  made unreachable, is not made a second time: its change is reported as not
-  written, with the two ways on, another external id or deleting what that run
-  created. A configuration that anonymizes what it copies, or
-  whose object has a filter, is refused at Start, with the reason: a session
-  anonymizes nothing and writes every change of the object. Run it from the
-  Sync page instead.
+  before the session or while it goes on, and whose external id it anonymized,
+  or holds an email or a phone number it made unreachable, is not made a second
+  time: its change is reported as not written, with the two ways on, another
+  external id or deleting what that run created. A configuration that anonymizes
+  what it copies, or whose object has a filter, is refused at Start, with the
+  reason: a session anonymizes nothing and writes every change of the object.
+  Run it from the Sync page instead.
 - An update of a record the target does not have yet copies the whole source
   record, not the one field that changed.
 - **A burst the target's automation cannot take in one call** -- refused for a
