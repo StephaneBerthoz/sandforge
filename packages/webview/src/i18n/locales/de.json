@@ -3788,6 +3788,8 @@
       "untried_other": "{{formatted}} Datensätze, die ihren Wert behalten, wurden nicht mit jedem anderen versucht: Ein Lauf versucht einen Wert nicht weiter, den die Org bei 200 ähnlichen Datensätzen abgelehnt hat. Maskieren Sie sie für sich, über ihre Ids: Der Lauf versucht dann alle.",
       "refusedIds": "Abgelehnt in {{object}}: {{ids}}.",
       "keptIds": "Behalten einen Wert in {{object}}: {{ids}}.",
+      "mayBeMasked_one": "{{formatted}} {{object}}-Datensatz ist vielleicht maskiert, vielleicht nicht ({{ids}}): Die Antwort auf seine Aktualisierung ging verloren, und er wurde in der Org geändert, bevor sie erneut gesendet werden konnte. Fortsetzen maskiert ihn; eine Wiederherstellung gibt auch seine Werte zurück.",
+      "mayBeMasked_other": "{{formatted}} {{object}}-Datensätze sind vielleicht maskiert, vielleicht nicht ({{ids}}): Die Antwort auf ihre Aktualisierung ging verloren, und sie wurden in der Org geändert, bevor sie erneut gesendet werden konnte. Fortsetzen maskiert sie; eine Wiederherstellung gibt auch ihre Werte zurück.",
       "textsAlone": "Text bereits geschwärzt, übrige Werte unverändert, in {{object}}: {{ids}}.",
       "refusedAgain_one": "Die Org würde {{formatted}} {{object}}-Datensatz aus demselben Grund erneut ablehnen. Ändern Sie in der Org, was ihn ablehnt, und setzen Sie dann fort, oder maskieren Sie ihn mit einer Regel, die die Org annimmt.",
       "refusedAgain_other": "Die Org würde {{formatted}} {{object}}-Datensätze aus demselben Grund erneut ablehnen. Ändern Sie in der Org, was sie ablehnt, und setzen Sie dann fort, oder maskieren Sie sie mit einer Regel, die die Org annimmt."
@@ -11226,6 +11228,10 @@
     "changedSinceSent": {
       "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert oder gelöscht wurde, und jemand oder die Automatisierung der Org hat ihn geändert, bevor der Aufruf erneut gesendet werden konnte. Er wurde so belassen, wie er ist.",
       "action": "Öffnen Sie den Datensatz in der Org. Fehlt ihm noch, was dieser Lauf ihm geben sollte, tragen Sie es dort ein. Sollte er gelöscht werden, sehen Sie sich die Änderung an, dann löschen Sie ihn dort oder starten Sie den Vorgang erneut."
+    },
+    "mayBeWrittenThenChanged": {
+      "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert wurde, die Antwort der Org ging verloren, und der Datensatz wurde in der Org geändert, bevor die Aktualisierung erneut gesendet werden konnte. Die Werte dieses Laufs sind vielleicht vor dieser Änderung angekommen: Ob das so ist, ist unbekannt.",
+      "action": "Öffnen Sie den Datensatz in der Org und tragen Sie dort ein, was ihm noch fehlt. Beim Entfernen eines Sync-Laufs zählt er als seit dem Lauf geändert und erhält seine früheren Werte nur zurück, wenn Sie geänderte Datensätze einschließen."
     },
     "invalidField": {
       "explanation": "Die Anfrage nennt ein Feld, das das Objekt in der Org nicht hat, oder eines, das Ihr Benutzer nicht sehen kann.",

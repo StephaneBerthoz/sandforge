@@ -393,6 +393,12 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.changedSinceSent.explanation', 'errors.changedSinceSent.action'],
   },
+  // The same of an update whose first answer was lost: the org may have taken it.
+  MAY_BE_WRITTEN_THEN_CHANGED: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.mayBeWrittenThenChanged.explanation', 'errors.mayBeWrittenThenChanged.action'],
+  },
   INVALID_FIELD: {
     severity: 'error',
     keys: ['errors.invalidField.explanation', 'errors.invalidField.action'],

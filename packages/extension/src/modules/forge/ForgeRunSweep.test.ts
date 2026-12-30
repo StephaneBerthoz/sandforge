@@ -2090,7 +2090,7 @@ describe('sweepRunRecords', () => {
     org.add('Task', onCase(1, 'By hand'), onCase(2, 'Two'));
     const changed = {
       statusCode: 'CHANGED_SINCE_SENT',
-      message: 'This record was changed in the org while the connection was down',
+      message: 'This record was changed in the org before its call could go again',
     };
     const destroy = org.destroy.bind(org);
     org.destroy = async (objectApiName: string, ids: string[]): Promise<unknown> => {

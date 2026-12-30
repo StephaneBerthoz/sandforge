@@ -92,6 +92,12 @@ describe('maskedValueLines', () => {
     ]);
   });
 
+  it('says which of the refused records may be masked all the same', () => {
+    expect(lines(contact({ failed: 1, mayBeMasked: 1, mayBeMaskedIds: ['a'] }))).toEqual([
+      '1 Contact record may be masked or not (a): the answer to its update was lost, and it was changed in the org before it could go again. Resume masks it; a restore gives its values back too.',
+    ]);
+  });
+
   it('says nothing of an object the org took as its rules mask it', () => {
     expect(lines(contact({}))).toEqual([]);
   });
@@ -142,6 +148,8 @@ describe('maskedValueLines', () => {
       failed: 2,
       failedIds: ['a', 'b'],
       failedToStay: 2,
+      mayBeMasked: 2,
+      mayBeMaskedIds: ['a', 'b'],
       keepAValue: 1,
       keepAValueIds: ['c'],
       textsAlone: { records: 1, ids: ['a'] },

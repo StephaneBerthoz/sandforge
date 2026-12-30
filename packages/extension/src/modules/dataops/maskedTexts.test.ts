@@ -200,6 +200,19 @@ describe('MaskedTexts', () => {
     expect(texts.holdsTextsAlone(caseId(1))).toBe(false);
   });
 
+  it('says no longer that the texts alone are masked once the org may have taken the rest', async () => {
+    const { texts, rows } = run();
+    texts.reading();
+    const errors = [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'lost' }];
+    const apart = async (some: Row[], condition?: WriteCondition): Promise<UpdateAnswer[]> => {
+      texts.held(condition)?.written?.(some.map((row) => String(row.Id)));
+      return some.map((row) => ({ id: String(row.Id), success: false, errors }));
+    };
+
+    await texts.send(rows(), apart);
+    expect([1, 2].map((n) => texts.holdsTextsAlone(caseId(n)))).toEqual([false, false]);
+  });
+
   it('throws what a call threw that may have written, or answered nothing', async () => {
     const { texts, rows } = run();
     texts.reading();

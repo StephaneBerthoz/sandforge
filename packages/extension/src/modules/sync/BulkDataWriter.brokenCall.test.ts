@@ -24,6 +24,7 @@ import {
   LATER,
   shortWaits,
   type Drop,
+  type Row,
 } from '../../test/droppingOrg.js';
 
 /** A socket error as node-fetch hands it on, with the system error's code. */
@@ -192,42 +193,69 @@ describe('a run over a connection that drops', () => {
     ]);
   });
 
-  it('leaves empty the phone a colleague emptied meanwhile, which removing the run does not give back', async () => {
-    const held = [A, B].map((Id) => ({ Id, Phone: 'before the run' }));
-    const org = new DroppingOrg(...held);
-    org.drops = ['before'];
-    org.meanwhile = (records) => void records.set(B, { Id: B, Phone: null, ...changedOn(LATER) });
-    const dir = mkdtempSync(join(tmpdir(), 'sync-emptied-'));
-    const recorder = nodeSyncRunCreations(dir).recorder({
-      runId: 'run-emptied',
-      configId: 'cfg-1',
-      configName: 'Accounts',
-      sourceOrgId: 'src-org',
-      targetOrgId: 'tgt-org',
-    });
-    const overwrites = syncOverwriteKeeper({
-      query: async () => held.map((row) => ({ ...row })),
-      backup: { id: 'sync-before-run-emptied', keep: async () => undefined },
-      recorder,
-    });
-    const { writer } = await writerTo(org, syncWriterCalls(recorder, overwrites));
+  describe('whose record a colleague changed meanwhile', () => {
+    const held = [A, B].map((Id) => ({ Id, Phone: 'before the run', Description: 'Old' }));
 
-    const outcomes = await writer.update(
-      'Account',
-      [A, B].map((Id) => ({ Id, Phone: 'from the source' })),
-      200,
-    );
-    await recorder.end({ status: 'partial' });
-    await recorder.flush();
-    const kept = await nodeSyncRunCreations(dir).get('run-emptied');
-    rmSync(dir, { recursive: true, force: true });
+    /** A run that writes both accounts over, whose call drops as `drop` says; and what its removal gives back. */
+    async function written(drop: Drop, colleague: Row) {
+      const org = new DroppingOrg(...held);
+      org.drops = [drop];
+      org.meanwhile = (records) =>
+        void records.set(B, { ...records.get(B), ...colleague, ...changedOn(LATER) });
+      const dir = mkdtempSync(join(tmpdir(), 'sync-changed-'));
+      const recorder = nodeSyncRunCreations(dir).recorder({
+        runId: 'run-changed',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'src-org',
+        targetOrgId: 'tgt-org',
+      });
+      const overwrites = syncOverwriteKeeper({
+        query: async () => held.map((row) => ({ ...row })),
+        backup: { id: 'sync-before-run-changed', keep: async () => undefined },
+        recorder,
+      });
+      const { writer } = await writerTo(org, syncWriterCalls(recorder, overwrites));
+      const outcomes = await writer.update(
+        'Account',
+        [A, B].map((Id) => ({ Id, Phone: 'from the source', Description: 'New' })),
+        200,
+      );
+      await recorder.end({ status: 'partial' });
+      await recorder.flush();
+      const kept = await nodeSyncRunCreations(dir).get('run-changed');
+      rmSync(dir, { recursive: true, force: true });
+      expect(outcomes.map(({ success }) => success)).toEqual([true, false]);
+      expect(org.records.get(A)).toMatchObject({ Phone: 'from the source' });
+      return { error: outcomes[1].errors[0], b: org.records.get(B), plan: syncRestorePlan(kept!) };
+    }
+    const backup = { objectApiName: 'Account', backup: 'sync-before-run-changed' };
 
+    it('leaves empty the phone they emptied, which removing the run does not give back', async () => {
+      const { error, b, plan } = await written('before', { Phone: null });
+      expect(error).toContain('CHANGED_SINCE_SENT');
+      expect(b).toMatchObject({ Phone: null, Description: 'Old' });
+      expect(plan).toEqual([{ ...backup, ids: [A] }]);
+    });
+
+    it('keeps in the run a record it wrote before they changed it, the answer lost, for its removal', async () => {
+      const { error, b, plan } = await written('after', { Phone: 'by hand' });
+      expect(error).toContain('MAY_BE_WRITTEN_THEN_CHANGED');
+      expect(b).toMatchObject({ Phone: 'by hand', Description: 'New' });
+      expect(plan).toEqual([{ ...backup, ids: [A, B] }]);
+    });
+  });
+
+  it('deletes no record that the write it waited for had changed', async () => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    for (const id of [A, B]) org.locked.add(id);
+    org.meanwhile = (records) =>
+      void records.set(B, { Id: B, Name: 'By hand', ...changedOn(LATER) });
+    const { writer } = await writerTo(org);
+    const outcomes = await writer.delete('Account', [A, B], 200);
     expect(outcomes.map(({ success }) => success)).toEqual([true, false]);
     expect(outcomes[1].errors[0]).toContain('CHANGED_SINCE_SENT');
-    expect([A, B].map((id) => org.records.get(id)?.['Phone'])).toEqual(['from the source', null]);
-    expect(syncRestorePlan(kept!)).toEqual([
-      { objectApiName: 'Account', backup: 'sync-before-run-emptied', ids: [A] },
-    ]);
+    expect([...org.records.keys()]).toEqual([B]);
   });
 
   it('says of an update never answered to run it again, and not that it is never sent again', async () => {

@@ -11,6 +11,7 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
+import { CHANGED_SINCE_SENT, mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
 import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingProgress } from './MaskingCheckpointStore.js';
@@ -24,12 +25,13 @@ const OF_THE_MOMENT: ReadonlySet<string> = new Set([
   'LIMIT_EXCEEDED',
   'TXN_SECURITY_METERING_ERROR',
   'SERVER_UNAVAILABLE',
+  CHANGED_SINCE_SENT,
 ]);
 
 /** Whether an org that refused a record for `detail` would refuse the same values again. */
 export function comesAgain(detail: SaveErrorDetail): boolean {
   const { statusCode, message } = detail;
-  if (OF_THE_MOMENT.has(statusCode)) return false;
+  if (OF_THE_MOMENT.has(statusCode) || mayHoldWhatWasSent([detail])) return false;
   const said = codeAndMessage(detail);
   return (
     !mayPassByTheNextRun({ errorCode: statusCode, message: said }) &&
@@ -38,8 +40,8 @@ export function comesAgain(detail: SaveErrorDetail): boolean {
 }
 
 /**
- * Note a record the org refused of an object, named by its Id, and whether it
- * would be again.
+ * Note a record the org refused of an object, named by its Id, whether it
+ * would be again, and whether it may be masked all the same.
  *
  * @returns Whether a resume has it to try again: not one the org refused any
  *   change of, whatever the rules write.
@@ -62,6 +64,12 @@ export function noteRefused(
     return false;
   }
   if (details.some(comesAgain)) tally.refusedToStay = (tally.refusedToStay ?? 0) + 1;
+  if (mayHoldWhatWasSent(errors)) {
+    tally.mayBeMasked = (tally.mayBeMasked ?? 0) + 1;
+    if (typeof id === 'string') {
+      tally.mayBeMaskedIds = firstNamed([...(tally.mayBeMaskedIds ?? []), id]);
+    }
+  }
   return true;
 }
 

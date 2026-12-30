@@ -845,7 +845,7 @@ describe('translateError in every other module', () => {
 
   it('says of a record changed while its update waited to go again that it was left as it is, and searches no help', () => {
     const hint = translateError(
-      'CHANGED_SINCE_SENT: This record was changed in the org while the connection was down',
+      'CHANGED_SINCE_SENT: This record was changed in the org before its call could go again',
     );
     expect(hint).toMatchObject({
       code: 'CHANGED_SINCE_SENT',
@@ -854,6 +854,15 @@ describe('translateError in every other module', () => {
       actionKey: 'errors.changedSinceSent.action',
     });
     expect(JSON.stringify(hint)).not.toContain('help.salesforce.com');
+  });
+
+  it('says of one whose first answer was lost that it may hold the values of the run', () => {
+    expect(translateError('MAY_BE_WRITTEN_THEN_CHANGED: The answer was lost')).toMatchObject({
+      code: 'MAY_BE_WRITTEN_THEN_CHANGED',
+      severity: 'warning',
+      explanationKey: 'errors.mayBeWrittenThenChanged.explanation',
+      actionKey: 'errors.mayBeWrittenThenChanged.action',
+    });
   });
 
   /*

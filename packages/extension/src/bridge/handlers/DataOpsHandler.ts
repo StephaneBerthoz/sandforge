@@ -63,6 +63,7 @@ import {
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
+import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
 import { readOnce } from '../../core/connection/readOnce.js';
 import {
   RequestBoundError,
@@ -6798,7 +6799,9 @@ export class DataOpsHandler implements DomainHandler {
             const refusedIds: string[] = [];
             watch.wrote(
               safeObj,
-              answers.flatMap((r, i) => (r.success ? [batch[i]?.Id] : [])),
+              answers.flatMap((r, i) =>
+                r.success || mayHoldWhatWasSent(r.errors) ? [batch[i]?.Id] : [],
+              ),
             );
             answers.forEach((r, i) => {
               if (r.success) {

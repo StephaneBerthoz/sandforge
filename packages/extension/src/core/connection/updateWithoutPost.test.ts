@@ -650,12 +650,27 @@ describe('an update with no post the network breaks', () => {
     const answers = await updates.update('Contact', [...rows, { Id: third, LastName: 'z' }]);
     expect(answers).toMatchObject([
       { id: ID, success: true },
-      { id: OTHER, success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+      { id: OTHER, success: false, errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }] },
       { id: third, success: true },
     ]);
     const last = sent.at(-1)!;
     expect(last.body).toContain('<s:LastName>z</s:LastName>');
     expect(last.body).not.toMatch(/<s:LastName>[xy]</);
+  });
+
+  it('says a record someone changed is left as it is when the org never had the first send', async () => {
+    let calls = 0;
+    const { conn } = orgAnswering(() => (++calls < 2 ? cut() : updated(saved(ID))), {
+      reads: (soql) =>
+        soql.includes('LastModifiedDate')
+          ? [{ Id: OTHER, LastModifiedDate: at, LastModifiedById: '005X' }]
+          : [{ Id: OTHER, LastName: 'By hand' }],
+    });
+    const updates = new UpdatesWithoutPost(conn, followed);
+    expect(await updates.update('Contact', rows)).toMatchObject([
+      { id: ID, success: true },
+      { id: OTHER, success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+    ]);
   });
 
   it('gives up after the sends REST has, and once for the next calls until one is answered', async () => {

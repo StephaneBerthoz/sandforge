@@ -137,6 +137,9 @@ describe('maskedFieldsOfRun', () => {
         select,
       ),
     ).toEqual(['Contact.Email', 'Contact.Phone', 'Account.PersonEmail']);
+    // Refused, but its answer lost first: the record may hold its mask.
+    const lead = { objectApiName: 'Lead', masked: 0, unanswered: 0, mayBeMasked: 1 };
+    expect(maskedFieldsOfRun([lead], select)).toEqual(['Lead.Email']);
   });
 });
 

@@ -3788,6 +3788,8 @@
       "untried_other": "{{formatted}} enregistrements qui gardent leur valeur n'ont pas été essayés avec toutes les autres : une exécution cesse d'en essayer une que l'org a refusée à 200 enregistrements semblables. Masquez-les à part, par leurs Id : l'exécution les essaie toutes.",
       "refusedIds": "Refusés dans {{object}} : {{ids}}.",
       "keptIds": "Gardent une valeur dans {{object}} : {{ids}}.",
+      "mayBeMasked_one": "{{formatted}} enregistrement {{object}} est peut-être masqué, peut-être pas ({{ids}}) : la réponse à sa mise à jour s'est perdue, et il a été modifié dans l'org avant qu'elle puisse repartir. Reprendre le masque ; une restauration rend aussi ses valeurs.",
+      "mayBeMasked_other": "{{formatted}} enregistrements {{object}} sont peut-être masqués, peut-être pas ({{ids}}) : la réponse à leur mise à jour s'est perdue, et ils ont été modifiés dans l'org avant qu'elle puisse repartir. Reprendre les masque ; une restauration rend aussi leurs valeurs.",
       "textsAlone": "Leur texte déjà caviardé, leurs autres valeurs telles qu'elles étaient, dans {{object}} : {{ids}}.",
       "refusedAgain_one": "L'org refuserait encore {{formatted}} enregistrement {{object}} pour la même raison. Changez dans l'org ce qui le refuse puis reprenez, ou masquez-le avec une règle que l'org accepte.",
       "refusedAgain_other": "L'org refuserait encore {{formatted}} enregistrements {{object}} pour la même raison. Changez dans l'org ce qui les refuse puis reprenez, ou masquez-les avec une règle que l'org accepte."
@@ -11226,6 +11228,10 @@
     "changedSinceSent": {
       "explanation": "La connexion a été coupée pendant la mise à jour ou la suppression de cet enregistrement, et quelqu'un, ou l'automatisation de l'org, l'a modifié avant que l'appel puisse repartir. Il a été laissé tel quel.",
       "action": "Ouvrez l'enregistrement dans l'org. S'il lui manque encore ce que cette exécution devait lui donner, renseignez-le là-bas. S'il devait être supprimé, regardez ce qui a changé, puis supprimez-le là-bas ou relancez."
+    },
+    "mayBeWrittenThenChanged": {
+      "explanation": "La connexion a été coupée pendant la mise à jour de cet enregistrement, la réponse de l'org s'est perdue, et l'enregistrement a été modifié dans l'org avant que la mise à jour puisse repartir. Les valeurs de cette exécution y sont peut-être entrées avant cette modification : rien ne permet de le savoir.",
+      "action": "Ouvrez l'enregistrement dans l'org et renseignez-y ce qui lui manque encore. Quand vous supprimez ce qu'une exécution de Sync a créé, il compte comme modifié depuis l'exécution, et ne retrouve ses valeurs d'avant que si vous incluez les enregistrements modifiés."
     },
     "invalidField": {
       "explanation": "La requête nomme un champ que l'objet n'a pas dans l'org, ou que votre utilisateur ne voit pas.",

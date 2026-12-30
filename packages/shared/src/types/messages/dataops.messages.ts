@@ -1344,6 +1344,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
        * those of the first 2,000. Absent when there are none.
        */
       textsAlone?: { records: number; ids: string[] };
+      /**
+       * Of those refused, the ones that may be masked all the same, and the
+       * Ids of the first 2,000: the answer to their update was lost, and they
+       * were changed in the org before it could go again. Absent when none.
+       */
+      mayBeMasked?: number;
+      mayBeMaskedIds?: string[];
     }>;
     message: string;
     /** Why the org refused them, per object: the first ten, as it worded them. */

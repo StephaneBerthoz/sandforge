@@ -142,16 +142,19 @@ function fieldsOf(objectApiName: string, select: string): string[] {
 
 /**
  * Of a masking run, the fields it wrote over, `Object.Field`: those of each
- * object it masked rows of, or sent rows whose answer never came back,
- * from the fields it read and wrote (`select`).
+ * object it masked rows of, or sent rows that may be masked, their answer
+ * lost, from the fields it read and wrote (`select`).
  */
 export function maskedFieldsOfRun(
-  objects: ReadonlyArray<{ objectApiName: string; masked: number; unanswered: number }>,
+  objects: ReadonlyArray<
+    Pick<MaskedObject, 'objectApiName' | 'masked' | 'unanswered' | 'mayBeMasked'>
+  >,
   selectOf: ReadonlyMap<string, string>,
 ): string[] {
   return objects.flatMap((object) => {
     const select = selectOf.get(object.objectApiName);
-    if (object.masked + object.unanswered === 0 || select === undefined) return [];
+    const wrote = object.masked + object.unanswered + (object.mayBeMasked ?? 0);
+    if (wrote === 0 || select === undefined) return [];
     return fieldsOf(object.objectApiName, select);
   });
 }
@@ -162,6 +165,8 @@ export interface MaskedObject {
   masked: number;
   /** Rows sent whose answer never came back. */
   unanswered: number;
+  /** Of the rows refused, those that may be masked all the same: their first answer was lost. */
+  mayBeMasked?: number;
   /** Whether it read the object to its last row. */
   done: boolean;
   /** Rows it left because its snapshot holds no copy of them: it did not mask every record. */

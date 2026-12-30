@@ -45,6 +45,7 @@ import {
   dataOpsSubjectSearchPayloadSchema,
   validatePayload,
 } from '../validatePayload.js';
+import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
@@ -124,9 +125,13 @@ function simulated(msg: object): boolean {
     : false;
 }
 
-/** Whether a row of a write's answer says the org saved its record. */
+/** Whether a row of a write's answer says the org saved its record, or may have before someone changed it. */
 function saved(row: unknown): boolean {
-  return typeof row === 'object' && row !== null && 'success' in row && row.success === true;
+  if (typeof row !== 'object' || row === null) return false;
+  return (
+    ('success' in row && row.success === true) ||
+    ('errors' in row && mayHoldWhatWasSent(row.errors))
+  );
 }
 
 /**

@@ -27,6 +27,7 @@ import type { TellsTime } from '../../core/common/orgClock.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
+import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
 export const USERS_COLLECTION_ROWS = 200;
@@ -187,6 +188,8 @@ function savedOf(answer: unknown): UsersSaveResult {
       success || errors.length > 0
         ? errors
         : [{ code: 'UNKNOWN_ERROR', message: 'the org refused it', fields: [] }],
+    // Left as someone changed it since, its first answer lost: read by a removal, as a call that broke.
+    ...(mayHoldWhatWasSent(row.errors) ? { broke: true as const } : {}),
   };
 }
 

@@ -108,6 +108,23 @@ describe('syncOverwriteKeeper', () => {
     expect(recorder.flush).toHaveBeenCalledTimes(1);
   });
 
+  it('names a record the update may have reached before someone changed it, its answer lost, and not one it never reached', async () => {
+    const { query } = target();
+    const { backup, lines, recorder } = keeping();
+    const keeper = syncOverwriteKeeper({ query, backup, recorder });
+
+    await keeper.before('Account', 'update', [
+      { Id: A1, Name: 'After 1' },
+      { Id: A2, Name: 'After 2' },
+    ]);
+    keeper.answered('Account', 'update', [
+      { id: A1, success: false, errors: ['MAY_BE_WRITTEN_THEN_CHANGED: its answer was lost'] },
+      { id: A2, success: false, errors: ['CHANGED_SINCE_SENT: it was left as it is'] },
+    ]);
+
+    expect(lines.at(-1)).toBe(`overwrote Account not written: ${A2}`);
+  });
+
   it('keeps, of an upsert, only the records the target holds under its key, whatever its case', async () => {
     const { statements, query } = target();
     const { kept, backup, lines, recorder } = keeping();

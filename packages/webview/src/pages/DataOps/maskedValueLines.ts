@@ -34,7 +34,8 @@ export function methodChoice(t: TFunction, methods: readonly AnonymizationMethod
  * What a masking says, object by object, of the values the org did not take as
  * its rules write them: the field and why, what the records hold there
  * instead, and the method that field takes; then, by their Ids, the records
- * that still hold a value, and those a resume would have refused again.
+ * that still hold a value, those that may be masked or not, and those a
+ * resume would have refused again.
  */
 export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[]): string[] {
   const counted = (key: string, count: number, more: Record<string, string> = {}): string[] =>
@@ -89,6 +90,10 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
             }),
           ]
         : []),
+      ...counted('dataops.maskedValues.mayBeMasked', of.mayBeMasked ?? 0, {
+        object,
+        ids: named(of.mayBeMaskedIds, of.mayBeMasked),
+      }),
       ...counted('dataops.maskedValues.refusedAgain', of.failedToStay ?? 0, { object }),
     ];
   });

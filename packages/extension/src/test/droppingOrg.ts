@@ -56,6 +56,9 @@ const PREFIXES: Readonly<Record<string, string>> = {
 };
 const FILE_LINK_PREFIX = '06A';
 
+/** What it answers of a record it does not hold. */
+const GONE = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] };
+
 /** What its calls sign in with. */
 const TOKEN = 'token';
 
@@ -89,6 +92,8 @@ export class DroppingOrg {
   meanwhile?: (records: Map<string, Row>) => void;
   /** Of an object without them, a read of these columns is refused. */
   lacking: string[] = [];
+  /** The records another write holds: their next write is refused for the lock, once, and `meanwhile` comes then. */
+  readonly locked = new Set<string>();
   /** What the next reads are refused with, one each: a status, and a code of the API. */
   refusedReads: Array<[number, string]> = [];
   readonly records = new Map<string, Row>();
@@ -258,25 +263,37 @@ export class DroppingOrg {
       return { id, success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
     }
     const values = valuesOf(row);
-    const refused = writeAsTheOrg(type, 'update', values, {}, ASKED_BY);
+    const held = this.records.get(String(id));
+    const lock = this.lockOn(String(id));
+    if (lock) return lock;
+    const refused = held ? writeAsTheOrg(type, 'update', values, {}, ASKED_BY) : GONE;
     if (refused) return { id, success: false, errors: [refused] };
     this.records.set(String(id), {
-      ...this.records.get(String(id)),
+      ...held,
       ...values,
       ...changedOn(0, RUN_USER),
     });
     return { id, success: true, errors: [] };
   }
 
+  /** What it refuses a write of `id` with while another write holds it. */
+  private lockOn(id: string): Row | undefined {
+    if (!this.locked.delete(id)) return undefined;
+    this.meanwhile?.(this.records);
+    const message = 'unable to obtain exclusive access to this record';
+    return { id, success: false, errors: [{ statusCode: 'UNABLE_TO_LOCK_ROW', message }] };
+  }
+
   private remove(id: string): Row {
+    const lock = this.lockOn(id);
+    if (lock) return lock;
     const row = this.records.get(id);
     if (row) {
       this.records.delete(id);
       if (!id.startsWith(FILE_LINK_PREFIX)) this.bin.set(id, { ...row, ...changedOn(0, RUN_USER) });
       return { id, success: true, errors: [] };
     }
-    const gone = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] };
-    return { id, success: false, errors: [gone] };
+    return { id, success: false, errors: [GONE] };
   }
 }
 

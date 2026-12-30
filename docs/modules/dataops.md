@@ -759,7 +759,12 @@ mask:
   keeps its value untried with every other says so (`untried`), and masked on
   its own, by its Id, it is tried with them all. A refusal about no field the run writes
   -- a rule that reads none of them, a locked record -- leaves the whole record as it
-  was; its Id is in `failedIds`
+  was; its Id is in `failedIds`. A record someone changed while the update that
+  masks it waited to go again, the connection cut and the org's answer lost,
+  may be masked or not: the result says so, counts it among those refused, and
+  names it (`mayBeMasked`, `mayBeMaskedIds`). A resume masks it, what they
+  changed included, and once more what the first update had masked; a restore
+  gives it back its values
 - **Duplicate rules.** A masking writes one kind of value over every record
   -- the same `preserve_format` address, names drawn alike -- and an org's
   active duplicate rules then match the masked records with each other. Before

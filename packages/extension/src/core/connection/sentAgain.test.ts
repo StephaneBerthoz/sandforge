@@ -9,10 +9,12 @@ import {
   RUN_USER,
   shortWaits,
   type Drop,
+  type Row,
 } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
-import { fillingIn, sendUntilAnswered } from '../engine/sameSentTwice.js';
+import { fillingIn, sendUntilAnswered, sentSince } from '../engine/sameSentTwice.js';
+import { mayHoldWhatWasSent } from './changedSince.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';
@@ -85,7 +87,7 @@ describe('an update or a delete the network breaks', () => {
           {
             statusCode: 'CHANGED_SINCE_SENT',
             message:
-              'This record was changed in the org while the connection was down: it was left as it ' +
+              'This record was changed in the org before its call could go again: it was left as it ' +
               'is. Set there what the run was to give it, if it still lacks it.',
             fields: [],
           },
@@ -97,16 +99,58 @@ describe('an update or a delete the network breaks', () => {
     expect(org.calls.at(-1)).toBe(`PATCH ${B}`);
   });
 
-  it('refuses one record someone changed under the same code', async () => {
+  it('refuses one record someone changed, sent alone, under the same codes', async () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];
     org.meanwhile = (records) =>
       void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
     const conn = await connectedTo(org);
-    await expect(accounts(conn).update({ Id: A, Name: 'Masked' })).rejects.toMatchObject({
-      errorCode: 'CHANGED_SINCE_SENT',
-    });
+    const update = () => accounts(conn).update({ Id: A, Name: 'Masked' });
+    await expect(update()).rejects.toMatchObject({ errorCode: 'MAY_BE_WRITTEN_THEN_CHANGED' });
+    // Sent again after a send that never left, the org had nothing.
+    const neverLeft = sentSince({ firstSentAt: Date.now() }, update);
+    await expect(neverLeft).rejects.toMatchObject({ errorCode: 'CHANGED_SINCE_SENT' });
     expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+
+  describe('of records someone changed after it went, its answer lost', () => {
+    const MAY = 'MAY_BE_WRITTEN_THEN_CHANGED';
+    const sent = { Phone: '+33 1 00 00 00 01', Description: 'From the source' };
+    /** The colleague changes the description of A over what the org holds of it then. */
+    const theDescriptionOfA = (records: Map<string, Row>) =>
+      void records.set(A, { ...records.get(A), Description: 'By hand', ...changedOn(LATER) });
+    const codeOf = (answer: unknown) =>
+      (answer as { errors?: Array<{ statusCode: string }> }).errors?.[0]?.statusCode;
+
+    it.each<[string, Drop, string[], string]>([
+      ['the org took it, and it holds another row of it', 'after', [A, B], MAY],
+      ['the org took it, and nothing else tells', 'after', [A], MAY],
+      ['the org never had it, as another row tells', 'before', [A, B], 'CHANGED_SINCE_SENT'],
+      ['the org never had it, and nothing tells', 'before', [A], MAY],
+    ])('says what may have gone in: %s', async (_, drop, ids, code) => {
+      const org = new DroppingOrg({ Id: A, Phone: '1' }, { Id: B, Phone: '2' });
+      org.drops = [drop];
+      org.meanwhile = theDescriptionOfA;
+      const conn = await connectedTo(org);
+      const [answer, ...others] = await accounts(conn).update(ids.map((Id) => ({ Id, ...sent })));
+      expect(codeOf(answer)).toBe(code);
+      expect(mayHoldWhatWasSent((answer as { errors: unknown }).errors)).toBe(code === MAY);
+      expect(others.every(({ success }) => success)).toBe(true);
+      expect(org.records.get(A)).toMatchObject({
+        Description: 'By hand',
+        Phone: drop === 'after' ? sent.Phone : '1',
+      });
+    });
+
+    it('says that they may have when a row of the call is refused by the org', async () => {
+      const org = new DroppingOrg({ Id: A, Phone: '1' });
+      org.drops = ['after'];
+      org.meanwhile = theDescriptionOfA;
+      const conn = await connectedTo(org);
+      const gone = '001000000000008AAA';
+      const answers = await accounts(conn).update([A, gone].map((Id) => ({ Id, ...sent })));
+      expect(answers.map(codeOf)).toEqual([MAY, 'ENTITY_IS_DELETED']);
+    });
   });
 
   const PHONE = { Phone: '+33 1 00 00 00 01', Description: 'From the source' };
@@ -128,7 +172,13 @@ describe('an update or a delete the network breaks', () => {
         { Id: B, ...PHONE },
       ]);
       expect(answers).toMatchObject([
-        { success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        {
+          success: false,
+          // The other record tells whether the org had it.
+          errors: [
+            { statusCode: drop === 'after' ? 'MAY_BE_WRITTEN_THEN_CHANGED' : 'CHANGED_SINCE_SENT' },
+          ],
+        },
         { success: true },
       ]);
       expect(org.records.get(A)).toMatchObject({ Phone: null, Description: null });
@@ -158,7 +208,7 @@ describe('an update or a delete the network breaks', () => {
       const conn = await connectedTo(org);
       // The other record of the call holds its lookup: the send came through.
       expect(await link(conn, A, B)).toMatchObject([
-        { errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        { errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }] },
         { success: true },
       ]);
       expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([null, PARENT]);
@@ -190,7 +240,7 @@ describe('an update or a delete the network breaks', () => {
         (id) => id === B,
       );
       expect(answers).toMatchObject([
-        { errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        { errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }] },
         { success: true },
       ]);
       expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([null, PARENT]);
@@ -207,7 +257,7 @@ describe('an update or a delete the network breaks', () => {
       void records.set(A, { Id: A, Name: 'By hand', ...changedOn(after) });
     const conn = await connectedTo(org);
     const [answer] = await accounts(conn).update([{ Id: A, Name: 'Masked' }]);
-    expect(answer).toMatchObject({ errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] });
+    expect(answer).toMatchObject({ errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }] });
     expect(org.records.get(A)?.['Name']).toBe('By hand');
   });
 
@@ -247,7 +297,9 @@ describe('an update or a delete the network breaks', () => {
       [status, code],
       [status, code],
     ];
-    expect(await update()).toMatchObject([{ errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] }]);
+    expect(await update()).toMatchObject([
+      { errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED' }] },
+    ]);
 
     org.drops = ['before'];
     org.refusedReads = Array<[number, string]>(3).fill([status, code]);

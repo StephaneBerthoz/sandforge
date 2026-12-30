@@ -1297,7 +1297,9 @@ the request was out, the edge saying the org failed it (502, 504) — may have
 written any of its rows. An update leaves a record as one sent once does: it
 goes again on the waits above, after a look at the records it writes over. One
 the target holds as it was sent is taken for written; one someone changed
-meanwhile is left as it is, refused under `CHANGED_SINCE_SENT`; the others go.
+meanwhile is left as it is, refused under `CHANGED_SINCE_SENT`, or under
+`MAY_BE_WRITTEN_THEN_CHANGED` when the target may have taken what the clone
+sent before that change; the others go.
 A lookup still empty of a record the clone created goes too, whatever else of
 the record changed, unless another record of the call holds what it was sent:
 the target had taken the call, and the lookup was emptied since.

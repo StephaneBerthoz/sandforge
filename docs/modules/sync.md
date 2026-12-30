@@ -773,11 +773,16 @@ Before execution, the Review step shows:
 - **An update or a delete whose connection drops** goes again, after 2 seconds,
   then 4, then 8. A record someone changed meanwhile, or emptied a field of,
   is left as it is, neither written over nor deleted, and counts as refused
-  (`CHANGED_SINCE_SENT`): removing the run gives it nothing back. A removal
-  counts one it was to delete, or to give its values back, with the records
-  changed since the run (`keptChanged`). An insert whose answer was lost goes
-  once: the target may hold its records, and each says so. One whose
-  connection failed before it was sent goes again too: the target never had it
+  (`CHANGED_SINCE_SENT`): removing the run gives it nothing back. When the
+  answer of the target was lost, the values of the run may have gone in before
+  that change: the refusal says so (`MAY_BE_WRITTEN_THEN_CHANGED`), and the run
+  keeps the record among those it wrote over. Its removal counts it as changed
+  since, and gives it back its values from before when told to include what
+  changed (`--include-changed`). A removal counts one it was to delete, or to
+  give its values back, with the records changed since the run
+  (`keptChanged`). An insert whose answer was lost goes once: the target may
+  hold its records, and each says so. One whose connection failed before it was
+  sent goes again too: the target never had it
 - Per object, the records refused grouped by reason -- the status code and the fields it named, and under one code what the error catalogue explains apart, such as a lock a trigger's update met apart from the trigger failing, how many records, one example in the org's words, and what it means and what to do; a run keeps the refusals of the first 1,000 records refused per object, its history entry the first 50, and both say when they kept fewer than were refused
 - **A run the network cuts** -- one that could not reach an org before it
   wrote anything is queued, and run again once the org answers. One that had

@@ -697,12 +697,18 @@ describe('DataOpsComplianceHandler', () => {
     await expect(dataChangesOfOrg('00D000000000001AAA')).resolves.toEqual([]);
   });
 
+  const LOST = {
+    success: false,
+    errors: [{ statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED', message: 'm', fields: [] }],
+  };
+  const TAKEN = { success: true };
   it.each([
-    ['', false],
-    [', and of one cancelled half way, after its error', true],
+    ['overwrote', TAKEN, { status: 'success', done: 1 }, false],
+    ['may have overwritten before someone changed them', LOST, { failed: 1 }, false],
+    ['overwrote before it was cancelled, after its error', TAKEN, {}, true],
   ])(
-    'says what the duplicate rules wrote for the records it overwrote, as a masking says it, and removes none of it%s',
-    async (_, cancelled) => {
+    'says what the duplicate rules wrote for the records it %s, as a masking says it, and removes none of it',
+    async (_, answered, outcome, cancelled) => {
       // The org's standard rule on Contact reports the record the erasure
       // writes over with the one it now looks like: a set and two items,
       // written by the org a few seconds after the save.
@@ -751,7 +757,7 @@ describe('DataOpsComplianceHandler', () => {
             RecordId: id,
           });
         }
-        return records.map((r) => ({ success: true, id: r.Id }));
+        return records.map((r) => ({ ...answered, id: r.Id }));
       });
       const janeQuery = org.query.getMockImplementation();
       org.query.mockImplementation(async (soql: string) => {
@@ -794,7 +800,7 @@ describe('DataOpsComplianceHandler', () => {
       const reply = answer<{ outcome: unknown; duplicates?: unknown }>(
         'dataops:dsr:erase:response',
       );
-      expect(reply.outcome).toMatchObject({ status: 'success', done: 1 });
+      expect(reply.outcome).toMatchObject(outcome);
       expect(reply.duplicates).toMatchObject({
         rules: [{ objectApiName: 'Contact', rules: ['Standard Contact Duplicate Rule'] }],
         sets: 1,

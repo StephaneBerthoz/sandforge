@@ -16,7 +16,8 @@
  * Between two sends seconds go by, and someone may change a record the update
  * writes over. It is looked at before it goes again: one the org holds as it
  * was sent took the first send, whose answer was lost, and is answered so; one
- * someone changed is left as it is, and its row says it; the others go. A
+ * someone changed is left as it is, and its row says it, and whether it may
+ * hold what was sent under that change (`changedSince.ts`); the others go. A
  * delete and an undelete are looked at so too: `deletedAgain.ts`. What the send
  * whose answer was lost did of the other calls: `doneBefore.ts`.
  */
@@ -35,6 +36,8 @@ import {
 } from '../engine/sameSentTwice.js';
 import {
   CHANGED_SINCE_SENT,
+  MAY_BE_WRITTEN_THEN_CHANGED,
+  MAY_HOLD_THE_VALUES,
   NOT_WRITTEN_OVER,
   notSentWithIt,
   ownTo,
@@ -145,6 +148,13 @@ function columnsPerRead(fields: Iterable<string>): string[][] {
   return groups.filter((group) => group.length > 0);
 }
 
+/** What {@link settledSince} finds, by the places of the rows. */
+interface Settled {
+  readonly settled: ReadonlyMap<number, 'taken' | 'changed'>;
+  /** The rows whose record the org dates no change of since. */
+  readonly untouched: readonly number[];
+}
+
 /**
  * What became of each row of `update` since it was first sent, by its place:
  * the org took it, or someone changed its record. One not named here goes
@@ -161,7 +171,7 @@ async function settledSince(
   org: Org,
   { type, rows }: Update,
   before: SentBefore,
-): Promise<ReadonlyMap<number, 'taken' | 'changed'>> {
+): Promise<Settled> {
   const settled = new Map<number, 'taken' | 'changed'>();
   const touched = await touchedSince(
     org,
@@ -169,8 +179,10 @@ async function settledSince(
     rows.map(({ id }) => id),
     before,
   );
-  const places = [...rows.keys()].filter((at) => touched.has(keyOf(rows[at].id)));
-  if (places.length === 0) return settled;
+  const [places, untouched] = [true, false].map((was) =>
+    [...rows.keys()].filter((at) => touched.has(keyOf(rows[at].id)) === was),
+  );
+  if (places.length === 0) return { settled, untouched };
   const changed = places.map((at) => rows[at]);
   const fields = new Set(
     changed.flatMap(({ values }) =>
@@ -209,26 +221,59 @@ async function settledSince(
     if (emptyOnly && !cameThrough && fillsIn(id)) continue;
     if (!(await own(touched.get(keyOf(id))))) settled.set(at, 'changed');
   }
-  return settled;
+  return { settled, untouched };
 }
 
-/** What is answered of a row {@link settledSince} settles; nothing of one that goes again. */
-function saidOf(id: string, became: 'taken' | 'changed' | undefined): unknown {
-  if (became === 'taken') return taken(id);
-  return became && refused(id, CHANGED_SINCE_SENT, NOT_WRITTEN_OVER);
+/** The refusal of a row whose record someone changed: whether the org may have taken the first send. */
+const changedRow = (id: string, mayBeWritten: boolean): unknown =>
+  mayBeWritten
+    ? refused(id, MAY_BE_WRITTEN_THEN_CHANGED, MAY_HOLD_THE_VALUES)
+    : refused(id, CHANGED_SINCE_SENT, NOT_WRITTEN_OVER);
+
+/** What is answered of each row {@link settledSince} settled; nothing of one that goes again. */
+function saidOf(rows: Update['rows'], { settled }: Settled, before: SentBefore): unknown[] {
+  return rows.map(({ id }, at) => {
+    const became = settled.get(at);
+    if (became === 'taken') return taken(id);
+    return became && changedRow(id, before.answerLost);
+  });
 }
 
 /**
- * What to answer of each of `rows`, updates of an object that went before as
- * `before` says, in calls of another API than the one this module reads; nothing
- * of a row that goes again.
+ * `answers`, a row each, once those left went again. A record someone changed
+ * may hold what was sent, when the answer of a send was lost. It does not when
+ * the org shows it never had that send: it holds none of its rows, and takes
+ * now one it holds no change of, which it would have taken then.
  */
-export async function answeredSince(
+function knownSince(
+  rows: Update['rows'],
+  { settled, untouched }: Settled,
+  before: SentBefore,
+  answers: readonly unknown[],
+): readonly unknown[] {
+  const neverHad =
+    before.answerLost &&
+    ![...settled.values()].includes('taken') &&
+    untouched.some((at) => named(answers[at])['success'] === true);
+  if (!neverHad) return answers;
+  return rows.map(({ id }, at) =>
+    settled.get(at) === 'changed' ? changedRow(id, false) : answers[at],
+  );
+}
+
+/**
+ * Send again `rows`, updates of an object that went before as `before` says in
+ * calls of another API than the one this module reads: what changed since is
+ * looked at first, as {@link updatedAgain} does, and `send` is given those
+ * left. The answer of each row, in their order.
+ */
+export async function updatedSince<Row extends Readonly<Record<string, unknown>>>(
   conn: Connection,
   objectApiName: string,
-  rows: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  rows: readonly Row[],
   before: SentBefore,
-): Promise<unknown[]> {
+  send: (left: readonly Row[]) => Promise<readonly unknown[]>,
+): Promise<readonly unknown[]> {
   const { accessToken, instanceUrl, version, _transport: transport } = conn;
   const api = `${instanceUrl}/services/data/v${version}/`;
   const update: Update = {
@@ -243,8 +288,12 @@ export async function answeredSince(
     request: { method: 'GET', url: api, headers: { Authorization: `Bearer ${accessToken}` } },
     api,
   };
-  const settled = await settledSince(org, update, before);
-  return update.rows.map(({ id }, at) => saidOf(id, settled.get(at)));
+  const found = await settledSince(org, update, before);
+  const answers = saidOf(update.rows, found, before);
+  const left = [...rows.keys()].filter((at) => answers[at] === undefined);
+  const again = left.length === 0 ? [] : await send(left.map((at) => rows[at]));
+  left.forEach((at, k) => (answers[at] = again[k]));
+  return knownSince(update.rows, found, before, answers);
 }
 
 /** `request`, an update, sent again after the send of `before`: what changed since looked at first. */
@@ -256,22 +305,32 @@ async function updatedAgain(
 ): Promise<Answer> {
   const update = updateOf(request);
   if (!update) return carry(request, options);
-  const settled = await settledSince({ carry, request, api: update.api }, update, before);
+  const found = await settledSince({ carry, request, api: update.api }, update, before);
+  const { settled } = found;
   if (settled.size === 0) return carry(request, options);
   const { rows, single, allOrNone } = update;
   if (single) {
-    return settled.get(0) === 'taken'
-      ? answerOf(204)
-      : answerOf(400, [{ errorCode: CHANGED_SINCE_SENT, message: NOT_WRITTEN_OVER }]);
+    if (settled.get(0) === 'taken') return answerOf(204);
+    const [errorCode, message] = before.answerLost
+      ? [MAY_BE_WRITTEN_THEN_CHANGED, MAY_HOLD_THE_VALUES]
+      : [CHANGED_SINCE_SENT, NOT_WRITTEN_OVER];
+    return answerOf(400, [{ errorCode, message }]);
   }
   // Taken together or not at all, those left go with none that cannot.
   const together = allOrNone && [...settled.values()].includes('changed');
-  const said = rows.map(({ id }, at) => {
-    const became = saidOf(id, settled.get(at));
-    return became ?? (together ? notSentWithIt(id) : undefined);
-  });
-  const sent = rows.map((row) => row.sent);
-  return theOthersAgain(carry, request, options, { rows: sent, allOrNone }, said);
+  const said = saidOf(rows, found, before).map(
+    (answer, at) => answer ?? (together ? notSentWithIt(rows[at].id) : undefined),
+  );
+  const answer = await theOthersAgain(
+    carry,
+    request,
+    options,
+    { rows: rows.map((row) => row.sent), allOrNone },
+    said,
+  );
+  const answers = jsonOf(answer.body);
+  if (!Array.isArray(answers)) return answer;
+  return { ...answer, body: JSON.stringify(knownSince(rows, found, before, answers)) };
 }
 
 /** Whether `request` does no more sent twice than once: see the module's comment. */

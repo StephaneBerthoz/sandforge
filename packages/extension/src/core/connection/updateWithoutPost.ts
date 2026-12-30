@@ -45,7 +45,7 @@ import { RetryStrategy } from '../engine/RetryStrategy.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import { BROKEN_CALL_RESEND_DELAY_MS, RESENDS_OF_A_BROKEN_CALL } from '../engine/sameSentTwice.js';
 import { PostsMade } from './postsMade.js';
-import { answeredSince, resending } from './sentAgain.js';
+import { resending, updatedSince } from './sentAgain.js';
 import { codeOfRefusal, soapRefusalOf } from './soapRefusal.js';
 
 type Row = Record<string, unknown>;
@@ -478,13 +478,9 @@ export class UpdatesWithoutPost {
     if (shape.externalIdField !== undefined) return send(rows);
     return this.resends.through(async (before) => {
       if (!before.went) return send(rows);
-      const said = (await answeredSince(this.conn, objectApiName, rows, before)) as Array<
-        UpdateSaved | undefined
-      >;
-      const left = rows.filter((_, at) => said[at] === undefined);
-      const answers = left.length === 0 ? [] : await send(left);
-      let next = 0;
-      return said.map((answer) => answer ?? answers[next++]);
+      return [
+        ...(await updatedSince(this.conn, objectApiName, rows, before, send)),
+      ] as UpdateSaved[];
     });
   }
 

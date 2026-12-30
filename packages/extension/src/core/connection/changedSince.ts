@@ -7,6 +7,7 @@ import {
   datedFrom,
   inList,
   keyOf,
+  named,
   readRows,
   userOf,
   type Org,
@@ -17,14 +18,36 @@ import type { SentBefore } from '../engine/sameSentTwice.js';
 /** What a row is refused with when someone changed its record while its call waited to go again. */
 export { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
 
-const CHANGED = 'This record was changed in the org while the connection was down: it was ';
+/**
+ * What a row is refused with instead when the org may have taken its update,
+ * the answer lost, before someone changed the record: it may hold what was
+ * sent, but for what they changed. What keeps an account of the values a run
+ * wrote counts it as written ({@link mayHoldWhatWasSent}).
+ */
+export const MAY_BE_WRITTEN_THEN_CHANGED = 'MAY_BE_WRITTEN_THEN_CHANGED';
+/** What is said of such a record. */
+export const MAY_HOLD_THE_VALUES =
+  'The answer to the update of this record was lost, and the record was changed in the org ' +
+  'before the update could go again: the values of the run may have gone in before that change. ' +
+  'Look at the record, and set there what it still lacks.';
+
+/** Whether `errors`, of a row refused, say that its record may hold what was sent all the same. */
+export function mayHoldWhatWasSent(errors: unknown): boolean {
+  return (Array.isArray(errors) ? errors : [errors]).some((error: unknown) => {
+    if (typeof error === 'string') return error.includes(MAY_BE_WRITTEN_THEN_CHANGED);
+    const { statusCode, errorCode } = named(error);
+    return (statusCode ?? errorCode) === MAY_BE_WRITTEN_THEN_CHANGED;
+  });
+}
+
+const CHANGED = 'This record was changed in the org before its call could go again: it was ';
 /** What is said of a record its update left. */
 export const NOT_WRITTEN_OVER = `${CHANGED}left as it is. Set there what the run was to give it, if it still lacks it.`;
 /** What is said of a record its delete left. */
 export const NOT_DELETED = `${CHANGED}not deleted. Look at what changed, and delete it if it is to go.`;
 /** What is said of a record its undelete left in the bin. */
 export const NOT_BROUGHT_BACK =
-  'This record was deleted again in the org while the connection was down: it was left in the ' +
+  'This record was deleted again in the org before its call could go again: it was left in the ' +
   'recycle bin. Bring it back from there if it is to come back.';
 
 /** What the org answers of a row it refuses. */

@@ -1060,6 +1060,8 @@ interface ResultObject {
   notAllowed?: ChangeNotAllowed;
   /** Of those still original, the ones whose texts alone the run redacted. */
   textsAlone?: { records: number };
+  /** Of those refused, the ones that may be masked all the same, which the message names. */
+  mayBeMasked?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1130,6 +1132,7 @@ export function resultLines(
           : '') +
         (o.textsAlone ? `, ${o.textsAlone.records} of them with a text redacted` : '') +
         (o.copiesLeft ? `, ${o.copiesLeft} of them copies in invitees' calendars` : '') +
+        (o.mayBeMasked ? `, ${o.mayBeMasked} of them masked or not` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.copies ? `  copies left to Salesforce ${o.copies}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +

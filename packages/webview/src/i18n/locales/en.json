@@ -3788,6 +3788,8 @@
       "untried_other": "{{formatted}} records that keep their value were not tried with every other one: a run stops trying one that 200 records like them were refused. Mask these on their own, by their Ids, and the run tries them all.",
       "refusedIds": "Refused in {{object}}: {{ids}}.",
       "keptIds": "Still holding a value in {{object}}: {{ids}}.",
+      "mayBeMasked_one": "{{formatted}} {{object}} record may be masked or not ({{ids}}): the answer to its update was lost, and it was changed in the org before it could go again. Resume masks it; a restore gives its values back too.",
+      "mayBeMasked_other": "{{formatted}} {{object}} records may be masked or not ({{ids}}): the answer to their update was lost, and they were changed in the org before it could go again. Resume masks them; a restore gives their values back too.",
       "textsAlone": "With their text redacted already, their other values as they were, in {{object}}: {{ids}}.",
       "refusedAgain_one": "The org would refuse {{formatted}} {{object}} record again for the same reason. Change in the org what refuses it, then resume, or mask it with a rule the org takes.",
       "refusedAgain_other": "The org would refuse {{formatted}} {{object}} records again for the same reason. Change in the org what refuses them, then resume, or mask them with a rule the org takes."
@@ -11226,6 +11228,10 @@
     "changedSinceSent": {
       "explanation": "The connection dropped as this record was updated or deleted, and the record was changed in the org, by someone or by its automation, before the call could go again. It was left as it is.",
       "action": "Open the record in the org. If it still lacks what this run was to give it, set it there. If it was to be deleted, look at what changed, then delete it there or run this again."
+    },
+    "mayBeWrittenThenChanged": {
+      "explanation": "The connection dropped as this record was updated, the org's answer was lost, and the record was changed in the org before the update could go again. The values of this run may have gone in before that change: whether they did is unknown.",
+      "action": "Open the record in the org, and set there what it still lacks. Removing a Sync run counts it as changed since the run, and gives back its values from before only if you include the changed records."
     },
     "invalidField": {
       "explanation": "The request names a field the object does not have in the org, or one your user cannot see.",

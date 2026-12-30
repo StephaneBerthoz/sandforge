@@ -3788,6 +3788,8 @@
       "untried_other": "{{formatted}} registros que mantêm seu valor não foram testados com todos os outros valores: uma execução para de tentar um valor que a org recusou em 200 registros parecidos. Mascare-os à parte, pelos Ids, e a execução tenta todos.",
       "refusedIds": "Recusados em {{object}}: {{ids}}.",
       "keptIds": "Mantêm um valor em {{object}}: {{ids}}.",
+      "mayBeMasked_one": "{{formatted}} registro de {{object}} pode estar mascarado ou não ({{ids}}): a resposta à atualização dele se perdeu, e ele foi alterado na org antes que ela pudesse ser enviada de novo. Retomar o mascara; uma restauração também devolve os valores dele.",
+      "mayBeMasked_other": "{{formatted}} registros de {{object}} podem estar mascarados ou não ({{ids}}): a resposta à atualização deles se perdeu, e eles foram alterados na org antes que ela pudesse ser enviada de novo. Retomar os mascara; uma restauração também devolve os valores deles.",
       "textsAlone": "Com o texto já censurado e os outros valores como estavam, em {{object}}: {{ids}}.",
       "refusedAgain_one": "A org recusaria de novo {{formatted}} registro de {{object}} pelo mesmo motivo. Mude na org o que o recusa e depois retome, ou mascare-o com uma regra que a org aceite.",
       "refusedAgain_other": "A org recusaria de novo {{formatted}} registros de {{object}} pelo mesmo motivo. Mude na org o que os recusa e depois retome, ou mascare-os com uma regra que a org aceite."
@@ -11226,6 +11228,10 @@
     "changedSinceSent": {
       "explanation": "A conexão caiu durante a atualização ou a exclusão deste registro, e alguém, ou a automação da org, o alterou antes que a chamada pudesse ser enviada de novo. Ele foi deixado como está.",
       "action": "Abra o registro na org. Se ainda faltar o que esta execução deveria dar a ele, preencha lá. Se ele deveria ser excluído, veja o que mudou e exclua-o lá, ou execute de novo."
+    },
+    "mayBeWrittenThenChanged": {
+      "explanation": "A conexão caiu durante a atualização deste registro, a resposta da org se perdeu, e o registro foi alterado na org antes que a atualização pudesse ser enviada de novo. Os valores desta execução podem ter entrado antes dessa alteração: não se sabe.",
+      "action": "Abra o registro na org e preencha lá o que ainda faltar. Ao remover uma execução do Sync, ele conta como alterado desde a execução, e só recebe de volta seus valores de antes se você incluir os registros alterados."
     },
     "invalidField": {
       "explanation": "A solicitação nomeia um campo que o objeto não tem na org, ou um que seu usuário não consegue ver.",

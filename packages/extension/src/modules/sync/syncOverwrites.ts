@@ -26,6 +26,7 @@
  * (base64), which a query of several records does not return, is not kept.
  */
 
+import { mayHoldWhatWasSent } from '../../core/connection/changedSince.js';
 import type { BulkOperation } from '../../core/engine/BulkApiExecutor.js';
 import {
   assertSoqlIdentifier,
@@ -787,12 +788,17 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
       const call = calls.get(objectName);
       calls.delete(objectName);
       if (!call || call.named.length + call.again === 0) return;
-      // Written over: a row the target took, onto the record it reaches. A
-      // row it created — the record was gone by then — wrote over nothing.
+      // Written over: a row the target took, onto the record it reaches, or
+      // may have taken, its answer lost and the record changed since: left out,
+      // the removal gave back every value but its, and said it had taken back
+      // all. A row it created — the record was gone by then — wrote over nothing.
       const written = new Set<string>();
       outcomes.forEach((outcome, at) => {
         const id = call.reaches[at];
-        if (id !== undefined && outcome.success && outcome.created !== true) {
+        const wrote = outcome.success
+          ? outcome.created !== true
+          : mayHoldWhatWasSent(outcome.errors);
+        if (id !== undefined && wrote) {
           written.add(recordKey(id));
         }
       });

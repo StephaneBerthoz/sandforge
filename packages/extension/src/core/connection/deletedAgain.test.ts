@@ -56,7 +56,7 @@ describe('a delete that goes again after someone worked on a record', () => {
             {
               statusCode: 'CHANGED_SINCE_SENT',
               message:
-                'This record was changed in the org while the connection was down: it was not ' +
+                'This record was changed in the org before its call could go again: it was not ' +
                 'deleted. Look at what changed, and delete it if it is to go.',
               changedBy: COLLEAGUE,
               changedAt: expect.any(Number),

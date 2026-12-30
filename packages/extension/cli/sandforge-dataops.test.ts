@@ -2968,6 +2968,18 @@ describe('sandforge-dataops', () => {
       );
     });
 
+    it('says per object how many of the refused records may be masked all the same', () => {
+      const contact = { objectApiName: 'Contact', total: 3, processed: 2, failed: 1, notMasked: 1 };
+      const [, line] = resultLines(
+        { message: 'said', objects: [{ ...contact, mayBeMasked: 1 }] },
+        (id) => id,
+      );
+      expect(line).toBe(
+        '  Contact                      counted 3  masked 2  refused 1  still original 1, 1 of ' +
+          'them masked or not',
+      );
+    });
+
     it('says in a resume’s dry run that where the run stopped was made again', () => {
       const lines = resumeDryRunLines({
         id: 'run-1',

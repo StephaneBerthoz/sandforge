@@ -123,6 +123,14 @@ export interface MaskingTally extends ReadBackCount {
   refusedForGood?: ChangeNotAllowed;
   /** Rows no one may change that the run counted apart, and sent the org none of. */
   neverChanged?: number;
+  /**
+   * Of the rows the org refused, the ones that may be masked all the same: the answer to
+   * their update was lost, and someone changed them before it could go again
+   * (`changedSince.ts`).
+   */
+  mayBeMasked?: number;
+  /** The Ids of those, the first of them. */
+  mayBeMaskedIds?: string[];
 }
 
 /**
@@ -294,26 +302,57 @@ export function maskedWords(tallies: readonly MaskingTally[]): string {
   );
 }
 
+/** Of the rows the org took no update of, those that may be masked all the same. */
+function mayBeMasked(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + (t.mayBeMasked ?? 0), 0);
+}
+
+/** What a run says of those rows, by the first of their Ids: nothing when there is none. */
+function mayBeMaskedSentence(tallies: readonly MaskingTally[], resumable: boolean): string {
+  const records = mayBeMasked(tallies);
+  if (records === 0) return '';
+  const named = tallies.flatMap(({ objectApiName, mayBeMaskedIds: ids = [], ...t }) =>
+    ids.length > 0
+      ? [`${objectApiName} ${ids.slice(0, 5).join(', ')}` + ((t.mayBeMasked ?? 0) > 5 ? ', …' : '')]
+      : [],
+  );
+  return (
+    ` ${records} may be masked or not (${named.join('; ')}): the answer to their update was ` +
+    'lost, and they were changed in the org before it could go again. ' +
+    (resumable ? 'A resume masks them. ' : 'Look at them in the org. ') +
+    'Where the run kept the values first, a restore gives theirs back too.'
+  );
+}
+
+/** How a run is told to begin: see {@link ranSentence}. */
+interface RanAs {
+  status: 'success' | 'partial' | 'failure';
+  cancelled?: boolean;
+  /** Set when the org's day of requests stopped it. */
+  limit?: SforceLimitInfo;
+  resumable?: boolean;
+}
+
 /** What a run says first as it ends: what it masked, what stopped it, and what it left. */
-export function ranSentence(
-  tallies: readonly MaskingTally[],
-  run: {
-    status: 'success' | 'partial' | 'failure';
-    cancelled?: boolean;
-    /** Set when the org's day of requests stopped it. */
-    limit?: SforceLimitInfo;
-    resumable?: boolean;
-  },
-): string {
+export function ranSentence(tallies: readonly MaskingTally[], run: RanAs): string {
+  return whatItLeft(tallies, run) + mayBeMaskedSentence(tallies, run.resumable === true);
+}
+
+/** That sentence, but for the rows that may be masked or not. */
+function whatItLeft(tallies: readonly MaskingTally[], run: RanAs): string {
   const { status, cancelled, limit, resumable } = run;
   const totals = maskingTotals(tallies);
   const { recordsProcessed, recordsFailed, recordsNotMasked } = totals;
   const masked = maskedWords(tallies);
+  const unsure = mayBeMasked(tallies);
+  const refused = recordsFailed - unsure;
   const stillHeld =
-    recordsNotMasked > 0
-      ? `${recordsNotMasked} still hold their original values (${leftByObject(tallies)})` +
+    recordsNotMasked > unsure
+      ? `${recordsNotMasked - unsure} still hold their original values (${leftByObject(tallies, true)})` +
         butForTheirTexts(tallies)
-      : 'every record it had counted';
+      : unsure > 0
+        ? 'every other record it had counted'
+        : 'every record it had counted';
   if (cancelled) return `Anonymization cancelled: ${masked} before the cancel — ${stillHeld}.`;
   if (limit) {
     return (
@@ -332,8 +371,9 @@ export function ranSentence(
       `${but > 0 ? ` and ${but} masked but for a field` : ''}.`
     );
   }
+  if (refused === 0) return `Anonymization ${status}: ${masked}.`;
   return (
-    `Anonymization ${status}: ${masked}, ${recordsFailed} rejected by the org — those ` +
+    `Anonymization ${status}: ${masked}, ${refused} rejected by the org — those ` +
     `${but > 0 ? 'rejected' : 'records'} still hold their original values` +
     `${butForTheirTexts(tallies)}.`
   );
@@ -435,11 +475,16 @@ export function maskingAuditOutcome(
     : { outcome: 'stopped', code: RUN_CANCELLED };
 }
 
-/** Per object, the rows a run left holding their original values: `Contact 500, Lead 450`. */
-export function leftByObject(tallies: readonly MaskingTally[]): string {
+/**
+ * Per object, the rows a run left holding their original values: `Contact 500, Lead 450`.
+ *
+ * @param surely - Whether to leave out those that may be masked all the same.
+ */
+export function leftByObject(tallies: readonly MaskingTally[], surely = false): string {
   return tallies
-    .filter((t) => notMasked(t) > 0)
-    .map((t) => `${t.objectApiName} ${notMasked(t)}`)
+    .map((t) => ({ of: t.objectApiName, left: notMasked(t) - (surely ? (t.mayBeMasked ?? 0) : 0) }))
+    .filter(({ left }) => left > 0)
+    .map(({ of, left }) => `${of} ${left}`)
     .join(', ');
 }
 
@@ -486,6 +531,8 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   neverChanged?: number;
   notAllowed?: ChangeNotAllowed;
   textsAlone?: { records: number; ids: string[] };
+  mayBeMasked?: number;
+  mayBeMaskedIds?: string[];
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
@@ -531,6 +578,9 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     ...(neverChangedOf(t) > 0 ? { neverChanged: neverChangedOf(t) } : {}),
     ...(notAllowedOf(t) ? { notAllowed: notAllowedOf(t) } : {}),
     ...(t.textsAlone ? { textsAlone: t.textsAlone } : {}),
+    ...(t.mayBeMasked
+      ? { mayBeMasked: t.mayBeMasked, mayBeMaskedIds: t.mayBeMaskedIds ?? [] }
+      : {}),
   }));
 }
 
@@ -548,13 +598,13 @@ export function maskingAuditCounts(tallies: readonly MaskingTally[]): AuditObjec
     .map((t) => {
       const leftAlone = (t.neverChanged ?? 0) + copiesLeft(t);
       const left = notReached(t) + (t.notInSnapshot ?? 0) + cameSince(t) + leftAlone;
+      const mayBe = t.unanswered + (t.mayBeMasked ?? 0);
       return {
         ...emptyCounts(t.objectApiName),
         updated: t.masked,
-        // A call with no answer is counted failed, and apart: it may have
-        // masked any of its rows.
+        // A row with no answer is counted failed, and apart: it may be masked.
         failed: t.refused + t.unanswered,
-        ...(t.unanswered > 0 ? { mayHaveBeenWritten: t.unanswered } : {}),
+        ...(mayBe > 0 ? { mayHaveBeenWritten: mayBe } : {}),
         ...(left > 0 ? { notSent: left } : {}),
       };
     });

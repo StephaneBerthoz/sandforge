@@ -3788,6 +3788,8 @@
       "untried_other": "{{formatted}} registros que conservan su valor no se probaron con todos los demás métodos: una ejecución deja de probar un método que la org rechazó en 200 registros parecidos. Enmascárelos aparte, por sus Id, y la ejecución los prueba todos.",
       "refusedIds": "Rechazados en {{object}}: {{ids}}.",
       "keptIds": "Conservan un valor en {{object}}: {{ids}}.",
+      "mayBeMasked_one": "{{formatted}} registro de {{object}} puede estar enmascarado o no ({{ids}}): se perdió la respuesta a su actualización, y se modificó en la org antes de que pudiera enviarse de nuevo. Reanudar lo enmascara; una restauración también devuelve sus valores.",
+      "mayBeMasked_other": "{{formatted}} registros de {{object}} pueden estar enmascarados o no ({{ids}}): se perdió la respuesta a su actualización, y se modificaron en la org antes de que pudiera enviarse de nuevo. Reanudar los enmascara; una restauración también devuelve sus valores.",
       "textsAlone": "Con el texto ya censurado y los demás valores como estaban, en {{object}}: {{ids}}.",
       "refusedAgain_one": "La org rechazaría de nuevo {{formatted}} registro de {{object}} por el mismo motivo. Cambie en la org lo que lo rechaza y luego reanude, o enmascárelo con una regla que la org acepte.",
       "refusedAgain_other": "La org rechazaría de nuevo {{formatted}} registros de {{object}} por el mismo motivo. Cambie en la org lo que los rechaza y luego reanude, o enmascárelos con una regla que la org acepte."
@@ -11226,6 +11228,10 @@
     "changedSinceSent": {
       "explanation": "La conexión se cortó mientras se actualizaba o eliminaba este registro, y alguien, o la automatización de la org, lo modificó antes de que la llamada pudiera enviarse de nuevo. Se dejó como está.",
       "action": "Abra el registro en la org. Si todavía le falta lo que esta ejecución debía darle, indíquelo allí. Si debía eliminarse, mire qué cambió y elimínelo allí, o vuelva a lanzar la operación."
+    },
+    "mayBeWrittenThenChanged": {
+      "explanation": "La conexión se cortó mientras se actualizaba este registro, la respuesta de la org se perdió, y el registro se modificó en la org antes de que la actualización pudiera enviarse de nuevo. Puede que los valores de esta ejecución entraran antes de esa modificación: no se sabe.",
+      "action": "Abra el registro en la org e indique allí lo que todavía le falte. Al quitar una ejecución de Sync, cuenta como modificado desde la ejecución, y solo recupera sus valores de antes si incluye los registros modificados."
     },
     "invalidField": {
       "explanation": "La solicitud nombra un campo que el objeto no tiene en la org, o uno que su usuario no puede ver.",

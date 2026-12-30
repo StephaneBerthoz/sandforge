@@ -282,6 +282,49 @@ describe('the tally of a masking run', () => {
     );
   });
 
+  describe('of a record that may be masked, changed in the org after the answer to its update was lost', () => {
+    const C1 = '003000000000001AAA';
+    const unsure = tallyOf('Contact', {
+      total: 4,
+      masked: 2,
+      refused: 2,
+      mayBeMasked: 1,
+      mayBeMaskedIds: [C1],
+    });
+    const MAY_BE =
+      ` 1 may be masked or not (Contact ${C1}): the answer to their update was lost, and they were ` +
+      'changed in the org before it could go again. A resume masks them. Where the run kept the ' +
+      'values first, a restore gives theirs back too.';
+
+    it('never says that it holds its original values', () => {
+      expect(ranSentence([unsure], { status: 'partial', resumable: true })).toBe(
+        'Anonymization partial: 2 masked, 1 rejected by the org — those records still hold their ' +
+          `original values.${MAY_BE}`,
+      );
+      const alone = { ...unsure, total: 3, refused: 1 };
+      expect(ranSentence([alone], { status: 'partial', resumable: true })).toBe(
+        `Anonymization partial: 2 masked.${MAY_BE}`,
+      );
+      expect(ranSentence([alone], { status: 'partial', cancelled: true, resumable: true })).toBe(
+        'Anonymization cancelled: 2 masked before the cancel — every other record it had ' +
+          `counted.${MAY_BE}`,
+      );
+      expect(
+        ranSentence([{ ...unsure, total: 9, done: false }], { status: 'partial', cancelled: true }),
+      ).toContain('— 6 still hold their original values (Contact 6). 1 may be masked or not');
+    });
+
+    it('is named in the result, left to resume, and may have been written in the audit trail', () => {
+      expect(maskingResultObjects([unsure])).toMatchObject([
+        { failed: 2, notMasked: 2, mayBeMasked: 1, mayBeMaskedIds: [C1] },
+      ]);
+      expect(rowsToResume([unsure])).toBe(2);
+      expect(maskingAuditCounts([unsure])).toMatchObject([
+        { updated: 2, failed: 2, mayHaveBeenWritten: 1 },
+      ]);
+    });
+  });
+
   it('counts, of a resume, the records the runs before it left with a value, and none of them twice', () => {
     const resumed = tallyOf('Contact', {
       total: 402,

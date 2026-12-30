@@ -215,6 +215,27 @@ describe('the writes', () => {
       broke: true,
     });
   });
+
+  it('says a user changed since, the answer to the update lost, as one it may have written, and one left as it was as refused', async () => {
+    const codes = ['MAY_BE_WRITTEN_THEN_CHANGED', 'CHANGED_SINCE_SENT'];
+    const port = usersOrgOf({
+      ...usersTestOrg(acmeSetup()).connection,
+      sobject: () => ({
+        update: async () =>
+          codes.map((statusCode) => ({
+            success: false,
+            errors: [{ statusCode, message: 'm', fields: [] }],
+          })),
+      }),
+    } as unknown as Parameters<typeof usersOrgOf>[0]);
+
+    const answered = await port.update('User', [{ Id: 'a' }, { Id: 'b' }]);
+
+    expect(answered.map(({ success, broke }) => [success, broke])).toEqual([
+      [false, true],
+      [false, undefined],
+    ]);
+  });
 });
 
 describe('the statements', () => {

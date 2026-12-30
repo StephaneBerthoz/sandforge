@@ -518,6 +518,37 @@ describe('a masking of a field the org holds unique', () => {
       expect(await coverage()).not.toHaveProperty('checkpoint');
     });
 
+    it('says of a record whose answer was lost, and changed since, that it may be masked, and masks it as it resumes', async () => {
+      let changed = true;
+      connectTo(
+        UNIQUE,
+        {
+          refuses: ({ Id }) =>
+            changed && Id === contact(2).Id
+              ? {
+                  statusCode: 'MAY_BE_WRITTEN_THEN_CHANGED',
+                  message: 'The answer to the update of this record was lost.',
+                  fields: [],
+                }
+              : undefined,
+        },
+        3,
+      );
+
+      const first = await mask();
+      expect(first).toMatchObject({ status: 'partial', recordsProcessed: 2, recordsNotMasked: 1 });
+      expect(first.objects[0]).toMatchObject({ mayBeMasked: 1, mayBeMaskedIds: [contact(2).Id] });
+      expect(first.objects[0]).not.toHaveProperty('failedToStay');
+      expect(first.message).toContain(`1 may be masked or not (Contact ${contact(2).Id})`);
+      expect(first.message).not.toContain('still hold their original values');
+
+      const { id } = (await coverage()).checkpoint as { id: string };
+      changed = false;
+      const last = await mask(AUTOMATIC, { snapshot: undefined, resumeFrom: id });
+      expect(last).toMatchObject({ status: 'success', recordsProcessed: 1 });
+      expect(left()).toEqual([]);
+    });
+
     it('says a resume would be refused again, instead of offering itself, and masks once the org takes it', async () => {
       let ward = true;
       connectTo(

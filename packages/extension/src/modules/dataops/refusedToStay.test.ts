@@ -49,6 +49,8 @@ describe('the records a resume would have refused again', () => {
       'SERVER_UNAVAILABLE',
       'REQUEST_LIMIT_EXCEEDED',
       'UNKNOWN_EXCEPTION',
+      'CHANGED_SINCE_SENT',
+      'MAY_BE_WRITTEN_THEN_CHANGED',
     ]) {
       expect(comesAgain(refusal(code)), code).toBe(false);
     }
@@ -104,6 +106,17 @@ describe('the records a resume would have refused again', () => {
       records: 3,
       ids: ['003000000000001AAA', '003000000000002AAA', '003000000000003AAA'],
     });
+  });
+
+  it('are not those that may be masked, their answer lost: they are counted and named apart', () => {
+    const of = tally();
+    noteRefused(of, '003000000000001AAA', [refusal('CHANGED_SINCE_SENT')]);
+    expect(of.mayBeMasked).toBeUndefined();
+    noteRefused(of, '003000000000002AAA', [refusal('MAY_BE_WRITTEN_THEN_CHANGED')]);
+
+    expect(of).toMatchObject({ mayBeMasked: 1, mayBeMaskedIds: ['003000000000002AAA'] });
+    expect(of.refusedIds).toEqual(['003000000000001AAA', '003000000000002AAA']);
+    expect(refusedToStay([of])).toBe(0);
   });
 
   it('are kept with where the run stopped, those of the run before it where it reached none', () => {

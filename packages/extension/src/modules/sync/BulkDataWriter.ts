@@ -87,6 +87,7 @@ import {
   type WriteCondition,
 } from '../../core/common/updateUnlessChanged.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
+import { sentSince } from '../../core/engine/sameSentTwice.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
 const STREAMING_THRESHOLD = 10_000;
@@ -1228,12 +1229,16 @@ export class BulkDataWriter {
     );
     const destroy = (batch: string[]) => guarded(objectName, batch);
     const failure = 'Delete failed after retries';
+    const firstSentAt = Date.now();
     const bulkRecords = recordIds.map((id) => ({ Id: id }));
     const jobbed = await this.tryBulk('delete', objectName, bulkRecords);
     const outcomes = jobbed
       ? await this.limitsAgain('delete', objectName, recordIds, jobbed, jobbed, destroy, failure)
       : await this.executeRestBatches('delete', objectName, recordIds, batchSize, destroy, failure);
-    return this.locksAgain('delete', objectName, recordIds, outcomes, destroy, failure);
+    // A record another write held is looked at first: that one may have changed it.
+    const again = { firstSentAt, wentOnAt: firstSentAt };
+    const destroyAgain = (batch: string[]) => sentSince(again, () => destroy(batch));
+    return this.locksAgain('delete', objectName, recordIds, outcomes, destroyAgain, failure);
   }
 
   /** Whether as many rows of the operation go as a Bulk API job of either kind. */
